@@ -5,6 +5,7 @@ export { CompanyEnhancementService } from './CompanyEnhancementService';
 export { CompanyExtractionService } from './CompanyExtractionService';
 export { CompanyValidationService } from './CompanyValidationService';
 export { CompanyAnalyticsService } from './CompanyAnalyticsService';
+export { CompanyRelationshipService } from './CompanyRelationshipService';
 
 // Type exports
 export * from './types';

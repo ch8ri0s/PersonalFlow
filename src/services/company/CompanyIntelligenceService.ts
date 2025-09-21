@@ -7,6 +7,7 @@ import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorCo
 import { Company } from './CompanyService';
 import KnowledgeGraphService from '../KnowledgeGraphService';
 import { TaggingService } from '../tagging/TaggingService';
+import { CompanyRelationshipService } from './CompanyRelationshipService';
 
 export interface DuplicateCompany {
   id: string;
@@ -42,9 +43,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
   private companyEntityHelper = new CompanyEntityMixin();
   private knowledgeGraphService?: KnowledgeGraphService;
   private taggingService?: TaggingService;
-  
+  private relationshipService: CompanyRelationshipService;
+
   constructor(db: DatabaseService) {
     super(db);
+    this.relationshipService = new CompanyRelationshipService(db);
   }
 
   /**
@@ -65,7 +68,10 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
 
   async initialize(): Promise<void> {
     logger.info('CompanyIntelligenceService initialized');
-    
+
+    // Initialize relationship service
+    await this.relationshipService.initialize();
+
     // Initialize portfolio analysis cache if KG is available
     if (this.knowledgeGraphService) {
       await this.initializePortfolioCache();
@@ -88,6 +94,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
   }
 
   async shutdown(): Promise<void> {
+    await this.relationshipService.shutdown();
     logger.info('CompanyIntelligenceService shut down');
   }
 
@@ -181,7 +188,10 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       }
 
       // Transfer all relationships from duplicate to primary
-      await this.transferRelationships(duplicateId, primaryId);
+      const transferResult = await this.relationshipService.transferEmployments(duplicateId, primaryId);
+      if (!transferResult.success) {
+        throw new Error(`Failed to transfer relationships: ${transferResult.error}`);
+      }
 
       // Create audit trail
       await this.createMergeAuditTrail(primaryId, duplicateId, mergeData);
@@ -303,6 +313,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
 
   /**
    * Get professional context recommendations for a contact
+   * Delegates to CompanyRelationshipService for relationship management
    */
   async getContactCompanyContext(contactId: string): Promise<ServiceResult<{
     currentCompany?: Company;
@@ -318,66 +329,8 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       relevance: number;
     }>;
   }>> {
-    try {
-      // Get contact's employment history
-      const employments = await this.db.dbAll(
-        `SELECT e.id, e.from_entity_id, e.to_entity_id, e.metadata 
-         FROM relations e 
-         WHERE e.from_entity_id = ? AND e.type = 'employment' 
-         ORDER BY e.created_at DESC`,
-        [contactId]
-      );
-
-      const companies: Company[] = [];
-      let currentCompany: Company | undefined;
-
-      for (const employment of employments) {
-        const entity = await this.db.dbGet(
-          'SELECT * FROM entities WHERE id = ? AND type = "Company"',
-          [employment.to_entity_id]
-        );
-        
-        if (entity) {
-          const company = this.companyEntityHelper.entityToCompany(entity);
-          if (company) {
-            companies.push(company);
-            const metadata = JSON.parse(employment.metadata || '{}');
-            if (metadata.is_current && !currentCompany) {
-              currentCompany = company;
-            }
-          }
-        }
-      }
-
-      // Analyze industry context
-      const industries = companies
-        .map(c => c.industry)
-        .filter(Boolean) as string[];
-      
-      const industryContext = {
-        primaryIndustry: industries[0],
-        relatedIndustries: [...new Set(industries.slice(1))],
-        industryTrends: await this.getIndustryTrends(industries[0])
-      };
-
-      // Generate recommendations
-      const recommendations = await this.generateContextRecommendations(
-        contactId,
-        currentCompany,
-        companies,
-        industryContext
-      );
-
-      return ServiceResultBuilder.success({
-        currentCompany,
-        previousCompanies: companies.filter(c => c.id !== currentCompany?.id),
-        industryContext,
-        recommendations
-      });
-    } catch (error) {
-      logger.error('Failed to get contact company context', { error });
-      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to get contact company context');
-    }
+    // Delegate to the relationship service
+    return await this.relationshipService.getContactCompanyContext(contactId);
   }
 
   /**
@@ -802,56 +755,6 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     };
   }
 
-  /**
-   * Generate context-aware recommendations
-   */
-  private async generateContextRecommendations(
-    contactId: string,
-    currentCompany: Company | undefined,
-    companies: Company[],
-    industryContext: any
-  ): Promise<Array<{ type: 'connection' | 'opportunity' | 'insight'; message: string; relevance: number }>> {
-    const recommendations: Array<{ type: 'connection' | 'opportunity' | 'insight'; message: string; relevance: number }> = [];
-
-    // Connection recommendations based on company overlap
-    if (currentCompany && this.knowledgeGraphService) {
-      // Find other contacts in the same company
-      const colleaguesCount = await this.db.dbGet(
-        `SELECT COUNT(DISTINCT from_entity_id) as count 
-         FROM relations 
-         WHERE to_entity_id = ? AND type = 'employment' AND from_entity_id != ?`,
-        [currentCompany.id, contactId]
-      );
-
-      if (colleaguesCount?.count > 0) {
-        recommendations.push({
-          type: 'connection',
-          message: `${colleaguesCount.count} other contacts work at ${currentCompany.name}. Consider building your network there.`,
-          relevance: 0.9
-        });
-      }
-    }
-
-    // Industry insights
-    if (industryContext.primaryIndustry) {
-      recommendations.push({
-        type: 'insight',
-        message: `Contact has experience in ${industryContext.primaryIndustry}. This sector shows strong growth potential.`,
-        relevance: 0.7
-      });
-    }
-
-    // Career progression opportunities
-    if (companies.length > 2) {
-      recommendations.push({
-        type: 'opportunity',
-        message: `Contact has worked at ${companies.length} companies, showing diverse experience. Great for advisory or consulting roles.`,
-        relevance: 0.8
-      });
-    }
-
-    return recommendations.sort((a, b) => b.relevance - a.relevance);
-  }
 
   /**
    * Get industry trends (placeholder for future AI enhancement)
@@ -1294,37 +1197,6 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     return result;
   }
 
-  private async transferRelationships(fromCompanyId: string, toCompanyId: string): Promise<void> {
-    // Transfer employment relationships in relations table
-    await this.db.dbRun(
-      'UPDATE relations SET to_entity_id = ? WHERE to_entity_id = ? AND type = \'employment\'',
-      [toCompanyId, fromCompanyId]
-    );
-
-    // Handle duplicate employment relationships
-    const duplicateEmployments = await this.db.dbAll(`
-      SELECT from_entity_id, COUNT(*) as count
-      FROM relations
-      WHERE to_entity_id = ? AND type = 'employment'
-      GROUP BY from_entity_id
-      HAVING count > 1
-    `, [toCompanyId]);
-
-    // Keep only the most recent employment for each contact
-    for (const dup of duplicateEmployments) {
-      const employments = await this.db.dbAll(
-        'SELECT id FROM relations WHERE to_entity_id = ? AND from_entity_id = ? AND type = \'employment\' ORDER BY created_at DESC',
-        [toCompanyId, dup.from_entity_id]
-      );
-
-      // Delete all but the first (most recent)
-      for (let i = 1; i < employments.length; i++) {
-        await this.db.dbRun('DELETE FROM relations WHERE id = ?', [employments[i].id]);
-      }
-    }
-
-    logger.info('Transferred relationships', { fromCompanyId, toCompanyId });
-  }
 
   private async createMergeAuditTrail(
     primaryId: string,

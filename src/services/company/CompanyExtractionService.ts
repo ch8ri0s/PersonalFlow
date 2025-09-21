@@ -10,6 +10,7 @@ import {
 import { DomainAnalyzer, EmailSignatureParser, type EmailSignatureData } from '../../utils/domainAnalysis';
 
 import { Company, CompanyEmployment } from './CompanyService';
+import { CompanyRelationshipService } from './CompanyRelationshipService';
 import crypto from 'crypto';
 
 // Re-export for backward compatibility
@@ -27,6 +28,7 @@ export interface ExtractionResult {
  */
 export class CompanyExtractionService extends DatabaseTransactionMixin {
   private companyEntityHelper = new CompanyEntityMixin();
+  private relationshipService: CompanyRelationshipService;
   // Known domain mappings for common services that aren't companies
   private readonly NON_COMPANY_DOMAINS = new Set([
     'gmail.com',
@@ -173,13 +175,16 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
 
   constructor(db: DatabaseService) {
     super(db);
+    this.relationshipService = new CompanyRelationshipService(db);
   }
 
   async initialize(): Promise<void> {
+    await this.relationshipService.initialize();
     logger.info('CompanyExtractionService initialized');
   }
 
   async shutdown(): Promise<void> {
+    await this.relationshipService.shutdown();
     logger.info('CompanyExtractionService shut down');
   }
 
@@ -599,8 +604,8 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         const isNewCompany = await this.isNewlyCreatedCompany(company.id);
         const companiesCreated = isNewCompany ? 1 : 0;
 
-        // Link contact to company
-        const employmentResult = await this.linkContactToCompany(
+        // Link contact to company using relationship service
+        const employmentResult = await this.relationshipService.createEmployment(
           contact.id,
           company.id,
           {
@@ -610,7 +615,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
           }
         );
 
-        const employmentsCreated = employmentResult.isNew ? 1 : 0;
+        const employmentsCreated = employmentResult.success ? 1 : 0;
 
         return { companiesCreated, employmentsCreated };
       }
@@ -1009,90 +1014,6 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     return analysis.score;
   }
 
-  private async linkContactToCompany(
-    contactId: string,
-    companyId: string,
-    options: {
-      role?: string;
-      isPrimary?: boolean;
-      detectionMethod?: CompanyEmployment['detection_method'];
-    }
-  ): Promise<{ employment: CompanyEmployment; isNew: boolean }> {
-    // Check if employment already exists in relations table
-    const existingRelation = await this.db.dbGet(
-      "SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND type = 'employment'",
-      [contactId, companyId]
-    );
-
-    if (existingRelation) {
-      // Transform relation back to CompanyEmployment format
-      const properties = JSON.parse(existingRelation.properties || '{}');
-      const employment: CompanyEmployment = {
-        id: existingRelation.id,
-        contact_id: existingRelation.from_entity_id,
-        company_id: existingRelation.to_entity_id,
-        role: properties.role,
-        start_date: properties.start_date,
-        end_date: properties.end_date,
-        is_primary: Boolean(properties.is_primary),
-        confidence_score: existingRelation.confidence || 1.0,
-        detection_method: properties.detection_method || 'manual',
-        created_at: existingRelation.created_at,
-      };
-      return { employment, isNew: false };
-    }
-
-    // If setting as primary, unset other primary employments
-    if (options.isPrimary) {
-      // Get all employment relations for this contact
-      const otherEmployments = await this.db.dbAll(
-        "SELECT id, properties FROM relations WHERE from_entity_id = ? AND type = 'employment'",
-        [contactId]
-      );
-
-      // Update each to set is_primary to false
-      for (const emp of otherEmployments) {
-        const props = JSON.parse(emp.properties || '{}');
-        props.is_primary = false;
-        await this.db.dbRun(
-          'UPDATE relations SET properties = ? WHERE id = ?',
-          [JSON.stringify(props), emp.id]
-        );
-      }
-    }
-
-    const employment: CompanyEmployment = {
-      id: crypto.randomUUID(),
-      contact_id: contactId,
-      company_id: companyId,
-      role: options.role,
-      is_primary: options.isPrimary || false,
-      confidence_score: 0.8,
-      detection_method: options.detectionMethod || 'email_domain',
-      created_at: new Date().toISOString(),
-    };
-
-    // Insert into relations table
-    await this.db.dbRun(
-      `INSERT INTO relations
-       (id, from_entity_id, to_entity_id, type, properties, confidence, created_at)
-       VALUES (?, ?, ?, 'employment', ?, ?, ?)`,
-      [
-        employment.id,
-        employment.contact_id,
-        employment.company_id,
-        JSON.stringify({
-          role: employment.role,
-          is_primary: employment.is_primary,
-          detection_method: employment.detection_method,
-        }),
-        employment.confidence_score,
-        employment.created_at,
-      ]
-    );
-
-    return { employment, isNew: true };
-  }
 
   private async isNewlyCreatedCompany(companyId: string): Promise<boolean> {
     const entity = await this.db.dbGet(

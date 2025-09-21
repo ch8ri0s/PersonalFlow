@@ -1,0 +1,268 @@
+/**
+ * OpenAI Client Module
+ *
+ * Handles OpenAI-specific API implementation and communication
+ */
+
+import { logger } from '../../utils/logger';
+import { ServiceResult } from '../../types/services';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
+import {
+  withApiErrorHandling,
+  createErrorContext,
+} from '../../utils/errorHandling';
+import { ErrorMigrationHelpers } from '../../utils/modernErrorHandling';
+import {
+  AIProvider,
+  AIProviderClient,
+  AIGenerationOptions,
+  AIResponse,
+  OpenAIResponse,
+  TokenUsage,
+  AIError,
+  AIErrorType,
+  DEFAULT_COST_CONFIG,
+} from './types';
+
+/**
+ * OpenAI API client implementation
+ */
+export class OpenAIClient implements AIProviderClient {
+  private apiKey: string | null;
+  private model: string;
+  private baseUrl = 'https://api.openai.com/v1';
+
+  constructor(apiKey: string | null, model: string = 'gpt-4') {
+    this.apiKey = apiKey;
+    this.model = model;
+  }
+
+  /**
+   * Update API key
+   */
+  updateApiKey(apiKey: string | null): void {
+    this.apiKey = apiKey;
+  }
+
+  /**
+   * Update model
+   */
+  updateModel(model: string): void {
+    this.model = model;
+  }
+
+  /**
+   * Get provider type
+   */
+  getProvider(): AIProvider {
+    return AIProvider.OPENAI;
+  }
+
+  /**
+   * Get model name
+   */
+  getModelName(): string {
+    return this.model;
+  }
+
+  /**
+   * Validate configuration
+   */
+  async validateConfiguration(): Promise<boolean> {
+    if (!this.apiKey) {
+      logger.warn('[OpenAIClient] No API key configured');
+      return false;
+    }
+
+    try {
+      // Test with a minimal request
+      const response = await fetch(`${this.baseUrl}/models`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+      });
+
+      if (!response.ok) {
+        logger.error('[OpenAIClient] Configuration validation failed', {
+          status: response.status,
+          statusText: response.statusText,
+        });
+        return false;
+      }
+
+      logger.info('[OpenAIClient] Configuration validated successfully');
+      return true;
+    } catch (error) {
+      logger.error('[OpenAIClient] Configuration validation error', { error });
+      return false;
+    }
+  }
+
+  /**
+   * Generate text using OpenAI API
+   */
+  async generate(
+    prompt: string,
+    options?: AIGenerationOptions
+  ): Promise<ServiceResult<AIResponse>> {
+    if (!this.apiKey) {
+      const keyCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        'OpenAI API key not configured',
+        { service: 'OpenAIClient', operation: 'generate' }
+      );
+      if (keyCheck && 'error' in keyCheck) {
+        return ServiceResultBuilder.error(keyCheck.error!);
+      }
+    }
+
+    const result = await withApiErrorHandling(
+      async () => {
+        const startTime = Date.now();
+
+        const response = await fetch(`${this.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: this.model,
+            messages: [
+              { role: 'system', content: 'You are a helpful assistant.' },
+              { role: 'user', content: prompt },
+            ],
+            temperature: options?.temperature ?? 0.7,
+            max_tokens: options?.maxTokens ?? 1000,
+            top_p: options?.topP,
+          }),
+        });
+
+        const data = (await response.json()) as OpenAIResponse;
+
+        if (!response.ok) {
+          this.handleAPIError(response.status, data);
+        }
+
+        const latencyMs = Date.now() - startTime;
+        const tokenUsage = this.extractTokenUsage(data);
+        const cost = this.calculateCost(tokenUsage);
+
+        return {
+          response: data.choices[0].message.content,
+          metadata: {
+            model: this.model,
+            provider: AIProvider.OPENAI,
+            latencyMs,
+            tokenUsage,
+            cost,
+          },
+        } as AIResponse;
+      },
+      createErrorContext('generate text with OpenAI', 'OpenAIClient', {
+        model: this.model,
+        promptLength: prompt.length,
+        options,
+      }),
+      'OpenAI API'
+    );
+
+    if (!result.success) {
+      const errorResult = ErrorMigrationHelpers.validateCondition(
+        result.success,
+        result.error || 'Failed to generate text with OpenAI',
+        { service: 'OpenAIClient', operation: 'generate' }
+      );
+      if (errorResult && 'error' in errorResult) {
+        return ServiceResultBuilder.error(errorResult.error!);
+      }
+    }
+
+    return ServiceResultBuilder.success(result.data!);
+  }
+
+  /**
+   * Handle API errors
+   */
+  private handleAPIError(status: number, data: OpenAIResponse): void {
+    let errorType = AIErrorType.PROVIDER_ERROR;
+    let message = data.error?.message || 'OpenAI API error';
+
+    switch (status) {
+      case 401:
+        errorType = AIErrorType.INVALID_KEY;
+        message = 'Invalid OpenAI API key';
+        break;
+      case 429:
+        errorType = AIErrorType.RATE_LIMIT;
+        message = 'OpenAI rate limit exceeded';
+        break;
+      case 500:
+      case 502:
+      case 503:
+        errorType = AIErrorType.PROVIDER_ERROR;
+        message = 'OpenAI service error';
+        break;
+      default:
+        break;
+    }
+
+    throw new AIError(message, errorType, AIProvider.OPENAI, {
+      status,
+      error: data.error,
+    });
+  }
+
+  /**
+   * Extract token usage from response
+   */
+  private extractTokenUsage(data: OpenAIResponse): TokenUsage {
+    if (data.usage) {
+      return {
+        input: data.usage.prompt_tokens,
+        output: data.usage.completion_tokens,
+        total: data.usage.total_tokens,
+      };
+    }
+
+    // Estimate if not provided
+    const inputEstimate = Math.ceil(data.choices[0].message.content.length / 4);
+    const outputEstimate = Math.ceil(data.choices[0].message.content.length / 4);
+
+    return {
+      input: inputEstimate,
+      output: outputEstimate,
+      total: inputEstimate + outputEstimate,
+    };
+  }
+
+  /**
+   * Calculate cost based on token usage
+   */
+  private calculateCost(tokenUsage: TokenUsage): number {
+    const isGPT4 = this.model.includes('gpt-4');
+    const costs = isGPT4
+      ? DEFAULT_COST_CONFIG.openai.gpt4
+      : DEFAULT_COST_CONFIG.openai.gpt35;
+
+    const inputCost = (tokenUsage.input / 1000) * costs.input;
+    const outputCost = (tokenUsage.output / 1000) * costs.output;
+
+    return inputCost + outputCost;
+  }
+
+  /**
+   * Create a streaming response (future enhancement)
+   */
+  async *generateStream(
+    prompt: string,
+    options?: AIGenerationOptions
+  ): AsyncGenerator<string, void, unknown> {
+    // Placeholder for streaming implementation
+    const result = await this.generate(prompt, options);
+    if (result.success && result.data) {
+      yield result.data.response;
+    }
+  }
+}

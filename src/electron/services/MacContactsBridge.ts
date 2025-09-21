@@ -29,7 +29,8 @@ export interface MacContactRecord {
 
 interface RpcRequest {
   id: string;
-  method: 'status' | 'authorize' | 'list' | 'search' | 'getById' | 'getChanges';
+  method: 'status' | 'authorize' | 'list' | 'search' | 'getById' | 'getChanges' |
+         'create' | 'update' | 'delete' | 'bulkImport' | 'bulkExport' | 'getGroups';
   params?: Record<string, any>;
 }
 
@@ -207,8 +208,102 @@ export class MacContactsBridge {
     }
   }
 
-  async getChanges(_sinceToken?: string): Promise<{ contacts: MacContactRecord[]; deletes: string[]; nextToken?: string }> {
-    // Placeholder until change tracking is implemented in helper
-    return { contacts: [], deletes: [] };
+  async getChanges(sinceToken?: string): Promise<{ contacts: MacContactRecord[]; deletes: string[]; nextToken?: string }> {
+    if (!(await this.getStatus()).authorized) return { contacts: [], deletes: [] };
+    try {
+      const result = await this.call<{ contacts: MacContactRecord[]; deletes: string[]; nextToken?: string }>('getChanges', { sinceToken });
+      return result || { contacts: [], deletes: [] };
+    } catch {
+      return { contacts: [], deletes: [] };
+    }
+  }
+
+  // New write capabilities for two-way sync
+  async create(contact: Omit<MacContactRecord, 'id'>): Promise<MacContactRecord | null> {
+    if (!(await this.getStatus()).authorized) return null;
+    try {
+      const created = await this.call<MacContactRecord>('create', { contact });
+      return created || null;
+    } catch (error) {
+      logger.error('Failed to create Apple Contact', { error });
+      return null;
+    }
+  }
+
+  async update(id: string, contact: Partial<MacContactRecord>): Promise<MacContactRecord | null> {
+    if (!(await this.getStatus()).authorized) return null;
+    try {
+      const updated = await this.call<MacContactRecord>('update', { id, contact });
+      return updated || null;
+    } catch (error) {
+      logger.error('Failed to update Apple Contact', { id, error });
+      return null;
+    }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    if (!(await this.getStatus()).authorized) return false;
+    try {
+      const result = await this.call<{ success: boolean }>('delete', { id });
+      return result?.success || false;
+    } catch (error) {
+      logger.error('Failed to delete Apple Contact', { id, error });
+      return false;
+    }
+  }
+
+  async bulkImport(params?: { limit?: number; offset?: number; groupId?: string }): Promise<{
+    contacts: MacContactRecord[];
+    total: number;
+    hasMore: boolean;
+  }> {
+    if (!(await this.getStatus()).authorized) {
+      return { contacts: [], total: 0, hasMore: false };
+    }
+    try {
+      const result = await this.call<{
+        contacts: MacContactRecord[];
+        total: number;
+        hasMore: boolean;
+      }>('bulkImport', params);
+      return result || { contacts: [], total: 0, hasMore: false };
+    } catch (error) {
+      logger.error('Failed to bulk import Apple Contacts', { error });
+      return { contacts: [], total: 0, hasMore: false };
+    }
+  }
+
+  async bulkExport(contacts: MacContactRecord[]): Promise<{
+    success: boolean;
+    exported: number;
+    failed: number;
+    errors?: string[];
+  }> {
+    if (!(await this.getStatus()).authorized) {
+      return { success: false, exported: 0, failed: contacts.length };
+    }
+    try {
+      const result = await this.call<{
+        success: boolean;
+        exported: number;
+        failed: number;
+        errors?: string[];
+      }>('bulkExport', { contacts });
+      return result || { success: false, exported: 0, failed: contacts.length };
+    } catch (error) {
+      logger.error('Failed to bulk export to Apple Contacts', { error });
+      return { success: false, exported: 0, failed: contacts.length };
+    }
+  }
+
+  async getGroups(): Promise<Array<{ id: string; name: string; count: number }>> {
+    if (!(await this.getStatus()).authorized) return [];
+    try {
+      const groups = await this.call<Array<{ id: string; name: string; count: number }>>('getGroups');
+      return groups || [];
+    } catch (error) {
+      logger.error('Failed to get Apple Contact groups', { error });
+      return [];
+    }
   }
 }

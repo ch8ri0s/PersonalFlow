@@ -112,8 +112,8 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       // Initialize AI services
       const { default: AIServiceClass } = await import('../AIService');
       const { default: TransformersServiceClass } = await import('../TransformersService');
-      
-      this.aiService = new AIServiceClass(null, null);
+
+      this.aiService = new AIServiceClass();
       this.transformersService = new TransformersServiceClass();
 
       // Initialize services if available
@@ -142,13 +142,13 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
    * Enhance company data using AI
    */
   async enhanceCompany(companyId: string): Promise<ServiceResult<EnhancementResult>> {
-    return withServiceErrorHandling(async () => {
+    const result = await withServiceErrorHandling(async () => {
       const entity = await this.db.dbGet(
         'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
-      const company = this.companyEntityHelper['entityToCompany'](entity);
+      const company = this.companyEntityHelper.entityToCompany(entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -177,7 +177,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       }
 
       // Step 3: AI-powered enrichment
-      if (this.aiService && this.aiService.isInitialized()) {
+      if (this.aiService && this.initialized) {
         const aiEnrichment = await this.enrichWithAI(company, enhancedData);
         if (aiEnrichment) {
           enhancedData = { ...enhancedData, ...aiEnrichment.data };
@@ -187,7 +187,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       }
 
       // Step 4: Update company with enhanced data
-      const updatedCompany = await this.executeInTransaction(async () => {
+      const updatedCompany = await this.withTransaction(async (db) => {
         if (fieldsEnhanced.length > 0) {
           const updateFields = Object.keys(enhancedData)
             .filter(key => enhancedData[key as keyof Company] !== undefined)
@@ -210,14 +210,14 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
             ...enhancedData,
             confidence_score: newConfidence
           };
-          await this.companyEntityHelper['updateCompanyEntity'](this.db, companyId, updatesWithConfidence);
+          await this.companyEntityHelper.updateCompanyEntity(db, companyId, updatesWithConfidence);
         }
 
-        const updatedEntity = await this.db.dbGet(
+        const updatedEntity = await db.dbGet(
           'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
-        return this.companyEntityHelper['entityToCompany'](updatedEntity);
+        return this.companyEntityHelper.entityToCompany(updatedEntity);
       });
 
       const result: EnhancementResult = {
@@ -233,21 +233,23 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         newConfidence: result.confidence
       });
 
-      return { success: true, data: result };
+      return result;
     });
+
+    return result.success ? { success: true, data: result.data! } : { success: false, error: result.error };
   }
 
   /**
    * Classify company industry using AI
    */
   async classifyIndustry(companyId: string): Promise<ServiceResult<IndustryClassification>> {
-    return withServiceErrorHandling(async () => {
+    const result = await withServiceErrorHandling(async () => {
       const entity = await this.db.dbGet(
         'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
-      const company = this.companyEntityHelper['entityToCompany'](entity);
+      const company = this.companyEntityHelper.entityToCompany(entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -258,7 +260,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       let classification: IndustryClassification | null = null;
 
       // Try AI classification first
-      if (this.aiService && this.aiService.isInitialized()) {
+      if (this.aiService && this.initialized) {
         classification = await this.classifyWithAI(company, context);
       } else if (this.transformersService) {
         classification = await this.classifyWithTransformers(company, context);
@@ -298,8 +300,10 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         confidence: classification.confidence
       });
 
-      return { success: true, data: classification };
+      return classification;
     });
+
+    return result.success ? { success: true, data: result.data! } : { success: false, error: result.error };
   }
 
   /**
@@ -313,13 +317,13 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       feedback?: string;
     }
   ): Promise<ServiceResult<Company>> {
-    return withServiceErrorHandling(async () => {
+    const result = await withServiceErrorHandling(async () => {
       const entity = await this.db.dbGet(
         'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
-      const company = this.companyEntityHelper['entityToCompany'](entity);
+      const company = this.companyEntityHelper.entityToCompany(entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -339,8 +343,8 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       };
 
       // Update entity with verified data
-      const updatedCompany = await this.executeInTransaction(async () => {
-        const currentEntity = await this.db.dbGet(
+      const updatedCompany = await this.withTransaction(async (db) => {
+        const currentEntity = await db.dbGet(
           'SELECT properties FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
@@ -351,7 +355,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
           properties.sector = verification.verifiedClassification.sector;
           properties.confidence_score = 1.0; // Maximum confidence for manually verified data
           
-          await this.db.dbRun(
+          await db.dbRun(
             'UPDATE entities SET properties = ?, updated_at = ? WHERE id = ?',
             [
               JSON.stringify(properties),
@@ -364,11 +368,11 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         // Store verification feedback for model improvement
         await this.storeVerificationFeedback(verification);
 
-        const updatedEntity = await this.db.dbGet(
+        const updatedEntity = await db.dbGet(
           'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
-        return this.companyEntityHelper['entityToCompany'](updatedEntity);
+        return this.companyEntityHelper.entityToCompany(updatedEntity);
       });
 
       logger.info('Company manually verified', {
@@ -377,8 +381,10 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         verifiedIndustry: verification.verifiedClassification.industry
       });
 
-      return { success: true, data: updatedCompany! };
+      return updatedCompany!;
     });
+
+    return result.success ? { success: true, data: result.data! } : { success: false, error: result.error };
   }
 
   // ==================== Private Helper Methods ====================
@@ -620,7 +626,7 @@ Respond with industry name only.`;
     company: Company,
     currentEnhancements: Partial<Company>
   ): Promise<{ data: Partial<Company>; fieldsEnhanced: string[] } | null> {
-    if (!this.aiService || !this.aiService.isInitialized()) return null;
+    if (!this.aiService || !this.initialized) return null;
 
     let opikTrace = null;
     if (this.opikService) {

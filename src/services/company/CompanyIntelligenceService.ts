@@ -97,43 +97,16 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
    */
   async findDuplicates(targetCompany?: Partial<Company>): Promise<ServiceResult<DuplicateCompany[]>> {
     try {
-      const duplicates: DuplicateCompany[] = [];
+      let duplicates: DuplicateCompany[] = [];
 
       if (targetCompany) {
         // Find duplicates for a specific company
-        const entities = await this.db.dbAll(
-          'SELECT * FROM entities WHERE type = \'Company\' AND id != ? ORDER BY created_at DESC',
-          [targetCompany.id || 'new']
-        );
-        const companies = entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
-
-        for (const company of companies) {
-          const similarity = this.calculateSimilarity(targetCompany, company);
-          if (similarity.score >= 0.7) {
-            duplicates.push(this.createDuplicateEntry(targetCompany as Company, company, similarity));
-          }
-        }
+        const companies = await this.getCompaniesExcept(targetCompany.id);
+        duplicates = this.findDuplicatesForTarget(targetCompany, companies);
       } else {
         // Find all duplicates in the database
-        const entities = await this.db.dbAll(
-          'SELECT * FROM entities WHERE type = \'Company\' ORDER BY created_at DESC'
-        );
-        const companies = entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
-
-        const processedPairs = new Set<string>();
-
-        for (let i = 0; i < companies.length; i++) {
-          for (let j = i + 1; j < companies.length; j++) {
-            const pairId = [companies[i].id, companies[j].id].sort().join('___');
-            if (processedPairs.has(pairId)) continue;
-            processedPairs.add(pairId);
-
-            const similarity = this.calculateSimilarity(companies[i], companies[j]);
-            if (similarity.score >= 0.7) {
-              duplicates.push(this.createDuplicateEntry(companies[i], companies[j], similarity));
-            }
-          }
-        }
+        const companies = await this.getAllCompanies();
+        duplicates = this.findAllDuplicatePairs(companies);
       }
 
       logger.info('Duplicate detection completed', { duplicatesFound: duplicates.length });
@@ -304,39 +277,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
 
       const analysis = {
         totalCompanies: companies.length,
-        byIndustry: {} as Record<string, { count: number; companies: Company[] }>,
-        bySector: {} as Record<string, { count: number; companies: Company[] }>,
-        bySize: {} as Record<string, { count: number; companies: Company[] }>,
+        byIndustry: this.groupCompaniesByIndustry(companies),
+        bySector: this.groupCompaniesBySector(companies),
+        bySize: this.groupCompaniesBySize(companies),
         networkInsights: undefined as any
       };
-
-      // Group by industry
-      companies.forEach(company => {
-        if (company.industry) {
-          if (!analysis.byIndustry[company.industry]) {
-            analysis.byIndustry[company.industry] = { count: 0, companies: [] };
-          }
-          analysis.byIndustry[company.industry].count++;
-          analysis.byIndustry[company.industry].companies.push(company);
-        }
-
-        // Group by sector
-        if (company.sector) {
-          if (!analysis.bySector[company.sector]) {
-            analysis.bySector[company.sector] = { count: 0, companies: [] };
-          }
-          analysis.bySector[company.sector].count++;
-          analysis.bySector[company.sector].companies.push(company);
-        }
-
-        // Group by size
-        const sizeCategory = this.categorizeCompanySize(company);
-        if (!analysis.bySize[sizeCategory]) {
-          analysis.bySize[sizeCategory] = { count: 0, companies: [] };
-        }
-        analysis.bySize[sizeCategory].count++;
-        analysis.bySize[sizeCategory].companies.push(company);
-      });
 
       // Add KnowledgeGraph network insights if available
       if (this.knowledgeGraphService) {
@@ -997,6 +942,122 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
   }
 
   // ==================== Private Helper Methods ====================
+
+  /**
+   * Get all companies from the database
+   */
+  private async getAllCompanies(): Promise<Company[]> {
+    const entities = await this.db.dbAll(
+      'SELECT * FROM entities WHERE type = \'Company\' ORDER BY created_at DESC'
+    );
+    return entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
+  }
+
+  /**
+   * Get all companies except the target company
+   */
+  private async getCompaniesExcept(excludeId?: string): Promise<Company[]> {
+    const entities = await this.db.dbAll(
+      'SELECT * FROM entities WHERE type = \'Company\' AND id != ? ORDER BY created_at DESC',
+      [excludeId || 'new']
+    );
+    return entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
+  }
+
+  /**
+   * Find duplicates for a specific target company
+   */
+  private findDuplicatesForTarget(targetCompany: Partial<Company>, companies: Company[]): DuplicateCompany[] {
+    const duplicates: DuplicateCompany[] = [];
+
+    for (const company of companies) {
+      const similarity = this.calculateSimilarity(targetCompany, company);
+      if (similarity.score >= 0.7) {
+        duplicates.push(this.createDuplicateEntry(targetCompany as Company, company, similarity));
+      }
+    }
+
+    return duplicates;
+  }
+
+  /**
+   * Find all duplicate pairs in a list of companies
+   */
+  private findAllDuplicatePairs(companies: Company[]): DuplicateCompany[] {
+    const duplicates: DuplicateCompany[] = [];
+    const processedPairs = new Set<string>();
+
+    for (let i = 0; i < companies.length; i++) {
+      for (let j = i + 1; j < companies.length; j++) {
+        const pairId = [companies[i].id, companies[j].id].sort().join('___');
+        if (processedPairs.has(pairId)) continue;
+        processedPairs.add(pairId);
+
+        const similarity = this.calculateSimilarity(companies[i], companies[j]);
+        if (similarity.score >= 0.7) {
+          duplicates.push(this.createDuplicateEntry(companies[i], companies[j], similarity));
+        }
+      }
+    }
+
+    return duplicates;
+  }
+
+  /**
+   * Group companies by industry
+   */
+  private groupCompaniesByIndustry(companies: Company[]): Record<string, { count: number; companies: Company[] }> {
+    const grouped: Record<string, { count: number; companies: Company[] }> = {};
+
+    companies.forEach(company => {
+      if (company.industry) {
+        if (!grouped[company.industry]) {
+          grouped[company.industry] = { count: 0, companies: [] };
+        }
+        grouped[company.industry].count++;
+        grouped[company.industry].companies.push(company);
+      }
+    });
+
+    return grouped;
+  }
+
+  /**
+   * Group companies by sector
+   */
+  private groupCompaniesBySector(companies: Company[]): Record<string, { count: number; companies: Company[] }> {
+    const grouped: Record<string, { count: number; companies: Company[] }> = {};
+
+    companies.forEach(company => {
+      if (company.sector) {
+        if (!grouped[company.sector]) {
+          grouped[company.sector] = { count: 0, companies: [] };
+        }
+        grouped[company.sector].count++;
+        grouped[company.sector].companies.push(company);
+      }
+    });
+
+    return grouped;
+  }
+
+  /**
+   * Group companies by size category
+   */
+  private groupCompaniesBySize(companies: Company[]): Record<string, { count: number; companies: Company[] }> {
+    const grouped: Record<string, { count: number; companies: Company[] }> = {};
+
+    companies.forEach(company => {
+      const sizeCategory = this.categorizeCompanySize(company);
+      if (!grouped[sizeCategory]) {
+        grouped[sizeCategory] = { count: 0, companies: [] };
+      }
+      grouped[sizeCategory].count++;
+      grouped[sizeCategory].companies.push(company);
+    });
+
+    return grouped;
+  }
 
   private calculateSimilarity(company1: Partial<Company>, company2: Partial<Company>): {
     score: number;

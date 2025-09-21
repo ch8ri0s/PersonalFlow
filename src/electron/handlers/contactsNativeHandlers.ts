@@ -49,6 +49,105 @@ class MacContactsServiceWrapper {
     );
   }
 
+  async importContacts(params?: { limit?: number; offset?: number; groupId?: string }): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'MacContactsBridge',
+      this.bridge,
+      async () => {
+        const result = await this.bridge.bulkImport(params);
+        return createSuccessResult(result, 'Contacts imported successfully');
+      }
+    );
+  }
+
+  async exportContacts(contacts: any[]): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'MacContactsBridge',
+      this.bridge,
+      async () => {
+        const result = await this.bridge.bulkExport(contacts);
+        return createSuccessResult(result, 'Contacts exported successfully');
+      }
+    );
+  }
+
+  async getGroups(): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'MacContactsBridge',
+      this.bridge,
+      async () => {
+        const groups = await this.bridge.getGroups();
+        return createSuccessResult(groups, 'Contact groups retrieved successfully');
+      }
+    );
+  }
+
+  async getChanges(sinceToken?: string): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'MacContactsBridge',
+      this.bridge,
+      async () => {
+        const changes = await this.bridge.getChanges(sinceToken);
+        return createSuccessResult(changes, 'Contact changes retrieved successfully');
+      }
+    );
+  }
+
+
+  async createContact(contact: any): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'MacContactsBridge',
+      this.bridge,
+      async () => {
+        const created = await this.bridge.create(contact);
+        if (!created) {
+          return createErrorResult(
+            new Error('Failed to create contact'),
+            IpcErrorCode.INTERNAL_ERROR,
+            'MacContactsBridge'
+          );
+        }
+        return createSuccessResult(created, 'Contact created successfully');
+      }
+    );
+  }
+
+  async updateContact(id: string, contact: any): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'MacContactsBridge',
+      this.bridge,
+      async () => {
+        const updated = await this.bridge.update(id, contact);
+        if (!updated) {
+          return createErrorResult(
+            new Error('Failed to update contact'),
+            IpcErrorCode.INTERNAL_ERROR,
+            'MacContactsBridge'
+          );
+        }
+        return createSuccessResult(updated, 'Contact updated successfully');
+      }
+    );
+  }
+
+  async deleteContact(id: string): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'MacContactsBridge',
+      this.bridge,
+      async () => {
+        const deleted = await this.bridge.delete(id);
+        if (!deleted) {
+          return createErrorResult(
+            new Error('Failed to delete contact'),
+            IpcErrorCode.INTERNAL_ERROR,
+            'MacContactsBridge'
+          );
+        }
+        return createSuccessResult({ success: true }, 'Contact deleted successfully');
+      }
+    );
+  }
+
   async list(params?: any): Promise<ServiceResult<any>> {
     return withServiceCall(
       'MacContactsBridge',
@@ -98,16 +197,6 @@ class MacContactsServiceWrapper {
     );
   }
 
-  async getChanges(sinceToken?: string): Promise<ServiceResult<any>> {
-    return withServiceCall(
-      'MacContactsBridge',
-      this.bridge,
-      async () => {
-        const changes = await this.bridge.getChanges(sinceToken);
-        return createSuccessResult(changes, 'Mac Contacts changes retrieved successfully');
-      }
-    );
-  }
 }
 
 export function registerContactsNativeHandlers(ipcMain: IpcMain): string[] {
@@ -169,6 +258,94 @@ export function registerContactsNativeHandlers(ipcMain: IpcMain): string[] {
   );
   events.push(listEvent);
 
+  // Import contacts handler
+  const importEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contactsNative:import',
+    (params?: any) => wrapper.importContacts(params),
+    {
+      context: 'Mac Contacts Handler',
+      operation: 'Import Contacts',
+    }
+  );
+  events.push(importEvent);
+
+  // Export contacts handler
+  const exportEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contactsNative:export',
+    (contacts: any[]) => wrapper.exportContacts(contacts),
+    {
+      context: 'Mac Contacts Handler',
+      operation: 'Export Contacts',
+      requiredParams: ['contacts'],
+    }
+  );
+  events.push(exportEvent);
+
+  // Get groups handler
+  const getGroupsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contactsNative:getGroups',
+    () => wrapper.getGroups(),
+    {
+      context: 'Mac Contacts Handler',
+      operation: 'Get Contact Groups',
+    }
+  );
+  events.push(getGroupsEvent);
+
+  // Get changes handler
+  const getChangesEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contactsNative:getChanges',
+    (sinceToken?: string) => wrapper.getChanges(sinceToken),
+    {
+      context: 'Mac Contacts Handler',
+      operation: 'Get Contact Changes',
+    }
+  );
+  events.push(getChangesEvent);
+
+  // Create contact handler
+  const createEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contactsNative:create',
+    (contact: any) => wrapper.createContact(contact),
+    {
+      context: 'Mac Contacts Handler',
+      operation: 'Create Contact',
+      requiredParams: ['contact'],
+    }
+  );
+  events.push(createEvent);
+
+  // Update contact handler
+  const updateEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contactsNative:update',
+    (id: string, contact: any) => wrapper.updateContact(id, contact),
+    {
+      context: 'Mac Contacts Handler',
+      operation: 'Update Contact',
+      requiredParams: ['id', 'contact'],
+    }
+  );
+  events.push(updateEvent);
+
+  // Delete contact handler
+  const deleteEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contactsNative:delete',
+    (id: string) => wrapper.deleteContact(id),
+    {
+      context: 'Mac Contacts Handler',
+      operation: 'Delete Contact',
+      requiredParams: ['id'],
+    }
+  );
+  events.push(deleteEvent);
+
   // Search contacts handler
   const searchEvent = HandlerFactory.createCustomHandler(
     ipcMain,
@@ -203,21 +380,6 @@ export function registerContactsNativeHandlers(ipcMain: IpcMain): string[] {
   );
   events.push(getByIdEvent);
 
-  // Get changes handler
-  const getChangesEvent = HandlerFactory.createCustomHandler(
-    ipcMain,
-    'contactsNative:getChanges',
-    (sinceToken?: string) => wrapper.getChanges(sinceToken),
-    {
-      context: 'Mac Contacts Handler',
-      operation: 'Get Changes',
-      validateParams: (args) => {
-        const [sinceToken] = args;
-        return !sinceToken || typeof sinceToken === 'string';
-      },
-    }
-  );
-  events.push(getChangesEvent);
 
   logger.info('Mac Contacts handlers registered successfully using HandlerFactory:', {
     events: events,

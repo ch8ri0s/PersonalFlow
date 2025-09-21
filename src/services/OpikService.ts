@@ -43,6 +43,90 @@ export interface OpikConfiguration {
   endpoint?: string;
   projectName?: string;
   workspace?: string;
+  // Circuit breaker configuration
+  circuitBreaker?: {
+    enabled: boolean;
+    failureThreshold: number;
+    recoveryTimeoutMs: number;
+    monitorWindowMs: number;
+  };
+  // Batch configuration
+  batchSize?: number;
+  flushIntervalMs?: number;
+  retryAttempts?: number;
+  timeoutMs?: number;
+}
+
+// Circuit breaker states
+enum CircuitBreakerState {
+  CLOSED = 'CLOSED',    // Normal operation
+  OPEN = 'OPEN',        // Blocking calls
+  HALF_OPEN = 'HALF_OPEN' // Testing recovery
+}
+
+class OpikCircuitBreaker {
+  private state: CircuitBreakerState = CircuitBreakerState.CLOSED;
+  private failureCount = 0;
+  private lastFailureTime = 0;
+  private readonly failureThreshold: number;
+  private readonly recoveryTimeoutMs: number;
+  private readonly monitorWindowMs: number;
+
+  constructor(config: OpikConfiguration['circuitBreaker']) {
+    this.failureThreshold = config?.failureThreshold || 5;
+    this.recoveryTimeoutMs = config?.recoveryTimeoutMs || 60000; // 1 minute
+    this.monitorWindowMs = config?.monitorWindowMs || 300000; // 5 minutes
+  }
+
+  async execute<T>(operation: () => Promise<T>): Promise<T | null> {
+    if (this.state === CircuitBreakerState.OPEN) {
+      if (Date.now() - this.lastFailureTime > this.recoveryTimeoutMs) {
+        this.state = CircuitBreakerState.HALF_OPEN;
+        logger.info('OpikCircuitBreaker: Attempting recovery (HALF_OPEN)');
+      } else {
+        // Circuit is open, fail fast
+        return null;
+      }
+    }
+
+    try {
+      const result = await operation();
+      this.onSuccess();
+      return result;
+    } catch (error) {
+      this.onFailure();
+      throw error;
+    }
+  }
+
+  private onSuccess(): void {
+    this.failureCount = 0;
+    this.state = CircuitBreakerState.CLOSED;
+  }
+
+  private onFailure(): void {
+    this.failureCount++;
+    this.lastFailureTime = Date.now();
+
+    if (this.failureCount >= this.failureThreshold) {
+      this.state = CircuitBreakerState.OPEN;
+      logger.warn(`OpikCircuitBreaker: Circuit opened after ${this.failureCount} failures`);
+    }
+  }
+
+  getState(): CircuitBreakerState {
+    return this.state;
+  }
+
+  isCallAllowed(): boolean {
+    return this.state !== CircuitBreakerState.OPEN;
+  }
+
+  reset(): void {
+    this.state = CircuitBreakerState.CLOSED;
+    this.failureCount = 0;
+    this.lastFailureTime = 0;
+  }
 }
 
 /**
@@ -53,6 +137,9 @@ export class OpikService extends BaseService {
   private config: OpikConfiguration;
   private settingsService: SettingsService;
   private analyticsService: PrivacyCompliantAnalyticsService | null = null;
+  private circuitBreaker: OpikCircuitBreaker;
+  private pendingTraces: Map<string, any> = new Map();
+  private flushTimer: NodeJS.Timeout | null = null;
 
   constructor(settingsService: SettingsService, analyticsService?: PrivacyCompliantAnalyticsService) {
     super('OpikService');
@@ -61,8 +148,19 @@ export class OpikService extends BaseService {
     this.config = {
       enabled: false,
       projectName: 'PersonalFlow-CRM',
-      workspace: 'default'
+      workspace: 'default',
+      circuitBreaker: {
+        enabled: true,
+        failureThreshold: 5,
+        recoveryTimeoutMs: 60000,
+        monitorWindowMs: 300000
+      },
+      batchSize: 10,
+      flushIntervalMs: 5000,
+      retryAttempts: 3,
+      timeoutMs: 10000
     };
+    this.circuitBreaker = new OpikCircuitBreaker(this.config.circuitBreaker);
   }
 
   /**
@@ -202,12 +300,13 @@ export class OpikService extends BaseService {
   /**
    * Create a new trace for LLM operations
    */
-  async createTrace(
-    name: string,
-    input: any,
-    metadata?: Record<string, any>,
-    tags?: string[]
-  ): Promise<ServiceResult<string | null>> {
+  async createTrace(params: {
+    name: string;
+    input?: any;
+    metadata?: Record<string, any>;
+    tags?: string[];
+  }): Promise<{ id: string } | null> {
+    const { name, input, metadata, tags } = params;
     logger.debug('[Opik] createTrace called', {
       name,
       input: typeof input === 'object' ? JSON.stringify(input).substring(0, 100) : String(input).substring(0, 100),
@@ -220,61 +319,179 @@ export class OpikService extends BaseService {
 
     if (!this.isEnabled()) {
       logger.warn('[Opik] Trace not created - service disabled', { name });
-      return ServiceResultBuilder.success(null);
+      return null;
     }
 
     if (!this.client) {
       logger.warn('[Opik] Trace not created - client not initialized', { name });
-      return ServiceResultBuilder.success(null);
+      return null;
     }
 
     // Check privacy consent before creating traces
     if (this.analyticsService && !this.analyticsService.hasConsent()) {
       logger.info('[Opik] Trace not created - analytics consent not given', { name });
-      return ServiceResultBuilder.success(null);
+      return null;
     }
 
-    const result = await withApiErrorHandling(
-      async () => {
-        // Sanitize input and metadata to remove PII
-        const sanitizedInput = this.sanitizeObject(input);
-        const sanitizedMetadata = this.sanitizeObject({
-          ...metadata,
-          service: 'PersonalFlow-CRM',
-          version: process.env.npm_package_version || '1.0.5'
-        });
+    // Use circuit breaker for external Opik API calls
+    const traceId = await this.circuitBreaker.execute(async () => {
+      const result = await withApiErrorHandling(
+        async () => {
+          // Sanitize input and metadata to remove PII
+          const sanitizedInput = this.sanitizeObject(input);
+          const sanitizedMetadata = this.sanitizeObject({
+            ...metadata,
+            service: 'PersonalFlow-CRM',
+            version: process.env.npm_package_version || '1.0.5'
+          });
 
-        const trace = {
+          const trace = {
+            name,
+            input: sanitizedInput,
+            startTime: new Date(),
+            metadata: sanitizedMetadata,
+            tags: ['personalflow-crm', ...(tags || [])]
+          };
+
+          logger.info('[Opik] Creating trace', { 
+            name, 
+            traceDataSize: JSON.stringify(trace).length,
+            tags: trace.tags,
+            metadataKeys: Object.keys(trace.metadata),
+            circuitBreakerState: this.circuitBreaker.getState()
+          });
+
+          const traceId = await this.client!.trace(trace);
+          
+          logger.info('[Opik] Trace created successfully', { traceId, name });
+          return traceId;
+        },
+        createErrorContext('create Opik trace', 'OpikService', { 
           name,
-          input: sanitizedInput,
-          startTime: new Date(),
-          metadata: sanitizedMetadata,
-          tags: ['personalflow-crm', ...(tags || [])]
-        };
+          tagsCount: tags?.length || 0,
+          hasMetadata: !!metadata 
+        }),
+        'Opik API'
+      );
 
-        logger.info('[Opik] Creating trace', { 
-          name, 
-          traceDataSize: JSON.stringify(trace).length,
-          tags: trace.tags,
-          metadataKeys: Object.keys(trace.metadata)
-        });
+      return result.success 
+        ? result.data || null
+        : null;
+    });
 
-        const traceId = await this.client!.trace(trace);
-        
-        logger.info('[Opik] Trace created successfully', { traceId, name });
-        return traceId;
-      },
-      createErrorContext('create Opik trace', 'OpikService', { 
+    if (traceId === null) {
+      // Circuit breaker is open or API call failed
+      logger.warn('[Opik] Trace creation blocked by circuit breaker or API failure', { 
         name,
-        tagsCount: tags?.length || 0,
-        hasMetadata: !!metadata 
-      }),
-      'Opik API'
-    );
+        circuitBreakerState: this.circuitBreaker.getState()
+      });
+      return null; // Graceful degradation
+    }
 
-    return result.success 
-      ? ServiceResultBuilder.success(result.data || null)
-      : ServiceResultBuilder.fromError(result.error, 'Failed to create Opik trace');
+    return { id: traceId };
+  }
+
+  /**
+   * Update runtime Opik configuration
+   */
+  async updateConfiguration(newConfig: Partial<OpikConfiguration>): Promise<void> {
+    logger.info('[Opik] Updating configuration', { 
+      currentConfig: this.config,
+      newConfig 
+    });
+
+    // Update configuration
+    this.config = { ...this.config, ...newConfig };
+
+    // Reinitialize circuit breaker if circuit breaker config changed
+    if (newConfig.circuitBreaker) {
+      this.circuitBreaker = new OpikCircuitBreaker(this.config.circuitBreaker);
+      logger.info('[Opik] Circuit breaker reconfigured', {
+        failureThreshold: this.config.circuitBreaker?.failureThreshold,
+        recoveryTimeoutMs: this.config.circuitBreaker?.recoveryTimeoutMs
+      });
+    }
+
+    // Update flush timer if interval changed
+    if (newConfig.flushIntervalMs && this.flushTimer) {
+      clearInterval(this.flushTimer);
+      this.startFlushTimer();
+    }
+
+    // Reinitialize client if API settings changed
+    if (newConfig.apiKey || newConfig.endpoint || newConfig.enabled !== undefined) {
+      await this.initialize();
+    }
+
+    // Save configuration to settings service
+    try {
+      await this.settingsService.updateSetting('opik', this.config);
+      logger.info('[Opik] Configuration saved to settings');
+    } catch (error) {
+      logger.warn('[Opik] Failed to save configuration to settings', { error });
+    }
+  }
+
+  /**
+   * Get current configuration
+   */
+  getConfiguration(): OpikConfiguration {
+    return { ...this.config }; // Return copy to prevent external mutation
+  }
+
+  /**
+   * Get circuit breaker status for monitoring
+   */
+  getCircuitBreakerStatus(): {
+    state: string;
+    isCallAllowed: boolean;
+    failureCount: number;
+  } {
+    return {
+      state: this.circuitBreaker.getState(),
+      isCallAllowed: this.circuitBreaker.isCallAllowed(),
+      failureCount: (this.circuitBreaker as any).failureCount || 0
+    };
+  }
+
+  /**
+   * Start automatic flushing of pending traces
+   */
+  private startFlushTimer(): void {
+    if (this.flushTimer) {
+      clearInterval(this.flushTimer);
+    }
+
+    const intervalMs = this.config.flushIntervalMs || 5000;
+    this.flushTimer = setInterval(async () => {
+      try {
+        await this.flushPendingTraces();
+      } catch (error) {
+        logger.warn('[Opik] Failed to flush pending traces', { error });
+      }
+    }, intervalMs);
+  }
+
+  /**
+   * Flush pending traces to Opik
+   */
+  private async flushPendingTraces(): Promise<void> {
+    if (this.pendingTraces.size === 0) return;
+
+    const traces = Array.from(this.pendingTraces.values());
+    if (traces.length === 0) return;
+
+    logger.debug('[Opik] Flushing pending traces', { count: traces.length });
+
+    // Use circuit breaker for batch operations
+    await this.circuitBreaker.execute(async () => {
+      if (this.client) {
+        await this.client.flush();
+        this.pendingTraces.clear();
+        logger.info('[Opik] Successfully flushed pending traces', { count: traces.length });
+      }
+      return null;
+    });
   }
 
   /**

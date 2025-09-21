@@ -88,19 +88,13 @@ async function ensureInitialized() {
     
     await Promise.race([initPromise, timeoutPromise]);
     initialized = true;
-    if (logger?.info) {
-      logger.info('EmbeddingCoordinator initialized with LanceDB support and simple hash embeddings');
-    } else {
-      console.log('EmbeddingCoordinator initialized with LanceDB support and simple hash embeddings');
-    }
+    logger.info('EmbeddingCoordinator initialized with LanceDB support and simple hash embeddings');
   } catch (e) {
     const errorMsg = e instanceof Error ? e.message : String(e);
-    // Use console.warn as fallback if logger is not initialized
-    if (logger?.warn) {
-      logger.warn('EmbeddingCoordinator init failed; embeddings disabled', { error: errorMsg });
-    } else {
-      console.warn('EmbeddingCoordinator init failed; embeddings disabled', errorMsg);
-    }
+    logger.warn('EmbeddingCoordinator init failed; embeddings disabled', { 
+      error: errorMsg,
+      stack: e instanceof Error ? e.stack : undefined 
+    });
   }
 }
 

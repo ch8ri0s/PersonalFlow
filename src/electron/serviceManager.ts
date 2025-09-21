@@ -199,17 +199,24 @@ export class ServiceManager extends DIServiceManager {
 export default ServiceManager;
 
 // CommonJS compatibility for Vitest environments that use CJS interop
-// @ts-ignore
-if (typeof module !== 'undefined' && module.exports) {
+declare const module: any;
+if (typeof module !== 'undefined' && module?.exports) {
   try {
-    const cjs = { ServiceManager } as any;
-    // Expose default for interop
-    cjs.default = ServiceManager;
-    // Mark as ES module for Vitest interop
-    cjs.__esModule = true;
+    interface CommonJSExport {
+      ServiceManager: typeof ServiceManager;
+      default: typeof ServiceManager;
+      __esModule: boolean;
+    }
+    
+    const cjs: CommonJSExport = { 
+      ServiceManager,
+      default: ServiceManager,
+      __esModule: true
+    };
     
     // Check if module.exports is writable before assigning
-    if (Object.getOwnPropertyDescriptor(module, 'exports')?.writable !== false) {
+    const descriptor = Object.getOwnPropertyDescriptor(module, 'exports');
+    if (descriptor?.writable !== false) {
       module.exports = cjs;
     }
   } catch {

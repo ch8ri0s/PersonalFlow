@@ -3,12 +3,13 @@ import { DatabaseService, ServiceResult } from '../../types/services';
 import { Contact } from '../../types/database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
 import { withServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
+import { OpikService } from '../OpikService';
 
 /**
  * ContactEnhancementService - Handles AI and LinkedIn-based contact enhancement
  */
 export class ContactEnhancementService extends DatabaseTransactionMixin {
-  constructor(db: DatabaseService) {
+  constructor(db: DatabaseService, private opikService?: OpikService) {
     super(db);
   }
 
@@ -110,8 +111,54 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
 
       // Enhance notes with AI insights
       if (contact.notes && aiService.generateInsights) {
+        let opikTrace = null;
+        if (this.opikService) {
+          opikTrace = await this.opikService.createTrace({
+            name: 'contact_ai_insights',
+            tags: ['llm', 'contact-enhancement', 'insights-generation'],
+            metadata: {
+              contactId: contact.id,
+              contactName: `${contact.first_name} ${contact.last_name}`.trim(),
+              feature: 'contact_enhancement',
+              operation: 'generate_insights',
+              hasNotes: !!contact.notes,
+              notesLength: contact.notes?.length || 0
+            }
+          });
+        }
+        
         try {
+          // Log LLM call to Opik before making the request
+          if (opikTrace && this.opikService) {
+            await this.opikService.logLLMCall(opikTrace.id, {
+              model: 'unspecified',
+              prompt: contact.notes,
+              tags: ['insights-generation'],
+              metadata: {
+                inputLength: contact.notes.length
+              }
+            });
+          }
+          
           const insights = await aiService.generateInsights(contact.notes);
+          
+          // Update Opik trace with response
+          if (opikTrace && this.opikService) {
+            await this.opikService.updateLLMCall(opikTrace.id, {
+              response: insights || 'No insights generated',
+              success: !!insights
+            });
+            
+            await this.opikService.updateTrace(opikTrace.id, {
+              status: insights ? 'completed' : 'failed',
+              output: insights,
+              metadata: {
+                outcome: insights ? 'insights_generated' : 'no_insights',
+                insightsGenerated: !!insights
+              }
+            });
+          }
+          
           if (insights) {
             enhancements.push({
               field: 'ai_insights',
@@ -122,7 +169,23 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
             });
           }
         } catch (error) {
-          logger.debug('AI insights generation failed', { error });
+          // Log error to Opik
+          if (opikTrace && this.opikService) {
+            await this.opikService.updateTrace(opikTrace.id, {
+              status: 'error',
+              error: {
+                message: error instanceof Error ? error.message : String(error),
+                type: error instanceof Error ? error.constructor.name : 'UnknownError',
+                stack: error instanceof Error ? error.stack : undefined
+              },
+              metadata: {
+                outcome: 'error',
+                contactId: contact.id
+              }
+            });
+          }
+          
+          logger.debug('AI insights generation failed', { error, contactId: contact.id });
         }
       }
 
@@ -239,8 +302,36 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
    * Suggest job title based on AI analysis
    */
   private async suggestJobTitle(contact: Contact, aiService: any): Promise<string | null> {
+    let opikTrace = null;
+    if (this.opikService) {
+      opikTrace = await this.opikService.createTrace({
+        name: 'contact_job_title_suggestion',
+        tags: ['llm', 'contact-enhancement', 'job-title-suggestion'],
+        metadata: {
+          contactId: contact.id,
+          contactName: `${contact.first_name} ${contact.last_name}`.trim(),
+          company: contact.company,
+          feature: 'contact_enhancement',
+          operation: 'suggest_job_title',
+          hasCompany: !!contact.company,
+          hasNotes: !!contact.notes
+        }
+      });
+    }
+    
     try {
-      if (!aiService.suggestJobTitle) return null;
+      if (!aiService.suggestJobTitle) {
+        if (opikTrace && this.opikService) {
+          await this.opikService.updateTrace(opikTrace.id, {
+            status: 'failed',
+            metadata: {
+              outcome: 'service_not_available',
+              reason: 'aiService.suggestJobTitle method not available'
+            }
+          });
+        }
+        return null;
+      }
 
       const context = {
         company: contact.company,
@@ -249,10 +340,57 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
         customFields: contact.custom_fields
       };
 
+      // Log LLM call to Opik before making the request
+      if (opikTrace && this.opikService) {
+        await this.opikService.logLLMCall(opikTrace.id, {
+          model: 'unspecified',
+          prompt: JSON.stringify(context),
+          tags: ['job-title-suggestion'],
+          metadata: {
+            contextFields: Object.keys(context).filter(key => context[key as keyof typeof context]),
+            contextSize: JSON.stringify(context).length
+          }
+        });
+      }
+
       const suggestion = await aiService.suggestJobTitle(context);
+      
+      // Update Opik trace with response
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateLLMCall(opikTrace.id, {
+          response: suggestion || 'No suggestion generated',
+          success: !!suggestion
+        });
+        
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: suggestion ? 'completed' : 'failed',
+          output: suggestion,
+          metadata: {
+            outcome: suggestion ? 'suggestion_generated' : 'no_suggestion',
+            suggestedTitle: suggestion
+          }
+        });
+      }
+      
       return suggestion || null;
     } catch (error) {
-      logger.debug('Job title suggestion failed', { error });
+      // Log error to Opik
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: 'error',
+          error: {
+            message: error instanceof Error ? error.message : String(error),
+            type: error instanceof Error ? error.constructor.name : 'UnknownError',
+            stack: error instanceof Error ? error.stack : undefined
+          },
+          metadata: {
+            outcome: 'error',
+            contactId: contact.id
+          }
+        });
+      }
+      
+      logger.debug('Job title suggestion failed', { error, contactId: contact.id });
       return null;
     }
   }

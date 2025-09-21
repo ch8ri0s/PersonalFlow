@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
@@ -21,6 +20,7 @@ import { Company } from './CompanyService';
 import AIService from '../AIService';
 import TransformersService from '../TransformersService';
 import { PromptLoader } from '../../utils/promptLoader';
+import { OpikService } from '../OpikService';
 
 export interface EnhancementResult {
   company: Company;
@@ -71,6 +71,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
   private companyEntityHelper = new CompanyEntityMixin();
   private aiService: AIService | null = null;
   private transformersService: TransformersService | null = null;
+  private opikService: OpikService | null = null;
   private initialized = false;
 
   // Industry taxonomy for consistent classification
@@ -101,8 +102,9 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
     }
   };
 
-  constructor(db: DatabaseService) {
+  constructor(db: DatabaseService, opikService?: OpikService) {
     super(db);
+    this.opikService = opikService || null;
   }
 
   async initialize(): Promise<void> {
@@ -443,11 +445,40 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
   private async classifyWithAI(company: Company, context: string): Promise<IndustryClassification | null> {
     if (!this.aiService) return null;
 
+    let opikTrace = null;
+    if (this.opikService) {
+      opikTrace = await this.opikService.createTrace({
+        name: 'company_industry_classification',
+        tags: ['llm', 'company-enhancement', 'industry-classification'],
+        metadata: {
+          companyId: company.id,
+          companyName: company.name,
+          feature: 'company_enhancement',
+          operation: 'classify_industry'
+        }
+      });
+    }
+
     try {
       const prompt = await PromptLoader.getRenderedPrompt('company-analysis', 'industry_classification', {
         companyName: company.name,
         context
       });
+
+      // Log LLM call to Opik
+      if (opikTrace && this.opikService) {
+        await this.opikService.logLLMCall(opikTrace.id, {
+          model: 'unspecified',
+          prompt,
+          temperature: 0.3,
+          maxTokens: 500,
+          tags: ['industry-classification'],
+          metadata: {
+            contextLength: context.length,
+            promptLength: prompt.length
+          }
+        });
+      }
 
       const response = await this.aiService.generateResponse(prompt, {
         temperature: 0.3,
@@ -459,13 +490,68 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         }
       });
 
+      // Update Opik trace with response
+      if (opikTrace && this.opikService && response) {
+        await this.opikService.updateLLMCall(opikTrace.id, {
+          response: response.data?.response || 'No response data',
+          model: response.model || response.provider || 'unknown',
+          usage: response.usage ? {
+            inputTokens: response.usage.input_tokens,
+            outputTokens: response.usage.output_tokens,
+            totalTokens: response.usage.total_tokens,
+            cost: response.usage.cost
+          } : undefined,
+          success: !!response.success
+        });
+      }
+
       if (!response.success || !response.data?.response) {
+        if (opikTrace && this.opikService) {
+          await this.opikService.updateTrace(opikTrace.id, {
+            status: 'failed',
+            metadata: {
+              outcome: 'no_classification',
+              responseSuccess: !!response?.success,
+              hasResponseData: !!response?.data?.response
+            }
+          });
+        }
         return null;
       }
 
       const parsed = this.parseClassificationResponse(response.data.response);
+      
+      // Log successful classification to Opik
+      if (opikTrace && this.opikService && parsed) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: 'completed',
+          output: parsed,
+          metadata: {
+            outcome: 'classification_success',
+            industry: parsed.industry,
+            sector: parsed.sector,
+            confidence: parsed.confidence
+          }
+        });
+      }
+      
       return parsed;
     } catch (error) {
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: 'error',
+          error: {
+            message: error instanceof Error ? error.message : String(error),
+            type: error instanceof Error ? error.constructor.name : 'UnknownError',
+            stack: error instanceof Error ? error.stack : undefined
+          },
+          metadata: {
+            outcome: 'error',
+            companyId: company.id
+          }
+        });
+      }
+      
       logger.warn('AI classification failed', { error, companyId: company.id });
       return null;
     }
@@ -536,11 +622,42 @@ Respond with industry name only.`;
   ): Promise<{ data: Partial<Company>; fieldsEnhanced: string[] } | null> {
     if (!this.aiService || !this.aiService.isInitialized()) return null;
 
+    let opikTrace = null;
+    if (this.opikService) {
+      opikTrace = await this.opikService.createTrace({
+        name: 'company_ai_enrichment',
+        tags: ['llm', 'company-enhancement', 'data-enrichment'],
+        metadata: {
+          companyId: company.id,
+          companyName: company.name,
+          feature: 'company_enhancement',
+          operation: 'ai_enrichment',
+          existingFields: Object.keys(company).filter(key => company[key as keyof Company] !== null && company[key as keyof Company] !== undefined),
+          enhancementFields: Object.keys(currentEnhancements)
+        }
+      });
+    }
+
     try {
       const prompt = await PromptLoader.getRenderedPrompt('company-analysis', 'detailed_company_analysis', {
         companyName: company.name,
         companyContext: JSON.stringify({ ...company, ...currentEnhancements }, null, 2)
       });
+
+      // Log LLM call to Opik
+      if (opikTrace && this.opikService) {
+        await this.opikService.logLLMCall(opikTrace.id, {
+          model: 'unspecified',
+          prompt,
+          temperature: 0.5,
+          maxTokens: 1000,
+          tags: ['company-enrichment'],
+          metadata: {
+            contextSize: JSON.stringify({ ...company, ...currentEnhancements }).length,
+            promptLength: prompt.length
+          }
+        });
+      }
 
       const response = await this.aiService.generateResponse(prompt, {
         temperature: 0.5,
@@ -552,7 +669,32 @@ Respond with industry name only.`;
         }
       });
 
+      // Update Opik trace with response
+      if (opikTrace && this.opikService && response) {
+        await this.opikService.updateLLMCall(opikTrace.id, {
+          response: response.data?.response || 'No response data',
+          model: response.model || response.provider || 'unknown',
+          usage: response.usage ? {
+            inputTokens: response.usage.input_tokens,
+            outputTokens: response.usage.output_tokens,
+            totalTokens: response.usage.total_tokens,
+            cost: response.usage.cost
+          } : undefined,
+          success: !!response.success
+        });
+      }
+
       if (!response.success || !response.data?.response) {
+        if (opikTrace && this.opikService) {
+          await this.opikService.updateTrace(opikTrace.id, {
+            status: 'failed',
+            metadata: {
+              outcome: 'no_enrichment',
+              responseSuccess: !!response?.success,
+              hasResponseData: !!response?.data?.response
+            }
+          });
+        }
         return null;
       }
 
@@ -582,8 +724,36 @@ Respond with industry name only.`;
         fieldsEnhanced.push('founded');
       }
 
+      // Log successful enrichment to Opik
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: 'completed',
+          output: { data, fieldsEnhanced },
+          metadata: {
+            outcome: fieldsEnhanced.length > 0 ? 'enrichment_success' : 'no_new_fields',
+            fieldsEnhanced: fieldsEnhanced,
+            fieldsEnhancedCount: fieldsEnhanced.length
+          }
+        });
+      }
+
       return fieldsEnhanced.length > 0 ? { data, fieldsEnhanced } : null;
     } catch (error) {
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: 'error',
+          error: {
+            message: error instanceof Error ? error.message : String(error),
+            type: error instanceof Error ? error.constructor.name : 'UnknownError',
+            stack: error instanceof Error ? error.stack : undefined
+          },
+          metadata: {
+            outcome: 'error',
+            companyId: company.id
+          }
+        });
+      }
+      
       logger.warn('AI enrichment failed', { error, companyId: company.id });
       return null;
     }

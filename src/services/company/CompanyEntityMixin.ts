@@ -4,6 +4,7 @@
  */
 
 import { Company } from './CompanyService';
+import { logger } from '../../utils/logger';
 
 export class CompanyEntityMixin {
   /**
@@ -13,7 +14,18 @@ export class CompanyEntityMixin {
     if (!entity) return null;
     
     // Handle both properties and metadata columns for compatibility
-    const properties = JSON.parse(entity.properties || entity.metadata || '{}');
+    // BUG FIX: Safe JSON parsing to prevent runtime errors
+    let properties: Record<string, any> = {};
+    try {
+      properties = JSON.parse(entity.properties || entity.metadata || '{}');
+    } catch (error) {
+      logger.warn('Invalid JSON in entity properties, using empty object', { 
+        entityId: entity.id, 
+        rawProperties: entity.properties || entity.metadata,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      properties = {};
+    }
     return {
       id: entity.id,
       name: entity.name,
@@ -140,7 +152,18 @@ export class CompanyEntityMixin {
       throw new Error(`Company entity not found: ${companyId}`);
     }
     
-    const currentProperties = JSON.parse(entity.properties || '{}');
+    // BUG FIX: Safe JSON parsing to prevent runtime errors
+    let currentProperties = {};
+    try {
+      currentProperties = JSON.parse(entity.properties || '{}');
+    } catch (error) {
+      logger.warn('Invalid JSON in entity properties during update, using empty object', { 
+        companyId, 
+        rawProperties: entity.properties,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      currentProperties = {};
+    }
     
     // Merge updates with current properties
     Object.entries(updates).forEach(([key, value]) => {
@@ -196,7 +219,18 @@ export class CompanyEntityMixin {
     }
     
     // Fallback: construct company object manually
-    const parsedProperties = JSON.parse(entityData.properties);
+    // BUG FIX: Safe JSON parsing to prevent runtime errors
+    let parsedProperties: Record<string, any> = {};
+    try {
+      parsedProperties = JSON.parse(entityData.properties);
+    } catch (error) {
+      logger.warn('Invalid JSON in entity properties during company creation, using empty object', { 
+        entityId: id, 
+        rawProperties: entityData.properties,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      parsedProperties = {};
+    }
     return {
       id,
       name: entityData.name,

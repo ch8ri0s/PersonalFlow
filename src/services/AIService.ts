@@ -1029,6 +1029,116 @@ Please suggest:
       throw error;
     }
   }
+
+  /**
+   * Check for duplicates using LLM for borderline cases
+   * Used by ContactVectorDeduplicationService for 70-85% similarity matches
+   */
+  async checkForDuplicates(
+    newContactData: any,
+    potentialDuplicates: any[]
+  ): Promise<any> {
+    /* eslint-disable complexity */
+    try {
+      logger.info('AIService: Checking for duplicates with LLM', {
+        newContact: `${newContactData.firstName} ${newContactData.lastName}`,
+        candidatesCount: potentialDuplicates.length
+      });
+
+      // Build a prompt for the LLM to analyze potential duplicates
+      const prompt = `You are a contact deduplication expert. Analyze if the new contact is a duplicate of any existing contacts.
+
+New Contact:
+- Name: ${newContactData.firstName || ''} ${newContactData.lastName || ''}
+- Email: ${newContactData.emails?.map((e: any) => e.value).join(', ') || 'N/A'}
+- Phone: ${newContactData.phones?.map((p: any) => p.value).join(', ') || 'N/A'}
+- Company: ${newContactData.company || 'N/A'}
+- Job Title: ${newContactData.jobTitle || 'N/A'}
+
+Potential Duplicates:
+${potentialDuplicates.map((contact, idx) => `
+${idx + 1}. ${contact.first_name} ${contact.last_name}
+   - Email: ${contact.email || 'N/A'}
+   - Phone: ${contact.phone || 'N/A'}
+   - Company: ${contact.company || 'N/A'}
+`).join('')}
+
+Consider typos, nicknames, and minor variations. Are any of these the same person?
+If yes, identify which one(s) and explain why. If no, explain why they're different people.
+Respond in JSON format: { "isDuplicate": boolean, "duplicateIndex": number or null, "confidence": 0-100, "reasoning": "explanation" }`;
+
+      // Generate response with tracing
+      const result = await this.generateResponse(prompt, {
+        feature: 'contact-deduplication-llm',
+        temperature: 0.3, // Lower temperature for more consistent decisions
+        maxTokens: 300
+      });
+
+      // Parse LLM response
+      let llmDecision;
+      try {
+        // Extract JSON from the response (handle various formats)
+        const jsonMatch = result.data.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          llmDecision = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error('No JSON found in response');
+        }
+      } catch (parseError) {
+        logger.warn('AIService: Failed to parse LLM response, treating as no duplicate', {
+          error: parseError,
+          response: result.data
+        });
+        llmDecision = {
+          isDuplicate: false,
+          confidence: 0,
+          reasoning: 'Could not parse LLM response'
+        };
+      }
+
+      // Convert to expected format
+      const duplicateResult = {
+        hasDuplicates: llmDecision.isDuplicate === true,
+        confidence: llmDecision.confidence || 0,
+        possibleDuplicates: [],
+        reasoning: llmDecision.reasoning || 'LLM analysis completed'
+      };
+
+      // If duplicate found, add it to possibleDuplicates
+      if (llmDecision.isDuplicate && llmDecision.duplicateIndex != null) {
+        const dupIdx = llmDecision.duplicateIndex - 1; // Convert to 0-based index
+        if (dupIdx >= 0 && dupIdx < potentialDuplicates.length) {
+          const duplicate = potentialDuplicates[dupIdx];
+          duplicateResult.possibleDuplicates = [{
+            id: duplicate.id,
+            name: `${duplicate.first_name || ''} ${duplicate.last_name || ''}`.trim(),
+            email: duplicate.email || '',
+            phone: duplicate.phone || '',
+            company: duplicate.company || '',
+            confidence: llmDecision.confidence,
+            matchingFields: ['llm-verified']
+          }];
+        }
+      }
+
+      logger.info('AIService: LLM duplicate check completed', {
+        hasDuplicates: duplicateResult.hasDuplicates,
+        confidence: duplicateResult.confidence
+      });
+
+      return duplicateResult;
+    } catch (error) {
+      logger.error('AIService: Error checking duplicates with LLM', { error });
+      // Return safe default - no duplicates found
+      return {
+        hasDuplicates: false,
+        confidence: 0,
+        possibleDuplicates: [],
+        reasoning: 'Error occurred during LLM duplicate check'
+      };
+    }
+    /* eslint-enable complexity */
+  }
 }
 
 export default AIService;

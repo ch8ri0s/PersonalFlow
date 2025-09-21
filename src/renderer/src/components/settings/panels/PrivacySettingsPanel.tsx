@@ -27,6 +27,7 @@ import {
 
 export interface PrivacySettings {
   debugTraces: boolean;
+  opikEnabled: boolean;
 }
 
 export interface AnalyticsPrivacyStatus {
@@ -168,6 +169,23 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
             <Switch
               checked={settings.debugTraces}
               onCheckedChange={handleDebugTracesChange}
+            />
+          </div>
+
+          {/* Opik Telemetry Toggle */}
+          <div className="flex items-center justify-between">
+            <div className="space-y-1">
+              <Label className="text-sm font-medium">
+                Enable LLM Observability (Opik)
+              </Label>
+              <p className="text-sm text-muted-foreground">
+                Send local LLM performance metrics to Opik for debugging and monitoring.
+                Requires OPIK_API_KEY environment variable.
+              </p>
+            </div>
+            <Switch
+              checked={settings.opikEnabled || false}
+              onCheckedChange={(checked) => onSettingsChange({ opikEnabled: checked })}
             />
           </div>
 

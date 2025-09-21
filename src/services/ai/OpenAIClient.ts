@@ -24,13 +24,26 @@ import {
   DEFAULT_COST_CONFIG,
 } from './types';
 import { getAuditLogger } from './AIAuditLogger';
+import { sanitizeHeaders, sanitizeUrl, createSafeErrorMessage } from './utils/secureLogger';
+import { validateTimeout, validateMaxTokens, validateTemperature, validatePromptLength } from './utils/requestValidation';
 
 /**
- * Create a fetch request with timeout
+ * Create a fetch request with timeout and secure logging
  */
 async function fetchWithTimeout(url: string, options: RequestInit, timeout = 30000): Promise<Response> {
+  // Validate and sanitize timeout
+  const validatedTimeout = validateTimeout(timeout);
+
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  const timeoutId = setTimeout(() => controller.abort(), validatedTimeout);
+
+  // Log sanitized request for debugging (without exposing sensitive data)
+  logger.debug('Making API request', {
+    url: sanitizeUrl(url),
+    method: options.method,
+    headers: sanitizeHeaders(options.headers as Record<string, any>),
+    timeout: validatedTimeout,
+  });
 
   try {
     const response = await fetch(url, {
@@ -40,8 +53,13 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeout = 300
     return response;
   } catch (error: any) {
     if (error.name === 'AbortError') {
-      throw new Error(`Request timeout after ${timeout}ms`);
+      throw new Error(`Request timeout after ${validatedTimeout}ms`);
     }
+    // Log sanitized error
+    logger.error('API request failed', {
+      error: createSafeErrorMessage(error, 'fetchWithTimeout'),
+      url: sanitizeUrl(url),
+    });
     throw error;
   } finally {
     clearTimeout(timeoutId);
@@ -141,13 +159,22 @@ export class OpenAIClient implements AIProviderClient {
       }
     }
 
+    // Validate prompt length
+    const promptValidation = validatePromptLength(prompt);
+    if (!promptValidation.valid) {
+      return ServiceResultBuilder.error(promptValidation.error!);
+    }
+
     const auditLogger = getAuditLogger();
     const startTime = Date.now();
 
     const result = await withApiErrorHandling(
       async () => {
+        // Validate and sanitize all parameters
+        const validatedTimeout = validateTimeout(options?.timeout);
+        const validatedMaxTokens = validateMaxTokens(options?.maxTokens);
+        const validatedTemperature = validateTemperature(options?.temperature);
 
-        const timeout = options?.timeout || 30000; // Default 30 seconds
         const response = await fetchWithTimeout(
           `${this.baseUrl}/chat/completions`,
           {
@@ -162,12 +189,12 @@ export class OpenAIClient implements AIProviderClient {
                 { role: 'system', content: 'You are a helpful assistant.' },
                 { role: 'user', content: prompt },
               ],
-              temperature: options?.temperature ?? 0.7,
-              max_tokens: options?.maxTokens ?? 1000,
+              temperature: validatedTemperature,
+              max_tokens: validatedMaxTokens,
               top_p: options?.topP,
             }),
           },
-          timeout
+          validatedTimeout
         );
 
         const data = (await response.json()) as OpenAIResponse;

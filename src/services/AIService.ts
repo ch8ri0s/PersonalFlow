@@ -1034,11 +1034,11 @@ Please suggest:
    * Check for duplicates using LLM for borderline cases
    * Used by ContactVectorDeduplicationService for 70-85% similarity matches
    */
+  // eslint-disable-next-line complexity
   async checkForDuplicates(
     newContactData: any,
     potentialDuplicates: any[]
   ): Promise<any> {
-    /* eslint-disable complexity */
     try {
       logger.info('AIService: Checking for duplicates with LLM', {
         newContact: `${newContactData.firstName} ${newContactData.lastName}`,
@@ -1137,7 +1137,7 @@ Respond in JSON format: { "isDuplicate": boolean, "duplicateIndex": number or nu
         reasoning: 'Error occurred during LLM duplicate check'
       };
     }
-    /* eslint-enable complexity */
+     
   }
 }
 

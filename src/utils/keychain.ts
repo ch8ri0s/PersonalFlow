@@ -33,63 +33,74 @@ class KeychainService implements Keychain {
         return null;
       }
 
-      if (safeStorage.isEncryptionAvailable()) {
-        try {
-          // Read encrypted data from disk (it's already in base64 format)
-          const encryptedData = fs.readFileSync(filePath, 'utf8');
-          if (encryptedData) {
-            const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
-            return decryptedBuffer;
-          }
+      if (!safeStorage.isEncryptionAvailable()) {
+        logger.error('SafeStorage encryption not available - cannot retrieve credentials securely');
+        throw new Error('Encryption not available - credentials cannot be retrieved securely');
+      }
+
+      try {
+        // Read encrypted data from disk (it's already in base64 format)
+        const encryptedData = fs.readFileSync(filePath, 'utf8');
+        if (!encryptedData) {
           return null;
-        } catch (decryptError) {
-          logger.error('Failed to decrypt data, possibly corrupted or mismatched encryption:', { error: decryptError instanceof Error ? decryptError.message : String(decryptError) });
-          
-          // Try to read as plain text (fallback data)
-          try {
-            const data = fs.readFileSync(filePath, 'utf8');
-            // If it looks like base64, it's corrupted encrypted data
-            if (data && /^[A-Za-z0-9+/=]+$/.test(data)) {
-              logger.warn('Found corrupted encrypted data, returning null to force re-entry');
-              return null;
-            }
-            // Otherwise it might be plain text fallback
-            return data || null;
-          } catch (fallbackError) {
-            logger.error('Failed to read fallback data:', { error: fallbackError instanceof Error ? fallbackError.message : String(fallbackError) });
-            return null;
-          }
         }
-      } else {
-        // Fallback for development or when encryption is not available
-        logger.warn('SafeStorage encryption not available, using fallback storage');
-        const data = fs.readFileSync(filePath, 'utf8');
-        return data || null;
+
+        const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
+        return decryptedBuffer;
+      } catch (decryptError) {
+        logger.error('Failed to decrypt credential data - data may be corrupted:', { 
+          error: decryptError instanceof Error ? decryptError.message : String(decryptError),
+          service,
+          account: account.substring(0, 3) + '***' // Log partial account for debugging
+        });
+        
+        // Remove corrupted file to force clean re-entry
+        try {
+          fs.unlinkSync(filePath);
+          logger.info('Removed corrupted credential file');
+        } catch (removeError) {
+          logger.warn('Failed to remove corrupted credential file:', { 
+            error: removeError instanceof Error ? removeError.message : String(removeError) 
+          });
+        }
+        
+        return null;
       }
     } catch (error) {
-      logger.error('Error getting password from keychain:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error getting password from keychain:', { 
+        error: error instanceof Error ? error.message : String(error),
+        service,
+        account: account.substring(0, 3) + '***'
+      });
       return null;
     }
   }
 
   async setPassword(service: string, account: string, password: string): Promise<void> {
     try {
+      if (!safeStorage.isEncryptionAvailable()) {
+        logger.error('SafeStorage encryption not available - cannot store credentials securely');
+        throw new Error('Encryption not available - credentials cannot be stored securely');
+      }
+
       this.ensureStorageDir();
       const filePath = this.storageFilePath(service, account);
       
-      if (safeStorage.isEncryptionAvailable()) {
-        // Use Electron's secure storage and save to disk
-        const encryptedBuffer = safeStorage.encryptString(password);
-        const encryptedString = encryptedBuffer.toString('base64');
-        fs.writeFileSync(filePath, encryptedString, { mode: 0o600 });
-        logger.info('Password saved to secure storage');
-      } else {
-        // Fallback for development or when encryption is not available
-        logger.warn('SafeStorage encryption not available, using fallback storage');
-        fs.writeFileSync(filePath, password, { mode: 0o600 });
-      }
+      // Use Electron's secure storage and save to disk
+      const encryptedBuffer = safeStorage.encryptString(password);
+      const encryptedString = encryptedBuffer.toString('base64');
+      fs.writeFileSync(filePath, encryptedString, { mode: 0o600 });
+      
+      logger.info('Password saved to secure storage', { 
+        service, 
+        account: account.substring(0, 3) + '***' 
+      });
     } catch (error) {
-      logger.error('Error setting password in keychain:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error setting password in keychain:', { 
+        error: error instanceof Error ? error.message : String(error),
+        service,
+        account: account.substring(0, 3) + '***'
+      });
       throw new Error('Failed to save password to keychain');
     }
   }
@@ -100,11 +111,18 @@ class KeychainService implements Keychain {
       const existed = fs.existsSync(filePath);
       if (existed) {
         fs.unlinkSync(filePath);
+        logger.info('Password deleted from keychain', { 
+          service, 
+          account: account.substring(0, 3) + '***' 
+        });
       }
-      logger.info('Password deleted from keychain');
       return existed;
     } catch (error) {
-      logger.error('Error deleting password from keychain:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error deleting password from keychain:', { 
+        error: error instanceof Error ? error.message : String(error),
+        service,
+        account: account.substring(0, 3) + '***'
+      });
       return false;
     }
   }

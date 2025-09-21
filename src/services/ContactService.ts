@@ -15,6 +15,7 @@ import { ContactEnhancementService } from './contact/ContactEnhancementService';
 import { withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
 import { rateLimiterManager } from '../utils/rateLimiter';
 import { sanitizeInput, formatToPascalCase } from '../utils/validation';
+import { executeWithServiceInit, executeBatchOperation } from '../utils/serviceDecorators';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import { 
   safeExecute, 
@@ -465,42 +466,58 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
 
       const contacts = await this.db.dbAll(query);
 
-      // For each contact, populate the email and phone fields for UI compatibility
-      const populatedContacts = await Promise.all(
-        (contacts || []).map(async (contact) => {
-          // Get contact methods for this contact
-          const methods = await this.db.dbAll(`
-            SELECT * FROM contact_methods 
-            WHERE contact_id = ? 
-            ORDER BY is_primary DESC, created_at ASC
-          `, [contact.id]);
+      if (!contacts || contacts.length === 0) {
+        return ServiceResultBuilder.success([]);
+      }
 
-          // Convert contact methods to expected format
-          const emails = methods.filter(m => m.method_type === 'email').map(m => ({
-            email: m.value,
-            is_primary: m.is_primary === 1,
-            subtype: m.subtype || 'work'
-          }));
+      // PERFORMANCE OPTIMIZATION: Batch fetch all contact methods in single query
+      const contactIds = contacts.map(c => c.id);
+      const placeholders = contactIds.map(() => '?').join(',');
+      
+      const allMethods = await this.db.dbAll(`
+        SELECT * FROM contact_methods 
+        WHERE contact_id IN (${placeholders})
+        ORDER BY contact_id, is_primary DESC, created_at ASC
+      `, contactIds);
 
-          const phones = methods.filter(m => m.method_type === 'phone').map(m => ({
-            phone: m.value,
-            is_primary: m.is_primary === 1,
-            subtype: m.subtype || 'work'
-          }));
+      // Group methods by contact_id for efficient lookup
+      const methodsByContactId = allMethods.reduce((acc, method) => {
+        if (!acc[method.contact_id]) {
+          acc[method.contact_id] = [];
+        }
+        acc[method.contact_id].push(method);
+        return acc;
+      }, {} as Record<string, any[]>);
 
-          return {
-            ...contact,
-            // Modern unified methods array for UI
-            methods,
-            // Legacy format for backward compatibility
-            email: emails.find(e => e.is_primary)?.email || emails[0]?.email || undefined,
-            phone: phones.find(p => p.is_primary)?.phone || phones[0]?.phone || undefined,
-            // Modern format for UI components (deprecated in favor of methods but kept for compatibility)
-            emails: emails.length > 0 ? emails : undefined,
-            phones: phones.length > 0 ? phones : undefined
-          };
-        })
-      );
+      // Populate contact methods efficiently
+      const populatedContacts = contacts.map(contact => {
+        const methods = methodsByContactId[contact.id] || [];
+        
+        // Convert contact methods to expected format
+        const emails = methods.filter(m => m.method_type === 'email').map(m => ({
+          email: m.value,
+          is_primary: m.is_primary === 1,
+          subtype: m.subtype || 'work'
+        }));
+
+        const phones = methods.filter(m => m.method_type === 'phone').map(m => ({
+          phone: m.value,
+          is_primary: m.is_primary === 1,
+          subtype: m.subtype || 'work'
+        }));
+
+        return {
+          ...contact,
+          // Modern unified methods array for UI
+          methods,
+          // Legacy format for backward compatibility
+          email: emails.find(e => e.is_primary)?.email || emails[0]?.email || undefined,
+          phone: phones.find(p => p.is_primary)?.phone || phones[0]?.phone || undefined,
+          // Modern format for UI components (deprecated in favor of methods but kept for compatibility)
+          emails: emails.length > 0 ? emails : undefined,
+          phones: phones.length > 0 ? phones : undefined
+        };
+      });
 
       return ServiceResultBuilder.success(populatedContacts);
     } catch (error) {
@@ -532,22 +549,39 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         ORDER BY c.last_name, c.first_name
       `, [`%${company}%`, `%${company}%`]);
 
-      // Populate contact methods for each contact
-      const populatedContacts = await Promise.all(
-        contacts.map(async (contact) => {
-          const methods = await this.db.dbAll(`
-            SELECT * FROM contact_methods 
-            WHERE contact_id = ?
-            ORDER BY is_primary DESC, created_at ASC
-          `, [contact.id]);
+      if (!contacts || contacts.length === 0) {
+        return ServiceResultBuilder.success([]);
+      }
 
-          return {
-            ...contact,
-            emails: methods.filter(m => m.method_type === 'email'),
-            phones: methods.filter(m => m.method_type === 'phone')
-          };
-        })
-      );
+      // PERFORMANCE OPTIMIZATION: Batch fetch all contact methods in single query  
+      const contactIds = contacts.map(c => c.id);
+      const placeholders = contactIds.map(() => '?').join(',');
+      
+      const allMethods = await this.db.dbAll(`
+        SELECT * FROM contact_methods 
+        WHERE contact_id IN (${placeholders})
+        ORDER BY contact_id, is_primary DESC, created_at ASC
+      `, contactIds);
+
+      // Group methods by contact_id for efficient lookup
+      const methodsByContactId = allMethods.reduce((acc, method) => {
+        if (!acc[method.contact_id]) {
+          acc[method.contact_id] = [];
+        }
+        acc[method.contact_id].push(method);
+        return acc;
+      }, {} as Record<string, any[]>);
+
+      // Populate contact methods efficiently
+      const populatedContacts = contacts.map(contact => {
+        const methods = methodsByContactId[contact.id] || [];
+        
+        return {
+          ...contact,
+          emails: methods.filter(m => m.method_type === 'email'),
+          phones: methods.filter(m => m.method_type === 'phone')
+        };
+      });
 
       return ServiceResultBuilder.success(populatedContacts);
     } catch (error) {
@@ -817,38 +851,40 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   }
 
   async getByOrg(orgId: string): Promise<ServiceResult<Contact[]>> {
-    try {
-      await this.ensureInitialized();
-      const allContactsResult = await this.getAll();
-      if (!allContactsResult.success) {
-        return ServiceResultBuilder.error(allContactsResult.error || 'Failed to get contacts');
+    // PERFORMANCE OPTIMIZATION: Eliminated duplicate error handling pattern
+    return executeWithServiceInit(
+      this,
+      'ContactService',
+      'getByOrg',
+      async () => {
+        const allContactsResult = await this.getAll();
+        if (!allContactsResult.success) {
+          return ServiceResultBuilder.error(allContactsResult.error || 'Failed to get contacts');
+        }
+        // In a real implementation, filter by orgId
+        return ServiceResultBuilder.success(allContactsResult.data || []);
       }
-      // In a real implementation, filter by orgId
-      return ServiceResultBuilder.success(allContactsResult.data || []);
-    } catch (error) {
-      logger.error('Error getting contacts by organization', { orgId, error });
-      return ServiceResultBuilder.fromError(error, 'Failed to get contacts by organization');
-    }
+    );
   }
 
   async addTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
-    try {
-      await this.ensureInitialized();
-      return await this.tagService.addTag(contactId, tagName);
-    } catch (error) {
-      logger.error('Error adding tag', { contactId, tagName, error });
-      return ServiceResultBuilder.fromError(error, 'Failed to add tag');
-    }
+    // PERFORMANCE OPTIMIZATION: Eliminated duplicate error handling pattern
+    return executeWithServiceInit(
+      this,
+      'ContactService',
+      'addTag',
+      async () => this.tagService.addTag(contactId, tagName)
+    );
   }
 
   async removeTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
-    try {
-      await this.ensureInitialized();
-      return await this.tagService.removeTag(contactId, tagName);
-    } catch (error) {
-      logger.error('Error removing tag', { contactId, tagName, error });
-      return ServiceResultBuilder.fromError(error, 'Failed to remove tag');
-    }
+    // PERFORMANCE OPTIMIZATION: Eliminated duplicate error handling pattern  
+    return executeWithServiceInit(
+      this,
+      'ContactService', 
+      'removeTag',
+      async () => this.tagService.removeTag(contactId, tagName)
+    );
   }
 
   async getTags(contactId: string): Promise<ServiceResult<string[]>> {
@@ -974,22 +1010,56 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         return ServiceResultBuilder.error('No updates provided');
       }
 
-      const results = await Promise.all(
-        updates.map(async (update) => {
+      // PERFORMANCE OPTIMIZATION: Use transaction for bulk updates instead of individual calls
+      await this.db.beginTransaction();
+      
+      try {
+        const failed: string[] = [];
+        
+        for (const update of updates) {
           if (!update.id) {
-            return { success: false, error: 'Contact ID required for update' };
+            failed.push('Missing contact ID');
+            continue;
           }
-          return await this.update(update.id, update);
-        })
-      );
 
-      const failed = results.filter(r => !r.success);
-      if (failed.length > 0) {
-        logger.warn(`Bulk update partially failed: ${failed.length}/${updates.length} failed`);
-        return ServiceResultBuilder.error(`${failed.length} updates failed`);
+          // Build dynamic UPDATE query based on provided fields
+          const updatableFields = ['first_name', 'last_name', 'notes', 'linkedin_url', 'updated_at'];
+          const fieldsToUpdate = Object.keys(update).filter(key => 
+            key !== 'id' && updatableFields.includes(key)
+          );
+          
+          if (fieldsToUpdate.length === 0) {
+            continue; // Skip if no valid fields to update
+          }
+
+          const setClause = fieldsToUpdate.map(field => `${field} = ?`).join(', ');
+          const values = fieldsToUpdate.map(field => update[field]);
+          values.push(update.id); // Add ID for WHERE clause
+
+          try {
+            await this.db.dbRun(
+              `UPDATE contacts SET ${setClause}, updated_at = datetime('now') WHERE id = ?`,
+              values
+            );
+          } catch (err) {
+            failed.push(`Failed to update contact ${update.id}: ${err}`);
+            logger.error('Individual update failed in bulk operation', { contactId: update.id, error: err });
+          }
+        }
+
+        if (failed.length > 0) {
+          await this.db.rollbackTransaction();
+          logger.warn(`Bulk update failed: ${failed.length}/${updates.length} failed`);
+          return ServiceResultBuilder.error(`${failed.length} updates failed: ${failed.slice(0, 3).join(', ')}`);
+        }
+
+        await this.db.commitTransaction();
+      } catch (error) {
+        await this.db.rollbackTransaction();
+        throw error;
       }
 
-      logger.info(`Bulk update completed successfully: ${results.length} contacts updated`);
+      logger.info(`Bulk update completed successfully: ${updates.length} contacts updated`);
       return ServiceResultBuilder.success(true);
     } catch (error) {
       logger.error('Error in bulk update', { error });

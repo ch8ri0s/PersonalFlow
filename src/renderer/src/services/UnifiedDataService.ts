@@ -5,6 +5,8 @@
  * App settings remain separate and simple.
  */
 
+import { logger } from '../utils/logger';
+
 export type EntityType = 'contact' | 'company' | 'interaction' | 'entity' | 'observation' | 'relation';
 
 export type QueryOperation = 'get' | 'create' | 'update' | 'delete' | 'search' | 'companyConfirmation';
@@ -319,7 +321,11 @@ class UnifiedDataService {
       });
       this.backendSubscriptions.add(entityType);
     } catch (error) {
-      console.error('Failed to subscribe to backend notifications:', error);
+      logger.error('Failed to subscribe to backend notifications:', { 
+        error: error instanceof Error ? error.message : String(error),
+        entityType,
+        subscriberId: this.subscriberId
+      });
     }
   }
 
@@ -338,7 +344,10 @@ class UnifiedDataService {
       });
       this.backendSubscriptions.delete(entityType);
     } catch (error) {
-      console.error('Failed to unsubscribe from backend notifications:', error);
+      logger.error('Failed to unsubscribe from backend notifications:', { 
+        error: error instanceof Error ? error.message : String(error),
+        entityType
+      });
     }
   }
 
@@ -386,7 +395,11 @@ class UnifiedDataService {
         try {
           callback([change]);
         } catch (error) {
-          console.error('Error in subscriber callback:', error);
+          logger.error('Error in subscriber callback:', { 
+            error: error instanceof Error ? error.message : String(error),
+            entityType,
+            data: typeof data === 'object' ? 'object' : typeof data
+          });
         }
       });
     }

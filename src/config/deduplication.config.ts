@@ -266,21 +266,31 @@ export class DeduplicationConfigLoader {
     const config = JSON.parse(JSON.stringify(DEFAULT_DEDUPLICATION_CONFIG));
 
     // ========== Core Thresholds ==========
+
     if (process.env.DEDUP_DUPLICATE_THRESHOLD) {
-      config.duplicateThreshold = parseInt(process.env.DEDUP_DUPLICATE_THRESHOLD, 10);
+      const parsed = parseInt(process.env.DEDUP_DUPLICATE_THRESHOLD, 10);
+      if (!isNaN(parsed) && parsed >= 0 && parsed <= 100) {
+        config.duplicateThreshold = parsed;
+      } else {
+        console.warn(`Invalid DEDUP_DUPLICATE_THRESHOLD: ${process.env.DEDUP_DUPLICATE_THRESHOLD}, using default: ${config.duplicateThreshold}`);
+      }
     }
 
     if (process.env.DEDUP_AUTO_MERGE_THRESHOLD) {
       config.autoMergeThreshold = parseFloat(process.env.DEDUP_AUTO_MERGE_THRESHOLD);
     }
 
-    // ========== Vector Configuration ==========
     if (process.env.DEDUP_VECTOR_ENABLED !== undefined) {
       config.vector.enabled = process.env.DEDUP_VECTOR_ENABLED === 'true';
     }
 
     if (process.env.DEDUP_VECTOR_SIMILARITY_THRESHOLD) {
-      config.vector.similarityThreshold = parseFloat(process.env.DEDUP_VECTOR_SIMILARITY_THRESHOLD);
+      const parsed = parseFloat(process.env.DEDUP_VECTOR_SIMILARITY_THRESHOLD);
+      if (!isNaN(parsed) && parsed >= 0 && parsed <= 1) {
+        config.vector.similarityThreshold = parsed;
+      } else {
+        console.warn(`Invalid DEDUP_VECTOR_SIMILARITY_THRESHOLD: ${process.env.DEDUP_VECTOR_SIMILARITY_THRESHOLD}, using default: ${config.vector.similarityThreshold}`);
+      }
     }
 
     if (process.env.DEDUP_VECTOR_LLM_THRESHOLD) {

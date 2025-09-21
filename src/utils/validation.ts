@@ -16,11 +16,15 @@
  */
 
 // Conditional DOMPurify import for browser environment only
-let DOMPurify: any = null;
+interface DOMPurifyAPI {
+  sanitize(source: string | Node, config?: unknown): string;
+}
+
+let DOMPurify: DOMPurifyAPI | null = null;
 try {
   // Only import DOMPurify in browser environment
   if (typeof window !== 'undefined') {
-    DOMPurify = require('dompurify');
+    DOMPurify = require('dompurify') as DOMPurifyAPI;
   }
 } catch (error) {
   // DOMPurify not available in Node.js environment, use fallback
@@ -30,11 +34,11 @@ import { logger } from './logger';
 import { sanitizeContactForLog } from './piiSanitizer';
 
 // Validation result interface
-export interface ValidationResult {
+export interface ValidationResult<T = unknown> {
   isValid: boolean;
   errors: string[];
   warnings: string[];
-  sanitizedValue?: any;
+  sanitizedValue?: T;
 }
 
 // File validation result interface
@@ -903,4 +907,351 @@ export function validateSQLInput(input: string): boolean {
   ];
   
   return !sqlInjectionPatterns.some(pattern => pattern.test(input));
+}
+
+/**
+ * Comprehensive input validation with security checks
+ * Validates input against XSS, injection attacks, and other security threats
+ */
+export function validateInput(
+  value: string, 
+  options: {
+    allowHtml?: boolean;
+    strictCharacters?: boolean;
+    decodeBeforeValidation?: boolean;
+    maxLength?: number;
+  } = {}
+): ValidationResult<string> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!value || typeof value !== 'string') {
+    errors.push('Input value is required and must be a string');
+    return { isValid: false, errors, warnings };
+  }
+
+  let processedValue = value;
+
+  // Decode if requested (for handling encoded attacks)
+  if (options.decodeBeforeValidation) {
+    try {
+      processedValue = decodeURIComponent(processedValue);
+      processedValue = processedValue.replace(/&#(\d+);/g, (match, dec) => 
+        String.fromCharCode(dec)
+      );
+      processedValue = processedValue.replace(/&#x([0-9a-f]+);/gi, (match, hex) => 
+        String.fromCharCode(parseInt(hex, 16))
+      );
+    } catch (decodeError) {
+      warnings.push('Unable to decode input for validation');
+    }
+  }
+
+  // Length validation
+  if (options.maxLength && processedValue.length > options.maxLength) {
+    errors.push(`Input exceeds maximum length of ${options.maxLength} characters`);
+  }
+
+  // XSS detection
+  if (!options.allowHtml) {
+    const xssPatterns = [
+      /<script[\s\S]*?>[\s\S]*?<\/script>/gi,
+      /<iframe[\s\S]*?>/gi,
+      /<object[\s\S]*?>/gi,
+      /<embed[\s\S]*?>/gi,
+      /<link[\s\S]*?>/gi,
+      /<meta[\s\S]*?>/gi,
+      /javascript:/gi,
+      /vbscript:/gi,
+      /on\w+\s*=/gi,
+      /<svg[\s\S]*?onload[\s\S]*?>/gi,
+      /<img[\s\S]*?onerror[\s\S]*?>/gi
+    ];
+
+    if (xssPatterns.some(pattern => pattern.test(processedValue))) {
+      errors.push('Input contains potentially dangerous HTML or script content');
+    }
+  }
+
+  // Strict character validation
+  if (options.strictCharacters) {
+    if (/[\x00-\x1f\x7f-\x9f\ufeff\u200b\u202e]/.test(processedValue)) {
+      errors.push('Input contains suspicious or invalid characters');
+    }
+  }
+
+  // SQL injection basic detection
+  if (/(\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|UNION)\b.*['";])|(['";].*\b(OR|AND)\b.*['";])/i.test(processedValue)) {
+    errors.push('Input contains potentially dangerous SQL patterns');
+  }
+
+  const sanitizedValue = options.allowHtml ? 
+    sanitizeHtml(processedValue) : 
+    sanitizeInput(processedValue);
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+    sanitizedValue
+  };
+}
+
+/**
+ * HTML sanitization function
+ * Removes dangerous HTML elements while preserving safe ones
+ */
+export function sanitizeHtml(html: string): string {
+  if (!html || typeof html !== 'string') {
+    return '';
+  }
+
+  // If DOMPurify is available (browser environment), use it
+  if (DOMPurify) {
+    return DOMPurify.sanitize(html, {
+      ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li'],
+      ALLOWED_ATTR: ['class', 'id'],
+      ALLOW_DATA_ATTR: false
+    });
+  }
+
+  // Fallback sanitization for server-side
+  return html
+    // Remove script tags and content
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    // Remove dangerous tags
+    .replace(/<(iframe|object|embed|link|meta|style|form|input|button|textarea|select)[\s\S]*?>/gi, '')
+    // Remove event handlers
+    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '')
+    // Remove javascript: and vbscript: protocols
+    .replace(/(href|src)\s*=\s*["'](javascript|vbscript):[^"']*["']/gi, '')
+    // Remove data: URIs that could contain scripts
+    .replace(/(href|src)\s*=\s*["']data:[^"']*["']/gi, '')
+    // Clean up any remaining dangerous patterns
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+}
+
+/**
+ * CSV injection prevention
+ * Detects and prevents formula injection attacks in CSV fields
+ */
+export function preventCsvInjection(
+  value: string,
+  options: { sanitize?: boolean } = {}
+): ValidationResult<string> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!value || typeof value !== 'string') {
+    return { isValid: true, errors, warnings, sanitizedValue: value };
+  }
+
+  // CSV injection patterns (formula starters)
+  const csvInjectionPatterns = [
+    /^[=+\-@]/,  // Starts with =, +, -, or @
+    /^(\t|\n|\r)*[=+\-@]/,  // Starts with whitespace then formula
+  ];
+
+  // Advanced formula patterns
+  const formulaPatterns = [
+    /=.*cmd\|/gi,
+    /=.*HYPERLINK/gi,
+    /=.*IMPORTXML/gi,
+    /=.*SUM.*cmd/gi,
+    /\+.*cmd\|/gi,
+    /-.*cmd\|/gi,
+    /@.*SUM/gi
+  ];
+
+  const isInjectionAttempt = csvInjectionPatterns.some(pattern => pattern.test(value)) ||
+                            formulaPatterns.some(pattern => pattern.test(value));
+
+  if (isInjectionAttempt) {
+    errors.push('Input contains potentially dangerous CSV formula injection patterns');
+    
+    if (options.sanitize) {
+      // Prefix with single quote to neutralize formula
+      const sanitizedValue = `'${value}`;
+      warnings.push('Input was prefixed with quote to prevent formula injection');
+      return { isValid: false, errors, warnings, sanitizedValue };
+    }
+  }
+
+  return {
+    isValid: !isInjectionAttempt,
+    errors,
+    warnings,
+    sanitizedValue: value
+  };
+}
+
+/**
+ * URL validation with security checks
+ * Validates URLs and checks for dangerous protocols and patterns
+ */
+export function validateUrl(url: string): ValidationResult<string> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!url || typeof url !== 'string') {
+    errors.push('URL is required and must be a string');
+    return { isValid: false, errors, warnings };
+  }
+
+  const trimmedUrl = url.trim();
+
+  // Check for dangerous protocols
+  const dangerousProtocols = [
+    /^javascript:/i,
+    /^vbscript:/i,
+    /^data:/i,
+    /^file:/i,
+    /^ftp:/i
+  ];
+
+  if (dangerousProtocols.some(pattern => pattern.test(trimmedUrl))) {
+    errors.push('URL uses a potentially dangerous protocol');
+  }
+
+  // Check for XSS attempts in URL
+  if (/<[\s\S]*?script[\s\S]*?>/i.test(trimmedUrl)) {
+    errors.push('URL contains potentially dangerous script content');
+  }
+
+  // Check for open redirect patterns
+  if (/@/.test(trimmedUrl) && !/^https?:\/\/[^@\/]+@[^@\/]+/.test(trimmedUrl)) {
+    warnings.push('URL may contain open redirect patterns');
+  }
+
+  // Basic URL format validation
+  try {
+    const urlObj = new URL(trimmedUrl);
+    
+    // Only allow safe protocols
+    if (!['http:', 'https:'].includes(urlObj.protocol)) {
+      errors.push('Only HTTP and HTTPS protocols are allowed');
+    }
+
+    // Check for suspicious patterns in hostname
+    if (/[<>'"\\]/.test(urlObj.hostname)) {
+      errors.push('URL hostname contains potentially dangerous characters');
+    }
+
+  } catch (parseError) {
+    errors.push('Invalid URL format');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+    sanitizedValue: trimmedUrl
+  };
+}
+
+/**
+ * Enhanced email validation with detailed error reporting
+ * Returns ValidationResult instead of boolean for comprehensive testing
+ */
+export function validateEmailEnhanced(email: string): ValidationResult<string> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!email || typeof email !== 'string') {
+    errors.push('Email is required and must be a string');
+    return { isValid: false, errors, warnings };
+  }
+
+  const trimmedEmail = email.trim().toLowerCase();
+
+  // Length validation
+  if (trimmedEmail.length > SECURITY_LIMITS.MAX_EMAIL_LENGTH) {
+    errors.push(`Email exceeds maximum length of ${SECURITY_LIMITS.MAX_EMAIL_LENGTH} characters`);
+  }
+
+  // Basic format validation
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  if (!emailRegex.test(trimmedEmail)) {
+    errors.push('Invalid email format');
+  }
+
+  // Security checks - XSS detection
+  if (/<[\s\S]*?script[\s\S]*?>/i.test(trimmedEmail) || 
+      /javascript:/i.test(trimmedEmail) ||
+      /vbscript:/i.test(trimmedEmail) ||
+      /on\w+\s*=/i.test(trimmedEmail)) {
+    errors.push('Email contains potentially dangerous content');
+  }
+
+  // SQL injection detection in email
+  if (/['";]|(\b(OR|AND)\b.*['";])|(\b(SELECT|INSERT|UPDATE|DELETE|DROP)\b)/i.test(trimmedEmail)) {
+    errors.push('Email contains potentially dangerous SQL patterns');
+  }
+
+  // LDAP injection detection
+  if (/[()&|=*]/.test(trimmedEmail)) {
+    warnings.push('Email contains characters that could be used in LDAP injection attempts');
+  }
+
+  // Check for consecutive dots (not allowed in email)
+  if (/\.{2,}/.test(trimmedEmail)) {
+    errors.push('Email cannot contain consecutive dots');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+    sanitizedValue: trimmedEmail
+  };
+}
+
+/**
+ * Enhanced phone validation with detailed error reporting
+ * Returns ValidationResult instead of boolean for comprehensive testing
+ */
+export function validatePhoneEnhanced(phone: string): ValidationResult<string> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!phone || typeof phone !== 'string') {
+    errors.push('Phone number is required and must be a string');
+    return { isValid: false, errors, warnings };
+  }
+
+  const trimmedPhone = phone.trim();
+
+  // Length validation
+  if (trimmedPhone.length > SECURITY_LIMITS.MAX_PHONE_LENGTH) {
+    errors.push(`Phone number exceeds maximum length of ${SECURITY_LIMITS.MAX_PHONE_LENGTH} characters`);
+  }
+
+  // Security checks - XSS and script injection
+  if (/<[\s\S]*?script[\s\S]*?>/i.test(trimmedPhone) || 
+      /javascript:/i.test(trimmedPhone) ||
+      /vbscript:/i.test(trimmedPhone) ||
+      /on\w+\s*=/i.test(trimmedPhone)) {
+    errors.push('Phone number contains potentially dangerous content');
+  }
+
+  // SQL injection detection
+  if (/['";]|(\b(OR|AND)\b.*['";])|(\b(SELECT|INSERT|UPDATE|DELETE|DROP)\b)/i.test(trimmedPhone)) {
+    errors.push('Phone number contains potentially dangerous SQL patterns');
+  }
+
+  // Basic phone format validation
+  const phoneRegex = /^[\+]?[1-9]\d{0,3}[-.\s]?\(?\d{1,4}\)?[-.\s]?\d{1,4}[-.\s]?\d{1,9}$/;
+  if (!phoneRegex.test(trimmedPhone.replace(/\s/g, ''))) {
+    errors.push('Invalid phone number format');
+  }
+
+  // Clean up phone number for sanitized value
+  const cleanPhone = trimmedPhone.replace(/[^\d\+\-\(\)\s\.]/g, '');
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+    sanitizedValue: cleanPhone
+  };
 } 

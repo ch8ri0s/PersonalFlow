@@ -134,11 +134,10 @@ export class FuzzyMatchingStrategy implements IFuzzyMatchingStrategy {
 
       return result;
     } catch (error) {
-      if (logger && logger.error) {
-        logger.error('FuzzyMatchingStrategy: Fuzzy matching failed', { error });
-      } else {
-        console.error('FuzzyMatchingStrategy: Fuzzy matching failed', error);
-      }
+      logger.error('FuzzyMatchingStrategy: Fuzzy matching failed', { 
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined 
+      });
       return {
         hasDuplicates: false,
         confidence: 0,

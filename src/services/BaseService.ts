@@ -19,6 +19,7 @@ export abstract class BaseService {
   protected initialized = false;
   protected serviceName: string;
   protected db?: DatabaseServiceType;
+  private initializationPromise: Promise<void> | null = null; // RACE CONDITION FIX
 
   constructor(serviceName: string, db?: DatabaseServiceType) {
     this.serviceName = serviceName;
@@ -27,13 +28,37 @@ export abstract class BaseService {
 
   /**
    * Initialize the service with common error handling and logging
+   * RACE CONDITION FIX: Uses promise-based synchronization to prevent concurrent initialization
    */
   async initialize(): Promise<void> {
+    // If already initialized, return immediately
     if (this.initialized) {
       return;
     }
 
+    // If initialization is in progress, wait for it to complete
+    if (this.initializationPromise) {
+      return this.initializationPromise;
+    }
+
+    // Start initialization and store the promise
+    this.initializationPromise = this.performInitialization();
+    
     try {
+      await this.initializationPromise;
+    } finally {
+      // Clear the promise regardless of success/failure
+      this.initializationPromise = null;
+    }
+  }
+
+  private async performInitialization(): Promise<void> {
+    try {
+      // Double-check in case another thread completed initialization
+      if (this.initialized) {
+        return;
+      }
+
       // Common database initialization if database is required
       if (this.db && !this.db.isConnected()) {
         await this.db.initialize();

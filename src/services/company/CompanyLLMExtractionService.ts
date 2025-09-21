@@ -1,6 +1,7 @@
 import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';
+import { OpikService } from '../OpikService';
 
 type AnyRecord = Record<string, any>;
 
@@ -15,7 +16,8 @@ export class CompanyLLMExtractionService {
   constructor(
     aiService: any,
     companyService: any,
-    private monitoringService?: ContactCreationMonitoringService
+    private monitoringService?: ContactCreationMonitoringService,
+    private opikService?: OpikService
   ) {
     this.aiService = aiService;
     this.companyService = companyService;
@@ -28,6 +30,23 @@ export class CompanyLLMExtractionService {
     email?: string;
     company?: string;
   }): Promise<ServiceResult<{ id: string; name: string } | null>> {
+    // Start Opik trace for LLM operation
+    let opikTrace = null;
+    if (this.opikService) {
+      opikTrace = await this.opikService.createTrace({
+        name: 'company_llm_extraction',
+        tags: ['llm', 'company-extraction'],
+        metadata: {
+          feature: 'company-llm-extraction',
+          input: {
+            hasEmail: !!input.email,
+            hasCompany: !!input.company,
+            emailDomain: input.email ? input.email.split('@')[1] : undefined
+          }
+        }
+      });
+    }
+
     // Start monitoring
     const operationId = this.monitoringService
       ? await this.monitoringService.startOperation('company_extraction', {
@@ -51,6 +70,22 @@ export class CompanyLLMExtractionService {
       };
 
       const prompt = this.buildPrompt(payload);
+      
+      // Log LLM call to Opik before making the request
+      if (opikTrace && this.opikService) {
+        await this.opikService.logLLMCall(opikTrace.id, {
+          model: 'unspecified', // Will be updated after response
+          prompt,
+          temperature: 0.1,
+          maxTokens: 800,
+          tags: ['company-extraction', 'llm-decision'],
+          metadata: {
+            existingCompanyCount: (payload.existing || []).length,
+            promptLength: prompt.length
+          }
+        });
+      }
+      
       const response = await this.aiService.generateResponse(prompt, {
         maxTokens: 800,
         temperature: 0.1,
@@ -59,8 +94,36 @@ export class CompanyLLMExtractionService {
 
       const latencyMs = Date.now() - startTime;
 
+      // Update Opik trace with response details
+      if (opikTrace && this.opikService && response) {
+        await this.opikService.updateLLMCall(opikTrace.id, {
+          response: response.data || 'No response data',
+          model: response.model || response.provider || 'unknown',
+          usage: response.usage ? {
+            inputTokens: response.usage.input_tokens,
+            outputTokens: response.usage.output_tokens,
+            totalTokens: response.usage.total_tokens,
+            cost: response.usage.cost
+          } : undefined,
+          latencyMs,
+          success: !!response.success
+        });
+      }
+
       if (!response?.success || !response.data) {
         const result = { success: true, data: null };
+
+        // Log fallback to Opik
+        if (opikTrace && this.opikService) {
+          await this.opikService.updateTrace(opikTrace.id, {
+            status: 'fallback',
+            metadata: {
+              fallbackReason: 'LLM response invalid or empty',
+              responseSuccess: !!response?.success,
+              hasResponseData: !!response?.data
+            }
+          });
+        }
 
         if (operationId && this.monitoringService) {
           await this.monitoringService.completeOperation(
@@ -82,6 +145,22 @@ export class CompanyLLMExtractionService {
 
       const decision = this.parseDecision(response.data);
 
+      // Log decision parsing to Opik
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          metadata: {
+            decision: {
+              matchedCompanyId: decision.matchedCompanyId,
+              confidence: decision.confidence,
+              createNew: decision.createNew,
+              suggestedName: decision.suggestedName
+            },
+            decisionType: decision.matchedCompanyId && decision.confidence >= 85 ? 'match' : 
+                         decision.createNew && decision.suggestedName ? 'create' : 'fallback'
+          }
+        });
+      }
+
       if (decision.matchedCompanyId && decision.confidence >= 85) {
         const existing = existingCompanies.find(
           (c: AnyRecord) => c.id === decision.matchedCompanyId
@@ -91,6 +170,19 @@ export class CompanyLLMExtractionService {
             success: true,
             data: { id: existing.id, name: existing.name },
           };
+
+          // Log successful match to Opik
+          if (opikTrace && this.opikService) {
+            await this.opikService.updateTrace(opikTrace.id, {
+              status: 'completed',
+              output: result.data,
+              metadata: {
+                outcome: 'company_matched',
+                matchedCompanyName: existing.name,
+                confidenceScore: decision.confidence
+              }
+            });
+          }
 
           if (operationId && this.monitoringService) {
             await this.monitoringService.completeOperation(
@@ -124,6 +216,20 @@ export class CompanyLLMExtractionService {
             data: { id: created.data.id, name: created.data.name },
           };
 
+          // Log successful company creation to Opik
+          if (opikTrace && this.opikService) {
+            await this.opikService.updateTrace(opikTrace.id, {
+              status: 'completed',
+              output: result.data,
+              metadata: {
+                outcome: 'company_created',
+                createdCompanyName: decision.suggestedName,
+                confidenceScore: decision.confidence,
+                companyId: created.data.id
+              }
+            });
+          }
+
           if (operationId && this.monitoringService) {
             await this.monitoringService.completeOperation(
               operationId,
@@ -148,6 +254,20 @@ export class CompanyLLMExtractionService {
 
       const result = { success: true, data: null };
 
+      // Log final fallback to Opik (no match, no creation)
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: 'completed',
+          output: result.data,
+          metadata: {
+            outcome: 'no_action',
+            reason: 'Decision did not meet criteria for match or creation',
+            confidenceScore: decision.confidence,
+            matchThreshold: 85
+          }
+        });
+      }
+
       if (operationId && this.monitoringService) {
         await this.monitoringService.completeOperation(
           operationId,
@@ -171,6 +291,23 @@ export class CompanyLLMExtractionService {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
       const latencyMs = Date.now() - startTime;
+
+      // Log error to Opik
+      if (opikTrace && this.opikService) {
+        await this.opikService.updateTrace(opikTrace.id, {
+          status: 'error',
+          error: {
+            message: errorMessage,
+            type: error instanceof Error ? error.constructor.name : 'UnknownError',
+            stack: error instanceof Error ? error.stack : undefined
+          },
+          metadata: {
+            outcome: 'error',
+            fallbackUsed: true,
+            latencyMs
+          }
+        });
+      }
 
       logger.warn(
         'CompanyLLMExtractionService failed, falling back to legacy extraction',

@@ -445,7 +445,12 @@ export default class LinkedInScraperService
           }
         `
           )
-          .catch(() => {}); // Ignore errors when browser is not available
+          .catch((evalError) => {
+            // Browser evaluation failed - this is expected when browser is not available
+            logger.debug('Failed to update browser status - browser may not be available', { 
+              error: evalError instanceof Error ? evalError.message : String(evalError) 
+            });
+          });
       }
 
       return ServiceResultBuilder.fromError(error, 'Error during LinkedIn login');

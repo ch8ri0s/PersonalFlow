@@ -136,7 +136,8 @@ export default class PaymentService implements PaymentServiceType {
               ),
               cancelAtPeriodEnd: latestSubscription.cancel_at_period_end,
               customerId: customer.id,
-              priceId: latestSubscription.items.data[0].price.id,
+              // BUG FIX: Safe array access to prevent runtime errors
+              priceId: latestSubscription.items.data?.[0]?.price?.id || 'unknown',
             });
           }
         } catch (stripeError) {

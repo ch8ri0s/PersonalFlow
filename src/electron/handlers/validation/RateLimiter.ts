@@ -23,6 +23,7 @@ export interface RateLimitResult {
 export class KGRateLimiter {
   private requests = new Map<string, number[]>();
   private config: RateLimitConfig;
+  private cleanupInterval: NodeJS.Timeout | null = null; // MEMORY LEAK FIX: Store interval reference
 
   constructor(config: RateLimitConfig) {
     this.config = {
@@ -31,8 +32,8 @@ export class KGRateLimiter {
       maxRequests: config.maxRequests ?? 100, // 100 requests per window default
     };
 
-    // Clean up old entries periodically
-    setInterval(() => this.cleanup(), this.config.windowMs);
+    // Clean up old entries periodically - MEMORY LEAK FIX: Store reference for cleanup
+    this.cleanupInterval = setInterval(() => this.cleanup(), this.config.windowMs);
   }
 
   /**
@@ -114,6 +115,18 @@ export class KGRateLimiter {
    * Reset all limits
    */
   resetAll(): void {
+    this.requests.clear();
+  }
+
+  /**
+   * Destroy the rate limiter and clean up resources
+   * MEMORY LEAK FIX: Properly dispose of setInterval to prevent memory leaks
+   */
+  destroy(): void {
+    if (this.cleanupInterval) {
+      clearInterval(this.cleanupInterval);
+      this.cleanupInterval = null;
+    }
     this.requests.clear();
   }
 }

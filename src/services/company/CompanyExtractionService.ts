@@ -738,9 +738,10 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     const data: EmailSignatureData = {};
 
     // Extract company name
+    // BUG FIX: Safe regex match access to prevent undefined errors
     for (const pattern of this.SIGNATURE_PATTERNS.companyName) {
       const match = signature.match(pattern);
-      if (match) {
+      if (match && match[1]) {
         data.companyName = match[1].trim();
         break;
       }
@@ -749,7 +750,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     // Extract job title
     for (const pattern of this.SIGNATURE_PATTERNS.jobTitle) {
       const match = signature.match(pattern);
-      if (match) {
+      if (match && match[1]) {
         data.jobTitle = match[1].trim();
         break;
       }
@@ -758,7 +759,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     // Extract address
     for (const pattern of this.SIGNATURE_PATTERNS.address) {
       const match = signature.match(pattern);
-      if (match) {
+      if (match && match[1]) {
         data.address = match[1].trim();
         break;
       }
@@ -767,7 +768,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     // Extract phone
     for (const pattern of this.SIGNATURE_PATTERNS.phone) {
       const match = signature.match(pattern);
-      if (match) {
+      if (match && match[1]) {
         data.phone = match[1].trim();
         break;
       }
@@ -776,7 +777,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     // Extract website
     for (const pattern of this.SIGNATURE_PATTERNS.website) {
       const match = signature.match(pattern);
-      if (match) {
+      if (match && match[1]) {
         data.website = match[1].trim();
         if (!data.website.startsWith('http')) {
           data.website = `https://${data.website}`;

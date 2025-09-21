@@ -2,6 +2,7 @@ import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';
 import { OpikService } from '../OpikService';
+import { parseLLMExtraction } from '../../utils/jsonValidation';
 
 type AnyRecord = Record<string, any>;
 
@@ -361,7 +362,9 @@ export class CompanyLLMExtractionService {
       let text: string = raw.response || raw.text || raw;
       const codeBlock = /```(?:json)?\n([\s\S]*?)\n```/m.exec(text);
       if (codeBlock) text = codeBlock[1];
-      const parsed = typeof text === 'string' ? JSON.parse(text) : text;
+      const parsed = typeof text === 'string' ? parseLLMExtraction(text, {
+        context: 'LLM company extraction response'
+      }) : text;
       return {
         matchedCompanyId: parsed.matchedCompanyId,
         confidence: Math.max(0, Math.min(100, Number(parsed.confidence) || 0)),

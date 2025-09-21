@@ -6,6 +6,7 @@ import { ServiceResult, ServiceResultBuilder } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 import { Company } from './CompanyService';
 import KnowledgeGraphService from '../KnowledgeGraphService';
+import { parseMetadata } from '../../utils/jsonValidation';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -211,7 +212,9 @@ export class CompanyPortfolioService extends DatabaseTransactionMixin {
         keyContacts = contactRelations.map(relation => ({
           id: relation.from_entity_id,
           name: relation.name,
-          role: JSON.parse(relation.metadata || '{}').custom_title
+          role: parseMetadata(relation.metadata, {
+            context: 'contact relation metadata'
+          }).custom_title
         }));
 
         return {

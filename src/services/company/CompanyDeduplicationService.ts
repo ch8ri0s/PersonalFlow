@@ -8,6 +8,7 @@ import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorCo
 import { Company } from './CompanyService';
 import TransformersService from '../TransformersService';
 import { getDeduplicationConfig } from '../../config/deduplication.config';
+import { parseEmbedding } from '../../utils/jsonValidation';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -558,14 +559,20 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
         if (this.encryptionService) {
           try {
             const decrypted = await this.encryptionService.decrypt(cached.embedding_vector);
-            vectorData = JSON.parse(decrypted);
+            vectorData = parseEmbedding(decrypted, {
+              context: 'decrypted embedding vector'
+            });
           } catch (decryptError) {
             // Fallback to unencrypted if decryption fails (for backward compatibility)
             logger.warn('Failed to decrypt embedding, trying unencrypted', { companyId: company.id });
-            vectorData = JSON.parse(cached.embedding_vector);
+            vectorData = parseEmbedding(cached.embedding_vector, {
+              context: 'fallback embedding vector'
+            });
           }
         } else {
-          vectorData = JSON.parse(cached.embedding_vector);
+          vectorData = parseEmbedding(cached.embedding_vector, {
+            context: 'unencrypted embedding vector'
+          });
         }
         logger.debug('Using cached embedding', { companyId: company.id, dimension: cached.vector_dimension });
         return new Float32Array(vectorData);

@@ -7,6 +7,7 @@ import {
   withServiceErrorHandling as baseWithServiceErrorHandling,
   createErrorContext,
 } from '../../utils/errorHandling';
+import { parseEmploymentProperties, parseCompanyProperties } from '../../utils/jsonValidation';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -595,10 +596,14 @@ export class CompanyService extends CompanyEntityMixin {
 
       const mapped = results.map((row) => {
         // Parse employment properties from relations table
-        const employmentProperties = JSON.parse(row.properties || '{}');
+        const employmentProperties = parseEmploymentProperties(row.properties, {
+          context: 'company employment mapping'
+        });
 
         // Parse company properties from entities table
-        const companyProperties = JSON.parse(row.company_properties || '{}');
+        const companyProperties = parseCompanyProperties(row.company_properties, {
+          context: 'company properties mapping'
+        });
 
         return {
           company: {

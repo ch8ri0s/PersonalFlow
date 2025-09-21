@@ -5,6 +5,7 @@ import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { ServiceResult } from '../../types/services';
 import { ServiceError } from '../../utils/errors';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
+import { parseCompanyProperties, parseLLMExtraction } from '../../utils/jsonValidation';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -278,7 +279,9 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       );
       
       if (currentEntity) {
-        const properties = JSON.parse(currentEntity.properties || '{}');
+        const properties = parseCompanyProperties(currentEntity.properties, {
+          context: 'industry classification update'
+        });
         properties.industry = classification.industry;
         properties.sector = classification.sector;
         properties.confidence_score = classification.confidence;
@@ -350,7 +353,9 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         );
         
         if (currentEntity) {
-          const properties = JSON.parse(currentEntity.properties || '{}');
+          const properties = parseCompanyProperties(currentEntity.properties, {
+            context: 'industry verification update'
+          });
           properties.industry = verification.verifiedClassification.industry;
           properties.sector = verification.verifiedClassification.sector;
           properties.confidence_score = 1.0; // Maximum confidence for manually verified data
@@ -768,7 +773,9 @@ Respond with industry name only.`;
   private parseClassificationResponse(response: string): IndustryClassification | null {
     try {
       const cleanResponse = response.replace(/```json\n?|\n?```/g, '').trim();
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseLLMExtraction(cleanResponse, {
+        context: 'industry classification response'
+      });
 
       return {
         industry: parsed.industry || 'Other',
@@ -787,7 +794,9 @@ Respond with industry name only.`;
   private parseEnrichmentResponse(response: string): any {
     try {
       const cleanResponse = response.replace(/```json\n?|\n?```/g, '').trim();
-      return JSON.parse(cleanResponse);
+      return parseLLMExtraction(cleanResponse, {
+        context: 'company enrichment response'
+      });
     } catch (error) {
       logger.error('Failed to parse enrichment response', { error });
       return {};

@@ -1,5 +1,15 @@
 import { logger } from './logger';
 
+/**
+ * Input validation error for security issues
+ */
+export class DomainValidationError extends Error {
+  constructor(message: string, public readonly invalidInput?: string) {
+    super(message);
+    this.name = 'DomainValidationError';
+  }
+}
+
 export interface DomainAnalysis {
   primaryDomain: string;
   isSubdomain: boolean;
@@ -22,6 +32,165 @@ export interface EmailSignatureData {
   phone?: string;
   website?: string;
   additionalInfo?: Record<string, string>;
+}
+
+/**
+ * Input validation utilities for security
+ */
+class InputValidator {
+  // Maximum lengths to prevent DoS attacks
+  private static readonly MAX_DOMAIN_LENGTH = 253;
+  private static readonly MAX_EMAIL_LENGTH = 254;
+  private static readonly MAX_SIGNATURE_LENGTH = 10000;
+
+  // Security patterns to detect potential injection attacks
+  private static readonly SECURITY_PATTERNS = [
+    /<script/i,
+    /javascript:/i,
+    /vbscript:/i,
+    /on\w+\s*=/i, // event handlers
+    /data:text\/html/i,
+    /eval\s*\(/i,
+    /setTimeout\s*\(/i,
+    /setInterval\s*\(/i,
+    /function\s*\(/i,
+    /__proto__/i,
+    /constructor\s*\(/i,
+    /prototype\s*\./i,
+  ];
+
+  // Valid domain character pattern (RFC compliant)
+  private static readonly DOMAIN_PATTERN = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+
+  // Valid email pattern (basic RFC compliant)
+  private static readonly EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+  /**
+   * Validate and sanitize domain input
+   */
+  static validateDomain(domain: string): string {
+    if (!domain || typeof domain !== 'string') {
+      throw new DomainValidationError('Domain must be a non-empty string');
+    }
+
+    const trimmed = domain.trim().toLowerCase();
+
+    // Check length
+    if (trimmed.length > this.MAX_DOMAIN_LENGTH) {
+      throw new DomainValidationError(
+        `Domain too long (${trimmed.length} > ${this.MAX_DOMAIN_LENGTH})`,
+        trimmed.substring(0, 50) + '...'
+      );
+    }
+
+    // Check for security patterns
+    for (const pattern of this.SECURITY_PATTERNS) {
+      if (pattern.test(trimmed)) {
+        throw new DomainValidationError(
+          `Potentially malicious content detected in domain: ${pattern.source}`,
+          trimmed.substring(0, 50)
+        );
+      }
+    }
+
+    // Check domain format
+    if (!this.DOMAIN_PATTERN.test(trimmed)) {
+      throw new DomainValidationError(
+        'Invalid domain format',
+        trimmed.substring(0, 50)
+      );
+    }
+
+    // Additional security checks
+    if (trimmed.includes('..')) {
+      throw new DomainValidationError('Domain cannot contain consecutive dots', trimmed);
+    }
+
+    if (trimmed.startsWith('-') || trimmed.endsWith('-')) {
+      throw new DomainValidationError('Domain cannot start or end with hyphen', trimmed);
+    }
+
+    return trimmed;
+  }
+
+  /**
+   * Validate and sanitize email input
+   */
+  static validateEmail(email: string): string {
+    if (!email || typeof email !== 'string') {
+      throw new DomainValidationError('Email must be a non-empty string');
+    }
+
+    const trimmed = email.trim().toLowerCase();
+
+    // Check length
+    if (trimmed.length > this.MAX_EMAIL_LENGTH) {
+      throw new DomainValidationError(
+        `Email too long (${trimmed.length} > ${this.MAX_EMAIL_LENGTH})`,
+        trimmed.substring(0, 50) + '...'
+      );
+    }
+
+    // Check for security patterns
+    for (const pattern of this.SECURITY_PATTERNS) {
+      if (pattern.test(trimmed)) {
+        throw new DomainValidationError(
+          `Potentially malicious content detected in email: ${pattern.source}`,
+          trimmed.substring(0, 50)
+        );
+      }
+    }
+
+    // Check email format
+    if (!this.EMAIL_PATTERN.test(trimmed)) {
+      throw new DomainValidationError(
+        'Invalid email format',
+        trimmed.substring(0, 50)
+      );
+    }
+
+    // Check for common email injection patterns
+    if (trimmed.includes('\n') || trimmed.includes('\r')) {
+      throw new DomainValidationError('Email cannot contain newlines', trimmed);
+    }
+
+    return trimmed;
+  }
+
+  /**
+   * Validate and sanitize signature input
+   */
+  static validateSignature(signature: string): string {
+    if (!signature || typeof signature !== 'string') {
+      return '';
+    }
+
+    const trimmed = signature.trim();
+
+    // Check length
+    if (trimmed.length > this.MAX_SIGNATURE_LENGTH) {
+      throw new DomainValidationError(
+        `Signature too long (${trimmed.length} > ${this.MAX_SIGNATURE_LENGTH})`,
+        trimmed.substring(0, 100) + '...'
+      );
+    }
+
+    // Check for security patterns
+    for (const pattern of this.SECURITY_PATTERNS) {
+      if (pattern.test(trimmed)) {
+        throw new DomainValidationError(
+          `Potentially malicious content detected in signature: ${pattern.source}`,
+          trimmed.substring(0, 100)
+        );
+      }
+    }
+
+    // Remove potentially dangerous characters while preserving functionality
+    return trimmed
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '') // Remove control characters except \t, \n, \r
+      .replace(/\s+/g, ' ') // Normalize whitespace
+      .substring(0, this.MAX_SIGNATURE_LENGTH);
+  }
 }
 
 /**
@@ -149,38 +318,67 @@ export class DomainAnalyzer {
   };
 
   /**
-   * Extract domain from email address
+   * Extract domain from email address with validation
    */
   static extractDomain(email: string): string {
-    return email.split('@')[1]?.toLowerCase() || '';
+    try {
+      const validatedEmail = InputValidator.validateEmail(email);
+      return validatedEmail.split('@')[1] || '';
+    } catch (error) {
+      logger.warn('Invalid email provided to extractDomain', {
+        email: email?.substring(0, 50),
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return '';
+    }
   }
 
   /**
    * Check if domain is a personal email provider
    */
   static isPersonalDomain(domain: string): boolean {
-    return this.NON_COMPANY_DOMAINS.has(domain);
+    try {
+      const validatedDomain = InputValidator.validateDomain(domain);
+      return this.NON_COMPANY_DOMAINS.has(validatedDomain);
+    } catch (error) {
+      logger.warn('Invalid domain provided to isPersonalDomain', {
+        domain: domain?.substring(0, 50),
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return false;
+    }
   }
 
   /**
    * Get known company name for domain
    */
   static getKnownCompanyName(domain: string): string | undefined {
-    return this.DOMAIN_COMPANY_MAP.get(domain);
+    try {
+      const validatedDomain = InputValidator.validateDomain(domain);
+      return this.DOMAIN_COMPANY_MAP.get(validatedDomain);
+    } catch (error) {
+      logger.warn('Invalid domain provided to getKnownCompanyName', {
+        domain: domain?.substring(0, 50),
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return undefined;
+    }
   }
 
   /**
    * Analyze domain structure and characteristics
    */
   static analyzeDomain(domain: string): DomainAnalysis {
-    const parts = domain.split('.');
-    const analysis: DomainAnalysis = {
-      primaryDomain: domain,
-      isSubdomain: false,
-      businessIndicators: [],
-      country: undefined,
-      subsidiaryInfo: undefined,
-    };
+    try {
+      const validatedDomain = InputValidator.validateDomain(domain);
+      const parts = validatedDomain.split('.');
+      const analysis: DomainAnalysis = {
+        primaryDomain: validatedDomain,
+        isSubdomain: false,
+        businessIndicators: [],
+        country: undefined,
+        subsidiaryInfo: undefined,
+      };
 
     // Handle international domains
     const tld = parts.slice(-2).join('.');
@@ -199,7 +397,7 @@ export class DomainAnalyzer {
     }
 
     // Identify business indicators
-    const domainText = domain.toLowerCase();
+    const domainText = validatedDomain.toLowerCase();
     for (const [level, indicators] of Object.entries(this.BUSINESS_INDICATORS)) {
       for (const indicator of indicators) {
         if (domainText.includes(indicator)) {
@@ -209,6 +407,20 @@ export class DomainAnalyzer {
     }
 
     return analysis;
+    } catch (error) {
+      logger.warn('Invalid domain provided to analyzeDomain', {
+        domain: domain?.substring(0, 50),
+        error: error instanceof Error ? error.message : String(error)
+      });
+      // Return default analysis for invalid domains
+      return {
+        primaryDomain: '',
+        isSubdomain: false,
+        businessIndicators: [],
+        country: undefined,
+        subsidiaryInfo: undefined,
+      };
+    }
   }
 
   /**
@@ -305,20 +517,30 @@ export class DomainAnalyzer {
    * Infer company name from domain
    */
   static inferCompanyName(domain: string): string {
-    // Check known mappings first
-    if (this.DOMAIN_COMPANY_MAP.has(domain)) {
-      return this.DOMAIN_COMPANY_MAP.get(domain)!;
+    try {
+      const validatedDomain = InputValidator.validateDomain(domain);
+
+      // Check known mappings first
+      if (this.DOMAIN_COMPANY_MAP.has(validatedDomain)) {
+        return this.DOMAIN_COMPANY_MAP.get(validatedDomain)!;
+      }
+
+      // Extract base name from domain
+      const parts = validatedDomain.split('.');
+      const baseName = parts[0];
+
+      // Capitalize and clean up
+      return baseName
+        .split(/[-_]/)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
+    } catch (error) {
+      logger.warn('Invalid domain provided to inferCompanyName', {
+        domain: domain?.substring(0, 50),
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return 'Unknown Company';
     }
-
-    // Extract base name from domain
-    const parts = domain.split('.');
-    const baseName = parts[0];
-
-    // Capitalize and clean up
-    return baseName
-      .split(/[-_]/)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
   }
 }
 
@@ -354,73 +576,86 @@ export class EmailSignatureParser {
    * Parse email signature to extract company information
    */
   static parseSignature(signature: string): EmailSignatureData {
-    const data: EmailSignatureData = {};
-
-    // Extract company name
-    for (const pattern of this.SIGNATURE_PATTERNS.companyName) {
-      const match = signature.match(pattern);
-      if (match && match[1]) {
-        data.companyName = match[1].trim();
-        break;
+    try {
+      const validatedSignature = InputValidator.validateSignature(signature);
+      if (!validatedSignature) {
+        return {};
       }
-    }
 
-    // Extract job title
-    for (const pattern of this.SIGNATURE_PATTERNS.jobTitle) {
-      const match = signature.match(pattern);
-      if (match && match[1]) {
-        data.jobTitle = match[1].trim();
-        break;
-      }
-    }
+      const data: EmailSignatureData = {};
 
-    // Extract address
-    for (const pattern of this.SIGNATURE_PATTERNS.address) {
-      const match = signature.match(pattern);
-      if (match && match[1]) {
-        data.address = match[1].trim();
-        break;
-      }
-    }
-
-    // Extract phone
-    for (const pattern of this.SIGNATURE_PATTERNS.phone) {
-      const match = signature.match(pattern);
-      if (match && match[1]) {
-        data.phone = match[1].trim();
-        break;
-      }
-    }
-
-    // Extract website
-    for (const pattern of this.SIGNATURE_PATTERNS.website) {
-      const match = signature.match(pattern);
-      if (match && match[1]) {
-        data.website = match[1].trim();
-        if (!data.website.startsWith('http')) {
-          data.website = `https://${data.website}`;
+      // Extract company name
+      for (const pattern of this.SIGNATURE_PATTERNS.companyName) {
+        const match = validatedSignature.match(pattern);
+        if (match && match[1]) {
+          data.companyName = match[1].trim();
+          break;
         }
-        break;
       }
-    }
 
-    // Extract person name (usually first line)
-    const lines = signature
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l);
-    if (lines.length > 0 && !data.personName) {
-      const firstLine = lines[0];
-      // Check if it looks like a name (not a company or title)
-      if (
-        !firstLine.match(
-          /(?:Inc|LLC|Ltd|Corp|Company|Chief|Senior|Manager|Director)/i
-        )
-      ) {
-        data.personName = firstLine;
+      // Extract job title
+      for (const pattern of this.SIGNATURE_PATTERNS.jobTitle) {
+        const match = validatedSignature.match(pattern);
+        if (match && match[1]) {
+          data.jobTitle = match[1].trim();
+          break;
+        }
       }
-    }
 
-    return data;
+      // Extract address
+      for (const pattern of this.SIGNATURE_PATTERNS.address) {
+        const match = validatedSignature.match(pattern);
+        if (match && match[1]) {
+          data.address = match[1].trim();
+          break;
+        }
+      }
+
+      // Extract phone
+      for (const pattern of this.SIGNATURE_PATTERNS.phone) {
+        const match = validatedSignature.match(pattern);
+        if (match && match[1]) {
+          data.phone = match[1].trim();
+          break;
+        }
+      }
+
+      // Extract website
+      for (const pattern of this.SIGNATURE_PATTERNS.website) {
+        const match = validatedSignature.match(pattern);
+        if (match && match[1]) {
+          data.website = match[1].trim();
+          if (!data.website.startsWith('http')) {
+            data.website = `https://${data.website}`;
+          }
+          break;
+        }
+      }
+
+      // Extract person name (usually first line)
+      const lines = validatedSignature
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l);
+      if (lines.length > 0 && !data.personName) {
+        const firstLine = lines[0];
+        // Check if it looks like a name (not a company or title)
+        if (
+          !firstLine.match(
+            /(?:Inc|LLC|Ltd|Corp|Company|Chief|Senior|Manager|Director)/i
+          )
+        ) {
+          data.personName = firstLine;
+        }
+      }
+
+      return data;
+    } catch (error) {
+      logger.warn('Error parsing email signature', {
+        error: error instanceof Error ? error.message : String(error),
+        signatureLength: signature?.length || 0
+      });
+      return {};
+    }
   }
 }

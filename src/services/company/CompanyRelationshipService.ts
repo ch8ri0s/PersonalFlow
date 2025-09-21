@@ -6,6 +6,7 @@ import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 import { Company, CompanyEmployment } from './CompanyService';
 import crypto from 'crypto';
+import { parseProperties, parseEmploymentProperties } from '../../utils/jsonValidation';
 
 export interface EmploymentMetadata {
   role?: string;
@@ -232,15 +233,10 @@ export class CompanyRelationshipService extends DatabaseTransactionMixin {
    * Parse relation properties safely
    */
   private parseRelationProperties(relation: any, relationId: string): any {
-    try {
-      return JSON.parse(relation.properties || '{}');
-    } catch (error) {
-      logger.warn('Invalid JSON in relation properties, using empty object', {
-        relationId,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
-      return {};
-    }
+    return parseProperties(relation.properties, {
+      context: `relation properties for ${relationId}`,
+      logErrors: true
+    });
   }
 
   /**
@@ -618,7 +614,9 @@ export class CompanyRelationshipService extends DatabaseTransactionMixin {
    * Convert relation record to CompanyEmployment
    */
   private relationToEmployment(relation: any): CompanyEmployment {
-    const properties = JSON.parse(relation.properties || '{}');
+    const properties = parseEmploymentProperties(relation.properties, {
+      context: 'relation to employment conversion'
+    });
     return {
       id: relation.id,
       contact_id: relation.from_entity_id,
@@ -643,7 +641,9 @@ export class CompanyRelationshipService extends DatabaseTransactionMixin {
     );
 
     for (const emp of otherEmployments) {
-      const props = JSON.parse(emp.properties || '{}');
+      const props = parseEmploymentProperties(emp.properties, {
+        context: 'updating non-primary employment'
+      });
       props.is_primary = false;
       await this.db.dbRun(
         'UPDATE relations SET properties = ? WHERE id = ?',

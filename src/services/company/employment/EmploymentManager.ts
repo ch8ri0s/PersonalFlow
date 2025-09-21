@@ -2,6 +2,7 @@ import { logger } from '../../../utils/logger';
 import DatabaseService from '../../database';
 import { EmploymentValidator } from './EmploymentValidator';
 import crypto from 'crypto';
+import { parseEmploymentProperties } from '../../../utils/jsonValidation';
 
 /**
  * Company employment interface
@@ -316,19 +317,11 @@ export class EmploymentManager {
    * Safely parses JSON properties with error handling
    */
   private safeParseJSON(jsonString: string | null, defaultValue: any = {}): any {
-    if (!jsonString) {
-      return defaultValue;
-    }
-
-    try {
-      return JSON.parse(jsonString);
-    } catch (error) {
-      logger.warn('JSON parsing error in employment properties', {
-        jsonString,
-        error: error instanceof Error ? error.message : String(error)
-      });
-      return defaultValue;
-    }
+    return parseEmploymentProperties(jsonString, {
+      context: 'employment JSON string parsing',
+      logErrors: true,
+      defaultValue
+    });
   }
 
   /**

@@ -6,6 +6,7 @@ import { ServiceResult, ServiceResultBuilder } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 import { Company } from './CompanyService';
 import { CompanyRelationshipService } from './CompanyRelationshipService';
+import { parseMetadata } from '../../utils/jsonValidation';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -286,8 +287,12 @@ export class CompanyNetworkService extends DatabaseTransactionMixin {
       );
 
       const mutualConnections = sharedContacts.map(contact => {
-        const metadata1 = JSON.parse(contact.metadata1 || '{}');
-        const metadata2 = JSON.parse(contact.metadata2 || '{}');
+        const metadata1 = parseMetadata(contact.metadata1, {
+          context: 'company1 connection metadata'
+        });
+        const metadata2 = parseMetadata(contact.metadata2, {
+          context: 'company2 connection metadata'
+        });
 
         return {
           contactId: contact.contact_id,

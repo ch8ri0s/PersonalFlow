@@ -5,6 +5,7 @@
 
 import { Company } from './CompanyService';
 import { logger } from '../../utils/logger';
+import { parseCompanyProperties } from '../../utils/jsonValidation';
 
 export class CompanyEntityMixin {
   /**
@@ -14,18 +15,11 @@ export class CompanyEntityMixin {
     if (!entity) return null;
     
     // Handle both properties and metadata columns for compatibility
-    // BUG FIX: Safe JSON parsing to prevent runtime errors
-    let properties: Record<string, any> = {};
-    try {
-      properties = JSON.parse(entity.properties || entity.metadata || '{}');
-    } catch (error) {
-      logger.warn('Invalid JSON in entity properties, using empty object', { 
-        entityId: entity.id, 
-        rawProperties: entity.properties || entity.metadata,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
-      properties = {};
-    }
+    // Safe JSON parsing with validation
+    const properties = parseCompanyProperties(entity.properties || entity.metadata, {
+      context: 'entity to company conversion',
+      logErrors: true
+    });
     return {
       id: entity.id,
       name: entity.name,
@@ -152,18 +146,11 @@ export class CompanyEntityMixin {
       throw new Error(`Company entity not found: ${companyId}`);
     }
     
-    // BUG FIX: Safe JSON parsing to prevent runtime errors
-    let currentProperties = {};
-    try {
-      currentProperties = JSON.parse(entity.properties || '{}');
-    } catch (error) {
-      logger.warn('Invalid JSON in entity properties during update, using empty object', { 
-        companyId, 
-        rawProperties: entity.properties,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
-      currentProperties = {};
-    }
+    // Safe JSON parsing with validation
+    const currentProperties = parseCompanyProperties(entity.properties, {
+      context: 'company entity update',
+      logErrors: true
+    });
     
     // Merge updates with current properties
     Object.entries(updates).forEach(([key, value]) => {
@@ -219,18 +206,11 @@ export class CompanyEntityMixin {
     }
     
     // Fallback: construct company object manually
-    // BUG FIX: Safe JSON parsing to prevent runtime errors
-    let parsedProperties: Record<string, any> = {};
-    try {
-      parsedProperties = JSON.parse(entityData.properties);
-    } catch (error) {
-      logger.warn('Invalid JSON in entity properties during company creation, using empty object', { 
-        entityId: id, 
-        rawProperties: entityData.properties,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
-      parsedProperties = {};
-    }
+    // Safe JSON parsing with validation
+    const parsedProperties = parseCompanyProperties(entityData.properties, {
+      context: 'company creation from entity',
+      logErrors: true
+    });
     return {
       id,
       name: entityData.name,

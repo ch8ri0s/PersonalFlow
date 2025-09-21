@@ -1,19 +1,13 @@
 # US-034: Adding multiple phone
 
 ## Story
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **As a** Sales Manager  
 **I want to** adding multiple phone  
 **So that** efficiently manage contacts
 
 ## Context
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 This story is part of [EPIC-001](../../02-epics/epic-001-*.md)
 
 Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bdd/add-contact-modal-bdd-spec.md)
@@ -21,10 +15,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 ## Acceptance Criteria
 
 ### AC1: Add First Phone Number
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am creating or editing a contact
 - **When** I add a phone number in the phone field
 - **Then** the phone number should be validated in real-time
@@ -33,10 +24,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** the first phone number should be marked as "Primary" by default
 
 ### AC2: Add Additional Phone Numbers
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I have entered one phone number
 - **When** I click the "Add Phone Number" button or press Tab after the last phone field
 - **Then** a new phone number input field should appear immediately below
@@ -45,10 +33,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** each additional field should have validation applied independently
 
 ### AC3: Phone Number Type Selection
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am adding multiple phone numbers
 - **When** I select a type for each phone number
 - **Then** the available types should be:
@@ -62,10 +47,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** the primary phone number indicator should be clearly visible
 
 ### AC4: Phone Number Formatting and Validation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I enter phone numbers in various formats
 - **When** I input the numbers
 - **Then** the system should accept and auto-format:
@@ -79,10 +61,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** formatting should occur on field blur, not while typing
 
 ### AC5: Remove Phone Numbers
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I have multiple phone numbers entered
 - **When** I click the remove button (×) next to a phone number
 - **Then** that phone number field should be removed immediately
@@ -92,10 +71,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** confirmation should be required if the phone number contains data
 
 ### AC6: Primary Phone Number Management
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I have multiple phone numbers
 - **When** I designate which phone is primary
 - **Then** I should be able to click a "Set as Primary" option for any phone
@@ -105,10 +81,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** the primary phone should be used for quick dial actions
 
 ### AC7: Duplicate Phone Number Prevention
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am entering multiple phone numbers
 - **When** I enter a phone number that already exists for this contact
 - **Then** I should see a warning: "This phone number is already added"
@@ -117,10 +90,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** the system should detect duplicates even with different formatting
 
 ### AC8: Accessibility and Keyboard Navigation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am using keyboard navigation or assistive technology
 - **When** I interact with multiple phone fields
 - **Then** I should be able to:
@@ -132,10 +102,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** Remove buttons should have accessible labels: "Remove work phone"
 
 ### AC9: Form State and Data Persistence
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I have entered multiple phone numbers
 - **When** validation errors occur or I navigate between form sections
 - **Then** all entered phone numbers should be preserved
@@ -144,10 +111,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** the form should remember the number of phone fields I've added
 
 ### AC10: Mobile and Responsive Behavior
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am using a mobile device or narrow screen
 - **When** I add multiple phone numbers
 - **Then** phone number fields should:
@@ -158,20 +122,12 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** mobile keyboards should switch to numeric input for phone fields
 - **And** formatting should work appropriately for mobile input methods
 
-<<<<<<< HEAD
-
-
-=======
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ## Scenarios
 
 - Adding multiple phone numbers
 
 ## Design Requirements
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Responsive layout (mobile to 4K)
 - Dark mode support
 - Accessibility (WCAG 2.1 AA)
@@ -179,20 +135,14 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - Error handling
 
 ## Technical Notes
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Real-time validation
 - LLM integration for deduplication
 - Background processing
 - Performance: <200ms response time
 
 ## Definition of Done
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - [ ] BDD specification reviewed
 - [ ] Design approved
 - [ ] Unit tests written (>80% coverage)
@@ -203,23 +153,14 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - [ ] Performance validated
 
 ## Links
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Epic: [EPIC-001](../../02-epics/epic-001-*.md)
 - BDD Spec: [Detailed Scenarios](../../04-specifications/bdd/add-contact-modal-bdd-spec.md)
 - Design: [Figma](#) (placeholder)
 - API Spec: [OpenAPI](#) (placeholder)
 
 ---
-<<<<<<< HEAD
-*Generated: 2025-08-12*
-*Priority: SHOULD*
-*Size: M*
-=======
 
 _Generated: 2025-08-12_
 _Priority: SHOULD_
 _Size: M_
->>>>>>> 3b22066 (feat: Add documentation structure and stories)

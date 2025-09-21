@@ -1,19 +1,13 @@
 # US-033: Validate Contact Information
 
 ## Story
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **As a** Sales Manager  
 **I want to** validate contact information  
 **So that** efficiently manage contacts
 
 ## Context
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 This story is part of [EPIC-001](../../02-epics/epic-001-*.md)
 
 Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bdd/add-contact-modal-bdd-spec.md)
@@ -21,10 +15,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 ## Acceptance Criteria
 
 ### AC1: Required Field Validation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I open the contact modal
 - **When** I attempt to submit without required fields (firstName, lastName, or email)
 - **Then** validation errors should display immediately below each empty required field
@@ -33,10 +24,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** error messages should be: "First name is required", "Last name is required", "Email is required"
 
 ### AC2: Email Format Validation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am entering email information
 - **When** I enter an invalid email format (e.g., "invalid-email", "test@", "@domain.com")
 - **Then** an error message should display: "Please enter a valid email address"
@@ -45,10 +33,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** the email field should accept standard formats (user@domain.com, user+tag@domain.co.uk)
 
 ### AC3: Phone Number Validation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am entering phone number information
 - **When** I enter phone numbers in various formats
 - **Then** the system should accept:
@@ -61,10 +46,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** phone numbers should be automatically formatted on blur
 
 ### AC4: Real-time Validation Feedback
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am filling out the contact form
 - **When** I interact with form fields
 - **Then** validation should occur:
@@ -76,10 +58,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** validation should not block typing in progress
 
 ### AC5: Name Field Validation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am entering name information
 - **When** I enter first name and last name
 - **Then** names should accept:
@@ -93,10 +72,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** minimum length should be 1 character, maximum 100 characters
 
 ### AC6: Multiple Contact Methods Validation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am adding multiple phone numbers or emails
 - **When** I add additional contact methods
 - **Then** each should be validated independently
@@ -105,10 +81,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** primary contact method should be clearly indicated
 
 ### AC7: Company Field Validation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am entering company information
 - **When** I type in the company field
 - **Then** company autocomplete should activate after 2 characters
@@ -117,10 +90,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** company field is optional and can be left blank
 
 ### AC8: Form State Persistence
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I have partially filled the form
 - **When** validation errors occur
 - **Then** all valid field values should be preserved
@@ -129,10 +99,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** form should maintain state during validation
 
 ### AC9: Accessibility and Error Announcement
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am using assistive technology
 - **When** validation errors occur
 - **Then** errors should be announced to screen readers
@@ -142,10 +109,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - **And** error summary should be available at top of form if multiple errors exist
 
 ### AC10: Performance Requirements
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am interacting with the form
 - **When** validation occurs
 - **Then** validation feedback should appear within 100ms
@@ -160,10 +124,7 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - Validation prevents submission
 
 ## Design Requirements
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Responsive layout (mobile to 4K)
 - Dark mode support
 - Accessibility (WCAG 2.1 AA)
@@ -171,20 +132,14 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - Error handling
 
 ## Technical Notes
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Real-time validation
 - LLM integration for deduplication
 - Background processing
 - Performance: <200ms response time
 
 ## Definition of Done
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - [ ] BDD specification reviewed
 - [ ] Design approved
 - [ ] Unit tests written (>80% coverage)
@@ -195,51 +150,33 @@ Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bd
 - [ ] Performance validated
 
 ## Links
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Epic: [EPIC-001](../../02-epics/epic-001-*.md)
 - BDD Spec: [Detailed Scenarios](../../04-specifications/bdd/add-contact-modal-bdd-spec.md)
 - Design: [Figma](#) (placeholder)
 - API Spec: [OpenAPI](#) (placeholder)
 
 ## Implementation Status
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **Status**: Completed
 **Completion**: 90%
 **Last Updated**: 2025-09-13
 
 ### Implementation Details
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Backend**: ContactValidationService fully implemented with comprehensive validation rules
 - **Frontend**: Real-time validation in StreamlinedContactForm with useStreamlinedContactForm hook
 - **Database**: Contact validation schema enforced at database level
 - **Tests**: Validation service tests and form validation tests in place
 
 ### Technical Debt & Issues
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - International phone number validation could be expanded beyond current formats
 - Some edge case validations for email domains need additional testing
 - Performance optimization for real-time validation on large forms
 
 ---
-<<<<<<< HEAD
-*Generated: 2025-08-12*
-*Priority: SHOULD*
-*Size: M*
-=======
 
 _Generated: 2025-08-12_
 _Priority: SHOULD_
 _Size: M_
->>>>>>> 3b22066 (feat: Add documentation structure and stories)

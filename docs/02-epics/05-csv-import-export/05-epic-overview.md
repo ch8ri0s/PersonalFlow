@@ -15,10 +15,7 @@ CSV Import/Export ensures data portability and migration capabilities for Person
 ## User Personas
 
 **Primary Personas**:
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **The CRM Migrator**: Moving from other CRM systems
 - **The Data-Conscious Professional**: Needs data backup and portability
 - **The Spreadsheet User**: Works with contact data in Excel/Sheets
@@ -27,20 +24,6 @@ CSV Import/Export ensures data portability and migration capabilities for Person
 ## Epic Scope & User Stories (10 stories)
 
 ### Data Import (7 stories)
-<<<<<<< HEAD
-- **US-062**: Import Contacts from CSV *(40% complete)*
-- **US-063**: Upload CSV File *(60% complete)*
-- **US-064**: Auto-detect CSV Format *(30% complete)*
-- **US-065**: Handle Complex CSV Structures *(25% complete)*
-- **US-066**: Validate Contact Information *(50% complete)*
-- **US-067**: Validate Email and Phone Numbers *(45% complete)*
-- **US-068**: Detect and Handle Duplicates *(35% complete)*
-
-### Data Export & Reporting (3 stories)
-- **US-069**: Download Error Report *(40% complete)*
-- **US-070**: Export Contacts to CSV *(80% complete)*
-- **US-071**: Generate Data Portability Report *(60% complete)*
-=======
 
 - **US-062**: Import Contacts from CSV _(40% complete)_
 - **US-063**: Upload CSV File _(60% complete)_
@@ -55,15 +38,11 @@ CSV Import/Export ensures data portability and migration capabilities for Person
 - **US-069**: Download Error Report _(40% complete)_
 - **US-070**: Export Contacts to CSV _(80% complete)_
 - **US-071**: Generate Data Portability Report _(60% complete)_
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 
 ## Technical Architecture
 
 ### Core Services
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **CSVImportService**: File parsing and validation
 - **CSVExportService**: Data serialization and export
 - **DataValidationService**: Import data quality assurance
@@ -72,20 +51,14 @@ CSV Import/Export ensures data portability and migration capabilities for Person
 ### Implementation Progress
 
 ### ✅ Completed Features (40%)
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Basic CSV export functionality
 - Contact serialization for export
 - File upload interface
 - Basic validation framework
 
 ### 🔄 In Progress Features (60%)
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Complete import workflow implementation
 - Advanced field mapping interface
 - Comprehensive validation system
@@ -96,10 +69,7 @@ CSV Import/Export ensures data portability and migration capabilities for Person
 ## Next Steps
 
 ### Immediate Priority
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 1. Complete import workflow implementation
 2. Field mapping interface development
 3. Validation system enhancement
@@ -107,10 +77,5 @@ CSV Import/Export ensures data portability and migration capabilities for Person
 
 ---
 
-<<<<<<< HEAD
-*Epic Owner: Data Team*
-*Last Updated: 2025-01-15*
-=======
 _Epic Owner: Data Team_
 _Last Updated: 2025-01-15_
->>>>>>> 3b22066 (feat: Add documentation structure and stories)

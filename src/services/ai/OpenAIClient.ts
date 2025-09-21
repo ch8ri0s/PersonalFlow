@@ -23,6 +23,30 @@ import {
   AIErrorType,
   DEFAULT_COST_CONFIG,
 } from './types';
+import { getAuditLogger } from './AIAuditLogger';
+
+/**
+ * Create a fetch request with timeout
+ */
+async function fetchWithTimeout(url: string, options: RequestInit, timeout = 30000): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    return response;
+  } catch (error: any) {
+    if (error.name === 'AbortError') {
+      throw new Error(`Request timeout after ${timeout}ms`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 /**
  * OpenAI API client implementation
@@ -117,27 +141,34 @@ export class OpenAIClient implements AIProviderClient {
       }
     }
 
+    const auditLogger = getAuditLogger();
+    const startTime = Date.now();
+
     const result = await withApiErrorHandling(
       async () => {
-        const startTime = Date.now();
 
-        const response = await fetch(`${this.baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${this.apiKey}`,
+        const timeout = options?.timeout || 30000; // Default 30 seconds
+        const response = await fetchWithTimeout(
+          `${this.baseUrl}/chat/completions`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${this.apiKey}`,
+            },
+            body: JSON.stringify({
+              model: this.model,
+              messages: [
+                { role: 'system', content: 'You are a helpful assistant.' },
+                { role: 'user', content: prompt },
+              ],
+              temperature: options?.temperature ?? 0.7,
+              max_tokens: options?.maxTokens ?? 1000,
+              top_p: options?.topP,
+            }),
           },
-          body: JSON.stringify({
-            model: this.model,
-            messages: [
-              { role: 'system', content: 'You are a helpful assistant.' },
-              { role: 'user', content: prompt },
-            ],
-            temperature: options?.temperature ?? 0.7,
-            max_tokens: options?.maxTokens ?? 1000,
-            top_p: options?.topP,
-          }),
-        });
+          timeout
+        );
 
         const data = (await response.json()) as OpenAIResponse;
 
@@ -149,7 +180,7 @@ export class OpenAIClient implements AIProviderClient {
         const tokenUsage = this.extractTokenUsage(data);
         const cost = this.calculateCost(tokenUsage);
 
-        return {
+        const aiResponse: AIResponse = {
           response: data.choices[0].message.content,
           metadata: {
             model: this.model,
@@ -158,7 +189,19 @@ export class OpenAIClient implements AIProviderClient {
             tokenUsage,
             cost,
           },
-        } as AIResponse;
+        };
+
+        // Audit log successful call
+        await auditLogger.logAPICall(AIProvider.OPENAI, 'generate', {
+          model: this.model,
+          promptLength: prompt.length,
+          success: true,
+          response: aiResponse,
+          metadata: options?.metadata,
+          startTime,
+        });
+
+        return aiResponse;
       },
       createErrorContext('generate text with OpenAI', 'OpenAIClient', {
         model: this.model,
@@ -169,6 +212,16 @@ export class OpenAIClient implements AIProviderClient {
     );
 
     if (!result.success) {
+      // Audit log failed call
+      await auditLogger.logAPICall(AIProvider.OPENAI, 'generate', {
+        model: this.model,
+        promptLength: prompt.length,
+        success: false,
+        error: result.error || 'Failed to generate text with OpenAI',
+        metadata: options?.metadata,
+        startTime,
+      });
+
       const errorResult = ErrorMigrationHelpers.validateCondition(
         result.success,
         result.error || 'Failed to generate text with OpenAI',

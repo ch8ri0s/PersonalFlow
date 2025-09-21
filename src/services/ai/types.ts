@@ -145,6 +145,8 @@ export interface AIGenerationOptions {
   metadata?: Record<string, any>;
   tags?: string[];
   contactId?: string;
+  queueIfRateLimited?: boolean;
+  timeout?: number; // Request timeout in milliseconds
 }
 
 /**

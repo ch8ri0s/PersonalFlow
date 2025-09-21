@@ -43,7 +43,7 @@ interface Note {
  * AIService handles AI operations with different providers
  */
 export class AIService {
-  private settingsService: SettingsService;
+  private settingsService: SettingsService | null;
   private apiKeys: {
     openai: string | null;
     anthropic: string | null;
@@ -59,7 +59,7 @@ export class AIService {
   private opikService: OpikService | null = null;
 
   constructor(
-    settingsService: SettingsService,
+    settingsService: SettingsService | null,
     transformersService: TransformersService | null,
     opikService?: OpikService | null
   ) {
@@ -117,6 +117,13 @@ export class AIService {
   async shutdown(): Promise<void> {
     this.initialized = false;
     logger.info('AI service shut down');
+  }
+
+  /**
+   * Check if the AI service is initialized
+   */
+  isInitialized(): boolean {
+    return this.initialized;
   }
 
   async clearModelCache(): Promise<void> {
@@ -951,8 +958,9 @@ Please suggest:
     _options: any = {}
   ): Promise<{ text: string }> {
     try {
-      const settings = await this.settingsService.getSettings();
-      const provider = settings.aiModel || 'openai';
+      const provider = this.settingsService
+        ? (await this.settingsService.getSettings()).aiModel || 'openai'
+        : 'local';
 
       let text: string;
       switch (provider) {

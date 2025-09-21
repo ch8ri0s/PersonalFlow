@@ -180,11 +180,24 @@ export class ServiceInitializationStrategies {
             this.context.services[serviceId as keyof Services] = service;
             logger.info(`✅ ${serviceId} initialized in background`);
           } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
             logger.warn(
               `⚠️ Background service ${serviceId} failed to initialize`,
-              { error }
+              { error: errorMessage, serviceId }
             );
             this.context.services[serviceId as keyof Services] = null;
+
+            // If it has a fallback, use it
+            const config = this.context.registry.getServiceInfo(serviceId);
+            if (config?.fallback) {
+              try {
+                const fallbackService = config.fallback();
+                this.context.services[serviceId as keyof Services] = fallbackService;
+                logger.info(`✅ ${serviceId} initialized with fallback implementation`);
+              } catch (fallbackError) {
+                logger.warn(`Failed to initialize fallback for ${serviceId}`, { error: fallbackError });
+              }
+            }
           }
         })
       );

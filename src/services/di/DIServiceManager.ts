@@ -19,6 +19,7 @@ import { ServiceInitializationStrategies, InitializationContext } from './Servic
 import { DependencyResolver } from './DependencyResolver';
 import { ServiceCompatibilityLayer } from './ServiceCompatibilityLayer';
 import { ServicePerformanceMonitor } from './ServicePerformanceMonitor';
+import { ServiceHealthMonitor } from './ServiceHealthMonitor';
 
 // Import setTimeout for proper global scope usage
 const { setTimeout } = global;
@@ -55,6 +56,7 @@ export class DIServiceManager {
   private dependencyResolver: DependencyResolver;
   private compatibilityLayer: ServiceCompatibilityLayer;
   private performanceMonitor: ServicePerformanceMonitor;
+  private healthMonitor: ServiceHealthMonitor;
 
     constructor(config?: Partial<LegacyDIServiceManagerConfig>) {
     // Get the base configuration
@@ -85,6 +87,7 @@ export class DIServiceManager {
     this.dependencyResolver = new DependencyResolver(this.registry);
     this.compatibilityLayer = new ServiceCompatibilityLayer(this.services);
     this.performanceMonitor = new ServicePerformanceMonitor();
+    this.healthMonitor = new ServiceHealthMonitor(this.services);
     
     // Create initialization context
     const initContext: InitializationContext = {
@@ -172,7 +175,14 @@ export class DIServiceManager {
         this.progress(95, 'Starting background services');
         this.backgroundInitPromise = this.initStrategies.initializeBackgroundServices();
       }
-      
+
+      // Start health monitoring
+      this.healthMonitor.startMonitoring(30000); // Check every 30 seconds
+
+      // Enable circuit breakers for critical services
+      this.healthMonitor.enableCircuitBreaker('db', { failureThreshold: 3 });
+      this.healthMonitor.enableCircuitBreaker('settingsService', { failureThreshold: 5 });
+
       // Log performance summary
       this.performanceMonitor.logPerformanceSummary();
 
@@ -245,9 +255,12 @@ export class DIServiceManager {
         await this.backgroundInitPromise;
       }
 
+      // Stop health monitoring
+      this.healthMonitor.stopMonitoring();
+
       // Shutdown container (handles proper dependency order)
       await this.container.shutdown();
-      
+
       // Reset state
       this.services = {};
       this.initializationComplete = false;
@@ -273,7 +286,8 @@ export class DIServiceManager {
       backgroundComplete: !this.backgroundInitPromise,
       services: this.compatibilityLayer.getServiceStats(),
       performance: this.performanceMonitor.generateInitializationSummary(),
-      health: this.performanceMonitor.getHealthReport()
+      health: this.healthMonitor.getSystemHealth(),
+      serviceHealth: this.healthMonitor.getAllServiceHealth()
     };
   }
 

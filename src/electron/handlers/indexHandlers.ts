@@ -18,7 +18,7 @@ import { registerAIHandlers } from './aiHandlers';
 import { registerPublicLinkedInHandlers } from './publicLinkedInHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
 import { registerCompanyServiceHandlers } from './companyServiceHandlers';
-import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
+// import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers'; // Removed - using unifiedKG handler
 import { registerGmailHandlers } from './gmailHandlers';
 import { registerAnalyticsHandlers } from './analyticsHandlers';
 import { registerPostHogHandlers } from './postHogHandlers';
@@ -379,20 +379,7 @@ export async function registerAllHandlers(
         },
         requires: ['companyService', 'db'],
       },
-      {
-        name: 'knowledgeGraph',
-        register: () => {
-          if (!services.knowledgeGraphService) {
-            logger.warn(
-              'Knowledge graph service not available during handler registration'
-            );
-            return [];
-          }
-          logger.info('Registering knowledge graph handlers');
-          return registerKnowledgeGraphHandlers();
-        },
-        requires: ['knowledgeGraphService'],
-      },
+      // Removed knowledgeGraph handler - using unifiedKG handler instead to avoid duplicates
       {
         name: 'gmail',
         register: () => {

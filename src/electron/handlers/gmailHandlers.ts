@@ -15,6 +15,7 @@ import { createSuccessResult } from '../../utils/ipcErrorHandler';
  * @param services - The services instance
  * @returns Array of registered event names
  */
+// eslint-disable-next-line max-lines-per-function
 export function registerGmailHandlers(
   ipcMain: IpcMain,
   services: Services
@@ -75,7 +76,7 @@ export function registerGmailHandlers(
     HandlerFactory.createCustomHandler(
       ipcMain,
       'gmail:handleCallback',
-      async (_code: string) => {
+      async () => {
         // This is now handled internally by the HTTP server
         return createSuccessResult(undefined, 'Callback handled successfully');
       },
@@ -114,7 +115,16 @@ export function registerGmailHandlers(
         await gmailService.reloadCredentials();
         const status = await gmailService.getConnectionStatus();
         logger.info('📡 Gmail connection status after force reload:', { status });
-        return createSuccessResult(status, 'Credentials reloaded successfully');
+
+        // Map backend field names to frontend-expected field names
+        const mappedStatus = {
+          connected: status.isConnected,
+          email: status.userEmail,
+          lastSync: status.lastConnected,
+        };
+
+        logger.info('📡 Mapped Gmail status for frontend after reload:', { mappedStatus });
+        return createSuccessResult(mappedStatus, 'Credentials reloaded successfully');
       },
       {
         context: 'Gmail Handler',

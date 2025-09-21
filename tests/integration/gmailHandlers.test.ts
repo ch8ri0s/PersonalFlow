@@ -102,7 +102,7 @@ describe('Gmail IPC Handlers Integration', () => {
   });
 
   describe('gmail:getConnectionStatus', () => {
-    it('should return connection status when connected', async () => {
+    it('should return connection status with correctly mapped field names when connected', async () => {
       const mockStatus = {
         isConnected: true,
         userEmail: 'user@gmail.com',
@@ -118,11 +118,17 @@ describe('Gmail IPC Handlers Integration', () => {
       const result = await handler({});
 
       expect(result.success).toBe(true);
-      expect(result.data.isConnected).toBe(true);
-      expect(result.data.userEmail).toBe('user@gmail.com');
+      // Verify field mapping from backend to frontend format
+      expect(result.data.connected).toBe(true);
+      expect(result.data.email).toBe('user@gmail.com');
+      expect(result.data.lastSync).toEqual(new Date('2024-01-01T10:00:00Z'));
+      // Backend fields should NOT be present
+      expect(result.data.isConnected).toBeUndefined();
+      expect(result.data.userEmail).toBeUndefined();
+      expect(result.data.lastConnected).toBeUndefined();
     });
 
-    it('should return disconnected status when not authenticated', async () => {
+    it('should return disconnected status with correctly mapped field names when not authenticated', async () => {
       const mockStatus = {
         isConnected: false,
         userEmail: undefined,
@@ -136,7 +142,14 @@ describe('Gmail IPC Handlers Integration', () => {
       const result = await handler({});
 
       expect(result.success).toBe(true);
-      expect(result.data.isConnected).toBe(false);
+      // Verify field mapping for disconnected state
+      expect(result.data.connected).toBe(false);
+      expect(result.data.email).toBeUndefined();
+      expect(result.data.lastSync).toBeUndefined();
+      // Backend fields should NOT be present
+      expect(result.data.isConnected).toBeUndefined();
+      expect(result.data.userEmail).toBeUndefined();
+      expect(result.data.lastConnected).toBeUndefined();
     });
 
     it('should handle connection status errors', async () => {
@@ -148,6 +161,39 @@ describe('Gmail IPC Handlers Integration', () => {
       const result = await handler({});
 
       expect(result.success).toBe(false);
+    });
+  });
+
+  describe('gmail:forceReloadCredentials', () => {
+    it('should reload credentials and return mapped status fields', async () => {
+      const mockStatus = {
+        isConnected: true,
+        userEmail: 'reloaded@gmail.com',
+        lastConnected: new Date('2025-01-21T14:00:00Z'),
+        tokenExpiry: new Date(Date.now() + 7200000),
+      };
+
+      mockGmailService.reloadCredentials.mockResolvedValue(undefined);
+      mockGmailService.getConnectionStatus.mockResolvedValue(mockStatus);
+
+      const handler = handlers.get('gmail:forceReloadCredentials');
+      expect(handler).toBeDefined();
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.message).toBe('Credentials reloaded successfully');
+      // Verify field mapping from backend to frontend format
+      expect(result.data.connected).toBe(true);
+      expect(result.data.email).toBe('reloaded@gmail.com');
+      expect(result.data.lastSync).toEqual(new Date('2025-01-21T14:00:00Z'));
+      // Backend fields should NOT be present
+      expect(result.data.isConnected).toBeUndefined();
+      expect(result.data.userEmail).toBeUndefined();
+      expect(result.data.lastConnected).toBeUndefined();
+
+      expect(mockGmailService.reloadCredentials).toHaveBeenCalled();
+      expect(mockGmailService.getConnectionStatus).toHaveBeenCalled();
     });
   });
 

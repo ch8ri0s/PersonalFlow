@@ -41,7 +41,7 @@ import { ContactWorkflowOrchestrator } from '../contact/ContactWorkflowOrchestra
 import AgentManager from '../agents/AgentManager';
 import { PrivacyCompliantAnalyticsService } from '../PrivacyCompliantAnalyticsService';
 import { ContactIntelligenceService } from '../contact/ContactIntelligenceService';
-import RelationshipIntelligenceService from '../RelationshipIntelligenceService';
+import { RelationshipIntelligenceService } from '../RelationshipIntelligenceService';
 import { RelationshipService } from '../RelationshipService';
 import AIService from '../AIService';
 // import { ReminderService } from '../ReminderService';

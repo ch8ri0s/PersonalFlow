@@ -149,6 +149,23 @@ export interface ContactCompany {
   company_website?: string;
 }
 
+// Company interface - basic structure for simplified services
+export interface Company {
+  id: string;
+  name: string;
+  domain?: string;
+  industry?: string;
+  sector?: string;
+  size?: string;
+  location?: string;
+  website?: string;
+  linkedin?: string;
+  description?: string;
+  logo_url?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 // Company interface is now defined in CompanyService.ts
 // This type alias is kept for backward compatibility
 export type Organization = {

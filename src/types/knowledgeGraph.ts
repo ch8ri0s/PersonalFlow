@@ -5,6 +5,21 @@
 
 import type { Contact, Organization } from './database';
 
+// Type alias for compatibility
+export type Relation = EntityRelation;
+
+// Enum for entity types
+export enum EntityType {
+  PERSON = 'person',
+  COMPANY = 'company',
+  ORGANIZATION = 'company',
+  EVENT = 'event',
+  PROJECT = 'project',
+  LOCATION = 'location',
+  SKILL = 'skill',
+  TOPIC = 'topic'
+}
+
 export interface Entity {
   id: string;
   name: string;

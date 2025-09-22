@@ -1,14 +1,17 @@
 # PersonalFlow CRM - Product Vision
 
 ## Vision Statement
-Enable professionals to build meaningful relationships through intelligent, 
-privacy-first contact management that learns from their communication patterns.
+Enable professionals to build meaningful relationships through intelligent,
+privacy-first contact management that learns from their communication patterns,
+delivered through an open core model that ensures accessibility for all while
+supporting sustainable development.
 
 ## Core Principles
 1. **Relationship-First**: Not just contact storage, but relationship insights
-2. **Privacy by Design**: User owns their data, always  
+2. **Privacy by Design**: User owns their data, always
 3. **Intelligent Augmentation**: AI assists, human decides
 4. **Seamless Integration**: Works where users work (Gmail, LinkedIn, etc.)
+5. **Open Core Model**: Essential features free forever, premium for power users
 
 ## Product Goals
 - Provide comprehensive settings management for personalization and control
@@ -32,5 +35,14 @@ Based on our BDD specifications, we expect:
 - 40% increase in contact completeness through enrichment
 - 90% successful import rate for valid CSV data
 
+## Open Core Commitment
+PersonalFlow follows an open core model:
+- **Community Edition**: Free forever with all essential CRM features
+- **Professional Edition**: Premium features for productivity enhancement
+- **Enterprise Edition**: Team collaboration and advanced security
+
+See [Open Core Model](./open-core-model.md) for complete details.
+
 ---
-*Generated: 2025-08-12*
+*Updated: 2024-01-22*
+*Original: 2025-08-12*

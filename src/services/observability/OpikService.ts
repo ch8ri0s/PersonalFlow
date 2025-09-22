@@ -19,15 +19,21 @@ import {
   TraceMetrics,
   DEFAULT_OPIK_CONFIG,
   OpikError,
-  CircuitBreakerState
+  CircuitBreakerState,
 } from './opik/types';
-import { OpikCircuitBreaker, CircuitBreakerStatus } from './opik/CircuitBreaker';
-import { OpikClientManager, ClientManagerStatus } from './opik/OpikClientManager';
+import {
+  OpikCircuitBreaker,
+  CircuitBreakerStatus,
+} from './opik/CircuitBreaker';
+import {
+  OpikClientManager,
+  ClientManagerStatus,
+} from './opik/OpikClientManager';
 import {
   OpikTraceManager,
   CreateTraceParams,
   UpdateTraceParams,
-  LogFeedbackParams
+  LogFeedbackParams,
 } from './opik/TraceManager';
 
 /**
@@ -41,7 +47,7 @@ export class OpikService extends BaseService {
   private circuitBreaker: OpikCircuitBreaker;
   private clientManager: OpikClientManager;
   private traceManager: OpikTraceManager;
-  private flushTimer: NodeJS.Timeout | null = null;
+  private flushTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private settingsService: SettingsService,
@@ -52,10 +58,13 @@ export class OpikService extends BaseService {
     // Initialize with proper configuration
     this.config = {
       ...DEFAULT_OPIK_CONFIG,
-      enabled: DEFAULT_OPIK_CONFIG.enabled ?? false
+      enabled: DEFAULT_OPIK_CONFIG.enabled ?? false,
     };
     this.circuitBreaker = new OpikCircuitBreaker(this.config.circuitBreaker);
-    this.clientManager = new OpikClientManager(this.config, this.circuitBreaker);
+    this.clientManager = new OpikClientManager(
+      this.config,
+      this.circuitBreaker
+    );
     this.traceManager = new OpikTraceManager(this.clientManager, this.config);
   }
 
@@ -72,7 +81,7 @@ export class OpikService extends BaseService {
       hasApiKey: !!this.config.apiKey,
       endpoint: this.config.endpoint,
       projectName: this.config.projectName,
-      workspace: this.config.workspace
+      workspace: this.config.workspace,
     });
 
     if (this.config.enabled && this.config.apiKey) {
@@ -80,10 +89,13 @@ export class OpikService extends BaseService {
       await this.clientManager.initialize();
       this.startFlushTimer();
     } else {
-      logger.warn('[Opik] Service not enabled or missing configuration - skipping client initialization', {
-        enabled: this.config.enabled,
-        hasApiKey: !!this.config.apiKey
-      });
+      logger.warn(
+        '[Opik] Service not enabled or missing configuration - skipping client initialization',
+        {
+          enabled: this.config.enabled,
+          hasApiKey: !!this.config.apiKey,
+        }
+      );
     }
   }
 
@@ -99,8 +111,9 @@ export class OpikService extends BaseService {
         enabled: settings.opikEnabled === true,
         apiKey: process.env.OPIK_API_KEY || undefined,
         endpoint: process.env.OPIK_URL_OVERRIDE || DEFAULT_OPIK_CONFIG.endpoint,
-        projectName: process.env.OPIK_PROJECT_NAME || DEFAULT_OPIK_CONFIG.projectName,
-        workspace: process.env.OPIK_WORKSPACE || DEFAULT_OPIK_CONFIG.workspace
+        projectName:
+          process.env.OPIK_PROJECT_NAME || DEFAULT_OPIK_CONFIG.projectName,
+        workspace: process.env.OPIK_WORKSPACE || DEFAULT_OPIK_CONFIG.workspace,
       };
 
       // Update components with new configuration
@@ -111,7 +124,7 @@ export class OpikService extends BaseService {
         enabled: this.config.enabled,
         hasApiKey: !!this.config.apiKey,
         projectName: this.config.projectName,
-        endpoint: this.config.endpoint
+        endpoint: this.config.endpoint,
       });
     } catch (error) {
       logger.error('Failed to load Opik configuration', { error });
@@ -126,17 +139,23 @@ export class OpikService extends BaseService {
     logger.debug('[Opik] createTrace called', {
       name: params.name,
       isEnabled: this.isEnabled(),
-      hasAnalyticsConsent: this.analyticsService ? this.analyticsService.hasConsent() : false
+      hasAnalyticsConsent: this.analyticsService
+        ? this.analyticsService.hasConsent()
+        : false,
     });
 
     if (!this.isEnabled()) {
-      logger.warn('[Opik] Trace not created - service disabled', { name: params.name });
+      logger.warn('[Opik] Trace not created - service disabled', {
+        name: params.name,
+      });
       return null;
     }
 
     // Check privacy consent before creating traces
     if (this.analyticsService && !this.analyticsService.hasConsent()) {
-      logger.info('[Opik] Trace not created - analytics consent not given', { name: params.name });
+      logger.info('[Opik] Trace not created - analytics consent not given', {
+        name: params.name,
+      });
       return null;
     }
 
@@ -148,7 +167,9 @@ export class OpikService extends BaseService {
    */
   async updateTrace(params: UpdateTraceParams): Promise<boolean> {
     if (!this.isEnabled()) {
-      logger.warn('[Opik] Trace not updated - service disabled', { traceId: params.traceId });
+      logger.warn('[Opik] Trace not updated - service disabled', {
+        traceId: params.traceId,
+      });
       return false;
     }
 
@@ -160,7 +181,9 @@ export class OpikService extends BaseService {
    */
   async logFeedback(params: LogFeedbackParams): Promise<boolean> {
     if (!this.isEnabled()) {
-      logger.warn('[Opik] Feedback not logged - service disabled', { traceId: params.traceId });
+      logger.warn('[Opik] Feedback not logged - service disabled', {
+        traceId: params.traceId,
+      });
       return false;
     }
 
@@ -186,9 +209,9 @@ export class OpikService extends BaseService {
       metadata: {
         ...metadata,
         model: model || 'unknown',
-        conversationType: 'prompt-response'
+        conversationType: 'prompt-response',
       },
-      tags: ['llm-conversation', ...(tags || [])]
+      tags: ['llm-conversation', ...(tags || [])],
     });
 
     if (!trace) {
@@ -199,7 +222,7 @@ export class OpikService extends BaseService {
     await this.updateTrace({
       traceId: trace.id,
       output: { response },
-      endTime: new Date()
+      endTime: new Date(),
     });
 
     return trace;
@@ -215,7 +238,9 @@ export class OpikService extends BaseService {
   /**
    * Update Opik configuration
    */
-  async updateConfiguration(config: Partial<OpikConfiguration>): Promise<ServiceResult<OpikConfiguration>> {
+  async updateConfiguration(
+    config: Partial<OpikConfiguration>
+  ): Promise<ServiceResult<OpikConfiguration>> {
     try {
       const settings: any = {};
 
@@ -225,7 +250,9 @@ export class OpikService extends BaseService {
 
       const result = await this.settingsService.saveSettings(settings);
       if (!result.success) {
-        return ServiceResultBuilder.error(result.error || 'Failed to save settings');
+        return ServiceResultBuilder.error(
+          result.error || 'Failed to save settings'
+        );
       }
 
       // Reload configuration
@@ -242,7 +269,10 @@ export class OpikService extends BaseService {
       return ServiceResultBuilder.success(this.config);
     } catch (error) {
       logger.error('Failed to update Opik configuration', { error });
-      return ServiceResultBuilder.fromError(error, 'Failed to update Opik configuration');
+      return ServiceResultBuilder.fromError(
+        error,
+        'Failed to update Opik configuration'
+      );
     }
   }
 
@@ -296,7 +326,8 @@ export class OpikService extends BaseService {
       clearInterval(this.flushTimer);
     }
 
-    const intervalMs = this.config.flushIntervalMs || DEFAULT_OPIK_CONFIG.flushIntervalMs!;
+    const intervalMs =
+      this.config.flushIntervalMs || DEFAULT_OPIK_CONFIG.flushIntervalMs!;
 
     this.flushTimer = setInterval(async () => {
       try {
@@ -345,32 +376,46 @@ export class OpikService extends BaseService {
    * @deprecated Use createTrace instead
    */
   async trace(params: CreateTraceParams): Promise<{ id: string } | null> {
-    logger.warn('[Opik] Using deprecated trace method. Use createTrace instead.');
+    logger.warn(
+      '[Opik] Using deprecated trace method. Use createTrace instead.'
+    );
     return this.createTrace(params);
   }
 
   /**
    * @deprecated Use updateTrace instead
    */
-  async updateTraceWithCompletion(traceId: string, output: any, metadata?: Record<string, any>): Promise<boolean> {
-    logger.warn('[Opik] Using deprecated updateTraceWithCompletion method. Use updateTrace instead.');
+  async updateTraceWithCompletion(
+    traceId: string,
+    output: any,
+    metadata?: Record<string, any>
+  ): Promise<boolean> {
+    logger.warn(
+      '[Opik] Using deprecated updateTraceWithCompletion method. Use updateTrace instead.'
+    );
     return this.updateTrace({
       traceId,
       output,
       metadata,
-      endTime: new Date()
+      endTime: new Date(),
     });
   }
 
   /**
    * @deprecated Use logFeedback instead
    */
-  async logFeedbackScore(traceId: string, score: number, name?: string): Promise<boolean> {
-    logger.warn('[Opik] Using deprecated logFeedbackScore method. Use logFeedback instead.');
+  async logFeedbackScore(
+    traceId: string,
+    score: number,
+    name?: string
+  ): Promise<boolean> {
+    logger.warn(
+      '[Opik] Using deprecated logFeedbackScore method. Use logFeedback instead.'
+    );
     return this.logFeedback({
       traceId,
       score,
-      name: name || 'quality'
+      name: name || 'quality',
     });
   }
 }

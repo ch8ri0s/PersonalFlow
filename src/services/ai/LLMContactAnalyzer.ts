@@ -3,8 +3,8 @@
  * Uses local LLM to analyze Gmail contact relevance and relationship strength
  */
 
-import { logger } from '../utils/logger';
-import { BaseService } from './BaseService';
+import { logger } from '../../utils/logger';
+import { BaseService } from '../BaseService';
 import PromptManager from './PromptManager';
 import AIService from './AIService';
 
@@ -165,7 +165,6 @@ export class LLMContactAnalyzer extends BaseService {
       const aiResponse = await this.aiService.generateResponse(prompt, {
         temperature: settings?.temperature || 0.1,
         maxTokens: settings?.max_tokens || 600,
-        systemPrompt: "You are an expert at analyzing professional relationships and contact relevance. Always respond with valid JSON only.",
         metadata: {
           email: contactData.email,
           feature: 'gmail_contact_analysis',
@@ -179,7 +178,7 @@ export class LLMContactAnalyzer extends BaseService {
       });
 
       // Parse LLM response - handle ServiceResult format
-      const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;
+      const responseText = aiResponse.success ? aiResponse.data?.response : aiResponse.error;
       if (!responseText) {
         throw new Error('No response from AI service');
       }
@@ -254,7 +253,6 @@ export class LLMContactAnalyzer extends BaseService {
       const aiResponse = await this.aiService.generateResponse(prompt, {
         temperature: settings?.temperature || 0.2,
         maxTokens: settings?.max_tokens || 200,
-        systemPrompt: "You are an expert at classifying email types. Always respond with valid JSON only.",
         metadata: {
           feature: 'gmail_contact_analysis',
           operation: 'classify_email',
@@ -265,7 +263,7 @@ export class LLMContactAnalyzer extends BaseService {
         tags: ['gmail-analysis', 'email-classification', 'message-type']
       });
 
-      const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;
+      const responseText = aiResponse.success ? aiResponse.data?.response : aiResponse.error;
       if (!responseText) {
         throw new Error('No response from AI service');
       }
@@ -321,7 +319,6 @@ export class LLMContactAnalyzer extends BaseService {
       const aiResponse = await this.aiService.generateResponse(prompt, {
         temperature: settings?.temperature || 0.1,
         maxTokens: settings?.max_tokens || 400,
-        systemPrompt: "You are an expert at extracting contact information from email communications. Always respond with valid JSON only.",
         metadata: {
           email: email,
           feature: 'gmail_contact_analysis',
@@ -333,7 +330,7 @@ export class LLMContactAnalyzer extends BaseService {
         tags: ['gmail-analysis', 'contact-enrichment', 'data-extraction']
       });
 
-      const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;
+      const responseText = aiResponse.success ? aiResponse.data?.response : aiResponse.error;
       if (!responseText) {
         throw new Error('No response from AI service');
       }

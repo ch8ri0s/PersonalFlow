@@ -1,6 +1,6 @@
 import { google } from 'googleapis';
 import { logger } from '../../../utils/logger';
-import { SecureStorage } from '../../secureStorage';
+import { SecureStorage } from '../../security/secureStorage';
 import type { GmailTokens } from '../types';
 
 /**

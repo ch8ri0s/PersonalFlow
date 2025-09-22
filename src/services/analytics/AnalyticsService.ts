@@ -1,9 +1,9 @@
 import { PostHog } from 'posthog-node';
 import { v4 as uuidv4 } from 'uuid';
-import { logger } from '../utils/logger';
-import { BaseService, ServiceResult } from '../types/services';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
-import SettingsService from './SettingsService';
+import { logger } from '../../utils/logger';
+import { BaseService, ServiceResult } from '../../types/services';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
+import SettingsService from '../SettingsService';
 
 export interface AnalyticsEvent {
   event: string;

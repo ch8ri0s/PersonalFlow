@@ -297,8 +297,8 @@ export class CompanyNetworkService extends DatabaseTransactionMixin {
         return {
           contactId: contact.contact_id,
           contactName: contact.contact_name,
-          role1: metadata1.custom_title,
-          role2: metadata2.custom_title,
+          role1: typeof metadata1.custom_title === 'string' ? metadata1.custom_title : undefined,
+          role2: typeof metadata2.custom_title === 'string' ? metadata2.custom_title : undefined,
           connectionStrength: 0.8 // Base strength, could be enhanced with more data
         };
       });
@@ -362,7 +362,7 @@ export class CompanyNetworkService extends DatabaseTransactionMixin {
       // Calculate influence score based on connections and company size
       const influenceScore = Math.min(100,
         ((directConnections?.count || 0) * 2) +
-        (this.getCompanySizeMultiplier(company) * 10)
+        (this.getCompanySizeMultiplier(company || undefined) * 10)
       );
 
       // Find key connectors (top employees by potential network value)

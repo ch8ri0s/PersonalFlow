@@ -5,15 +5,15 @@
  * maintainability while preserving backward compatibility.
  */
 
-import { logger } from '../utils/logger';
-import type { Contact } from '../types/database';
-import type { SettingsService } from '../types/services';
-import { ServiceResult } from '../types/services';
+import { logger } from '../../utils/logger';
+import type { Contact } from '../../types/database';
+import type { SettingsService } from '../../types/services';
+import { ServiceResult } from '../../types/services';
 import { TransformersService } from './TransformersService';
-import { EnhancementResult, Relationship } from '../types/database';
-import { OpikService } from './OpikService';
-import { getDeduplicationConfig } from '../config/deduplication.config';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+import { EnhancementResult, Relationship } from '../../types/database';
+import { OpikService } from '../observability/OpikService';
+import { getDeduplicationConfig } from '../../config/deduplication.config';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 
 // Import decomposed modules
 import {
@@ -25,13 +25,13 @@ import {
   Note,
   AIProviderClient,
   AIMetricsEvent,
-} from './ai/types';
-import { AIProviderManager } from './ai/AIProviderManager';
-import { OpenAIClient } from './ai/OpenAIClient';
-import { AnthropicClient } from './ai/AnthropicClient';
-import { AIPromptBuilder } from './ai/AIPromptBuilder';
-import { AIResponseParser } from './ai/AIResponseParser';
-import { AIMetricsTracker } from './ai/AIMetricsTracker';
+} from './types';
+import { AIProviderManager } from './AIProviderManager';
+import { OpenAIClient } from './OpenAIClient';
+import { AnthropicClient } from './AnthropicClient';
+import { AIPromptBuilder } from './AIPromptBuilder';
+import { AIResponseParser } from './AIResponseParser';
+import { AIMetricsTracker } from './AIMetricsTracker';
 
 /**
  * Local AI provider implementation using TransformersService
@@ -360,7 +360,9 @@ export class AIService {
       const parsed = this.responseParser.parseEnhancementOutput(rawOutput, contact);
 
       return {
-        ...parsed,
+        contact: parsed.enhancedContact,
+        changes: parsed.changes,
+        relationships: parsed.relationships,
         rawOutput,
       };
     } catch (error) {

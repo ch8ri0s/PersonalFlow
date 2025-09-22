@@ -395,10 +395,10 @@ class UnifiedDataService {
         try {
           callback([change]);
         } catch (error) {
-          logger.error('Error in subscriber callback:', { 
+          logger.error('Error in subscriber callback:', {
             error: error instanceof Error ? error.message : String(error),
-            entityType,
-            data: typeof data === 'object' ? 'object' : typeof data
+            changeType: (change as any).type,
+            changeEntity: (change as any).entityId
           });
         }
       });

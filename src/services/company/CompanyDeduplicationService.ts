@@ -6,7 +6,7 @@ import { DatabaseEncryptionService } from '../database/security/DatabaseEncrypti
 import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 import { Company } from './CompanyService';
-import TransformersService from '../TransformersService';
+import TransformersService from '../ai/TransformersService';
 import { getDeduplicationConfig } from '../../config/deduplication.config';
 import { parseEmbedding } from '../../utils/jsonValidation';
 
@@ -1006,10 +1006,12 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
           reasoning
         };
 
-        suggestedMerge[field as keyof Company] = suggested as Company[keyof Company];
-      } else {
+        if (suggested !== undefined) {
+          (suggestedMerge as any)[field] = suggested;
+        }
+      } else if (primaryValue !== undefined) {
         // No conflict, use the value
-        suggestedMerge[field as keyof Company] = primaryValue as Company[keyof Company];
+        (suggestedMerge as any)[field] = primaryValue;
       }
     }
 

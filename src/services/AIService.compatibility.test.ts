@@ -6,9 +6,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi, Mock } from 'vitest';
-import AIService from '../../src/services/AIService';
+import AIService from '../../src/services/ai/AIService';
 import { SettingsService } from '../../src/types/services';
-import { TransformersService } from '../../src/services/TransformersService';
+import { TransformersService } from '../../src/services/ai/TransformersService';
 import { OpikService } from '../../src/services/OpikService';
 
 // Mock dependencies

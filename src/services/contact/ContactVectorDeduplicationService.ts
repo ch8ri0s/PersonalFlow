@@ -1,6 +1,6 @@
 import { BaseService } from '../BaseService';
 import { logger } from '../../utils/logger';
-import { EmbeddingsService } from '../EmbeddingsService';
+import { EmbeddingsService } from '../ai/EmbeddingsService';
 import VectorStoreService from '../vector/VectorStoreService';
 import { ContactService } from '../ContactService';
 import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';

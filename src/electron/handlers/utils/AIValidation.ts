@@ -125,7 +125,9 @@ export function validateAIPrompt(
     isValid: errors.length === 0,
     errors,
     warnings,
-    sanitizedValue: textValidation.sanitizedValue || trimmedPrompt,
+    sanitizedValue: typeof textValidation.sanitizedValue === 'string'
+      ? textValidation.sanitizedValue
+      : trimmedPrompt,
   };
 }
 

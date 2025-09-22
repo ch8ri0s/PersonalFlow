@@ -5,7 +5,7 @@
  */
 
 import { logger } from '../../utils/logger';
-import { OpikService } from '../OpikService';
+import { OpikService } from '../observability/OpikService';
 import { ServiceResult } from '../../types/services';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import { AIMetricsEvent, TokenUsage, AIProvider } from './types';

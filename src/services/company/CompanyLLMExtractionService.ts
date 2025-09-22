@@ -1,7 +1,8 @@
 import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';
-import { OpikService } from '../OpikService';
+import { OpikService } from '../observability/OpikService';
+import { TraceStatus } from '../observability/opik/types';
 import { parseLLMExtraction } from '../../utils/jsonValidation';
 
 type AnyRecord = Record<string, any>;
@@ -32,7 +33,7 @@ export class CompanyLLMExtractionService {
     company?: string;
   }): Promise<ServiceResult<{ id: string; name: string } | null>> {
     // Start Opik trace for LLM operation
-    let opikTrace = null;
+    let opikTrace: { id: string } | null = null;
     if (this.opikService) {
       opikTrace = await this.opikService.createTrace({
         name: 'company_llm_extraction',
@@ -72,20 +73,7 @@ export class CompanyLLMExtractionService {
 
       const prompt = this.buildPrompt(payload);
       
-      // Log LLM call to Opik before making the request
-      if (opikTrace && this.opikService) {
-        await this.opikService.logLLMCall(opikTrace.id, {
-          model: 'unspecified', // Will be updated after response
-          prompt,
-          temperature: 0.1,
-          maxTokens: 800,
-          tags: ['company-extraction', 'llm-decision'],
-          metadata: {
-            existingCompanyCount: (payload.existing || []).length,
-            promptLength: prompt.length
-          }
-        });
-      }
+      // Opik tracing will be done after we get the response
       
       const response = await this.aiService.generateResponse(prompt, {
         maxTokens: 800,
@@ -95,19 +83,19 @@ export class CompanyLLMExtractionService {
 
       const latencyMs = Date.now() - startTime;
 
-      // Update Opik trace with response details
+      // Trace LLM conversation with Opik
       if (opikTrace && this.opikService && response) {
-        await this.opikService.updateLLMCall(opikTrace.id, {
+        await this.opikService.traceLLMConversation({
+          prompt,
           response: response.data || 'No response data',
           model: response.model || response.provider || 'unknown',
-          usage: response.usage ? {
-            inputTokens: response.usage.input_tokens,
-            outputTokens: response.usage.output_tokens,
-            totalTokens: response.usage.total_tokens,
-            cost: response.usage.cost
-          } : undefined,
-          latencyMs,
-          success: !!response.success
+          metadata: {
+            usage: response.usage,
+            latencyMs,
+            success: !!response.success,
+            existingCompanyCount: (payload.existing || []).length
+          },
+          tags: ['company-extraction', 'llm-decision']
         });
       }
 
@@ -116,8 +104,9 @@ export class CompanyLLMExtractionService {
 
         // Log fallback to Opik
         if (opikTrace && this.opikService) {
-          await this.opikService.updateTrace(opikTrace.id, {
-            status: 'fallback',
+          await this.opikService.updateTrace({
+            traceId: opikTrace.id,
+            status: TraceStatus.PENDING,
             metadata: {
               fallbackReason: 'LLM response invalid or empty',
               responseSuccess: !!response?.success,
@@ -148,7 +137,8 @@ export class CompanyLLMExtractionService {
 
       // Log decision parsing to Opik
       if (opikTrace && this.opikService) {
-        await this.opikService.updateTrace(opikTrace.id, {
+        await this.opikService.updateTrace({
+          traceId: opikTrace.id,
           metadata: {
             decision: {
               matchedCompanyId: decision.matchedCompanyId,
@@ -174,8 +164,9 @@ export class CompanyLLMExtractionService {
 
           // Log successful match to Opik
           if (opikTrace && this.opikService) {
-            await this.opikService.updateTrace(opikTrace.id, {
-              status: 'completed',
+            await this.opikService.updateTrace({
+            traceId: opikTrace.id,
+              status: TraceStatus.SUCCESS,
               output: result.data,
               metadata: {
                 outcome: 'company_matched',
@@ -219,8 +210,9 @@ export class CompanyLLMExtractionService {
 
           // Log successful company creation to Opik
           if (opikTrace && this.opikService) {
-            await this.opikService.updateTrace(opikTrace.id, {
-              status: 'completed',
+            await this.opikService.updateTrace({
+            traceId: opikTrace.id,
+              status: TraceStatus.SUCCESS,
               output: result.data,
               metadata: {
                 outcome: 'company_created',
@@ -257,8 +249,9 @@ export class CompanyLLMExtractionService {
 
       // Log final fallback to Opik (no match, no creation)
       if (opikTrace && this.opikService) {
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: 'completed',
+        await this.opikService.updateTrace({
+          traceId: opikTrace.id,
+          status: TraceStatus.SUCCESS,
           output: result.data,
           metadata: {
             outcome: 'no_action',
@@ -295,17 +288,18 @@ export class CompanyLLMExtractionService {
 
       // Log error to Opik
       if (opikTrace && this.opikService) {
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: 'error',
-          error: {
-            message: errorMessage,
-            type: error instanceof Error ? error.constructor.name : 'UnknownError',
-            stack: error instanceof Error ? error.stack : undefined
-          },
+        await this.opikService.updateTrace({
+          traceId: opikTrace.id,
+          status: TraceStatus.ERROR,
           metadata: {
             outcome: 'error',
             fallbackUsed: true,
-            latencyMs
+            latencyMs,
+            error: {
+              message: errorMessage,
+              type: error instanceof Error ? error.constructor.name : 'UnknownError',
+              stack: error instanceof Error ? error.stack : undefined
+            }
           }
         });
       }
@@ -366,10 +360,10 @@ export class CompanyLLMExtractionService {
         context: 'LLM company extraction response'
       }) : text;
       return {
-        matchedCompanyId: parsed.matchedCompanyId,
+        matchedCompanyId: typeof parsed.matchedCompanyId === 'string' ? parsed.matchedCompanyId : undefined,
         confidence: Math.max(0, Math.min(100, Number(parsed.confidence) || 0)),
         createNew: Boolean(parsed.createNew),
-        suggestedName: parsed.suggestedName,
+        suggestedName: typeof parsed.suggestedName === 'string' ? parsed.suggestedName : undefined,
       };
     } catch (_) {
       return { confidence: 0, createNew: false };

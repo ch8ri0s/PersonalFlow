@@ -1,7 +1,7 @@
-import { logger } from '../utils/logger';
+import { logger } from '../../utils/logger';
 import { systemPreferences } from 'electron';
-import { BaseService } from './BaseService';
-import { ServiceResult, DatabaseService } from '../types/services';
+import { BaseService } from '../BaseService';
+import { ServiceResult, DatabaseService } from '../../types/services';
 import crypto from 'crypto';
 import os from 'os';
 

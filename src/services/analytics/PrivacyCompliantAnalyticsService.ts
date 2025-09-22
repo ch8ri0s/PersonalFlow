@@ -5,9 +5,9 @@
  * Focuses on basic user behavior metrics with strong privacy protections.
  */
 
-import { BaseService } from './BaseService';
-import { logger } from '../utils/logger';
-import { SettingsService } from '../types/services';
+import { BaseService } from '../BaseService';
+import { logger } from '../../utils/logger';
+import { SettingsService } from '../../types/services';
 import { PostHogAnalyticsService } from './PostHogAnalyticsService';
 
 export interface PrivacySettings {

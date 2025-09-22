@@ -1,19 +1,19 @@
 import { PostHog } from 'posthog-node';
 import { v4 as uuidv4 } from 'uuid';
-import { BaseService } from './BaseService';
-import SettingsService from './SettingsService';
+import { BaseService } from '../BaseService';
+import SettingsService from '../SettingsService';
 import {
   ServiceResult,
   AnalyticsEvent,
   PostHogAnalyticsService as IPostHogAnalyticsService,
-} from '../types/services';
-import { logger } from '../utils/logger';
+} from '../../types/services';
+import { logger } from '../../utils/logger';
 import {
   withApiErrorHandling,
   withServiceErrorHandling,
   createErrorContext,
-} from '../utils/errorHandling';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+} from '../../utils/errorHandling';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 
 export class PostHogAnalyticsService
   extends BaseService

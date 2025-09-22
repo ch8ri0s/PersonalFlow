@@ -45,12 +45,12 @@ export function validateAndTransformContactData(data: unknown): Partial<Contact>
       });
     }
 
-    const sanitizedResult = sanitizeContactForLog(validationResult.sanitizedValue);
+    const sanitizedResult = sanitizeContactForLog(validationResult.sanitizedValue as Contact | null);
     logger.debug('Contact data validated and sanitized:', {
       sanitizedResult: sanitizedResult
     });
 
-    return validationResult.sanitizedValue;
+    return validationResult.sanitizedValue as Partial<Contact> | null;
   } catch (error) {
     logger.error('Error during contact validation:', {
       error: error instanceof Error ? error.message : 'Unknown error'

@@ -3,9 +3,9 @@
  * Uses OS keychain/secure storage to store encryption keys securely
  */
 import { safeStorage, app } from 'electron';
-import { logger } from '../utils/logger';
-import { ServiceResult } from '../types/services';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+import { logger } from '../../utils/logger';
+import { ServiceResult } from '../../types/services';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';

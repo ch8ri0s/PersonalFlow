@@ -209,13 +209,16 @@ export class CompanyPortfolioService extends DatabaseTransactionMixin {
           [company.id]
         );
 
-        keyContacts = contactRelations.map(relation => ({
-          id: relation.from_entity_id,
-          name: relation.name,
-          role: parseMetadata(relation.metadata, {
+        keyContacts = contactRelations.map(relation => {
+          const metadata = parseMetadata(relation.metadata, {
             context: 'contact relation metadata'
-          }).custom_title
-        }));
+          });
+          return {
+            id: relation.from_entity_id,
+            name: relation.name,
+            role: typeof metadata.custom_title === 'string' ? metadata.custom_title : undefined
+          };
+        });
 
         return {
           company,

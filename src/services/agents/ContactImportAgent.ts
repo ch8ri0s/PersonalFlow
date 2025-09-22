@@ -239,7 +239,10 @@ class ContactImportAgent {
       this._updateProgress(30, `Validated ${records.length} records in CSV`);
 
       // Use sanitized data
-      return csvValidation.sanitizedValue || records;
+      if (Array.isArray(csvValidation.sanitizedValue)) {
+        return csvValidation.sanitizedValue as unknown as RawContact[];
+      }
+      return records as RawContact[];
     } catch (error) {
       throw new Error(`Error parsing CSV file: ${(error as Error).message}`);
     }
@@ -383,7 +386,7 @@ class ContactImportAgent {
             try {
               const phoneResult = validateAndFormatPhone(trimmedValue);
               if (phoneResult.isValid) {
-                normalizedContact[key] = phoneResult.sanitizedValue;
+                normalizedContact[key] = phoneResult.sanitizedValue as string;
                 if (phoneResult.warnings.length > 0) {
                   logger.info(`Phone formatting warnings for contact:`, {
                     original: trimmedValue,

@@ -108,8 +108,12 @@ function registerTextGenerationHandlers(ipcMain: IpcMain): string[] {
               
               logAIOperation('text generation', processedPrompt, optionsValidation.sanitizedOptions);
 
+              const sanitizedPrompt = typeof promptValidation.sanitizedValue === 'string'
+                ? promptValidation.sanitizedValue
+                : prompt;
+
               const result = await services.aiService!.generateText(
-                promptValidation.sanitizedValue || prompt,
+                sanitizedPrompt,
                 optionsValidation.sanitizedOptions
               );
 
@@ -170,8 +174,12 @@ function registerSummarizationHandlers(ipcMain: IpcMain): string[] {
 
             logAIOperation('summarization', processedContent, optionsValidation.sanitizedOptions);
 
+            const sanitizedContent = typeof contentValidation.sanitizedValue === 'string'
+              ? contentValidation.sanitizedValue
+              : content;
+
             const result = await services.aiService!.summarize(
-              contentValidation.sanitizedValue || content,
+              sanitizedContent,
               optionsValidation.sanitizedOptions
             );
 

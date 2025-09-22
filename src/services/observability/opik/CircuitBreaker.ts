@@ -5,7 +5,7 @@
  * and prevent cascading failures in the Opik service.
  */
 
-import { logger } from '../../utils/logger';
+import { logger } from '../../../utils/logger';
 import {
   CircuitBreakerState,
   OpikConfiguration,

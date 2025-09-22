@@ -37,8 +37,8 @@ export class CompanyEntityMixin {
       revenue: typeof properties.revenue === 'string' ? properties.revenue : undefined,
       country: typeof properties.country === 'string' ? properties.country : undefined,
       stock_symbol: typeof properties.stock_symbol === 'string' ? properties.stock_symbol : undefined,
-      employees: typeof properties.employees === 'string' ? properties.employees : undefined,
-      founded: typeof properties.founded === 'string' ? properties.founded : undefined,
+      employees: typeof properties.employees === 'number' ? properties.employees : undefined,
+      founded: typeof properties.founded === 'number' ? properties.founded : undefined,
       created_at: entity.created_at,
       updated_at: entity.updated_at
     };

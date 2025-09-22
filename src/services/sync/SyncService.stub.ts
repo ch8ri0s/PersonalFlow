@@ -5,8 +5,8 @@
  * cloud synchronization service implementation.
  */
 
-import { logger } from '../utils/logger';
-import { DatabaseService } from '../types/services';
+import { logger } from '../../utils/logger';
+import { DatabaseService } from '../../types/services';
 
 // Security framework to implement when building SyncService
 export enum AllowedSyncTables {

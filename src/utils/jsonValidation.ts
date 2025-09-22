@@ -48,13 +48,13 @@ export interface JsonParseOptions {
  */
 export const CommonSchemas = {
   /** Basic object schema */
-  object: z.record(z.unknown()),
+  object: z.record(z.string(), z.unknown()),
 
   /** Empty object schema */
   emptyObject: z.object({}),
 
   /** Properties object used throughout company services */
-  properties: z.record(z.unknown()),
+  properties: z.record(z.string(), z.unknown()),
 
   /** Array of numbers (for embeddings) */
   numberArray: z.array(z.number()),

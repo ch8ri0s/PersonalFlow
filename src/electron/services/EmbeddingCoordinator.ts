@@ -27,8 +27,8 @@ async function ensureInitialized() {
       
       // Try to initialize the proper embeddings service first
       try {
-        const { default: TransformersService } = await import('../../services/TransformersService');
-        const { EmbeddingsService } = await import('../../services/EmbeddingsService');
+        const { default: TransformersService } = await import('../../services/ai/TransformersService');
+        const { EmbeddingsService } = await import('../../services/ai/EmbeddingsService');
         
         // Initialize with efficient embedding model
         transformers = new TransformersService({ 

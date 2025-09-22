@@ -2,9 +2,9 @@ import { app } from 'electron';
 import fs from 'fs';
 import { join } from 'path';
 import crypto from 'crypto';
-import { logger } from '../utils/logger';
-import { SyncService as ISyncService, ServiceResult } from '../types/services';
-import { DatabaseService, SettingsService } from '../types/services';
+import { logger } from '../../utils/logger';
+import { SyncService as ISyncService, ServiceResult } from '../../types/services';
+import { DatabaseService, SettingsService } from '../../types/services';
 
 // Define interfaces for sync-related data
 interface SyncStatusData {
@@ -200,7 +200,7 @@ class SyncService implements ISyncService {
       // Step 1: Check subscription status
       const subscription = await this.checkSubscription();
       if (!subscription.active) {
-        return { success: false, error: 'Inactive subscription', subscription };
+        return { success: false, error: 'Inactive subscription' };
       }
 
       // Step 2: Upload pending changes
@@ -214,10 +214,7 @@ class SyncService implements ISyncService {
 
       return {
         success: true,
-        data: true,
-        uploadedItems: uploadResult.uploadedItems,
-        downloadedItems: downloadResult.downloadedItems,
-        conflicts: conflictResult.conflictCount,
+        data: true
       };
     } catch (error) {
       logger.error('Error executing sync operations:', { error });

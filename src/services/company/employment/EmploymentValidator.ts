@@ -236,8 +236,8 @@ export class EmploymentValidator {
             const props = parseEmploymentProperties(emp.properties, {
               context: 'employment overlap validation'
             });
-            const existingStart = props.start_date ? new Date(props.start_date) : null;
-            const existingEnd = props.end_date ? new Date(props.end_date) : null;
+            const existingStart = (props.start_date && typeof props.start_date === 'string') ? new Date(props.start_date) : null;
+            const existingEnd = (props.end_date && typeof props.end_date === 'string') ? new Date(props.end_date) : null;
             const newStart = employmentData.start_date ? new Date(employmentData.start_date) : null;
             const newEnd = employmentData.end_date ? new Date(employmentData.end_date) : null;
 

@@ -7,8 +7,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import * as yaml from 'js-yaml';
-import { logger } from '../utils/logger';
-import { BaseService } from './BaseService';
+import { logger } from '../../utils/logger';
+import { BaseService } from '../BaseService';
 
 export interface PromptTemplate {
   name: string;

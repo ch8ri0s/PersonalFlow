@@ -18,10 +18,10 @@ const withServiceErrorHandling = async <T>(
   );
 };
 import { Company } from './CompanyService';
-import AIService from '../AIService';
-import TransformersService from '../TransformersService';
+import AIService from '../ai/AIService';
+import TransformersService from '../ai/TransformersService';
 import { PromptLoader } from '../../utils/promptLoader';
-import { OpikService } from '../OpikService';
+import { OpikService } from '../observability/OpikService';
 
 export interface EnhancementResult {
   company: Company;
@@ -111,8 +111,8 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
   async initialize(): Promise<void> {
     try {
       // Initialize AI services
-      const { default: AIServiceClass } = await import('../AIService');
-      const { default: TransformersServiceClass } = await import('../TransformersService');
+      const { default: AIServiceClass } = await import('../ai/AIService');
+      const { default: TransformersServiceClass } = await import('../ai/TransformersService');
 
       this.aiService = new AIServiceClass(null, null, this.opikService);
       this.transformersService = new TransformersServiceClass();
@@ -188,7 +188,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       }
 
       // Step 4: Update company with enhanced data
-      const updatedCompany = await this.withTransaction(async (db) => {
+      const updateResult = await this.withTransaction(async (db): Promise<Company | null> => {
         if (fieldsEnhanced.length > 0) {
           const updateFields = Object.keys(enhancedData)
             .filter(key => enhancedData[key as keyof Company] !== undefined)
@@ -218,13 +218,14 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
           'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
-        return this.companyEntityHelper.entityToCompany(updatedEntity);
+        return this.companyEntityHelper.entityToCompany(updatedEntity) || null;
       });
 
-      if (!updatedCompany) {
+      if (!updateResult.success || !updateResult.data) {
         throw new ServiceError('Failed to update company', 'UPDATE_FAILED');
       }
 
+      const updatedCompany = updateResult.data;
       const result: EnhancementResult = {
         company: updatedCompany,
         fieldsEnhanced,
@@ -350,7 +351,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       };
 
       // Update entity with verified data
-      const updatedCompany = await this.withTransaction(async (db) => {
+      const updateResult = await this.withTransaction(async (db): Promise<Company | null> => {
         const currentEntity = await db.dbGet(
           'SELECT properties FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
@@ -381,8 +382,12 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
           'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
-        return this.companyEntityHelper.entityToCompany(updatedEntity);
+        return this.companyEntityHelper.entityToCompany(updatedEntity) || null;
       });
+
+      if (!updateResult.success || !updateResult.data) {
+        throw new ServiceError('Failed to verify company', 'VERIFICATION_FAILED');
+      }
 
       logger.info('Company manually verified', {
         companyId,
@@ -390,11 +395,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         verifiedIndustry: verification.verifiedClassification.industry
       });
 
-      if (!updatedCompany) {
-        throw new ServiceError('Failed to verify company', 'VERIFICATION_FAILED');
-      }
-
-      return updatedCompany;
+      return updateResult.data;
     });
 
     return result.success ? { success: true, data: result.data! } : { success: false, error: result.error };

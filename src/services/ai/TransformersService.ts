@@ -4,15 +4,15 @@
  * This service uses async model loading with caching and progress tracking
  */
 
-import { TransformersService as TransformersServiceInterface, ServiceResult } from '../types/services';
-import { TransformersOptions } from '../types/serviceManager';
-import { logger } from '../utils/logger';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+import { TransformersService as TransformersServiceInterface, ServiceResult } from '../../types/services';
+import { TransformersOptions } from '../../types/serviceManager';
+import { logger } from '../../utils/logger';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import {
   AsyncModelLoader,
   ModelLoadingProgress,
   ModelLoadingState,
-} from './ai/AsyncModelLoader';
+} from './AsyncModelLoader';
 
 // Define module types - these will be assigned during dynamic import
 interface PretrainedOptions {

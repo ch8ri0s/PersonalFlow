@@ -48,14 +48,9 @@ export function createCompanyServices(db: DatabaseService) {
 
   // Set service dependencies
   companyIntelligenceService.setServices({
-    relationshipService: companyRelationshipService,
-    deduplicationService: companyDeduplicationService,
-    portfolioService: companyPortfolioService,
-    networkService: companyNetworkService,
-    contextService: companyContextService
+    knowledgeGraphService: undefined,
+    taggingService: undefined
   });
-
-  companyExtractionService.setRelationshipService(companyRelationshipService);
 
   return {
     companyService,

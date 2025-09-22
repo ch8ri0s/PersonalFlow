@@ -43,7 +43,10 @@ export class ContactValidationService {
     if (!firstNameResult.isValid) {
       errors.push(...firstNameResult.errors);
     } else {
-      sanitizedData.first_name = formatToPascalCase(firstNameResult.sanitizedValue!);
+      const firstNameValue = typeof firstNameResult.sanitizedValue === 'string'
+        ? firstNameResult.sanitizedValue
+        : data.first_name;
+      sanitizedData.first_name = formatToPascalCase(firstNameValue);
     }
 
     // Last name validation (required)
@@ -58,7 +61,10 @@ export class ContactValidationService {
     if (!lastNameResult.isValid) {
       errors.push(...lastNameResult.errors);
     } else {
-      sanitizedData.last_name = formatToPascalCase(lastNameResult.sanitizedValue!);
+      const lastNameValue = typeof lastNameResult.sanitizedValue === 'string'
+        ? lastNameResult.sanitizedValue
+        : data.last_name;
+      sanitizedData.last_name = formatToPascalCase(lastNameValue);
     }
 
     // Notes validation (optional)
@@ -70,7 +76,9 @@ export class ContactValidationService {
       if (!notesResult.isValid) {
         errors.push(...notesResult.errors);
       } else {
-        sanitizedData.notes = notesResult.sanitizedValue || null;
+        sanitizedData.notes = typeof notesResult.sanitizedValue === 'string'
+          ? notesResult.sanitizedValue
+          : null;
       }
     }
 
@@ -136,7 +144,9 @@ export class ContactValidationService {
         if (!phoneResult.isValid) {
           return { isValid: false, error: phoneResult.errors.join(', ') };
         }
-        sanitizedData.value = phoneResult.sanitizedValue!;
+        sanitizedData.value = typeof phoneResult.sanitizedValue === 'string'
+          ? phoneResult.sanitizedValue
+          : method.value;
         break;
       }
 
@@ -146,7 +156,9 @@ export class ContactValidationService {
           if (!urlResult.isValid) {
             return { isValid: false, error: urlResult.errors.join(', ') };
           }
-          sanitizedData.value = urlResult.sanitizedValue!;
+          sanitizedData.value = typeof urlResult.sanitizedValue === 'string'
+          ? urlResult.sanitizedValue
+          : method.value;
         } else {
           // For other social types, just sanitize
           sanitizedData.value = sanitizeInput(method.value);
@@ -169,7 +181,9 @@ export class ContactValidationService {
         if (!urlResult.isValid) {
           return { isValid: false, error: urlResult.errors.join(', ') };
         }
-        sanitizedData.value = urlResult.sanitizedValue!;
+        sanitizedData.value = typeof urlResult.sanitizedValue === 'string'
+          ? urlResult.sanitizedValue
+          : method.value;
         break;
       }
     }
@@ -226,7 +240,10 @@ export class ContactValidationService {
       if (!result.isValid) {
         errors.push(...result.errors);
       } else {
-        sanitizedData.first_name = formatToPascalCase(result.sanitizedValue!);
+        const firstNameVal = typeof result.sanitizedValue === 'string'
+          ? result.sanitizedValue
+          : data.first_name || '';
+        sanitizedData.first_name = formatToPascalCase(firstNameVal);
       }
     }
 
@@ -239,7 +256,10 @@ export class ContactValidationService {
       if (!result.isValid) {
         errors.push(...result.errors);
       } else {
-        sanitizedData.last_name = formatToPascalCase(result.sanitizedValue!);
+        const lastNameVal = typeof result.sanitizedValue === 'string'
+          ? result.sanitizedValue
+          : data.last_name || '';
+        sanitizedData.last_name = formatToPascalCase(lastNameVal);
       }
     }
 
@@ -251,7 +271,9 @@ export class ContactValidationService {
       if (!result.isValid) {
         errors.push(...result.errors);
       } else {
-        sanitizedData.notes = result.sanitizedValue || null;
+        sanitizedData.notes = typeof result.sanitizedValue === 'string'
+          ? result.sanitizedValue
+          : null;
       }
     }
 

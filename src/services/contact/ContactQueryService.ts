@@ -104,8 +104,8 @@ export class ContactQueryService extends DatabaseTransactionMixin {
 
         return {
           ...contact,
-          emails: methods.filter(m => m.method_type === 'email'),
-          phones: methods.filter(m => m.method_type === 'phone')
+          emails: methods.filter((m: any) => m.method_type === 'email'),
+          phones: methods.filter((m: any) => m.method_type === 'phone')
         };
       });
 
@@ -306,13 +306,13 @@ export class ContactQueryService extends DatabaseTransactionMixin {
     return contacts.map(contact => {
       const methods = methodsByContactId[contact.id] || [];
 
-      const emails = methods.filter(m => m.method_type === 'email').map(m => ({
+      const emails = methods.filter((m: any) => m.method_type === 'email').map((m: any) => ({
         email: m.value,
         is_primary: m.is_primary === 1,
         subtype: m.subtype || 'work'
       }));
 
-      const phones = methods.filter(m => m.method_type === 'phone').map(m => ({
+      const phones = methods.filter((m: any) => m.method_type === 'phone').map((m: any) => ({
         phone: m.value,
         is_primary: m.is_primary === 1,
         subtype: m.subtype || 'work'
@@ -321,8 +321,8 @@ export class ContactQueryService extends DatabaseTransactionMixin {
       return {
         ...contact,
         methods,
-        email: emails.find(e => e.is_primary)?.email || emails[0]?.email || undefined,
-        phone: phones.find(p => p.is_primary)?.phone || phones[0]?.phone || undefined,
+        email: emails.find((e: any) => e.is_primary)?.email || emails[0]?.email || undefined,
+        phone: phones.find((p: any) => p.is_primary)?.phone || phones[0]?.phone || undefined,
         emails: emails.length > 0 ? emails : undefined,
         phones: phones.length > 0 ? phones : undefined
       };

@@ -6,8 +6,7 @@
 const keytar = require('keytar');
 import Store from 'electron-store';
 import { createHash } from 'crypto';
-import { logError } from '../utils/logger';
-import { logger } from '../utils/logger';
+import { logger } from '../../utils/logger';
 import BiometricAuthenticationService from './BiometricAuthenticationService';
 
 interface SecureStoreOptions {
@@ -46,7 +45,8 @@ export class SecureStorage {
         clearInvalidConfig: true
       });
     } catch (error) {
-      logError('Failed to initialize secure storage fallback', error, {
+      logger.error('Failed to initialize secure storage fallback', {
+        error: error instanceof Error ? error.message : String(error),
         service: this.service,
         context: 'SecureStorage.constructor'
       });
@@ -163,7 +163,7 @@ export class SecureStorage {
       // Verify the storage worked
       const verification = await keytar.getPassword(this.service, account);
       if (verification === credentials) {
-        logError('Credentials stored successfully with keytar (biometric protected)', new Error('Storage success'), {
+        logger.info('Credentials stored successfully with keytar (biometric protected)', {
           service: this.service,
           account,
           method: 'keytar',
@@ -178,10 +178,10 @@ export class SecureStorage {
         throw new Error('Keytar verification failed');
       }
     } catch (keytarError) {
-      logError('Keytar storage failed, attempting fallback', keytarError, {
+      logger.error('Keytar storage failed, attempting fallback', {
+        error: keytarError instanceof Error ? keytarError.message : String(keytarError),
         service: this.service,
-        account,
-        keytarError: keytarError instanceof Error ? keytarError.message : String(keytarError)
+        account
       });
 
       // Fallback to electron-store
@@ -200,7 +200,7 @@ export class SecureStorage {
     try {
       const credentials = await keytar.getPassword(this.service, account);
       if (credentials) {
-        logError('Credentials retrieved from keytar (biometric protected)', new Error('Retrieval success'), {
+        logger.info('Credentials retrieved from keytar (biometric protected)', {
           service: this.service,
           account,
           method: 'keytar',
@@ -210,10 +210,10 @@ export class SecureStorage {
         return credentials;
       }
     } catch (keytarError) {
-      logError('Keytar retrieval failed, trying fallback', keytarError, {
+      logger.error('Keytar retrieval failed, trying fallback', {
+        error: keytarError instanceof Error ? keytarError.message : String(keytarError),
         service: this.service,
-        account,
-        keytarError: keytarError instanceof Error ? keytarError.message : String(keytarError)
+        account
       });
     }
 
@@ -233,7 +233,8 @@ export class SecureStorage {
     } catch (keytarError) {
       const error = keytarError instanceof Error ? keytarError : new Error(String(keytarError));
       errors.push(error);
-      logError('Failed to delete credentials from keytar', error, {
+      logger.error('Failed to delete credentials from keytar', {
+        error: error instanceof Error ? error.message : String(error),
         service: this.service,
         account
       });
@@ -245,7 +246,8 @@ export class SecureStorage {
     } catch (fallbackError) {
       const error = fallbackError instanceof Error ? fallbackError : new Error(String(fallbackError));
       errors.push(error);
-      logError('Failed to delete credentials from fallback storage', error, {
+      logger.error('Failed to delete credentials from fallback storage', {
+        error: error instanceof Error ? error.message : String(error),
         service: this.service,
         account
       });
@@ -255,7 +257,7 @@ export class SecureStorage {
       throw new Error(`Failed to delete credentials from all storage methods: ${errors.map(e => e.message).join(', ')}`);
     }
 
-    logError('Credentials deleted successfully', new Error('Deletion success'), {
+    logger.info('Credentials deleted successfully', {
       service: this.service,
       account,
       severity: 'info',
@@ -347,14 +349,15 @@ export class SecureStorage {
         throw new Error('Fallback storage verification failed');
       }
 
-      logError('Credentials stored successfully with fallback', new Error('Fallback storage success'), {
+      logger.info('Credentials stored successfully with fallback', {
         service: this.service,
         account,
         method: 'electron-store',
         severity: 'info'
       });
     } catch (error) {
-      logError('Fallback storage failed', error, {
+      logger.error('Fallback storage failed', {
+        error: error instanceof Error ? error.message : String(error),
         service: this.service,
         account
       });
@@ -373,7 +376,7 @@ export class SecureStorage {
     try {
       const storedData = (this.fallbackStore as any).get(account) as StoredCredential;
       if (storedData?.data) {
-        logError('Credentials retrieved from fallback storage', new Error('Fallback retrieval success'), {
+        logger.info('Credentials retrieved from fallback storage', {
           service: this.service,
           account,
           method: storedData.method || 'electron-store',
@@ -382,7 +385,8 @@ export class SecureStorage {
         return storedData.data;
       }
     } catch (error) {
-      logError('Fallback credential retrieval failed', error, {
+      logger.error('Fallback credential retrieval failed', {
+        error: error instanceof Error ? error.message : String(error),
         service: this.service,
         account
       });

@@ -1,6 +1,6 @@
-import { logger } from '../utils/logger';
-import { ServiceResult } from '../types/services';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+import { logger } from '../../utils/logger';
+import { ServiceResult } from '../../types/services';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import TransformersService from './TransformersService';
 
 export interface EmbeddingVector {

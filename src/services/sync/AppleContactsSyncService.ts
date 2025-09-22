@@ -1,12 +1,12 @@
-import { DatabaseTransactionMixin } from './DatabaseTransactionMixin';
-import { ServiceResult, DatabaseService } from '../types/services';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
-import { MacContactsBridge, MacContactRecord } from '../electron/services/MacContactsBridge';
-import { ContactService } from './ContactService';
-import { ContactDeduplicationService } from './contact/ContactDeduplicationService';
-import { Contact } from '../types';
-import { logger } from '../utils/logger';
-import { UnifiedContactFormData } from '../renderer/src/types/UnifiedContactModal';
+import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
+import { ServiceResult, DatabaseService } from '../../types/services';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
+import { MacContactsBridge, MacContactRecord } from '../../electron/services/MacContactsBridge';
+import ContactService from '../ContactService';
+import { ContactDeduplicationService } from '../contact/ContactDeduplicationService';
+import { Contact } from '../../types';
+import { logger } from '../../utils/logger';
+import { UnifiedContactFormData } from '../../renderer/src/types/UnifiedContactModal';
 
 export interface SyncOptions {
   direction: 'import' | 'export' | 'two-way';
@@ -125,12 +125,12 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
     ];
 
     for (const query of queries) {
-      await this.db.runAsync(query);
+      await this.db.dbRun(query);
     }
   }
 
   private async loadSyncState(): Promise<void> {
-    const state = await this.db.getAsync(
+    const state = await this.db.dbGet(
       'SELECT * FROM apple_sync_state ORDER BY id DESC LIMIT 1'
     );
     if (state) {
@@ -145,7 +145,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
   }
 
   private async saveSyncState(): Promise<void> {
-    await this.db.runAsync(
+    await this.db.dbRun(
       `INSERT OR REPLACE INTO apple_sync_state
        (id, last_sync_token, last_sync_time, sync_in_progress, total_contacts, synced_contacts, updated_at)
        VALUES (1, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
@@ -270,7 +270,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
 
       if (deduplicationResult.hasDuplicates && deduplicationResult.possibleDuplicates.length > 0) {
         // Handle conflict based on resolution strategy
-        const localContactId = parseInt(deduplicationResult.possibleDuplicates[0].id);
+        const localContactId = deduplicationResult.possibleDuplicates[0].id;
 
         if (options.conflictResolution === 'remote-wins') {
           // Update existing contact
@@ -281,15 +281,24 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
           }
         } else if (options.conflictResolution === 'manual') {
           // Record conflict for manual resolution
-          await this.recordConflict(appleContact.id, localContactId, contactData, result);
+          await this.recordConflict(appleContact.id, parseInt(localContactId), contactData, result);
           result.conflicts++;
         }
         // For 'local-wins', do nothing (skip import)
       } else {
         // No duplicate, create new contact
-        const createResult = await this.contactService.create(contactData);
+        // Transform UnifiedContactFormData to Partial<Contact>
+        const contactCreateData: Partial<Contact> = {
+          first_name: contactData.firstName,
+          last_name: contactData.lastName,
+          company: contactData.company,
+          job_title: contactData.jobTitle,
+          notes: contactData.notes,
+        };
+
+        const createResult = await this.contactService.create(contactCreateData);
         if (createResult.success && createResult.data) {
-          await this.updateSyncMapping(appleContact.id, createResult.data.id);
+          await this.updateSyncMapping(appleContact.id, parseInt(createResult.data.id));
           result.imported++;
         } else {
           result.errors.push(`Failed to create contact: ${createResult.error}`);
@@ -331,7 +340,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
 
       for (const contact of localContactsResult.data) {
         // Check if contact already exists in Apple Contacts
-        const mapping = await this.db.getAsync(
+        const mapping = await this.db.dbGet(
           'SELECT * FROM apple_sync_mapping WHERE local_contact_id = ?',
           [contact.id]
         );
@@ -395,7 +404,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
       // Process incoming changes
       if (changes.contacts.length > 0) {
         for (const appleContact of changes.contacts) {
-          const mapping = await this.db.getAsync(
+          const mapping = await this.db.dbGet(
             'SELECT * FROM apple_sync_mapping WHERE apple_contact_id = ?',
             [appleContact.id]
           );
@@ -416,7 +425,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
 
       // Process deletions
       for (const deletedId of changes.deletes) {
-        const mapping = await this.db.getAsync(
+        const mapping = await this.db.dbGet(
           'SELECT * FROM apple_sync_mapping WHERE apple_contact_id = ?',
           [deletedId]
         );
@@ -424,7 +433,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
         if (mapping) {
           // Delete local contact
           await this.contactService.delete(mapping.local_contact_id);
-          await this.db.runAsync(
+          await this.db.dbRun(
             'DELETE FROM apple_sync_mapping WHERE apple_contact_id = ?',
             [deletedId]
           );
@@ -462,7 +471,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
     const methods: MacContactRecord['methods'] = [];
 
     // Add emails
-    if (contact.email) {
+    if (contact.email && contact.email !== null) {
       methods.push({
         method_type: 'email',
         value: contact.email,
@@ -471,7 +480,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
     }
 
     // Add phones
-    if (contact.phone) {
+    if (contact.phone && contact.phone !== null) {
       methods.push({
         method_type: 'phone',
         value: contact.phone,
@@ -483,8 +492,8 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
       id: `pf-${contact.id}`,
       first_name: contact.first_name || undefined,
       last_name: contact.last_name || undefined,
-      organization: contact.company,
-      job_title: contact.job_title,
+      organization: contact.company || undefined,
+      job_title: contact.job_title || undefined,
       methods
     };
   }
@@ -519,7 +528,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
 
       if (Object.keys(updates).length > 0) {
         await this.contactService.update(String(localContact.id), updates);
-        await this.updateSyncMapping(appleContact.id, localContact.id);
+        await this.updateSyncMapping(appleContact.id, parseInt(localContact.id));
       }
     } catch (error: any) {
       result.errors.push(`Failed to update contact ${localContact.id}: ${error.message}`);
@@ -536,7 +545,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
     result: SyncResult
   ): Promise<void> {
     try {
-      await this.db.runAsync(
+      await this.db.dbRun(
         `INSERT INTO apple_sync_conflicts
          (apple_contact_id, local_contact_id, field, local_value, remote_value, resolved)
          VALUES (?, ?, ?, ?, ?, 0)`,
@@ -544,7 +553,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
           appleContactId,
           localContactId,
           'full_contact',
-          JSON.stringify(await this.contactService.getById(localContactId)),
+          JSON.stringify(await this.contactService.getById(String(localContactId))),
           JSON.stringify(contactData)
         ]
       );
@@ -558,7 +567,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
    */
   async getConflicts(): Promise<ServiceResult<SyncConflict[]>> {
     try {
-      const conflicts = await this.db.allAsync(
+      const conflicts = await this.db.dbAll(
         'SELECT * FROM apple_sync_conflicts WHERE resolved = 0'
       );
 
@@ -573,14 +582,14 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
    */
   async resolveConflict(conflictId: string, resolution: 'local' | 'remote'): Promise<ServiceResult<void>> {
     try {
-      await this.db.runAsync(
+      await this.db.dbRun(
         `UPDATE apple_sync_conflicts
          SET resolved = 1, resolution = ?, resolved_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         [resolution, conflictId]
       );
 
-      return ServiceResultBuilder.success();
+      return ServiceResultBuilder.success(undefined);
     } catch (error: any) {
       return ServiceResultBuilder.error(`Failed to resolve conflict: ${error.message}`);
     }
@@ -590,7 +599,7 @@ export class AppleContactsSyncService extends DatabaseTransactionMixin {
    * Update sync mapping between Apple and local contacts
    */
   private async updateSyncMapping(appleId: string, localId: number): Promise<void> {
-    await this.db.runAsync(
+    await this.db.dbRun(
       `INSERT OR REPLACE INTO apple_sync_mapping
        (apple_contact_id, local_contact_id, last_synced_at)
        VALUES (?, ?, CURRENT_TIMESTAMP)`,

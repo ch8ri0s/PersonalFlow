@@ -259,13 +259,13 @@ export class DatabasePerformanceMonitor {
         if (rowCount > 0) {
           try {
             // Get page count and page size for more accurate calculation
-            const pageCountResult = await db.dbGet(`PRAGMA page_count`);
-            const pageSizeResult = await db.dbGet(`PRAGMA page_size`);
+            const pageCountResult = await this.db.dbGet(`PRAGMA page_count`);
+            const pageSizeResult = await this.db.dbGet(`PRAGMA page_size`);
             const pageCount = pageCountResult ? Object.values(pageCountResult)[0] as number : 1024;
             const pageSize = pageSizeResult ? Object.values(pageSizeResult)[0] as number : 4096;
             
             // Get table-specific page count using schema statistics
-            const tablePageResult = await db.dbGet(`
+            const tablePageResult = await this.db.dbGet(`
               SELECT COUNT(*) as used_pages 
               FROM pragma_page_list('${table.table_name}')
             `).catch(() => null);
@@ -276,7 +276,7 @@ export class DatabasePerformanceMonitor {
               avgRowSize = Math.round(totalSize / rowCount);
             } else {
               // Fallback: estimate based on column count and data types
-              const columnInfo = await db.dbAll(`PRAGMA table_info('${table.table_name}')`);
+              const columnInfo = await this.db.dbAll(`PRAGMA table_info('${table.table_name}')`);
               let estimatedRowSize = 8; // Row header overhead
               
               for (const column of columnInfo) {
@@ -310,10 +310,10 @@ export class DatabasePerformanceMonitor {
           avgRowSize,
           totalSize,
           indexCount: pageInfo?.index_count || 0,
-          fragmentationLevel: await this.calculateFragmentationLevel(db, table.table_name)
+          fragmentationLevel: await this.calculateFragmentationLevel(this.db, table.table_name)
         });
       } catch (error) {
-        logger.error(`Failed to get statistics for table ${table.table_name}:`, error);
+        logger.error(`Failed to get statistics for table ${table.table_name}:`, error as Error);
       }
     }
 
@@ -326,15 +326,15 @@ export class DatabasePerformanceMonitor {
   private async calculateFragmentationLevel(db: DatabaseService, tableName: string): Promise<number> {
     try {
       // Get freelist pages count
-      const freelistResult = await db.dbGet(`PRAGMA freelist_count`);
+      const freelistResult = await this.db.dbGet(`PRAGMA freelist_count`);
       const freelistCount = freelistResult ? Object.values(freelistResult)[0] as number : 0;
       
       // Get total page count
-      const pageCountResult = await db.dbGet(`PRAGMA page_count`);
+      const pageCountResult = await this.db.dbGet(`PRAGMA page_count`);
       const totalPages = pageCountResult ? Object.values(pageCountResult)[0] as number : 1;
       
       // Get table page count
-      const tableStatsResult = await db.dbGet(`
+      const tableStatsResult = await this.db.dbGet(`
         SELECT leaf_pages, internal_pages 
         FROM sqlite_stat1 
         WHERE tbl = ? 
@@ -446,7 +446,8 @@ export class DatabasePerformanceMonitor {
       }
       
       // Adjust based on recent query patterns (if we have metrics)
-      const recentMetrics = this.performanceHistory.slice(-10);
+      const allMetrics = Array.from(this.queryMetrics.values()).flat();
+      const recentMetrics = allMetrics.slice(-10);
       if (recentMetrics.length > 0) {
         const avgExecutionTime = recentMetrics.reduce((sum, m) => sum + m.executionTimeMs, 0) / recentMetrics.length;
         

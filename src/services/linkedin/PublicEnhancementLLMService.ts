@@ -1,6 +1,6 @@
 import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
-import { PromptManager } from '../PromptManager';
+import { PromptManager } from '../ai/PromptManager';
 
 type AnyRecord = Record<string, any>;
 

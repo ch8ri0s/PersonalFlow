@@ -1,6 +1,6 @@
 import { IpcMain } from 'electron';
-import { PromptManager } from '../../services/PromptManager';
-import AIService from '../../services/AIService';
+import { PromptManager } from '../../services/ai/PromptManager';
+import AIService from '../../services/ai/AIService';
 import { ContactService } from '../../services/ContactService';
 import { logger } from '../../utils/logger';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';

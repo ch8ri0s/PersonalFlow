@@ -9,7 +9,7 @@
 import crypto, { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { existsSync } from 'fs';
 import { logger } from '../../../utils/logger';
-import { secureStorage } from '../../SecureStorageService';
+import { secureStorage } from '../../security/SecureStorageService';
 import { DatabaseServiceBase, DatabaseEncryption, EncryptionKeyStatus } from '../types';
 
 const ENCRYPTION_KEY_LENGTH = 32; // 256-bit key

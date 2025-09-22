@@ -86,7 +86,9 @@ function validateLinkedInSearchQuery(query: string): ValidationResult {
     isValid: errors.length === 0,
     errors,
     warnings,
-    sanitizedValue: textValidation.sanitizedValue || trimmedQuery,
+    sanitizedValue: typeof textValidation.sanitizedValue === 'string'
+      ? textValidation.sanitizedValue
+      : trimmedQuery,
   };
 }
 
@@ -205,9 +207,13 @@ export class PublicLinkedInService {
       }
 
       try {
+        const sanitizedQuery = typeof queryValidation.sanitizedValue === 'string'
+          ? queryValidation.sanitizedValue
+          : query;
+
         const result =
           await this.publicLinkedInScraperService.searchLinkedInProfile(
-            queryValidation.sanitizedValue || query
+            sanitizedQuery
           );
 
         // Record rate limit usage
@@ -310,8 +316,12 @@ export class PublicLinkedInService {
       }
 
       try {
+        const sanitizedQuery = typeof queryValidation.sanitizedValue === 'string'
+          ? queryValidation.sanitizedValue
+          : query;
+
         const result = await this.publicLinkedInScraperService.searchWikipedia(
-          queryValidation.sanitizedValue || query
+          sanitizedQuery
         );
 
         // Record rate limit usage

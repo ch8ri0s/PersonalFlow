@@ -9,7 +9,7 @@
 import { DIContainer, ServiceLifecycle, ServiceFactory } from './DIContainer';
 import { Services } from '../../types/services';
 import { logger } from '../../utils/logger';
-import { SecureStorageService } from '../SecureStorageService';
+import { SecureStorageService } from '../security/SecureStorageService';
 import DatabaseService from '../database';
 import SettingsService from '../SettingsService';
 import UserService from '../UserService';
@@ -25,27 +25,27 @@ import ReportingService from '../ReportingService';
 // Import all services that were being dynamically loaded
 import { GmailService } from '../gmail/index';
 import { PublicLinkedInScraperService } from '../linkedin/PublicLinkedInScraperService';
-import BiometricAuthenticationService from '../BiometricAuthenticationService';
+import BiometricAuthenticationService from '../security/BiometricAuthenticationService';
 // import { AnalyticsService } from '../AnalyticsService';
-import { PostHogAnalyticsService } from '../PostHogAnalyticsService';
+import { PostHogAnalyticsService } from '../analytics/PostHogAnalyticsService';
 // import { PerformanceMonitoringService } from '../PerformanceMonitoringService';
-import { OpikService } from '../OpikService';
-import { TransformersService } from '../TransformersService';
-import SyncService from '../SyncService';
+import { OpikService } from '../observability/OpikService';
+import { TransformersService } from '../ai/TransformersService';
+import SyncService from '../sync/SyncService';
 import PaymentService from '../PaymentService';
-import { EmbeddingsService } from '../EmbeddingsService';
+import { EmbeddingsService } from '../ai/EmbeddingsService';
 import VectorStoreService from '../vector/VectorStoreService';
 import { ContactVectorDeduplicationService } from '../contact/ContactVectorDeduplicationService';
 import { ContactDeduplicationService } from '../contact/ContactDeduplicationService';
 import { ContactWorkflowOrchestrator } from '../contact/ContactWorkflowOrchestrator';
 import AgentManager from '../agents/AgentManager';
-import { PrivacyCompliantAnalyticsService } from '../PrivacyCompliantAnalyticsService';
+import { PrivacyCompliantAnalyticsService } from '../analytics/PrivacyCompliantAnalyticsService';
 import { ContactIntelligenceService } from '../contact/ContactIntelligenceService';
 import { RelationshipIntelligenceService } from '../RelationshipIntelligenceService';
 import { RelationshipService } from '../RelationshipService';
-import AIService from '../AIService';
+import AIService from '../ai/AIService';
 // import { ReminderService } from '../ReminderService';
-import PromptManager from '../PromptManager';
+import PromptManager from '../ai/PromptManager';
 import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';
 
 // Service configuration interface

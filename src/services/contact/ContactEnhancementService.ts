@@ -3,7 +3,8 @@ import { DatabaseService, ServiceResult } from '../../types/services';
 import { Contact } from '../../types/database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
 import { withServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
-import { OpikService } from '../OpikService';
+import { OpikService } from '../observability/OpikService';
+import { TraceStatus } from '../observability/opik/types';
 
 /**
  * ContactEnhancementService - Handles AI and LinkedIn-based contact enhancement
@@ -111,7 +112,7 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
 
       // Enhance notes with AI insights
       if (contact.notes && aiService.generateInsights) {
-        let opikTrace = null;
+        let opikTrace: { id: string } | null = null;
         if (this.opikService) {
           opikTrace = await this.opikService.createTrace({
             name: 'contact_ai_insights',
@@ -128,35 +129,31 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
         }
         
         try {
-          // Log LLM call to Opik before making the request
-          if (opikTrace && this.opikService) {
-            await this.opikService.logLLMCall(opikTrace.id, {
-              model: 'unspecified',
-              prompt: contact.notes,
-              tags: ['insights-generation'],
-              metadata: {
-                inputLength: contact.notes.length
-              }
-            });
-          }
-          
+          // Log LLM conversation to Opik
           const insights = await aiService.generateInsights(contact.notes);
-          
-          // Update Opik trace with response
-          if (opikTrace && this.opikService) {
-            await this.opikService.updateLLMCall(opikTrace.id, {
+
+          if (this.opikService) {
+            const llmTrace = await this.opikService.traceLLMConversation({
+              prompt: contact.notes,
               response: insights || 'No insights generated',
-              success: !!insights
-            });
-            
-            await this.opikService.updateTrace(opikTrace.id, {
-              status: insights ? 'completed' : 'failed',
-              output: insights,
+              model: 'unspecified',
               metadata: {
-                outcome: insights ? 'insights_generated' : 'no_insights',
-                insightsGenerated: !!insights
-              }
+                inputLength: contact.notes.length,
+                success: !!insights
+              },
+              tags: ['insights-generation']
             });
+
+            if (llmTrace && opikTrace) {
+              await this.opikService.updateTrace({
+                traceId: opikTrace.id,
+                output: insights,
+                metadata: {
+                  outcome: insights ? 'insights_generated' : 'no_insights',
+                  insightsGenerated: !!insights
+                }
+              });
+            }
           }
           
           if (insights) {
@@ -171,16 +168,17 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
         } catch (error) {
           // Log error to Opik
           if (opikTrace && this.opikService) {
-            await this.opikService.updateTrace(opikTrace.id, {
-              status: 'error',
-              error: {
-                message: error instanceof Error ? error.message : String(error),
-                type: error instanceof Error ? error.constructor.name : 'UnknownError',
-                stack: error instanceof Error ? error.stack : undefined
-              },
+            await this.opikService.updateTrace({
+              traceId: opikTrace.id,
+              status: TraceStatus.ERROR,
               metadata: {
                 outcome: 'error',
-                contactId: contact.id
+                contactId: contact.id,
+                error: {
+                  message: error instanceof Error ? error.message : String(error),
+                  type: error instanceof Error ? error.constructor.name : 'UnknownError',
+                  stack: error instanceof Error ? error.stack : undefined
+                }
               }
             });
           }
@@ -302,7 +300,7 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
    * Suggest job title based on AI analysis
    */
   private async suggestJobTitle(contact: Contact, aiService: any): Promise<string | null> {
-    let opikTrace = null;
+    let opikTrace: { id: string } | null = null;
     if (this.opikService) {
       opikTrace = await this.opikService.createTrace({
         name: 'contact_job_title_suggestion',
@@ -322,8 +320,9 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
     try {
       if (!aiService.suggestJobTitle) {
         if (opikTrace && this.opikService) {
-          await this.opikService.updateTrace(opikTrace.id, {
-            status: 'failed',
+          await this.opikService.updateTrace({
+            traceId: opikTrace.id,
+            status: TraceStatus.ERROR,
             metadata: {
               outcome: 'service_not_available',
               reason: 'aiService.suggestJobTitle method not available'
@@ -340,52 +339,50 @@ export class ContactEnhancementService extends DatabaseTransactionMixin {
         customFields: contact.custom_fields
       };
 
-      // Log LLM call to Opik before making the request
-      if (opikTrace && this.opikService) {
-        await this.opikService.logLLMCall(opikTrace.id, {
-          model: 'unspecified',
+      // Log LLM conversation to Opik
+      const suggestion = await aiService.suggestJobTitle(context);
+
+      if (this.opikService) {
+        const llmTrace = await this.opikService.traceLLMConversation({
           prompt: JSON.stringify(context),
-          tags: ['job-title-suggestion'],
+          response: suggestion || 'No suggestion generated',
+          model: 'unspecified',
           metadata: {
             contextFields: Object.keys(context).filter(key => context[key as keyof typeof context]),
-            contextSize: JSON.stringify(context).length
-          }
+            contextSize: JSON.stringify(context).length,
+            success: !!suggestion
+          },
+          tags: ['job-title-suggestion']
         });
-      }
 
-      const suggestion = await aiService.suggestJobTitle(context);
-      
-      // Update Opik trace with response
-      if (opikTrace && this.opikService) {
-        await this.opikService.updateLLMCall(opikTrace.id, {
-          response: suggestion || 'No suggestion generated',
-          success: !!suggestion
-        });
-        
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: suggestion ? 'completed' : 'failed',
-          output: suggestion,
-          metadata: {
-            outcome: suggestion ? 'suggestion_generated' : 'no_suggestion',
-            suggestedTitle: suggestion
-          }
-        });
+        if (llmTrace && opikTrace) {
+          await this.opikService.updateTrace({
+            traceId: opikTrace.id,
+            status: suggestion ? TraceStatus.SUCCESS : TraceStatus.ERROR,
+            output: suggestion,
+            metadata: {
+              outcome: suggestion ? 'suggestion_generated' : 'no_suggestion',
+              suggestedTitle: suggestion
+            }
+          });
+        }
       }
       
       return suggestion || null;
     } catch (error) {
       // Log error to Opik
       if (opikTrace && this.opikService) {
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: 'error',
-          error: {
-            message: error instanceof Error ? error.message : String(error),
-            type: error instanceof Error ? error.constructor.name : 'UnknownError',
-            stack: error instanceof Error ? error.stack : undefined
-          },
+        await this.opikService.updateTrace({
+          traceId: opikTrace.id,
+          status: TraceStatus.ERROR,
           metadata: {
             outcome: 'error',
-            contactId: contact.id
+            contactId: contact.id,
+            error: {
+              message: error instanceof Error ? error.message : String(error),
+              type: error instanceof Error ? error.constructor.name : 'UnknownError',
+              stack: error instanceof Error ? error.stack : undefined
+            }
           }
         });
       }

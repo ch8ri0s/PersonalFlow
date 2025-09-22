@@ -5,7 +5,7 @@
  * data sanitization and batch processing capabilities.
  */
 
-import { logger } from '../../utils/logger';
+import { logger } from '../../../utils/logger';
 import {
   OpikTrace,
   TraceStatus,

@@ -1,8 +1,8 @@
 import { BaseService } from '../BaseService';
 import { logger } from '../../utils/logger';
-import { OpikService } from '../OpikService';
+import { OpikService } from '../observability/OpikService';
 import { PerformanceMonitoringService } from '../PerformanceMonitoringService';
-import { AnalyticsService } from '../AnalyticsService';
+import { AnalyticsService } from '../analytics/AnalyticsService';
 import { SettingsService } from '../../types/services';
 
 // Import setInterval and clearInterval for proper global scope usage
@@ -292,23 +292,23 @@ export class ContactCreationMonitoringService extends BaseService {
     // Create Opik trace if allowed and available
     if (this.isOpikTracingAllowed()) {
       try {
-        const traceResult = await this.opikService!.createTrace(
-          `contact-creation-${operation}`,
-          {
+        const traceResult = await this.opikService!.createTrace({
+          name: `contact-creation-${operation}`,
+          input: {
             operation,
             startTime: new Date(metric.startTime),
             ...metadata,
           },
-          {
+          metadata: {
             operationId,
             service: 'contact-creation-monitoring',
             version: metric.metadata.version,
           },
-          ['contact-creation', operation, metadata.feature || 'unknown']
-        );
+          tags: ['contact-creation', operation, metadata.feature || 'unknown']
+        });
 
-        if (traceResult.success && traceResult.data) {
-          metric.metadata.opikTraceId = traceResult.data;
+        if (traceResult && traceResult.id) {
+          metric.metadata.opikTraceId = traceResult.id;
         }
       } catch (error) {
         logger.warn('[ContactCreationMonitoring] Failed to create Opik trace', {
@@ -362,18 +362,16 @@ export class ContactCreationMonitoringService extends BaseService {
     // Complete Opik trace if allowed and available
     if (this.isOpikTracingAllowed() && metric.metadata.opikTraceId) {
       try {
-        await this.opikService!.completeTrace(
-          metric.metadata.opikTraceId as string,
-          result || (success ? { success: true } : { error }),
-          {
+        await this.opikService!.updateTrace({
+          traceId: metric.metadata.opikTraceId as string,
+          output: result || (success ? { success: true } : { error }),
+          metadata: {
             latencyMs,
             endTime: new Date(endTime),
             ...additionalMetadata,
           },
-          success
-            ? [{ name: 'success', value: 1 }]
-            : [{ name: 'success', value: 0 }]
-        );
+          endTime: new Date(endTime)
+        });
       } catch (err) {
         logger.warn(
           '[ContactCreationMonitoring] Failed to complete Opik trace',
@@ -389,12 +387,12 @@ export class ContactCreationMonitoringService extends BaseService {
       metric.metadata.llmModel
     ) {
       try {
-        await this.opikService!.logLLMCall(
-          metric.metadata.llmModel,
-          metric.metadata.llmProvider,
-          result?.input || '',
-          result?.output || error || '',
-          {
+        await this.opikService!.traceLLMConversation({
+          prompt: result?.input || '',
+          response: result?.output || error || '',
+          model: metric.metadata.llmModel,
+          metadata: {
+            provider: metric.metadata.llmProvider,
             inputTokens: metric.metadata.inputTokens,
             outputTokens: metric.metadata.outputTokens,
             totalTokens:
@@ -404,8 +402,9 @@ export class ContactCreationMonitoringService extends BaseService {
             latencyMs,
             contactId: metric.metadata.contactId,
             feature: metric.metadata.feature,
-          }
-        );
+          },
+          tags: ['llm-call', 'contact-creation']
+        });
       } catch (err) {
         logger.warn('[ContactCreationMonitoring] Failed to log LLM call', {
           error: err,
@@ -944,7 +943,7 @@ export class ContactCreationMonitoringService extends BaseService {
     if (this.opikService?.isEnabled()) {
       try {
         // Note: Opik doesn't have a direct delete API, so we disable and flush
-        await this.opikService.setEnabled(false);
+        await this.opikService.updateConfiguration({ enabled: false });
         result.opikDeletionAttempted = true;
         result.warnings.push(
           'Opik tracing disabled. Historical traces may remain in Opik cloud.'

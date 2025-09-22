@@ -5,7 +5,7 @@
  * of the Opik client instance.
  */
 
-import { logger } from '../../utils/logger';
+import { logger } from '../../../utils/logger';
 import {
   OpikClient,
   OpikConfig,

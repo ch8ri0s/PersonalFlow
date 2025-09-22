@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, Mock } from 'vitest';
-import { AppleContactsSyncService } from '../../../src/services/AppleContactsSyncService';
+import { AppleContactsSyncService } from '../../../src/services/sync/AppleContactsSyncService';
 import { MacContactsBridge } from '../../../src/electron/services/MacContactsBridge';
 import { ContactService } from '../../../src/services/ContactService';
 import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';

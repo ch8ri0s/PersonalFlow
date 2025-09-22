@@ -621,12 +621,16 @@ export class CompanyRelationshipService extends DatabaseTransactionMixin {
       id: relation.id,
       contact_id: relation.from_entity_id,
       company_id: relation.to_entity_id,
-      role: properties.role,
-      start_date: properties.start_date,
-      end_date: properties.end_date,
+      role: typeof properties.role === 'string' ? properties.role : undefined,
+      start_date: typeof properties.start_date === 'string' ? properties.start_date : undefined,
+      end_date: typeof properties.end_date === 'string' ? properties.end_date : undefined,
       is_primary: Boolean(properties.is_primary),
       confidence_score: relation.confidence || 1.0,
-      detection_method: properties.detection_method || 'manual',
+      detection_method: (properties.detection_method === 'linkedin' ||
+                        properties.detection_method === 'manual' ||
+                        properties.detection_method === 'ai_inference' ||
+                        properties.detection_method === 'email_domain')
+                       ? properties.detection_method : 'manual',
       created_at: relation.created_at,
     };
   }

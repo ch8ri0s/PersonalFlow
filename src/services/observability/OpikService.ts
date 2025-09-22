@@ -5,12 +5,12 @@
  * maintainability while preserving backward compatibility.
  */
 
-import { logger } from '../utils/logger';
-import { BaseService } from './BaseService';
-import { ServiceResult } from '../types/services';
-import { SettingsService } from '../types/services';
-import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
-import { PrivacyCompliantAnalyticsService } from './PrivacyCompliantAnalyticsService';
+import { logger } from '../../utils/logger';
+import { BaseService } from '../BaseService';
+import { ServiceResult } from '../../types/services';
+import { SettingsService } from '../../types/services';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
+import { PrivacyCompliantAnalyticsService } from '../analytics/PrivacyCompliantAnalyticsService';
 
 // Import decomposed modules
 import {
@@ -50,7 +50,10 @@ export class OpikService extends BaseService {
     super('OpikService');
 
     // Initialize with proper configuration
-    this.config = { ...DEFAULT_OPIK_CONFIG };
+    this.config = {
+      ...DEFAULT_OPIK_CONFIG,
+      enabled: DEFAULT_OPIK_CONFIG.enabled ?? false
+    };
     this.circuitBreaker = new OpikCircuitBreaker(this.config.circuitBreaker);
     this.clientManager = new OpikClientManager(this.config, this.circuitBreaker);
     this.traceManager = new OpikTraceManager(this.clientManager, this.config);

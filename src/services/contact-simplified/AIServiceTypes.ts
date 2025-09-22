@@ -51,6 +51,7 @@ export interface VectorStoreService {
 }
 
 // Re-export from actual implementations if they exist
-export { AIService as ActualAIService } from '../AIService';
-export { EmbeddingsService as ActualEmbeddingsService } from '../EmbeddingsService';
-export { VectorStoreService as ActualVectorStoreService } from '../VectorStoreService';
+// These are commented out to avoid import errors until services are available
+// export { AIService as ActualAIService } from '../AIService';
+// export { EmbeddingsService as ActualEmbeddingsService } from '../EmbeddingsService';
+// export { VectorStoreService as ActualVectorStoreService } from '../VectorStoreService';

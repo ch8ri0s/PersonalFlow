@@ -233,9 +233,7 @@ export class ContactServiceFacade implements ContactServiceInterface {
   }
 
   async getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<ContactMethod[]>> {
-    // This would need to be implemented in ContactCoreService
-    // For now, returning empty array
-    return ServiceResultBuilder.success([]);
+    return this.contactCore.getContactMethods(contactId, methodType);
   }
 
   async updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>> {

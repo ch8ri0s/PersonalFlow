@@ -105,7 +105,7 @@ export class ContactCoreService extends DatabaseTransactionMixin {
           company: data.company || null,
           job_title: data.job_title || null,
           notes: data.notes || null,
-          tags: data.tags || null,
+          tags: Array.isArray(data.tags) ? data.tags.join(', ') : (data.tags as any) || null,
           metadata: data.metadata || {},
           created_at: now,
           updated_at: now,
@@ -198,7 +198,7 @@ export class ContactCoreService extends DatabaseTransactionMixin {
         await this.ensureInitialized();
 
         // Use transaction to delete all related data
-        return await this.transaction(async () => {
+        return await this.withTransaction(async (db) => {
           // Delete contact methods
           await this.db.prepare('DELETE FROM contact_methods WHERE contact_id = ?').run(id);
 
@@ -360,9 +360,9 @@ export class ContactCoreService extends DatabaseTransactionMixin {
         const now = new Date().toISOString();
 
         await this.db.prepare(
-          `INSERT INTO contact_methods (id, contact_id, type, value, is_primary, created_at)
+          `INSERT INTO contact_methods (id, contact_id, method_type, value, is_primary, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`
-        ).run(methodId, contactId, method.type, method.value, method.is_primary ? 1 : 0, now);
+        ).run(methodId, contactId, (method as any).method_type || (method as any).type || 'email', method.value, method.is_primary ? 1 : 0, now);
 
         logger.info('Contact method added', { contactId, methodId });
         return ServiceResultBuilder.success(methodId);
@@ -425,6 +425,33 @@ export class ContactCoreService extends DatabaseTransactionMixin {
       },
       createErrorContext('deleteContactMethod', 'ContactCoreService', { methodId }),
       'Contact Method Deletion'
+    );
+  }
+
+  /**
+   * Get contact methods for a contact
+   */
+  async getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<ContactMethod[]>> {
+    return withServiceErrorHandling(
+      async () => {
+        await this.ensureInitialized();
+
+        let query = 'SELECT * FROM contact_methods WHERE contact_id = ?';
+        const params: any[] = [contactId];
+
+        if (methodType) {
+          query += ' AND method_type = ?';
+          params.push(methodType);
+        }
+
+        query += ' ORDER BY is_primary DESC, created_at ASC';
+
+        const methods = await this.db.prepare(query).all(...params) as ContactMethod[];
+
+        return ServiceResultBuilder.success(methods);
+      },
+      createErrorContext('getContactMethods', 'ContactCoreService', { contactId, methodType }),
+      'Contact Methods Retrieval'
     );
   }
 

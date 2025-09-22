@@ -702,10 +702,10 @@ export class ContactWorkflowOrchestrator extends BaseService {
     if (information.emails) {
       for (const email of information.emails) {
         await this.contactCore.addContactMethod(contactId, {
-          type: 'email',
+          method_type: 'email',
           value: email.value,
           is_primary: email.isPrimary || false
-        });
+        } as any);
       }
     }
 
@@ -713,10 +713,10 @@ export class ContactWorkflowOrchestrator extends BaseService {
     if (information.phones) {
       for (const phone of information.phones) {
         await this.contactCore.addContactMethod(contactId, {
-          type: phone.type || 'phone',
+          method_type: 'phone',
           value: phone.value,
           is_primary: phone.isPrimary || false
-        });
+        } as any);
       }
     }
   }

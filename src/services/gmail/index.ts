@@ -32,7 +32,7 @@ export type {
 import { BaseService } from '../BaseService';
 import { ContactEmailMatcher } from '../ContactEmailMatcher';
 import LLMContactAnalyzer from '../LLMContactAnalyzer';
-import PromptManager from '../PromptManager';
+import PromptManager from '../ai/PromptManager';
 import { logger } from '../../utils/logger';
 // import { ServiceResult } from '../../types/services';
 

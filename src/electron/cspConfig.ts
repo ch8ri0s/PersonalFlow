@@ -86,9 +86,9 @@ const developmentDirectives = {
   'style-src-elem': [
     "'self'",
     "'unsafe-inline'", // Allow inline styles in development
-    "'https://fonts.googleapis.com'",
-    "'https://cdnjs.cloudflare.com'",
-    "'https://rsms.me'",
+    'https://fonts.googleapis.com',
+    'https://cdnjs.cloudflare.com',
+    'https://rsms.me',
     'sha256-LYRX2sRY7KFX/gBamlWJN7lh8Sp35++ecW+ZlAeld8I=', // Generated hash
     // React Hot Toast specific hashes
     'sha256-t4SWoQ2AqhMGbJDeyQ/1RLhuMKJcd8pkLK5LotfhZTc=',
@@ -101,7 +101,7 @@ const developmentDirectives = {
     'sha256-SSIM0kI/u45y4gqkri9aH+la6wn2R+xtcBj3Lzh7qQo=',
     'sha256-ZH/+PJIjvP1BctwYxclIuiMu1wItb0aasjpXYXOmU0Y=',
     'sha256-58jqDtherY9NOM+ziRgSqQY0078tAZ+qtTBjMgbM9po=',
-    'sha256-7Ri/I+PfhgtpcL7hT4A0VJKI6g3pK0ZvIN09RQV4ZhI='
+    'sha256-7Ri/I+PfhgtpcL7hT4A0VJKI6g3pK0ZvIN09RQV4ZhI=',
   ],
   'font-src': [
     "'self'",

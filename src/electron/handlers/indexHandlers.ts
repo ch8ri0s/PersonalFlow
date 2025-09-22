@@ -3,6 +3,7 @@
  * Consolidates and registers all IPC handlers from individual modules
  */
 // @ts-nocheck
+/* eslint-disable max-lines */
 import { IpcMain, BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
 import { registerContactHandlers as _registerContactHandlers } from './contact';
@@ -41,13 +42,23 @@ import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } f
 import { registerContactsNativeHandlers } from './contactsNativeHandlers';
 import { registerUnifiedKGHandler } from './unifiedKGHandler';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
-import { initializeCompanyIntelligenceHandlers, cleanupCompanyIntelligenceHandlers } from './companyIntelligenceHandlers';
+import {
+  initializeCompanyIntelligenceHandlers,
+  cleanupCompanyIntelligenceHandlers,
+} from './companyIntelligenceHandlers';
+
+// Import the HandlerDependencyValidator for retryable handler registration
+import {
+  HandlerDependencyValidator,
+  HandlerRegistration as RetryableHandlerRegistration,
+} from './HandlerDependencyValidator';
 
 // Define types for handler registration
 interface HandlerRegistration {
   name: string;
   register: () => any | Promise<any>; // Support both sync and async handlers
   requires: string[];
+  retryable?: boolean; // Whether this handler should retry if services aren't available
 }
 
 /**
@@ -57,6 +68,7 @@ interface HandlerRegistration {
  * @param {BrowserWindow} mainWindow - The main application window
  * @returns {Promise<boolean>} True if all handlers registered successfully
  */
+// eslint-disable-next-line max-lines-per-function, complexity
 export async function registerAllHandlers(
   ipcMain: IpcMain,
   services: Services,
@@ -119,48 +131,8 @@ export async function registerAllHandlers(
           logger.info('Registering contact handlers through HandlerRegistry', {
             contactServiceAvailable: !!services.contactService,
           });
-          
-          // Add fallback deduplication handler if the full deduplication service isn't available
-          const fallbackEvents: string[] = [];
-          try {
-            const fallbackCheckDuplicates = HandlerFactory.createCustomHandler(
-              ipcMain,
-              'contact:checkDuplicates',
-              async (formData: any) => {
-                logger.info('Using fallback duplicate check (no AI service available)');
-                // Simple fallback: check for exact email matches
-                if (!formData.emails || formData.emails.length === 0) {
-                  return { success: true, data: { hasDuplicates: false, potentialDuplicates: [] } };
-                }
-                
-                const email = formData.emails[0]?.value;
-                if (!email) {
-                  return { success: true, data: { hasDuplicates: false, potentialDuplicates: [] } };
-                }
-                
-                // Simple email-based duplicate check
-                const existingContacts = await services.contactService!.search(email);
-                const hasDuplicates = existingContacts.success && existingContacts.data && existingContacts.data.length > 0;
-                
-                return {
-                  success: true,
-                  data: {
-                    hasDuplicates,
-                    potentialDuplicates: hasDuplicates ? existingContacts.data : []
-                  }
-                };
-              },
-              {
-                context: 'Contact Deduplication',
-                operation: 'Check Duplicates (Fallback)',
-                requiredParams: ['formData'],
-              }
-            );
-            fallbackEvents.push(fallbackCheckDuplicates);
-            logger.info('Fallback contact:checkDuplicates handler registered');
-          } catch (error) {
-            logger.error('Failed to register fallback duplicate check handler', { error });
-          }
+
+          // Note: Fallback handlers removed - using retry mechanism instead
 
           // Use the unified HandlerRegistry system
           const registryResult = await HandlerRegistry.registerAll(
@@ -184,29 +156,36 @@ export async function registerAllHandlers(
 
           logger.info('Contact handlers registered through HandlerRegistry', {
             handlers: contactHandlers,
-            fallbackHandlers: fallbackEvents,
             totalHandlers: registryResult.totalHandlers,
           });
 
-          return [...contactHandlers, ...fallbackEvents];
+          return contactHandlers;
         },
         requires: ['contactService'],
       },
       {
         name: 'streamlinedContact',
         register: () => {
-          if (!services.contactService || !services.companyService || !services.knowledgeGraphService) {
+          if (
+            !services.contactService ||
+            !services.companyService ||
+            !services.knowledgeGraphService
+          ) {
             logger.warn(
               'Required services not available for streamlined contact handlers',
               {
                 hasContactService: !!services.contactService,
                 hasCompanyService: !!services.companyService,
                 hasKnowledgeGraphService: !!services.knowledgeGraphService,
-                hasDeduplicationService: !!services.contactDeduplicationService
+                hasDeduplicationService: !!services.contactDeduplicationService,
               }
             );
             // Still register handlers even if deduplication is missing - we have fallbacks
-            if (!services.contactService || !services.companyService || !services.knowledgeGraphService) {
+            if (
+              !services.contactService ||
+              !services.companyService ||
+              !services.knowledgeGraphService
+            ) {
               return [];
             }
           }
@@ -222,36 +201,42 @@ export async function registerAllHandlers(
         register: () => {
           logger.info('Registering contact intelligence handlers', {
             hasContactService: !!services.contactService,
-            hasContactIntelligenceService: !!services.contactIntelligenceService
+            hasContactIntelligenceService:
+              !!services.contactIntelligenceService,
           });
-          
+
           // Always register the handlers - they will provide fallbacks if the service isn't available
           const events = registerContactIntelligenceHandlers(
             ipcMain,
             services as any
           );
-          
+
           // Also register fallback intelligence handlers if ContactIntelligenceService isn't available
           if (!services.contactIntelligenceService) {
-            logger.warn('ContactIntelligenceService not available, registering fallback handlers');
-            
+            logger.warn(
+              'ContactIntelligenceService not available, registering fallback handlers'
+            );
+
             // Fallback findDuplicates handler
             try {
               const fallbackFindDuplicates = HandlerFactory.createCustomHandler(
                 ipcMain,
                 'intelligence:findDuplicates',
                 async (contactId?: string) => {
-                  logger.info('Using fallback duplicate detection (ContactIntelligenceService not available)');
-                  
+                  logger.info(
+                    'Using fallback duplicate detection (ContactIntelligenceService not available)'
+                  );
+
                   if (!services.contactService) {
                     throw new Error('Contact service not available');
                   }
-                  
+
                   // Simple fallback: no duplicates found
                   return {
                     success: true,
                     data: [],
-                    message: 'Duplicate detection service not available - enhanced features will be available after initialization'
+                    message:
+                      'Duplicate detection service not available - enhanced features will be available after initialization',
                   };
                 },
                 {
@@ -260,31 +245,41 @@ export async function registerAllHandlers(
                 }
               );
               events.push(fallbackFindDuplicates);
-              
-              // Fallback mergeDuplicates handler  
-              const fallbackMergeDuplicates = HandlerFactory.createCustomHandler(
-                ipcMain,
-                'intelligence:mergeDuplicates',
-                async (duplicateId: string) => {
-                  logger.info('Using fallback merge duplicates (ContactIntelligenceService not available)');
-                  throw new Error('Merge duplicates service not available - enhanced features will be available after initialization');
-                },
-                {
-                  context: 'Contact Intelligence (Fallback)',
-                  operation: 'Merge Duplicates',
-                }
-              );
+
+              // Fallback mergeDuplicates handler
+              const fallbackMergeDuplicates =
+                HandlerFactory.createCustomHandler(
+                  ipcMain,
+                  'intelligence:mergeDuplicates',
+                  async (duplicateId: string) => {
+                    logger.info(
+                      'Using fallback merge duplicates (ContactIntelligenceService not available)'
+                    );
+                    throw new Error(
+                      'Merge duplicates service not available - enhanced features will be available after initialization'
+                    );
+                  },
+                  {
+                    context: 'Contact Intelligence (Fallback)',
+                    operation: 'Merge Duplicates',
+                  }
+                );
               events.push(fallbackMergeDuplicates);
-              
-              logger.info('Fallback intelligence handlers registered', { 
-                events: ['intelligence:findDuplicates', 'intelligence:mergeDuplicates']
+
+              logger.info('Fallback intelligence handlers registered', {
+                events: [
+                  'intelligence:findDuplicates',
+                  'intelligence:mergeDuplicates',
+                ],
               });
-              
             } catch (error) {
-              logger.error('Failed to register fallback intelligence handlers', { error });
+              logger.error(
+                'Failed to register fallback intelligence handlers',
+                { error }
+              );
             }
           }
-          
+
           logger.info('Contact intelligence handlers registered', { events });
           return events;
         },
@@ -308,6 +303,7 @@ export async function registerAllHandlers(
         register: () =>
           services.syncService && registerSyncHandlers(ipcMain, services),
         requires: ['syncService'],
+        retryable: true, // Background service - should retry
       },
       {
         name: 'reporting',
@@ -328,6 +324,7 @@ export async function registerAllHandlers(
           services.transformersService &&
           registerAIHandlers(ipcMain),
         requires: ['aiService', 'transformersService'],
+        retryable: true, // Background services - should retry
       },
       // {
       //   name: 'linkedin',
@@ -340,6 +337,7 @@ export async function registerAllHandlers(
           services.publicLinkedInScraperService &&
           registerPublicLinkedInHandlers(),
         requires: ['publicLinkedInScraperService'],
+        retryable: true, // Background service - should retry
       },
       {
         name: 'keychain',
@@ -350,10 +348,13 @@ export async function registerAllHandlers(
         name: 'companyService',
         register: () => {
           if (!services.companyService || !services.db) {
-            logger.warn('Company service or database not available for company service handlers', {
-              hasCompanyService: !!services.companyService,
-              hasDb: !!services.db
-            });
+            logger.warn(
+              'Company service or database not available for company service handlers',
+              {
+                hasCompanyService: !!services.companyService,
+                hasDb: !!services.db,
+              }
+            );
             return [];
           }
           logger.info(
@@ -540,8 +541,10 @@ export async function registerAllHandlers(
             hasPromptManager: !!services.promptManager,
             hasAiService: !!services.aiService,
             hasContactService: !!services.contactService,
-            hasContactDeduplicationService: !!services.contactDeduplicationService,
-            hasContactVectorDeduplicationService: !!services.contactVectorDeduplicationService,
+            hasContactDeduplicationService:
+              !!services.contactDeduplicationService,
+            hasContactVectorDeduplicationService:
+              !!services.contactVectorDeduplicationService,
           });
 
           if (
@@ -556,8 +559,10 @@ export async function registerAllHandlers(
                 promptManager: !!services.promptManager,
                 aiService: !!services.aiService,
                 contactService: !!services.contactService,
-                contactDeduplicationService: !!services.contactDeduplicationService,
-                contactVectorDeduplicationService: !!services.contactVectorDeduplicationService,
+                contactDeduplicationService:
+                  !!services.contactDeduplicationService,
+                contactVectorDeduplicationService:
+                  !!services.contactVectorDeduplicationService,
                 embeddingsService: !!services.embeddingsService,
                 vectorStoreService: !!services.vectorStoreService,
               }
@@ -570,18 +575,18 @@ export async function registerAllHandlers(
           );
 
           try {
-            const deduplicationEvents = await registerContactDeduplicationHandlers(
-              ipcMain,
-              {
+            const deduplicationEvents =
+              await registerContactDeduplicationHandlers(ipcMain, {
                 promptManager: services.promptManager,
                 aiService: services.aiService as any,
                 contactService: services.contactService as any,
                 embeddingsService: services.embeddingsService,
                 vectorStoreService: services.vectorStoreService,
-                contactDeduplicationService: services.contactDeduplicationService,
-                contactVectorDeduplicationService: services.contactVectorDeduplicationService
-              }
-            );
+                contactDeduplicationService:
+                  services.contactDeduplicationService,
+                contactVectorDeduplicationService:
+                  services.contactVectorDeduplicationService,
+              });
             logger.info('🔍 DEDUPLICATION: Handlers registered successfully', {
               events: deduplicationEvents,
             });
@@ -594,7 +599,13 @@ export async function registerAllHandlers(
             return [];
           }
         },
-        requires: ['promptManager', 'aiService', 'contactService', 'contactDeduplicationService'],
+        requires: [
+          'promptManager',
+          'aiService',
+          'contactService',
+          'contactDeduplicationService',
+        ],
+        retryable: true, // Background services - should retry
       },
       {
         name: 'companyAutocomplete',
@@ -634,15 +645,18 @@ export async function registerAllHandlers(
           return opikEvents;
         },
         requires: ['opikService'],
+        retryable: true, // Background service - should retry
       },
       {
         name: 'contactMonitoring',
         register: () => {
-          logger.info('Contact monitoring handlers disabled - replaced with privacy-compliant analytics');
+          logger.info(
+            'Contact monitoring handlers disabled - replaced with privacy-compliant analytics'
+          );
           // Contact monitoring events disabled - replaced with privacy-compliant analytics
           const monitoringEvents = [];
           logger.info('Contact monitoring handlers disabled', {
-            reason: 'Replaced with privacy-compliant analytics'
+            reason: 'Replaced with privacy-compliant analytics',
           });
           return monitoringEvents;
         },
@@ -670,6 +684,7 @@ export async function registerAllHandlers(
           return workflowEvents;
         },
         requires: ['contactWorkflowOrchestrator'],
+        retryable: true, // Background service - should retry
       },
       {
         name: 'companyIntelligence',
@@ -695,9 +710,12 @@ export async function registerAllHandlers(
               'company:cancelJob',
             ];
 
-            logger.info('Company intelligence handlers initialized successfully', {
-              events: companyIntelligenceEvents,
-            });
+            logger.info(
+              'Company intelligence handlers initialized successfully',
+              {
+                events: companyIntelligenceEvents,
+              }
+            );
 
             return companyIntelligenceEvents;
           } catch (error) {
@@ -711,47 +729,32 @@ export async function registerAllHandlers(
       },
     ];
 
-    // Register each handler group
+    // Initialize handler dependency validator for retry mechanism
+    const handlerValidator = new HandlerDependencyValidator(services);
+
+    // Register each handler group using the validator
     for (const registration of handlerRegistrations) {
       try {
-        // Check required services
-        const missingServices = registration.requires.filter(
-          (service) => !services[service as keyof Services]
+        // Convert to RetryableHandlerRegistration format
+        const retryableRegistration: RetryableHandlerRegistration = {
+          name: registration.name,
+          requires: registration.requires,
+          register: registration.register,
+          retryable: registration.retryable || false,
+          maxRetries: 5, // Allow up to 5 retries for background services
+          retryDelay: 2000, // 2 second delay between retries
+        };
+
+        const registeredEvents = await handlerValidator.validateAndRegister(
+          retryableRegistration
         );
 
-        if (missingServices.length > 0) {
-          logger.warn(
-            `Skipping ${
-              registration.name
-            } handlers - missing required services: ${missingServices.join(
-              ', '
-            )}`
-          );
-          continue;
-        }
-
-        // Register handlers
-        let registeredEvents;
-        try {
-          registeredEvents = await registration.register();
-        } catch (e: any) {
-          logger.error(
-            `Error in register function for ${registration.name} handlers:`,
-            { message: e?.message || String(e) }
-          );
-          continue;
-        }
-
-        if (Array.isArray(registeredEvents)) {
+        if (Array.isArray(registeredEvents) && registeredEvents.length > 0) {
           registeredEvents.forEach((event) => registeredHandlers.add(event));
           logger.info(
             `Registered ${registration.name} handlers: ${registeredEvents.join(
               ', '
             )}`
-          );
-        } else {
-          logger.warn(
-            `No events returned from ${registration.name} handler registration`
           );
         }
       } catch (error: any) {
@@ -761,6 +764,20 @@ export async function registerAllHandlers(
         );
       }
     }
+
+    // Start retry timer for pending handlers (background services)
+    const retryTimer = handlerValidator.startRetryTimer(3000); // Check every 3 seconds
+
+    // Stop retry timer after 30 seconds to avoid infinite retries
+    setTimeout(() => {
+      clearInterval(retryTimer);
+      const report = handlerValidator.getValidationReport();
+      if (report.pending.length > 0) {
+        logger.warn('Some handlers could not be registered after retries', {
+          pendingHandlers: report.pendingWithDeps,
+        });
+      }
+    }, 30000);
 
     // Log all registered handlers for debugging
     logger.info(

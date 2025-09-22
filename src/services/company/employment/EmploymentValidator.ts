@@ -1,5 +1,6 @@
 import { logger } from '../../../utils/logger';
 import DatabaseService from '../../database';
+import { parseEmploymentProperties } from '../../../utils/jsonValidation';
 
 /**
  * Employment constraint validation results
@@ -232,7 +233,9 @@ export class EmploymentValidator {
 
         for (const emp of overlappingEmployments) {
           try {
-            const props = JSON.parse(emp.properties || '{}');
+            const props = parseEmploymentProperties(emp.properties, {
+              context: 'employment overlap validation'
+            });
             const existingStart = props.start_date ? new Date(props.start_date) : null;
             const existingEnd = props.end_date ? new Date(props.end_date) : null;
             const newStart = employmentData.start_date ? new Date(employmentData.start_date) : null;

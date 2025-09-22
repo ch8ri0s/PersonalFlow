@@ -1,4 +1,3 @@
-/* eslint-disable max-lines, complexity */
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
@@ -8,19 +7,14 @@ import {
   withServiceErrorHandling as baseWithServiceErrorHandling,
   createErrorContext,
 } from '../../utils/errorHandling';
+import { DomainAnalyzer, EmailSignatureParser, type EmailSignatureData } from '../../utils/domainAnalysis';
 
 import { Company, CompanyEmployment } from './CompanyService';
+import { CompanyRelationshipService } from './CompanyRelationshipService';
 import crypto from 'crypto';
 
-export interface EmailSignatureData {
-  companyName?: string;
-  personName?: string;
-  jobTitle?: string;
-  address?: string;
-  phone?: string;
-  website?: string;
-  additionalInfo?: Record<string, string>;
-}
+// Re-export for backward compatibility
+export type { EmailSignatureData } from '../../utils/domainAnalysis';
 
 export interface ExtractionResult {
   company: Company;
@@ -34,6 +28,7 @@ export interface ExtractionResult {
  */
 export class CompanyExtractionService extends DatabaseTransactionMixin {
   private companyEntityHelper = new CompanyEntityMixin();
+  private relationshipService: CompanyRelationshipService;
   // Known domain mappings for common services that aren't companies
   private readonly NON_COMPANY_DOMAINS = new Set([
     'gmail.com',
@@ -180,13 +175,16 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
 
   constructor(db: DatabaseService) {
     super(db);
+    this.relationshipService = new CompanyRelationshipService(db);
   }
 
   async initialize(): Promise<void> {
+    await this.relationshipService.initialize();
     logger.info('CompanyExtractionService initialized');
   }
 
   async shutdown(): Promise<void> {
+    await this.relationshipService.shutdown();
     logger.info('CompanyExtractionService shut down');
   }
 
@@ -205,10 +203,10 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
           return null;
         }
 
-        const domain = this.extractDomain(email);
+        const domain = DomainAnalyzer.extractDomain(email);
 
         // Skip personal email domains
-        if (this.NON_COMPANY_DOMAINS.has(domain)) {
+        if (DomainAnalyzer.isPersonalDomain(domain)) {
           logger.info('Skipping personal email domain', { domain });
           return null;
         }
@@ -254,13 +252,13 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
   ): Promise<ServiceResult<ExtractionResult | null>> {
     return await baseWithServiceErrorHandling(
       async (): Promise<ExtractionResult | null> => {
-        const signatureData = this.parseEmailSignature(signature);
-        const domain = this.extractDomain(email);
+        const signatureData = EmailSignatureParser.parseSignature(signature);
+        const domain = DomainAnalyzer.extractDomain(email);
 
         // Skip if no company info found
         if (
           !signatureData.companyName &&
-          this.NON_COMPANY_DOMAINS.has(domain)
+          DomainAnalyzer.isPersonalDomain(domain)
         ) {
           return null;
         }
@@ -290,7 +288,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         const result: ExtractionResult = {
           company,
           signatureData,
-          confidence: this.calculateExtractionConfidence(signatureData, domain),
+          confidence: DomainAnalyzer.calculateConfidence(domain, signatureData).score,
           extractionMethod: signatureData.companyName ? 'signature' : 'domain',
         };
 
@@ -359,17 +357,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
           errors: string[];
         };
       }> => {
-        // Get contacts with emails from contact_methods table
-        const contacts = await this.db.dbAll(`
-        SELECT DISTINCT c.*, cm.value as email
-        FROM contacts c
-        JOIN contact_methods cm ON c.id = cm.contact_id
-        WHERE cm.method_type = 'email'
-          AND cm.value IS NOT NULL
-          AND cm.value != ''
-        ORDER BY c.created_at DESC
-      `);
-
+        const contacts = await this.getContactsWithEmails();
         const potentialCompanies: any[] = [];
         const summary = {
           processed: 0,
@@ -388,60 +376,18 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
 
           await Promise.all(
             batch.map(async (contact) => {
-              try {
-                logger.info(
-                  'Processing contact for company extraction review',
-                  {
-                    contactId: contact.id,
-                    email: contact.email,
-                  }
-                );
+              const result = await this.processContactForReview(contact);
 
-                const extractResult = await this.extractFromEmail(
-                  contact.email
-                );
-
-                if (extractResult.success && extractResult.data) {
-                  const potentialCompany = extractResult.data;
-
-                  // Only include if it's a new company (not already in database)
-                  const existingCompany = await this.findCompanyByDomain(
-                    potentialCompany.domain || ''
-                  );
-
-                  if (!existingCompany) {
-                    potentialCompanies.push({
-                      id: potentialCompany.id,
-                      name: potentialCompany.name,
-                      domain: potentialCompany.domain,
-                      website: potentialCompany.website,
-                      confidence_score: potentialCompany.confidence_score,
-                      source: contact.email,
-                      sourceContact: {
-                        id: contact.id,
-                        name: `${contact.first_name} ${contact.last_name}`.trim(),
-                        email: contact.email,
-                      },
-                      isNew: true,
-                    });
-                    summary.extracted++;
-                  } else {
-                    logger.info('Skipping existing company', {
-                      companyName: potentialCompany.name,
-                      existingCompanyName: existingCompany.name,
-                    });
-                  }
-                }
-
-                summary.processed++;
-              } catch (error) {
-                const errorMessage = `Contact ${contact.id}: ${error}`;
-                summary.errors.push(errorMessage);
-                logger.warn('Failed to process contact for extraction review', {
-                  contactId: contact.id,
-                  error,
-                });
+              if (result.potentialCompany) {
+                potentialCompanies.push(result.potentialCompany);
+                summary.extracted++;
               }
+
+              if (result.error) {
+                summary.errors.push(result.error);
+              }
+
+              summary.processed++;
             })
           );
         }
@@ -481,17 +427,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         employmentsCreated: number;
         errors: string[];
       }> => {
-        // Get contacts with emails from contact_methods table
-        const contacts = await this.db.dbAll(`
-        SELECT DISTINCT c.*, cm.value as email
-        FROM contacts c
-        JOIN contact_methods cm ON c.id = cm.contact_id
-        WHERE cm.method_type = 'email'
-          AND cm.value IS NOT NULL
-          AND cm.value != ''
-        ORDER BY c.created_at DESC
-      `);
-
+        const contacts = await this.getContactsWithEmails();
         const results = {
           processed: 0,
           companiesCreated: 0,
@@ -510,68 +446,14 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
 
           await Promise.all(
             batch.map(async (contact) => {
-              try {
-                logger.info('Processing contact for company extraction', {
-                  contactId: contact.id,
-                  email: contact.email,
-                });
+              const result = await this.processContactForExtraction(contact);
 
-                const extractResult = await this.extractFromEmail(
-                  contact.email
-                );
+              results.companiesCreated += result.companiesCreated;
+              results.employmentsCreated += result.employmentsCreated;
+              results.processed++;
 
-                logger.info('Extract result', {
-                  contactId: contact.id,
-                  success: extractResult.success,
-                  hasData: !!extractResult.data,
-                  companyId: extractResult.data?.id,
-                  companyName: extractResult.data?.name,
-                });
-
-                if (extractResult.success && extractResult.data) {
-                  const company = extractResult.data;
-
-                  // Validate company data before proceeding
-                  if (!company.id || !contact.id) {
-                    throw new Error(
-                      `Invalid IDs - Company: ${company.id}, Contact: ${contact.id}`
-                    );
-                  }
-
-                  // Check if this is a new company
-                  const isNewCompany = await this.isNewlyCreatedCompany(
-                    company.id
-                  );
-                  if (isNewCompany) {
-                    results.companiesCreated++;
-                  }
-
-                  // Link contact to company
-                  const employmentResult = await this.linkContactToCompany(
-                    contact.id,
-                    company.id,
-                    {
-                      role: contact.job_title,
-                      isPrimary: true,
-                      detectionMethod: 'email_domain',
-                    }
-                  );
-
-                  if (employmentResult.isNew) {
-                    results.employmentsCreated++;
-                  }
-
-                  results.processed++;
-                } else {
-                  results.processed++;
-                }
-              } catch (error) {
-                const errorMessage = `Contact ${contact.id}: ${error}`;
-                results.errors.push(errorMessage);
-                logger.warn('Failed to process contact', {
-                  contactId: contact.id,
-                  error,
-                });
+              if (result.error) {
+                results.errors.push(result.error);
               }
             })
           );
@@ -587,7 +469,166 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
   // ==================== Private Helper Methods ====================
 
   private extractDomain(email: string): string {
-    return email.split('@')[1]?.toLowerCase() || '';
+    return DomainAnalyzer.extractDomain(email);
+  }
+
+  /**
+   * Get contacts with email addresses for company extraction
+   */
+  private async getContactsWithEmails(): Promise<Array<{
+    id: string;
+    first_name: string;
+    last_name: string;
+    job_title?: string;
+    created_at: string;
+    email: string;
+  }>> {
+    return await this.db.dbAll(`
+      SELECT DISTINCT c.*, cm.value as email
+      FROM contacts c
+      JOIN contact_methods cm ON c.id = cm.contact_id
+      WHERE cm.method_type = 'email'
+        AND cm.value IS NOT NULL
+        AND cm.value != ''
+      ORDER BY c.created_at DESC
+    `);
+  }
+
+  /**
+   * Process a single contact for company extraction (for review)
+   */
+  private async processContactForReview(contact: any): Promise<{
+    potentialCompany?: {
+      id: string;
+      name: string;
+      domain?: string;
+      website?: string;
+      confidence_score?: number;
+      source: string;
+      sourceContact: {
+        id: string;
+        name: string;
+        email: string;
+      };
+      isNew: boolean;
+    };
+    error?: string;
+  }> {
+    try {
+      logger.info('Processing contact for company extraction review', {
+        contactId: contact.id,
+        email: contact.email,
+      });
+
+      const extractResult = await this.extractFromEmail(contact.email);
+
+      if (extractResult.success && extractResult.data) {
+        const potentialCompany = extractResult.data;
+
+        // Only include if it's a new company (not already in database)
+        const existingCompany = await this.findCompanyByDomain(
+          potentialCompany.domain || ''
+        );
+
+        if (!existingCompany) {
+          return {
+            potentialCompany: {
+              id: potentialCompany.id,
+              name: potentialCompany.name,
+              domain: potentialCompany.domain,
+              website: potentialCompany.website,
+              confidence_score: potentialCompany.confidence_score,
+              source: contact.email,
+              sourceContact: {
+                id: contact.id,
+                name: `${contact.first_name} ${contact.last_name}`.trim(),
+                email: contact.email,
+              },
+              isNew: true,
+            },
+          };
+        } else {
+          logger.info('Skipping existing company', {
+            companyName: potentialCompany.name,
+            existingCompanyName: existingCompany.name,
+          });
+        }
+      }
+
+      return {};
+    } catch (error) {
+      const errorMessage = `Contact ${contact.id}: ${error}`;
+      logger.warn('Failed to process contact for extraction review', {
+        contactId: contact.id,
+        error,
+      });
+      return { error: errorMessage };
+    }
+  }
+
+  /**
+   * Process a single contact for company extraction and employment creation
+   */
+  private async processContactForExtraction(contact: any): Promise<{
+    companiesCreated: number;
+    employmentsCreated: number;
+    error?: string;
+  }> {
+    try {
+      logger.info('Processing contact for company extraction', {
+        contactId: contact.id,
+        email: contact.email,
+      });
+
+      const extractResult = await this.extractFromEmail(contact.email);
+
+      logger.info('Extract result', {
+        contactId: contact.id,
+        success: extractResult.success,
+        hasData: !!extractResult.data,
+        companyId: extractResult.data?.id,
+        companyName: extractResult.data?.name,
+      });
+
+      if (extractResult.success && extractResult.data) {
+        const company = extractResult.data;
+
+        // Validate company data before proceeding
+        if (!company.id || !contact.id) {
+          throw new Error(
+            `Invalid IDs - Company: ${company.id}, Contact: ${contact.id}`
+          );
+        }
+
+        // Check if this is a new company
+        const isNewCompany = await this.isNewlyCreatedCompany(company.id);
+        const companiesCreated = isNewCompany ? 1 : 0;
+
+        // Link contact to company using relationship service
+        const employmentResult = await this.relationshipService.createEmployment(
+          contact.id,
+          company.id,
+          {
+            role: contact.job_title,
+            isPrimary: true,
+            detectionMethod: 'email_domain',
+          }
+        );
+
+        const employmentsCreated = employmentResult.success ? 1 : 0;
+
+        return { companiesCreated, employmentsCreated };
+      }
+
+      return { companiesCreated: 0, employmentsCreated: 0 };
+    } catch (error) {
+      const errorMessage = `Contact ${contact.id}: ${error}`;
+      logger.warn('Failed to process contact', {
+        contactId: contact.id,
+        error,
+      });
+      return { companiesCreated: 0, employmentsCreated: 0, error: errorMessage };
+    }
   }
 
   /**
@@ -818,7 +859,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
 
     if (!entity) {
       // Try to find by company name if it's a known mapping
-      const knownName = this.DOMAIN_COMPANY_MAP.get(domain);
+      const knownName = DomainAnalyzer.getKnownCompanyName(domain);
       if (knownName) {
         entity = await this.db.dbGet(
           "SELECT * FROM entities WHERE type = 'company' AND LOWER(name) = ?",
@@ -827,7 +868,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       }
     }
 
-    return this.companyEntityHelper['entityToCompany'](entity);
+    return this.companyEntityHelper.entityToCompany(entity);
   }
 
   private async findCompanyByNameAndDomain(
@@ -859,20 +900,20 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       );
     }
 
-    return this.companyEntityHelper['entityToCompany'](entity);
+    return this.companyEntityHelper.entityToCompany(entity);
   }
 
   private async createCompanyFromDomain(domain: string): Promise<Company> {
     logger.info('Creating company from domain', { domain });
 
-    const companyName = this.inferCompanyName(domain);
+    const companyName = DomainAnalyzer.inferCompanyName(domain);
 
     const company: Company = {
       id: crypto.randomUUID(),
       name: companyName,
       domain: domain,
       website: `https://${domain}`,
-      confidence_score: this.calculateDomainConfidence(domain),
+      confidence_score: DomainAnalyzer.calculateConfidence(domain).score,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
@@ -885,9 +926,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
 
     try {
       // Use the helper to create the entity
-      const createdCompany = await this.companyEntityHelper[
-        'createCompanyEntity'
-      ](this.db, company);
+      const createdCompany = await this.companyEntityHelper.createCompanyEntity(this.db, company);
       logger.info('Company entity created successfully', {
         id: createdCompany.id,
         name: createdCompany.name,
@@ -909,7 +948,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     domain: string
   ): Promise<Company> {
     const companyName =
-      signatureData.companyName || this.inferCompanyName(domain);
+      signatureData.companyName || DomainAnalyzer.inferCompanyName(domain);
 
     const company: Company = {
       id: crypto.randomUUID(),
@@ -917,19 +956,13 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       domain: domain,
       website: signatureData.website || `https://${domain}`,
       location: signatureData.address,
-      confidence_score: this.calculateExtractionConfidence(
-        signatureData,
-        domain
-      ),
+      confidence_score: DomainAnalyzer.calculateConfidence(domain, signatureData).score,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
 
     // Use the helper to create the entity
-    return await this.companyEntityHelper['createCompanyEntity'](
-      this.db,
-      company
-    );
+    return await this.companyEntityHelper.createCompanyEntity(this.db, company);
   }
 
   private async updateCompanyFromSignature(
@@ -947,11 +980,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     }
 
     if (Object.keys(updates).length > 0) {
-      await this.companyEntityHelper['updateCompanyEntity'](
-        this.db,
-        companyId,
-        updates
-      );
+      await this.companyEntityHelper.updateCompanyEntity(this.db, companyId, updates);
     }
   }
 
@@ -985,90 +1014,6 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     return analysis.score;
   }
 
-  private async linkContactToCompany(
-    contactId: string,
-    companyId: string,
-    options: {
-      role?: string;
-      isPrimary?: boolean;
-      detectionMethod?: CompanyEmployment['detection_method'];
-    }
-  ): Promise<{ employment: CompanyEmployment; isNew: boolean }> {
-    // Check if employment already exists in relations table
-    const existingRelation = await this.db.dbGet(
-      "SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND type = 'employment'",
-      [contactId, companyId]
-    );
-
-    if (existingRelation) {
-      // Transform relation back to CompanyEmployment format
-      const properties = JSON.parse(existingRelation.properties || '{}');
-      const employment: CompanyEmployment = {
-        id: existingRelation.id,
-        contact_id: existingRelation.from_entity_id,
-        company_id: existingRelation.to_entity_id,
-        role: properties.role,
-        start_date: properties.start_date,
-        end_date: properties.end_date,
-        is_primary: Boolean(properties.is_primary),
-        confidence_score: existingRelation.confidence || 1.0,
-        detection_method: properties.detection_method || 'manual',
-        created_at: existingRelation.created_at,
-      };
-      return { employment, isNew: false };
-    }
-
-    // If setting as primary, unset other primary employments
-    if (options.isPrimary) {
-      // Get all employment relations for this contact
-      const otherEmployments = await this.db.dbAll(
-        "SELECT id, properties FROM relations WHERE from_entity_id = ? AND type = 'employment'",
-        [contactId]
-      );
-
-      // Update each to set is_primary to false
-      for (const emp of otherEmployments) {
-        const props = JSON.parse(emp.properties || '{}');
-        props.is_primary = false;
-        await this.db.dbRun(
-          'UPDATE relations SET properties = ? WHERE id = ?',
-          [JSON.stringify(props), emp.id]
-        );
-      }
-    }
-
-    const employment: CompanyEmployment = {
-      id: crypto.randomUUID(),
-      contact_id: contactId,
-      company_id: companyId,
-      role: options.role,
-      is_primary: options.isPrimary || false,
-      confidence_score: 0.8,
-      detection_method: options.detectionMethod || 'email_domain',
-      created_at: new Date().toISOString(),
-    };
-
-    // Insert into relations table
-    await this.db.dbRun(
-      `INSERT INTO relations
-       (id, from_entity_id, to_entity_id, type, properties, confidence, created_at)
-       VALUES (?, ?, ?, 'employment', ?, ?, ?)`,
-      [
-        employment.id,
-        employment.contact_id,
-        employment.company_id,
-        JSON.stringify({
-          role: employment.role,
-          is_primary: employment.is_primary,
-          detection_method: employment.detection_method,
-        }),
-        employment.confidence_score,
-        employment.created_at,
-      ]
-    );
-
-    return { employment, isNew: true };
-  }
 
   private async isNewlyCreatedCompany(companyId: string): Promise<boolean> {
     const entity = await this.db.dbGet(

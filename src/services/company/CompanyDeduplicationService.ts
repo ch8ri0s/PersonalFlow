@@ -8,6 +8,7 @@ import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorCo
 import { Company } from './CompanyService';
 import TransformersService from '../TransformersService';
 import { getDeduplicationConfig } from '../../config/deduplication.config';
+import { parseEmbedding } from '../../utils/jsonValidation';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -58,6 +59,34 @@ export interface CompanyDuplicateCheckWithDecision {
   shouldShowMergeScreen: boolean;
   duplicatesForMerge: DuplicateMatch[];
   reasoning: string;
+}
+
+// Legacy interfaces for compatibility with CompanyIntelligenceService
+export interface DuplicateCompany {
+  id: string;
+  primaryCompany: Company;
+  duplicateCompany: Company;
+  confidence: number;
+  similarityScore: number;
+  conflictFields: string[];
+  reasons: string[];
+  mergePreview: CompanyMergePreview;
+}
+
+export interface CompanyMergePreview {
+  suggestedMerge: Partial<Company>;
+  conflictResolution: Record<string, {
+    primary: any;
+    duplicate: any;
+    suggested: any;
+    reasoning: string;
+  }>;
+}
+
+export interface MergeOptions {
+  strategy: 'keep_primary' | 'keep_duplicate' | 'merge_all' | 'custom';
+  customResolutions?: Record<string, 'primary' | 'duplicate' | 'custom'>;
+  customValues?: Record<string, any>;
 }
 
 /**
@@ -396,6 +425,89 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
     });
   }
 
+  /**
+   * Legacy method for CompanyIntelligenceService compatibility
+   * Find potential duplicate companies (mapped to new implementation)
+   */
+  async findDuplicates(targetCompany?: Partial<Company>): Promise<ServiceResult<DuplicateCompany[]>> {
+    return withServiceErrorHandling(async () => {
+      let duplicates: DuplicateCompany[] = [];
+
+      if (targetCompany) {
+        // Find duplicates for a specific company
+        const duplicatesResult = await this.findPotentialDuplicates(targetCompany as Company);
+        if (!duplicatesResult.success || !duplicatesResult.data) {
+          throw new Error(duplicatesResult.error || 'Failed to find duplicates');
+        }
+        duplicates = duplicatesResult.data.map(match => this.convertToLegacyFormat(targetCompany as Company, match));
+      } else {
+        // Find all duplicates in the database
+        const companies = await this.getAllCompaniesExcept();
+        duplicates = await this.findAllDuplicatePairs(companies);
+      }
+
+      logger.info('Legacy duplicate detection completed', { duplicatesFound: duplicates.length });
+      return duplicates;
+    });
+  }
+
+  /**
+   * Legacy method for CompanyIntelligenceService compatibility
+   * Get merge preview for two companies
+   */
+  async getMergePreview(primaryId: string, duplicateId: string): Promise<ServiceResult<CompanyMergePreview>> {
+    return withServiceErrorHandling(async () => {
+      const previewResult = await this.previewMerge(primaryId, duplicateId);
+      if (!previewResult.success || !previewResult.data) {
+        throw new Error(previewResult.error || 'Failed to get merge preview');
+      }
+
+      const { primaryCompany, duplicateCompany } = previewResult.data;
+      return this.generateLegacyMergePreview(primaryCompany, duplicateCompany);
+    });
+  }
+
+  /**
+   * Auto-merge high confidence duplicates (legacy compatibility)
+   */
+  async autoMergeHighConfidence(threshold = 0.92): Promise<ServiceResult<{
+    merged: number;
+    skipped: number;
+    errors: string[];
+  }>> {
+    return withServiceErrorHandling(async () => {
+      const duplicatesResult = await this.findDuplicates();
+      if (!duplicatesResult.success || !duplicatesResult.data) {
+        throw new Error('Failed to find duplicates');
+      }
+
+      const results = {
+        merged: 0,
+        skipped: 0,
+        errors: [] as string[]
+      };
+
+      const highConfidenceDuplicates = duplicatesResult.data.filter(d => (d.confidence / 100) >= threshold);
+
+      for (const duplicate of highConfidenceDuplicates) {
+        try {
+          // Auto-merge with intelligent merge strategy
+          await this.mergeDuplicates(
+            duplicate.primaryCompany.id,
+            duplicate.duplicateCompany.id
+          );
+          results.merged++;
+        } catch (error) {
+          results.errors.push(`Failed to merge ${duplicate.primaryCompany.name} and ${duplicate.duplicateCompany.name}: ${error}`);
+          results.skipped++;
+        }
+      }
+
+      logger.info('Auto-merge completed', results);
+      return results;
+    });
+  }
+
   // ==================== Private Helper Methods ====================
 
   private async getAllCompaniesExcept(excludeId?: string): Promise<Company[]> {
@@ -447,14 +559,20 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
         if (this.encryptionService) {
           try {
             const decrypted = await this.encryptionService.decrypt(cached.embedding_vector);
-            vectorData = JSON.parse(decrypted);
+            vectorData = parseEmbedding(decrypted, {
+              context: 'decrypted embedding vector'
+            });
           } catch (decryptError) {
             // Fallback to unencrypted if decryption fails (for backward compatibility)
             logger.warn('Failed to decrypt embedding, trying unencrypted', { companyId: company.id });
-            vectorData = JSON.parse(cached.embedding_vector);
+            vectorData = parseEmbedding(cached.embedding_vector, {
+              context: 'fallback embedding vector'
+            });
           }
         } else {
-          vectorData = JSON.parse(cached.embedding_vector);
+          vectorData = parseEmbedding(cached.embedding_vector, {
+            context: 'unencrypted embedding vector'
+          });
         }
         logger.debug('Using cached embedding', { companyId: company.id, dimension: cached.vector_dimension });
         return new Float32Array(vectorData);
@@ -614,7 +732,7 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
 
   private handleAbbreviations(name: string): string {
     let normalized = name;
-    for (const [abbrev, full] of this.ABBREVIATION_MAP) {
+    for (const [abbrev, full] of Array.from(this.ABBREVIATION_MAP)) {
       // Escape special regex characters in abbreviation
       const escapedAbbrev = abbrev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       normalized = normalized.replace(new RegExp(`\\b${escapedAbbrev}\\b`, 'gi'), full);
@@ -815,8 +933,221 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
     };
 
     logger.info('Company merge audit', auditRecord);
-    
+
     // This could be stored in a dedicated audit table if needed
     // For now, we log it for debugging and compliance
+  }
+
+  // ==================== Legacy Compatibility Methods ====================
+
+  /**
+   * Convert new DuplicateMatch format to legacy DuplicateCompany format
+   */
+  private convertToLegacyFormat(targetCompany: Company, match: DuplicateMatch): DuplicateCompany {
+    const preview = this.generateLegacyMergePreview(targetCompany, match.company);
+
+    return {
+      id: `dup-${targetCompany.id}-${match.company.id}`,
+      primaryCompany: targetCompany,
+      duplicateCompany: match.company,
+      confidence: Math.round(match.confidence * 100),
+      similarityScore: match.confidence,
+      conflictFields: this.identifyConflictingFields(targetCompany, match.company),
+      reasons: match.matchReasons,
+      mergePreview: preview
+    };
+  }
+
+  /**
+   * Generate legacy merge preview format
+   */
+  private generateLegacyMergePreview(primary: Company, duplicate: Company): CompanyMergePreview {
+    const conflictResolution: Record<string, any> = {};
+    const suggestedMerge: Partial<Company> = {};
+
+    // Process each field
+    const fields = [
+      'name', 'domain', 'industry', 'sector', 'size', 'location',
+      'website', 'linkedin', 'description', 'ceo', 'revenue',
+      'country', 'stock_symbol', 'employees', 'founded', 'confidence_score'
+    ] as const;
+
+    for (const field of fields) {
+      const primaryValue = primary[field];
+      const duplicateValue = duplicate[field];
+
+      if (primaryValue !== duplicateValue) {
+        // Determine suggested value
+        let suggested = primaryValue;
+        let reasoning = 'Keep primary company value';
+
+        if (!primaryValue && duplicateValue) {
+          suggested = duplicateValue;
+          reasoning = 'Use available value from duplicate';
+        } else if (primaryValue && duplicateValue) {
+          // Apply field-specific logic
+          if (field === 'name' || field === 'description') {
+            // Prefer longer values for text fields
+            suggested = (primaryValue as string).length >= (duplicateValue as string).length
+              ? primaryValue
+              : duplicateValue;
+            reasoning = 'Longer value is usually more descriptive';
+          } else if (field === 'confidence_score') {
+            // Use higher confidence
+            suggested = Math.max(primaryValue as number, duplicateValue as number);
+            reasoning = 'Use higher confidence score';
+          }
+        }
+
+        conflictResolution[field] = {
+          primary: primaryValue,
+          duplicate: duplicateValue,
+          suggested,
+          reasoning
+        };
+
+        suggestedMerge[field as keyof Company] = suggested as Company[keyof Company];
+      } else {
+        // No conflict, use the value
+        suggestedMerge[field as keyof Company] = primaryValue as Company[keyof Company];
+      }
+    }
+
+    // Always use higher confidence score
+    suggestedMerge.confidence_score = Math.max(
+      primary.confidence_score || 0,
+      duplicate.confidence_score || 0
+    );
+
+    return {
+      suggestedMerge,
+      conflictResolution
+    };
+  }
+
+  /**
+   * Find all duplicate pairs in a list of companies (legacy method)
+   */
+  private async findAllDuplicatePairs(companies: Company[]): Promise<DuplicateCompany[]> {
+    const duplicates: DuplicateCompany[] = [];
+    const processedPairs = new Set<string>();
+
+    for (let i = 0; i < companies.length; i++) {
+      for (let j = i + 1; j < companies.length; j++) {
+        const pairId = [companies[i].id, companies[j].id].sort().join('___');
+        if (processedPairs.has(pairId)) continue;
+        processedPairs.add(pairId);
+
+        const similarity = this.calculateLegacySimilarity(companies[i], companies[j]);
+        if (similarity.score >= 0.7) {
+          duplicates.push(this.createLegacyDuplicateEntry(companies[i], companies[j], similarity));
+        }
+      }
+    }
+
+    return duplicates;
+  }
+
+  /**
+   * Calculate similarity using legacy algorithm for compatibility
+   */
+  private calculateLegacySimilarity(company1: Partial<Company>, company2: Partial<Company>): {
+    score: number;
+    reasons: string[];
+    conflicts: string[];
+  } {
+    const scores: Record<string, number> = {};
+    const reasons: string[] = [];
+    const conflicts: string[] = [];
+
+    // Name similarity (40% weight)
+    if (company1.name && company2.name) {
+      const nameSimilarity = this.levenshteinSimilarity(
+        company1.name.toLowerCase(),
+        company2.name.toLowerCase()
+      );
+      scores.name = nameSimilarity * 0.4;
+
+      if (nameSimilarity >= 0.8) {
+        reasons.push(`Name similarity: ${Math.round(nameSimilarity * 100)}%`);
+      }
+      if (nameSimilarity < 0.8 && company1.name !== company2.name) {
+        conflicts.push('name');
+      }
+    }
+
+    // Domain similarity (30% weight)
+    if (company1.domain && company2.domain) {
+      if (company1.domain === company2.domain) {
+        scores.domain = 0.3;
+        reasons.push('Exact domain match');
+      } else {
+        const domainSimilarity = this.levenshteinSimilarity(company1.domain, company2.domain);
+        scores.domain = domainSimilarity * 0.3;
+        if (domainSimilarity >= 0.7) {
+          reasons.push(`Domain similarity: ${Math.round(domainSimilarity * 100)}%`);
+        }
+        if (domainSimilarity < 0.9) {
+          conflicts.push('domain');
+        }
+      }
+    }
+
+    // Website similarity (20% weight)
+    if (company1.website && company2.website) {
+      const websiteSimilarity = this.levenshteinSimilarity(company1.website, company2.website);
+      scores.website = websiteSimilarity * 0.2;
+      if (websiteSimilarity >= 0.8) {
+        reasons.push('Similar website URLs');
+      }
+    }
+
+    // Industry/sector match (10% weight)
+    if (company1.industry && company2.industry) {
+      if (company1.industry === company2.industry) {
+        scores.industry = 0.05;
+        if (company1.sector === company2.sector) {
+          scores.industry = 0.1;
+          reasons.push('Same industry and sector');
+        } else {
+          reasons.push('Same industry');
+          if (company1.sector && company2.sector) {
+            conflicts.push('sector');
+          }
+        }
+      } else {
+        conflicts.push('industry');
+      }
+    }
+
+    const totalScore = Object.values(scores).reduce((sum, score) => sum + score, 0);
+
+    return {
+      score: Math.min(1, totalScore),
+      reasons,
+      conflicts
+    };
+  }
+
+  /**
+   * Create legacy duplicate entry format
+   */
+  private createLegacyDuplicateEntry(
+    primary: Company,
+    duplicate: Company,
+    similarity: { score: number; reasons: string[]; conflicts: string[] }
+  ): DuplicateCompany {
+    const preview = this.generateLegacyMergePreview(primary, duplicate);
+
+    return {
+      id: `dup-${primary.id}-${duplicate.id}`,
+      primaryCompany: primary,
+      duplicateCompany: duplicate,
+      confidence: Math.round(similarity.score * 100),
+      similarityScore: similarity.score,
+      conflictFields: similarity.conflicts,
+      reasons: similarity.reasons,
+      mergePreview: preview
+    };
   }
 }

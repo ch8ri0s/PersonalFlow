@@ -5,46 +5,40 @@
 
 import { Company } from './CompanyService';
 import { logger } from '../../utils/logger';
+import { parseCompanyProperties } from '../../utils/jsonValidation';
 
 export class CompanyEntityMixin {
   /**
    * Convert entity (from graph model) to Company interface
    */
-  protected entityToCompany(entity: any): Company | null {
+  public entityToCompany(entity: any): Company | null {
     if (!entity) return null;
     
     // Handle both properties and metadata columns for compatibility
-    // BUG FIX: Safe JSON parsing to prevent runtime errors
-    let properties: Record<string, any> = {};
-    try {
-      properties = JSON.parse(entity.properties || entity.metadata || '{}');
-    } catch (error) {
-      logger.warn('Invalid JSON in entity properties, using empty object', { 
-        entityId: entity.id, 
-        rawProperties: entity.properties || entity.metadata,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
-      properties = {};
-    }
+    // Safe JSON parsing with validation
+    const properties = parseCompanyProperties(entity.properties || entity.metadata, {
+      context: 'entity to company conversion',
+      logErrors: true
+    });
     return {
       id: entity.id,
       name: entity.name,
-      domain: properties.domain,
-      industry: properties.industry,
-      sector: properties.sector,
-      size: properties.size,
-      location: properties.location,
-      website: properties.website,
-      linkedin: properties.linkedin,
-      description: properties.description,
-      logo_url: properties.logo_url,
-      confidence_score: properties.confidence_score || 1.0,
-      ceo: properties.ceo,
-      revenue: properties.revenue,
-      country: properties.country,
-      stock_symbol: properties.stock_symbol,
-      employees: properties.employees,
-      founded: properties.founded,
+      domain: typeof properties.domain === 'string' ? properties.domain : undefined,
+      industry: typeof properties.industry === 'string' ? properties.industry : undefined,
+      sector: typeof properties.sector === 'string' ? properties.sector : undefined,
+      size: typeof properties.size === 'string' ? properties.size : undefined,
+      location: typeof properties.location === 'string' ? properties.location : undefined,
+      website: typeof properties.website === 'string' ? properties.website : undefined,
+      linkedin: typeof properties.linkedin === 'string' ? properties.linkedin : undefined,
+      description: typeof properties.description === 'string' ? properties.description : undefined,
+      logo_url: typeof properties.logo_url === 'string' ? properties.logo_url : undefined,
+      confidence_score: typeof properties.confidence_score === 'number' ? properties.confidence_score : 1.0,
+      ceo: typeof properties.ceo === 'string' ? properties.ceo : undefined,
+      revenue: typeof properties.revenue === 'string' ? properties.revenue : undefined,
+      country: typeof properties.country === 'string' ? properties.country : undefined,
+      stock_symbol: typeof properties.stock_symbol === 'string' ? properties.stock_symbol : undefined,
+      employees: typeof properties.employees === 'string' ? properties.employees : undefined,
+      founded: typeof properties.founded === 'string' ? properties.founded : undefined,
       created_at: entity.created_at,
       updated_at: entity.updated_at
     };
@@ -53,7 +47,7 @@ export class CompanyEntityMixin {
   /**
    * Convert Company to entity properties for storage
    */
-  protected companyToEntityProperties(company: Partial<Company>): { 
+  public companyToEntityProperties(company: Partial<Company>): { 
     name: string;
     properties: string;
   } {
@@ -92,7 +86,7 @@ export class CompanyEntityMixin {
   /**
    * Get company by ID from entities table
    */
-  protected async getCompanyById(db: any, companyId: string): Promise<Company | null> {
+  public async getCompanyById(db: any, companyId: string): Promise<Company | null> {
     const entity = await db.dbGet(
       'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
       [companyId]
@@ -103,7 +97,7 @@ export class CompanyEntityMixin {
   /**
    * Get all companies from entities table
    */
-  protected async getAllCompanies(db: any, orderBy: string = 'name ASC'): Promise<Company[]> {
+  public async getAllCompanies(db: any, orderBy: string = 'name ASC'): Promise<Company[]> {
     // Validate and sanitize orderBy to prevent SQL injection
     const validOrderFields = ['name', 'created_at', 'updated_at', 'id'];
     const validOrderDirections = ['ASC', 'DESC'];
@@ -137,7 +131,7 @@ export class CompanyEntityMixin {
   /**
    * Update company entity properties
    */
-  protected async updateCompanyEntity(
+  public async updateCompanyEntity(
     db: any, 
     companyId: string, 
     updates: Partial<Company>
@@ -152,18 +146,11 @@ export class CompanyEntityMixin {
       throw new Error(`Company entity not found: ${companyId}`);
     }
     
-    // BUG FIX: Safe JSON parsing to prevent runtime errors
-    let currentProperties = {};
-    try {
-      currentProperties = JSON.parse(entity.properties || '{}');
-    } catch (error) {
-      logger.warn('Invalid JSON in entity properties during update, using empty object', { 
-        companyId, 
-        rawProperties: entity.properties,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
-      currentProperties = {};
-    }
+    // Safe JSON parsing with validation
+    const currentProperties = parseCompanyProperties(entity.properties, {
+      context: 'company entity update',
+      logErrors: true
+    });
     
     // Merge updates with current properties
     Object.entries(updates).forEach(([key, value]) => {
@@ -191,7 +178,7 @@ export class CompanyEntityMixin {
   /**
    * Create new company entity
    */
-  protected async createCompanyEntity(
+  public async createCompanyEntity(
     db: any, 
     companyData: Partial<Company>
   ): Promise<Company> {
@@ -219,39 +206,32 @@ export class CompanyEntityMixin {
     }
     
     // Fallback: construct company object manually
-    // BUG FIX: Safe JSON parsing to prevent runtime errors
-    let parsedProperties: Record<string, any> = {};
-    try {
-      parsedProperties = JSON.parse(entityData.properties);
-    } catch (error) {
-      logger.warn('Invalid JSON in entity properties during company creation, using empty object', { 
-        entityId: id, 
-        rawProperties: entityData.properties,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
-      parsedProperties = {};
-    }
+    // Safe JSON parsing with validation
+    const parsedProperties = parseCompanyProperties(entityData.properties, {
+      context: 'company creation from entity',
+      logErrors: true
+    });
     return {
       id,
       name: entityData.name,
-      description: parsedProperties.description,
+      description: typeof parsedProperties.description === 'string' ? parsedProperties.description : undefined,
       created_at: now,
       updated_at: now,
-      domain: parsedProperties.domain,
-      industry: parsedProperties.industry,
-      sector: parsedProperties.sector,
-      size: parsedProperties.size,
-      location: parsedProperties.location,
-      website: parsedProperties.website,
-      linkedin: parsedProperties.linkedin,
-      logo_url: parsedProperties.logo_url,
-      confidence_score: parsedProperties.confidence_score || 1.0,
-      ceo: parsedProperties.ceo,
-      revenue: parsedProperties.revenue,
-      country: parsedProperties.country,
-      stock_symbol: parsedProperties.stock_symbol,
-      employees: parsedProperties.employees,
-      founded: parsedProperties.founded
+      domain: typeof parsedProperties.domain === 'string' ? parsedProperties.domain : undefined,
+      industry: typeof parsedProperties.industry === 'string' ? parsedProperties.industry : undefined,
+      sector: typeof parsedProperties.sector === 'string' ? parsedProperties.sector : undefined,
+      size: typeof parsedProperties.size === 'string' ? parsedProperties.size : undefined,
+      location: typeof parsedProperties.location === 'string' ? parsedProperties.location : undefined,
+      website: typeof parsedProperties.website === 'string' ? parsedProperties.website : undefined,
+      linkedin: typeof parsedProperties.linkedin === 'string' ? parsedProperties.linkedin : undefined,
+      logo_url: typeof parsedProperties.logo_url === 'string' ? parsedProperties.logo_url : undefined,
+      confidence_score: typeof parsedProperties.confidence_score === 'number' ? parsedProperties.confidence_score : 1.0,
+      ceo: typeof parsedProperties.ceo === 'string' ? parsedProperties.ceo : undefined,
+      revenue: typeof parsedProperties.revenue === 'string' ? parsedProperties.revenue : undefined,
+      country: typeof parsedProperties.country === 'string' ? parsedProperties.country : undefined,
+      stock_symbol: typeof parsedProperties.stock_symbol === 'string' ? parsedProperties.stock_symbol : undefined,
+      employees: typeof parsedProperties.employees === 'string' ? parsedProperties.employees : undefined,
+      founded: typeof parsedProperties.founded === 'string' ? parsedProperties.founded : undefined
     } as Company;
   }
 }

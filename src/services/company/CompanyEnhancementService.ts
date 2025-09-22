@@ -5,6 +5,7 @@ import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { ServiceResult } from '../../types/services';
 import { ServiceError } from '../../utils/errors';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
+import { parseCompanyProperties, parseLLMExtraction } from '../../utils/jsonValidation';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -112,8 +113,8 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       // Initialize AI services
       const { default: AIServiceClass } = await import('../AIService');
       const { default: TransformersServiceClass } = await import('../TransformersService');
-      
-      this.aiService = new AIServiceClass(null, null);
+
+      this.aiService = new AIServiceClass(null, null, this.opikService);
       this.transformersService = new TransformersServiceClass();
 
       // Initialize services if available
@@ -142,13 +143,13 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
    * Enhance company data using AI
    */
   async enhanceCompany(companyId: string): Promise<ServiceResult<EnhancementResult>> {
-    return withServiceErrorHandling(async () => {
+    const result = await withServiceErrorHandling(async () => {
       const entity = await this.db.dbGet(
         'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
-      const company = this.companyEntityHelper['entityToCompany'](entity);
+      const company = this.companyEntityHelper.entityToCompany(entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -168,7 +169,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       // Step 2: Classify industry if missing or low confidence
       if (!company.industry || company.industry === 'Other' || (company.confidence_score || 0) < 0.7) {
         const classification = await this.classifyIndustry(companyId);
-        if (classification.success) {
+        if (classification.success && classification.data) {
           enhancedData.industry = classification.data.industry;
           enhancedData.sector = classification.data.sector;
           fieldsEnhanced.push('industry', 'sector');
@@ -177,7 +178,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       }
 
       // Step 3: AI-powered enrichment
-      if (this.aiService && this.aiService.isInitialized()) {
+      if (this.aiService && this.initialized) {
         const aiEnrichment = await this.enrichWithAI(company, enhancedData);
         if (aiEnrichment) {
           enhancedData = { ...enhancedData, ...aiEnrichment.data };
@@ -187,7 +188,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       }
 
       // Step 4: Update company with enhanced data
-      const updatedCompany = await this.executeInTransaction(async () => {
+      const updatedCompany = await this.withTransaction(async (db) => {
         if (fieldsEnhanced.length > 0) {
           const updateFields = Object.keys(enhancedData)
             .filter(key => enhancedData[key as keyof Company] !== undefined)
@@ -210,20 +211,24 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
             ...enhancedData,
             confidence_score: newConfidence
           };
-          await this.companyEntityHelper['updateCompanyEntity'](this.db, companyId, updatesWithConfidence);
+          await this.companyEntityHelper.updateCompanyEntity(db, companyId, updatesWithConfidence);
         }
 
-        const updatedEntity = await this.db.dbGet(
+        const updatedEntity = await db.dbGet(
           'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
-        return this.companyEntityHelper['entityToCompany'](updatedEntity);
+        return this.companyEntityHelper.entityToCompany(updatedEntity);
       });
 
+      if (!updatedCompany) {
+        throw new ServiceError('Failed to update company', 'UPDATE_FAILED');
+      }
+
       const result: EnhancementResult = {
-        company: updatedCompany!,
+        company: updatedCompany,
         fieldsEnhanced,
-        confidence: updatedCompany!.confidence_score || 0.5,
+        confidence: updatedCompany.confidence_score || 0.5,
         sources
       };
 
@@ -233,21 +238,23 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         newConfidence: result.confidence
       });
 
-      return { success: true, data: result };
+      return result;
     });
+
+    return result.success ? { success: true, data: result.data! } : { success: false, error: result.error };
   }
 
   /**
    * Classify company industry using AI
    */
   async classifyIndustry(companyId: string): Promise<ServiceResult<IndustryClassification>> {
-    return withServiceErrorHandling(async () => {
+    const result = await withServiceErrorHandling(async () => {
       const entity = await this.db.dbGet(
         'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
-      const company = this.companyEntityHelper['entityToCompany'](entity);
+      const company = this.companyEntityHelper.entityToCompany(entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -258,7 +265,7 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       let classification: IndustryClassification | null = null;
 
       // Try AI classification first
-      if (this.aiService && this.aiService.isInitialized()) {
+      if (this.aiService && this.initialized) {
         classification = await this.classifyWithAI(company, context);
       } else if (this.transformersService) {
         classification = await this.classifyWithTransformers(company, context);
@@ -276,7 +283,9 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       );
       
       if (currentEntity) {
-        const properties = JSON.parse(currentEntity.properties || '{}');
+        const properties = parseCompanyProperties(currentEntity.properties, {
+          context: 'industry classification update'
+        });
         properties.industry = classification.industry;
         properties.sector = classification.sector;
         properties.confidence_score = classification.confidence;
@@ -298,8 +307,10 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         confidence: classification.confidence
       });
 
-      return { success: true, data: classification };
+      return classification;
     });
+
+    return result.success ? { success: true, data: result.data! } : { success: false, error: result.error };
   }
 
   /**
@@ -313,13 +324,13 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       feedback?: string;
     }
   ): Promise<ServiceResult<Company>> {
-    return withServiceErrorHandling(async () => {
+    const result = await withServiceErrorHandling(async () => {
       const entity = await this.db.dbGet(
         'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
-      const company = this.companyEntityHelper['entityToCompany'](entity);
+      const company = this.companyEntityHelper.entityToCompany(entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -339,19 +350,21 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
       };
 
       // Update entity with verified data
-      const updatedCompany = await this.executeInTransaction(async () => {
-        const currentEntity = await this.db.dbGet(
+      const updatedCompany = await this.withTransaction(async (db) => {
+        const currentEntity = await db.dbGet(
           'SELECT properties FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
         
         if (currentEntity) {
-          const properties = JSON.parse(currentEntity.properties || '{}');
+          const properties = parseCompanyProperties(currentEntity.properties, {
+            context: 'industry verification update'
+          });
           properties.industry = verification.verifiedClassification.industry;
           properties.sector = verification.verifiedClassification.sector;
           properties.confidence_score = 1.0; // Maximum confidence for manually verified data
           
-          await this.db.dbRun(
+          await db.dbRun(
             'UPDATE entities SET properties = ?, updated_at = ? WHERE id = ?',
             [
               JSON.stringify(properties),
@@ -364,11 +377,11 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         // Store verification feedback for model improvement
         await this.storeVerificationFeedback(verification);
 
-        const updatedEntity = await this.db.dbGet(
+        const updatedEntity = await db.dbGet(
           'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
-        return this.companyEntityHelper['entityToCompany'](updatedEntity);
+        return this.companyEntityHelper.entityToCompany(updatedEntity);
       });
 
       logger.info('Company manually verified', {
@@ -377,8 +390,14 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         verifiedIndustry: verification.verifiedClassification.industry
       });
 
-      return { success: true, data: updatedCompany! };
+      if (!updatedCompany) {
+        throw new ServiceError('Failed to verify company', 'VERIFICATION_FAILED');
+      }
+
+      return updatedCompany;
     });
+
+    return result.success ? { success: true, data: result.data! } : { success: false, error: result.error };
   }
 
   // ==================== Private Helper Methods ====================
@@ -445,40 +464,11 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
   private async classifyWithAI(company: Company, context: string): Promise<IndustryClassification | null> {
     if (!this.aiService) return null;
 
-    let opikTrace = null;
-    if (this.opikService) {
-      opikTrace = await this.opikService.createTrace({
-        name: 'company_industry_classification',
-        tags: ['llm', 'company-enhancement', 'industry-classification'],
-        metadata: {
-          companyId: company.id,
-          companyName: company.name,
-          feature: 'company_enhancement',
-          operation: 'classify_industry'
-        }
-      });
-    }
-
     try {
       const prompt = await PromptLoader.getRenderedPrompt('company-analysis', 'industry_classification', {
         companyName: company.name,
         context
       });
-
-      // Log LLM call to Opik
-      if (opikTrace && this.opikService) {
-        await this.opikService.logLLMCall(opikTrace.id, {
-          model: 'unspecified',
-          prompt,
-          temperature: 0.3,
-          maxTokens: 500,
-          tags: ['industry-classification'],
-          metadata: {
-            contextLength: context.length,
-            promptLength: prompt.length
-          }
-        });
-      }
 
       const response = await this.aiService.generateResponse(prompt, {
         temperature: 0.3,
@@ -490,68 +480,31 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         }
       });
 
-      // Update Opik trace with response
-      if (opikTrace && this.opikService && response) {
-        await this.opikService.updateLLMCall(opikTrace.id, {
-          response: response.data?.response || 'No response data',
-          model: response.model || response.provider || 'unknown',
-          usage: response.usage ? {
-            inputTokens: response.usage.input_tokens,
-            outputTokens: response.usage.output_tokens,
-            totalTokens: response.usage.total_tokens,
-            cost: response.usage.cost
-          } : undefined,
-          success: !!response.success
+      // Trace LLM conversation if Opik is available
+      if (this.opikService && response.success && response.data) {
+        await this.opikService.traceLLMConversation({
+          prompt,
+          response: response.data.response,
+          model: response.data.metadata?.model || 'unknown',
+          metadata: {
+            companyId: company.id,
+            companyName: company.name,
+            feature: 'company_enhancement',
+            operation: 'classify_industry',
+            contextLength: context.length,
+            promptLength: prompt.length
+          },
+          tags: ['llm', 'company-enhancement', 'industry-classification']
         });
       }
 
       if (!response.success || !response.data?.response) {
-        if (opikTrace && this.opikService) {
-          await this.opikService.updateTrace(opikTrace.id, {
-            status: 'failed',
-            metadata: {
-              outcome: 'no_classification',
-              responseSuccess: !!response?.success,
-              hasResponseData: !!response?.data?.response
-            }
-          });
-        }
         return null;
       }
 
       const parsed = this.parseClassificationResponse(response.data.response);
-      
-      // Log successful classification to Opik
-      if (opikTrace && this.opikService && parsed) {
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: 'completed',
-          output: parsed,
-          metadata: {
-            outcome: 'classification_success',
-            industry: parsed.industry,
-            sector: parsed.sector,
-            confidence: parsed.confidence
-          }
-        });
-      }
-      
       return parsed;
     } catch (error) {
-      if (opikTrace && this.opikService) {
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: 'error',
-          error: {
-            message: error instanceof Error ? error.message : String(error),
-            type: error instanceof Error ? error.constructor.name : 'UnknownError',
-            stack: error instanceof Error ? error.stack : undefined
-          },
-          metadata: {
-            outcome: 'error',
-            companyId: company.id
-          }
-        });
-      }
-      
       logger.warn('AI classification failed', { error, companyId: company.id });
       return null;
     }
@@ -620,44 +573,13 @@ Respond with industry name only.`;
     company: Company,
     currentEnhancements: Partial<Company>
   ): Promise<{ data: Partial<Company>; fieldsEnhanced: string[] } | null> {
-    if (!this.aiService || !this.aiService.isInitialized()) return null;
-
-    let opikTrace = null;
-    if (this.opikService) {
-      opikTrace = await this.opikService.createTrace({
-        name: 'company_ai_enrichment',
-        tags: ['llm', 'company-enhancement', 'data-enrichment'],
-        metadata: {
-          companyId: company.id,
-          companyName: company.name,
-          feature: 'company_enhancement',
-          operation: 'ai_enrichment',
-          existingFields: Object.keys(company).filter(key => company[key as keyof Company] !== null && company[key as keyof Company] !== undefined),
-          enhancementFields: Object.keys(currentEnhancements)
-        }
-      });
-    }
+    if (!this.aiService || !this.initialized) return null;
 
     try {
       const prompt = await PromptLoader.getRenderedPrompt('company-analysis', 'detailed_company_analysis', {
         companyName: company.name,
         companyContext: JSON.stringify({ ...company, ...currentEnhancements }, null, 2)
       });
-
-      // Log LLM call to Opik
-      if (opikTrace && this.opikService) {
-        await this.opikService.logLLMCall(opikTrace.id, {
-          model: 'unspecified',
-          prompt,
-          temperature: 0.5,
-          maxTokens: 1000,
-          tags: ['company-enrichment'],
-          metadata: {
-            contextSize: JSON.stringify({ ...company, ...currentEnhancements }).length,
-            promptLength: prompt.length
-          }
-        });
-      }
 
       const response = await this.aiService.generateResponse(prompt, {
         temperature: 0.5,
@@ -669,32 +591,27 @@ Respond with industry name only.`;
         }
       });
 
-      // Update Opik trace with response
-      if (opikTrace && this.opikService && response) {
-        await this.opikService.updateLLMCall(opikTrace.id, {
-          response: response.data?.response || 'No response data',
-          model: response.model || response.provider || 'unknown',
-          usage: response.usage ? {
-            inputTokens: response.usage.input_tokens,
-            outputTokens: response.usage.output_tokens,
-            totalTokens: response.usage.total_tokens,
-            cost: response.usage.cost
-          } : undefined,
-          success: !!response.success
+      // Trace LLM conversation if Opik is available
+      if (this.opikService && response.success && response.data) {
+        await this.opikService.traceLLMConversation({
+          prompt,
+          response: response.data.response,
+          model: response.data.metadata?.model || 'unknown',
+          metadata: {
+            companyId: company.id,
+            companyName: company.name,
+            feature: 'company_enhancement',
+            operation: 'ai_enrichment',
+            existingFields: Object.keys(company).filter(key => company[key as keyof Company] !== null && company[key as keyof Company] !== undefined),
+            enhancementFields: Object.keys(currentEnhancements),
+            contextSize: JSON.stringify({ ...company, ...currentEnhancements }).length,
+            promptLength: prompt.length
+          },
+          tags: ['llm', 'company-enhancement', 'data-enrichment']
         });
       }
 
       if (!response.success || !response.data?.response) {
-        if (opikTrace && this.opikService) {
-          await this.opikService.updateTrace(opikTrace.id, {
-            status: 'failed',
-            metadata: {
-              outcome: 'no_enrichment',
-              responseSuccess: !!response?.success,
-              hasResponseData: !!response?.data?.response
-            }
-          });
-        }
         return null;
       }
 
@@ -724,36 +641,8 @@ Respond with industry name only.`;
         fieldsEnhanced.push('founded');
       }
 
-      // Log successful enrichment to Opik
-      if (opikTrace && this.opikService) {
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: 'completed',
-          output: { data, fieldsEnhanced },
-          metadata: {
-            outcome: fieldsEnhanced.length > 0 ? 'enrichment_success' : 'no_new_fields',
-            fieldsEnhanced: fieldsEnhanced,
-            fieldsEnhancedCount: fieldsEnhanced.length
-          }
-        });
-      }
-
       return fieldsEnhanced.length > 0 ? { data, fieldsEnhanced } : null;
     } catch (error) {
-      if (opikTrace && this.opikService) {
-        await this.opikService.updateTrace(opikTrace.id, {
-          status: 'error',
-          error: {
-            message: error instanceof Error ? error.message : String(error),
-            type: error instanceof Error ? error.constructor.name : 'UnknownError',
-            stack: error instanceof Error ? error.stack : undefined
-          },
-          metadata: {
-            outcome: 'error',
-            companyId: company.id
-          }
-        });
-      }
-      
       logger.warn('AI enrichment failed', { error, companyId: company.id });
       return null;
     }
@@ -762,15 +651,21 @@ Respond with industry name only.`;
   private parseClassificationResponse(response: string): IndustryClassification | null {
     try {
       const cleanResponse = response.replace(/```json\n?|\n?```/g, '').trim();
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseLLMExtraction(cleanResponse, {
+        context: 'industry classification response'
+      });
+
+      if (!parsed || typeof parsed !== 'object') {
+        return null;
+      }
 
       return {
-        industry: parsed.industry || 'Other',
-        sector: parsed.sector || 'General',
-        subsector: parsed.subsector,
-        confidence: parsed.confidence || 0.5,
-        reasoning: parsed.reasoning || '',
-        alternativeClassifications: parsed.alternatives
+        industry: typeof parsed.industry === 'string' ? parsed.industry : 'Other',
+        sector: typeof parsed.sector === 'string' ? parsed.sector : 'General',
+        subsector: typeof parsed.subsector === 'string' ? parsed.subsector : undefined,
+        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.5,
+        reasoning: typeof parsed.reasoning === 'string' ? parsed.reasoning : '',
+        alternativeClassifications: Array.isArray(parsed.alternatives) ? parsed.alternatives : undefined
       };
     } catch (error) {
       logger.error('Failed to parse classification response', { error, response });
@@ -781,7 +676,9 @@ Respond with industry name only.`;
   private parseEnrichmentResponse(response: string): any {
     try {
       const cleanResponse = response.replace(/```json\n?|\n?```/g, '').trim();
-      return JSON.parse(cleanResponse);
+      return parseLLMExtraction(cleanResponse, {
+        context: 'company enrichment response'
+      });
     } catch (error) {
       logger.error('Failed to parse enrichment response', { error });
       return {};

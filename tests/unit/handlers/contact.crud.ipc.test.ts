@@ -90,6 +90,3 @@ describe('IPC | contact CRUD (KG-first)', () => {
     expect(res?.success).toBe(true);
   });
 });
-
-
-

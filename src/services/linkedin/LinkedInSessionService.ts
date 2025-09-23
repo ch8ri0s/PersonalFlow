@@ -258,7 +258,7 @@ export class LinkedInSessionService extends BaseService {
       // Ensure authenticated
       const authResult = await this.ensureAuthenticated();
       if (!authResult.success) {
-        return authResult as ServiceResult<LinkedInProfileData>;
+        return ServiceResultBuilder.error(authResult.error || 'Authentication failed');
       }
 
       const window = await this.createBrowserWindow();
@@ -313,7 +313,7 @@ export class LinkedInSessionService extends BaseService {
       // Ensure authenticated
       const authResult = await this.ensureAuthenticated();
       if (!authResult.success) {
-        return authResult as ServiceResult<LinkedInCompanyData>;
+        return ServiceResultBuilder.error(authResult.error || 'Authentication failed');
       }
 
       const window = await this.createBrowserWindow();

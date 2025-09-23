@@ -711,6 +711,9 @@ export interface Services {
   kgWorkflowService: any | null; // WorkflowService
   kgSettingsService: any | null; // KG SettingsService
   kgUserService: any | null; // KG UserService
+  // LinkedIn OAuth Services
+  linkedInAuthService: any | null; // LinkedInAuthenticationService
+  linkedInSessionService: any | null; // LinkedInSessionService
 }
 
 // Knowledge Graph Service types

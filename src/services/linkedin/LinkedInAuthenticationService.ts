@@ -6,7 +6,6 @@
  */
 
 import { shell } from 'electron';
-import { OAuth2Client } from 'google-auth-library';
 import { logger } from '../../utils/logger';
 import { BaseService } from '../BaseService';
 import { ServiceResult } from '../../types/services';

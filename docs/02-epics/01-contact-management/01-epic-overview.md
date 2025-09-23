@@ -58,7 +58,7 @@ Contact Management forms the core foundation of PersonalFlow CRM, providing user
 ### Contact Enhancement & Intelligence (4 stories)
 
 - **US-046**: Gmail Enhancement Trigger _(80% complete)_
-- **US-047**: LinkedIn Enrichment Trigger _(40% complete - Future)_
+- **US-047**: LinkedIn Profile Enrichment _(15% complete - In Planning)_
 - **US-055**: Applying Enrichment to Contact _(75% complete)_
 - **US-056**: Handling Conflicting Enrichment Data _(70% complete)_
 
@@ -113,7 +113,7 @@ Contact Management forms the core foundation of PersonalFlow CRM, providing user
 
 ### 🔄 In Progress Features (8%)
 
-- LinkedIn enrichment integration
+- LinkedIn enrichment integration (OAuth + authenticated session approach)
 - Advanced conflict resolution for enrichment data
 - Concurrent edit handling optimization
 - Meeting reminder system completion
@@ -178,10 +178,10 @@ Contact Management forms the core foundation of PersonalFlow CRM, providing user
 
 ### Immediate (Sprint 1)
 
-1. Complete LinkedIn enrichment integration
-2. Finalize conflict resolution for enrichment data
-3. Optimize concurrent edit handling
-4. Accessibility compliance validation
+1. Implement LinkedIn OAuth authentication flow
+2. Build LinkedIn session-based data extraction
+3. Create enrichment data preview UI
+4. Add rate limiting for LinkedIn requests
 
 ### Short Term (Sprint 2-3)
 

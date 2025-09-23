@@ -328,6 +328,14 @@ interface IntegrationPattern {
 - **Privacy Protection**: No email content storage or analysis
 - **User Control**: Revocable permissions with audit trail
 
+### **LinkedIn Integration (Hybrid OAuth + Session)**
+- **Authentication**: OAuth2 for legitimate user login
+- **Data Access**: User's own LinkedIn profile and network data
+- **Enrichment Approach**: Session-based extraction from authenticated browser
+- **Rate Limiting**: Maximum 10 profiles/hour to respect LinkedIn servers
+- **Privacy Protection**: All data processed locally, no external APIs
+- **Implementation**: See [LinkedIn Integration Architecture](./05-linkedin-integration-architecture.md)
+
 ---
 
 ## Implementation Guidelines

@@ -61,14 +61,14 @@ This document represents the approved user stories and requirements for Personal
 
 ## Epic Structure & Implementation Status
 
-PersonalFlow CRM user stories are organized into **7 comprehensive epics** with **102 total user stories**. Below is the complete implementation status dashboard:
+PersonalFlow CRM user stories are organized into **9 comprehensive epics** with **118 total user stories**. Below is the complete implementation status dashboard:
 
 ### 📊 Overall Project Status
 
-- **Total User Stories**: 102
-- **Overall Completion**: 73%
-- **Completed Epics**: 2/7 (95%+ completion)
-- **In-Progress Epics**: 5/7
+- **Total User Stories**: 118
+- **Overall Completion**: 70%
+- **Completed Epics**: 2/9 (95%+ completion)
+- **In-Progress Epics**: 7/9
 - **Production-Ready Features**: Contact Management, Contact Deduplication
 
 ---
@@ -137,6 +137,26 @@ PersonalFlow CRM user stories are organized into **7 comprehensive epics** with 
 
 ---
 
+### 🔒 Phase 1.5 - Infrastructure & Security Epics (2 Epics)
+
+#### **08. Apple Contacts Integration Epic** → [`08-apple-contacts-integration/08-epic-overview.md`](08-apple-contacts-integration/08-epic-overview.md)
+
+- **Status**: 60% Complete 🔄 **IN PROGRESS**
+- **Stories**: 12 stories
+- **Priority**: P2 (Medium)
+- **Implementation**: ContactsHelper binary, permission management, sync logic
+- **Remaining**: Conflict resolution, performance optimization, two-way sync
+
+#### **09. Application Update Management Epic** → [`09-application-update-management/09-epic-overview.md`](09-application-update-management/09-epic-overview.md)
+
+- **Status**: 35% Complete 🔄 **IN PROGRESS**
+- **Stories**: 16 stories
+- **Priority**: P1 (High)
+- **Implementation**: Basic AboutModal, version checking, GitHub API integration
+- **Remaining**: SHA512 verification, code signing validation, rollback mechanism
+
+---
+
 ### 📈 Epic Priority Matrix
 
 | Epic                    | Completion | Priority | Production Ready | Next Sprint Focus        |
@@ -145,6 +165,8 @@ PersonalFlow CRM user stories are organized into **7 comprehensive epics** with 
 | Contact Deduplication   | 95%        | P0       | ✅ Yes           | LLM configuration        |
 | Company Intelligence    | 85%        | P1       | 🔄 Near          | Conflict resolution      |
 | Gmail Integration       | 65%        | P1       | ❌ No            | Error handling           |
+| Application Updates     | 35%        | P1       | ❌ No            | SHA512 verification      |
+| Apple Contacts          | 60%        | P2       | ❌ No            | Two-way sync             |
 | Settings Configuration  | 55%        | P2       | ❌ No            | UI interface             |
 | Analytics Observability | 45%        | P2       | ❌ No            | LLM dashboards           |
 | CSV Import/Export       | 40%        | P2       | ❌ No            | Import workflow          |

@@ -11,8 +11,9 @@ import { BaseService } from '../BaseService';
 import { ServiceResult } from '../../types/services';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import { LinkedInCredentialManager } from './credentials/LinkedInCredentialManager';
-import { OAuthCallbackServer } from '../gmail/server/OAuthCallbackServer';
-import { OAuthSecurityValidator } from '../gmail/security/OAuthSecurityValidator';
+import { OAuthCallbackServer } from '../oauth/shared/OAuthCallbackServer';
+import { OAuthSecurityValidator } from '../oauth/shared/OAuthSecurityValidator';
+import { pkceManager } from '../oauth/shared/OAuthPKCEManager';
 
 export interface LinkedInAuthConfig {
   clientId?: string;
@@ -123,13 +124,21 @@ export class LinkedInAuthenticationService extends BaseService {
       // Generate state for CSRF protection
       const state = this.securityValidator.generateOAuthState();
 
-      // Build authorization URL
+      // Generate PKCE challenge for enhanced security
+      const pkceChallenge = pkceManager.generatePKCEChallenge();
+      const pkceParams = pkceManager.getAuthorizationParams(pkceChallenge);
+
+      // Store PKCE verifier with state for later retrieval
+      pkceManager.storePendingVerifier(state, pkceChallenge.verifier);
+
+      // Build authorization URL with PKCE parameters
       const params = new URLSearchParams({
         response_type: 'code',
         client_id: this.clientId,
         redirect_uri: this.redirectUri,
         state: state,
-        scope: this.scopes.join(' ')
+        scope: this.scopes.join(' '),
+        ...pkceParams // Add PKCE parameters
       });
 
       const authUrl = `${this.authorizationBaseUrl}?${params.toString()}`;
@@ -152,12 +161,12 @@ export class LinkedInAuthenticationService extends BaseService {
   /**
    * Handle OAuth callback with authorization code
    */
-  async handleOAuthCallback(code: string): Promise<void> {
+  async handleOAuthCallback(code: string, state?: string): Promise<void> {
     logger.info('Handling LinkedIn OAuth callback');
 
     try {
-      // Exchange authorization code for access token
-      const tokens = await this.exchangeCodeForToken(code);
+      // Exchange authorization code for access token (with PKCE if state provided)
+      const tokens = await this.exchangeCodeForToken(code, state);
 
       // Store tokens securely
       this.currentTokens = tokens;
@@ -166,7 +175,7 @@ export class LinkedInAuthenticationService extends BaseService {
       const profile = await this.fetchUserProfile(tokens.access_token);
 
       // Store credentials with user info
-      await this.credentialManager.storeCredentials(tokens, profile.email, profile.name);
+      await this.credentialManager.storeLinkedInCredentials(tokens, profile.email, profile.name);
 
       logger.info('LinkedIn OAuth callback handled successfully', {
         userEmail: profile.email,
@@ -181,7 +190,7 @@ export class LinkedInAuthenticationService extends BaseService {
   /**
    * Exchange authorization code for access token
    */
-  private async exchangeCodeForToken(code: string): Promise<LinkedInTokens> {
+  private async exchangeCodeForToken(code: string, state?: string): Promise<LinkedInTokens> {
     const params = new URLSearchParams({
       grant_type: 'authorization_code',
       code: code,
@@ -189,6 +198,17 @@ export class LinkedInAuthenticationService extends BaseService {
       client_id: this.clientId!,
       client_secret: this.clientSecret!
     });
+
+    // Add PKCE verifier if state is provided
+    if (state) {
+      const pkceParams = pkceManager.getTokenExchangeParams(state);
+      if (pkceParams) {
+        Object.entries(pkceParams).forEach(([key, value]) => {
+          params.append(key, value);
+        });
+        logger.info('Added PKCE verifier to token exchange');
+      }
+    }
 
     const response = await fetch(this.tokenUrl, {
       method: 'POST',
@@ -259,7 +279,7 @@ export class LinkedInAuthenticationService extends BaseService {
    */
   async getConnectionStatus(): Promise<ServiceResult<LinkedInConnectionStatus>> {
     try {
-      const status = await this.credentialManager.getConnectionStatus();
+      const status = await this.credentialManager.getLinkedInConnectionStatus();
 
       // Check if token is expired
       if (status.isConnected && this.currentTokens?.expiry_date) {
@@ -282,7 +302,7 @@ export class LinkedInAuthenticationService extends BaseService {
    */
   async disconnect(): Promise<ServiceResult<void>> {
     try {
-      await this.credentialManager.clearCredentials();
+      await this.credentialManager.clearLinkedInCredentials();
       this.currentTokens = null;
       logger.info('LinkedIn disconnected successfully');
       return ServiceResultBuilder.success(undefined);
@@ -302,7 +322,7 @@ export class LinkedInAuthenticationService extends BaseService {
 
     // Check if token is expired
     if (this.currentTokens.expiry_date && Date.now() >= this.currentTokens.expiry_date) {
-      logger.warn('LinkedIn access token has expired');
+      logger.warn('LinkedIn token has expired');
       return null;
     }
 
@@ -328,7 +348,7 @@ export class LinkedInAuthenticationService extends BaseService {
       logger.warn('LinkedIn token expired and refresh not available - re-authentication required');
       return ServiceResultBuilder.success(false);
     } catch (error) {
-      logger.error('Failed to refresh LinkedIn token', { error });
+      logger.error('Failed to refresh token', { error });
       return ServiceResultBuilder.fromError(error, 'Failed to refresh token');
     }
   }

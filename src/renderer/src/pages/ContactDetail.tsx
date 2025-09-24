@@ -19,7 +19,7 @@ import { Toaster, toast } from 'react-hot-toast';
 import { ContactDetailsSidebar } from '../components/SidePanel';
 import EnhancedEnhancementSidebar from '../components/ContactEnhancement/EnhancedEnhancementSidebar';
 import { SidebarContext } from '../App';
-import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
+// LinkedIn enhancement now handled through OAuth in main process
 import { sanitizeContactsForLog } from '../../../utils/piiSanitizer';
 import { logger } from '../utils/logger';
 import PageHeader from '../components/molecules/PageHeader';

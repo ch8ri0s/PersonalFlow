@@ -10,7 +10,7 @@ import { enhanceContact } from '../../utils/contactEnhancement';
 import EnhancedEnhancementSidebar from '../ContactEnhancement/EnhancedEnhancementSidebar';
 import InlineEnhancementView from '../ContactEnhancement/InlineEnhancementView';
 import { EnrichmentHistoryPanel } from '../ContactEnrichment/EnrichmentHistoryPanel';
-import { LinkedInEnhancementService } from '../../services/LinkedInEnhancementService';
+// LinkedIn enhancement now handled through OAuth in main process
 import { logger } from '../../utils/logger';
 
 interface ContactEnhancementTabProps {

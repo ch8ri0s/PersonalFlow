@@ -42,17 +42,16 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
         contactId: contact.id,
       });
 
-      // Use the LinkedIn enhancement service for public profile enrichment
-      const result = await LinkedInEnhancementService.enhanceContact(
-        contact as any
-      );
-      const mapped: EnhancementResult = {
-        field: 'job_title',
-        oldValue: (contact as any).job_title || null,
-        newValue: (result as any).headline || (result as any).position || null,
-        confidence: 0.8,
-      };
-      setEnhancementResult(mapped);
+      // LinkedIn enhancement now handled through OAuth in main process
+      const enhancementResponse = await enhanceContact(contact.id || '', contact);
+      if (enhancementResponse.success && enhancementResponse.data) {
+        const firstChange = enhancementResponse.data.changes[0];
+        if (firstChange) {
+          setEnhancementResult(firstChange);
+        }
+      } else {
+        throw new Error(enhancementResponse.message || 'Enhancement failed');
+      }
       logger.info('Enhancement completed successfully');
     } catch (error) {
       const errorMessage =

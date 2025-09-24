@@ -263,8 +263,8 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       });
 
       // Check if LinkedIn credentials are set
-      const credentialsSet =
-        await LinkedInEnhancementService.areCredentialsSet();
+      // LinkedIn OAuth check through main process
+      const credentialsSet = false; // OAuth status checked below
       logger.debug('Credentials set:', { credentialsSet });
 
       // If credentials not set, show the credential modal

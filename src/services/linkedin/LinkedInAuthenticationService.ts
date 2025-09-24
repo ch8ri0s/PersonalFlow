@@ -5,7 +5,7 @@
  * following the same pattern as GmailAuthenticationService.
  */
 
-import { shell } from 'electron';
+import { shell, net } from 'electron';
 import { logger } from '../../utils/logger';
 import { BaseService } from '../BaseService';
 import { ServiceResult } from '../../types/services';
@@ -14,6 +14,49 @@ import { LinkedInCredentialManager } from './credentials/LinkedInCredentialManag
 import { OAuthCallbackServer } from '../oauth/shared/OAuthCallbackServer';
 import { OAuthSecurityValidator } from '../oauth/shared/OAuthSecurityValidator';
 import { pkceManager } from '../oauth/shared/OAuthPKCEManager';
+
+// Helper to make HTTP requests using Electron's net module
+async function makeRequest(url: string, options: {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}): Promise<{ ok: boolean; status: number; json: () => Promise<any> }> {
+  return new Promise((resolve, reject) => {
+    const urlObj = new URL(url);
+    const request = net.request({
+      method: options.method || 'GET',
+      protocol: urlObj.protocol,
+      hostname: urlObj.hostname,
+      port: urlObj.port || (urlObj.protocol === 'https:' ? 443 : 80),
+      path: urlObj.pathname + urlObj.search,
+      headers: options.headers || {}
+    });
+
+    let responseData = '';
+
+    request.on('response', (response) => {
+      response.on('data', (chunk) => {
+        responseData += chunk;
+      });
+
+      response.on('end', () => {
+        resolve({
+          ok: response.statusCode >= 200 && response.statusCode < 300,
+          status: response.statusCode,
+          json: async () => JSON.parse(responseData)
+        });
+      });
+    });
+
+    request.on('error', reject);
+
+    if (options.body) {
+      request.write(options.body);
+    }
+
+    request.end();
+  });
+}
 
 export interface LinkedInAuthConfig {
   clientId?: string;
@@ -210,7 +253,7 @@ export class LinkedInAuthenticationService extends BaseService {
       }
     }
 
-    const response = await fetch(this.tokenUrl, {
+    const response = await makeRequest(this.tokenUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded'
@@ -241,7 +284,7 @@ export class LinkedInAuthenticationService extends BaseService {
    */
   private async fetchUserProfile(accessToken: string): Promise<{ email: string; name: string }> {
     // Fetch basic profile
-    const profileResponse = await fetch('https://api.linkedin.com/v2/me', {
+    const profileResponse = await makeRequest('https://api.linkedin.com/v2/me', {
       headers: {
         'Authorization': `Bearer ${accessToken}`,
         'X-Restli-Protocol-Version': '2.0.0'
@@ -255,7 +298,7 @@ export class LinkedInAuthenticationService extends BaseService {
     const profile = await profileResponse.json();
 
     // Fetch email address
-    const emailResponse = await fetch('https://api.linkedin.com/v2/emailAddress?q=members&projection=(elements*(handle~))', {
+    const emailResponse = await makeRequest('https://api.linkedin.com/v2/emailAddress?q=members&projection=(elements*(handle~))', {
       headers: {
         'Authorization': `Bearer ${accessToken}`,
         'X-Restli-Protocol-Version': '2.0.0'

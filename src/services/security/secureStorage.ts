@@ -232,7 +232,8 @@ export class SecureStorage {
         keytar: false,
         activeMethod: 'none'
       };
-    } catch (error) {
+    } catch {
+      // Keytar test failed
       return {
         keytar: false,
         activeMethod: 'none'

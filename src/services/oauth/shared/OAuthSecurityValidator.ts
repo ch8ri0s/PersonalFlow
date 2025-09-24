@@ -37,6 +37,18 @@ export class OAuthSecurityValidator {
       return false;
     }
 
+    // Check lengths first to prevent timing attacks and ensure timingSafeEqual works
+    if (this.pendingOAuthState.length !== receivedState.length) {
+      logger.error('OAuth state parameter mismatch', {
+        stateValidation: 'failed',
+        hasExpectedState: !!this.pendingOAuthState,
+        hasReceivedState: !!receivedState,
+      });
+      // Clear the state after failed validation (one-time use)
+      this.pendingOAuthState = null;
+      return false;
+    }
+
     const isValid = crypto.timingSafeEqual(
       Buffer.from(this.pendingOAuthState),
       Buffer.from(receivedState)

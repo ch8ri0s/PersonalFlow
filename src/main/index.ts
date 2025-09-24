@@ -90,13 +90,13 @@ process.on('uncaughtException', (error: Error) => {
     if (logger && typeof logger.error === 'function') {
       logger.error('Uncaught Exception:', { error: error.message });
     } else {
-      console.error('Uncaught Exception:', error.message);
+      logger.error('Uncaught Exception:', { error: error.message });
     }
     showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
   } catch (handlerError) {
     // Fallback to console if error handler itself fails
-    console.error('Uncaught Exception:', error.message);
-    console.error('Error handler failed:', handlerError);
+    logger.error('Uncaught Exception:', { error: error.message });
+    logger.error('Error handler failed:', { error: handlerError });
   }
 });
 
@@ -105,17 +105,105 @@ process.on('unhandledRejection', (reason: any, _promise: Promise<any>) => {
     if (logger && typeof logger.error === 'function') {
       logger.error('Unhandled Promise Rejection:', { reason });
     } else {
-      console.error('Unhandled Promise Rejection:', reason);
+      logger.error('Unhandled Promise Rejection:', { reason });
     }
   } catch (handlerError) {
     // Fallback to console if error handler itself fails
-    console.error('Unhandled Promise Rejection:', reason);
-    console.error('Error handler failed:', handlerError);
+    logger.error('Unhandled Promise Rejection:', { reason });
+    logger.error('Error handler failed:', { error: handlerError });
   }
 });
 
 // Store the main window reference
 let mainWindow: BrowserWindow | null = null;
+
+/**
+ * Initialize embeddings for contacts
+ */
+async function initializeEmbeddings(): Promise<void> {
+  const servicesAny = getServices();
+  const contactService = servicesAny.contactService;
+  if (contactService && typeof contactService.getAll === 'function') {
+    const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
+    const contactsResult = await contactService.getAll();
+    if (contactsResult.success && contactsResult.data) {
+      // Smart backfill that skips contacts that already have embeddings
+      void EmbeddingCoordinator.backfillThrottled(contactsResult.data);
+    }
+  }
+}
+
+/**
+ * Set up macOS dock icon for development mode
+ */
+function setupDevelopmentDockIcon(): void {
+  if (process.platform === 'darwin' && isDev) {
+    const path = require('path');
+    const fs = require('fs');
+    const iconPath = path.join(process.cwd(), 'assets', 'icon-dev.png');
+    if (fs.existsSync(iconPath)) {
+      app.dock?.setIcon(iconPath);
+      logger.info(`Dock icon set to development icon: ${iconPath}`);
+    } else {
+      logger.warn(`Development icon not found at: ${iconPath}`);
+    }
+  }
+}
+
+/**
+ * Initialize services and IPC handlers
+ */
+async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise<boolean> {
+  try {
+    const servicesInitialized = await initializeServices();
+    if (!servicesInitialized) {
+      logger.warn('initializeServices returned false.');
+      return false;
+    }
+
+    // Get initialized services
+    const services = getServices();
+    const availableServices = Object.keys(services).filter(
+      (key) => services[key as keyof Services]
+    );
+    logger.info('Available services: ' + availableServices.join(', '));
+
+    if (availableServices.length === 0) {
+      logger.error('No services available after initialization');
+      return false;
+    }
+
+    logger.info('✅ All services initialized successfully');
+
+    // Set up IPC handlers AFTER services are ready
+    logger.info('Registering IPC handlers...');
+    const handlersRegistered = await registerAllHandlers(
+      ipcMain,
+      services as any,
+      mainWindow
+    );
+    if (!handlersRegistered) {
+      logger.error('Failed to register IPC handlers');
+      return false;
+    }
+    logger.info('IPC handlers registered successfully');
+
+    // Notify renderer that services are ready
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('services-ready');
+      logger.info('Services ready notification sent to renderer');
+    }
+
+    return true;
+  } catch (serviceError) {
+    logger.error(
+      '*** ERROR DURING BACKGROUND SERVICE INITIALIZATION ***:',
+      serviceError as Error
+    );
+    // Don't crash the app, just log the error - UI can still work partially
+    return false;
+  }
+}
 
 /**
  * Initialize the application when Electron is ready
@@ -144,56 +232,12 @@ app.whenReady().then(async () => {
     }
     logger.info('Main window created successfully - UI ready for interaction');
 
+    // Set up development dock icon if needed
+    setupDevelopmentDockIcon();
+
     // Initialize services in parallel while UI loads
     logger.info('Starting service initialization in parallel with UI...');
-    const serviceInitPromise = initializeServices().then(async servicesInitialized => {
-      if (!servicesInitialized) {
-        logger.warn('initializeServices returned false.');
-        return false;
-      }
-      
-      // Get initialized services
-      const services = getServices();
-      const availableServices = Object.keys(services).filter(
-        (key) => services[key as keyof Services]
-      );
-      logger.info('Available services: ' + availableServices.join(', '));
-
-      if (availableServices.length === 0) {
-        logger.error('No services available after initialization');
-        return false;
-      }
-      
-      logger.info('✅ All services initialized successfully');
-      
-      // Set up IPC handlers AFTER services are ready
-      logger.info('Registering IPC handlers...');
-      const handlersRegistered = await registerAllHandlers(
-        ipcMain,
-        services as any,
-        mainWindow!
-      );
-      if (!handlersRegistered) {
-        logger.error('Failed to register IPC handlers');
-        return false;
-      }
-      logger.info('IPC handlers registered successfully');
-      
-      // Notify renderer that services are ready
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('services-ready');
-        logger.info('Services ready notification sent to renderer');
-      }
-      
-      return true;
-    }).catch(serviceError => {
-      logger.error(
-        '*** ERROR DURING BACKGROUND SERVICE INITIALIZATION ***:',
-        serviceError
-      );
-      // Don't crash the app, just log the error - UI can still work partially
-      return false;
-    });
+    const serviceInitPromise = initializeServicesAndHandlers(mainWindow!);
 
     // Don't await the service initialization - let it happen in background
     logger.info('Main window created successfully - services initializing in background');
@@ -204,21 +248,9 @@ app.whenReady().then(async () => {
                                process.env.ENABLE_EMBEDDINGS === 'true';
 
     if (shouldRunEmbeddings) {
-      setTimeout(async () => {
-        try {
-          const servicesAny = getServices();
-          const contactService = servicesAny.contactService;
-          if (contactService && typeof contactService.getAll === 'function') {
-            const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
-            const contactsResult = await contactService.getAll();
-            if (contactsResult.success && contactsResult.data) {
-              // Smart backfill that skips contacts that already have embeddings
-              void EmbeddingCoordinator.backfillThrottled(contactsResult.data);
-            }
-          }
-        } catch (_e) {
-          // ignore; embeddings optional
-        }
+      // Use void to ignore the promise and avoid nesting
+      setTimeout(() => {
+        void initializeEmbeddings();
       }, 10000); // Extended delay to allow UI to fully load first
     } else {
       logger.info('Embeddings backfill skipped (development mode - set ENABLE_EMBEDDINGS=true to enable)');

@@ -116,7 +116,7 @@ const config = {
 
   // Windows specific configuration
   win: {
-    icon: isDevelopment ? 'assets/icon-dev.png' : 'assets/icon.png',
+    icon: isDevelopment ? 'assets/icon-dev.ico' : 'assets/icon.ico',
     target: 'nsis',
     asarUnpack: [
       '**/*.node',

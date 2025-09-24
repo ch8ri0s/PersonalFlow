@@ -28,7 +28,7 @@ function setupCSP() {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': [cspHeader]
+          'Content-Security-Policy': cspHeader
         }
       });
     });
@@ -42,7 +42,7 @@ function setupCSP() {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [cspHeader]
+        'Content-Security-Policy': cspHeader
       }
     });
   });
@@ -117,21 +117,62 @@ function resolvePreloadPath(): string {
 }
 
 /**
+ * Get the appropriate icon path for the current platform
+ */
+function getIconPath(): string | undefined {
+  const platform = process.platform;
+  let iconPath: string | undefined;
+
+  if (platform === 'darwin') {
+    // macOS uses .icns files
+    iconPath = isDev
+      ? join(process.cwd(), 'assets', 'icon-dev.icns')
+      : join(process.cwd(), 'assets', 'icon.icns');
+  } else if (platform === 'win32') {
+    // Windows uses .ico files
+    iconPath = isDev
+      ? join(process.cwd(), 'assets', 'icon-dev.ico')
+      : join(process.cwd(), 'assets', 'icon.ico');
+  } else {
+    // Linux uses .png files
+    iconPath = isDev
+      ? join(process.cwd(), 'assets', 'icon-dev.png')
+      : join(process.cwd(), 'assets', 'icon.png');
+  }
+
+  // Verify icon file exists
+  if (iconPath && !fs.existsSync(iconPath)) {
+    logger.warn(`Icon file not found: ${iconPath}`);
+    // Fallback to PNG if platform-specific icon not found
+    const fallbackIcon = isDev
+      ? join(process.cwd(), 'assets', 'icon-dev.png')
+      : join(process.cwd(), 'assets', 'icon.png');
+
+    if (fs.existsSync(fallbackIcon)) {
+      iconPath = fallbackIcon;
+      logger.info(`Using fallback icon: ${iconPath}`);
+    } else {
+      iconPath = undefined;
+    }
+  }
+
+  return iconPath;
+}
+
+/**
  * Creates the main application window
  */
 export function createWindow(): BrowserWindow {
   try {
     setupCSP();
 
-    // Determine the icon path based on environment
-    const iconPath = isDev 
-      ? join(process.cwd(), 'assets', 'icon-dev.png')
-      : join(process.cwd(), 'assets', 'icon.png');
+    const iconPath = getIconPath();
 
     mainWindow = new BrowserWindow({
       width: 1200,
       height: 800,
-      icon: fs.existsSync(iconPath) ? iconPath : undefined,
+      icon: iconPath,
+      title: isDev ? 'PersonalFlow CRM (Dev)' : 'PersonalFlow CRM',
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -199,12 +240,12 @@ export function showErrorDialog(title: string, content: string): void {
       dialog.showErrorBox(title, content);
     } else {
       // Fallback to console if dialog is not available
-      console.error(`ERROR: ${title} - ${content}`);
+      logger.error(`ERROR: ${title} - ${content}`);
     }
   } catch (error) {
     // Fallback to console if dialog fails
-    console.error(`ERROR: ${title} - ${content}`);
-    console.error('Dialog error:', error);
+    logger.error(`ERROR: ${title} - ${content}`);
+    logger.error('Dialog error:', { error });
   }
 }
 

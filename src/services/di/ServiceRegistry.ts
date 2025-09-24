@@ -64,15 +64,14 @@ export interface ServiceConfig {
 
 // Service registration categories
 export enum ServiceCategory {
-   
   CORE = 'core', // Critical services (Database, Settings, etc.)
-   
+
   BUSINESS = 'business', // Business logic services
-   
+
   INTEGRATION = 'integration', // External integrations
-   
+
   UTILITY = 'utility', // Cross-cutting concerns
-   
+
   OPTIONAL = 'optional', // Optional/enhancement services
 }
 
@@ -223,6 +222,7 @@ export class ServiceRegistry {
   /**
    * Register business logic services
    */
+  // eslint-disable-next-line max-lines-per-function
   private registerBusinessServices(): void {
     // Contact Service - Core business entity - exists solely as dependency for contactService
     this.register(
@@ -260,7 +260,8 @@ export class ServiceRegistry {
           return new CompanyDeduplicationService(db);
         },
         dependencies: ['db'],
-        description: 'Company deduplication with fuzzy matching and vector similarity',
+        description:
+          'Company deduplication with fuzzy matching and vector similarity',
         tags: ['business', 'companies', 'deduplication'],
       },
       ServiceCategory.BUSINESS
@@ -317,17 +318,27 @@ export class ServiceRegistry {
     this.register(
       {
         id: 'taggingService',
-        factory: (db, companyService, contactService, knowledgeGraphService) => {
+        factory: (
+          db,
+          companyService,
+          contactService,
+          knowledgeGraphService
+        ) => {
           const service = new TaggingService(db);
           // Set service dependencies for integration
           service.setServices({
             companyService,
             contactService,
-            knowledgeGraphService
+            knowledgeGraphService,
           });
           return service;
         },
-        dependencies: ['db', 'companyService', 'contactService', 'knowledgeGraphService'],
+        dependencies: [
+          'db',
+          'companyService',
+          'contactService',
+          'knowledgeGraphService',
+        ],
         description: 'Tag management with auto-tagging and clustering',
         tags: ['business', 'tagging', 'ai'],
       },
@@ -343,7 +354,7 @@ export class ServiceRegistry {
           // Set service dependencies for deep integration
           service.setServices({
             knowledgeGraphService,
-            taggingService
+            taggingService,
           });
           return service;
         },
@@ -362,7 +373,8 @@ export class ServiceRegistry {
           return new RelationshipService(db);
         },
         dependencies: ['db'],
-        description: 'Entity relationship management with knowledge graph backend',
+        description:
+          'Entity relationship management with knowledge graph backend',
         tags: ['business', 'relationships', 'entities'],
       },
       ServiceCategory.BUSINESS
@@ -381,42 +393,12 @@ export class ServiceRegistry {
           logger.info(
             'Gmail service factory called - instantiating GmailService'
           );
-          try {
-            const service = new GmailService();
-            logger.info('Gmail service created successfully', {
-              serviceType: service.constructor.name,
-              hasService: !!service,
-            });
-            return service;
-          } catch (error) {
-            logger.error('Failed to create Gmail service, using fallback', {
-              error,
-            });
-            // Return a minimal stub service that won't break IPC handlers
-            return {
-              initialized: false,
-              isReady: () => false,
-              initialize: () => Promise.resolve(),
-              startOAuthFlow: () =>
-                Promise.reject(new Error('Gmail service not available')),
-              getConnectionStatus: () => Promise.resolve({ connected: false }),
-              getContactSuggestions: () => Promise.resolve([]),
-              syncContactInteractions: () =>
-                Promise.resolve({
-                  emailInteractions: 0,
-                  calendarInteractions: 0,
-                  matchedContacts: 0,
-                  errors: ['Gmail service not available'],
-                }),
-              disconnect: () => Promise.resolve(),
-              healthCheck: () =>
-                Promise.resolve({
-                  healthy: false,
-                  services: {},
-                  errors: ['Gmail service not initialized'],
-                }),
-            };
-          }
+          const service = new GmailService();
+          logger.info('Gmail service created successfully', {
+            serviceType: service.constructor.name,
+            hasService: !!service,
+          });
+          return service;
         },
         optional: true, // Make it optional for production resilience
         backgroundInit: false, // Already set correctly - needed for IPC handlers
@@ -612,7 +594,11 @@ export class ServiceRegistry {
       {
         id: 'aiService',
         factory: (settingsService, transformersService, opikService) => {
-          return new AIService(settingsService, transformersService, opikService);
+          return new AIService(
+            settingsService,
+            transformersService,
+            opikService
+          );
         },
         dependencies: ['settingsService', 'transformersService', 'opikService'],
         optional: true,
@@ -662,14 +648,23 @@ export class ServiceRegistry {
       {
         id: 'contactDeduplicationService',
         factory: (contactService) => {
-          console.log('🚀 FACTORY ENTRY: ContactDeduplicationService factory called');
-          console.log('🚀 FACTORY: ContactService received:', typeof contactService, !!contactService);
+          logger.info(
+            '🚀 FACTORY ENTRY: ContactDeduplicationService factory called'
+          );
+          logger.info('🚀 FACTORY: ContactService received:', {
+            type: typeof contactService,
+            exists: !!contactService,
+          });
 
           if (!contactService) {
-            throw new Error('ContactService is required for ContactDeduplicationService');
+            throw new Error(
+              'ContactService is required for ContactDeduplicationService'
+            );
           }
 
-          console.log('ServiceRegistry: Creating ContactDeduplicationService with contactService');
+          logger.info(
+            'ServiceRegistry: Creating ContactDeduplicationService with contactService'
+          );
 
           // Create service with available dependencies
           const service = new ContactDeduplicationService(
@@ -678,13 +673,16 @@ export class ServiceRegistry {
             undefined
           );
 
-          console.log('ServiceRegistry: ContactDeduplicationService created successfully');
+          logger.info(
+            'ServiceRegistry: ContactDeduplicationService created successfully'
+          );
           return service;
         },
         dependencies: ['contactService'], // Only contactService is required
         optional: false, // Make this service always available
         backgroundInit: false, // Initialize immediately, not in background
-        description: 'Contact deduplication with fuzzy matching and optional AI enhancement',
+        description:
+          'Contact deduplication with fuzzy matching and optional AI enhancement',
         tags: ['deduplication', 'core', 'fuzzy-matching'],
       },
       ServiceCategory.BUSINESS // Move from OPTIONAL to BUSINESS
@@ -783,7 +781,7 @@ export class ServiceRegistry {
           service.setServices({
             aiService,
             contactService,
-            gmailService
+            gmailService,
           });
           await service.initialize();
           return service;

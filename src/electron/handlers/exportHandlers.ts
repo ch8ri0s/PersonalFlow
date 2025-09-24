@@ -3,6 +3,7 @@
  * Handles all IPC requests related to data exports (CSV, PDF, etc.) using HandlerFactory pattern
  */
 import { IpcMain, BrowserWindow, dialog, app } from 'electron';
+import type { SaveDialogReturnValue } from 'electron';
 import { join } from 'path';
 import { logger } from '../../utils/logger';
 import { ContactService, ServiceResult } from '../../types/services';
@@ -52,7 +53,7 @@ class ExportServiceWrapper {
     const format = options.format || 'csv';
 
     // Ask user where to save the file
-    const { canceled, filePath } = await dialog.showSaveDialog(
+    const result = await dialog.showSaveDialog(
       this.mainWindow,
       {
         title: 'Export Contacts',
@@ -61,7 +62,7 @@ class ExportServiceWrapper {
       }
     );
 
-    if (canceled || !filePath) {
+    if ((result as any).canceled || !(result as any).filePath) {
       return {
         success: false,
         message: 'Export canceled by user',
@@ -69,9 +70,9 @@ class ExportServiceWrapper {
     }
 
     // Execute the export
-    await this.contactService.exportContacts(filePath, format);
+    await this.contactService.exportContacts((result as any).filePath, format);
 
-    return { success: true, data: { filePath } } as ExportResult;
+    return { success: true, data: { filePath: (result as any).filePath } } as ExportResult;
   }
 
   async exportContactDetails(
@@ -84,7 +85,7 @@ class ExportServiceWrapper {
     }
 
     // Ask user where to save the file
-    const { canceled, filePath } = await dialog.showSaveDialog(
+    const result = await dialog.showSaveDialog(
       this.mainWindow,
       {
         title: 'Export Contact Details',
@@ -96,7 +97,7 @@ class ExportServiceWrapper {
       }
     );
 
-    if (canceled || !filePath) {
+    if ((result as any).canceled || !(result as any).filePath) {
       return {
         success: false,
         message: 'Export canceled by user',
@@ -104,9 +105,9 @@ class ExportServiceWrapper {
     }
 
     // Execute the export
-    await this.contactService.exportContactDetails(contactId, filePath, format);
+    await this.contactService.exportContactDetails(contactId, (result as any).filePath, format);
 
-    return { success: true, data: { filePath } } as ExportResult;
+    return { success: true, data: { filePath: (result as any).filePath } } as ExportResult;
   }
 }
 

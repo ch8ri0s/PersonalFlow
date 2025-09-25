@@ -52,8 +52,8 @@ export async function initializeServices(): Promise<Services> {
     // Initialize services
     const contactService = new ContactService(db as any);
     const companyService = new CompanyService(db as any);
-    const aiService = new AIService();
-    const syncService = new SyncService();
+    const aiService = new AIService(null, null); // Settings and transformers services
+    const syncService = new SyncService(null, null); // Contact and settings services
 
     services = {
       db: db as any,

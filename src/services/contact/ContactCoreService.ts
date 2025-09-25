@@ -766,7 +766,8 @@ export class ContactCoreService extends DatabaseTransactionMixin implements ICon
   }
 
   async updateLastContacted(contactId: string, date: Date): Promise<ServiceResult<boolean>> {
-    return this.update(contactId, { last_contacted: date.toISOString() as any });
+    const result = await this.update(contactId, { last_contacted: date.toISOString() as any });
+    return { success: result.success, data: result.success, error: result.error };
   }
 
   // Export methods - stub implementations

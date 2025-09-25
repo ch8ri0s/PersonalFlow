@@ -6,6 +6,7 @@ import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService';
 import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 
 export interface UserOptions {
   username: string;
@@ -725,7 +726,8 @@ export class UserService extends BaseService {
   // Private helper methods
 
   private generateSessionToken(): string {
-    return uuidv4() + '-' + Date.now().toString(36);
+    // Use cryptographically secure random bytes for session tokens
+    return crypto.randomBytes(32).toString('base64url');
   }
 
   private async initializeUserSystem(): Promise<void> {

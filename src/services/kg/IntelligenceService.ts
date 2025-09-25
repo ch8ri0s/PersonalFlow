@@ -6,6 +6,7 @@ import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity, EntityType } from './EntityService';
 import type { Relation, RelationType } from './RelationshipService';
 import type { SearchResult } from './SearchService';
+import type { VectorService } from './VectorService';
 
 export interface EmbeddingOptions {
   text: string;
@@ -71,14 +72,14 @@ export interface InsightGeneration {
 }
 
 export class IntelligenceService extends BaseService {
-  private embeddingCache = new Map<string, Float32Array>();
   private readonly EMBEDDING_DIMENSIONS = 384; // Default for all-MiniLM-L6-v2
 
   constructor(
     db: DatabaseService,
     private entityService: any, // Will be injected
     private relationshipService: any, // Will be injected
-    private searchService: any // Will be injected
+    private searchService: any, // Will be injected
+    private vectorService?: VectorService // Optional vector service
   ) {
     super('IntelligenceService', db);
   }
@@ -102,20 +103,17 @@ export class IntelligenceService extends BaseService {
           dimensions = this.EMBEDDING_DIMENSIONS,
         } = options;
 
-        // Check cache first
-        const cacheKey = `${model}:${text}`;
-        if (this.embeddingCache.has(cacheKey)) {
-          return this.embeddingCache.get(cacheKey)!;
+        // Use VectorService if available
+        if (this.vectorService) {
+          const result = await this.vectorService.generateEmbedding({
+            text,
+            model,
+          });
+          return result.data || new Float32Array(dimensions);
         }
 
-        // For now, use a simple TF-IDF-like approach
-        // In production, this would call an actual embedding service
-        const embedding = await this.generateSimpleEmbedding(text, dimensions);
-
-        // Cache the result
-        this.embeddingCache.set(cacheKey, embedding);
-
-        return embedding;
+        // Fallback to simple embedding
+        return await this.generateSimpleEmbedding(text, dimensions);
       },
       {
         service: this.serviceName,
@@ -133,14 +131,28 @@ export class IntelligenceService extends BaseService {
   ): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        // Convert Float32Array to Buffer for storage
+        // Use VectorService if available for complete storage
+        if (this.vectorService) {
+          // Get the entity first
+          const entityResult = await this.entityService.getEntity(entity_id);
+          if (entityResult.data) {
+            await this.vectorService.generateEntityEmbedding(entityResult.data);
+            return;
+          }
+        }
+
+        // Fallback to direct database storage
         const buffer = Buffer.from(embedding.buffer);
-
         const stmt = (this.db as any).db.prepare(`
-        UPDATE entities SET embedding = ? WHERE id = ?
-      `);
-
-        stmt.run(buffer, entity_id);
+          UPDATE entities
+          SET embedding = ?,
+              embedding_model = 'simple',
+              embedding_version = '1.0',
+              embedding_generated_at = CURRENT_TIMESTAMP,
+              embedding_dimensions = ?
+          WHERE id = ?
+        `);
+        stmt.run(buffer, embedding.length, entity_id);
       },
       {
         service: this.serviceName,
@@ -382,6 +394,14 @@ export class IntelligenceService extends BaseService {
           (await this.entityService.getEntitiesByType(entity_type)).data ||
           [];
 
+        // Use VectorService for better duplicate detection if available
+        if (this.vectorService && options.auto_merge) {
+          return this.findDuplicatesWithVectors(
+            entitiesToAnalyze,
+            similarity_threshold
+          );
+        }
+
         const groups: DuplicationGroup[] = [];
         const processed = new Set<string>();
 
@@ -603,6 +623,77 @@ export class IntelligenceService extends BaseService {
         operation: 'storeInsight',
       }
     );
+  }
+
+  /**
+   * Find duplicates using vector similarity
+   */
+  private async findDuplicatesWithVectors(
+    entities: Entity[],
+    threshold: number
+  ): Promise<DuplicationGroup[]> {
+    if (!this.vectorService) return [];
+
+    const groups: DuplicationGroup[] = [];
+    const processed = new Set<string>();
+
+    // Generate embeddings for all entities
+    const embeddingResults = await this.vectorService.generateBatchEmbeddings(
+      entities
+    );
+
+    if (!embeddingResults.data) return [];
+
+    // Build embedding map
+    const embeddingMap = new Map<string, Float32Array>();
+    for (const result of embeddingResults.data) {
+      embeddingMap.set(result.entityId, result.embedding);
+    }
+
+    // Find similar entities for each
+    for (const entity of entities) {
+      if (processed.has(entity.id)) continue;
+
+      const duplicatesResult = await this.vectorService.findDuplicates(
+        entity,
+        threshold
+      );
+
+      if (duplicatesResult.data && duplicatesResult.data.length > 0) {
+        const duplicateEntities: Entity[] = [];
+
+        for (const dup of duplicatesResult.data) {
+          const dupEntity = entities.find((e) => e.id === dup.entityId);
+          if (dupEntity && !processed.has(dupEntity.id)) {
+            duplicateEntities.push(dupEntity);
+            processed.add(dupEntity.id);
+          }
+        }
+
+        if (duplicateEntities.length > 0) {
+          processed.add(entity.id);
+
+          groups.push({
+            primary_entity: entity,
+            duplicates: duplicateEntities,
+            confidence: Math.min(
+              ...duplicatesResult.data.map((d) => d.similarity)
+            ),
+            merge_strategy: this.determineMergeStrategy(
+              entity,
+              duplicateEntities
+            ),
+            suggested_merge: this.createMergedEntity(
+              entity,
+              duplicateEntities,
+              'properties'
+            ),
+          });
+        }
+      }
+    }
+
+    return groups;
   }
 
   // Helper methods

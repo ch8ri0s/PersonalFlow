@@ -244,6 +244,8 @@
     "umzug": "^3.8.2",
     "uuid": "^11.1.0",
     "vcard-parser": "^1.0.0",
+    "vectra": "^0.7.2",
+    "lru-cache": "^10.1.0",
     "zod": "^4.0.17"
   },
   "optionalDependencies": {

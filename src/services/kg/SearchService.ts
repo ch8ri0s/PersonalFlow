@@ -6,6 +6,7 @@ import type { EntityQuery } from '../../types/knowledgeGraph';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity, EntityType } from './EntityService';
 import type { Relation } from './RelationshipService';
+import type { VectorService, VectorSearchOptions } from './VectorService';
 
 export interface SearchOptions {
   query: string;
@@ -44,8 +45,11 @@ export interface EntityNetwork {
 }
 
 export class SearchService extends BaseService {
-  constructor(db: DatabaseService) {
+  private vectorService?: VectorService;
+
+  constructor(db: DatabaseService, vectorService?: VectorService) {
     super('SearchService', db);
+    this.vectorService = vectorService;
   }
 
   protected async initializeService(): Promise<void> {
@@ -156,23 +160,107 @@ export class SearchService extends BaseService {
   ): Promise<ServiceResult<SearchResult[]>> {
     return safeExecute(
       async () => {
-        // For now, fall back to regular search
-        // TODO: Implement vector similarity search when embeddings are available
-        if (!options.use_embeddings) {
-          const searchResult = await this.search(options);
-          return searchResult.data || [];
+        // Use vector search if available and requested
+        if (options.use_embeddings && this.vectorService) {
+          return this.vectorSemanticSearch(options);
         }
 
-        // Placeholder for vector search implementation
-        // This would use cosine similarity on stored embeddings
-        const results = await this.search(options);
-        return results.data || [];
+        // Fall back to regular search
+        const searchResult = await this.search(options);
+        return searchResult.data || [];
       },
       {
         service: this.serviceName,
         operation: 'semanticSearch',
       }
     );
+  }
+
+  /**
+   * Vector-based semantic search implementation
+   */
+  private async vectorSemanticSearch(
+    options: SemanticSearchOptions
+  ): Promise<SearchResult[]> {
+    if (!this.vectorService) {
+      throw new Error('Vector service not available');
+    }
+
+    // Generate query embedding
+    const queryEmbedding = await this.vectorService.generateEmbedding({
+      text: options.query,
+      model: 'query',
+    });
+
+    if (!queryEmbedding.data) {
+      return [];
+    }
+
+    // Search for similar vectors
+    const vectorSearchOptions: VectorSearchOptions = {
+      limit: options.limit || 50,
+      threshold: options.similarity_threshold || 0.7,
+      filter: {
+        type: options.entity_types,
+      },
+    };
+
+    const vectorResults = await this.vectorService.searchSimilar(
+      queryEmbedding.data,
+      vectorSearchOptions
+    );
+
+    if (!vectorResults.data) {
+      return [];
+    }
+
+    // Fetch full entity data and build search results
+    const results: SearchResult[] = [];
+    for (const vResult of vectorResults.data) {
+      const entity = await this.getEntityById(vResult.entityId);
+      if (entity) {
+        const searchResult: SearchResult = {
+          entity,
+          similarity: vResult.similarity,
+          score: Math.round(vResult.similarity * 100),
+        };
+
+        // Include relations if requested
+        if (options.include_relations) {
+          searchResult.relations = await this.getEntityRelations(entity.id);
+        }
+
+        results.push(searchResult);
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * Helper to get entity by ID
+   */
+  private async getEntityById(entityId: string): Promise<Entity | null> {
+    const stmt = (this.db as any).db.prepare(`
+      SELECT * FROM entities WHERE id = ? AND is_current = 1
+    `);
+    const row = stmt.get(entityId) as any;
+    return row ? this.rowToEntity(row) : null;
+  }
+
+  /**
+   * Helper to get entity relations
+   */
+  private async getEntityRelations(entityId: string): Promise<Relation[]> {
+    const stmt = (this.db as any).db.prepare(`
+      SELECT * FROM relations
+      WHERE (from_entity_id = ? OR to_entity_id = ?)
+        AND is_current = 1
+      ORDER BY strength DESC
+      LIMIT 10
+    `);
+    const rows = stmt.all(entityId, entityId) as any[];
+    return rows.map(this.rowToRelation);
   }
 
   /**
@@ -311,7 +399,7 @@ export class SearchService extends BaseService {
   }
 
   /**
-   * Find potential duplicate entities using fuzzy matching
+   * Find potential duplicate entities using fuzzy matching and vector similarity
    */
   async findDuplicates(
     options: DuplicateSearchOptions
@@ -324,6 +412,19 @@ export class SearchService extends BaseService {
           similarity_threshold = 0.7,
           max_results = 10,
         } = options;
+
+        // Try vector-based duplicate detection first if available
+        if (this.vectorService) {
+          const vectorDuplicates = await this.findVectorDuplicates(
+            entity_type,
+            properties,
+            similarity_threshold,
+            max_results
+          );
+          if (vectorDuplicates.length > 0) {
+            return vectorDuplicates;
+          }
+        }
 
         const results: SearchResult[] = [];
 
@@ -369,6 +470,71 @@ export class SearchService extends BaseService {
         operation: 'findSimilarEntities',
       }
     );
+  }
+
+  /**
+   * Find duplicates using vector similarity
+   */
+  private async findVectorDuplicates(
+    entityType: EntityType,
+    properties: Record<string, any>,
+    threshold: number,
+    maxResults: number
+  ): Promise<SearchResult[]> {
+    if (!this.vectorService) return [];
+
+    // Create a temporary entity for embedding generation
+    const tempEntity: Entity = {
+      id: 'temp-' + Date.now(),
+      type: entityType,
+      name: properties.name || properties.full_name || 'Unknown',
+      properties,
+      confidence: 1.0,
+      source: 'duplicate_check',
+      is_current: true,
+    };
+
+    // Find similar entities using vectors
+    const duplicatesResult = await this.vectorService.findDuplicates(
+      tempEntity,
+      threshold
+    );
+
+    if (!duplicatesResult.data) return [];
+
+    // Convert to SearchResult format
+    const results: SearchResult[] = [];
+    for (const dup of duplicatesResult.data.slice(0, maxResults)) {
+      const entity = await this.getEntityById(dup.entityId);
+      if (entity) {
+        results.push({
+          entity,
+          similarity: dup.similarity,
+          score: Math.round(dup.similarity * 100),
+          highlights: this.identifyMatchingFields(properties, entity.properties),
+        });
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * Identify which fields match between two entities
+   */
+  private identifyMatchingFields(
+    props1: Record<string, any>,
+    props2: Record<string, any>
+  ): string[] {
+    const matches: string[] = [];
+
+    for (const key of Object.keys(props1)) {
+      if (props2[key] && props1[key] === props2[key]) {
+        matches.push(key);
+      }
+    }
+
+    return matches;
   }
 
   /**

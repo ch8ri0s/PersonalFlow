@@ -127,7 +127,7 @@ const SettingsPage: FC<SettingsProps> = ({
   useEffect(() => {
     const loadPrompts = async () => {
       try {
-        const result = await window.api.invoke('getAvailablePrompts');
+        const result = await window.kg.invoke('getAvailablePrompts');
         if (result.success) {
           setAvailablePrompts(result.data);
         }
@@ -199,12 +199,12 @@ const SettingsPage: FC<SettingsProps> = ({
     template: string
   ) => {
     try {
-      const result = await window.api.invoke('saveCustomPrompt', category, promptId, template);
+      const result = await window.kg.invoke('saveCustomPrompt', category, promptId, template);
 
       if (result.success) {
         showMessage('success', 'Prompt updated successfully');
         // Reload prompts
-        const promptsResult = await window.api.invoke('getAvailablePrompts');
+        const promptsResult = await window.kg.invoke('getAvailablePrompts');
         if (promptsResult.success) {
           setAvailablePrompts(promptsResult.data);
         }

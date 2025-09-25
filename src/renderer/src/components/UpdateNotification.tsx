@@ -41,10 +41,10 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
     };
 
     // Register event listeners
-    if (window.api) {
-      const removeUpdateAvailable = window.api.on('update-available', handleUpdateAvailable);
-      const removeUpdateDownloaded = window.api.on('update-downloaded', handleUpdateDownloaded);
-      const removeDownloadProgress = window.api.on('download-progress', handleDownloadProgress);
+    if (window.kg) {
+      const removeUpdateAvailable = window.kg.on('update-available', handleUpdateAvailable);
+      const removeUpdateDownloaded = window.kg.on('update-downloaded', handleUpdateDownloaded);
+      const removeDownloadProgress = window.kg.on('download-progress', handleDownloadProgress);
       
       return () => {
         removeUpdateAvailable?.();
@@ -54,7 +54,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
     }
 
     return () => {
-      // Cleanup is handled by the returned functions from window.api.on
+      // Cleanup is handled by the returned functions from window.kg.on
     };
   }, []);
 
@@ -66,7 +66,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
 
     try {
       // Trigger download via electron-updater
-      await window.api.invoke('check-for-updates');
+      await window.kg.invoke('check-for-updates');
     } catch (error) {
       logger.error('Failed to download update:', error as Record<string, any>);
       setIsDownloading(false);
@@ -76,7 +76,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
   const handleInstallUpdate = async () => {
     setIsInstalling(true);
     try {
-      await window.api.invoke('install-update');
+      await window.kg.invoke('install-update');
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
@@ -91,7 +91,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
 
   const handleOpenGitHub = () => {
     if (updateInfo?.version) {
-      window.api.invoke('system:openExternal', `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`);
+      window.kg.invoke('system:openExternal', `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`);
     }
   };
 

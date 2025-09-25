@@ -325,6 +325,11 @@ interface ElectronAPI extends
 declare global {
   interface Window {
     api: ElectronAPI;
+    kg: {
+      query: (operation: string, params?: any) => Promise<any>;
+      system: (operation: string, params?: any) => Promise<any>;
+      on: (channel: string, callback: (...args: any[]) => void) => () => void;
+    };
   }
 }
 

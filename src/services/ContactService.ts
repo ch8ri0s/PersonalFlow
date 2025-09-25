@@ -1,25 +1,21 @@
-import { ContactOrchestratorService } from './contact/ContactOrchestratorService';
+import { ContactCoreService } from './contact/ContactCoreService';
 import { DatabaseService } from '../types/services';
 
 /**
- * ContactService - Refactored with Decomposed Modules
+ * ContactService - Simplified Direct Service
  *
- * Main service that extends ContactOrchestratorService for
+ * Main service that extends ContactCoreService for
  * maintainability while preserving backward compatibility.
  *
- * This refactored version delegates all operations to the orchestrator
- * which coordinates specialized service modules:
- * - ContactCoreService: CRUD operations
- * - ContactQueryService: Advanced querying
- * - ContactOperationsService: Bulk operations
- * - Existing specialized services for tags, methods, AI, etc.
+ * This simplified version directly extends core service
+ * without unnecessary orchestration layers.
  */
-export class ContactService extends ContactOrchestratorService {
+export class ContactService extends ContactCoreService {
   constructor(db: DatabaseService) {
     super(db);
   }
 
-  // All methods are now delegated to the parent ContactOrchestratorService
+  // All methods are now delegated to the parent ContactCoreService
   // This class exists purely for backward compatibility and registration purposes
 }
 

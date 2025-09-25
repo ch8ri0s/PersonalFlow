@@ -124,7 +124,7 @@ export const NetworkHealthDashboard: React.FC<NetworkHealthDashboardProps> = ({
       logger.info('Fetching network health metrics', { userId, timeframe });
 
       // Get current health metrics
-      const healthResult = await window.api.invoke('relationship:getNetworkHealth', {
+      const healthResult = await window.kg.invoke('relationship:getNetworkHealth', {
         user_id: userId,
         include_segments: true,
         include_recommendations: showRecommendations,
@@ -138,7 +138,7 @@ export const NetworkHealthDashboard: React.FC<NetworkHealthDashboardProps> = ({
 
       // Get time series data for trends
       if (showTrends) {
-        const trendsResult = await window.api.invoke('relationship:getNetworkTrends', {
+        const trendsResult = await window.kg.invoke('relationship:getNetworkTrends', {
           user_id: userId,
           timeframe,
           granularity: timeframe === 'week' ? 'day' : timeframe === 'month' ? 'week' : 'month',

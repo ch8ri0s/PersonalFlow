@@ -60,8 +60,8 @@ const Network: React.FC = () => {
   useEffect(() => {
     const bootstrapCenter = async () => {
       try {
-        if (window.api?.getEntityStats) {
-          const stats = await window.api.getEntityStats();
+        if (window.kg?.getEntityStats) {
+          const stats = await window.kg.getEntityStats();
           if (stats?.success && stats.data) {
             const primary =
               (stats.data as any).primaryEntityId ||
@@ -76,8 +76,8 @@ const Network: React.FC = () => {
             }
           }
         }
-        if (window.api?.searchEntities) {
-          const res = await window.api.searchEntities({ text: '', limit: 1 });
+        if (window.kg?.searchEntities) {
+          const res = await window.kg.searchEntities({ text: '', limit: 1 });
           if (res?.success && Array.isArray(res.data) && res.data[0]?.id) {
             setSelectedEntityId(res.data[0].id);
             return;
@@ -111,8 +111,8 @@ const Network: React.FC = () => {
 
     debounceRef.current = window.setTimeout(async () => {
       try {
-        if (!window.api?.searchEntities) return;
-        const res = await window.api.searchEntities({
+        if (!window.kg?.searchEntities) return;
+        const res = await window.kg.searchEntities({
           text: searchQuery,
           limit: 8,
         });

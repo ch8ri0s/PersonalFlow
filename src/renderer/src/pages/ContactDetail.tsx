@@ -130,7 +130,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     if (!contact?.id) return;
 
     try {
-      const notesResult = await window.api.invoke(
+      const notesResult = await window.kg.invoke(
         'get-notes-by-contact-id',
         contact.id
       );
@@ -258,8 +258,8 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
 
     try {
       logger.debug('Starting LinkedIn enhancement...', {
-        windowApiAvailable: !!window.api,
-        invokeAvailable: typeof window.api.invoke,
+        windowApiAvailable: !!window.kg,
+        invokeAvailable: typeof window.kg.invoke,
       });
 
       // Check if LinkedIn credentials are set
@@ -289,7 +289,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
 
       // Call enhanced LinkedIn scraping
       logger.debug('Calling enhanced LinkedIn scraping...');
-      const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
+      const result = await window.kg.invoke('linkedin:scrapeProfileEnhanced', {
         query: searchQuery,
         options: {
           debug: false, // Set to true for debugging

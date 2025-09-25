@@ -174,7 +174,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const contactsResponse = await window.api?.invoke(
+      const contactsResponse = await window.kg?.invoke(
         'company:getContactsByCompanyId',
         company.id
       );
@@ -183,12 +183,12 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({
       }
       try {
         const entityResponse =
-          await window.api?.knowledgeGraph?.getEntityByCompanyId(company.id);
+          await window.kg?.knowledgeGraph?.getEntityByCompanyId(company.id);
         if (entityResponse?.success && entityResponse.data) {
           const entityData = entityResponse.data;
           setEntity(entityData);
           const networkResponse =
-            await window.api?.knowledgeGraph?.getEntityNetwork(
+            await window.kg?.knowledgeGraph?.getEntityNetwork(
               entityData.id,
               2
             );
@@ -199,7 +199,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({
       } catch (_kgError) {
         logger.info('Knowledge graph data not available for this company');
       }
-      const bookmarkStatus = await window.api?.invoke(
+      const bookmarkStatus = await window.kg?.invoke(
         'company:getBookmarkStatus',
         company.id
       );
@@ -250,7 +250,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({
 
   const handleBookmark = async () => {
     try {
-      const result = await window.api?.invoke(
+      const result = await window.kg?.invoke(
         'company:toggleBookmark',
         company.id
       );

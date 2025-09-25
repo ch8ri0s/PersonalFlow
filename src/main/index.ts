@@ -26,7 +26,7 @@ import {
   shutdownServices,
   getServices,
 } from '../electron/serviceManager';
-import { registerAllHandlers } from '../electron/handlers/indexHandlers';
+import { registerAllHandlers } from '../electron/handlers/unifiedHandlers';
 import { logger } from '../utils/logger';
 import { AppSecurityService } from '../services/security/AppSecurityService';
 import { Services } from '../types/serviceManager';
@@ -188,18 +188,15 @@ async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise
       logger.info('App security initialized successfully');
     }
 
-    // Set up IPC handlers AFTER services are ready
-    logger.info('Registering IPC handlers...');
-    const handlersRegistered = await registerAllHandlers(
-      ipcMain,
-      services as any,
-      mainWindow
-    );
-    if (!handlersRegistered) {
-      logger.error('Failed to register IPC handlers');
+    // Set up simplified IPC handlers AFTER services are ready
+    logger.info('Registering simplified IPC handlers...');
+    try {
+      registerAllHandlers(services as any, mainWindow);
+      logger.info('Simplified IPC handlers registered successfully');
+    } catch (error) {
+      logger.error('Failed to register IPC handlers:', error as Error);
       return false;
     }
-    logger.info('IPC handlers registered successfully');
 
     // Notify renderer that services are ready
     if (mainWindow && !mainWindow.isDestroyed()) {

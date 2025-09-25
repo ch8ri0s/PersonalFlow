@@ -98,7 +98,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
   const checkGmailStatus = async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
-      const api = window.api as any;
+      const api = window.kg as any;
       logger.debug('Checking Gmail connection status');
       logger.debug('Available API methods', {
         gmailMethods: Object.keys(api).filter((key) => key.includes('gmail')),
@@ -165,7 +165,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
   const handleConnectGmail = async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
-      const api = window.api as any;
+      const api = window.kg as any;
       const response = await api['gmail:startOAuth']();
 
       if (response.success) {
@@ -359,7 +359,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
                   <div className="flex items-start justify-between">
                     <div className="flex items-start space-x-3 flex-1">
                       <Avatar className="h-10 w-10">
-                        <AvatarImage src="" />
+                        <AvatarImage src=" />
                         <AvatarFallback>
                           {suggestion.name
                             .split(' ')

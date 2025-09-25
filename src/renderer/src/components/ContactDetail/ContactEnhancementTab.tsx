@@ -67,7 +67,7 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
   const handleApplyEnhancements = async (selectedEnhancements: any) => {
     try {
       // Apply the selected enhancements to the contact
-      const updateResult = await window.api.invoke(
+      const updateResult = await window.kg.invoke(
         'contact:update',
         contact.id,
         selectedEnhancements

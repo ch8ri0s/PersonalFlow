@@ -10,52 +10,52 @@ interface IAnalyticsService {
 
 class AnalyticsService implements IAnalyticsService {
   async trackEvent(event: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.api?.analyticsTrack) {
+    if (!window.kg?.analyticsTrack) {
       logger.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.api.analyticsTrack(event, properties)
+      await window.kg.analyticsTrack(event, properties)
     } catch (error) {
       logger.error('Failed to track event:', { error })
     }
   }
 
   async trackPageView(url: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.api?.analyticsPage) {
+    if (!window.kg?.analyticsPage) {
       logger.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.api.analyticsPage(url, properties)
+      await window.kg.analyticsPage(url, properties)
     } catch (error) {
       logger.error('Failed to track page view:', { error })
     }
   }
 
   async identifyUser(userId: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.api?.analyticsIdentify) {
+    if (!window.kg?.analyticsIdentify) {
       logger.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.api.analyticsIdentify(userId, properties)
+      await window.kg.analyticsIdentify(userId, properties)
     } catch (error) {
       logger.error('Failed to identify user:', { error })
     }
   }
 
   async flush(): Promise<void> {
-    if (!window.api?.analyticsFlush) {
+    if (!window.kg?.analyticsFlush) {
       logger.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.api.analyticsFlush()
+      await window.kg.analyticsFlush()
     } catch (error) {
       logger.error('Failed to flush analytics:', { error })
     }

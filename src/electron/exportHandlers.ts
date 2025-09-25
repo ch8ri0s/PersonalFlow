@@ -65,9 +65,9 @@ function registerExportHandlers(
           }
 
           // Execute the export
-          await contactService.exportContacts(result.filePath, format);
+          await contactService.exportContacts((result as any).filePath, format);
 
-          return { success: true, data: { filePath: result.filePath } };
+          return { success: true, data: { filePath: (result as any).filePath } };
 
         } catch (error) {
           logger.error('Error exporting contacts:', { error });

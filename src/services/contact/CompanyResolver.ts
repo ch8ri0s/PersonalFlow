@@ -1,7 +1,12 @@
 import { ServiceResult } from '../../types/services';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import { CompanyService } from '../company/CompanyService';
-import { WorkflowStepData } from './ContactWorkflowOrchestrator';
+// WorkflowStepData type - was in deleted ContactWorkflowOrchestrator
+interface WorkflowStepData {
+  contact: any;
+  companyData?: any;
+  [key: string]: any;
+}
 import { logger } from '../../utils/logger';
 
 /**

@@ -195,7 +195,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
     setIsGenerating(true);
     try {
       // Call appropriate API based on suggestion type
-      const api = window.api as any;
+      const api = window.kg as any;
 
       switch (suggestion.type) {
         case 'export':

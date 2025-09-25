@@ -90,8 +90,8 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
       // Try to get AI-powered insights if available
       let aiInsights: CompanyInsight[] = [];
       try {
-        if (window.api?.ai?.generateCompanyInsights) {
-          const aiResult = await window.api.ai.generateCompanyInsights({
+        if (window.kg?.ai?.generateCompanyInsights) {
+          const aiResult = await window.kg.ai.generateCompanyInsights({
             companyName,
             contacts,
             observations,

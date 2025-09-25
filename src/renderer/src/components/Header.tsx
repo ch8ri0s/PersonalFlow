@@ -17,7 +17,7 @@ const Header: React.FC<HeaderProps> = ({
 
   const handleSync = async () => {
     try {
-      await (window.api as any).invoke('sync:start');
+      await (window.kg as any).invoke('sync:start');
     } catch (error) {
       logger.error('Sync error:', { error });
       // Show error notification

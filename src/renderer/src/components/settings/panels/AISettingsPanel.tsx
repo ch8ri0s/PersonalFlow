@@ -56,7 +56,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
     (async () => {
       try {
         // @ts-ignore - safe invoke wrapper exists in preload
-        const info = await window.api.invoke('ai:getLocalModelInfo');
+        const info = await window.kg.invoke('ai:getLocalModelInfo');
         if (info && info.success && info.data?.modelId) {
           setLocalModelId(info.data.modelId);
         }

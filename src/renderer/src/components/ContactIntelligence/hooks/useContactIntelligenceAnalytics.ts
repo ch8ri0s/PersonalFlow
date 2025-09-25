@@ -13,8 +13,8 @@ export const useContactIntelligenceAnalytics = (): UseContactIntelligenceAnalyti
    */
   const safeTrack = useCallback((eventName: string, properties: Record<string, any>) => {
     try {
-      if (window.api?.analytics?.track) {
-        window.api.analytics.track(eventName, {
+      if (window.kg?.analytics?.track) {
+        window.kg.analytics.track(eventName, {
           ...properties,
           component: 'contact_intelligence_panel',
           timestamp: new Date().toISOString()

@@ -41,7 +41,7 @@ const Companies: React.FC = () => {
       logger.debug('Starting AI company processing from contacts');
 
       // Use unified data service for company processing
-      const result = await window.api.invoke(
+      const result = await window.kg.invoke(
         'company:processAllContacts'
       );
 
@@ -106,7 +106,7 @@ const Companies: React.FC = () => {
         }
       />
 
-      <TableCard title="" elevation="sm" aria-label="Companies table"
+      <TableCard title=" elevation="sm" aria-label="Companies table"
 contentId="companies-table">
         <VirtualizedCompaniesTable ref={companiesTableRef} />
       </TableCard>

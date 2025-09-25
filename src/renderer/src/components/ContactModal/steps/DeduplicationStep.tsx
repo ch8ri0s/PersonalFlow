@@ -90,7 +90,7 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
   const loadCurrentPrompt = async () => {
     try {
       setIsLoadingPrompt(true);
-      const response = await window.api.invoke('contact:getDeduplicationConfig');
+      const response = await window.kg.invoke('contact:getDeduplicationConfig');
       if (response.success && response.data?.prompt) {
         setCustomPrompt(response.data.prompt);
         setHasCustomPrompt(true);
@@ -125,7 +125,7 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
         company: contactData.company || ''
       };
 
-      const response = await window.api.invoke('contact:checkDuplicates', formattedData);
+      const response = await window.kg.invoke('contact:checkDuplicates', formattedData);
 
       clearInterval(progressInterval);
       setProgress(100);
@@ -211,7 +211,7 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
   const updatePrompt = async () => {
     try {
       setIsLoadingPrompt(true);
-      await window.api.invoke('contact:updateDeduplicationPrompt', customPrompt);
+      await window.kg.invoke('contact:updateDeduplicationPrompt', customPrompt);
       setHasCustomPrompt(true);
       logger.info('DeduplicationStep: Prompt updated successfully');
       

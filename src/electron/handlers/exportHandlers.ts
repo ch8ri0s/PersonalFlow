@@ -3,6 +3,7 @@
  * Handles all IPC requests related to data exports (CSV, PDF, etc.) using HandlerFactory pattern
  */
 import { IpcMain, BrowserWindow, dialog, app } from 'electron';
+import type { SaveDialogReturnValue } from 'electron';
 import { join } from 'path';
 import { logger } from '../../utils/logger';
 import { ContactService, ServiceResult } from '../../types/services';
@@ -62,6 +63,7 @@ class ExportServiceWrapper {
     })) as unknown as { canceled: boolean; filePath?: string };
 
     if (result.canceled || !result.filePath) {
+
       return {
         success: false,
         message: 'Export canceled by user',
@@ -75,6 +77,7 @@ class ExportServiceWrapper {
       success: true,
       data: { filePath: result.filePath },
     } as ExportResult;
+
   }
 
   async exportContactDetails(
@@ -97,6 +100,7 @@ class ExportServiceWrapper {
     })) as unknown as { canceled: boolean; filePath?: string };
 
     if (result.canceled || !result.filePath) {
+
       return {
         success: false,
         message: 'Export canceled by user',
@@ -114,6 +118,7 @@ class ExportServiceWrapper {
       success: true,
       data: { filePath: result.filePath },
     } as ExportResult;
+
   }
 }
 

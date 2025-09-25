@@ -8,6 +8,7 @@ import { Services } from '../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { z } from 'zod';
 import { createSuccessResult } from '../../utils/ipcErrorHandler';
+import { GmailStatusTransformer } from '../../types/gmail.dto';
 
 /**
  * Register all Gmail-related IPC handlers using HandlerFactory pattern
@@ -96,7 +97,12 @@ export function registerGmailHandlers(
         logger.info('Getting Gmail connection status');
         const status = await gmailService.getConnectionStatus();
         logger.info('📡 Gmail connection status from service:', { status });
-        return createSuccessResult(status);
+
+        // Use DTO transformer for clean separation of concerns
+        const dto = GmailStatusTransformer.toDTO(status);
+
+        logger.info('📡 Transformed Gmail status DTO for frontend:', { dto });
+        return createSuccessResult(dto);
       },
       {
         context: 'Gmail Handler',
@@ -114,17 +120,20 @@ export function registerGmailHandlers(
         logger.info('Force reloading Gmail credentials');
         await gmailService.reloadCredentials();
         const status = await gmailService.getConnectionStatus();
-        logger.info('📡 Gmail connection status after force reload:', { status });
+        logger.info('📡 Gmail connection status after force reload:', {
+          status,
+        });
 
-        // Map backend field names to frontend-expected field names
-        const mappedStatus = {
-          connected: status.isConnected,
-          email: status.userEmail,
-          lastSync: status.lastConnected,
-        };
+        // Use DTO transformer for consistent field mapping
+        const dto = GmailStatusTransformer.toDTO(status);
 
-        logger.info('📡 Mapped Gmail status for frontend after reload:', { mappedStatus });
-        return createSuccessResult(mappedStatus, 'Credentials reloaded successfully');
+        logger.info('📡 Transformed Gmail status DTO after reload:', {
+          dto,
+        });
+        return createSuccessResult(
+          dto,
+          'Credentials reloaded successfully'
+        );
       },
       {
         context: 'Gmail Handler',

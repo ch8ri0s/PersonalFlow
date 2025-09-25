@@ -110,9 +110,7 @@ export async function registerAllHandlers(
         register: () => {
           logger.info('Registering security handlers');
           registerSecurityHandlers(ipcMain);
-          return ['app:lock', 'app:unlock', 'app:security-status', 'app:is-locked',
-                  'app:configure-security', 'secure:store', 'secure:retrieve',
-                  'secure:delete', 'security:get-csp-nonce', 'security:validate-migration'];
+          return ['app:lock', 'app:unlock', 'app:is-locked'];
         },
         requires: [], // Security is standalone
       },

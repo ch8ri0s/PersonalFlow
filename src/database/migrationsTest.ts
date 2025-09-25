@@ -6,7 +6,7 @@
  */
 import path from 'path';
 import fs from 'fs';
-import Database from 'better-sqlite3';
+import Database from 'better-sqlite3-multiple-ciphers';
 import { createMigrator } from './migrationConfig';
 import { logger } from '../utils/logger';
 

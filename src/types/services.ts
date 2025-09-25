@@ -1,7 +1,7 @@
 /**
  * TypeScript definitions for service-related types
  */
-import type { Database as SqliteDatabase } from 'better-sqlite3';
+import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
 import {
   User,
   Contact,

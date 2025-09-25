@@ -3,7 +3,7 @@
  * This addresses critical performance issues identified in code review
  */
 
-import { Database } from 'better-sqlite3';
+import { Database } from 'better-sqlite3-multiple-ciphers';
 import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {

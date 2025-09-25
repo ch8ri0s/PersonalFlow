@@ -5,7 +5,7 @@
  * established by Contact, Gmail, and KnowledgeGraph services.
  */
 
-import { Database } from 'better-sqlite3';
+import { Database } from 'better-sqlite3-multiple-ciphers';
 import { Umzug } from 'umzug';
 
 export type DatabaseConnectionState =

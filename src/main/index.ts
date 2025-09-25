@@ -28,7 +28,7 @@ import {
 } from '../electron/serviceManager';
 import { registerAllHandlers } from '../electron/handlers/indexHandlers';
 import { logger } from '../utils/logger';
-import { SecurityOrchestrator } from '../services/security/SecurityOrchestrator';
+import { AppSecurityService } from '../services/security/AppSecurityService';
 import { Services } from '../types/serviceManager';
 
 const isDev =
@@ -176,26 +176,16 @@ async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise
 
     logger.info('✅ All services initialized successfully');
 
-    // Initialize security architecture for single-user app
-    logger.info('Initializing security architecture...');
-    const securityOrchestrator = SecurityOrchestrator.getInstance();
-    const securityResult = await securityOrchestrator.initializeAllSecurity({
-      enableBiometrics: true,
-      autoLockTimeout: 30,
-      enableCSPNonces: true,
-      strictMigrationValidation: true
-    });
+    // Initialize simplified security for single-user app
+    logger.info('Initializing app security...');
+    const appSecurity = AppSecurityService.getInstance();
+    const securityResult = await appSecurity.initialize();
 
     if (!securityResult.success) {
-      logger.error('Failed to initialize security architecture', { error: securityResult.error });
+      logger.error('Failed to initialize app security', { error: securityResult.error });
       // Continue anyway as security is not critical for app functionality
     } else {
-      logger.info('Security architecture initialized successfully');
-
-      // Apply CSP headers to main window
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        await securityOrchestrator.setupWindowSecurity(mainWindow);
-      }
+      logger.info('App security initialized successfully');
     }
 
     // Set up IPC handlers AFTER services are ready

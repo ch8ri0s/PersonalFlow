@@ -9,7 +9,7 @@
 import { join, dirname } from 'path';
 import fs from 'fs';
 import os from 'os';
-import Database from 'better-sqlite3';
+import Database from 'better-sqlite3-multiple-ciphers';
 import { fileURLToPath } from 'url';
 import { SCHEMA_VERSION, TABLES, INDEXES, VIEWS } from '../../../utils/dbSchema';
 import { logger } from '../../../utils/logger';

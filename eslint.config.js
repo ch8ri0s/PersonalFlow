@@ -63,11 +63,14 @@ export default [
       'no-unused-vars': 'off',
 
       // TypeScript rules
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_' },
+      ],
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-require-imports': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
-      
+
       // React rules
       'react/prop-types': 'off',
       'react/jsx-max-depth': ['error', { max: 6 }],
@@ -79,53 +82,69 @@ export default [
           unnamedComponents: 'arrow-function',
         },
       ],
-      
+
       // React Hooks rules
       'react-hooks/exhaustive-deps': 'warn',
       'react-hooks/rules-of-hooks': 'error',
-      
+
       // Maintainability rules
-      'max-lines': ['error', { max: 500, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 100, skipComments: true, skipBlankLines: true }],
-      'complexity': ['error', { max: 10 }],
+      'max-lines': [
+        'error',
+        { max: 500, skipComments: true, skipBlankLines: true },
+      ],
+      'max-lines-per-function': [
+        'error',
+        { max: 100, skipComments: true, skipBlankLines: true },
+      ],
+      complexity: ['error', { max: 10 }],
       'max-depth': ['error', { max: 4 }],
       'max-nested-callbacks': ['error', { max: 2 }],
       'max-params': ['error', { max: 5 }],
-      
+
       // Import rules (simplified for flat config)
       // TODO: Re-enable import rules when eslint-plugin-import supports flat config
-      
+
       // Disallow console statements (use centralized logger instead)
       'no-console': 'error',
-      
+
       // Disallow legacy duplicate imports
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              group: ['**/ContactService.original', '**/GmailAuthenticationService.original'],
-              message: 'Legacy duplicate detected. Use the unified service module instead.',
+              group: [
+                '**/ContactService.original',
+                '**/GmailAuthenticationService.original',
+              ],
+              message:
+                'Legacy duplicate detected. Use the unified service module instead.',
             },
           ],
         },
       ],
     },
   },
-  
+
   // Stricter rules for renderer components
   {
     files: ['src/renderer/**/*.tsx'],
     rules: {
-      'max-lines': ['error', { max: 300, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 80, skipComments: true, skipBlankLines: true }],
+      'max-lines': [
+        'error',
+        { max: 300, skipComments: true, skipBlankLines: true },
+      ],
+      'max-lines-per-function': [
+        'error',
+        { max: 80, skipComments: true, skipBlankLines: true },
+      ],
       'react/jsx-max-depth': ['error', { max: 5 }],
-      'complexity': ['error', { max: 8 }],
+      complexity: ['error', { max: 8 }],
       'max-depth': ['error', { max: 3 }],
       'max-params': ['error', { max: 4 }],
     },
   },
-  
+
   // Relaxed rules for shadcn components
   {
     files: ['src/renderer/src/ui/shadcn/**/*'],
@@ -137,13 +156,13 @@ export default [
     rules: {
       'max-lines': 'off',
       'max-lines-per-function': 'off',
-      'complexity': 'off',
+      complexity: 'off',
       'max-depth': 'off',
       'max-params': 'off',
       'react/jsx-max-depth': 'off',
     },
   },
-  
+
   // Relaxed rules for figma_make components
   {
     files: ['figma_make/**/*'],
@@ -155,19 +174,19 @@ export default [
     rules: {
       'max-lines': 'off',
       'max-lines-per-function': 'off',
-      'complexity': 'off',
+      complexity: 'off',
       'max-depth': 'off',
       'max-params': 'off',
     },
   },
-  
+
   // Global ignores (replaces .eslintignore)
   {
     ignores: [
       'figma_export/',
       'figma_export/**/*',
       'figma_make/',
-      'figma_make/**/*', 
+      'figma_make/**/*',
       'cypress/',
       'cypress/**/*',
       'cypress.config.ts',
@@ -199,6 +218,8 @@ export default [
       'src/electron/preload/**/*',
       'src/utils/validation.ts',
       'src/utils/test-utils.tsx',
+      'my-docs/',
+      'my-docs/**/*',
     ],
   },
 ];

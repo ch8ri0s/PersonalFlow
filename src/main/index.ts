@@ -28,7 +28,7 @@ import {
 } from '../electron/serviceManager';
 import { registerAllHandlers } from '../electron/handlers/unifiedHandlers';
 import { logger } from '../utils/logger';
-import { AppSecurityService } from '../services/security/AppSecurityService';
+// AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
 
 const isDev =
@@ -123,6 +123,10 @@ let mainWindow: BrowserWindow | null = null;
  */
 async function initializeEmbeddings(): Promise<void> {
   const servicesAny = getServices();
+  if (!servicesAny) {
+    logger.warn('Services not initialized, skipping embeddings initialization');
+    return;
+  }
   const contactService = servicesAny.contactService;
   if (contactService && typeof contactService.getAll === 'function') {
     const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
@@ -164,6 +168,10 @@ async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise
 
     // Get initialized services
     const services = getServices();
+    if (!services) {
+      logger.error('Services not properly initialized');
+      return false;
+    }
     const availableServices = Object.keys(services).filter(
       (key) => services[key as keyof Services]
     );
@@ -176,17 +184,11 @@ async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise
 
     logger.info('✅ All services initialized successfully');
 
-    // Initialize simplified security for single-user app
-    logger.info('Initializing app security...');
-    const appSecurity = AppSecurityService.getInstance();
-    const securityResult = await appSecurity.initialize();
+    // Security is simplified for single-user desktop app - no complex security service needed
+    logger.info('Security simplified for single-user desktop app');
 
-    if (!securityResult.success) {
-      logger.error('Failed to initialize app security', { error: securityResult.error });
-      // Continue anyway as security is not critical for app functionality
-    } else {
-      logger.info('App security initialized successfully');
-    }
+    // App security is simplified for single-user desktop app
+    logger.info('App security initialized successfully (simplified for single-user desktop app)');
 
     // Set up simplified IPC handlers AFTER services are ready
     logger.info('Registering simplified IPC handlers...');

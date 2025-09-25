@@ -326,8 +326,80 @@ declare global {
   interface Window {
     api: ElectronAPI;
     kg: {
+      // Legacy query method for backward compatibility
       query: (operation: string, params?: any) => Promise<any>;
       system: (operation: string, params?: any) => Promise<any>;
+
+      // Modern KG-first interface
+      invoke: (channel: string, params?: any) => Promise<any>;
+
+      // Core entity operations
+      entity: {
+        create: (type: string, data: any) => Promise<any>;
+        get: (id: string) => Promise<any>;
+        update: (id: string, data: any) => Promise<any>;
+        delete: (id: string) => Promise<any>;
+        search: (query: any) => Promise<any>;
+        getByType: (type: string, filters?: any) => Promise<any>;
+      };
+
+      // Relationship operations
+      relation: {
+        create: (fromId: string, toId: string, type: string, properties?: any) => Promise<any>;
+        get: (id: string) => Promise<any>;
+        delete: (id: string) => Promise<any>;
+        traverse: (entityId: string, options?: any) => Promise<any>;
+        network: (entityId: string, degrees?: number) => Promise<any>;
+      };
+
+      // Unified search
+      search: {
+        semantic: (query: string, options?: any) => Promise<any>;
+        byEmail: (email: string) => Promise<any>;
+        byPhone: (phone: string) => Promise<any>;
+        duplicates: (entityId: string) => Promise<any>;
+        fullText: (query: string, entityTypes?: string[]) => Promise<any>;
+      };
+
+      // Workflow operations
+      workflow: {
+        createContact: (data: any) => Promise<any>;
+        mergeEntities: (primaryId: string, secondaryIds: string[]) => Promise<any>;
+        importData: (data: any, format: string) => Promise<any>;
+        deduplicateAll: () => Promise<any>;
+      };
+
+      // Intelligence/AI operations
+      intelligence: {
+        generateText: (prompt: string, options?: any) => Promise<any>;
+        enrichEntity: (entityId: string, options?: any) => Promise<any>;
+        extractEntities: (text: string, options?: any) => Promise<any>;
+        generateEmbedding: (text: string) => Promise<any>;
+      };
+
+      // Settings as entities
+      settings: {
+        get: (key?: string) => Promise<any>;
+        set: (key: string, value: any) => Promise<any>;
+        getAll: () => Promise<any>;
+        update: (settings: any) => Promise<any>;
+      };
+
+      // User management
+      user: {
+        getCurrent: () => Promise<any>;
+        update: (data: any) => Promise<any>;
+        getPreferences: () => Promise<any>;
+        setPreference: (key: string, value: any) => Promise<any>;
+      };
+
+      // System utilities
+      system: {
+        getAppInfo: () => Promise<any>;
+        openExternal: (url: string) => Promise<any>;
+      };
+
+      // Events
       on: (channel: string, callback: (...args: any[]) => void) => () => void;
     };
   }

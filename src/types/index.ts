@@ -6,4 +6,4 @@ import { IpcCommands, IpcEvents } from './ipc';
 
 // Re-export main types from database.ts for consistency
 export type { Contact, ContactEmail, ContactPhone, ContactMeetingId, ContactCompany, Organization } from './database';
-export type { Company } from '../services/company/CompanyService'; 
+// Company type is now handled through KG entities 

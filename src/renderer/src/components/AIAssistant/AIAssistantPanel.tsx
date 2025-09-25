@@ -1,4 +1,4 @@
-/* eslint-disable max-lines, max-lines-per-function, complexity, no-undef */
+/* eslint-disable max-lines, max-lines-per-function, complexity */
 import React from 'react';
 import {
   X,

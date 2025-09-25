@@ -1,6 +1,6 @@
 /**
  * DI Compatibility Layer
- * 
+ *
  * Provides backward compatibility with the existing serviceManager.ts API
  * while using the new DI system underneath. This allows for a gradual
  * migration without breaking existing code.
@@ -19,16 +19,16 @@ let globalServices: Services | null = null;
  */
 export async function initializeServices(): Promise<boolean> {
   logger.info('Initializing services using DI container');
-  
+
   const success = await diServiceManager.initializeServices();
-  
+
   if (success) {
     globalServices = diServiceManager.getServices();
     logger.info('Services initialized successfully with DI container');
   } else {
     logger.error('Failed to initialize services with DI container');
   }
-  
+
   return success;
 }
 
@@ -38,7 +38,9 @@ export async function initializeServices(): Promise<boolean> {
  */
 export function getServices(): Services {
   if (!globalServices) {
-    logger.warn('Services not yet initialized, returning empty services object');
+    logger.warn(
+      'Services not yet initialized, returning empty services object'
+    );
     // Return a services object with all null values
     return {
       db: null,
@@ -76,9 +78,17 @@ export function getServices(): Services {
       taggingService: null,
       companyIntelligenceService: null,
       relationshipService: null,
+      // Knowledge Graph Services (7 core services)
+      kgEntityService: null,
+      kgRelationshipService: null,
+      kgSearchService: null,
+      kgIntelligenceService: null,
+      kgWorkflowService: null,
+      kgSettingsService: null,
+      kgUserService: null,
     };
   }
-  
+
   return globalServices;
 }
 
@@ -88,16 +98,16 @@ export function getServices(): Services {
  */
 export async function shutdownServices(): Promise<boolean> {
   logger.info('Shutting down services using DI container');
-  
+
   const success = await diServiceManager.shutdown();
   globalServices = null;
-  
+
   if (success) {
     logger.info('All services shut down gracefully via DI container');
   } else {
     logger.warn('Some services did not shut down gracefully via DI container');
   }
-  
+
   return success;
 }
 
@@ -109,7 +119,7 @@ export const serviceManager = {
   getContactWorkflowOrchestrator: () => {
     const services = getServices();
     return services.contactWorkflowOrchestrator;
-  }
+  },
 };
 
 /**
@@ -131,7 +141,7 @@ export class ServiceManager {
     if (!success) {
       throw new Error('Service initialization failed');
     }
-    
+
     // Update global services reference
     globalServices = this.diManager.getServices();
   }
@@ -207,5 +217,5 @@ export const DI = {
    */
   async waitForBackgroundServices(): Promise<void> {
     return diServiceManager.waitForBackgroundInitialization();
-  }
+  },
 };

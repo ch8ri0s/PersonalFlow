@@ -13,14 +13,30 @@ import { SecureStorageService } from '../security/SecureStorageService';
 import DatabaseService from '../database';
 import SettingsService from '../SettingsService';
 import UserService from '../UserService';
-import { ContactService } from '../ContactService';
+// Import simplified contact services
+import { ContactCoreService } from '../contact-simplified/ContactCoreService';
+import { ContactDeduplicationService as SimplifiedContactDeduplicationService } from '../contact-simplified/ContactDeduplicationService';
+import { ContactIntelligenceService as SimplifiedContactIntelligenceService } from '../contact-simplified/ContactIntelligenceService';
+import { ContactKnowledgeGraphAdapter } from '../contact-simplified/ContactKnowledgeGraphAdapter';
+import { ContactWorkflowOrchestrator as SimplifiedContactWorkflowOrchestrator } from '../contact-simplified/ContactWorkflowOrchestrator';
+import { ContactService } from '../contact-simplified/ContactServiceFacade';
+
+// Other business services
 import { CompanyService } from '../company/CompanyService';
 import { CompanyDeduplicationService } from '../company/CompanyDeduplicationService';
 import { CompanyIntelligenceService } from '../company/CompanyIntelligenceService';
 import { TaggingService } from '../tagging/TaggingService';
 import KnowledgeGraphService from '../KnowledgeGraphService';
-import { EnhancedContactService } from '../EnhancedContactService';
 import ReportingService from '../ReportingService';
+
+// Import Knowledge Graph services
+import { EntityService } from '../kg/EntityService';
+import { RelationshipService as KGRelationshipService } from '../kg/RelationshipService';
+import { SearchService } from '../kg/SearchService';
+import { IntelligenceService } from '../kg/IntelligenceService';
+import { WorkflowService } from '../kg/WorkflowService';
+import { SettingsService as KGSettingsService } from '../kg/SettingsService';
+import { UserService as KGUserService } from '../kg/UserService';
 
 // Import all services that were being dynamically loaded
 import { GmailService } from '../gmail/index';
@@ -36,11 +52,8 @@ import PaymentService from '../PaymentService';
 import { EmbeddingsService } from '../ai/EmbeddingsService';
 import VectorStoreService from '../vector/VectorStoreService';
 import { ContactVectorDeduplicationService } from '../contact/ContactVectorDeduplicationService';
-import { ContactDeduplicationService } from '../contact/ContactDeduplicationService';
-import { ContactWorkflowOrchestrator } from '../contact/ContactWorkflowOrchestrator';
 import AgentManager from '../agents/AgentManager';
 import { PrivacyCompliantAnalyticsService } from '../analytics/PrivacyCompliantAnalyticsService';
-import { ContactIntelligenceService } from '../contact/ContactIntelligenceService';
 import { RelationshipIntelligenceService } from '../RelationshipIntelligenceService';
 import { RelationshipService } from '../RelationshipService';
 import AIService from '../ai/AIService';
@@ -64,15 +77,14 @@ export interface ServiceConfig {
 
 // Service registration categories
 export enum ServiceCategory {
-   
   CORE = 'core', // Critical services (Database, Settings, etc.)
-   
+
   BUSINESS = 'business', // Business logic services
-   
+
   INTEGRATION = 'integration', // External integrations
-   
+
   UTILITY = 'utility', // Cross-cutting concerns
-   
+
   OPTIONAL = 'optional', // Optional/enhancement services
 }
 
@@ -224,21 +236,72 @@ export class ServiceRegistry {
    * Register business logic services
    */
   private registerBusinessServices(): void {
-    // Contact Service - Core business entity - exists solely as dependency for contactService
+    // ============================================
+    // Simplified Contact Services
+    // ============================================
+
+    // 1. ContactCoreService - Foundation layer for all contact operations
     this.register(
       {
-        id: 'baseContactService',
+        id: 'contactCoreService',
         factory: (db) => {
-          return new ContactService(db);
+          return new ContactCoreService(db);
         },
         dependencies: ['db'],
-        description: 'Base contact management service',
-        tags: ['business', 'contacts'],
+        description: 'Core contact CRUD operations and basic management',
+        tags: ['contact', 'core', 'crud'],
       },
       ServiceCategory.BUSINESS
     );
 
-    // Company Service
+    // 2. ContactDeduplicationService - Fuzzy and vector-based deduplication
+    this.register(
+      {
+        id: 'contactDeduplicationService',
+        factory: (
+          contactCoreService,
+          embeddingsService,
+          vectorStoreService,
+          aiService
+        ) => {
+          return new SimplifiedContactDeduplicationService(
+            contactCoreService,
+            embeddingsService,
+            vectorStoreService,
+            aiService
+          );
+        },
+        dependencies: ['contactCoreService'],
+        optional: false, // Always available with graceful degradation
+        backgroundInit: false,
+        description:
+          'Contact deduplication with fuzzy matching and optional vector similarity',
+        tags: ['contact', 'deduplication', 'fuzzy-matching'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 3. ContactIntelligenceService - AI-powered enhancements
+    this.register(
+      {
+        id: 'contactIntelligenceService',
+        factory: (contactCoreService, aiService, companyService) => {
+          return new SimplifiedContactIntelligenceService(
+            contactCoreService,
+            aiService,
+            companyService
+          );
+        },
+        dependencies: ['contactCoreService'],
+        optional: false, // Always available with graceful degradation
+        backgroundInit: false,
+        description: 'AI-powered contact enhancement and intelligence',
+        tags: ['contact', 'intelligence', 'ai', 'enhancement'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // Company Service (keep existing)
     this.register(
       {
         id: 'companyService',
@@ -252,7 +315,7 @@ export class ServiceRegistry {
       ServiceCategory.BUSINESS
     );
 
-    // Company Deduplication Service - Advanced fuzzy matching and deduplication
+    // Company Deduplication Service (keep existing)
     this.register(
       {
         id: 'companyDeduplicationService',
@@ -260,13 +323,14 @@ export class ServiceRegistry {
           return new CompanyDeduplicationService(db);
         },
         dependencies: ['db'],
-        description: 'Company deduplication with fuzzy matching and vector similarity',
+        description:
+          'Company deduplication with fuzzy matching and vector similarity',
         tags: ['business', 'companies', 'deduplication'],
       },
       ServiceCategory.BUSINESS
     );
 
-    // Knowledge Graph Service - Optional but important for relationships
+    // Knowledge Graph Service (keep existing)
     this.register(
       {
         id: 'knowledgeGraphService',
@@ -282,19 +346,101 @@ export class ServiceRegistry {
       ServiceCategory.BUSINESS
     );
 
-    // Enhanced Contact Service - Wraps base service with AI features
+    // 4. ContactKnowledgeGraphAdapter - Clean KG integration
     this.register(
       {
-        id: 'contactService',
-        factory: (baseContactService, knowledgeGraphService) => {
-          return new EnhancedContactService(
-            baseContactService,
+        id: 'contactKnowledgeGraphAdapter',
+        factory: (contactCoreService, knowledgeGraphService) => {
+          return new ContactKnowledgeGraphAdapter(
+            contactCoreService,
             knowledgeGraphService
           );
         },
-        dependencies: ['baseContactService', 'knowledgeGraphService'],
-        description: 'Enhanced contact service with AI capabilities',
-        tags: ['business', 'contacts', 'ai'],
+        dependencies: ['contactCoreService', 'knowledgeGraphService'],
+        description: 'Knowledge Graph integration adapter for contacts',
+        tags: ['contact', 'knowledge-graph', 'adapter'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 5. ContactWorkflowOrchestrator - Business workflows
+    this.register(
+      {
+        id: 'contactWorkflowOrchestrator',
+        factory: (
+          entityService,
+          relationshipService,
+          searchService,
+          contactIntelligenceService,
+          contactKnowledgeGraphAdapter,
+          databaseService
+        ) => {
+          return new SimplifiedContactWorkflowOrchestrator(
+            entityService,
+            relationshipService,
+            searchService,
+            contactIntelligenceService,
+            contactKnowledgeGraphAdapter,
+            databaseService
+          );
+        },
+        dependencies: [
+          'entityService',
+          'relationshipService',
+          'searchService',
+          'contactIntelligenceService',
+          'contactKnowledgeGraphAdapter',
+          'databaseService',
+        ],
+        description: 'Simplified contact workflow orchestration',
+        tags: ['contact', 'workflow', 'orchestration'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // ContactService Facade - Backward compatibility
+    this.register(
+      {
+        id: 'contactService',
+        factory: (
+          entityService,
+          relationshipService,
+          searchService,
+          contactIntelligenceService,
+          contactKnowledgeGraphAdapter,
+          simplifiedContactWorkflowOrchestrator
+        ) => {
+          return new ContactService(
+            entityService,
+            relationshipService,
+            searchService,
+            contactIntelligenceService,
+            contactKnowledgeGraphAdapter,
+            simplifiedContactWorkflowOrchestrator
+          );
+        },
+        dependencies: [
+          'entityService',
+          'relationshipService',
+          'searchService',
+          'contactIntelligenceService',
+          'contactKnowledgeGraphAdapter',
+          'simplifiedContactWorkflowOrchestrator',
+        ],
+        description: 'Contact service facade for backward compatibility',
+        tags: ['contact', 'facade', 'legacy-api'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // Keep baseContactService as alias for contactService for backward compatibility
+    this.register(
+      {
+        id: 'baseContactService',
+        factory: (contactService) => contactService,
+        dependencies: ['contactService'],
+        description: 'Alias for contactService (backward compatibility)',
+        tags: ['contact', 'alias'],
       },
       ServiceCategory.BUSINESS
     );
@@ -317,17 +463,27 @@ export class ServiceRegistry {
     this.register(
       {
         id: 'taggingService',
-        factory: (db, companyService, contactService, knowledgeGraphService) => {
+        factory: (
+          db,
+          companyService,
+          contactService,
+          knowledgeGraphService
+        ) => {
           const service = new TaggingService(db);
           // Set service dependencies for integration
           service.setServices({
             companyService,
             contactService,
-            knowledgeGraphService
+            knowledgeGraphService,
           });
           return service;
         },
-        dependencies: ['db', 'companyService', 'contactService', 'knowledgeGraphService'],
+        dependencies: [
+          'db',
+          'companyService',
+          'contactService',
+          'knowledgeGraphService',
+        ],
         description: 'Tag management with auto-tagging and clustering',
         tags: ['business', 'tagging', 'ai'],
       },
@@ -343,7 +499,7 @@ export class ServiceRegistry {
           // Set service dependencies for deep integration
           service.setServices({
             knowledgeGraphService,
-            taggingService
+            taggingService,
           });
           return service;
         },
@@ -362,8 +518,145 @@ export class ServiceRegistry {
           return new RelationshipService(db);
         },
         dependencies: ['db'],
-        description: 'Entity relationship management with knowledge graph backend',
+        description:
+          'Entity relationship management with knowledge graph backend',
         tags: ['business', 'relationships', 'entities'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // ============================================
+    // Knowledge Graph Core Services (7 services)
+    // ============================================
+
+    // 1. EntityService - Manages all entity CRUD operations
+    this.register(
+      {
+        id: 'kgEntityService',
+        factory: (db) => {
+          return new EntityService(db);
+        },
+        dependencies: ['db'],
+        description: 'Knowledge Graph entity CRUD operations',
+        tags: ['kg', 'entities', 'core'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 2. RelationshipService - KG relationship management (separate from legacy RelationshipService)
+    this.register(
+      {
+        id: 'kgRelationshipService',
+        factory: (db) => {
+          return new KGRelationshipService(db);
+        },
+        dependencies: ['db'],
+        description: 'Knowledge Graph relationship management',
+        tags: ['kg', 'relationships', 'core'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 3. SearchService - Unified search across the knowledge graph
+    this.register(
+      {
+        id: 'kgSearchService',
+        factory: (db) => {
+          return new SearchService(db);
+        },
+        dependencies: ['db'],
+        description: 'Knowledge Graph unified search service',
+        tags: ['kg', 'search', 'core'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 4. IntelligenceService - AI features for the knowledge graph
+    this.register(
+      {
+        id: 'kgIntelligenceService',
+        factory: (
+          db,
+          kgEntityService,
+          kgRelationshipService,
+          kgSearchService
+        ) => {
+          return new IntelligenceService(
+            db,
+            kgEntityService,
+            kgRelationshipService,
+            kgSearchService
+          );
+        },
+        dependencies: [
+          'db',
+          'kgEntityService',
+          'kgRelationshipService',
+          'kgSearchService',
+        ],
+        optional: false, // Service provides graceful degradation
+        description: 'Knowledge Graph AI and intelligence features',
+        tags: ['kg', 'intelligence', 'ai'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 5. WorkflowService - Business workflows for the knowledge graph
+    this.register(
+      {
+        id: 'kgWorkflowService',
+        factory: (
+          db,
+          kgEntityService,
+          kgRelationshipService,
+          kgSearchService,
+          kgIntelligenceService
+        ) => {
+          return new WorkflowService(
+            db,
+            kgEntityService,
+            kgRelationshipService,
+            kgSearchService,
+            kgIntelligenceService
+          );
+        },
+        dependencies: [
+          'db',
+          'kgEntityService',
+          'kgRelationshipService',
+          'kgSearchService',
+          'kgIntelligenceService',
+        ],
+        description: 'Knowledge Graph business workflows',
+        tags: ['kg', 'workflows', 'business'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 6. SettingsService - KG-based settings management (separate from core SettingsService)
+    this.register(
+      {
+        id: 'kgSettingsService',
+        factory: (db, kgEntityService) => {
+          return new KGSettingsService(db, kgEntityService);
+        },
+        dependencies: ['db', 'kgEntityService'],
+        description: 'Knowledge Graph settings management',
+        tags: ['kg', 'settings', 'configuration'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // 7. UserService - KG-based user management (separate from core UserService)
+    this.register(
+      {
+        id: 'kgUserService',
+        factory: (db, kgEntityService, settingsService) => {
+          return new KGUserService(db, kgEntityService, settingsService);
+        },
+        dependencies: ['db', 'kgEntityService', 'settingsService'],
+        description: 'Knowledge Graph user management',
+        tags: ['kg', 'users', 'identity'],
       },
       ServiceCategory.BUSINESS
     );
@@ -612,7 +905,11 @@ export class ServiceRegistry {
       {
         id: 'aiService',
         factory: (settingsService, transformersService, opikService) => {
-          return new AIService(settingsService, transformersService, opikService);
+          return new AIService(
+            settingsService,
+            transformersService,
+            opikService
+          );
         },
         dependencies: ['settingsService', 'transformersService', 'opikService'],
         optional: true,
@@ -657,70 +954,6 @@ export class ServiceRegistry {
       ServiceCategory.OPTIONAL
     );
 
-    // Contact Deduplication Service (with fuzzy matching fallback)
-    this.register(
-      {
-        id: 'contactDeduplicationService',
-        factory: (contactService) => {
-          console.log('🚀 FACTORY ENTRY: ContactDeduplicationService factory called');
-          console.log('🚀 FACTORY: ContactService received:', typeof contactService, !!contactService);
-
-          if (!contactService) {
-            throw new Error('ContactService is required for ContactDeduplicationService');
-          }
-
-          console.log('ServiceRegistry: Creating ContactDeduplicationService with contactService');
-
-          // Create service with available dependencies
-          const service = new ContactDeduplicationService(
-            contactService,
-            undefined,
-            undefined
-          );
-
-          console.log('ServiceRegistry: ContactDeduplicationService created successfully');
-          return service;
-        },
-        dependencies: ['contactService'], // Only contactService is required
-        optional: false, // Make this service always available
-        backgroundInit: false, // Initialize immediately, not in background
-        description: 'Contact deduplication with fuzzy matching and optional AI enhancement',
-        tags: ['deduplication', 'core', 'fuzzy-matching'],
-      },
-      ServiceCategory.BUSINESS // Move from OPTIONAL to BUSINESS
-    );
-
-    // Contact Workflow Orchestrator
-    this.register(
-      {
-        id: 'contactWorkflowOrchestrator',
-        factory: (
-          contactService,
-          companyService,
-          knowledgeGraphService,
-          contactDeduplicationService
-        ) => {
-          return new ContactWorkflowOrchestrator(
-            contactService,
-            companyService,
-            knowledgeGraphService,
-            contactDeduplicationService
-          );
-        },
-        dependencies: [
-          'contactService',
-          'companyService',
-          'knowledgeGraphService',
-          'contactDeduplicationService',
-        ],
-        optional: true,
-        backgroundInit: true, // Background init since it depends on AI deduplication service
-        description: 'Contact creation and management workflows',
-        tags: ['optional', 'workflow', 'orchestration'],
-      },
-      ServiceCategory.OPTIONAL
-    );
-
     // Sync Service
     this.register(
       {
@@ -753,25 +986,7 @@ export class ServiceRegistry {
       ServiceCategory.OPTIONAL
     );
 
-    // Contact Intelligence Service
-    this.register(
-      {
-        id: 'contactIntelligenceService',
-        factory: (db, contactDeduplicationService) => {
-          return new ContactIntelligenceService(
-            db,
-            contactDeduplicationService
-          );
-        },
-        dependencies: ['db', 'contactDeduplicationService'],
-        optional: true,
-        backgroundInit: true,
-        description:
-          'AI-powered contact insights and analysis with enhanced deduplication',
-        tags: ['optional', 'ai', 'intelligence'],
-      },
-      ServiceCategory.OPTIONAL
-    );
+    // Contact Intelligence Service already registered in business services section
 
     // Relationship Intelligence Service
     this.register(
@@ -783,7 +998,7 @@ export class ServiceRegistry {
           service.setServices({
             aiService,
             contactService,
-            gmailService
+            gmailService,
           });
           await service.initialize();
           return service;

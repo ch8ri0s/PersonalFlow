@@ -134,13 +134,13 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
           id: entity.id,
           label: entity.name,
           type: entity.type,
-          subType: entity.subtype,
+          subType: (entity as any).subtype,
           data: {
             entity: {
               id: entity.id,
               type: entity.type,
               name: entity.name,
-              properties: entity.metadata || {}
+              properties: (entity as any).metadata || {}
             },
             metadata: {
               isCenter: entity.id === targetEntityId,

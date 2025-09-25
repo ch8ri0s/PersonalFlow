@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { describe, it, expect, beforeEach, afterEach, jest } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, jest } from 'vitest';
 
 // Mock Electron APIs for E2E testing
 const mockElectronAPI = {
@@ -13,28 +13,28 @@ const mockElectronAPI = {
   createContact: vi.fn(),
   ipcRenderer: {
     on: vi.fn(),
-    removeListener: vi.fn()
-  }
+    removeListener: vi.fn(),
+  },
 };
 
 // Mock window.api
 (global as any).window = {
-  api: mockElectronAPI
+  api: mockElectronAPI,
 };
 
 describe('Contact Suggestion Flow E2E', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    
+
     // Reset localStorage for blacklist state
     Object.defineProperty(window, 'localStorage', {
       value: {
         getItem: vi.fn(),
         setItem: vi.fn(),
         removeItem: vi.fn(),
-        clear: vi.fn()
+        clear: vi.fn(),
       },
-      writable: true
+      writable: true,
     });
   });
 
@@ -44,15 +44,16 @@ describe('Contact Suggestion Flow E2E', () => {
 
   describe('Gmail Authorization Flow', () => {
     it('should complete OAuth flow successfully', async () => {
-      const mockAuthUrl = 'https://accounts.google.com/oauth2/auth?client_id=test...';
+      const mockAuthUrl =
+        'https://accounts.google.com/oauth2/auth?client_id=test...';
       mockElectronAPI['gmail:startOAuth'].mockResolvedValue({
         success: true,
-        data: mockAuthUrl
+        data: mockAuthUrl,
       });
 
       mockElectronAPI['gmail:getConnectionStatus'].mockResolvedValue({
         success: true,
-        data: { connected: true, email: 'test@gmail.com' }
+        data: { connected: true, email: 'test@gmail.com' },
       });
 
       // Start OAuth flow
@@ -83,7 +84,7 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should handle revoked access scenario', async () => {
       mockElectronAPI['gmail:getConnectionStatus'].mockResolvedValue({
         success: false,
-        error: 'Gmail access has been revoked'
+        error: 'Gmail access has been revoked',
       });
 
       const result = await window.api['gmail:getConnectionStatus']();
@@ -105,8 +106,8 @@ describe('Contact Suggestion Flow E2E', () => {
         additionalData: {
           company: 'Example Corp',
           suggestedFirstName: 'John',
-          suggestedLastName: 'Doe'
-        }
+          suggestedLastName: 'Doe',
+        },
       },
       {
         id: 'gmail-suggestion-2',
@@ -119,26 +120,26 @@ describe('Contact Suggestion Flow E2E', () => {
         additionalData: {
           company: 'Company Inc',
           suggestedFirstName: 'Jane',
-          suggestedLastName: 'Smith'
-        }
-      }
+          suggestedLastName: 'Smith',
+        },
+      },
     ];
 
     beforeEach(() => {
       mockElectronAPI['gmail:getConnectionStatus'].mockResolvedValue({
         success: true,
-        data: { connected: true, email: 'test@gmail.com' }
+        data: { connected: true, email: 'test@gmail.com' },
       });
     });
 
     it('should display suggestions after Gmail sync', async () => {
       mockElectronAPI['gmail:getContactSuggestions'].mockResolvedValue({
         success: true,
-        data: mockSuggestions
+        data: mockSuggestions,
       });
 
       const result = await window.api['gmail:getContactSuggestions']();
-      
+
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(2);
       expect(result.data[0].name).toBe('John Doe');
@@ -148,11 +149,11 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should handle empty suggestions gracefully', async () => {
       mockElectronAPI['gmail:getContactSuggestions'].mockResolvedValue({
         success: true,
-        data: []
+        data: [],
       });
 
       const result = await window.api['gmail:getContactSuggestions']();
-      
+
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(0);
     });
@@ -165,19 +166,25 @@ describe('Contact Suggestion Flow E2E', () => {
       mockElectronAPI['gmail:getContactSuggestions']
         .mockResolvedValueOnce({
           success: true,
-          data: firstPage
+          data: firstPage,
         })
         .mockResolvedValueOnce({
           success: true,
-          data: secondPage
+          data: secondPage,
         });
 
       // Load first page
-      const firstResult = await window.api['gmail:getContactSuggestions'](10, 0);
+      const firstResult = await window.api['gmail:getContactSuggestions'](
+        10,
+        0
+      );
       expect(firstResult.data).toHaveLength(1);
 
       // Load second page
-      const secondResult = await window.api['gmail:getContactSuggestions'](10, 10);
+      const secondResult = await window.api['gmail:getContactSuggestions'](
+        10,
+        10
+      );
       expect(secondResult.data).toHaveLength(1);
       expect(secondResult.data[0].email).toBe('jane@company.com');
     });
@@ -191,30 +198,32 @@ describe('Contact Suggestion Flow E2E', () => {
         email: 'john@example.com',
         company: 'Example Corp',
         notes: 'Auto-suggested from Gmail',
-        source: 'gmail'
+        source: 'gmail',
       };
 
       mockElectronAPI.createContact.mockResolvedValue({
         success: true,
-        data: { id: 'contact-123', ...mockContactData }
+        data: { id: 'contact-123', ...mockContactData },
       });
 
       const result = await window.api.createContact(mockContactData);
 
       expect(result.success).toBe(true);
-      expect(result.data.firstName).toBe('John');
+      expect(result.data.properties.first_name).toBe('John');
       expect(result.data.company).toBe('Example Corp');
-      expect(mockElectronAPI.createContact).toHaveBeenCalledWith(mockContactData);
+      expect(mockElectronAPI.createContact).toHaveBeenCalledWith(
+        mockContactData
+      );
     });
 
     it('should handle contact creation errors', async () => {
       mockElectronAPI.createContact.mockResolvedValue({
         success: false,
-        error: 'Duplicate email address'
+        error: 'Duplicate email address',
       });
 
       const result = await window.api.createContact({
-        email: 'duplicate@example.com'
+        email: 'duplicate@example.com',
       });
 
       expect(result.success).toBe(false);
@@ -224,11 +233,11 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should validate contact data before creation', async () => {
       mockElectronAPI.createContact.mockResolvedValue({
         success: false,
-        error: 'Email is required'
+        error: 'Email is required',
       });
 
       const result = await window.api.createContact({
-        firstName: 'John'
+        firstName: 'John',
         // Missing email
       });
 
@@ -251,38 +260,39 @@ describe('Contact Suggestion Flow E2E', () => {
             id: 'email-1',
             subject: 'Project Update',
             date: new Date('2024-01-15T10:00:00Z'),
-            direction: 'received'
+            direction: 'received',
           },
           {
             id: 'email-2',
             subject: 'Meeting Follow-up',
             date: new Date('2024-01-14T15:30:00Z'),
-            direction: 'sent'
-          }
+            direction: 'sent',
+          },
         ],
         meetings: [
           {
             id: 'meeting-1',
             title: 'Project Kickoff',
             date: new Date('2024-01-12T14:00:00Z'),
-            attendees: ['john@example.com', 'test@gmail.com']
-          }
-        ]
+            attendees: ['john@example.com', 'test@gmail.com'],
+          },
+        ],
       },
       suggestedTags: ['client', 'project-manager'],
       additionalData: {
         company: 'Example Corp',
-        title: 'Project Manager'
-      }
+        title: 'Project Manager',
+      },
     };
 
     it('should display detailed contact information', async () => {
       mockElectronAPI['gmail:getContactDetail'].mockResolvedValue({
         success: true,
-        data: mockContactDetail
+        data: mockContactDetail,
       });
 
-      const result = await window.api['gmail:getContactDetail']('gmail-contact-1');
+      const result =
+        await window.api['gmail:getContactDetail']('gmail-contact-1');
 
       expect(result.success).toBe(true);
       expect(result.data.interactions.emails).toHaveLength(2);
@@ -293,7 +303,7 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should handle contact not found', async () => {
       mockElectronAPI['gmail:getContactDetail'].mockResolvedValue({
         success: false,
-        error: 'Contact not found'
+        error: 'Contact not found',
       });
 
       const result = await window.api['gmail:getContactDetail']('non-existent');
@@ -305,7 +315,7 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should validate contact ID parameter', async () => {
       mockElectronAPI['gmail:getContactDetail'].mockResolvedValue({
         success: false,
-        error: 'Contact ID is required'
+        error: 'Contact ID is required',
       });
 
       const result = await window.api['gmail:getContactDetail']('');
@@ -320,10 +330,14 @@ describe('Contact Suggestion Flow E2E', () => {
       mockElectronAPI['gmail:rejectSuggestion'].mockResolvedValue({
         success: true,
         data: { rejected: true, temporary: true },
-        message: 'Contact suggestion rejected successfully'
+        message: 'Contact suggestion rejected successfully',
       });
 
-      const result = await window.api['gmail:rejectSuggestion']('suggestion-1', 'test@example.com', 'not_now');
+      const result = await window.api['gmail:rejectSuggestion'](
+        'suggestion-1',
+        'test@example.com',
+        'not_now'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data.rejected).toBe(true);
@@ -334,10 +348,14 @@ describe('Contact Suggestion Flow E2E', () => {
       mockElectronAPI['gmail:rejectSuggestion'].mockResolvedValue({
         success: true,
         data: { rejected: true, blacklisted: true },
-        message: 'Contact permanently blacklisted'
+        message: 'Contact permanently blacklisted',
       });
 
-      const result = await window.api['gmail:rejectSuggestion']('suggestion-1', 'spam@unwanted.com', 'blacklist');
+      const result = await window.api['gmail:rejectSuggestion'](
+        'suggestion-1',
+        'spam@unwanted.com',
+        'blacklist'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data.blacklisted).toBe(true);
@@ -347,20 +365,22 @@ describe('Contact Suggestion Flow E2E', () => {
       // First reject
       mockElectronAPI['gmail:rejectSuggestion'].mockResolvedValue({
         success: true,
-        data: { rejected: true, undoExpiry: Date.now() + 5000 }
+        data: { rejected: true, undoExpiry: Date.now() + 5000 },
       });
 
       // Then undo
       mockElectronAPI['gmail:undoRejection'].mockResolvedValue({
         success: true,
         data: { restored: true },
-        message: 'Rejection undone successfully'
+        message: 'Rejection undone successfully',
       });
 
-      const rejectResult = await window.api['gmail:rejectSuggestion']('suggestion-1');
+      const rejectResult =
+        await window.api['gmail:rejectSuggestion']('suggestion-1');
       expect(rejectResult.success).toBe(true);
 
-      const undoResult = await window.api['gmail:undoRejection']('suggestion-1');
+      const undoResult =
+        await window.api['gmail:undoRejection']('suggestion-1');
       expect(undoResult.success).toBe(true);
       expect(undoResult.data.restored).toBe(true);
     });
@@ -368,10 +388,11 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should handle undo expiry', async () => {
       mockElectronAPI['gmail:undoRejection'].mockResolvedValue({
         success: false,
-        error: 'Undo period has expired'
+        error: 'Undo period has expired',
       });
 
-      const result = await window.api['gmail:undoRejection']('expired-suggestion');
+      const result =
+        await window.api['gmail:undoRejection']('expired-suggestion');
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('expired');
@@ -383,7 +404,8 @@ describe('Contact Suggestion Flow E2E', () => {
       mockElectronAPI['gmail:resetBlacklist'].mockResolvedValue({
         success: true,
         data: { cleared: 15 },
-        message: 'Blacklist cleared. Previously blocked contacts may appear in suggestions.'
+        message:
+          'Blacklist cleared. Previously blocked contacts may appear in suggestions.',
       });
 
       const result = await window.api['gmail:resetBlacklist']();
@@ -397,7 +419,7 @@ describe('Contact Suggestion Flow E2E', () => {
       mockElectronAPI['gmail:resetBlacklist'].mockResolvedValue({
         success: true,
         data: { cleared: 0 },
-        message: 'Blacklist was already empty'
+        message: 'Blacklist was already empty',
       });
 
       const result = await window.api['gmail:resetBlacklist']();
@@ -413,7 +435,7 @@ describe('Contact Suggestion Flow E2E', () => {
         .mockRejectedValueOnce(new Error('Network timeout'))
         .mockResolvedValueOnce({
           success: true,
-          data: [mockSuggestions[0]]
+          data: [mockSuggestions[0]],
         });
 
       // First attempt fails
@@ -433,15 +455,16 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should handle Gmail disconnection during operation', async () => {
       mockElectronAPI['gmail:getContactSuggestions'].mockResolvedValue({
         success: false,
-        error: 'Gmail not connected'
+        error: 'Gmail not connected',
       });
 
       mockElectronAPI['gmail:getConnectionStatus'].mockResolvedValue({
         success: true,
-        data: { connected: false }
+        data: { connected: false },
       });
 
-      const suggestionsResult = await window.api['gmail:getContactSuggestions']();
+      const suggestionsResult =
+        await window.api['gmail:getContactSuggestions']();
       expect(suggestionsResult.success).toBe(false);
       expect(suggestionsResult.error).toBe('Gmail not connected');
 
@@ -461,7 +484,9 @@ describe('Contact Suggestion Flow E2E', () => {
       // Simulate bulk add operation
       for (let i = 0; i < 3; i++) {
         try {
-          const result = await window.api.createContact({ email: `test${i}@example.com` });
+          const result = await window.api.createContact({
+            email: `test${i}@example.com`,
+          });
           results.push(result);
         } catch (error) {
           results.push({ success: false, error: (error as Error).message });
@@ -484,12 +509,12 @@ describe('Contact Suggestion Flow E2E', () => {
         frequency: Math.floor(Math.random() * 20) + 1,
         lastContact: new Date(),
         source: 'gmail',
-        relevanceScore: Math.random()
+        relevanceScore: Math.random(),
       }));
 
       mockElectronAPI['gmail:getContactSuggestions'].mockResolvedValue({
         success: true,
-        data: largeSuggestionSet
+        data: largeSuggestionSet,
       });
 
       const startTime = Date.now();
@@ -504,26 +529,37 @@ describe('Contact Suggestion Flow E2E', () => {
     it('should implement pagination for performance', async () => {
       const pageSize = 10;
       const totalSuggestions = 50;
-      
+
       // Mock paginated responses
-      for (let page = 0; page < Math.ceil(totalSuggestions / pageSize); page++) {
+      for (
+        let page = 0;
+        page < Math.ceil(totalSuggestions / pageSize);
+        page++
+      ) {
         const pageData = Array.from({ length: pageSize }, (_, i) => ({
           id: `suggestion-${page * pageSize + i}`,
           name: `Contact ${page * pageSize + i}`,
           email: `contact${page * pageSize + i}@example.com`,
-          source: 'gmail'
+          source: 'gmail',
         }));
 
         mockElectronAPI['gmail:getContactSuggestions'].mockResolvedValueOnce({
           success: true,
-          data: pageData
+          data: pageData,
         });
       }
 
       // Load all pages
       const allSuggestions = [];
-      for (let page = 0; page < Math.ceil(totalSuggestions / pageSize); page++) {
-        const result = await window.api['gmail:getContactSuggestions'](pageSize, page * pageSize);
+      for (
+        let page = 0;
+        page < Math.ceil(totalSuggestions / pageSize);
+        page++
+      ) {
+        const result = await window.api['gmail:getContactSuggestions'](
+          pageSize,
+          page * pageSize
+        );
         allSuggestions.push(...result.data);
       }
 

@@ -1,4 +1,4 @@
-/* eslint-disable no-unused-vars, no-console, max-lines-per-function */
+/* eslint-disable no-console, max-lines-per-function */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
 // Import logger with proper error handling for preload context

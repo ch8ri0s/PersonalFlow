@@ -12,7 +12,10 @@ import { ServiceResult } from '../../types/services';
 import { Contact, ContactMethod } from '../../types/database';
 import { DatabaseService } from '../../types/services';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
-import { withServiceErrorHandling, createErrorContext } from '../../utils/serviceErrorHandler';
+import {
+  withServiceErrorHandling,
+  createErrorContext,
+} from '../../utils/serviceErrorHandler';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
 
 export interface ContactFilter {
@@ -33,7 +36,7 @@ export interface ExportOptions {
  * Foundation service for all contact operations
  */
 export class ContactCoreService extends DatabaseTransactionMixin {
-  private initialized = false;
+  protected initialized = false;
 
   constructor(db: DatabaseService) {
     super(db);
@@ -58,9 +61,9 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   private async verifyDatabaseSchema(): Promise<void> {
     const tables = ['contacts', 'contact_methods', 'contact_tags'];
     for (const table of tables) {
-      const exists = await this.db.prepare(
-        `SELECT name FROM sqlite_master WHERE type='table' AND name=?`
-      ).get(table);
+      const exists = await this.db
+        .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`)
+        .get(table);
 
       if (!exists) {
         throw new Error(`Required table ${table} does not exist`);
@@ -89,7 +92,7 @@ export class ContactCoreService extends DatabaseTransactionMixin {
         // Validation
         const validation = this.validateContactData(data);
         if (!validation.success) {
-          return ServiceResultBuilder.validationError(validation.errors);
+          return ServiceResultBuilder.validationError(validation.errors || []);
         }
 
         // Generate ID if not provided
@@ -105,7 +108,9 @@ export class ContactCoreService extends DatabaseTransactionMixin {
           company: data.company || null,
           job_title: data.job_title || null,
           notes: data.notes || null,
-          tags: Array.isArray(data.tags) ? data.tags.join(', ') : (data.tags as any) || null,
+          tags: Array.isArray(data.tags)
+            ? data.tags.join(', ')
+            : (data.tags as any) || null,
           metadata: data.metadata || {},
           created_at: now,
           updated_at: now,
@@ -123,19 +128,21 @@ export class ContactCoreService extends DatabaseTransactionMixin {
           company_id: data.company_id || null,
           lead_score: data.lead_score || null,
           lifecycle_stage: data.lifecycle_stage || null,
-          source: data.source || null
+          source: data.source || null,
         };
 
         // Insert into database
         const columns = Object.keys(contact).join(', ');
-        const placeholders = Object.keys(contact).map(() => '?').join(', ');
-        const values = Object.values(contact).map(v =>
+        const placeholders = Object.keys(contact)
+          .map(() => '?')
+          .join(', ');
+        const values = Object.values(contact).map((v) =>
           typeof v === 'object' && v !== null ? JSON.stringify(v) : v
         );
 
-        await this.db.prepare(
-          `INSERT INTO contacts (${columns}) VALUES (${placeholders})`
-        ).run(...values);
+        await this.db
+          .prepare(`INSERT INTO contacts (${columns}) VALUES (${placeholders})`)
+          .run(...values);
 
         logger.info('Contact created successfully', { contactId });
         return ServiceResultBuilder.success(contact);
@@ -148,7 +155,10 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   /**
    * Update an existing contact
    */
-  async update(id: string, data: Partial<Contact>): Promise<ServiceResult<Contact>> {
+  async update(
+    id: string,
+    data: Partial<Contact>
+  ): Promise<ServiceResult<Contact | null>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -170,14 +180,18 @@ export class ContactCoreService extends DatabaseTransactionMixin {
 
         for (const [key, value] of Object.entries(data)) {
           updates.push(`${key} = ?`);
-          values.push(typeof value === 'object' && value !== null ? JSON.stringify(value) : value);
+          values.push(
+            typeof value === 'object' && value !== null
+              ? JSON.stringify(value)
+              : value
+          );
         }
 
         values.push(id);
 
-        await this.db.prepare(
-          `UPDATE contacts SET ${updates.join(', ')} WHERE id = ?`
-        ).run(...values);
+        await this.db
+          .prepare(`UPDATE contacts SET ${updates.join(', ')} WHERE id = ?`)
+          .run(...values);
 
         // Fetch and return updated contact
         const updated = await this.getById(id);
@@ -193,32 +207,32 @@ export class ContactCoreService extends DatabaseTransactionMixin {
    * Delete a contact
    */
   async delete(id: string): Promise<ServiceResult<boolean>> {
-    return withServiceErrorHandling(
-      async () => {
-        await this.ensureInitialized();
+    await this.ensureInitialized();
 
-        // Use transaction to delete all related data
-        return await this.withTransaction(async (db) => {
-          // Delete contact methods
-          await this.db.prepare('DELETE FROM contact_methods WHERE contact_id = ?').run(id);
+    // Use transaction to delete all related data
+    return await this.withTransaction(async (db) => {
+      // Delete contact methods
+      await this.db
+        .prepare('DELETE FROM contact_methods WHERE contact_id = ?')
+        .run(id);
 
-          // Delete contact tags
-          await this.db.prepare('DELETE FROM contact_tags WHERE contact_id = ?').run(id);
+      // Delete contact tags
+      await this.db
+        .prepare('DELETE FROM contact_tags WHERE contact_id = ?')
+        .run(id);
 
-          // Delete contact
-          const result = await this.db.prepare('DELETE FROM contacts WHERE id = ?').run(id);
+      // Delete contact
+      const result = await this.db
+        .prepare('DELETE FROM contacts WHERE id = ?')
+        .run(id);
 
-          if (result.changes === 0) {
-            return ServiceResultBuilder.error('Contact not found');
-          }
+      if (result.changes === 0) {
+        throw new Error('Contact not found');
+      }
 
-          logger.info('Contact deleted successfully', { contactId: id });
-          return ServiceResultBuilder.success(true);
-        });
-      },
-      createErrorContext('delete', 'ContactCoreService', { id }),
-      'Contact Deletion'
-    );
+      logger.info('Contact deleted successfully', { contactId: id });
+      return true;
+    });
   }
 
   /**
@@ -229,9 +243,9 @@ export class ContactCoreService extends DatabaseTransactionMixin {
       async () => {
         await this.ensureInitialized();
 
-        const contact = await this.db.prepare(
-          'SELECT * FROM contacts WHERE id = ?'
-        ).get(id) as Contact | undefined;
+        const contact = (await this.db
+          .prepare('SELECT * FROM contacts WHERE id = ?')
+          .get(id)) as Contact | undefined;
 
         if (!contact) {
           return ServiceResultBuilder.success(null);
@@ -269,7 +283,12 @@ export class ContactCoreService extends DatabaseTransactionMixin {
               company LIKE ?
             )`;
             const searchPattern = `%${filters.search}%`;
-            params.push(searchPattern, searchPattern, searchPattern, searchPattern);
+            params.push(
+              searchPattern,
+              searchPattern,
+              searchPattern,
+              searchPattern
+            );
           }
 
           if (filters.company) {
@@ -303,10 +322,12 @@ export class ContactCoreService extends DatabaseTransactionMixin {
           }
         }
 
-        const contacts = await this.db.prepare(query).all(...params) as Contact[];
+        const contacts = (await this.db
+          .prepare(query)
+          .all(...params)) as Contact[];
 
         // Parse JSON fields
-        contacts.forEach(contact => {
+        contacts.forEach((contact) => {
           if (typeof contact.metadata === 'string') {
             contact.metadata = JSON.parse(contact.metadata);
           }
@@ -351,7 +372,10 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   /**
    * Add a contact method (email, phone, etc.)
    */
-  async addContactMethod(contactId: string, method: ContactMethod): Promise<ServiceResult<string>> {
+  async addContactMethod(
+    contactId: string,
+    method: ContactMethod
+  ): Promise<ServiceResult<string>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -359,15 +383,27 @@ export class ContactCoreService extends DatabaseTransactionMixin {
         const methodId = uuidv4();
         const now = new Date().toISOString();
 
-        await this.db.prepare(
-          `INSERT INTO contact_methods (id, contact_id, method_type, value, is_primary, created_at)
+        await this.db
+          .prepare(
+            `INSERT INTO contact_methods (id, contact_id, method_type, value, is_primary, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`
-        ).run(methodId, contactId, (method as any).method_type || (method as any).type || 'email', method.value, method.is_primary ? 1 : 0, now);
+          )
+          .run(
+            methodId,
+            contactId,
+            (method as any).method_type || (method as any).type || 'email',
+            method.value,
+            method.is_primary ? 1 : 0,
+            now
+          );
 
         logger.info('Contact method added', { contactId, methodId });
         return ServiceResultBuilder.success(methodId);
       },
-      createErrorContext('addContactMethod', 'ContactCoreService', { contactId, method }),
+      createErrorContext('addContactMethod', 'ContactCoreService', {
+        contactId,
+        method,
+      }),
       'Contact Method'
     );
   }
@@ -375,7 +411,10 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   /**
    * Update a contact method
    */
-  async updateContactMethod(methodId: string, updates: Partial<ContactMethod>): Promise<ServiceResult<boolean>> {
+  async updateContactMethod(
+    methodId: string,
+    updates: Partial<ContactMethod>
+  ): Promise<ServiceResult<boolean>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -398,13 +437,18 @@ export class ContactCoreService extends DatabaseTransactionMixin {
         }
 
         values.push(methodId);
-        const result = await this.db.prepare(
-          `UPDATE contact_methods SET ${updateFields.join(', ')} WHERE id = ?`
-        ).run(...values);
+        const result = await this.db
+          .prepare(
+            `UPDATE contact_methods SET ${updateFields.join(', ')} WHERE id = ?`
+          )
+          .run(...values);
 
         return ServiceResultBuilder.success(result.changes > 0);
       },
-      createErrorContext('updateContactMethod', 'ContactCoreService', { methodId, updates }),
+      createErrorContext('updateContactMethod', 'ContactCoreService', {
+        methodId,
+        updates,
+      }),
       'Contact Method Update'
     );
   }
@@ -417,13 +461,15 @@ export class ContactCoreService extends DatabaseTransactionMixin {
       async () => {
         await this.ensureInitialized();
 
-        const result = await this.db.prepare(
-          'DELETE FROM contact_methods WHERE id = ?'
-        ).run(methodId);
+        const result = await this.db
+          .prepare('DELETE FROM contact_methods WHERE id = ?')
+          .run(methodId);
 
         return ServiceResultBuilder.success(result.changes > 0);
       },
-      createErrorContext('deleteContactMethod', 'ContactCoreService', { methodId }),
+      createErrorContext('deleteContactMethod', 'ContactCoreService', {
+        methodId,
+      }),
       'Contact Method Deletion'
     );
   }
@@ -431,7 +477,10 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   /**
    * Get contact methods for a contact
    */
-  async getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<ContactMethod[]>> {
+  async getContactMethods(
+    contactId: string,
+    methodType?: string
+  ): Promise<ServiceResult<ContactMethod[]>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -446,11 +495,16 @@ export class ContactCoreService extends DatabaseTransactionMixin {
 
         query += ' ORDER BY is_primary DESC, created_at ASC';
 
-        const methods = await this.db.prepare(query).all(...params) as ContactMethod[];
+        const methods = (await this.db
+          .prepare(query)
+          .all(...params)) as ContactMethod[];
 
         return ServiceResultBuilder.success(methods);
       },
-      createErrorContext('getContactMethods', 'ContactCoreService', { contactId, methodType }),
+      createErrorContext('getContactMethods', 'ContactCoreService', {
+        contactId,
+        methodType,
+      }),
       'Contact Methods Retrieval'
     );
   }
@@ -462,24 +516,31 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   /**
    * Add a tag to a contact
    */
-  async addTag(contactId: string, tag: string): Promise<ServiceResult<boolean>> {
+  async addTag(
+    contactId: string,
+    tag: string
+  ): Promise<ServiceResult<boolean>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
 
         // Check if tag already exists
-        const existing = await this.db.prepare(
-          'SELECT id FROM contact_tags WHERE contact_id = ? AND tag = ?'
-        ).get(contactId, tag);
+        const existing = await this.db
+          .prepare(
+            'SELECT id FROM contact_tags WHERE contact_id = ? AND tag = ?'
+          )
+          .get(contactId, tag);
 
         if (existing) {
           return ServiceResultBuilder.success(true);
         }
 
         const tagId = uuidv4();
-        await this.db.prepare(
-          'INSERT INTO contact_tags (id, contact_id, tag) VALUES (?, ?, ?)'
-        ).run(tagId, contactId, tag);
+        await this.db
+          .prepare(
+            'INSERT INTO contact_tags (id, contact_id, tag) VALUES (?, ?, ?)'
+          )
+          .run(tagId, contactId, tag);
 
         logger.debug('Tag added to contact', { contactId, tag });
         return ServiceResultBuilder.success(true);
@@ -492,14 +553,17 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   /**
    * Remove a tag from a contact
    */
-  async removeTag(contactId: string, tag: string): Promise<ServiceResult<boolean>> {
+  async removeTag(
+    contactId: string,
+    tag: string
+  ): Promise<ServiceResult<boolean>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
 
-        const result = await this.db.prepare(
-          'DELETE FROM contact_tags WHERE contact_id = ? AND tag = ?'
-        ).run(contactId, tag);
+        const result = await this.db
+          .prepare('DELETE FROM contact_tags WHERE contact_id = ? AND tag = ?')
+          .run(contactId, tag);
 
         return ServiceResultBuilder.success(result.changes > 0);
       },
@@ -516,11 +580,11 @@ export class ContactCoreService extends DatabaseTransactionMixin {
       async () => {
         await this.ensureInitialized();
 
-        const tags = await this.db.prepare(
-          'SELECT tag FROM contact_tags WHERE contact_id = ?'
-        ).all(contactId) as { tag: string }[];
+        const tags = (await this.db
+          .prepare('SELECT tag FROM contact_tags WHERE contact_id = ?')
+          .all(contactId)) as { tag: string }[];
 
-        return ServiceResultBuilder.success(tags.map(t => t.tag));
+        return ServiceResultBuilder.success(tags.map((t) => t.tag));
       },
       createErrorContext('getTags', 'ContactCoreService', { contactId }),
       'Tag Retrieval'
@@ -534,20 +598,27 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   /**
    * Export contacts in specified format
    */
-  async exportContacts(format: 'csv' | 'json', filters?: ContactFilter): Promise<ServiceResult<string>> {
+  async exportContacts(
+    format: 'csv' | 'json',
+    filters?: ContactFilter
+  ): Promise<ServiceResult<string>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
 
         const contactsResult = await this.getAll(filters);
         if (!contactsResult.success || !contactsResult.data) {
-          return ServiceResultBuilder.error('Failed to retrieve contacts for export');
+          return ServiceResultBuilder.error(
+            'Failed to retrieve contacts for export'
+          );
         }
 
         const contacts = contactsResult.data;
 
         if (format === 'json') {
-          return ServiceResultBuilder.success(JSON.stringify(contacts, null, 2));
+          return ServiceResultBuilder.success(
+            JSON.stringify(contacts, null, 2)
+          );
         }
 
         // CSV export
@@ -557,15 +628,23 @@ export class ContactCoreService extends DatabaseTransactionMixin {
 
         // Generate CSV header
         const headers = [
-          'id', 'first_name', 'last_name', 'email', 'phone',
-          'company', 'job_title', 'city', 'state', 'country'
+          'id',
+          'first_name',
+          'last_name',
+          'email',
+          'phone',
+          'company',
+          'job_title',
+          'city',
+          'state',
+          'country',
         ];
 
         const csvRows = [headers.join(',')];
 
         // Generate CSV rows
         for (const contact of contacts) {
-          const row = headers.map(header => {
+          const row = headers.map((header) => {
             const value = contact[header as keyof Contact];
             if (value === null || value === undefined) return '';
             if (typeof value === 'string' && value.includes(',')) {
@@ -578,7 +657,10 @@ export class ContactCoreService extends DatabaseTransactionMixin {
 
         return ServiceResultBuilder.success(csvRows.join('\n'));
       },
-      createErrorContext('exportContacts', 'ContactCoreService', { format, filters }),
+      createErrorContext('exportContacts', 'ContactCoreService', {
+        format,
+        filters,
+      }),
       'Contact Export'
     );
   }
@@ -587,7 +669,10 @@ export class ContactCoreService extends DatabaseTransactionMixin {
   // Validation
   // ============================================
 
-  private validateContactData(data: Partial<Contact>): { success: boolean; errors?: string[] } {
+  private validateContactData(data: Partial<Contact>): {
+    success: boolean;
+    errors?: string[];
+  } {
     const errors: string[] = [];
 
     // At least one name field required
@@ -605,9 +690,7 @@ export class ContactCoreService extends DatabaseTransactionMixin {
       errors.push('Invalid phone format');
     }
 
-    return errors.length > 0
-      ? { success: false, errors }
-      : { success: true };
+    return errors.length > 0 ? { success: false, errors } : { success: true };
   }
 
   private isValidEmail(email: string): boolean {

@@ -10,7 +10,10 @@ import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { Contact, Company } from '../../types/database';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
-import { withServiceErrorHandling, createErrorContext } from '../../utils/serviceErrorHandler';
+import {
+  withServiceErrorHandling,
+  createErrorContext,
+} from '../../utils/serviceErrorHandler';
 import { BaseService } from '../BaseService';
 import { ContactCoreService } from './ContactCoreService';
 import type { AIService } from './AIServiceTypes';
@@ -48,7 +51,6 @@ export interface CompanyExtractionResult {
  * Service for AI-powered contact intelligence with graceful degradation
  */
 export class ContactIntelligenceService extends BaseService {
-  private initialized = false;
   private hasAISupport = false;
 
   constructor(
@@ -56,11 +58,11 @@ export class ContactIntelligenceService extends BaseService {
     private aiService?: AIService,
     private companyService?: CompanyService
   ) {
-    super();
+    super('ContactIntelligenceService');
     this.hasAISupport = !!aiService;
   }
 
-  async initialize(): Promise<void> {
+  protected async initializeService(): Promise<void> {
     if (this.initialized) {
       return;
     }
@@ -70,18 +72,25 @@ export class ContactIntelligenceService extends BaseService {
       this.initialized = true;
       logger.info('ContactIntelligenceService initialized', {
         aiSupport: this.hasAISupport,
-        companySupport: !!this.companyService
+        companySupport: !!this.companyService,
       });
     } catch (error) {
-      logger.error('ContactIntelligenceService initialization failed', { error });
+      logger.error('ContactIntelligenceService initialization failed', {
+        error,
+      });
       throw error;
     }
   }
 
-  private async ensureInitialized(): Promise<void> {
+  async initialize(): Promise<void> {
+    await this.initializeService();
+  }
+
+  protected async ensureInitialized(): Promise<ServiceResult<void>> {
     if (!this.initialized) {
-      await this.initialize();
+      await this.initializeService();
     }
+    return ServiceResultBuilder.success(undefined);
   }
 
   // ============================================
@@ -91,7 +100,9 @@ export class ContactIntelligenceService extends BaseService {
   /**
    * Enhance contact with AI-powered insights
    */
-  async enhanceContact(contactId: string): Promise<ServiceResult<EnhancementResult>> {
+  async enhanceContact(
+    contactId: string
+  ): Promise<ServiceResult<EnhancementResult>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -112,16 +123,20 @@ export class ContactIntelligenceService extends BaseService {
         // Use AI for enhancement
         return await this.performAIEnhancement(contact);
       },
-      createErrorContext('enhanceContact', 'ContactIntelligenceService', { contactId }),
+      createErrorContext('enhanceContact', 'ContactIntelligenceService', {
+        contactId,
+      }),
       'Contact Enhancement'
     );
   }
 
-  private async performBasicEnhancement(contact: Contact): Promise<ServiceResult<EnhancementResult>> {
+  private async performBasicEnhancement(
+    contact: Contact
+  ): Promise<ServiceResult<EnhancementResult>> {
     const enhancements: EnhancementResult = {
       enhanced: false,
       fields: {},
-      confidence: 0
+      confidence: 0,
     };
 
     // Extract company from email domain
@@ -147,12 +162,14 @@ export class ContactIntelligenceService extends BaseService {
     return ServiceResultBuilder.success(enhancements);
   }
 
-  private async performAIEnhancement(contact: Contact): Promise<ServiceResult<EnhancementResult>> {
+  private async performAIEnhancement(
+    contact: Contact
+  ): Promise<ServiceResult<EnhancementResult>> {
     try {
       const prompt = this.buildEnhancementPrompt(contact);
       const aiResult = await this.aiService!.generateCompletion(prompt, {
         temperature: 0.3,
-        maxTokens: 500
+        maxTokens: 500,
       });
 
       if (!aiResult.success || !aiResult.data) {
@@ -175,8 +192,10 @@ export class ContactIntelligenceService extends BaseService {
       contact.email ? `Email: ${contact.email}` : '',
       contact.job_title ? `Job Title: ${contact.job_title}` : '',
       contact.company ? `Company: ${contact.company}` : '',
-      contact.linkedin_url ? `LinkedIn: ${contact.linkedin_url}` : ''
-    ].filter(Boolean).join('\n');
+      contact.linkedin_url ? `LinkedIn: ${contact.linkedin_url}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     return `Analyze the following contact information and provide enhancements:
 
@@ -203,17 +222,20 @@ Respond ONLY with valid JSON.`;
           company: parsed.company,
           industry: parsed.industry,
           location: parsed.location,
-          seniority: parsed.seniority
+          seniority: parsed.seniority,
         },
         insights: parsed.insights,
-        confidence: 0.8
+        confidence: 0.8,
       };
     } catch (error) {
-      logger.error('Failed to parse AI enhancement response', { error, response });
+      logger.error('Failed to parse AI enhancement response', {
+        error,
+        response,
+      });
       return {
         enhanced: false,
         fields: {},
-        confidence: 0
+        confidence: 0,
       };
     }
   }
@@ -221,7 +243,9 @@ Respond ONLY with valid JSON.`;
   /**
    * Generate insights about a contact
    */
-  async generateInsights(contactId: string): Promise<ServiceResult<string | null>> {
+  async generateInsights(
+    contactId: string
+  ): Promise<ServiceResult<string | null>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -246,12 +270,16 @@ Provide 2-3 actionable insights for building a relationship with this contact.`;
 
         const result = await this.aiService.generateCompletion(prompt, {
           temperature: 0.5,
-          maxTokens: 300
+          maxTokens: 300,
         });
 
-        return result.success ? ServiceResultBuilder.success(result.data) : ServiceResultBuilder.success(null);
+        return result.success
+          ? ServiceResultBuilder.success(result.data ?? null)
+          : ServiceResultBuilder.success(null);
       },
-      createErrorContext('generateInsights', 'ContactIntelligenceService', { contactId }),
+      createErrorContext('generateInsights', 'ContactIntelligenceService', {
+        contactId,
+      }),
       'Insight Generation'
     );
   }
@@ -259,7 +287,9 @@ Provide 2-3 actionable insights for building a relationship with this contact.`;
   /**
    * Suggest job title based on contact information
    */
-  async suggestJobTitle(contactId: string): Promise<ServiceResult<string | null>> {
+  async suggestJobTitle(
+    contactId: string
+  ): Promise<ServiceResult<string | null>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -273,7 +303,9 @@ Provide 2-3 actionable insights for building a relationship with this contact.`;
 
         // If no AI, use rule-based suggestion
         if (!this.hasAISupport || !this.aiService) {
-          const suggestion = this.suggestJobTitleFromEmail(contact.email);
+          const suggestion = this.suggestJobTitleFromEmail(
+            contact.email ?? null
+          );
           return ServiceResultBuilder.success(suggestion);
         }
 
@@ -286,14 +318,18 @@ Respond with only the job title, nothing else.`;
 
         const result = await this.aiService.generateCompletion(prompt, {
           temperature: 0.3,
-          maxTokens: 50
+          maxTokens: 50,
         });
 
         return result.success
           ? ServiceResultBuilder.success(result.data?.trim() || null)
-          : ServiceResultBuilder.success(this.suggestJobTitleFromEmail(contact.email));
+          : ServiceResultBuilder.success(
+              this.suggestJobTitleFromEmail(contact.email ?? null)
+            );
       },
-      createErrorContext('suggestJobTitle', 'ContactIntelligenceService', { contactId }),
+      createErrorContext('suggestJobTitle', 'ContactIntelligenceService', {
+        contactId,
+      }),
       'Job Title Suggestion'
     );
   }
@@ -304,10 +340,12 @@ Respond with only the job title, nothing else.`;
     const localPart = email.split('@')[0].toLowerCase();
 
     // Common patterns
-    if (localPart.includes('ceo') || localPart.includes('chief')) return 'Chief Executive Officer';
+    if (localPart.includes('ceo') || localPart.includes('chief'))
+      return 'Chief Executive Officer';
     if (localPart.includes('cto')) return 'Chief Technology Officer';
     if (localPart.includes('cfo')) return 'Chief Financial Officer';
-    if (localPart.includes('dev') || localPart.includes('engineer')) return 'Software Engineer';
+    if (localPart.includes('dev') || localPart.includes('engineer'))
+      return 'Software Engineer';
     if (localPart.includes('sales')) return 'Sales Representative';
     if (localPart.includes('market')) return 'Marketing Manager';
     if (localPart.includes('support')) return 'Customer Support';
@@ -323,7 +361,9 @@ Respond with only the job title, nothing else.`;
   /**
    * Extract company from contact information
    */
-  async extractCompany(contactId: string): Promise<ServiceResult<CompanyExtractionResult>> {
+  async extractCompany(
+    contactId: string
+  ): Promise<ServiceResult<CompanyExtractionResult>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -337,12 +377,14 @@ Respond with only the job title, nothing else.`;
 
         // If company already exists in contact
         if (contact.company_id && this.companyService) {
-          const companyResult = await this.companyService.getById(contact.company_id);
+          const companyResult = await this.companyService.getById(
+            contact.company_id
+          );
           if (companyResult.success && companyResult.data) {
             return ServiceResultBuilder.success({
               company: companyResult.data,
               confidence: 1.0,
-              source: 'existing'
+              source: 'existing',
             });
           }
         }
@@ -363,22 +405,26 @@ Respond with only the job title, nothing else.`;
         return ServiceResultBuilder.success({
           company: null,
           confidence: 0,
-          source: 'manual'
+          source: 'manual',
         });
       },
-      createErrorContext('extractCompany', 'ContactIntelligenceService', { contactId }),
+      createErrorContext('extractCompany', 'ContactIntelligenceService', {
+        contactId,
+      }),
       'Company Extraction'
     );
   }
 
-  private async extractCompanyFromEmail(email: string): Promise<CompanyExtractionResult> {
+  private async extractCompanyFromEmail(
+    email: string
+  ): Promise<CompanyExtractionResult> {
     const domain = this.extractDomainFromEmail(email);
 
     if (!domain || this.isPersonalEmailDomain(domain)) {
       return {
         company: null,
         confidence: 0,
-        source: 'email_domain'
+        source: 'email_domain',
       };
     }
 
@@ -391,20 +437,30 @@ Respond with only the job title, nothing else.`;
           name: companyName,
           domain,
           created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString(),
         } as Company,
         confidence: 0.7,
-        source: 'email_domain'
+        source: 'email_domain',
       };
     }
 
     // Search for company by domain
-    const searchResult = await this.companyService.searchByDomain(domain);
-    if (searchResult.success && searchResult.data && searchResult.data.length > 0) {
+    const allCompanies = await this.companyService.getAll();
+    if (!allCompanies.success || !allCompanies.data) {
       return {
-        company: searchResult.data[0],
+        company: null,
+        confidence: 0,
+        source: 'email_domain',
+      };
+    }
+    const matchingCompanies = allCompanies.data.filter(
+      (c) => c.domain === domain || c.website?.includes(domain)
+    );
+    if (matchingCompanies.length > 0) {
+      return {
+        company: matchingCompanies[0],
         confidence: 0.9,
-        source: 'email_domain'
+        source: 'email_domain',
       };
     }
 
@@ -412,17 +468,19 @@ Respond with only the job title, nothing else.`;
     const companyName = this.formatCompanyFromDomain(domain);
     const createResult = await this.companyService.create({
       name: companyName,
-      domain
+      domain,
     });
 
     return {
-      company: createResult.success ? createResult.data : null,
+      company: createResult.success ? (createResult.data ?? null) : null,
       confidence: 0.7,
-      source: 'email_domain'
+      source: 'email_domain',
     };
   }
 
-  private async extractCompanyWithAI(contact: Contact): Promise<ServiceResult<CompanyExtractionResult>> {
+  private async extractCompanyWithAI(
+    contact: Contact
+  ): Promise<ServiceResult<CompanyExtractionResult>> {
     const prompt = `Extract company information from this contact:
 Name: ${contact.first_name} ${contact.last_name}
 Email: ${contact.email || 'Unknown'}
@@ -439,14 +497,14 @@ Return null if no company can be determined.`;
 
     const aiResult = await this.aiService!.generateCompletion(prompt, {
       temperature: 0.2,
-      maxTokens: 200
+      maxTokens: 200,
     });
 
     if (!aiResult.success || !aiResult.data) {
       return ServiceResultBuilder.success({
         company: null,
         confidence: 0,
-        source: 'ai_extraction'
+        source: 'ai_extraction',
       });
     }
 
@@ -456,31 +514,36 @@ Return null if no company can be determined.`;
         return ServiceResultBuilder.success({
           company: null,
           confidence: 0,
-          source: 'ai_extraction'
+          source: 'ai_extraction',
         });
       }
 
       // Create or find company
       if (this.companyService) {
-        const searchResult = await this.companyService.searchByName(parsed.company_name);
-        if (searchResult.success && searchResult.data && searchResult.data.length > 0) {
-          return ServiceResultBuilder.success({
-            company: searchResult.data[0],
-            confidence: parsed.confidence || 0.6,
-            source: 'ai_extraction'
-          });
+        const allCompanies = await this.companyService.getAll();
+        if (allCompanies.success && allCompanies.data) {
+          const matchingCompanies = allCompanies.data.filter((c) =>
+            c.name?.toLowerCase().includes(parsed.company_name.toLowerCase())
+          );
+          if (matchingCompanies.length > 0) {
+            return ServiceResultBuilder.success({
+              company: matchingCompanies[0],
+              confidence: parsed.confidence || 0.6,
+              source: 'ai_extraction',
+            });
+          }
         }
 
         // Create new company
         const createResult = await this.companyService.create({
           name: parsed.company_name,
-          domain: parsed.domain
+          domain: parsed.domain,
         });
 
         return ServiceResultBuilder.success({
-          company: createResult.success ? createResult.data : null,
+          company: createResult.success ? (createResult.data ?? null) : null,
           confidence: parsed.confidence || 0.6,
-          source: 'ai_extraction'
+          source: 'ai_extraction',
         });
       }
 
@@ -491,17 +554,17 @@ Return null if no company can be determined.`;
           name: parsed.company_name,
           domain: parsed.domain,
           created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString(),
         } as Company,
         confidence: parsed.confidence || 0.6,
-        source: 'ai_extraction'
+        source: 'ai_extraction',
       });
     } catch (error) {
       logger.error('Failed to parse AI company extraction', { error });
       return ServiceResultBuilder.success({
         company: null,
         confidence: 0,
-        source: 'ai_extraction'
+        source: 'ai_extraction',
       });
     }
   }
@@ -509,13 +572,19 @@ Return null if no company can be determined.`;
   /**
    * Suggest company from email domain
    */
-  async suggestCompanyFromEmail(email: string): Promise<ServiceResult<Company | null>> {
+  async suggestCompanyFromEmail(
+    email: string
+  ): Promise<ServiceResult<Company | null>> {
     return withServiceErrorHandling(
       async () => {
         const result = await this.extractCompanyFromEmail(email);
         return ServiceResultBuilder.success(result.company);
       },
-      createErrorContext('suggestCompanyFromEmail', 'ContactIntelligenceService', { email }),
+      createErrorContext(
+        'suggestCompanyFromEmail',
+        'ContactIntelligenceService',
+        { email }
+      ),
       'Company Suggestion'
     );
   }
@@ -527,7 +596,9 @@ Return null if no company can be determined.`;
   /**
    * Analyze relationships for a contact
    */
-  async analyzeRelationships(contactId: string): Promise<ServiceResult<RelationshipInsight[]>> {
+  async analyzeRelationships(
+    contactId: string
+  ): Promise<ServiceResult<RelationshipInsight[]>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -542,7 +613,9 @@ Return null if no company can be determined.`;
 
         // Find contacts at the same company
         if (contact.company) {
-          const sameCompanyResult = await this.contactCore.searchByCompany(contact.company);
+          const sameCompanyResult = await this.contactCore.searchByCompany(
+            contact.company
+          );
           if (sameCompanyResult.success && sameCompanyResult.data) {
             for (const colleague of sameCompanyResult.data) {
               if (colleague.id !== contactId) {
@@ -551,7 +624,7 @@ Return null if no company can be determined.`;
                   contactName: `${colleague.first_name} ${colleague.last_name}`,
                   relationshipType: 'colleague',
                   strength: 0.7,
-                  sharedConnections: 1
+                  sharedConnections: 1,
                 });
               }
             }
@@ -568,12 +641,16 @@ Return null if no company can be determined.`;
 
         return ServiceResultBuilder.success(insights);
       },
-      createErrorContext('analyzeRelationships', 'ContactIntelligenceService', { contactId }),
+      createErrorContext('analyzeRelationships', 'ContactIntelligenceService', {
+        contactId,
+      }),
       'Relationship Analysis'
     );
   }
 
-  private async analyzeRelationshipsWithAI(contact: Contact): Promise<ServiceResult<RelationshipInsight[]>> {
+  private async analyzeRelationshipsWithAI(
+    contact: Contact
+  ): Promise<ServiceResult<RelationshipInsight[]>> {
     // This would require more context about other contacts
     // For now, return empty array
     return ServiceResultBuilder.success([]);
@@ -582,7 +659,9 @@ Return null if no company can be determined.`;
   /**
    * Calculate influence score for a contact
    */
-  async calculateInfluenceScore(contactId: string): Promise<ServiceResult<number>> {
+  async calculateInfluenceScore(
+    contactId: string
+  ): Promise<ServiceResult<number>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -599,10 +678,18 @@ Return null if no company can be determined.`;
         if (contact.job_title) {
           const seniority = this.inferSeniorityFromTitle(contact.job_title);
           switch (seniority) {
-            case 'Executive': score += 40; break;
-            case 'Senior': score += 30; break;
-            case 'Mid': score += 20; break;
-            case 'Junior': score += 10; break;
+            case 'Executive':
+              score += 40;
+              break;
+            case 'Senior':
+              score += 30;
+              break;
+            case 'Mid':
+              score += 20;
+              break;
+            case 'Junior':
+              score += 10;
+              break;
           }
         }
 
@@ -613,7 +700,9 @@ Return null if no company can be determined.`;
 
         // Company size (if available)
         if (contact.company_id && this.companyService) {
-          const companyResult = await this.companyService.getById(contact.company_id);
+          const companyResult = await this.companyService.getById(
+            contact.company_id
+          );
           if (companyResult.success && companyResult.data) {
             const company = companyResult.data;
             if (company.size === 'enterprise') score += 20;
@@ -633,7 +722,11 @@ Return null if no company can be determined.`;
 
         return ServiceResultBuilder.success(score);
       },
-      createErrorContext('calculateInfluenceScore', 'ContactIntelligenceService', { contactId }),
+      createErrorContext(
+        'calculateInfluenceScore',
+        'ContactIntelligenceService',
+        { contactId }
+      ),
       'Influence Score'
     );
   }
@@ -649,19 +742,28 @@ Return null if no company can be determined.`;
 
   private isPersonalEmailDomain(domain: string): boolean {
     const personalDomains = [
-      'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com',
-      'aol.com', 'icloud.com', 'mail.com', 'protonmail.com',
-      'yandex.com', 'zoho.com', 'fastmail.com'
+      'gmail.com',
+      'yahoo.com',
+      'hotmail.com',
+      'outlook.com',
+      'aol.com',
+      'icloud.com',
+      'mail.com',
+      'protonmail.com',
+      'yandex.com',
+      'zoho.com',
+      'fastmail.com',
     ];
     return personalDomains.includes(domain.toLowerCase());
   }
 
   private formatCompanyFromDomain(domain: string): string {
     // Remove common TLDs and format
-    const name = domain
-      .replace(/\.(com|org|net|io|co|ai|app|dev)$/i, '')
-      .split('.')
-      .pop() || domain;
+    const name =
+      domain
+        .replace(/\.(com|org|net|io|co|ai|app|dev)$/i, '')
+        .split('.')
+        .pop() || domain;
 
     // Capitalize first letter
     return name.charAt(0).toUpperCase() + name.slice(1);
@@ -670,28 +772,46 @@ Return null if no company can be determined.`;
   private inferSeniorityFromTitle(title: string): string | null {
     const lowercaseTitle = title.toLowerCase();
 
-    if (lowercaseTitle.includes('chief') || lowercaseTitle.includes('ceo') ||
-        lowercaseTitle.includes('cto') || lowercaseTitle.includes('cfo') ||
-        lowercaseTitle.includes('president') || lowercaseTitle.includes('vp') ||
-        lowercaseTitle.includes('vice president')) {
+    if (
+      lowercaseTitle.includes('chief') ||
+      lowercaseTitle.includes('ceo') ||
+      lowercaseTitle.includes('cto') ||
+      lowercaseTitle.includes('cfo') ||
+      lowercaseTitle.includes('president') ||
+      lowercaseTitle.includes('vp') ||
+      lowercaseTitle.includes('vice president')
+    ) {
       return 'Executive';
     }
 
-    if (lowercaseTitle.includes('senior') || lowercaseTitle.includes('sr') ||
-        lowercaseTitle.includes('lead') || lowercaseTitle.includes('principal') ||
-        lowercaseTitle.includes('director') || lowercaseTitle.includes('head')) {
+    if (
+      lowercaseTitle.includes('senior') ||
+      lowercaseTitle.includes('sr') ||
+      lowercaseTitle.includes('lead') ||
+      lowercaseTitle.includes('principal') ||
+      lowercaseTitle.includes('director') ||
+      lowercaseTitle.includes('head')
+    ) {
       return 'Senior';
     }
 
-    if (lowercaseTitle.includes('junior') || lowercaseTitle.includes('jr') ||
-        lowercaseTitle.includes('associate') || lowercaseTitle.includes('assistant') ||
-        lowercaseTitle.includes('intern')) {
+    if (
+      lowercaseTitle.includes('junior') ||
+      lowercaseTitle.includes('jr') ||
+      lowercaseTitle.includes('associate') ||
+      lowercaseTitle.includes('assistant') ||
+      lowercaseTitle.includes('intern')
+    ) {
       return 'Junior';
     }
 
-    if (lowercaseTitle.includes('manager') || lowercaseTitle.includes('specialist') ||
-        lowercaseTitle.includes('analyst') || lowercaseTitle.includes('engineer') ||
-        lowercaseTitle.includes('developer')) {
+    if (
+      lowercaseTitle.includes('manager') ||
+      lowercaseTitle.includes('specialist') ||
+      lowercaseTitle.includes('analyst') ||
+      lowercaseTitle.includes('engineer') ||
+      lowercaseTitle.includes('developer')
+    ) {
       return 'Mid';
     }
 

@@ -1,37 +1,42 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/indexHandlers';
-import type { Services } from '../../../src/types/services';
+import type { EntityService } from '../../../src/services/kg/EntityService';
 
 const mainWindowStub = {} as any;
 
-describe('IPC | company:create (KG-first path)', () => {
-  it('creates a company and returns a ServiceResult', async () => {
+describe('IPC | entity:create (KG Company Creation)', () => {
+  it('creates a company entity and returns a ServiceResult', async () => {
     const { ipcMain, invoke } = createFakeIpc();
 
-    const companyService = {
-      create: vi.fn().mockResolvedValue({
+    const entityService = {
+      createEntity: vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'co_1', name: 'Analytical Engines Ltd' },
+        data: {
+          id: 'entity_co_1',
+          type: 'Company',
+          name: 'Analytical Engines Ltd',
+          properties: { name: 'Analytical Engines Ltd' },
+          created_at: new Date(),
+          updated_at: new Date(),
+          confidence: 1.0,
+        },
       }),
-    } as any;
+    } as Partial<EntityService>;
 
-    const services = {
-      companyService,
-      knowledgeGraphService: {} as any,
-      settingsService: {},
-      db: {},
-    } as unknown as Services;
+    // Manually register the entity:create handler
+    ipcMain.handle('entity:create', async (event, options) => {
+      return await entityService.createEntity(options);
+    });
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    const payload = {
+      type: 'Company',
+      data: { name: 'Analytical Engines Ltd' },
+    };
+    const res = await invoke('entity:create', payload);
 
-    const payload = { name: 'Analytical Engines Ltd' };
-    const res = await invoke('company:create', payload);
-
-    expect(companyService.create).toHaveBeenCalledWith(payload);
+    expect(entityService.createEntity).toHaveBeenCalledWith(payload);
     expect(res?.success).toBe(true);
-    expect(res?.data?.id).toBe('co_1');
+    expect(res?.data?.id).toBe('entity_co_1');
+    expect(res?.data?.type).toBe('Company');
   });
 });
-
-

@@ -203,12 +203,21 @@ export interface UserService extends BaseService {
   create(userData: Partial<User>): Promise<ServiceResult<User>>;
   update(id: string, userData: Partial<User>): Promise<ServiceResult<User>>;
   delete(id: string): Promise<ServiceResult<boolean>>;
-  getOnboardingStatus(): Promise<ServiceResult<{ completed: boolean; step: number }>>;
-  updateOnboardingStatus(step: number, completed: boolean): Promise<ServiceResult<User>>;
+  getOnboardingStatus(): Promise<
+    ServiceResult<{ completed: boolean; step: number }>
+  >;
+  updateOnboardingStatus(
+    step: number,
+    completed: boolean
+  ): Promise<ServiceResult<User>>;
   updateProfile(profileData: Partial<User>): Promise<ServiceResult<User>>;
-  setProfilePicture(imagePath: string): Promise<ServiceResult<{ path: string }>>;
+  setProfilePicture(
+    imagePath: string
+  ): Promise<ServiceResult<{ path: string }>>;
   getAll(): Promise<ServiceResult<User[]>>;
-  updatePreferences(preferences: Record<string, any>): Promise<ServiceResult<User>>;
+  updatePreferences(
+    preferences: Record<string, any>
+  ): Promise<ServiceResult<User>>;
   getPreferences(): Promise<ServiceResult<Record<string, any>>>;
   getPreference(key: string, defaultValue?: any): Promise<ServiceResult<any>>;
   setPreference(key: string, value: any): Promise<ServiceResult<User>>;
@@ -290,7 +299,10 @@ export interface ContactService extends BaseService {
   ): Promise<ServiceResult<boolean>>;
   removeContactMethod(methodId: string): Promise<ServiceResult<boolean>>;
   // Export methods
-  exportContacts(filePath: string, format: string): Promise<ServiceResult<void>>;
+  exportContacts(
+    filePath: string,
+    format: string
+  ): Promise<ServiceResult<void>>;
   exportContactDetails(
     contactId: string,
     filePath: string,
@@ -388,9 +400,13 @@ export interface LinkedInService extends BaseService {
 }
 
 // LinkedIn scraper service types
-export interface LinkedInScraperService extends Omit<BaseService, 'initialize'> {
+export interface LinkedInScraperService
+  extends Omit<BaseService, 'initialize'> {
   initialize(): Promise<ServiceResult<boolean>>;
-  setCredentials(email: string, password: string): Promise<ServiceResult<boolean>>;
+  setCredentials(
+    email: string,
+    password: string
+  ): Promise<ServiceResult<boolean>>;
   login(): Promise<ServiceResult<boolean>>;
   scrapeProfile(
     query: string,
@@ -543,21 +559,26 @@ export interface BiometricAuthenticationService extends BaseService {
   >;
 }
 
-// Secure Storage Service interface  
+// Secure Storage Service interface
 export interface SecureStorageService {
   getEncryptionKey(keyId: string): Promise<ServiceResult<Buffer | null>>;
   setEncryptionKey(keyId: string, key: Buffer): Promise<ServiceResult<void>>;
   deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>>;
   generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>>;
   isAvailable(): boolean;
-  migrateKeyToSecureStorage(keyId: string, oldKeyPath: string): Promise<ServiceResult<Buffer | null>>;
+  migrateKeyToSecureStorage(
+    keyId: string,
+    oldKeyPath: string
+  ): Promise<ServiceResult<Buffer | null>>;
   listStoredKeys(): Promise<ServiceResult<string[]>>;
-  getStorageStatus(): Promise<ServiceResult<{
-    available: boolean;
-    method: 'safeStorage' | 'fallback';
-    storageDir: string;
-    keysCount: number;
-  }>>;
+  getStorageStatus(): Promise<
+    ServiceResult<{
+      available: boolean;
+      method: 'safeStorage' | 'fallback';
+      storageDir: string;
+      keysCount: number;
+    }>
+  >;
 }
 
 // Add OpikService type definition before Services interface
@@ -583,7 +604,10 @@ export interface OpikService extends BaseService {
     response: string,
     metadata: any
   ): Promise<ServiceResult<void>>;
-  createDataset(name: string, description?: string): Promise<ServiceResult<string | null>>;
+  createDataset(
+    name: string,
+    description?: string
+  ): Promise<ServiceResult<string | null>>;
   addFeedbackScore(
     traceId: string,
     name: string,
@@ -602,23 +626,30 @@ export interface SecureStorageService {
   deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>>;
   generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>>;
   isAvailable(): boolean;
-  migrateKeyToSecureStorage(keyId: string, oldKeyPath: string): Promise<ServiceResult<Buffer | null>>;
+  migrateKeyToSecureStorage(
+    keyId: string,
+    oldKeyPath: string
+  ): Promise<ServiceResult<Buffer | null>>;
   listStoredKeys(): Promise<ServiceResult<string[]>>;
-  getStorageStatus(): Promise<ServiceResult<{
-    available: boolean;
-    method: 'safeStorage' | 'fallback';
-    storageDir: string;
-    keysCount: number;
-  }>>;
+  getStorageStatus(): Promise<
+    ServiceResult<{
+      available: boolean;
+      method: 'safeStorage' | 'fallback';
+      storageDir: string;
+      keysCount: number;
+    }>
+  >;
 }
 
 // Forward declaration for EmbeddingsService to avoid circular dependencies
 export interface EmbeddingsServiceInterface {
-  embedText(text: string): Promise<ServiceResult<{
-    values: Float32Array;
-    dim: number;
-    modelId: string;
-  }>>;
+  embedText(text: string): Promise<
+    ServiceResult<{
+      values: Float32Array;
+      dim: number;
+      modelId: string;
+    }>
+  >;
   embedContact(contact: {
     first_name?: string;
     last_name?: string;
@@ -627,11 +658,13 @@ export interface EmbeddingsServiceInterface {
     company?: string;
     job_title?: string;
     notes?: string;
-  }): Promise<ServiceResult<{
-    values: Float32Array;
-    dim: number;
-    modelId: string;
-  }>>;
+  }): Promise<
+    ServiceResult<{
+      values: Float32Array;
+      dim: number;
+      modelId: string;
+    }>
+  >;
 }
 
 export interface Services {
@@ -670,6 +703,14 @@ export interface Services {
   taggingService: any | null;
   companyIntelligenceService: any | null;
   relationshipService: any | null; // RelationshipService
+  // Knowledge Graph Services (7 core services)
+  kgEntityService: any | null; // EntityService
+  kgRelationshipService: any | null; // KG RelationshipService
+  kgSearchService: any | null; // SearchService
+  kgIntelligenceService: any | null; // IntelligenceService
+  kgWorkflowService: any | null; // WorkflowService
+  kgSettingsService: any | null; // KG SettingsService
+  kgUserService: any | null; // KG UserService
 }
 
 // Knowledge Graph Service types
@@ -738,9 +779,15 @@ export interface KnowledgeGraphService extends BaseService {
   ): Promise<ServiceResult<ObservationSummary>>;
 
   // Convenience methods
-  createPersonFromContact(contact: Contact): Promise<ServiceResult<{entity: Entity, observations: Observation[]}>>;
-  getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>>;
-  getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity | null>>;
+  createPersonFromContact(
+    contact: Contact
+  ): Promise<ServiceResult<{ entity: Entity; observations: Observation[] }>>;
+  getEntityByContactId(
+    contactId: string
+  ): Promise<ServiceResult<Entity | null>>;
+  getEntityByCompanyId(
+    companyId: string
+  ): Promise<ServiceResult<Entity | null>>;
 }
 
 // PostHog Analytics Service interface
@@ -775,7 +822,10 @@ export interface PostHogAnalyticsService extends BaseService {
   flush(): Promise<ServiceResult<void>>;
   reloadSettings(): Promise<ServiceResult<void>>;
   disableAnalytics(): Promise<ServiceResult<void>>;
-  track(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  track(
+    event: string,
+    properties?: Record<string, any>
+  ): Promise<ServiceResult<void>>;
 }
 
 // Performance Monitoring Service interface
@@ -810,11 +860,14 @@ export interface ReminderService extends BaseService {
     remind_at: number;
     note?: string;
   }): Promise<ServiceResult<Reminder>>;
-  update(id: string, data: {
-    remind_at?: number;
-    note?: string;
-    completed?: boolean;
-  }): Promise<ServiceResult<Reminder>>;
+  update(
+    id: string,
+    data: {
+      remind_at?: number;
+      note?: string;
+      completed?: boolean;
+    }
+  ): Promise<ServiceResult<Reminder>>;
   delete(id: string): Promise<ServiceResult<boolean>>;
   getById(id: string): Promise<ServiceResult<Reminder | null>>;
   getAll(filters?: { completed?: boolean }): Promise<ServiceResult<Reminder[]>>;
@@ -822,4 +875,3 @@ export interface ReminderService extends BaseService {
   getByContactId(contactId: string): Promise<ServiceResult<Reminder[]>>;
   save(reminderData: Partial<Reminder>): Promise<ServiceResult<Reminder>>;
 }
-

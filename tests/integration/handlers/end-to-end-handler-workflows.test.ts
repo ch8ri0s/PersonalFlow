@@ -12,7 +12,7 @@ import { createFakeIpc } from '../../helpers/fakeIpc';
 import { performance } from 'perf_hooks';
 
 // Import real services and utilities for integration testing
-import { ContactService } from '../../../src/services/contact/ContactService';
+import { EntityService } from '../services/kg/EntityService';
 import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
 import { CompanyIntelligenceService } from '../../../src/services/company/CompanyIntelligenceService';
 import { UnifiedHandlerFactory } from '../../../src/electron/handlers/UnifiedHandlerFactory';
@@ -570,7 +570,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
 
     UnifiedHandlerFactory.createCustomHandler(
       fakeIpc.ipcMain,
-      'company:create',
+      'entity:create',
       (companyData: any) => services.companyService.createCompanyProfile(companyData),
       {
         context: 'Company Intelligence',
@@ -800,7 +800,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         title: 'Product Manager'
       };
 
-      const existingResult = await fakeIpc.invoke('contact:create', { data: existingContact });
+      const existingResult = await fakeIpc.invoke('entity:create', { type: 'Contact', data: { type: 'Contact', data: { data: existingContact });
       expect(existingResult.success).toBe(true);
 
       // Store embedding for the existing contact
@@ -893,7 +893,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       const relationshipId = workflowResult.data.workflow.step7_linking.relationshipId;
 
       // Verify contact exists and is correct
-      const contactResult = await fakeIpc.invoke('contact:getById', contactId);
+      const contactResult = await fakeIpc.invoke('entity:get', contactId);
       expect(contactResult.success).toBe(true);
       expect(contactResult.data.firstName).toBe('Bob');
       expect(contactResult.data.email).toBe('bob.wilson@innovatecorp.com');
@@ -958,7 +958,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       expect(results.every(r => r.success)).toBe(true);
 
       // Verify contacts were created
-      const allContacts = await fakeIpc.invoke('contact:getAll');
+      const allContacts = await fakeIpc.invoke('entity:getByType');
       expect(allContacts.data.length).toBe(3);
 
       // Verify companies - should be 2 companies (Peanuts Corp should be reused)
@@ -1129,7 +1129,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         email: 'edge@case.com'
       };
 
-      const firstResult = await fakeIpc.invoke('contact:create', { data: originalContact });
+      const firstResult = await fakeIpc.invoke('entity:create', { type: 'Contact', data: { type: 'Contact', data: { data: originalContact });
       expect(firstResult.success).toBe(true);
 
       // Mock an error in duplicate processing
@@ -1156,7 +1156,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       expect(result.error).toContain('Merge operation failed');
 
       // Verify original contact remains intact
-      const existingContact = await fakeIpc.invoke('contact:getById', firstResult.data.id);
+      const existingContact = await fakeIpc.invoke('entity:get', firstResult.data.id);
       expect(existingContact.success).toBe(true);
       expect(existingContact.data.firstName).toBe('Edge');
     });

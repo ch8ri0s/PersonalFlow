@@ -29,7 +29,10 @@ interface ExportResult {
 
 // Extend the ContactService interface to include export methods
 interface ContactServiceWithExport extends ContactService {
-  exportContacts(filePath: string, format: string): Promise<ServiceResult<void>>;
+  exportContacts(
+    filePath: string,
+    format: string
+  ): Promise<ServiceResult<void>>;
   exportContactDetails(
     contactId: string,
     filePath: string,
@@ -52,16 +55,13 @@ class ExportServiceWrapper {
     const format = options.format || 'csv';
 
     // Ask user where to save the file
-    const { canceled, filePath } = await dialog.showSaveDialog(
-      this.mainWindow,
-      {
-        title: 'Export Contacts',
-        defaultPath: join(app.getPath('documents'), `contacts.${format}`),
-        filters: [{ name: format.toUpperCase(), extensions: [format] }],
-      }
-    );
+    const result = (await dialog.showSaveDialog(this.mainWindow, {
+      title: 'Export Contacts',
+      defaultPath: join(app.getPath('documents'), `contacts.${format}`),
+      filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    })) as unknown as { canceled: boolean; filePath?: string };
 
-    if (canceled || !filePath) {
+    if (result.canceled || !result.filePath) {
       return {
         success: false,
         message: 'Export canceled by user',
@@ -69,9 +69,12 @@ class ExportServiceWrapper {
     }
 
     // Execute the export
-    await this.contactService.exportContacts(filePath, format);
+    await this.contactService.exportContacts(result.filePath, format);
 
-    return { success: true, data: { filePath } } as ExportResult;
+    return {
+      success: true,
+      data: { filePath: result.filePath },
+    } as ExportResult;
   }
 
   async exportContactDetails(
@@ -84,19 +87,16 @@ class ExportServiceWrapper {
     }
 
     // Ask user where to save the file
-    const { canceled, filePath } = await dialog.showSaveDialog(
-      this.mainWindow,
-      {
-        title: 'Export Contact Details',
-        defaultPath: join(
-          app.getPath('documents'),
-          `contact_${contactId}.${format}`
-        ),
-        filters: [{ name: format.toUpperCase(), extensions: [format] }],
-      }
-    );
+    const result = (await dialog.showSaveDialog(this.mainWindow, {
+      title: 'Export Contact Details',
+      defaultPath: join(
+        app.getPath('documents'),
+        `contact_${contactId}.${format}`
+      ),
+      filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    })) as unknown as { canceled: boolean; filePath?: string };
 
-    if (canceled || !filePath) {
+    if (result.canceled || !result.filePath) {
       return {
         success: false,
         message: 'Export canceled by user',
@@ -104,9 +104,16 @@ class ExportServiceWrapper {
     }
 
     // Execute the export
-    await this.contactService.exportContactDetails(contactId, filePath, format);
+    await this.contactService.exportContactDetails(
+      contactId,
+      result.filePath,
+      format
+    );
 
-    return { success: true, data: { filePath } } as ExportResult;
+    return {
+      success: true,
+      data: { filePath: result.filePath },
+    } as ExportResult;
   }
 }
 

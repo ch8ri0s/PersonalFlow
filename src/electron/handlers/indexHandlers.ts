@@ -41,6 +41,14 @@ import { Services } from '../../types/services';
 import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
 import { registerContactsNativeHandlers } from './contactsNativeHandlers';
 import { registerUnifiedKGHandler } from './unifiedKGHandler';
+// Import Knowledge Graph handlers
+import { registerEntityHandlers } from './kg/entityHandlers';
+import { registerRelationHandlers } from './kg/relationHandlers';
+import { registerSearchHandlers } from './kg/searchHandlers';
+import { registerWorkflowHandlers } from './kg/workflowHandlers';
+import { registerSettingsHandlers } from './kg/settingsHandlers';
+import { registerUserHandlers as registerKGUserHandlers } from './kg/userHandlers';
+import { registerIntelligenceHandlers } from './kg/intelligenceHandlers';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import {
   initializeCompanyIntelligenceHandlers,
@@ -686,6 +694,123 @@ export async function registerAllHandlers(
         requires: ['contactWorkflowOrchestrator'],
         retryable: true, // Background service - should retry
       },
+      // ============================================
+      // Knowledge Graph Handlers (7 handlers)
+      // ============================================
+
+      {
+        name: 'kgEntity',
+        register: () => {
+          if (!services.kgEntityService) {
+            logger.warn(
+              'KG Entity service not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering KG Entity handlers');
+          const events = registerEntityHandlers(ipcMain, services);
+          logger.info('KG Entity handlers registered', { events });
+          return events;
+        },
+        requires: ['kgEntityService'],
+      },
+      {
+        name: 'kgRelation',
+        register: () => {
+          if (!services.kgRelationshipService) {
+            logger.warn(
+              'KG Relationship service not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering KG Relationship handlers');
+          const events = registerRelationHandlers(ipcMain, services);
+          logger.info('KG Relationship handlers registered', { events });
+          return events;
+        },
+        requires: ['kgRelationshipService'],
+      },
+      {
+        name: 'kgSearch',
+        register: () => {
+          if (!services.kgSearchService) {
+            logger.warn(
+              'KG Search service not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering KG Search handlers');
+          const events = registerSearchHandlers(ipcMain, services);
+          logger.info('KG Search handlers registered', { events });
+          return events;
+        },
+        requires: ['kgSearchService'],
+      },
+      {
+        name: 'kgWorkflow',
+        register: () => {
+          if (!services.kgWorkflowService) {
+            logger.warn(
+              'KG Workflow service not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering KG Workflow handlers');
+          const events = registerWorkflowHandlers(ipcMain, services);
+          logger.info('KG Workflow handlers registered', { events });
+          return events;
+        },
+        requires: ['kgWorkflowService'],
+      },
+      {
+        name: 'kgSettings',
+        register: () => {
+          if (!services.kgSettingsService) {
+            logger.warn(
+              'KG Settings service not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering KG Settings handlers');
+          const events = registerSettingsHandlers(ipcMain, services);
+          logger.info('KG Settings handlers registered', { events });
+          return events;
+        },
+        requires: ['kgSettingsService'],
+      },
+      {
+        name: 'kgUser',
+        register: () => {
+          if (!services.kgUserService) {
+            logger.warn(
+              'KG User service not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering KG User handlers');
+          const events = registerKGUserHandlers(ipcMain, services);
+          logger.info('KG User handlers registered', { events });
+          return events;
+        },
+        requires: ['kgUserService'],
+      },
+      {
+        name: 'kgIntelligence',
+        register: () => {
+          if (!services.kgIntelligenceService) {
+            logger.warn(
+              'KG Intelligence service not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering KG Intelligence handlers');
+          const events = registerIntelligenceHandlers(ipcMain, services);
+          logger.info('KG Intelligence handlers registered', { events });
+          return events;
+        },
+        requires: ['kgIntelligenceService'],
+      },
+
       {
         name: 'companyIntelligence',
         register: async () => {

@@ -1,4 +1,4 @@
-/* eslint-disable no-unused-vars, max-lines-per-function, complexity */
+/* eslint-disable max-lines-per-function, complexity */
 import React, { useState, useMemo } from 'react';
 import { useCompanyIntelligence } from '../../../hooks/useCompanyIntelligence';
 import CompanyIntelligencePanelHeader from '../../Company/CompanyIntelligencePanelHeader';

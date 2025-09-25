@@ -7,7 +7,11 @@ import {
   withServiceErrorHandling as baseWithServiceErrorHandling,
   createErrorContext,
 } from '../../utils/errorHandling';
-import { DomainAnalyzer, EmailSignatureParser, type EmailSignatureData } from '../../utils/domainAnalysis';
+import {
+  DomainAnalyzer,
+  EmailSignatureParser,
+  type EmailSignatureData,
+} from '../../utils/domainAnalysis';
 
 import { Company, CompanyEmployment } from './CompanyService';
 import { CompanyRelationshipService } from './CompanyRelationshipService';
@@ -288,7 +292,8 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         const result: ExtractionResult = {
           company,
           signatureData,
-          confidence: DomainAnalyzer.calculateConfidence(domain, signatureData).score,
+          confidence: DomainAnalyzer.calculateConfidence(domain, signatureData)
+            .score,
           extractionMethod: signatureData.companyName ? 'signature' : 'domain',
         };
 
@@ -310,7 +315,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
   /**
    * Extract potential companies from all contacts for review (without creating them)
    */
-  // eslint-disable-next-line max-lines-per-function
+
   async extractCompaniesForReview(): Promise<
     ServiceResult<{
       potentialCompanies: Array<{
@@ -335,7 +340,6 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     }>
   > {
     return await baseWithServiceErrorHandling(
-      // eslint-disable-next-line max-lines-per-function
       async (): Promise<{
         potentialCompanies: Array<{
           id: string;
@@ -475,14 +479,16 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
   /**
    * Get contacts with email addresses for company extraction
    */
-  private async getContactsWithEmails(): Promise<Array<{
-    id: string;
-    first_name: string;
-    last_name: string;
-    job_title?: string;
-    created_at: string;
-    email: string;
-  }>> {
+  private async getContactsWithEmails(): Promise<
+    Array<{
+      id: string;
+      first_name: string;
+      last_name: string;
+      job_title?: string;
+      created_at: string;
+      email: string;
+    }>
+  > {
     return await this.db.dbAll(`
       SELECT DISTINCT c.*, cm.value as email
       FROM contacts c
@@ -605,15 +611,16 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         const companiesCreated = isNewCompany ? 1 : 0;
 
         // Link contact to company using relationship service
-        const employmentResult = await this.relationshipService.createEmployment(
-          contact.id,
-          company.id,
-          {
-            role: contact.job_title,
-            isPrimary: true,
-            detectionMethod: 'email_domain',
-          }
-        );
+        const employmentResult =
+          await this.relationshipService.createEmployment(
+            contact.id,
+            company.id,
+            {
+              role: contact.job_title,
+              isPrimary: true,
+              detectionMethod: 'email_domain',
+            }
+          );
 
         const employmentsCreated = employmentResult.success ? 1 : 0;
 
@@ -627,7 +634,11 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         contactId: contact.id,
         error,
       });
-      return { companiesCreated: 0, employmentsCreated: 0, error: errorMessage };
+      return {
+        companiesCreated: 0,
+        employmentsCreated: 0,
+        error: errorMessage,
+      };
     }
   }
 
@@ -926,7 +937,10 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
 
     try {
       // Use the helper to create the entity
-      const createdCompany = await this.companyEntityHelper.createCompanyEntity(this.db, company);
+      const createdCompany = await this.companyEntityHelper.createCompanyEntity(
+        this.db,
+        company
+      );
       logger.info('Company entity created successfully', {
         id: createdCompany.id,
         name: createdCompany.name,
@@ -956,7 +970,10 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       domain: domain,
       website: signatureData.website || `https://${domain}`,
       location: signatureData.address,
-      confidence_score: DomainAnalyzer.calculateConfidence(domain, signatureData).score,
+      confidence_score: DomainAnalyzer.calculateConfidence(
+        domain,
+        signatureData
+      ).score,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
@@ -980,7 +997,11 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     }
 
     if (Object.keys(updates).length > 0) {
-      await this.companyEntityHelper.updateCompanyEntity(this.db, companyId, updates);
+      await this.companyEntityHelper.updateCompanyEntity(
+        this.db,
+        companyId,
+        updates
+      );
     }
   }
 
@@ -1013,7 +1034,6 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     const analysis = this.calculateAdvancedConfidence(domain, signatureData);
     return analysis.score;
   }
-
 
   private async isNewlyCreatedCompany(companyId: string): Promise<boolean> {
     const entity = await this.db.dbGet(

@@ -6,7 +6,7 @@
  * contact service registrations.
  */
 
-import { ServiceLifecycle, ServiceCategory } from './DIContainer';
+import { ServiceLifecycle } from './DIContainer';
 import { ContactCoreService } from '../contact-simplified/ContactCoreService';
 import { ContactDeduplicationService } from '../contact-simplified/ContactDeduplicationService';
 import { ContactIntelligenceService } from '../contact-simplified/ContactIntelligenceService';
@@ -24,115 +24,117 @@ export function registerSimplifiedContactServices(registry: any): void {
   // ============================================
 
   // 1. ContactCoreService - Foundation layer
-  registry.register(
-    {
-      id: 'contactCoreService',
-      factory: (db: any) => {
-        return new ContactCoreService(db);
-      },
-      dependencies: ['db'],
-      description: 'Core contact CRUD operations and basic management',
-      tags: ['contact', 'core', 'crud'],
-      lifecycle: ServiceLifecycle.SINGLETON,
+  registry.register({
+    id: 'contactCoreService',
+    factory: (db: any) => {
+      return new ContactCoreService(db);
     },
-    ServiceCategory.BUSINESS
-  );
+    dependencies: ['db'],
+    description: 'Core contact CRUD operations and basic management',
+    tags: ['contact', 'core', 'crud'],
+    lifecycle: ServiceLifecycle.SINGLETON,
+  });
 
   // 2. ContactDeduplicationService - Always available with graceful degradation
-  registry.register(
-    {
-      id: 'contactDeduplicationService',
-      factory: (contactCoreService: any, embeddingsService?: any, vectorStoreService?: any, aiService?: any) => {
-        return new ContactDeduplicationService(
-          contactCoreService,
-          embeddingsService,
-          vectorStoreService,
-          aiService
-        );
-      },
-      dependencies: ['contactCoreService'],
-      optionalDependencies: ['embeddingsService', 'vectorStoreService', 'aiService'],
-      optional: false, // Always available
-      backgroundInit: false, // Initialize immediately
-      description: 'Contact deduplication with fuzzy matching and optional vector similarity',
-      tags: ['contact', 'deduplication', 'fuzzy-matching'],
-      lifecycle: ServiceLifecycle.SINGLETON,
+  registry.register({
+    id: 'contactDeduplicationService',
+    factory: (
+      contactCoreService: any,
+      embeddingsService?: any,
+      vectorStoreService?: any,
+      aiService?: any
+    ) => {
+      return new ContactDeduplicationService(
+        contactCoreService,
+        embeddingsService,
+        vectorStoreService,
+        aiService
+      );
     },
-    ServiceCategory.BUSINESS
-  );
+    dependencies: ['contactCoreService'],
+    optionalDependencies: [
+      'embeddingsService',
+      'vectorStoreService',
+      'aiService',
+    ],
+    optional: false, // Always available
+    backgroundInit: false, // Initialize immediately
+    description:
+      'Contact deduplication with fuzzy matching and optional vector similarity',
+    tags: ['contact', 'deduplication', 'fuzzy-matching'],
+    lifecycle: ServiceLifecycle.SINGLETON,
+  });
 
   // 3. ContactIntelligenceService - AI enhancement with graceful degradation
-  registry.register(
-    {
-      id: 'contactIntelligenceService',
-      factory: (contactCoreService: any, aiService?: any, companyService?: any) => {
-        return new ContactIntelligenceService(
-          contactCoreService,
-          aiService,
-          companyService
-        );
-      },
-      dependencies: ['contactCoreService'],
-      optionalDependencies: ['aiService', 'companyService'],
-      optional: false, // Always available with degraded functionality
-      backgroundInit: false,
-      description: 'AI-powered contact enhancement and intelligence',
-      tags: ['contact', 'intelligence', 'ai', 'enhancement'],
-      lifecycle: ServiceLifecycle.SINGLETON,
+  registry.register({
+    id: 'contactIntelligenceService',
+    factory: (
+      contactCoreService: any,
+      aiService?: any,
+      companyService?: any
+    ) => {
+      return new ContactIntelligenceService(
+        contactCoreService,
+        aiService,
+        companyService
+      );
     },
-    ServiceCategory.BUSINESS
-  );
+    dependencies: ['contactCoreService'],
+    optionalDependencies: ['aiService', 'companyService'],
+    optional: false, // Always available with degraded functionality
+    backgroundInit: false,
+    description: 'AI-powered contact enhancement and intelligence',
+    tags: ['contact', 'intelligence', 'ai', 'enhancement'],
+    lifecycle: ServiceLifecycle.SINGLETON,
+  });
 
   // 4. ContactKnowledgeGraphAdapter - Clean KG integration
-  registry.register(
-    {
-      id: 'contactKnowledgeGraphAdapter',
-      factory: (contactCoreService: any, knowledgeGraphService: any) => {
-        return new ContactKnowledgeGraphAdapter(
-          contactCoreService,
-          knowledgeGraphService
-        );
-      },
-      dependencies: ['contactCoreService', 'knowledgeGraphService'],
-      description: 'Knowledge Graph integration adapter for contacts',
-      tags: ['contact', 'knowledge-graph', 'adapter'],
-      lifecycle: ServiceLifecycle.SINGLETON,
+  registry.register({
+    id: 'contactKnowledgeGraphAdapter',
+    factory: (contactCoreService: any, knowledgeGraphService: any) => {
+      return new ContactKnowledgeGraphAdapter(
+        contactCoreService,
+        knowledgeGraphService
+      );
     },
-    ServiceCategory.BUSINESS
-  );
+    dependencies: ['contactCoreService', 'knowledgeGraphService'],
+    description: 'Knowledge Graph integration adapter for contacts',
+    tags: ['contact', 'knowledge-graph', 'adapter'],
+    lifecycle: ServiceLifecycle.SINGLETON,
+  });
 
   // 5. SimplifiedContactWorkflowOrchestrator - Business workflows
-  registry.register(
-    {
-      id: 'simplifiedContactWorkflowOrchestrator',
-      factory: (
-        contactCoreService: any,
-        contactDeduplicationService: any,
-        contactIntelligenceService: any,
-        contactKnowledgeGraphAdapter: any,
-        companyService: any
-      ) => {
-        return new SimplifiedContactWorkflowOrchestrator(
-          contactCoreService,
-          contactDeduplicationService,
-          contactIntelligenceService,
-          contactKnowledgeGraphAdapter,
-          companyService
-        );
-      },
-      dependencies: [
-        'contactCoreService',
-        'contactDeduplicationService',
-        'contactIntelligenceService',
-        'contactKnowledgeGraphAdapter',
-        'companyService'
-      ],
-      description: 'Simplified contact workflow orchestration',
-      tags: ['contact', 'workflow', 'orchestration'],
-      lifecycle: ServiceLifecycle.SINGLETON,
+  registry.register({
+    id: 'simplifiedContactWorkflowOrchestrator',
+    factory: (
+      entityService: any,
+      relationshipService: any,
+      searchService: any,
+      contactIntelligenceService: any,
+      contactKnowledgeGraphAdapter: any,
+      databaseService: any
+    ) => {
+      return new SimplifiedContactWorkflowOrchestrator(
+        entityService,
+        relationshipService,
+        searchService,
+        contactIntelligenceService,
+        contactKnowledgeGraphAdapter,
+        databaseService
+      );
     },
-    ServiceCategory.BUSINESS
-  );
+    dependencies: [
+      'entityService',
+      'relationshipService',
+      'searchService',
+      'contactIntelligenceService',
+      'contactKnowledgeGraphAdapter',
+      'databaseService',
+    ],
+    description: 'Simplified contact workflow orchestration',
+    tags: ['contact', 'workflow', 'orchestration'],
+    lifecycle: ServiceLifecycle.SINGLETON,
+  });
 
   // ============================================
   // Facade for Backward Compatibility
@@ -140,54 +142,51 @@ export function registerSimplifiedContactServices(registry: any): void {
 
   // ContactService Facade - Replaces the old ContactService
   // This registration should replace both 'baseContactService' and 'contactService'
-  registry.register(
-    {
-      id: 'contactService',
-      factory: (
-        contactCoreService: any,
-        contactDeduplicationService: any,
-        contactIntelligenceService: any,
-        contactKnowledgeGraphAdapter: any,
-        simplifiedContactWorkflowOrchestrator: any
-      ) => {
-        return new ContactService(
-          contactCoreService,
-          contactDeduplicationService,
-          contactIntelligenceService,
-          contactKnowledgeGraphAdapter,
-          simplifiedContactWorkflowOrchestrator
-        );
-      },
-      dependencies: [
-        'contactCoreService',
-        'contactDeduplicationService',
-        'contactIntelligenceService',
-        'contactKnowledgeGraphAdapter',
-        'simplifiedContactWorkflowOrchestrator'
-      ],
-      description: 'Contact service facade for backward compatibility',
-      tags: ['contact', 'facade', 'legacy-api'],
-      lifecycle: ServiceLifecycle.SINGLETON,
+  registry.register({
+    id: 'contactService',
+    factory: (
+      entityService: any,
+      relationshipService: any,
+      searchService: any,
+      contactIntelligenceService: any,
+      contactKnowledgeGraphAdapter: any,
+      simplifiedContactWorkflowOrchestrator: any
+    ) => {
+      return new ContactService(
+        entityService,
+        relationshipService,
+        searchService,
+        contactIntelligenceService,
+        contactKnowledgeGraphAdapter,
+        simplifiedContactWorkflowOrchestrator
+      );
     },
-    ServiceCategory.BUSINESS
-  );
+    dependencies: [
+      'entityService',
+      'relationshipService',
+      'searchService',
+      'contactIntelligenceService',
+      'contactKnowledgeGraphAdapter',
+      'simplifiedContactWorkflowOrchestrator',
+    ],
+    description: 'Contact service facade for backward compatibility',
+    tags: ['contact', 'facade', 'legacy-api'],
+    lifecycle: ServiceLifecycle.SINGLETON,
+  });
 
   // Keep the original contactWorkflowOrchestrator ID for backward compatibility
   // but use the new simplified implementation
-  registry.register(
-    {
-      id: 'contactWorkflowOrchestrator',
-      factory: (simplifiedContactWorkflowOrchestrator: any) => {
-        // Just return the simplified version
-        return simplifiedContactWorkflowOrchestrator;
-      },
-      dependencies: ['simplifiedContactWorkflowOrchestrator'],
-      description: 'Contact workflow orchestrator (alias for simplified version)',
-      tags: ['contact', 'workflow', 'alias'],
-      lifecycle: ServiceLifecycle.SINGLETON,
+  registry.register({
+    id: 'contactWorkflowOrchestrator',
+    factory: (simplifiedContactWorkflowOrchestrator: any) => {
+      // Just return the simplified version
+      return simplifiedContactWorkflowOrchestrator;
     },
-    ServiceCategory.BUSINESS
-  );
+    dependencies: ['simplifiedContactWorkflowOrchestrator'],
+    description: 'Contact workflow orchestrator (alias for simplified version)',
+    tags: ['contact', 'workflow', 'alias'],
+    lifecycle: ServiceLifecycle.SINGLETON,
+  });
 }
 
 /**

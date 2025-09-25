@@ -63,7 +63,7 @@ export const WithLanguageChangeHandler: Story = {
     onLanguageChange: async (language) => {
       // eslint-disable-next-line no-console
       console.log('Language changing to:', language);
-      await new Promise((resolve) => setTimeout(resolve, 1000)); // eslint-disable-line no-undef
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       // eslint-disable-next-line no-console
       console.log('Language changed successfully');
     },

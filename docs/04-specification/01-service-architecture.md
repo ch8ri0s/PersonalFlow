@@ -1,578 +1,365 @@
-# PersonalFlow CRM - Service Architecture Specification
+# PersonalFlow CRM - Knowledge Graph Service Architecture
 
 ## Overview
 
-This document defines the comprehensive service architecture for PersonalFlow CRM, building upon the existing sophisticated service patterns while introducing new capabilities for relationship intelligence and company analysis.
+PersonalFlow CRM adopts a **Knowledge Graph-first architecture** with only **7 core services** managing all functionality. This represents a 96% reduction from the previous 188+ services, achieving unprecedented simplicity while maintaining full feature capability.
 
 ---
 
-## Service Architecture Principles
+## Knowledge Graph Architecture Principles
 
-### **1. Hierarchical Service Design**
-- All services extend `BaseService` or `DatabaseService`
-- Dependency injection through DIContainer
-- Service initialization in dependency order
-- Graceful degradation for optional services
+### **Core Principles**
+1. **Everything is an Entity** - All data types are entities in the graph
+2. **Unified Service Layer** - 7 services handle all operations
+3. **Type-Safe Operations** - TypeScript discriminated unions maintain type safety
+4. **Single Source of Truth** - 3 database tables only
+5. **Graph-Native Operations** - Relationships are first-class citizens
 
-### **2. Service Categories**
-- **Core Services**: Essential system functionality
-- **Business Services**: Domain-specific business logic
-- **Intelligence Services**: AI and analytics capabilities
-- **Integration Services**: External system connections
-- **Utility Services**: Cross-cutting concerns
-
-### **3. Error Handling Patterns**
-- ServiceResult<T> pattern for all operations
-- Standardized error codes and messages
-- Comprehensive logging and monitoring
-- Circuit breaker patterns for external services
+### **Service Categories**
+- **Entity Management**: EntityService for all CRUD operations
+- **Relationship Management**: RelationshipService for all connections
+- **Search & Discovery**: SearchService for unified search
+- **Intelligence**: IntelligenceService for AI/ML features
+- **Workflows**: WorkflowService for business logic
+- **Configuration**: SettingsService for all settings
+- **User Management**: UserService for authentication/authorization
 
 ---
 
-## Complete Service Catalog
+## The 7 Core Services
 
-### **Core Services (Phase 1)**
+### **1. EntityService**
+Handles ALL entity CRUD operations regardless of type (Contact, Company, Email, Phone, Meeting, etc.)
 
-#### **DatabaseService** (Enhanced)
 ```typescript
-export class DatabaseService extends BaseService {
-  // Existing functionality enhanced with company intelligence
-  async executeQuery<T>(query: string, params: any[]): Promise<ServiceResult<T[]>>
-  async beginTransaction(): Promise<ServiceResult<string>>
-  async commitTransaction(transactionId: string): Promise<ServiceResult<void>>
-  async rollbackTransaction(transactionId: string): Promise<ServiceResult<void>>
-  
-  // Enhanced for company intelligence
-  async getContactsWithCompanyInfo(filters: ContactFilters): Promise<ServiceResult<ContactWithCompany[]>>
-  async getCompanyEmployeeCount(companyId: string): Promise<ServiceResult<number>>
-  async searchContactsByCompany(companyQuery: string): Promise<ServiceResult<Contact[]>>
+export class EntityService extends BaseService {
+  // Universal CRUD operations
+  async createEntity(type: EntityType, data: any): Promise<ServiceResult<Entity>>
+  async getEntity(id: string): Promise<ServiceResult<Entity>>
+  async updateEntity(id: string, updates: any): Promise<ServiceResult<Entity>>
+  async deleteEntity(id: string): Promise<ServiceResult<boolean>>
+  async searchEntities(query: EntityQuery): Promise<ServiceResult<Entity[]>>
+
+  // Bulk operations
+  async createBatch(entities: CreateEntityRequest[]): Promise<ServiceResult<Entity[]>>
+  async updateBatch(updates: UpdateEntityRequest[]): Promise<ServiceResult<Entity[]>>
+  async deleteBatch(ids: string[]): Promise<ServiceResult<number>>
+
+  // Type-specific helpers (internal type safety)
+  async createContact(data: ContactData): Promise<ServiceResult<Entity>>
+  async createCompany(data: CompanyData): Promise<ServiceResult<Entity>>
+  async createEmail(address: string): Promise<ServiceResult<Entity>>
+  async createPhone(number: string): Promise<ServiceResult<Entity>>
+  async createMeeting(data: MeetingData): Promise<ServiceResult<Entity>>
+  async createSetting(key: string, value: any): Promise<ServiceResult<Entity>>
+
+  // Validation
+  async validateEntity(type: EntityType, data: any): Promise<ServiceResult<boolean>>
+  async normalizeEntityData(type: EntityType, data: any): Promise<any>
 }
 ```
 
-#### **SecurityService** (Enhanced)
+### **2. RelationshipService**
+Manages ALL relationships between entities
+
 ```typescript
-export class SecurityService extends BaseService {
-  // Biometric authentication
-  async setupBiometricAuth(): Promise<ServiceResult<BiometricConfig>>
-  async authenticateWithBiometrics(): Promise<ServiceResult<AuthResult>>
-  async isBiometricAvailable(): Promise<ServiceResult<boolean>>
-  
-  // Encryption services
-  async encryptData(data: string, keyId: string): Promise<ServiceResult<EncryptedData>>
-  async decryptData(encryptedData: EncryptedData): Promise<ServiceResult<string>>
-  async generateDataKey(): Promise<ServiceResult<string>>
-  
-  // Audit and compliance
-  async logDataAccess(operation: DataOperation): Promise<ServiceResult<void>>
-  async generateAuditReport(timeRange: TimeRange): Promise<ServiceResult<AuditReport>>
-  async validateGDPRCompliance(): Promise<ServiceResult<ComplianceStatus>>
+export class RelationshipService extends BaseService {
+  // Core relationship operations
+  async createRelation(from: string, to: string, type: RelationType, properties?: any): Promise<ServiceResult<Relation>>
+  async getRelation(id: string): Promise<ServiceResult<Relation>>
+  async updateRelation(id: string, updates: any): Promise<ServiceResult<Relation>>
+  async deleteRelation(id: string): Promise<ServiceResult<boolean>>
+
+  // Graph traversal
+  async getRelatedEntities(entityId: string, relationType?: RelationType): Promise<ServiceResult<Entity[]>>
+  async findPath(fromId: string, toId: string, maxHops?: number): Promise<ServiceResult<Path[]>>
+  async getEntityNetwork(entityId: string, depth: number): Promise<ServiceResult<NetworkGraph>>
+
+  // Contact methods (specialized relationships)
+  async addEmailToContact(contactId: string, email: string, type: EmailType): Promise<ServiceResult<Relation>>
+  async addPhoneToContact(contactId: string, phone: string, type: PhoneType): Promise<ServiceResult<Relation>>
+  async setPrimaryContactMethod(contactId: string, methodId: string): Promise<ServiceResult<void>>
+  async getContactMethods(contactId: string): Promise<ServiceResult<ContactMethods>>
+
+  // Employment relationships
+  async linkContactToCompany(contactId: string, companyId: string, role: string): Promise<ServiceResult<Relation>>
+  async updateEmployment(relationId: string, updates: EmploymentUpdate): Promise<ServiceResult<Relation>>
+  async getCompanyEmployees(companyId: string): Promise<ServiceResult<Entity[]>>
+
+  // Meeting participants
+  async addParticipantToMeeting(meetingId: string, participantId: string): Promise<ServiceResult<Relation>>
+  async getMeetingParticipants(meetingId: string): Promise<ServiceResult<Entity[]>>
+
+  // Tags
+  async tagEntity(entityId: string, tagId: string): Promise<ServiceResult<Relation>>
+  async getEntityTags(entityId: string): Promise<ServiceResult<Entity[]>>
 }
 ```
 
-#### **UserService** (Enhanced with Privacy Controls)
+### **3. SearchService**
+Unified search across all entities with semantic and graph capabilities
+
 ```typescript
-export class UserService extends DatabaseService {
-  // Enhanced user management
-  async createUser(userData: UserData): Promise<ServiceResult<User>>
-  async getUserProfile(): Promise<ServiceResult<UserProfile>>
-  async updateUserProfile(updates: UserProfileUpdates): Promise<ServiceResult<User>>
-  
-  // Privacy settings
-  async getPrivacySettings(): Promise<ServiceResult<PrivacySettings>>
-  async updatePrivacySettings(settings: PrivacySettings): Promise<ServiceResult<void>>
-  async getConsentStatus(): Promise<ServiceResult<ConsentStatus>>
-  async updateConsent(consentType: ConsentType, granted: boolean): Promise<ServiceResult<void>>
-}
-```
+export class SearchService extends BaseService {
+  // Text search
+  async searchByName(query: string, entityType?: EntityType): Promise<ServiceResult<Entity[]>>
+  async searchByProperties(filters: PropertyFilter[]): Promise<ServiceResult<Entity[]>>
 
-### **Business Services (Phase 1)**
+  // Semantic search (vector-based)
+  async semanticSearch(query: string, limit?: number): Promise<ServiceResult<SearchResult>>
+  async findSimilarEntities(entityId: string, limit?: number): Promise<ServiceResult<Entity[]>>
 
-#### **ContactService** (Enhanced with Company Intelligence)
-```typescript
-export class ContactService extends DatabaseService {
-  // Core contact operations
-  async createContact(contactData: ContactCreationData): Promise<ServiceResult<Contact>>
-  async getContact(contactId: string): Promise<ServiceResult<ContactWithDetails>>
-  async updateContact(contactId: string, updates: ContactUpdates): Promise<ServiceResult<Contact>>
-  async deleteContact(contactId: string): Promise<ServiceResult<void>>
-  async searchContacts(query: SearchQuery): Promise<ServiceResult<ContactSearchResult>>
-  
-  // Company-enhanced operations
-  async createContactWithCompany(contactData: ContactWithCompanyData): Promise<ServiceResult<ContactResult>>
-  async getContactsAtCompany(companyId: string): Promise<ServiceResult<Contact[]>>
-  async updateContactEmployment(contactId: string, employment: EmploymentData): Promise<ServiceResult<void>>
-  async getContactNetworkPath(fromContactId: string, toContactId: string): Promise<ServiceResult<NetworkPath>>
-  
-  // Advanced features
-  async bulkImportContacts(contacts: ContactImportData[]): Promise<ServiceResult<ImportResult>>
-  async detectPotentialDuplicates(contactId: string): Promise<ServiceResult<DuplicateCandidate[]>>
-  async mergeContacts(primaryId: string, secondaryId: string): Promise<ServiceResult<Contact>>
-}
-```
+  // Contact method search
+  async findByEmail(email: string): Promise<ServiceResult<Entity[]>>
+  async findByPhone(phone: string): Promise<ServiceResult<Entity[]>>
+  async findByDomain(domain: string): Promise<ServiceResult<Entity[]>>
 
-#### **CompanyService** (New - Phase 1)
-```typescript
-export class CompanyService extends DatabaseService {
-  // Core company operations
-  async createCompany(companyData: CompanyCreationData): Promise<ServiceResult<Company>>
-  async getCompany(companyId: string): Promise<ServiceResult<CompanyWithDetails>>
-  async updateCompany(companyId: string, updates: CompanyUpdates): Promise<ServiceResult<Company>>
-  async deleteCompany(companyId: string): Promise<ServiceResult<void>>
-  async searchCompanies(query: string): Promise<ServiceResult<Company[]>>
-  
-  // Company intelligence
-  async extractCompanyFromEmail(email: string): Promise<ServiceResult<CompanyExtractionResult>>
-  async getCompanyByDomain(domain: string): Promise<ServiceResult<Company>>
-  async suggestCompanyMerges(): Promise<ServiceResult<CompanyMergeCandidate[]>>
-  async mergeCompanies(primaryId: string, secondaryId: string): Promise<ServiceResult<Company>>
-  
-  // Employment tracking
-  async addEmployment(employment: EmploymentData): Promise<ServiceResult<Employment>>
-  async updateEmployment(employmentId: string, updates: EmploymentUpdates): Promise<ServiceResult<Employment>>
-  async getEmploymentHistory(contactId: string): Promise<ServiceResult<Employment[]>>
-  async getCurrentEmployees(companyId: string): Promise<ServiceResult<Contact[]>>
-  
-  // Company relationships
-  async createCompanyHierarchy(parent: string, child: string, type: RelationType): Promise<ServiceResult<void>>
-  async getCompanyHierarchy(companyId: string): Promise<ServiceResult<CompanyHierarchy>>
-  async getRelatedCompanies(companyId: string): Promise<ServiceResult<RelatedCompany[]>>
-}
-```
-
-#### **InteractionService** (Enhanced)
-```typescript
-export class InteractionService extends DatabaseService {
-  // Interaction management
-  async createInteraction(interactionData: InteractionData): Promise<ServiceResult<Interaction>>
-  async getInteraction(interactionId: string): Promise<ServiceResult<Interaction>>
-  async updateInteraction(interactionId: string, updates: InteractionUpdates): Promise<ServiceResult<Interaction>>
-  async deleteInteraction(interactionId: string): Promise<ServiceResult<void>>
-  
-  // Timeline and history
-  async getContactTimeline(contactId: string, options?: TimelineOptions): Promise<ServiceResult<TimelineEvent[]>>
-  async getInteractionsByType(contactId: string, type: InteractionType): Promise<ServiceResult<Interaction[]>>
-  async getRecentInteractions(limit?: number): Promise<ServiceResult<Interaction[]>>
-  
-  // Company-aware interactions
-  async getCompanyInteractionSummary(companyId: string): Promise<ServiceResult<InteractionSummary>>
-  async getInteractionsByCompany(companyId: string): Promise<ServiceResult<Interaction[]>>
-  async suggestFollowUpActions(contactId: string): Promise<ServiceResult<ActionSuggestion[]>>
-}
-```
-
-#### **ReminderService** (Enhanced)
-```typescript
-export class ReminderService extends DatabaseService {
-  // Core reminder operations
-  async createReminder(reminderData: ReminderData): Promise<ServiceResult<Reminder>>
-  async getReminder(reminderId: string): Promise<ServiceResult<Reminder>>
-  async updateReminder(reminderId: string, updates: ReminderUpdates): Promise<ServiceResult<Reminder>>
-  async deleteReminder(reminderId: string): Promise<ServiceResult<void>>
-  
-  // Scheduling and notifications
-  async getDueReminders(): Promise<ServiceResult<Reminder[]>>
-  async markReminderComplete(reminderId: string): Promise<ServiceResult<void>>
-  async snoozeReminder(reminderId: string, snoozeUntil: Date): Promise<ServiceResult<void>>
-  async getUpcomingReminders(days: number): Promise<ServiceResult<Reminder[]>>
-  
-  // Smart reminders
-  async createSmartReminder(contactId: string, type: ReminderType): Promise<ServiceResult<Reminder>>
-  async suggestFollowUpReminders(contactId: string): Promise<ServiceResult<ReminderSuggestion[]>>
-  async getOverdueReminders(): Promise<ServiceResult<Reminder[]>>
-}
-```
-
-### **Intelligence Services (Phase 2)**
-
-#### **AIService** (New - Phase 2)
-```typescript
-export class AIService extends BaseService {
-  // Core AI operations
-  async initializeModels(): Promise<ServiceResult<void>>
-  async getModelStatus(): Promise<ServiceResult<ModelStatus[]>>
-  async processWithLLM(prompt: string, options: LLMOptions): Promise<ServiceResult<LLMResponse>>
-  
   // Duplicate detection
-  async detectContactDuplicates(contact: Contact): Promise<ServiceResult<DuplicateAnalysis>>
-  async compareContacts(contact1: Contact, contact2: Contact): Promise<ServiceResult<SimilarityScore>>
-  async suggestContactMerge(duplicates: Contact[]): Promise<ServiceResult<MergeRecommendation>>
-  
+  async findDuplicateContacts(contact: ContactData): Promise<ServiceResult<DuplicateResult>>
+  async findDuplicateCompanies(company: CompanyData): Promise<ServiceResult<DuplicateResult>>
+  async findDuplicateEmails(): Promise<ServiceResult<EmailDuplicate[]>>
+
+  // Advanced search
+  async graphSearch(pattern: GraphPattern): Promise<ServiceResult<Entity[]>>
+  async searchWithRelationships(query: SearchQuery): Promise<ServiceResult<EnhancedResult>>
+  async searchMeetingsByDate(dateRange: DateRange): Promise<ServiceResult<Entity[]>>
+}
+```
+
+### **4. IntelligenceService**
+AI/ML features, observations, and insights
+
+```typescript
+export class IntelligenceService extends BaseService {
+  // Observations (facts about entities)
+  async addObservation(entityId: string, observation: ObservationData): Promise<ServiceResult<Observation>>
+  async getObservations(entityId: string): Promise<ServiceResult<Observation[]>>
+  async updateObservation(id: string, updates: any): Promise<ServiceResult<Observation>>
+
+  // Insights and patterns
+  async generateInsights(entityId: string): Promise<ServiceResult<Insight[]>>
+  async detectPatterns(entityIds: string[]): Promise<ServiceResult<Pattern[]>>
+  async predictNextInteraction(contactId: string): Promise<ServiceResult<Prediction>>
+
+  // Relationship discovery
+  async inferRelationships(entityId: string): Promise<ServiceResult<InferredRelation[]>>
+  async suggestConnections(contactId: string): Promise<ServiceResult<ConnectionSuggestion[]>>
+  async identifyInfluencers(): Promise<ServiceResult<Entity[]>>
+
   // Company intelligence
-  async classifyCompanyIndustry(companyData: CompanyData): Promise<ServiceResult<IndustryClassification>>
-  async extractCompanyInfo(text: string): Promise<ServiceResult<CompanyExtractionResult>>
-  async enrichCompanyProfile(companyId: string): Promise<ServiceResult<CompanyEnrichment>>
-  
-  // Text analysis
-  async analyzeContactNotes(contactId: string): Promise<ServiceResult<NotesAnalysis>>
-  async generateContactSummary(contactId: string): Promise<ServiceResult<ContactSummary>>
-  async suggestTags(content: string): Promise<ServiceResult<TagSuggestion[]>>
+  async extractCompanyFromContact(contactId: string): Promise<ServiceResult<Entity>>
+  async enrichCompanyData(companyId: string): Promise<ServiceResult<EnrichmentResult>>
+  async classifyIndustry(companyId: string): Promise<ServiceResult<string>>
+
+  // Contact intelligence
+  async enrichContactData(contactId: string): Promise<ServiceResult<EnrichmentResult>>
+  async extractSkills(contactId: string): Promise<ServiceResult<string[]>>
+  async analyzeCommunicationStyle(contactId: string): Promise<ServiceResult<CommunicationProfile>>
+
+  // Meeting intelligence
+  async generateMeetingSummary(meetingId: string): Promise<ServiceResult<string>>
+  async extractActionItems(meetingId: string): Promise<ServiceResult<ActionItem[]>>
 }
 ```
 
-#### **KnowledgeGraphService** (Enhanced - Phase 2)
+### **5. WorkflowService**
+High-level business workflows orchestrating multiple services
+
 ```typescript
-export class KnowledgeGraphService extends BaseService {
-  // Graph construction
-  async buildContactNetwork(): Promise<ServiceResult<void>>
-  async updateContactRelationships(contactId: string): Promise<ServiceResult<void>>
-  async calculateRelationshipStrength(contact1: string, contact2: string): Promise<ServiceResult<number>>
-  
-  // Network analysis
-  async findShortestPath(fromContact: string, toContact: string): Promise<ServiceResult<NetworkPath>>
-  async getNetworkClusters(): Promise<ServiceResult<NetworkCluster[]>>
-  async identifyInfluencers(criteria: InfluencerCriteria): Promise<ServiceResult<Contact[]>>
-  async getConnectionSuggestions(contactId: string): Promise<ServiceResult<ConnectionSuggestion[]>>
-  
-  // Company network analysis
-  async buildCompanyNetwork(): Promise<ServiceResult<void>>
-  async getCompanyConnections(companyId: string): Promise<ServiceResult<CompanyConnection[]>>
-  async findMutualConnections(contact1: string, contact2: string): Promise<ServiceResult<MutualConnection[]>>
-  async analyzeCareerPaths(companyId: string): Promise<ServiceResult<CareerPathAnalysis>>
+export class WorkflowService extends BaseService {
+  // Contact workflows
+  async createContactWithCompany(data: ContactWithCompanyData): Promise<ServiceResult<WorkflowResult>>
+  async createContactWithMethods(data: ContactWithMethodsData): Promise<ServiceResult<WorkflowResult>>
+  async mergeContacts(primaryId: string, duplicateIds: string[]): Promise<ServiceResult<Entity>>
+
+  // Company workflows
+  async createCompanyWithEmployees(data: CompanyWithEmployeesData): Promise<ServiceResult<WorkflowResult>>
+  async mergeCompanies(primaryId: string, duplicateIds: string[]): Promise<ServiceResult<Entity>>
+  async transferEmployees(fromCompanyId: string, toCompanyId: string): Promise<ServiceResult<number>>
+
+  // Meeting workflows
+  async scheduleMeeting(data: MeetingScheduleData): Promise<ServiceResult<Entity>>
+  async addVideoConferenceDetails(meetingId: string, platform: string, details: any): Promise<ServiceResult<void>>
+  async sendMeetingInvites(meetingId: string): Promise<ServiceResult<number>>
+
+  // Import/Export workflows
+  async importContactsCSV(csvData: string): Promise<ServiceResult<ImportResult>>
+  async exportEntities(entityType: EntityType, format: ExportFormat): Promise<ServiceResult<string>>
+  async bulkImport(data: BulkImportData): Promise<ServiceResult<BulkResult>>
+
+  // Deduplication workflows
+  async runDeduplication(entityType: EntityType): Promise<ServiceResult<DeduplicationResult>>
+  async reviewDuplicates(duplicates: DuplicateSet[]): Promise<ServiceResult<ReviewResult>>
 }
 ```
 
-#### **CompanyIntelligenceService** (New - Phase 2)
+### **6. SettingsService**
+All configuration, preferences, and consents as entities
+
 ```typescript
-export class CompanyIntelligenceService extends BaseService {
-  // Company extraction and enrichment
-  async extractCompaniesFromText(text: string): Promise<ServiceResult<CompanyMention[]>>
-  async enrichCompanyData(companyId: string, sources: EnrichmentSource[]): Promise<ServiceResult<CompanyEnrichment>>
-  async validateCompanyInformation(companyId: string): Promise<ServiceResult<ValidationResult>>
-  
-  // Industry analysis
-  async classifyIndustry(companyData: CompanyData): Promise<ServiceResult<IndustryClassification>>
-  async getIndustryTrends(industry: string): Promise<ServiceResult<IndustryTrends>>
-  async compareSimilarCompanies(companyId: string): Promise<ServiceResult<CompanyComparison[]>>
-  
-  // Relationship intelligence
-  async identifyCompanyHierarchies(): Promise<ServiceResult<CompanyHierarchy[]>>
-  async detectCompanyAcquisitions(): Promise<ServiceResult<AcquisitionEvent[]>>
-  async trackCompanyChanges(companyId: string): Promise<ServiceResult<CompanyChange[]>>
-  
-  // Network insights
-  async analyzeCompanyNetwork(companyId: string): Promise<ServiceResult<CompanyNetworkAnalysis>>
-  async getCompanyInfluence(companyId: string): Promise<ServiceResult<InfluenceMetrics>>
-  async identifyKeyContacts(companyId: string): Promise<ServiceResult<KeyContact[]>>
+export class SettingsService extends BaseService {
+  // User settings
+  async getUserSettings(userId: string): Promise<ServiceResult<UserSettings>>
+  async updateUserSetting(userId: string, key: string, value: any): Promise<ServiceResult<void>>
+  async resetUserSettings(userId: string): Promise<ServiceResult<void>>
+
+  // Global settings
+  async getGlobalSettings(): Promise<ServiceResult<GlobalSettings>>
+  async updateGlobalSetting(key: string, value: any): Promise<ServiceResult<void>>
+
+  // Preferences (complex settings)
+  async getUserPreferences(userId: string, category: string): Promise<ServiceResult<Preference>>
+  async updateUserPreferences(userId: string, category: string, prefs: any): Promise<ServiceResult<void>>
+
+  // Privacy and consent
+  async recordConsent(userId: string, consent: ConsentData): Promise<ServiceResult<Entity>>
+  async getActiveConsents(userId: string): Promise<ServiceResult<Consent[]>>
+  async withdrawConsent(userId: string, consentId: string): Promise<ServiceResult<void>>
+
+  // Feature flags
+  async getFeatureFlags(userId?: string): Promise<ServiceResult<FeatureFlags>>
+  async setFeatureFlag(flag: string, enabled: boolean): Promise<ServiceResult<void>>
+
+  // Integration settings
+  async saveIntegrationCredentials(service: string, credentials: any): Promise<ServiceResult<void>>
+  async getIntegrationSettings(service: string): Promise<ServiceResult<IntegrationSettings>>
 }
 ```
 
-#### **VectorStoreService** (New - Phase 2)
-```typescript
-export class VectorStoreService extends BaseService {
-  // Vector operations
-  async generateEmbeddings(texts: string[]): Promise<ServiceResult<Vector[]>>
-  async storeContactEmbedding(contactId: string, embedding: Vector): Promise<ServiceResult<void>>
-  async findSimilarContacts(contactId: string, limit: number): Promise<ServiceResult<SimilarContact[]>>
-  
-  // Semantic search
-  async semanticSearchContacts(query: string): Promise<ServiceResult<ContactSearchResult[]>>
-  async semanticSearchCompanies(query: string): Promise<ServiceResult<CompanySearchResult[]>>
-  async findConceptuallyRelated(entityId: string, entityType: EntityType): Promise<ServiceResult<RelatedEntity[]>>
-  
-  // Clustering and analysis
-  async clusterContacts(criteria: ClusteringCriteria): Promise<ServiceResult<ContactCluster[]>>
-  async analyzeContactSimilarity(): Promise<ServiceResult<SimilarityMatrix>>
-  async detectTopics(contactIds: string[]): Promise<ServiceResult<TopicAnalysis>>
-}
-```
+### **7. UserService**
+Authentication, authorization, and user management
 
-### **Integration Services**
-
-#### **GmailService** (Enhanced with Privacy)
 ```typescript
-export class GmailService extends BaseService {
-  // Authentication and setup
-  async authenticateWithGmail(scopes: string[]): Promise<ServiceResult<GmailAuth>>
-  async refreshGmailToken(): Promise<ServiceResult<void>>
-  async revokeGmailAccess(): Promise<ServiceResult<void>>
-  async getGmailPermissions(): Promise<ServiceResult<GmailPermission[]>>
-  
-  // Contact discovery (metadata only)
-  async scanForContacts(options: ScanOptions): Promise<ServiceResult<ContactCandidate[]>>
-  async getEmailMetadata(messageIds: string[]): Promise<ServiceResult<EmailMetadata[]>>
-  async extractContactsFromHeaders(): Promise<ServiceResult<ContactSuggestion[]>>
-  
-  // Company intelligence from email
-  async extractCompaniesFromSignatures(): Promise<ServiceResult<CompanyCandidate[]>>
-  async identifyBusinessEmails(): Promise<ServiceResult<BusinessEmailData[]>>
-  async trackEmailDomainChanges(contactId: string): Promise<ServiceResult<DomainChange[]>>
-  
-  // Privacy and compliance
-  async logGmailAccess(operation: string): Promise<ServiceResult<void>>
-  async getDataUsageSummary(): Promise<ServiceResult<DataUsageSummary>>
-  async deleteGmailData(): Promise<ServiceResult<void>>
-}
-```
+export class UserService extends BaseService {
+  // User management
+  async createUser(userData: UserData): Promise<ServiceResult<Entity>>
+  async getUser(userId: string): Promise<ServiceResult<Entity>>
+  async updateUser(userId: string, updates: UserUpdate): Promise<ServiceResult<Entity>>
+  async deleteUser(userId: string): Promise<ServiceResult<void>>
 
-#### **LinkedInService** (New - Phase 2)
-```typescript
-export class LinkedInService extends BaseService {
   // Authentication
-  async authenticateWithLinkedIn(): Promise<ServiceResult<LinkedInAuth>>
-  async refreshLinkedInToken(): Promise<ServiceResult<void>>
-  async revokeLinkedInAccess(): Promise<ServiceResult<void>>
-  
-  // Professional data (with consent)
-  async getLinkedInProfile(contactId: string): Promise<ServiceResult<LinkedInProfile>>
-  async getCompanyInfo(companyName: string): Promise<ServiceResult<LinkedInCompany>>
-  async getMutualConnections(contactId: string): Promise<ServiceResult<MutualConnection[]>>
-  
-  // Company intelligence
-  async enrichWithLinkedInData(companyId: string): Promise<ServiceResult<CompanyEnrichment>>
-  async getEmployeeCount(companyId: string): Promise<ServiceResult<number>>
-  async getCompanyUpdates(companyId: string): Promise<ServiceResult<CompanyUpdate[]>>
-  
-  // Privacy compliance
-  async getLinkedInConsent(): Promise<ServiceResult<ConsentStatus>>
-  async deleteLinkedInData(): Promise<ServiceResult<void>>
-}
-```
+  async authenticate(email: string, password: string): Promise<ServiceResult<AuthResult>>
+  async createSession(userId: string): Promise<ServiceResult<Session>>
+  async validateSession(sessionId: string): Promise<ServiceResult<boolean>>
+  async logout(sessionId: string): Promise<ServiceResult<void>>
 
-### **Utility Services**
+  // Biometric auth
+  async setupBiometric(userId: string): Promise<ServiceResult<void>>
+  async authenticateWithBiometric(): Promise<ServiceResult<AuthResult>>
 
-#### **ImportExportService** (Enhanced)
-```typescript
-export class ImportExportService extends BaseService {
-  // Import operations
-  async importFromCSV(file: File, mapping: FieldMapping): Promise<ServiceResult<ImportResult>>
-  async importFromVCard(file: File): Promise<ServiceResult<ImportResult>>
-  async importFromJSON(data: any): Promise<ServiceResult<ImportResult>>
-  async validateImportData(data: any[], format: ImportFormat): Promise<ServiceResult<ValidationResult>>
-  
-  // Export operations
-  async exportToCSV(contacts: Contact[], fields: string[]): Promise<ServiceResult<ExportResult>>
-  async exportToVCard(contacts: Contact[]): Promise<ServiceResult<ExportResult>>
-  async exportToJSON(options: ExportOptions): Promise<ServiceResult<ExportResult>>
-  async exportCompanyData(companyIds: string[]): Promise<ServiceResult<ExportResult>>
-  
-  // Migration utilities
-  async migrateSalesforceData(file: File): Promise<ServiceResult<MigrationResult>>
-  async migrateHubSpotData(file: File): Promise<ServiceResult<MigrationResult>>
-  async migrateGoogleContacts(data: any): Promise<ServiceResult<MigrationResult>>
-  
-  // Company-specific operations
-  async exportNetworkAnalysis(format: 'csv' | 'json' | 'graphml'): Promise<ServiceResult<ExportResult>>
-  async importCompanyHierarchy(file: File): Promise<ServiceResult<ImportResult>>
-}
-```
+  // Authorization
+  async getUserPermissions(userId: string): Promise<ServiceResult<Permission[]>>
+  async checkPermission(userId: string, permission: string): Promise<ServiceResult<boolean>>
+  async grantPermission(userId: string, permission: string): Promise<ServiceResult<void>>
 
-#### **AnalyticsService** (Enhanced with Privacy)
-```typescript
-export class AnalyticsService extends BaseService {
-  // Usage analytics (privacy-compliant)
-  async trackUserAction(action: UserAction): Promise<ServiceResult<void>>
-  async generateUsageReport(timeRange: TimeRange): Promise<ServiceResult<UsageReport>>
-  async getFeatureAdoption(): Promise<ServiceResult<FeatureAdoption[]>>
-  
-  // Relationship analytics
-  async analyzeNetworkGrowth(): Promise<ServiceResult<NetworkGrowthAnalysis>>
-  async getInteractionPatterns(contactId: string): Promise<ServiceResult<InteractionPattern[]>>
-  async calculateRelationshipHealth(contactId: string): Promise<ServiceResult<RelationshipHealth>>
-  
-  // Company analytics
-  async analyzeCompanyDistribution(): Promise<ServiceResult<CompanyDistribution>>
-  async getIndustryBreakdown(): Promise<ServiceResult<IndustryBreakdown>>
-  async trackCompanyGrowthTrends(): Promise<ServiceResult<CompanyGrowthTrends>>
-  
-  // Privacy controls
-  async getAnalyticsConsent(): Promise<ServiceResult<ConsentStatus>>
-  async deleteAnalyticsData(): Promise<ServiceResult<void>>
-  async exportAnalyticsData(): Promise<ServiceResult<AnalyticsExport>>
-}
-```
-
-#### **PerformanceMonitoringService** (Enhanced)
-```typescript
-export class PerformanceMonitoringService extends BaseService {
-  // System monitoring
-  async monitorSystemHealth(): Promise<ServiceResult<SystemHealth>>
-  async trackDatabasePerformance(): Promise<ServiceResult<DatabaseMetrics>>
-  async monitorMemoryUsage(): Promise<ServiceResult<MemoryUsage>>
-  async trackResponseTimes(): Promise<ServiceResult<ResponseTimeMetrics>>
-  
-  // Application performance
-  async measureContactOperations(): Promise<ServiceResult<OperationMetrics>>
-  async trackSearchPerformance(): Promise<ServiceResult<SearchMetrics>>
-  async monitorAIProcessingTimes(): Promise<ServiceResult<AIMetrics>>
-  
-  // Scalability monitoring
-  async trackDatasetGrowth(): Promise<ServiceResult<DatasetGrowthMetrics>>
-  async monitorQueryPerformance(): Promise<ServiceResult<QueryPerformanceReport>>
-  async alertOnPerformanceThresholds(): Promise<ServiceResult<PerformanceAlert[]>>
-  
-  // Optimization recommendations
-  async generatePerformanceReport(): Promise<ServiceResult<PerformanceReport>>
-  async suggestOptimizations(): Promise<ServiceResult<OptimizationSuggestion[]>>
+  // Password management
+  async changePassword(userId: string, oldPassword: string, newPassword: string): Promise<ServiceResult<void>>
+  async resetPassword(email: string): Promise<ServiceResult<void>>
+  async updateMasterKey(userId: string, newKey: string): Promise<ServiceResult<void>>
 }
 ```
 
 ---
 
-## Service Initialization Architecture
+## Service Initialization Order
 
-### **Initialization Phases**
-```typescript
-export class ServiceManager {
-  private async initializePhase1(): Promise<void> {
-    // Core infrastructure services
-    await this.initializeService('database');
-    await this.initializeService('settings');  
-    await this.initializeService('security');
-    await this.initializeService('user');
-  }
-  
-  private async initializePhase2(): Promise<void> {
-    // Essential business services
-    await this.initializeService('contact');
-    await this.initializeService('company');
-    await this.initializeService('reminder');
-    await this.initializeService('interaction');
-  }
-  
-  private async initializePhase3(): Promise<void> {
-    // Intelligence services (optional)
-    await this.initializeOptionalService('ai');
-    await this.initializeOptionalService('knowledgeGraph');
-    await this.initializeOptionalService('companyIntelligence');
-    await this.initializeOptionalService('vectorStore');
-  }
-  
-  private async initializePhase4(): Promise<void> {
-    // Integration and utility services
-    await this.initializeOptionalService('gmail');
-    await this.initializeOptionalService('linkedin');
-    await this.initializeOptionalService('analytics');
-    await this.initializeOptionalService('importExport');
-  }
-}
-```
+Services must be initialized in dependency order:
 
-### **Service Dependencies**
 ```typescript
-interface ServiceDependencies {
-  contact: ['database', 'security', 'company'];
-  company: ['database', 'security'];
-  ai: ['database', 'vectorStore'];
-  knowledgeGraph: ['database', 'contact', 'company'];
-  gmail: ['security', 'contact', 'company'];
-  analytics: ['database', 'security', 'user'];
-}
+1. DatabaseService (if using traditional DB alongside KG)
+2. EntityService (core CRUD)
+3. RelationshipService (depends on EntityService)
+4. SearchService (depends on Entity and Relationship)
+5. IntelligenceService (depends on all above)
+6. SettingsService (depends on EntityService)
+7. UserService (depends on EntityService)
+8. WorkflowService (depends on all above)
 ```
 
 ---
 
-## Error Handling & Resilience
+## IPC Handler Mapping
 
-### **Service Result Pattern**
+Each service maps to a unified IPC handler:
+
 ```typescript
-interface ServiceResult<T> {
-  success: boolean;
-  data?: T;
-  error?: ServiceError;
-  metadata?: ServiceMetadata;
-}
+// entityHandlers.ts
+'entity:create' → EntityService.createEntity()
+'entity:get' → EntityService.getEntity()
+'entity:update' → EntityService.updateEntity()
+'entity:delete' → EntityService.deleteEntity()
+'entity:search' → EntityService.searchEntities()
 
-class ServiceError {
-  code: string;
-  message: string;
-  details?: any;
-  recoverable: boolean;
-  category: 'validation' | 'security' | 'integration' | 'system';
-}
-```
+// relationHandlers.ts
+'relation:create' → RelationshipService.createRelation()
+'relation:traverse' → RelationshipService.findPath()
+'relation:network' → RelationshipService.getEntityNetwork()
 
-### **Circuit Breaker Pattern**
-```typescript
-class CircuitBreaker {
-  private state: 'closed' | 'open' | 'half-open' = 'closed';
-  private failureCount = 0;
-  private lastFailureTime?: Date;
-  
-  async execute<T>(operation: () => Promise<T>): Promise<T> {
-    if (this.state === 'open' && !this.shouldAttemptReset()) {
-      throw new Error('Circuit breaker is open');
-    }
-    
-    try {
-      const result = await operation();
-      this.onSuccess();
-      return result;
-    } catch (error) {
-      this.onFailure();
-      throw error;
-    }
-  }
-}
-```
+// searchHandlers.ts
+'search:semantic' → SearchService.semanticSearch()
+'search:duplicates' → SearchService.findDuplicates()
+'search:by-email' → SearchService.findByEmail()
 
----
+// workflowHandlers.ts
+'workflow:create-contact' → WorkflowService.createContactWithCompany()
+'workflow:merge-entities' → WorkflowService.mergeContacts()
+'workflow:import-csv' → WorkflowService.importContactsCSV()
 
-## Performance & Monitoring
+// settingsHandlers.ts
+'settings:get' → SettingsService.getUserSettings()
+'settings:update' → SettingsService.updateUserSetting()
+'settings:consent' → SettingsService.recordConsent()
 
-### **Service Performance Targets**
-- **Contact Operations**: <500ms for CRUD operations
-- **Search Operations**: <300ms for full-text search across 10k+ contacts
-- **AI Processing**: <3 seconds for duplicate detection
-- **Company Extraction**: <200ms per email domain
-- **Knowledge Graph**: <1 second for relationship queries
+// userHandlers.ts
+'user:auth' → UserService.authenticate()
+'user:create' → UserService.createUser()
+'user:session' → UserService.createSession()
 
-### **Monitoring Strategy**
-```typescript
-interface ServiceMetrics {
-  responseTime: number;
-  memoryUsage: number;
-  errorRate: number;
-  throughput: number;
-  activeConnections: number;
-}
-
-class ServiceMonitor {
-  async collectMetrics(serviceName: string): Promise<ServiceMetrics>;
-  async alertOnThreshold(metric: string, threshold: number): Promise<void>;
-  async generateHealthReport(): Promise<HealthReport>;
-}
+// intelligenceHandlers.ts
+'ai:enrich' → IntelligenceService.enrichContactData()
+'ai:suggest' → IntelligenceService.suggestConnections()
+'ai:observe' → IntelligenceService.addObservation()
 ```
 
 ---
 
-## Security & Privacy
+## Benefits of This Architecture
 
-### **Service-Level Security**
-- **Authentication**: Biometric verification for sensitive operations
-- **Authorization**: Role-based access control for service methods
-- **Encryption**: AES-256 for data at rest, TLS for data in transit
-- **Audit Logging**: Comprehensive tracking of all service operations
+### **Simplicity**
+- 7 services vs 188+ (96% reduction)
+- 7 IPC handlers vs 45+ (85% reduction)
+- Clear mental model
 
-### **Privacy-First Design**
-- **Data Minimization**: Services only collect necessary information
-- **User Consent**: Explicit consent required for external service integration
-- **Right to Deletion**: Complete data removal across all services
-- **Transparency**: Clear audit trails for all data processing
+### **Flexibility**
+- New entity types without new services
+- Dynamic properties via JSONB
+- Graph traversal for any relationship
 
----
+### **Performance**
+- Optimized graph queries
+- Materialized views for hot paths
+- Caching at service layer
 
-## Implementation Checklist
+### **Maintainability**
+- Single place for each operation
+- Consistent patterns throughout
+- Easy to test and debug
 
-### **Phase 1 Services (Priority 1)**
-- [ ] Enhanced ContactService with company intelligence
-- [ ] New CompanyService with extraction capabilities
-- [ ] Enhanced SecurityService with biometric auth
-- [ ] Enhanced GmailService with privacy controls
-- [ ] Enhanced ReminderService with smart features
-
-### **Phase 2 Services (Priority 2)**
-- [ ] AIService for LLM integration and duplicate detection
-- [ ] KnowledgeGraphService for relationship mapping
-- [ ] CompanyIntelligenceService for advanced company features
-- [ ] VectorStoreService for semantic search
-- [ ] LinkedInService for professional enrichment
-
-### **Phase 3 Services (Priority 3)**
-- [ ] CollaborationService for team features
-- [ ] MobileService for cross-platform support
-- [ ] APIService for third-party integrations
-- [ ] Advanced analytics and reporting services
+### **Scalability**
+- Services can be distributed
+- Graph naturally scales
+- Horizontal scaling possible
 
 ---
 
-**This service architecture provides the foundation for PersonalFlow CRM's evolution from basic contact management to sophisticated relationship intelligence while maintaining privacy-first principles throughout.**
+## Migration Strategy
+
+1. **Implement new services** alongside existing ones
+2. **Create adapter layer** for backward compatibility
+3. **Migrate operations** progressively
+4. **Remove old services** after validation
+5. **Clean up codebase**
+
+---
+
+_This architecture represents the future of PersonalFlow CRM: simple, powerful, and infinitely extensible through the Knowledge Graph._

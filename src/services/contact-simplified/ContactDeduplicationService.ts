@@ -10,10 +10,17 @@ import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { Contact } from '../../types/database';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
-import { withServiceErrorHandling, createErrorContext } from '../../utils/serviceErrorHandler';
+import {
+  withServiceErrorHandling,
+  createErrorContext,
+} from '../../utils/serviceErrorHandler';
 import { BaseService } from '../BaseService';
 import { ContactCoreService } from './ContactCoreService';
-import type { EmbeddingsService, VectorStoreService, AIService } from './AIServiceTypes';
+import type {
+  EmbeddingsService,
+  VectorStoreService,
+  AIService,
+} from './AIServiceTypes';
 
 export interface DuplicateResult {
   contact: Contact;
@@ -44,7 +51,6 @@ export interface MergeOptions {
  * Service for contact deduplication with graceful fallback
  */
 export class ContactDeduplicationService extends BaseService {
-  private initialized = false;
   private hasVectorSupport = false;
 
   constructor(
@@ -53,16 +59,18 @@ export class ContactDeduplicationService extends BaseService {
     private vectorStore?: VectorStoreService,
     private aiService?: AIService
   ) {
-    super();
+    super('ContactDeduplicationService');
     this.checkVectorSupport();
   }
 
   private checkVectorSupport(): void {
     this.hasVectorSupport = !!(this.embeddingsService && this.vectorStore);
-    logger.info('ContactDeduplicationService vector support:', { hasVectorSupport: this.hasVectorSupport });
+    logger.info('ContactDeduplicationService vector support:', {
+      hasVectorSupport: this.hasVectorSupport,
+    });
   }
 
-  async initialize(): Promise<void> {
+  protected async initializeService(): Promise<void> {
     if (this.initialized) {
       return;
     }
@@ -72,18 +80,25 @@ export class ContactDeduplicationService extends BaseService {
       this.initialized = true;
       logger.info('ContactDeduplicationService initialized', {
         vectorSupport: this.hasVectorSupport,
-        aiSupport: !!this.aiService
+        aiSupport: !!this.aiService,
       });
     } catch (error) {
-      logger.error('ContactDeduplicationService initialization failed', { error });
+      logger.error('ContactDeduplicationService initialization failed', {
+        error,
+      });
       throw error;
     }
   }
 
-  private async ensureInitialized(): Promise<void> {
+  async initialize(): Promise<void> {
+    await this.initializeService();
+  }
+
+  protected async ensureInitialized(): Promise<ServiceResult<void>> {
     if (!this.initialized) {
-      await this.initialize();
+      await this.initializeService();
     }
+    return ServiceResultBuilder.success(undefined);
   }
 
   // ============================================
@@ -93,7 +108,9 @@ export class ContactDeduplicationService extends BaseService {
   /**
    * Find duplicates using the best available strategy
    */
-  async findDuplicates(contact: Partial<Contact>): Promise<ServiceResult<DuplicateResult[]>> {
+  async findDuplicates(
+    contact: Partial<Contact>
+  ): Promise<ServiceResult<DuplicateResult[]>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -107,7 +124,9 @@ export class ContactDeduplicationService extends BaseService {
 
         return await this.findDuplicatesWithFuzzyMatching(contact);
       },
-      createErrorContext('findDuplicates', 'ContactDeduplicationService', { contact }),
+      createErrorContext('findDuplicates', 'ContactDeduplicationService', {
+        contact,
+      }),
       'Duplicate Detection'
     );
   }
@@ -115,7 +134,9 @@ export class ContactDeduplicationService extends BaseService {
   /**
    * Check for duplicates and suggest action
    */
-  async checkDuplicate(contact: Partial<Contact>): Promise<ServiceResult<DuplicationCheckResult>> {
+  async checkDuplicate(
+    contact: Partial<Contact>
+  ): Promise<ServiceResult<DuplicationCheckResult>> {
     return withServiceErrorHandling(
       async () => {
         await this.ensureInitialized();
@@ -148,10 +169,12 @@ export class ContactDeduplicationService extends BaseService {
         return ServiceResultBuilder.success({
           hasDuplicates,
           duplicates,
-          suggestedAction
+          suggestedAction,
         });
       },
-      createErrorContext('checkDuplicate', 'ContactDeduplicationService', { contact }),
+      createErrorContext('checkDuplicate', 'ContactDeduplicationService', {
+        contact,
+      }),
       'Duplicate Check'
     );
   }
@@ -160,7 +183,9 @@ export class ContactDeduplicationService extends BaseService {
   // Fuzzy Matching (Always Available)
   // ============================================
 
-  private async findDuplicatesWithFuzzyMatching(contact: Partial<Contact>): Promise<ServiceResult<DuplicateResult[]>> {
+  private async findDuplicatesWithFuzzyMatching(
+    contact: Partial<Contact>
+  ): Promise<ServiceResult<DuplicateResult[]>> {
     return withServiceErrorHandling(
       async () => {
         const allContactsResult = await this.contactCore.getAll();
@@ -177,13 +202,16 @@ export class ContactDeduplicationService extends BaseService {
             continue;
           }
 
-          const matchResult = this.calculateFuzzyMatch(contact, existingContact);
+          const matchResult = this.calculateFuzzyMatch(
+            contact,
+            existingContact
+          );
           if (matchResult.confidence > 0.5) {
             duplicates.push({
               contact: existingContact,
               confidence: matchResult.confidence,
               matchType: 'fuzzy',
-              matchedFields: matchResult.matchedFields
+              matchedFields: matchResult.matchedFields,
             });
           }
         }
@@ -194,12 +222,19 @@ export class ContactDeduplicationService extends BaseService {
         // Return top 10 matches
         return ServiceResultBuilder.success(duplicates.slice(0, 10));
       },
-      createErrorContext('findDuplicatesWithFuzzyMatching', 'ContactDeduplicationService', { contact }),
+      createErrorContext(
+        'findDuplicatesWithFuzzyMatching',
+        'ContactDeduplicationService',
+        { contact }
+      ),
       'Fuzzy Matching'
     );
   }
 
-  private calculateFuzzyMatch(contact1: Partial<Contact>, contact2: Contact): {
+  private calculateFuzzyMatch(
+    contact1: Partial<Contact>,
+    contact2: Contact
+  ): {
     confidence: number;
     matchedFields: string[];
   } {
@@ -313,8 +348,8 @@ export class ContactDeduplicationService extends BaseService {
         } else {
           matrix[i][j] = Math.min(
             matrix[i - 1][j - 1] + 1, // substitution
-            matrix[i][j - 1] + 1,     // insertion
-            matrix[i - 1][j] + 1      // deletion
+            matrix[i][j - 1] + 1, // insertion
+            matrix[i - 1][j] + 1 // deletion
           );
         }
       }
@@ -327,8 +362,14 @@ export class ContactDeduplicationService extends BaseService {
   // Vector-Based Deduplication (Optional)
   // ============================================
 
-  private async findDuplicatesWithVectors(contact: Partial<Contact>): Promise<ServiceResult<DuplicateResult[]>> {
-    if (!this.hasVectorSupport || !this.embeddingsService || !this.vectorStore) {
+  private async findDuplicatesWithVectors(
+    contact: Partial<Contact>
+  ): Promise<ServiceResult<DuplicateResult[]>> {
+    if (
+      !this.hasVectorSupport ||
+      !this.embeddingsService ||
+      !this.vectorStore
+    ) {
       // Fallback to fuzzy matching
       return this.findDuplicatesWithFuzzyMatching(contact);
     }
@@ -337,11 +378,14 @@ export class ContactDeduplicationService extends BaseService {
       async () => {
         // Generate embedding for the contact
         const contactText = this.generateContactText(contact);
-        const embeddingResult = await this.embeddingsService!.generateEmbedding(contactText);
+        const embeddingResult =
+          await this.embeddingsService!.generateEmbedding(contactText);
 
         if (!embeddingResult.success || !embeddingResult.data) {
           // Fallback to fuzzy matching
-          logger.warn('Failed to generate embedding, falling back to fuzzy matching');
+          logger.warn(
+            'Failed to generate embedding, falling back to fuzzy matching'
+          );
           return this.findDuplicatesWithFuzzyMatching(contact);
         }
 
@@ -361,13 +405,15 @@ export class ContactDeduplicationService extends BaseService {
 
         for (const match of searchResult.data) {
           if (match.metadata?.contactId) {
-            const contactResult = await this.contactCore.getById(match.metadata.contactId);
+            const contactResult = await this.contactCore.getById(
+              match.metadata.contactId
+            );
             if (contactResult.success && contactResult.data) {
               duplicates.push({
                 contact: contactResult.data,
                 confidence: match.score,
                 matchType: 'vector',
-                matchedFields: ['embedding']
+                matchedFields: ['embedding'],
               });
             }
           }
@@ -377,7 +423,7 @@ export class ContactDeduplicationService extends BaseService {
         const fuzzyResult = await this.findDuplicatesWithFuzzyMatching(contact);
         if (fuzzyResult.success && fuzzyResult.data) {
           // Merge results, avoiding duplicates
-          const existingIds = new Set(duplicates.map(d => d.contact.id));
+          const existingIds = new Set(duplicates.map((d) => d.contact.id));
           for (const fuzzyMatch of fuzzyResult.data) {
             if (!existingIds.has(fuzzyMatch.contact.id)) {
               duplicates.push(fuzzyMatch);
@@ -390,7 +436,11 @@ export class ContactDeduplicationService extends BaseService {
 
         return ServiceResultBuilder.success(duplicates.slice(0, 10));
       },
-      createErrorContext('findDuplicatesWithVectors', 'ContactDeduplicationService', { contact }),
+      createErrorContext(
+        'findDuplicatesWithVectors',
+        'ContactDeduplicationService',
+        { contact }
+      ),
       'Vector Deduplication'
     );
   }
@@ -405,7 +455,7 @@ export class ContactDeduplicationService extends BaseService {
       contact.job_title,
       contact.city,
       contact.state,
-      contact.country
+      contact.country,
     ].filter(Boolean);
 
     return parts.join(' ');
@@ -446,18 +496,27 @@ export class ContactDeduplicationService extends BaseService {
         const mergedData = this.performMerge(primary, duplicate, options);
 
         // Update primary contact
-        const updateResult = await this.contactCore.update(primaryId, mergedData);
-        if (!updateResult.success) {
-          return updateResult;
+        const updateResult = await this.contactCore.update(
+          primaryId,
+          mergedData
+        );
+        if (!updateResult.success || !updateResult.data) {
+          return ServiceResultBuilder.error(
+            'Failed to update primary contact during merge'
+          );
         }
 
         // Delete duplicate contact
         await this.contactCore.delete(duplicateId);
 
         logger.info('Contacts merged successfully', { primaryId, duplicateId });
-        return updateResult;
+        return ServiceResultBuilder.success(updateResult.data);
       },
-      createErrorContext('mergeContacts', 'ContactDeduplicationService', { primaryId, duplicateId, options }),
+      createErrorContext('mergeContacts', 'ContactDeduplicationService', {
+        primaryId,
+        duplicateId,
+        options,
+      }),
       'Contact Merge'
     );
   }
@@ -471,11 +530,26 @@ export class ContactDeduplicationService extends BaseService {
 
     // Define fields to merge
     const fields: (keyof Contact)[] = [
-      'first_name', 'last_name', 'email', 'phone', 'company',
-      'job_title', 'notes', 'linkedin_url', 'twitter_handle',
-      'address', 'city', 'state', 'country', 'postal_code',
-      'birthday', 'avatar_url', 'company_id', 'lead_score',
-      'lifecycle_stage', 'source'
+      'first_name',
+      'last_name',
+      'email',
+      'phone',
+      'company',
+      'job_title',
+      'notes',
+      'linkedin_url',
+      'twitter_handle',
+      'address',
+      'city',
+      'state',
+      'country',
+      'postal_code',
+      'birthday',
+      'avatar_url',
+      'company_id',
+      'lead_score',
+      'lifecycle_stage',
+      'source',
     ];
 
     for (const field of fields) {
@@ -499,17 +573,23 @@ export class ContactDeduplicationService extends BaseService {
           case 'newest_wins':
             const primaryDate = new Date(primary.updated_at);
             const duplicateDate = new Date(duplicate.updated_at);
-            merged[field] = primaryDate > duplicateDate ? primaryValue : duplicateValue;
+            merged[field] =
+              primaryDate > duplicateDate ? primaryValue : duplicateValue;
             break;
           case 'manual':
             // Check for manual resolution
-            const resolution = options.conflictResolutions?.find(r => r.field === field);
+            const resolution = options.conflictResolutions?.find(
+              (r) => r.field === field
+            );
             if (resolution) {
               if (resolution.resolution === 'use_primary') {
                 merged[field] = primaryValue;
               } else if (resolution.resolution === 'use_duplicate') {
                 merged[field] = duplicateValue;
-              } else if (resolution.resolution === 'combine' && field === 'notes') {
+              } else if (
+                resolution.resolution === 'combine' &&
+                field === 'notes'
+              ) {
                 // Special handling for notes - combine them
                 merged[field] = `${primaryValue}\n\n${duplicateValue}`;
               } else {
@@ -527,12 +607,12 @@ export class ContactDeduplicationService extends BaseService {
     if (primary.tags || duplicate.tags) {
       const allTags = new Set<string>();
       if (primary.tags) {
-        primary.tags.split(',').forEach(tag => allTags.add(tag.trim()));
+        primary.tags.forEach((tag) => allTags.add(tag.trim()));
       }
       if (duplicate.tags) {
-        duplicate.tags.split(',').forEach(tag => allTags.add(tag.trim()));
+        duplicate.tags.forEach((tag) => allTags.add(tag.trim()));
       }
-      merged.tags = Array.from(allTags).join(', ');
+      merged.tags = Array.from(allTags);
     }
 
     // Merge metadata (deep merge)
@@ -557,12 +637,16 @@ export class ContactDeduplicationService extends BaseService {
         for (const group of mergeGroups) {
           // Merge all duplicates into primary one by one
           for (const duplicateId of group.duplicateIds) {
-            const result = await this.mergeContacts(group.primaryId, duplicateId, options);
+            const result = await this.mergeContacts(
+              group.primaryId,
+              duplicateId,
+              options
+            );
             if (!result.success) {
               logger.error('Failed to merge contact', {
                 primaryId: group.primaryId,
                 duplicateId,
-                error: result.error
+                error: result.error,
               });
             }
           }
@@ -576,7 +660,10 @@ export class ContactDeduplicationService extends BaseService {
 
         return ServiceResultBuilder.success(mergedContacts);
       },
-      createErrorContext('bulkMerge', 'ContactDeduplicationService', { mergeGroups, options }),
+      createErrorContext('bulkMerge', 'ContactDeduplicationService', {
+        mergeGroups,
+        options,
+      }),
       'Bulk Merge'
     );
   }
@@ -593,7 +680,11 @@ export class ContactDeduplicationService extends BaseService {
     // Check if vector store is populated
     if (this.vectorStore) {
       const statsResult = await this.vectorStore.getStats();
-      if (statsResult.success && statsResult.data && statsResult.data.totalVectors > 100) {
+      if (
+        statsResult.success &&
+        statsResult.data &&
+        statsResult.data.totalVectors > 100
+      ) {
         return 'vector';
       }
     }

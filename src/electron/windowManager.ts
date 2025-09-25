@@ -10,7 +10,8 @@ import path from 'path';
 import { getCSPWithFreshNonce, getCurrentNonce } from './cspConfig';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
+const VITE_DEV_SERVER_URL =
+  process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
 
 // Keep a global reference of the window object to prevent garbage collection
 let mainWindow: BrowserWindow | null = null;
@@ -22,14 +23,16 @@ let mainWindow: BrowserWindow | null = null;
 function setupCSP() {
   // Apply relaxed CSP in development to reduce security warnings
   if (isDev) {
-    logger.info('Development mode: Applying relaxed CSP to reduce Electron security warnings');
+    logger.info(
+      'Development mode: Applying relaxed CSP to reduce Electron security warnings'
+    );
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       const cspHeader = getCSPWithFreshNonce();
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': [cspHeader]
-        }
+          'Content-Security-Policy': cspHeader,
+        },
       });
     });
     return;
@@ -42,39 +45,48 @@ function setupCSP() {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [cspHeader]
-      }
+        'Content-Security-Policy': cspHeader,
+      },
     });
   });
 
   // Also set up request interception to inject nonce into HTML for production builds
-  session.defaultSession.protocol.interceptFileProtocol('file', (request, callback) => {
-    const url = request.url.substr(7); // Remove 'file://' prefix
-    
-    // If it's the main HTML file, inject the nonce
-    if (url.endsWith('index.html')) {
-      try {
-        let content = fs.readFileSync(url, 'utf8');
-        const currentNonce = getCurrentNonce();
-        
-        // Inject nonce into any inline scripts
-        content = content.replace(
-          /<script(?!\s+src)([^>]*)>/gi,
-          `<script nonce="${currentNonce}"$1>`
-        );
-        
-        // Create a temporary file with the modified content
-        const tempPath = path.join(app.getPath('temp'), 'index-with-nonce.html');
-        fs.writeFileSync(tempPath, content);
-        callback(tempPath);
-      } catch (error) {
-        logger.error('Error injecting nonce into HTML:', error as Record<string, any>);
+  session.defaultSession.protocol.interceptFileProtocol(
+    'file',
+    (request, callback) => {
+      const url = request.url.substr(7); // Remove 'file://' prefix
+
+      // If it's the main HTML file, inject the nonce
+      if (url.endsWith('index.html')) {
+        try {
+          let content = fs.readFileSync(url, 'utf8');
+          const currentNonce = getCurrentNonce();
+
+          // Inject nonce into any inline scripts
+          content = content.replace(
+            /<script(?!\s+src)([^>]*)>/gi,
+            `<script nonce="${currentNonce}"$1>`
+          );
+
+          // Create a temporary file with the modified content
+          const tempPath = path.join(
+            app.getPath('temp'),
+            'index-with-nonce.html'
+          );
+          fs.writeFileSync(tempPath, content);
+          callback(tempPath);
+        } catch (error) {
+          logger.error(
+            'Error injecting nonce into HTML:',
+            error as Record<string, any>
+          );
+          callback(url);
+        }
+      } else {
         callback(url);
       }
-    } else {
-      callback(url);
     }
-  });
+  );
 }
 
 /**
@@ -82,7 +94,7 @@ function setupCSP() {
  */
 function resolvePreloadPath(): string {
   const projectRoot = process.cwd();
-  
+
   // Development environment paths
   if (isDev) {
     const devPath = join(projectRoot, 'dist-electron/preload/preload.cjs');
@@ -93,7 +105,10 @@ function resolvePreloadPath(): string {
   }
 
   // Production environment paths
-  const prodPath = join(process.resourcesPath, 'dist-electron/preload/preload.cjs');
+  const prodPath = join(
+    process.resourcesPath,
+    'dist-electron/preload/preload.cjs'
+  );
   if (fs.existsSync(prodPath)) {
     return prodPath;
   }
@@ -104,7 +119,7 @@ function resolvePreloadPath(): string {
     join(projectRoot, 'dist-electron', 'preload', 'preload.cjs'),
     join(projectRoot, 'dist-electron', 'preload.cjs'),
     join(__dirname, '..', 'preload', 'preload.cjs'),
-    join(__dirname, 'preload.cjs')
+    join(__dirname, 'preload.cjs'),
   ];
 
   for (const fallbackPath of fallbackPaths) {
@@ -124,7 +139,7 @@ export function createWindow(): BrowserWindow {
     setupCSP();
 
     // Determine the icon path based on environment
-    const iconPath = isDev 
+    const iconPath = isDev
       ? join(process.cwd(), 'assets', 'icon-dev.png')
       : join(process.cwd(), 'assets', 'icon.png');
 
@@ -135,10 +150,10 @@ export function createWindow(): BrowserWindow {
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
-        sandbox: false,
+        sandbox: true,
         webSecurity: true,
-        preload: resolvePreloadPath()
-      }
+        preload: resolvePreloadPath(),
+      },
     });
 
     if (isDev) {
@@ -153,9 +168,9 @@ export function createWindow(): BrowserWindow {
         join(process.cwd(), 'dist/index.html'),
         // Fallback paths
         join(__dirname, '..', '..', 'dist', 'index.html'),
-        join(__dirname, 'dist', 'index.html')
+        join(__dirname, 'dist', 'index.html'),
       ];
-      
+
       let htmlPath: string | null = null;
       for (const path of possiblePaths) {
         if (fs.existsSync(path)) {
@@ -163,16 +178,16 @@ export function createWindow(): BrowserWindow {
           break;
         }
       }
-      
+
       if (htmlPath) {
         logger.info(`Loading production HTML from: ${htmlPath}`);
         mainWindow.loadFile(htmlPath);
       } else {
-        logger.error('Could not find production HTML file', { 
+        logger.error('Could not find production HTML file', {
           possiblePaths,
           resourcesPath: process.resourcesPath,
           cwd: process.cwd(),
-          __dirname 
+          __dirname,
         });
         throw new Error('Could not find production HTML file');
       }
@@ -237,7 +252,9 @@ export function ensureWindow(): BrowserWindow {
 /**
  * Loads the main window content (for development mode)
  */
-export async function loadMainWindowContent(window: BrowserWindow): Promise<void> {
+export async function loadMainWindowContent(
+  window: BrowserWindow
+): Promise<void> {
   try {
     if (isDev) {
       await window.loadURL(VITE_DEV_SERVER_URL);
@@ -246,7 +263,10 @@ export async function loadMainWindowContent(window: BrowserWindow): Promise<void
     }
     logger.info('Main window content loaded successfully');
   } catch (error) {
-    logger.error('Error loading main window content:', error as Record<string, any>);
+    logger.error(
+      'Error loading main window content:',
+      error as Record<string, any>
+    );
     throw error;
   }
 }

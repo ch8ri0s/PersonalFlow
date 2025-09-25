@@ -50,6 +50,7 @@ import { registerSettingsHandlers } from './kg/settingsHandlers';
 import { registerUserHandlers as registerKGUserHandlers } from './kg/userHandlers';
 import { registerIntelligenceHandlers } from './kg/intelligenceHandlers';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { registerSecurityHandlers } from './securityHandlers';
 import {
   initializeCompanyIntelligenceHandlers,
   cleanupCompanyIntelligenceHandlers,
@@ -104,6 +105,17 @@ export async function registerAllHandlers(
 
     // Register handlers in dependency order
     const handlerRegistrations: HandlerRegistration[] = [
+      {
+        name: 'security',
+        register: () => {
+          logger.info('Registering security handlers');
+          registerSecurityHandlers(ipcMain);
+          return ['app:lock', 'app:unlock', 'app:security-status', 'app:is-locked',
+                  'app:configure-security', 'secure:store', 'secure:retrieve',
+                  'secure:delete', 'security:get-csp-nonce', 'security:validate-migration'];
+        },
+        requires: [], // Security is standalone
+      },
       {
         name: 'system',
         register: () => registerSystemHandlers(ipcMain, services),

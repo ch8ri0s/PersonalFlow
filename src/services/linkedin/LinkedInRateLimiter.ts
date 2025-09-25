@@ -6,6 +6,9 @@
  */
 
 import { logger } from '../../utils/logger';
+import Database from 'better-sqlite3';
+import path from 'path';
+import { app } from 'electron';
 
 interface RateLimitConfig {
   profilesPerHour: number;
@@ -30,6 +33,7 @@ export class LinkedInRateLimiter {
   private requestHistory: RequestRecord[] = [];
   private lastRequestTime: number = 0;
   private consecutiveErrors: number = 0;
+  private db: Database.Database | null = null;
 
   constructor() {
     this.config = {
@@ -41,6 +45,9 @@ export class LinkedInRateLimiter {
       maxDelayBetweenRequests: 8000, // 8 seconds
       backoffMultiplier: 2
     };
+
+    // Initialize SQLite database
+    this.initializeDatabase();
 
     // Load request history from storage if needed
     this.loadRequestHistory();
@@ -275,20 +282,97 @@ export class LinkedInRateLimiter {
   }
 
   /**
-   * Load request history from storage
+   * Initialize SQLite database for persistence
    */
-  private loadRequestHistory(): void {
-    // In a real implementation, this would load from a persistent store
-    // For now, we just start with empty history
-    this.requestHistory = [];
+  private initializeDatabase(): void {
+    try {
+      const dbPath = path.join(app.getPath('userData'), 'linkedin-rate-limit.db');
+      this.db = new Database(dbPath);
+
+      // Create table if it doesn't exist
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS request_history (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          timestamp INTEGER NOT NULL,
+          request_type TEXT NOT NULL,
+          success INTEGER DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_timestamp ON request_history(timestamp);
+        CREATE INDEX IF NOT EXISTS idx_request_type ON request_history(request_type);
+      `);
+
+      // Clean up old records (older than 24 hours)
+      const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+      const cleanupStmt = this.db.prepare('DELETE FROM request_history WHERE timestamp < ?');
+      cleanupStmt.run(oneDayAgo);
+
+      logger.info('LinkedIn rate limiter database initialized', { dbPath });
+    } catch (error) {
+      logger.error('Failed to initialize rate limiter database', { error });
+      // Continue without persistence rather than failing
+      this.db = null;
+    }
   }
 
   /**
-   * Save request history to storage
+   * Load request history from SQLite
+   */
+  private loadRequestHistory(): void {
+    if (!this.db) {
+      this.requestHistory = [];
+      return;
+    }
+
+    try {
+      // Load only recent history (last 24 hours)
+      const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+      const stmt = this.db.prepare(`
+        SELECT timestamp, request_type, success
+        FROM request_history
+        WHERE timestamp > ?
+        ORDER BY timestamp DESC
+        LIMIT 1000
+      `);
+
+      const rows = stmt.all(oneDayAgo) as any[];
+      this.requestHistory = rows.map(row => ({
+        type: row.request_type as 'profile' | 'company',
+        timestamp: row.timestamp
+      }));
+
+      logger.info('Loaded request history from database', {
+        recordCount: this.requestHistory.length
+      });
+    } catch (error) {
+      logger.error('Failed to load request history', { error });
+      this.requestHistory = [];
+    }
+  }
+
+  /**
+   * Save request record to SQLite
    */
   private saveRequestHistory(): void {
-    // In a real implementation, this would save to a persistent store
-    // Could use electron-store or save to SQLite
+    if (!this.db || this.requestHistory.length === 0) return;
+
+    try {
+      const stmt = this.db.prepare(`
+        INSERT OR IGNORE INTO request_history (timestamp, request_type, success)
+        VALUES (?, ?, ?)
+      `);
+
+      // Save only the most recent request
+      const latestRequest = this.requestHistory[this.requestHistory.length - 1];
+      stmt.run(
+        latestRequest.timestamp,
+        latestRequest.type,
+        1 // Success by default
+      );
+    } catch (error) {
+      logger.error('Failed to save request history', { error });
+    }
   }
 
   /**

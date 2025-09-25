@@ -20,10 +20,19 @@ export class LinkedInDataExtractor {
     try {
       const profileData = await window.webContents.executeJavaScript(`
         (() => {
-          // Helper function to safely get text content
-          const getText = (selector) => {
-            const element = document.querySelector(selector);
-            return element ? element.innerText.trim() : null;
+          // Helper function to safely get text content with fallback selectors
+          const getTextWithFallback = (selectors) => {
+            for (const selector of selectors) {
+              try {
+                const element = document.querySelector(selector);
+                if (element && element.innerText && element.innerText.trim()) {
+                  return element.innerText.trim();
+                }
+              } catch (e) {
+                // Continue to next selector if this one fails
+              }
+            }
+            return null;
           };
 
           // Helper function to get all matching elements' text
@@ -32,22 +41,47 @@ export class LinkedInDataExtractor {
             return Array.from(elements).map(el => el.innerText.trim()).filter(t => t);
           };
 
-          // Extract basic profile information
+          // Define fallback selector strategies for each field
+          const selectorStrategies = {
+            name: [
+              '.pv-text-details__left-panel h1',
+              '.text-heading-xlarge',
+              '[data-anonymize="person-name"]',
+              'h1[class*="profile"]',
+              '.pv-top-card h1',
+              'h1.inline'
+            ],
+            headline: [
+              '.pv-text-details__left-panel .text-body-medium',
+              '.pv-text-details__left-panel [class*="headline"]',
+              '[data-anonymize="headline"]',
+              '.pv-top-card--list-bullet li:first-child',
+              'div[class*="headline"]',
+              '.mt1.t-18'
+            ],
+            location: [
+              '.pv-text-details__left-panel .text-body-small:last-child',
+              '[class*="location"]',
+              '[data-anonymize="location"]',
+              '.pv-top-card--list-bullet li:nth-child(2)',
+              'span[class*="t-14 t-normal"]',
+              '.pv-top-card__location'
+            ],
+            about: [
+              '.pv-about__summary-text',
+              '[class*="pv-about"] span[aria-hidden="true"]',
+              '#about-section div.display-flex span',
+              '.pv-shared-text-with-see-more span[aria-hidden="true"]'
+            ]
+          };
+
+          // Extract basic profile information with fallback strategies
           const profileData = {
             profileUrl: window.location.href,
-            name: getText('.pv-text-details__left-panel h1') ||
-                  getText('.text-heading-xlarge') ||
-                  getText('[class*="profile-title"] h1'),
-
-            headline: getText('.pv-text-details__left-panel .text-body-medium') ||
-                     getText('.pv-text-details__left-panel [class*="headline"]') ||
-                     getText('.pv-top-card--list-bullet li:first-child'),
-
-            location: getText('.pv-text-details__left-panel .text-body-small:last-child') ||
-                     getText('[class*="location"]') ||
-                     getText('.pv-top-card--list-bullet li:nth-child(2)'),
-
-            about: getText('.pv-about__summary-text') ||
+            name: getTextWithFallback(selectorStrategies.name),
+            headline: getTextWithFallback(selectorStrategies.headline),
+            location: getTextWithFallback(selectorStrategies.location),
+            about: getTextWithFallback(selectorStrategies.about) ||
                   getText('[class*="summary"]') ||
                   getText('.pv-about-section .pv-about__summary-text'),
 
@@ -69,15 +103,29 @@ export class LinkedInDataExtractor {
             profileData.position = positionElement ? positionElement.innerText.trim() : null;
           }
 
-          // Extract experience
+          // Extract experience with multiple selector strategies
           profileData.experience = [];
-          const experienceSection = document.querySelector('.pv-profile-section__section-info.experience-section');
+          const experienceSelectors = [
+            '.pv-profile-section__section-info.experience-section',
+            '#experience-section',
+            'section[data-section="experience"]',
+            '[class*="experience"] ul'
+          ];
+
+          let experienceSection = null;
+          for (const selector of experienceSelectors) {
+            experienceSection = document.querySelector(selector);
+            if (experienceSection) break;
+          }
+
           if (experienceSection) {
-            const experiences = experienceSection.querySelectorAll('li.pv-entity__position-group-pager');
+            const experiences = experienceSection.querySelectorAll('li.pv-entity__position-group-pager, li[class*="artdeco-list__item"], li[class*="experience-item"]');
             experiences.forEach(exp => {
               const title = getText('.t-bold span:not(.visually-hidden)', exp) ||
-                           getText('.pv-entity__summary-info h3', exp);
+                           getText('.pv-entity__summary-info h3', exp) ||
+                           getText('[data-anonymize="job-title"]', exp);
               const company = getText('.pv-entity__secondary-title', exp) ||
+                             getText('[data-anonymize="company-name"]', exp) ||
                              getText('[class*="company-name"]', exp);
               const duration = getText('.pv-entity__date-range span:nth-child(2)', exp) ||
                               getText('[class*="date-range"]', exp);

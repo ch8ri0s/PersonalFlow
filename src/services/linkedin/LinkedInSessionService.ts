@@ -66,6 +66,14 @@ export class LinkedInSessionService extends BaseService {
   private dataExtractor: LinkedInDataExtractor;
   private rateLimiter: LinkedInRateLimiter;
   private browserWindow: BrowserWindow | null = null;
+  private userAgents: string[] = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0'
+  ];
+  private currentUserAgentIndex: number = 0;
 
   constructor(credentialManager: LinkedInCredentialManager) {
     super('LinkedInSessionService');
@@ -84,10 +92,8 @@ export class LinkedInSessionService extends BaseService {
         cache: true
       });
 
-      // Set up session preferences
-      await this.linkedInSession.setUserAgent(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-      );
+      // Set up session with rotating user agent
+      await this.setupSessionSecurity();
 
       // Load stored session cookies if available
       await this.restoreSessionCookies();
@@ -97,6 +103,82 @@ export class LinkedInSessionService extends BaseService {
       logger.error('Failed to initialize LinkedIn session service', { error });
       throw error;
     }
+  }
+
+  /**
+   * Setup session security with stealth headers and user agent rotation
+   */
+  private async setupSessionSecurity(): Promise<void> {
+    if (!this.linkedInSession) return;
+
+    // Rotate user agent
+    const userAgent = this.getNextUserAgent();
+    await this.linkedInSession.setUserAgent(userAgent);
+
+    // Set stealth headers to avoid detection
+    this.linkedInSession.webRequest.onBeforeSendHeaders((details, callback) => {
+      const headers = details.requestHeaders;
+
+      // Add/modify headers for stealth
+      headers['Accept'] = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8';
+      headers['Accept-Language'] = 'en-US,en;q=0.9';
+      headers['Accept-Encoding'] = 'gzip, deflate, br';
+      headers['Cache-Control'] = 'no-cache';
+      headers['Pragma'] = 'no-cache';
+      headers['Sec-Ch-Ua'] = '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"';
+      headers['Sec-Ch-Ua-Mobile'] = '?0';
+      headers['Sec-Ch-Ua-Platform'] = '"macOS"';
+      headers['Sec-Fetch-Dest'] = 'document';
+      headers['Sec-Fetch-Mode'] = 'navigate';
+      headers['Sec-Fetch-Site'] = 'none';
+      headers['Sec-Fetch-User'] = '?1';
+      headers['Upgrade-Insecure-Requests'] = '1';
+
+      // Remove telltale automation headers
+      delete headers['X-DevTools-Emulate-Network-Conditions-Client-Id'];
+      delete headers['X-DevTools-Request-Id'];
+
+      callback({ requestHeaders: headers });
+    });
+
+    // Set additional preferences to appear more human-like
+    await this.linkedInSession.setPermissionRequestHandler((webContents, permission, callback) => {
+      // Deny permissions that automated browsers typically accept
+      const deniedPermissions = ['media', 'geolocation', 'notifications', 'midi', 'pointerLock', 'fullscreen'];
+      callback(!deniedPermissions.includes(permission));
+    });
+
+    // Enable cookies and set cookie policy
+    await this.linkedInSession.cookies.set({
+      url: 'https://www.linkedin.com',
+      name: 'li_gc',
+      value: 'MTsyMTsxNzA2MTg5NDU3OzI7MDIx' + Buffer.from(Date.now().toString()).toString('base64'),
+      domain: '.linkedin.com',
+      path: '/',
+      secure: true,
+      httpOnly: false,
+      sameSite: 'no_restriction'
+    });
+
+    logger.debug('Session security configured with stealth headers', {
+      userAgent: userAgent.substring(0, 50) + '...'
+    });
+  }
+
+  /**
+   * Get next user agent in rotation
+   */
+  private getNextUserAgent(): string {
+    const userAgent = this.userAgents[this.currentUserAgentIndex];
+    this.currentUserAgentIndex = (this.currentUserAgentIndex + 1) % this.userAgents.length;
+    return userAgent;
+  }
+
+  /**
+   * Get random delay for human-like behavior
+   */
+  private getRandomDelay(min: number = 1000, max: number = 3000): number {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
   }
 
   /**
@@ -148,6 +230,12 @@ export class LinkedInSessionService extends BaseService {
       return this.browserWindow;
     }
 
+    // Rotate user agent for each new window
+    const userAgent = this.getNextUserAgent();
+    if (this.linkedInSession) {
+      await this.linkedInSession.setUserAgent(userAgent);
+    }
+
     this.browserWindow = new BrowserWindow({
       width: 1280,
       height: 800,
@@ -156,13 +244,27 @@ export class LinkedInSessionService extends BaseService {
         session: this.linkedInSession!,
         nodeIntegration: false,
         contextIsolation: true,
-        webSecurity: true
+        webSecurity: true,
+        // Additional stealth settings
+        webgl: true,
+        plugins: true,
+        allowRunningInsecureContent: false,
+        experimentalFeatures: false
       }
+    });
+
+    // Inject stealth scripts before page load
+    this.browserWindow.webContents.on('dom-ready', () => {
+      this.injectStealthScripts();
     });
 
     // Handle window closed event
     this.browserWindow.on('closed', () => {
       this.browserWindow = null;
+    });
+
+    logger.debug('Browser window created with stealth configuration', {
+      userAgent: userAgent.substring(0, 50) + '...'
     });
 
     return this.browserWindow;
@@ -175,8 +277,8 @@ export class LinkedInSessionService extends BaseService {
     try {
       await window.loadURL('https://www.linkedin.com/feed/');
 
-      // Wait for page to load
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // Wait for page to load with random delay
+      await new Promise(resolve => setTimeout(resolve, this.getRandomDelay(2000, 4000)));
 
       // Check if we're on the feed page (logged in) or redirected to login
       const url = window.webContents.getURL();
@@ -226,8 +328,8 @@ export class LinkedInSessionService extends BaseService {
       const searchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`;
       await window.loadURL(searchUrl);
 
-      // Wait for search results
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      // Wait for search results with random delay
+      await new Promise(resolve => setTimeout(resolve, this.getRandomDelay(3000, 5000)));
 
       // Extract first profile URL from search results
       const profileUrl = await window.webContents.executeJavaScript(`
@@ -276,8 +378,8 @@ export class LinkedInSessionService extends BaseService {
       // Load profile page
       await window.loadURL(profileUrl);
 
-      // Wait for page to load
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      // Wait for page to load with random delay
+      await new Promise(resolve => setTimeout(resolve, this.getRandomDelay(3000, 5000)));
 
       // Extract profile data using DataExtractor
       const extractedData = await this.dataExtractor.extractProfileData(window);
@@ -289,8 +391,8 @@ export class LinkedInSessionService extends BaseService {
       // Record the request for rate limiting
       await this.rateLimiter.recordRequest('profile');
 
-      // Add delay to appear more human-like
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // Add random delay to appear more human-like
+      await new Promise(resolve => setTimeout(resolve, this.getRandomDelay(1500, 3000)));
 
       return ServiceResultBuilder.success(extractedData);
     } catch (error) {
@@ -353,13 +455,70 @@ export class LinkedInSessionService extends BaseService {
       // Record the request for rate limiting
       await this.rateLimiter.recordRequest('company');
 
-      // Add delay
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // Add random delay to appear human-like
+      await new Promise(resolve => setTimeout(resolve, this.getRandomDelay(1500, 3000)));
 
       return ServiceResultBuilder.success(extractedData);
     } catch (error) {
       logger.error('Failed to fetch LinkedIn company', { error, companyIdentifier });
       return ServiceResultBuilder.fromError(error, 'Failed to fetch LinkedIn company');
+    }
+  }
+
+  /**
+   * Inject stealth scripts to avoid detection
+   */
+  private async injectStealthScripts(): Promise<void> {
+    if (!this.browserWindow || this.browserWindow.isDestroyed()) return;
+
+    try {
+      await this.browserWindow.webContents.executeJavaScript(`
+        // Override navigator properties to appear more human
+        Object.defineProperty(navigator, 'webdriver', {
+          get: () => undefined
+        });
+
+        Object.defineProperty(navigator, 'plugins', {
+          get: () => [1, 2, 3, 4, 5]
+        });
+
+        Object.defineProperty(navigator, 'languages', {
+          get: () => ['en-US', 'en']
+        });
+
+        // Override chrome property
+        window.chrome = {
+          runtime: {},
+          loadTimes: function() {},
+          csi: function() {}
+        };
+
+        // Add realistic window properties
+        Object.defineProperty(window, 'DocumentTouch', {
+          value: undefined
+        });
+
+        Object.defineProperty(navigator, 'maxTouchPoints', {
+          get: () => 0
+        });
+
+        // Override permissions
+        const originalQuery = window.navigator.permissions.query;
+        window.navigator.permissions.query = (parameters) => (
+          parameters.name === 'notifications' ?
+            Promise.resolve({ state: Notification.permission }) :
+            originalQuery(parameters)
+        );
+
+        // Add console.debug to appear like a real browser
+        if (!window.console.debug) {
+          window.console.debug = window.console.log;
+        }
+      `);
+
+      logger.debug('Stealth scripts injected successfully');
+    } catch (error) {
+      logger.warn('Failed to inject some stealth scripts', { error });
     }
   }
 

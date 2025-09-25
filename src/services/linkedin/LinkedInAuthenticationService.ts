@@ -20,14 +20,15 @@ async function makeRequest(url: string, options: {
   method?: string;
   headers?: Record<string, string>;
   body?: string;
-}): Promise<{ ok: boolean; status: number; json: () => Promise<any> }> {
+}): Promise<{ ok: boolean; status: number; json: () => Promise<any>; text: () => Promise<string> }> {
   return new Promise((resolve, reject) => {
     const urlObj = new URL(url);
+    const port = urlObj.port ? parseInt(urlObj.port) : (urlObj.protocol === 'https:' ? 443 : 80);
     const request = net.request({
       method: options.method || 'GET',
-      protocol: urlObj.protocol,
+      protocol: urlObj.protocol as 'http:' | 'https:',
       hostname: urlObj.hostname,
-      port: urlObj.port || (urlObj.protocol === 'https:' ? 443 : 80),
+      port: port,
       path: urlObj.pathname + urlObj.search,
       headers: options.headers || {}
     });
@@ -43,7 +44,8 @@ async function makeRequest(url: string, options: {
         resolve({
           ok: response.statusCode >= 200 && response.statusCode < 300,
           status: response.statusCode,
-          json: async () => JSON.parse(responseData)
+          json: async () => JSON.parse(responseData),
+          text: async () => responseData
         });
       });
     });

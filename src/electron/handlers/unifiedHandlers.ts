@@ -7,6 +7,7 @@ import { ipcMain, shell, BrowserWindow } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
 import { registerLinkedInOAuthHandlers } from './linkedInOAuthHandlers';
+import { registerGmailOAuthHandlers } from './gmailOAuthHandlers';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -503,6 +504,18 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
     logger.warn('LinkedIn OAuth services not available - handlers not registered');
   }
 
+  // ===== GMAIL OAUTH INTEGRATION =====
+  // Register Gmail OAuth handlers if service is available
+  if (services.gmailAuthService) {
+    logger.info('Registering Gmail OAuth handlers...');
+    const gmailHandlers = registerGmailOAuthHandlers(ipcMain, {
+      gmailAuthService: services.gmailAuthService
+    });
+    logger.info(`Registered ${gmailHandlers.length} Gmail OAuth handlers`);
+  } else {
+    logger.warn('Gmail OAuth service not available - handlers not registered');
+  }
+
   const endTime = Date.now();
   logger.info(`Knowledge Graph unified handlers registered in ${endTime - startTime}ms`);
   logger.info('TRUE KG-first architecture now active - 7 core services only');
@@ -560,7 +573,12 @@ export function cleanupHandlers(): void {
     'linkedin:oauth:start', 'linkedin:oauth:callback', 'linkedin:oauth:status',
     'linkedin:oauth:disconnect', 'linkedin:oauth:refreshToken',
     'linkedin:profile:fetch', 'linkedin:profile:search',
-    'linkedin:session:check', 'linkedin:session:ensure'
+    'linkedin:session:check', 'linkedin:session:ensure',
+
+    // Gmail OAuth operations
+    'gmail:oauth:start', 'gmail:oauth:callback', 'gmail:oauth:status',
+    'gmail:oauth:disconnect', 'gmail:oauth:refreshToken',
+    'gmail:profile:get', 'gmail:messages:list', 'gmail:messages:get'
   ];
 
   // Add system operations

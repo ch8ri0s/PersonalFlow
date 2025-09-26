@@ -31,6 +31,9 @@ import { StructuredOutputValidator } from '../services/kg/StructuredOutputValida
 import { LinkedInAuthenticationService } from '../services/linkedin/LinkedInAuthenticationService';
 import { LinkedInSessionService } from '../services/linkedin/LinkedInSessionService';
 
+// Gmail OAuth services
+import { GmailAuthenticationService } from '../services/gmail/GmailAuthenticationService';
+
 import path from 'path';
 import { initializeAIConfig } from '../config/ai.config';
 
@@ -162,6 +165,18 @@ export async function initializeServices(): Promise<Services> {
       linkedInSessionService = undefined;
     }
 
+    // Initialize Gmail OAuth service
+    let gmailAuthService: GmailAuthenticationService | undefined;
+
+    try {
+      gmailAuthService = new GmailAuthenticationService();
+      await gmailAuthService.initialize();
+      logger.info('GmailAuthenticationService initialized');
+    } catch (error) {
+      logger.warn('Failed to initialize Gmail OAuth service - Gmail OAuth will not be available', { error });
+      gmailAuthService = undefined;
+    }
+
     // Create the services object with ONLY KG services
     services = {
       db: db as any,
@@ -214,6 +229,9 @@ export async function initializeServices(): Promise<Services> {
       // LinkedIn OAuth Services
       linkedInAuthService: linkedInAuthService || null,
       linkedInSessionService: linkedInSessionService || null,
+
+      // Gmail OAuth Service
+      gmailAuthService: gmailAuthService || null,
     } as Services;
 
     initializationComplete = true;

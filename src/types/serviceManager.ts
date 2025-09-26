@@ -67,6 +67,9 @@ export interface Services {
   // LINKEDIN OAUTH SERVICES
   linkedInAuthService: any | null;    // LinkedInAuthenticationService - OAuth flow
   linkedInSessionService: any | null; // LinkedInSessionService - Session management
+
+  // GMAIL OAUTH SERVICE
+  gmailAuthService: any | null;       // GmailAuthenticationService - OAuth flow and Gmail API
 }
 
 /**

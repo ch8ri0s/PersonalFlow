@@ -142,7 +142,7 @@ export async function up(db: Database): Promise<void> {
     'contact_entities',
     'company_entities',
     'entity_relations',
-    'entities_legacy' // From previous migration
+    'entities_legacy', // From previous migration
   ];
 
   // Drop each table
@@ -156,15 +156,22 @@ export async function up(db: Database): Promise<void> {
   }
 
   // Verify only KG tables remain
-  const remainingTables = db.prepare(`
+  const remainingTables = db
+    .prepare(
+      `
     SELECT name FROM sqlite_master
     WHERE type='table'
     AND name NOT IN ('entities', 'relations', 'observations', 'vector_metadata', 'vector_index', 'similarity_cache')
     AND name NOT LIKE 'sqlite_%'
-  `).all();
+  `
+    )
+    .all();
 
   if (remainingTables.length > 0) {
-    console.warn('Warning: Non-KG tables still exist:', remainingTables.map(t => t.name));
+    console.warn(
+      'Warning: Non-KG tables still exist:',
+      remainingTables.map((t: any) => t.name)
+    );
   }
 
   console.log('✅ Migration complete: System is now TRUE Knowledge Graph only');
@@ -173,5 +180,7 @@ export async function up(db: Database): Promise<void> {
 export async function down(db: Database): Promise<void> {
   // This migration is irreversible
   // Data has been migrated to KG tables
-  throw new Error('This migration cannot be reversed. Restore from backup if needed.');
+  throw new Error(
+    'This migration cannot be reversed. Restore from backup if needed.'
+  );
 }

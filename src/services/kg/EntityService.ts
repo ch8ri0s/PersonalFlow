@@ -111,13 +111,16 @@ export class EntityService extends BaseService {
           options.data
         );
 
-        if (!validationResult.success) {
+        if (!validationResult.isValid) {
           throw new Error(
-            `Entity validation failed: ${validationResult.error}`
+            `Entity validation failed: ${validationResult.errors.map((e) => e.message).join(', ')}`
           );
         }
 
-        const validatedData = validationResult.data!;
+        const validatedData = this.validationService.sanitizeEntityData(
+          options.type,
+          options.data
+        );
         const id = uuidv4();
         const now = new Date();
 
@@ -300,13 +303,14 @@ export class EntityService extends BaseService {
           options.offset
         );
 
-        if (!paginationResult.success) {
+        if (!paginationResult.isValid) {
           throw new Error(
-            `Pagination validation failed: ${paginationResult.error}`
+            `Pagination validation failed: ${paginationResult.errors.map((e) => e.message).join(', ')}`
           );
         }
 
-        const { limit, offset } = paginationResult.data!;
+        const limit = options.limit || 100;
+        const offset = options.offset || 0;
         let query = 'SELECT * FROM entities WHERE 1=1';
         const params: any[] = [];
 

@@ -23,6 +23,9 @@ import { UserService } from '../services/kg/UserService';
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
 import { ValidationService } from '../services/kg/ValidationService';
+import { TransformersService } from '../services/kg/TransformersService';
+import { HTMLParserService } from '../services/kg/HTMLParserService';
+import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
 
 import path from 'path';
 import { initializeAIConfig } from '../config/ai.config';
@@ -39,7 +42,7 @@ export async function initializeServices(): Promise<Services> {
   if (isInitializing) {
     logger.info('KG services are already initializing, waiting...');
     while (isInitializing) {
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
     return services!;
   }
@@ -68,6 +71,15 @@ export async function initializeServices(): Promise<Services> {
     const transactionManager = new TransactionManager(db as any);
     const validationService = new ValidationService();
 
+    // Initialize HTML parser and structured output validator
+    const htmlParserService = new HTMLParserService();
+    await htmlParserService.initialize();
+    logger.info('HTMLParserService initialized');
+
+    const structuredOutputValidator = new StructuredOutputValidator();
+    await structuredOutputValidator.initialize();
+    logger.info('StructuredOutputValidator initialized');
+
     // Initialize the 7 core KG services with correct constructor parameters
     const kgEntityService = new EntityService(db as any);
     await kgEntityService.initialize();
@@ -81,11 +93,27 @@ export async function initializeServices(): Promise<Services> {
     await kgSearchService.initialize();
     logger.info('SearchService initialized');
 
+    // Initialize TransformersService with upgraded models
+    const transformersService = new TransformersService(db as any, {
+      useLocalModels: true,
+      embeddingModel: 'Xenova/all-MiniLM-L6-v2',
+      textModel: 'Xenova/flan-t5-base',
+      cacheModels: true,
+      modelsPath: path.join(app.getPath('userData'), 'models'),
+    });
+    await transformersService.initialize();
+    logger.info(
+      'TransformersService initialized with upgraded Flan-T5-base model'
+    );
+
     const kgIntelligenceService = new IntelligenceService(
       db as any,
       kgEntityService,
       kgRelationshipService,
-      kgSearchService
+      kgSearchService,
+      transformersService,
+      htmlParserService,
+      structuredOutputValidator
     );
     await kgIntelligenceService.initialize();
     logger.info('IntelligenceService initialized');
@@ -104,7 +132,11 @@ export async function initializeServices(): Promise<Services> {
     await kgSettingsService.initialize();
     logger.info('SettingsService initialized');
 
-    const kgUserService = new UserService(db as any, kgEntityService, kgSettingsService);
+    const kgUserService = new UserService(
+      db as any,
+      kgEntityService,
+      kgSettingsService
+    );
     await kgUserService.initialize();
     logger.info('UserService initialized');
 
@@ -155,18 +187,22 @@ export async function initializeServices(): Promise<Services> {
       kgIntelligenceService,
       kgWorkflowService,
       kgSettingsService,
-      kgUserService
+      kgUserService,
     } as Services;
 
     initializationComplete = true;
-    logger.info('Knowledge Graph services initialized successfully - TRUE KG-first architecture active');
+    logger.info(
+      'Knowledge Graph services initialized successfully - TRUE KG-first architecture active'
+    );
     logger.info('Legacy services are null - only KG services are active');
 
     return services;
   } catch (error) {
     logError('Failed to initialize KG services:', error);
-    showErrorDialog('Service Initialization Failed',
-      'Failed to initialize Knowledge Graph services. The application will now exit.');
+    showErrorDialog(
+      'Service Initialization Failed',
+      'Failed to initialize Knowledge Graph services. The application will now exit.'
+    );
     app.quit();
     throw error;
   } finally {
@@ -238,10 +274,17 @@ export async function shutdownServices(): Promise<void> {
 /**
  * Get service manager status
  */
-export function getServiceManagerStatus(): { initialized: boolean; services: string[] } {
+export function getServiceManagerStatus(): {
+  initialized: boolean;
+  services: string[];
+} {
   return {
     initialized: initializationComplete,
-    services: services ? Object.keys(services).filter(key => services![key as keyof Services] !== null) : []
+    services: services
+      ? Object.keys(services).filter(
+          (key) => services![key as keyof Services] !== null
+        )
+      : [],
   };
 }
 
@@ -250,5 +293,5 @@ export const serviceManager = {
   initializeServices,
   getServices,
   shutdownServices,
-  getServiceManagerStatus
+  getServiceManagerStatus,
 };

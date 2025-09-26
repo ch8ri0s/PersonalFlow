@@ -6,7 +6,17 @@ import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity, EntityType } from './EntityService';
 import type { Relation, RelationType } from './RelationshipService';
 import type { SearchResult } from './SearchService';
-import type { VectorService } from './VectorService';
+import type { TransformersService } from './TransformersService';
+import type {
+  HTMLParserService,
+  ParsedHTML,
+  LinkedInProfileData,
+  CompanyData,
+} from './HTMLParserService';
+import type {
+  StructuredOutputValidator,
+  ValidationResult,
+} from './StructuredOutputValidator';
 
 export interface EmbeddingOptions {
   text: string;
@@ -16,9 +26,13 @@ export interface EmbeddingOptions {
 
 export interface EntityExtractionOptions {
   text: string;
+  html?: string;
+  url?: string;
   context?: string;
   entity_types?: EntityType[];
   confidence_threshold?: number;
+  use_llm?: boolean;
+  parse_html?: boolean;
 }
 
 export interface RelationshipInferenceOptions {
@@ -79,7 +93,9 @@ export class IntelligenceService extends BaseService {
     private entityService: any, // Will be injected
     private relationshipService: any, // Will be injected
     private searchService: any, // Will be injected
-    private vectorService?: VectorService // Optional vector service
+    private transformersService?: TransformersService, // Optional transformers service
+    private htmlParserService?: HTMLParserService, // Optional HTML parser service
+    private validatorService?: StructuredOutputValidator // Optional validator service
   ) {
     super('IntelligenceService', db);
   }
@@ -103,13 +119,12 @@ export class IntelligenceService extends BaseService {
           dimensions = this.EMBEDDING_DIMENSIONS,
         } = options;
 
-        // Use VectorService if available
-        if (this.vectorService) {
-          const result = await this.vectorService.generateEmbedding({
-            text,
-            model,
-          });
-          return result.data || new Float32Array(dimensions);
+        // Use TransformersService if available
+        if (this.transformersService) {
+          const result = await this.transformersService.generateEmbedding(text);
+          if (result.data) {
+            return result.data.embedding;
+          }
         }
 
         // Fallback to simple embedding
@@ -131,12 +146,14 @@ export class IntelligenceService extends BaseService {
   ): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        // Use VectorService if available for complete storage
-        if (this.vectorService) {
+        // Use TransformersService if available for complete storage
+        if (this.transformersService) {
           // Get the entity first
           const entityResult = await this.entityService.getEntity(entity_id);
           if (entityResult.data) {
-            await this.vectorService.generateEntityEmbedding(entityResult.data);
+            await this.transformersService.generateEntityEmbedding(
+              entityResult.data
+            );
             return;
           }
         }
@@ -162,16 +179,107 @@ export class IntelligenceService extends BaseService {
   }
 
   /**
-   * Extract entities from unstructured text
+   * Extract entities from unstructured text and HTML
    */
   async extractEntities(
     options: EntityExtractionOptions
   ): Promise<ServiceResult<ExtractedEntity[]>> {
     return safeExecute(
       async () => {
-        const { text, entity_types, confidence_threshold = 0.7 } = options;
+        let {
+          text,
+          html,
+          url,
+          entity_types,
+          confidence_threshold = 0.7,
+          use_llm = true,
+          parse_html = true,
+        } = options;
 
         const extractedEntities: ExtractedEntity[] = [];
+
+        // If HTML is provided and parsing is enabled, extract clean text
+        if (html && parse_html && this.htmlParserService) {
+          const parsedResult = await this.htmlParserService.cleanForLLM(html);
+          if (parsedResult.data) {
+            text = text ? `${text}\n\n${parsedResult.data}` : parsedResult.data;
+          }
+
+          // Try to extract LinkedIn profile data if URL suggests it
+          if (url?.includes('linkedin.com')) {
+            const linkedInResult =
+              await this.htmlParserService.parseLinkedInProfile(html);
+            if (linkedInResult.data) {
+              const contact = this.convertLinkedInToContact(
+                linkedInResult.data,
+                url
+              );
+              if (contact) {
+                extractedEntities.push(contact);
+              }
+            }
+          }
+
+          // Try to extract company data if HTML suggests it's a company page
+          if (this.seemsLikeCompanyPage(html)) {
+            const companyResult =
+              await this.htmlParserService.parseCompanyData(html);
+            if (companyResult.data) {
+              const company = this.convertToCompanyEntity(companyResult.data);
+              if (company) {
+                extractedEntities.push(company);
+              }
+            }
+          }
+        }
+
+        // Use LLM for advanced extraction if available
+        if (use_llm && this.transformersService && text.length > 50) {
+          const llmResult =
+            await this.transformersService.extractEntitiesWithLLM(
+              text,
+              entity_types || ['Contact', 'Company', 'Email', 'Phone']
+            );
+
+          if (llmResult.data && llmResult.data.length > 0) {
+            // Validate LLM results if validator is available
+            if (this.validatorService) {
+              const validationResults =
+                await this.validatorService.validateEntities(llmResult.data, {
+                  confidence_threshold,
+                });
+
+              if (validationResults.data) {
+                for (const result of validationResults.data) {
+                  if (result.success && result.data) {
+                    extractedEntities.push({
+                      type: result.data.type,
+                      name: result.data.name,
+                      properties: result.data.properties,
+                      confidence: result.data.confidence || 0.8,
+                      source_text: text.substring(0, 200),
+                    } as ExtractedEntity);
+                  }
+                }
+              }
+            } else {
+              // Use LLM results without validation
+              for (const entity of llmResult.data) {
+                if (entity.type && entity.name) {
+                  extractedEntities.push({
+                    type: entity.type,
+                    name: entity.name,
+                    properties: entity.properties || {},
+                    confidence: entity.confidence || 0.8,
+                    source_text: text.substring(0, 200),
+                  } as ExtractedEntity);
+                }
+              }
+            }
+          }
+        }
+
+        // Fall back to regex-based extraction for basic patterns
 
         // Extract email addresses
         if (!entity_types || entity_types.includes('Email')) {
@@ -394,9 +502,9 @@ export class IntelligenceService extends BaseService {
           (await this.entityService.getEntitiesByType(entity_type)).data ||
           [];
 
-        // Use VectorService for better duplicate detection if available
-        if (this.vectorService && options.auto_merge) {
-          return this.findDuplicatesWithVectors(
+        // Use TransformersService for better duplicate detection if available
+        if (this.transformersService && options.auto_merge) {
+          return this.findDuplicatesWithTransformers(
             entitiesToAnalyze,
             similarity_threshold
           );
@@ -626,36 +734,40 @@ export class IntelligenceService extends BaseService {
   }
 
   /**
-   * Find duplicates using vector similarity
+   * Find duplicates using transformers embeddings
    */
-  private async findDuplicatesWithVectors(
+  private async findDuplicatesWithTransformers(
     entities: Entity[],
     threshold: number
   ): Promise<DuplicationGroup[]> {
-    if (!this.vectorService) return [];
+    if (!this.transformersService) return [];
 
     const groups: DuplicationGroup[] = [];
     const processed = new Set<string>();
 
     // Generate embeddings for all entities
-    const embeddingResults = await this.vectorService.generateBatchEmbeddings(
-      entities
-    );
+    const entityTexts = entities.map((e) => this.entityToSearchText(e));
+    const embeddingResults =
+      await this.transformersService.generateBatchEmbeddings(entityTexts);
 
     if (!embeddingResults.data) return [];
 
     // Build embedding map
     const embeddingMap = new Map<string, Float32Array>();
-    for (const result of embeddingResults.data) {
-      embeddingMap.set(result.entityId, result.embedding);
+    for (let i = 0; i < entities.length; i++) {
+      embeddingMap.set(entities[i].id, embeddingResults.data[i].embedding);
     }
 
     // Find similar entities for each
     for (const entity of entities) {
       if (processed.has(entity.id)) continue;
 
-      const duplicatesResult = await this.vectorService.findDuplicates(
-        entity,
+      const entityEmbedding = embeddingMap.get(entity.id);
+      if (!entityEmbedding) continue;
+
+      const duplicatesResult = await this.transformersService.findSimilar(
+        entityEmbedding,
+        10,
         threshold
       );
 
@@ -663,6 +775,8 @@ export class IntelligenceService extends BaseService {
         const duplicateEntities: Entity[] = [];
 
         for (const dup of duplicatesResult.data) {
+          if (dup.entityId === entity.id) continue;
+
           const dupEntity = entities.find((e) => e.id === dup.entityId);
           if (dupEntity && !processed.has(dupEntity.id)) {
             duplicateEntities.push(dupEntity);
@@ -673,12 +787,23 @@ export class IntelligenceService extends BaseService {
         if (duplicateEntities.length > 0) {
           processed.add(entity.id);
 
+          // Use LLM for advanced deduplication analysis
+          let confidence = threshold;
+          if (duplicateEntities.length === 1) {
+            const analysis =
+              await this.transformersService.analyzeForDuplication(
+                this.entityToSearchText(entity),
+                this.entityToSearchText(duplicateEntities[0])
+              );
+            if (analysis.data) {
+              confidence = analysis.data.confidence;
+            }
+          }
+
           groups.push({
             primary_entity: entity,
             duplicates: duplicateEntities,
-            confidence: Math.min(
-              ...duplicatesResult.data.map((d) => d.similarity)
-            ),
+            confidence,
             merge_strategy: this.determineMergeStrategy(
               entity,
               duplicateEntities
@@ -694,6 +819,291 @@ export class IntelligenceService extends BaseService {
     }
 
     return groups;
+  }
+
+  /**
+   * Convert entity to searchable text
+   */
+  private entityToSearchText(entity: Entity): string {
+    const parts: string[] = [entity.name, entity.type];
+
+    // Add key properties based on entity type
+    if (entity.type === 'Contact') {
+      const { first_name, last_name, email, company, title } =
+        entity.properties;
+      if (first_name) parts.push(first_name);
+      if (last_name) parts.push(last_name);
+      if (email) parts.push(email);
+      if (company) parts.push(company);
+      if (title) parts.push(title);
+    } else if (entity.type === 'Company') {
+      const { company_name, industry, description, website } =
+        entity.properties;
+      if (company_name) parts.push(company_name);
+      if (industry) parts.push(industry);
+      if (description) parts.push(description);
+      if (website) parts.push(website);
+    }
+
+    return parts.filter(Boolean).join(' ');
+  }
+
+  /**
+   * Convert LinkedIn profile data to Contact entity
+   */
+  private convertLinkedInToContact(
+    profile: LinkedInProfileData,
+    profileUrl: string
+  ): ExtractedEntity | null {
+    if (!profile.name) return null;
+
+    const nameParts = profile.name.split(' ');
+    const properties: any = {
+      full_name: profile.name,
+      first_name: nameParts[0] || '',
+      last_name: nameParts.slice(1).join(' ') || '',
+    };
+
+    if (profile.headline) properties.title = profile.headline;
+    if (profile.location) properties.location = profile.location;
+    if (profile.about) properties.bio = profile.about;
+    if (profileUrl) properties.linkedin_url = profileUrl;
+    if (profile.imageUrl) properties.image_url = profile.imageUrl;
+
+    // Add experience as company if available
+    if (profile.experience && profile.experience.length > 0) {
+      const currentJob = profile.experience[0];
+      if (currentJob.company) properties.company = currentJob.company;
+      if (currentJob.title) properties.job_title = currentJob.title;
+    }
+
+    // Add skills as tags
+    if (profile.skills) properties.tags = profile.skills;
+
+    return {
+      type: 'Contact',
+      name: profile.name,
+      properties,
+      confidence: 0.9,
+      source_text: `LinkedIn profile: ${profile.name}`,
+    };
+  }
+
+  /**
+   * Convert company data to Company entity
+   */
+  private convertToCompanyEntity(company: CompanyData): ExtractedEntity | null {
+    if (!company.name) return null;
+
+    const properties: any = {
+      company_name: company.name,
+    };
+
+    if (company.description) properties.description = company.description;
+    if (company.industry) properties.industry = company.industry;
+    if (company.website) properties.website = company.website;
+    if (company.location) properties.location = company.location;
+    if (company.size) properties.size = company.size;
+    if (company.founded) properties.founded = company.founded;
+    if (company.logo) properties.logo_url = company.logo;
+    if (company.specialties) properties.specialties = company.specialties;
+    if (company.socialLinks) {
+      if (company.socialLinks.linkedin)
+        properties.linkedin_url = company.socialLinks.linkedin;
+      if (company.socialLinks.twitter)
+        properties.twitter_url = company.socialLinks.twitter;
+    }
+
+    return {
+      type: 'Company',
+      name: company.name,
+      properties,
+      confidence: 0.85,
+      source_text: `Company data: ${company.name}`,
+    };
+  }
+
+  /**
+   * Check if HTML content seems like a company page
+   */
+  private seemsLikeCompanyPage(html: string): boolean {
+    const companyIndicators = [
+      'about us',
+      'our company',
+      'company overview',
+      'founded in',
+      'headquarters',
+      'employees',
+      'our mission',
+      'leadership team',
+      'careers',
+      'contact us',
+    ];
+
+    const lowerHTML = html.toLowerCase();
+    const matches = companyIndicators.filter((indicator) =>
+      lowerHTML.includes(indicator)
+    );
+    return matches.length >= 3;
+  }
+
+  /**
+   * Extract entities from HTML content
+   */
+  async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
+    return safeExecute(
+      async () => {
+        // Parse HTML
+        if (!this.htmlParserService) {
+          return [];
+        }
+        const parseResult = await this.htmlParserService.parseHTML(html);
+        if (!parseResult.success || !parseResult.data) {
+          return [];
+        }
+
+        const parsed = parseResult.data;
+        const entities: any[] = [];
+
+        // Check if it's a LinkedIn profile
+        if (
+          parsed.title?.includes('LinkedIn') ||
+          html.includes('linkedin.com')
+        ) {
+          const profileResult = this.htmlParserService ?
+            await this.htmlParserService.parseLinkedInProfile(html) : null;
+          if (profileResult && profileResult.success && profileResult.data) {
+            const contactEntity = this.convertLinkedInToContact(
+              profileResult.data,
+              profileResult.data.profileUrl || ''
+            );
+            if (contactEntity) {
+              entities.push(contactEntity);
+            }
+          }
+        }
+
+        // Check if it's a company page
+        if (this.seemsLikeCompanyPage(html) && this.htmlParserService) {
+          const companyResult =
+            await this.htmlParserService.parseCompanyData(html);
+          if (companyResult.success && companyResult.data) {
+            const companyEntity = this.convertToCompanyEntity(
+              companyResult.data
+            );
+            if (companyEntity) {
+              entities.push(companyEntity);
+            }
+          }
+        }
+
+        // Extract general entities using LLM
+        const extractResult = await this.extractEntities({
+          text: parsed.text,
+          context: 'web_content'
+        });
+        if (extractResult.success && extractResult.data) {
+          entities.push(...extractResult.data);
+        }
+
+        return entities;
+      },
+      {
+        service: this.serviceName,
+        operation: 'extractEntitiesFromHTML',
+      }
+    );
+  }
+
+  /**
+   * Process LinkedIn profile HTML
+   */
+  async processLinkedInProfile(html: string): Promise<ServiceResult<any>> {
+    return safeExecute(
+      async () => {
+        if (!this.htmlParserService) {
+          throw new Error('HTMLParserService not initialized');
+        }
+        const profileResult =
+          await this.htmlParserService.parseLinkedInProfile(html);
+        if (!profileResult.success || !profileResult.data) {
+          throw new Error('Failed to extract LinkedIn profile data');
+        }
+
+        const contactEntity = this.convertLinkedInToContact(
+          profileResult.data,
+          profileResult.data.profileUrl || ''
+        );
+        if (!contactEntity) {
+          throw new Error('Failed to convert LinkedIn profile to contact');
+        }
+        const createdContact = await this.entityService.createEntity(
+          'Contact',
+          contactEntity.properties
+        );
+
+        // Create related entities
+        if (profileResult.data.experience) {
+          for (const exp of profileResult.data.experience) {
+            // Create or find company entity
+            const companyEntity = await this.entityService.createEntity(
+              'Company',
+              {
+                company_name: exp.company,
+              }
+            );
+
+            // Create relationship
+            await this.relationshipService.createRelation(
+              createdContact.data!.id,
+              companyEntity.data!.id,
+              'works_at',
+              {
+                title: exp.title,
+                duration: exp.duration,
+              }
+            );
+          }
+        }
+
+        return createdContact.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'processLinkedInProfile',
+      }
+    );
+  }
+
+  /**
+   * Process company website HTML
+   */
+  async processCompanyWebsite(html: string): Promise<ServiceResult<any>> {
+    return safeExecute(
+      async () => {
+        if (!this.htmlParserService) {
+          throw new Error('HTMLParserService not initialized');
+        }
+        const companyResult =
+          await this.htmlParserService.parseCompanyData(html);
+        if (!companyResult.success || !companyResult.data) {
+          throw new Error('Failed to extract company data');
+        }
+
+        const companyEntity = this.convertToCompanyEntity(companyResult.data);
+        if (!companyEntity) {
+          throw new Error('Failed to convert company data');
+        }
+        return await this.entityService.createEntity(
+          'Company',
+          companyEntity.properties
+        );
+      },
+      {
+        service: this.serviceName,
+        operation: 'processCompanyWebsite',
+      }
+    );
   }
 
   // Helper methods

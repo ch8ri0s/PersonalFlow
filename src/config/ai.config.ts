@@ -5,7 +5,12 @@
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 
-export type AIProvider = 'openai' | 'anthropic' | 'embedded' | 'local';
+export type AIProvider =
+  | 'openai'
+  | 'anthropic'
+  | 'embedded'
+  | 'local'
+  | 'transformers';
 
 export interface AIProviderConfig {
   provider: AIProvider;
@@ -43,6 +48,15 @@ export interface AIConfig {
     maxBatchSize: number;
   };
 
+  // Local transformers configuration
+  transformers: {
+    embeddingModel: string;
+    textModel: string;
+    cacheModels: boolean;
+    modelsPath: string;
+    quantized: boolean;
+  };
+
   // Prompt configuration
   prompts: {
     baseDir: string;
@@ -70,12 +84,12 @@ export interface AIConfig {
  */
 const DEFAULT_CONFIG: AIConfig = {
   primary: {
-    provider: 'embedded',
-    model: 'llama3.2-3b-instruct',
-    maxTokens: 4096,
-    temperature: 0.7,
+    provider: 'transformers',
+    model: 'Xenova/flan-t5-base',
+    maxTokens: 512,
+    temperature: 0.3,
     timeout: 30000,
-    retries: 3
+    retries: 3,
   },
   fallbacks: [
     {
@@ -84,8 +98,8 @@ const DEFAULT_CONFIG: AIConfig = {
       maxTokens: 4096,
       temperature: 0.7,
       timeout: 30000,
-      retries: 3
-    }
+      retries: 3,
+    },
   ],
   vectorDB: {
     provider: 'embedded',
@@ -93,30 +107,37 @@ const DEFAULT_CONFIG: AIConfig = {
     metric: 'cosine',
     config: {
       indexType: 'flat',
-      persistPath: './data/vector_store'
-    }
+      persistPath: './data/vector_store',
+    },
   },
   embeddings: {
-    provider: 'embedded',
-    model: 'sentence-transformers/all-MiniLM-L6-v2',
+    provider: 'transformers',
+    model: 'Xenova/all-MiniLM-L6-v2',
     dimension: 384,
-    maxBatchSize: 32
+    maxBatchSize: 32,
+  },
+  transformers: {
+    embeddingModel: 'Xenova/all-MiniLM-L6-v2',
+    textModel: 'Xenova/flan-t5-base',
+    cacheModels: true,
+    modelsPath: './models',
+    quantized: true,
   },
   prompts: {
     baseDir: './prompts',
     cache: true,
-    reloadOnChange: true
+    reloadOnChange: true,
   },
   performance: {
     maxConcurrent: 5,
     cacheEnabled: true,
-    cacheTTL: 3600
+    cacheTTL: 3600,
   },
   privacy: {
     logPrompts: false,
     logResponses: false,
-    shareErrorData: false
-  }
+    shareErrorData: false,
+  },
 };
 
 /**
@@ -155,7 +176,7 @@ export class AIConfigManager {
       ...existingConfig,
       provider,
       apiKey: apiKey || existingConfig.apiKey,
-      model: this.getDefaultModel(provider)
+      model: this.getDefaultModel(provider),
     };
 
     this.notifyListeners();
@@ -169,7 +190,7 @@ export class AIConfigManager {
       return this.config.primary;
     }
 
-    return this.config.fallbacks.find(p => p.provider === provider) || null;
+    return this.config.fallbacks.find((p) => p.provider === provider) || null;
   }
 
   /**
@@ -198,7 +219,10 @@ export class AIConfigManager {
     } catch (error) {
       // Use proper logging instead of console
       if (typeof window !== 'undefined' && (window as any).logger) {
-        (window as any).logger.warn(`Failed to load prompt ${filename}:`, error);
+        (window as any).logger.warn(
+          `Failed to load prompt ${filename}:`,
+          error
+        );
       }
       return null;
     }
@@ -211,8 +235,12 @@ export class AIConfigManager {
     const config = this.getProviderConfig(provider);
     if (!config) return false;
 
-    // Embedded and local providers don't need API keys
-    if (provider === 'embedded' || provider === 'local') {
+    // Embedded, local, and transformers providers don't need API keys
+    if (
+      provider === 'embedded' ||
+      provider === 'local' ||
+      provider === 'transformers'
+    ) {
       return true;
     }
 
@@ -240,7 +268,7 @@ export class AIConfigManager {
   }
 
   private notifyListeners(): void {
-    this.listeners.forEach(listener => listener(this.config));
+    this.listeners.forEach((listener) => listener(this.config));
   }
 
   private getDefaultModel(provider: AIProvider): string {
@@ -253,6 +281,8 @@ export class AIConfigManager {
         return 'llama3.2-3b-instruct';
       case 'local':
         return 'llama3.2-3b-instruct';
+      case 'transformers':
+        return 'Xenova/flan-t5-base';
       default:
         return 'gpt-4o-mini';
     }
@@ -275,7 +305,7 @@ export function loadConfigFromEnvironment(): Partial<AIConfig> {
     config.primary = {
       ...DEFAULT_CONFIG.primary,
       provider: 'openai',
-      apiKey: process.env.OPENAI_API_KEY
+      apiKey: process.env.OPENAI_API_KEY,
     };
   }
 
@@ -284,7 +314,7 @@ export function loadConfigFromEnvironment(): Partial<AIConfig> {
       config.primary = {
         ...DEFAULT_CONFIG.primary,
         provider: 'anthropic',
-        apiKey: process.env.ANTHROPIC_API_KEY
+        apiKey: process.env.ANTHROPIC_API_KEY,
       };
     } else {
       config.fallbacks = [
@@ -296,8 +326,8 @@ export function loadConfigFromEnvironment(): Partial<AIConfig> {
           maxTokens: 4096,
           temperature: 0.7,
           timeout: 30000,
-          retries: 3
-        }
+          retries: 3,
+        },
       ];
     }
   }
@@ -306,7 +336,7 @@ export function loadConfigFromEnvironment(): Partial<AIConfig> {
   if (process.env.VECTOR_DB_PROVIDER) {
     config.vectorDB = {
       ...DEFAULT_CONFIG.vectorDB,
-      provider: process.env.VECTOR_DB_PROVIDER as any
+      provider: process.env.VECTOR_DB_PROVIDER as any,
     };
   }
 
@@ -314,7 +344,7 @@ export function loadConfigFromEnvironment(): Partial<AIConfig> {
   if (process.env.AI_LOG_PROMPTS === 'true') {
     config.privacy = {
       ...DEFAULT_CONFIG.privacy,
-      logPrompts: true
+      logPrompts: true,
     };
   }
 

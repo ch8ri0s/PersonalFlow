@@ -6,7 +6,25 @@ import type { EntityQuery } from '../../types/knowledgeGraph';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity, EntityType } from './EntityService';
 import type { Relation } from './RelationshipService';
-import type { VectorService, VectorSearchOptions } from './VectorService';
+// VectorService types (to be replaced by TransformersService)
+export interface VectorSearchResult {
+  entityId: string;
+  similarity: number;
+  metadata?: any;
+}
+
+export interface VectorSearchOptions {
+  query?: string;
+  embedding?: Float32Array;
+  limit?: number;
+  threshold?: number;
+}
+
+export interface VectorService {
+  searchSimilar: (
+    options: VectorSearchOptions
+  ) => Promise<ServiceResult<VectorSearchResult[]>>;
+}
 
 export interface SearchOptions {
   query: string;
@@ -182,59 +200,13 @@ export class SearchService extends BaseService {
   private async vectorSemanticSearch(
     options: SemanticSearchOptions
   ): Promise<SearchResult[]> {
-    if (!this.vectorService) {
-      throw new Error('Vector service not available');
-    }
-
-    // Generate query embedding
-    const queryEmbedding = await this.vectorService.generateEmbedding({
-      text: options.query,
-      model: 'query',
-    });
-
-    if (!queryEmbedding.data) {
-      return [];
-    }
-
-    // Search for similar vectors
-    const vectorSearchOptions: VectorSearchOptions = {
-      limit: options.limit || 50,
-      threshold: options.similarity_threshold || 0.7,
-      filter: {
-        type: options.entity_types,
-      },
-    };
-
-    const vectorResults = await this.vectorService.searchSimilar(
-      queryEmbedding.data,
-      vectorSearchOptions
-    );
-
-    if (!vectorResults.data) {
-      return [];
-    }
-
-    // Fetch full entity data and build search results
-    const results: SearchResult[] = [];
-    for (const vResult of vectorResults.data) {
-      const entity = await this.getEntityById(vResult.entityId);
-      if (entity) {
-        const searchResult: SearchResult = {
-          entity,
-          similarity: vResult.similarity,
-          score: Math.round(vResult.similarity * 100),
-        };
-
-        // Include relations if requested
-        if (options.include_relations) {
-          searchResult.relations = await this.getEntityRelations(entity.id);
-        }
-
-        results.push(searchResult);
-      }
-    }
-
-    return results;
+    // Vector search temporarily disabled until TransformersService integration is complete
+    // TODO: Integrate with TransformersService for embeddings
+    // When re-enabled, this will:
+    // 1. Generate query embedding
+    // 2. Search for similar entities
+    // 3. Return ranked results with similarity scores
+    return [];
   }
 
   /**
@@ -494,29 +466,17 @@ export class SearchService extends BaseService {
       is_current: true,
     };
 
-    // Find similar entities using vectors
-    const duplicatesResult = await this.vectorService.findDuplicates(
-      tempEntity,
-      threshold
-    );
+    // Vector duplicate detection temporarily disabled
+    // TODO: Integrate with TransformersService for duplicate detection
+    // For now, use SQL-based duplicate detection
+    const result = await this.findDuplicates({
+      entity_type: entityType,
+      properties,
+      similarity_threshold: threshold,
+      max_results: maxResults,
+    });
 
-    if (!duplicatesResult.data) return [];
-
-    // Convert to SearchResult format
-    const results: SearchResult[] = [];
-    for (const dup of duplicatesResult.data.slice(0, maxResults)) {
-      const entity = await this.getEntityById(dup.entityId);
-      if (entity) {
-        results.push({
-          entity,
-          similarity: dup.similarity,
-          score: Math.round(dup.similarity * 100),
-          highlights: this.identifyMatchingFields(properties, entity.properties),
-        });
-      }
-    }
-
-    return results;
+    return result.data || [];
   }
 
   /**

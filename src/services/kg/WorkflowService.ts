@@ -150,15 +150,15 @@ export class WorkflowService extends BaseService {
       options.contact_data
     );
 
-    if (!validationResult.success) {
+    if (!validationResult.isValid) {
       return {
         success: false,
-        error: validationResult.error,
+        error: validationResult.errors.map((e) => e.message).join(', '),
         data: undefined,
       };
     }
 
-    return this.transactionManager.executeWithRetry(async () => {
+    const result = await this.transactionManager.executeWithRetry(async () => {
       const {
         contact_data,
         auto_deduplicate = true,
@@ -248,6 +248,8 @@ export class WorkflowService extends BaseService {
 
       return result;
     });
+
+    return { success: true, data: result };
   }
 
   /**
@@ -256,137 +258,135 @@ export class WorkflowService extends BaseService {
   async mergeEntities(
     options: EntityMergeOptions
   ): Promise<ServiceResult<EntityMergeResult>> {
-    return this.transactionManager.executeWithRetry(
-      async () => {
-        const {
-          primary_entity_id,
-          duplicate_entity_ids,
-          merge_strategy,
-          merge_relations = true,
-          user_id,
-        } = options;
+    const result = await this.transactionManager.executeWithRetry(async () => {
+      const {
+        primary_entity_id,
+        duplicate_entity_ids,
+        merge_strategy,
+        merge_relations = true,
+        user_id,
+      } = options;
 
-        // Get all entities to merge
-        const primaryResult =
-          await this.entityService.getEntity(primary_entity_id);
-        if (!primaryResult.data) {
-          throw new Error(`Primary entity ${primary_entity_id} not found`);
+      // Get all entities to merge
+      const primaryResult =
+        await this.entityService.getEntity(primary_entity_id);
+      if (!primaryResult.data) {
+        throw new Error(`Primary entity ${primary_entity_id} not found`);
+      }
+
+      const primary = primaryResult.data;
+      const duplicates: Entity[] = [];
+
+      for (const id of duplicate_entity_ids) {
+        const duplicateResult = await this.entityService.getEntity(id);
+        if (duplicateResult.data) {
+          duplicates.push(duplicateResult.data);
         }
+      }
 
-        const primary = primaryResult.data;
-        const duplicates: Entity[] = [];
+      // Merge properties based on strategy
+      const mergedProperties = this.mergeProperties(
+        primary.properties,
+        duplicates,
+        merge_strategy
+      );
+      const conflictsResolved: Array<{
+        field: string;
+        chosen_value: any;
+        alternatives: any[];
+      }> = [];
 
-        for (const id of duplicate_entity_ids) {
-          const duplicateResult = await this.entityService.getEntity(id);
-          if (duplicateResult.data) {
-            duplicates.push(duplicateResult.data);
-          }
+      // Update primary entity with merged properties
+      const updateResult = await this.entityService.updateEntity(
+        {
+          id: primary_entity_id,
+          data: mergedProperties,
+          userId: user_id,
+        },
+        {
+          service: this.serviceName,
+          operation: 'mergeEntities',
         }
+      );
 
-        // Merge properties based on strategy
-        const mergedProperties = this.mergeProperties(
-          primary.properties,
-          duplicates,
-          merge_strategy
-        );
-        const conflictsResolved: Array<{
-          field: string;
-          chosen_value: any;
-          alternatives: any[];
-        }> = [];
+      if (!updateResult.data) {
+        throw new Error('Failed to update primary entity with merged data');
+      }
 
-        // Update primary entity with merged properties
-        const updateResult = await this.entityService.updateEntity(
-          {
-            id: primary_entity_id,
-            data: mergedProperties,
-            userId: user_id,
-          },
-          {
-            service: this.serviceName,
-            operation: 'mergeEntities',
-          }
-        );
+      const mergedEntity = updateResult.data;
+      const mergedRelations: Relation[] = [];
 
-        if (!updateResult.data) {
-          throw new Error('Failed to update primary entity with merged data');
-        }
+      // Merge relationships if enabled
+      if (merge_relations) {
+        for (const duplicate of duplicates) {
+          // Get all relations for the duplicate
+          const relationsResult =
+            await this.relationshipService.getEntityRelations(duplicate.id);
 
-        const mergedEntity = updateResult.data;
-        const mergedRelations: Relation[] = [];
-
-        // Merge relationships if enabled
-        if (merge_relations) {
-          for (const duplicate of duplicates) {
-            // Get all relations for the duplicate
-            const relationsResult =
-              await this.relationshipService.getEntityRelations(duplicate.id);
-
-            if (relationsResult.data) {
-              for (const relation of relationsResult.data) {
-                // Check if similar relation already exists for primary
-                const existsResult =
-                  await this.relationshipService.relationExists(
-                    relation.from_entity_id === duplicate.id
-                      ? primary_entity_id
-                      : relation.from_entity_id,
-                    relation.to_entity_id === duplicate.id
-                      ? primary_entity_id
-                      : relation.to_entity_id,
-                    relation.relation_type
-                  );
-
-                if (!existsResult.data) {
-                  // Create new relation pointing to primary entity
-                  const newRelationResult =
-                    await this.relationshipService.createRelation({
-                      from:
-                        relation.from_entity_id === duplicate.id
-                          ? primary_entity_id
-                          : relation.from_entity_id,
-                      to:
-                        relation.to_entity_id === duplicate.id
-                          ? primary_entity_id
-                          : relation.to_entity_id,
-                      type: relation.relation_type,
-                      properties: relation.properties,
-                      strength: relation.strength,
-                      confidence: relation.confidence,
-                      userId: user_id,
-                    });
-
-                  if (newRelationResult.data) {
-                    mergedRelations.push(newRelationResult.data);
-                  }
-                }
-
-                // Delete old relation
-                await this.relationshipService.deleteRelation(
-                  relation.id,
-                  user_id
+          if (relationsResult.data) {
+            for (const relation of relationsResult.data) {
+              // Check if similar relation already exists for primary
+              const existsResult =
+                await this.relationshipService.relationExists(
+                  relation.from_entity_id === duplicate.id
+                    ? primary_entity_id
+                    : relation.from_entity_id,
+                  relation.to_entity_id === duplicate.id
+                    ? primary_entity_id
+                    : relation.to_entity_id,
+                  relation.relation_type
                 );
+
+              if (!existsResult.data) {
+                // Create new relation pointing to primary entity
+                const newRelationResult =
+                  await this.relationshipService.createRelation({
+                    from:
+                      relation.from_entity_id === duplicate.id
+                        ? primary_entity_id
+                        : relation.from_entity_id,
+                    to:
+                      relation.to_entity_id === duplicate.id
+                        ? primary_entity_id
+                        : relation.to_entity_id,
+                    type: relation.relation_type,
+                    properties: relation.properties,
+                    strength: relation.strength,
+                    confidence: relation.confidence,
+                    userId: user_id,
+                  });
+
+                if (newRelationResult.data) {
+                  mergedRelations.push(newRelationResult.data);
+                }
               }
+
+              // Delete old relation
+              await this.relationshipService.deleteRelation(
+                relation.id,
+                user_id
+              );
             }
           }
         }
+      }
 
-        // Archive duplicate entities
-        const archivedEntities: string[] = [];
-        for (const duplicate of duplicates) {
-          await this.entityService.deleteEntity(duplicate.id, user_id);
-          archivedEntities.push(duplicate.id);
-        }
+      // Archive duplicate entities
+      const archivedEntities: string[] = [];
+      for (const duplicate of duplicates) {
+        await this.entityService.deleteEntity(duplicate.id, user_id);
+        archivedEntities.push(duplicate.id);
+      }
 
-        return {
-          merged_entity: mergedEntity,
-          merged_relations: mergedRelations,
-          archived_entities: archivedEntities,
-          conflicts_resolved: conflictsResolved,
-        };
-      },
-      3,
-      'EntityMergeWorkflow'
-    );
+      return {
+        merged_entity: mergedEntity,
+        merged_relations: mergedRelations,
+        archived_entities: archivedEntities,
+        conflicts_resolved: conflictsResolved,
+      };
+    });
+
+    return { success: true, data: result };
   }
 
   /**
@@ -418,98 +418,101 @@ export class WorkflowService extends BaseService {
         for (let i = 0; i < data.length; i += batch_size) {
           const batch = data.slice(i, i + batch_size);
 
-          // Process each batch in its own transaction
-          const batchResult = await this.transactionManager.executeWithRetry(
-            async (tx) => {
-              const batchEntities: Entity[] = [];
-              const batchUpdated: Entity[] = [];
+          try {
+            // Process each batch in its own transaction
+            const batchResult = await this.transactionManager.executeWithRetry(
+              async () => {
+                const batchEntities: Entity[] = [];
+                const batchUpdated: Entity[] = [];
 
-              for (const [index, item] of batch.entries()) {
-                const globalIndex = i + index;
-                result.total_processed++;
+                for (const [index, item] of batch.entries()) {
+                  const globalIndex = i + index;
+                  result.total_processed++;
 
-                // Check for duplicates if enabled
-                if (auto_deduplicate) {
-                  const duplicateSearch =
-                    await this.searchService.findDuplicates(
-                      {
-                        entity_type: item.entity_type,
-                        properties: item.properties,
-                        similarity_threshold: 0.85,
-                        max_results: 1,
-                      },
-                      {
-                        service: this.serviceName,
-                        operation: 'bulkImport',
+                  // Check for duplicates if enabled
+                  if (auto_deduplicate) {
+                    const duplicateSearch =
+                      await this.searchService.findDuplicates(
+                        {
+                          entity_type: item.entity_type,
+                          properties: item.properties,
+                          similarity_threshold: 0.85,
+                          max_results: 1,
+                        },
+                        {
+                          service: this.serviceName,
+                          operation: 'bulkImport',
+                        }
+                      );
+
+                    if (
+                      duplicateSearch.data &&
+                      duplicateSearch.data.length > 0
+                    ) {
+                      const existing = duplicateSearch.data[0].entity;
+
+                      // Update existing entity with new data
+                      const mergedProps = this.mergeProperties(
+                        existing.properties,
+                        [{ properties: item.properties }] as any,
+                        user_id || 'system'
+                      );
+                      const updateResult =
+                        await this.entityService.updateEntity({
+                          id: existing.id,
+                          data: mergedProps,
+                          userId: user_id,
+                        });
+
+                      if (updateResult.data) {
+                        batchUpdated.push(updateResult.data);
                       }
-                    );
-
-                  if (duplicateSearch.data && duplicateSearch.data.length > 0) {
-                    const existing = duplicateSearch.data[0].entity;
-
-                    // Update existing entity with new data
-                    const mergedProps = this.mergeProperties(
-                      existing.properties,
-                      [{ properties: item.properties }] as any,
-                      user_id || 'system'
-                    );
-                    const updateResult = await this.entityService.updateEntity({
-                      id: existing.id,
-                      data: mergedProps,
-                      userId: user_id,
-                    });
-
-                    if (updateResult.data) {
-                      batchUpdated.push(updateResult.data);
+                      continue;
                     }
-                    continue;
                   }
-                }
 
-                // Create new entity
-                const entityResult = await this.entityService.createEntity({
-                  type: item.entity_type,
-                  data: item.properties,
-                  userId: user_id,
-                });
+                  // Create new entity
+                  const entityResult = await this.entityService.createEntity({
+                    type: item.entity_type,
+                    data: item.properties,
+                    userId: user_id,
+                  });
 
-                if (!entityResult.success || !entityResult.data) {
-                  throw new Error(
-                    `Failed to create entity at index ${globalIndex}: ${entityResult.error || 'Unknown error'}`
-                  );
-                }
-
-                batchEntities.push(entityResult.data);
-
-                // Create relations if it's a contact and create_relations is enabled
-                if (create_relations && item.entity_type === 'Contact') {
-                  const relationsResult = await this.createContactRelations(
-                    entityResult.data,
-                    user_id
-                  );
-                  if (!relationsResult.success) {
+                  if (!entityResult.success || !entityResult.data) {
                     throw new Error(
-                      `Failed to create contact relations at index ${globalIndex}: ${relationsResult.error || 'Unknown error'}`
+                      `Failed to create entity at index ${globalIndex}: ${entityResult.error || 'Unknown error'}`
                     );
                   }
+
+                  batchEntities.push(entityResult.data);
+
+                  // Create relations if it's a contact and create_relations is enabled
+                  if (create_relations && item.entity_type === 'Contact') {
+                    const relationsResult = await this.createContactRelations(
+                      entityResult.data,
+                      user_id
+                    );
+                    if (!relationsResult.success) {
+                      throw new Error(
+                        `Failed to create contact relations at index ${globalIndex}: ${relationsResult.error || 'Unknown error'}`
+                      );
+                    }
+                  }
                 }
+
+                return { batchEntities, batchUpdated };
               }
+            );
 
-              return { batchEntities, batchUpdated };
-            },
-            2, // maxRetries for batch imports
-            `BulkImportBatch-${i}-${i + batch_size}`
-          );
-
-          if (batchResult.success && batchResult.data) {
-            result.created.push(...batchResult.data.batchEntities);
-            result.updated.push(...batchResult.data.batchUpdated);
-          } else {
-            // Add errors for the entire batch
+            result.created.push(...(batchResult as any).batchEntities);
+            result.updated.push(...(batchResult as any).batchUpdated);
+          } catch (batchError) {
+            // Handle batch errors
             for (let j = 0; j < batch.length; j++) {
               result.errors.push({
                 index: i + j,
-                error: batchResult.error || 'Batch transaction failed',
+                error:
+                  (batchError as Error).message || 'Batch transaction failed',
                 data: batch[j],
               });
             }

@@ -96,6 +96,52 @@ npm run migration:down            # Revert last migration
 npm run migration:pending         # List pending migrations
 ```
 
+## 🤖 AI/LLM System Architecture
+
+### Models & Configuration
+PersonalFlow uses **local-first AI** with Transformers.js for privacy:
+- **Text Generation**: `Xenova/flan-t5-base` (580M params) - Enhanced from LaMini-T5
+- **Embeddings**: `Xenova/all-MiniLM-L6-v2` (384 dimensions) - Excellent for similarity
+- **Storage**: Embeddings stored directly in SQLite `entities` table as BLOBs
+
+### HTML Processing Pipeline
+```typescript
+// Extract entities from web content
+const result = await intelligenceService.extractEntities({
+  html: linkedInHTML,
+  url: 'https://linkedin.com/in/johndoe',
+  parse_html: true,  // Use HTML parser
+  use_llm: true      // Use Flan-T5 for extraction
+});
+// Returns validated Contact entity with structured data
+```
+
+### Entity Extraction with LLM
+```typescript
+// Use TransformersService for structured extraction
+const entities = await transformersService.extractEntitiesWithLLM(
+  cleanText,
+  ['Contact', 'Company', 'Email', 'Phone']
+);
+// All outputs are validated with Zod schemas automatically
+```
+
+### Deduplication with AI
+```typescript
+// Advanced duplicate detection with confidence scoring
+const analysis = await transformersService.analyzeForDuplication(
+  entity1Text,
+  entity2Text
+);
+// Returns: { isDuplicate: boolean, confidence: 0.95, reasoning: string }
+```
+
+### Services Stack
+- **TransformersService**: Core LLM operations (embeddings, generation, extraction)
+- **HTMLParserService**: HTML cleaning, LinkedIn/company parsing, content extraction
+- **StructuredOutputValidator**: Zod schemas for all entity types, JSON parsing
+- **IntelligenceService**: Orchestrates AI pipeline, entity enrichment, deduplication
+
 ## ⚡ Knowledge Graph Development Patterns
 
 ### Entity Creation Pattern
@@ -206,6 +252,70 @@ const preference = await entityService.createEntity('Preference', {
     email_frequency: 'weekly',
     notification_enabled: true
   }
+});
+```
+
+## 🤖 Enhanced LLM System (UPGRADED)
+
+PersonalFlow now features an upgraded LLM system with advanced capabilities:
+
+### Core Improvements
+- **Model Upgrade**: Flan-T5-base (580M parameters) vs previous LaMini-Flan-T5-248M
+- **HTML Processing**: Intelligent content extraction from web pages and documents
+- **Structured Output**: Zod-validated entity extraction with type safety
+- **Enhanced Accuracy**: Improved entity recognition and deduplication
+
+### HTML Parser Service
+```typescript
+// Parse LinkedIn profiles
+const profile = await htmlParserService.parseLinkedInProfile(html);
+// Extract: name, headline, location, about, experience, education, skills
+
+// Parse company pages
+const company = await htmlParserService.parseCompanyData(html);
+// Extract: name, description, industry, location, size, founded, specialties
+
+// Clean content for LLM processing
+const cleanText = await htmlParserService.cleanForLLM(html);
+// Removes ads, navigation, scripts - optimized for AI processing
+```
+
+### Structured Entity Extraction
+```typescript
+// Extract entities with validation
+const result = await intelligenceService.extractEntities({
+  text: "John Doe (john@example.com) works at Acme Corp",
+  html: linkedInHTML,
+  parse_html: true,
+  use_llm: true,
+  entity_types: ['Contact', 'Company', 'Email']
+});
+
+// Auto-validated results:
+// - Contact: John Doe with email john@example.com
+// - Company: Acme Corp
+// - Email: john@example.com (normalized)
+```
+
+### Validation & Type Safety
+```typescript
+// All LLM outputs are validated with Zod schemas
+const validator = new StructuredOutputValidator();
+
+// Validate individual entities
+const contactResult = await validator.validateEntity(data, 'Contact');
+
+// Parse and validate JSON from LLM
+const entities = await validator.parseAndValidateJSON(llmOutput, 'entities');
+```
+
+### Enhanced Deduplication
+```typescript
+// Advanced duplicate detection using embeddings + LLM analysis
+const duplicates = await intelligenceService.findDuplicateGroups({
+  entity_type: 'Contact',
+  similarity_threshold: 0.8,
+  auto_merge: true // Uses LLM for merge decisions
 });
 ```
 

@@ -14,7 +14,9 @@ interface UpdateNotificationProps {
   className?: string;
 }
 
-export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ className = '' }) => {
+export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
+  className = '',
+}) => {
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
@@ -42,10 +44,19 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
 
     // Register event listeners
     if (window.api) {
-      const removeUpdateAvailable = window.api.on('update-available', handleUpdateAvailable);
-      const removeUpdateDownloaded = window.api.on('update-downloaded', handleUpdateDownloaded);
-      const removeDownloadProgress = window.api.on('download-progress', handleDownloadProgress);
-      
+      const removeUpdateAvailable = window.api.on(
+        'update-available',
+        handleUpdateAvailable
+      );
+      const removeUpdateDownloaded = window.api.on(
+        'update-downloaded',
+        handleUpdateDownloaded
+      );
+      const removeDownloadProgress = window.api.on(
+        'download-progress',
+        handleDownloadProgress
+      );
+
       return () => {
         removeUpdateAvailable?.();
         removeUpdateDownloaded?.();
@@ -65,8 +76,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
     setDownloadProgress(0);
 
     try {
-      // Trigger download via electron-updater
-      await window.api.invoke('check-for-updates');
+      // Trigger download via simplified API
+      const result = await window.api.invoke('version:download');
+      if (!result.success) {
+        throw new Error(result.error || 'Download failed');
+      }
     } catch (error) {
       logger.error('Failed to download update:', error as Record<string, any>);
       setIsDownloading(false);
@@ -76,7 +90,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
   const handleInstallUpdate = async () => {
     setIsInstalling(true);
     try {
-      await window.api.invoke('install-update');
+      // Use simplified API for install
+      const result = await window.api.invoke('version:install');
+      if (!result.success) {
+        throw new Error(result.error || 'Installation failed');
+      }
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
@@ -91,7 +109,10 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
 
   const handleOpenGitHub = () => {
     if (updateInfo?.version) {
-      window.api.invoke('system:openExternal', `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`);
+      window.api.invoke(
+        'system:openExternal',
+        `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
+      );
     }
   };
 
@@ -122,7 +143,8 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
         <div className="space-y-3">
           <div>
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              Version <span className="font-medium">{updateInfo.version}</span> is now available.
+              Version <span className="font-medium">{updateInfo.version}</span>{' '}
+              is now available.
             </p>
             {updateInfo.releaseNotes && (
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
@@ -172,11 +194,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
             )}
 
             {isInstalling && (
-              <Button
-                disabled
-                size="sm"
-                className="flex items-center gap-2"
-              >
+              <Button disabled size="sm" className="flex items-center gap-2">
                 <RefreshCw className="h-4 w-4 animate-spin" />
                 Installing...
               </Button>

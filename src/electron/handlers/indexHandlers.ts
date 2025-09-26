@@ -727,6 +727,30 @@ export async function registerAllHandlers(
         },
         requires: ['db'], // Only require database, other services are optional
       },
+      {
+        name: 'update',
+        register: async () => {
+          logger.info('Registering Update handlers');
+          // Use simplified update handlers
+          const {
+            registerSimpleUpdateHandlers,
+          } = require('./simpleUpdateHandlers');
+          await registerSimpleUpdateHandlers();
+          const updateEvents = [
+            'version:check',
+            'version:getInfo',
+            'version:openReleases',
+            'version:download',
+            'version:install',
+            'version:getStatus',
+          ];
+          logger.info('Simplified update handlers registered', {
+            events: updateEvents,
+          });
+          return updateEvents;
+        },
+        requires: [], // No service dependencies
+      },
     ];
 
     // Initialize handler dependency validator for retry mechanism

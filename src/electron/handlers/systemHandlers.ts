@@ -166,12 +166,12 @@ class SystemServiceWrapper {
       async () => {
         const typedSettings = settingsData as Partial<SettingsData>;
         const result = await this.settingsService!.saveSettings(typedSettings);
-        
+
         // If service returns ServiceResult, use it directly
         if (result && typeof result === 'object' && 'success' in result) {
           return result;
         }
-        
+
         // Otherwise wrap in success result
         return createSuccessResult(result, 'Settings saved successfully');
       }
@@ -228,7 +228,10 @@ class SystemServiceWrapper {
   }
 
   async getAppVersion(): Promise<ServiceResult<string>> {
-    return createSuccessResult(app.getVersion(), 'App version retrieved successfully');
+    return createSuccessResult(
+      app.getVersion(),
+      'App version retrieved successfully'
+    );
   }
 
   async getGitVersion(): Promise<ServiceResult<string>> {
@@ -258,15 +261,24 @@ class SystemServiceWrapper {
               latestError,
             }
           );
-          return createSuccessResult(app.getVersion(), 'Using package.json version (no git tags found)');
+          return createSuccessResult(
+            app.getVersion(),
+            'Using package.json version (no git tags found)'
+          );
         }
       }
 
       if (gitVersion && gitVersion !== 'no-tags') {
-        return createSuccessResult(gitVersion, 'Git version retrieved successfully');
+        return createSuccessResult(
+          gitVersion,
+          'Git version retrieved successfully'
+        );
       } else {
         // Fallback to package.json version if no git tags
-        return createSuccessResult(app.getVersion(), 'Using package.json version (no git tags found)');
+        return createSuccessResult(
+          app.getVersion(),
+          'Using package.json version (no git tags found)'
+        );
       }
     } catch (error: any) {
       logger.warn(
@@ -276,7 +288,44 @@ class SystemServiceWrapper {
         }
       );
       // Fallback to package.json version
-      return createSuccessResult(app.getVersion(), 'Using package.json version (git command failed)');
+      return createSuccessResult(
+        app.getVersion(),
+        'Using package.json version (git command failed)'
+      );
+    }
+  }
+
+  async getAppInfo(): Promise<
+    ServiceResult<{
+      version: string;
+      platform: string;
+      arch: string;
+      electronVersion: string;
+      nodeVersion: string;
+      chromeVersion: string;
+      isDev: boolean;
+      appPath: string;
+    }>
+  > {
+    try {
+      const appInfo = {
+        version: app.getVersion(),
+        platform: process.platform,
+        arch: process.arch,
+        electronVersion: process.versions.electron || 'unknown',
+        nodeVersion: process.versions.node || 'unknown',
+        chromeVersion: process.versions.chrome || 'unknown',
+        isDev: !app.isPackaged,
+        appPath: app.getAppPath(),
+      };
+
+      return createSuccessResult(appInfo, 'App info retrieved successfully');
+    } catch (error: any) {
+      return createErrorResult(
+        error,
+        IpcErrorCode.INTERNAL_ERROR,
+        'Get App Info'
+      );
     }
   }
 
@@ -457,7 +506,6 @@ export function registerSystemHandlers(
     );
     registeredEvents.push(saveSettingsAliasEvent);
 
-
     const getSettingsEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'settings:get',
@@ -528,6 +576,18 @@ export function registerSystemHandlers(
   );
   registeredEvents.push(getGitVersionEvent);
 
+  // Comprehensive app info handler - for About dialog
+  const getAppInfoEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'system:getAppInfo',
+    () => wrapper.getAppInfo(),
+    {
+      context: 'System Handler',
+      operation: 'Get App Info',
+    }
+  );
+  registeredEvents.push(getAppInfoEvent);
+
   // Service readiness check handler
   const isServicesReadyEvent = HandlerFactory.createCustomHandler(
     ipcMain,
@@ -588,6 +648,23 @@ export function registerSystemHandlers(
     }
   );
   registeredEvents.push(openExternalURLEvent);
+
+  // Add system:openExternal as an alias for backward compatibility
+  const openExternalAliasEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'system:openExternal',
+    (url: string) => wrapper.openExternalURL(url),
+    {
+      context: 'System Handler',
+      operation: 'Open External URL (Alias)',
+      requiredParams: ['url'],
+      validateParams: (args) => {
+        const [url] = args;
+        return typeof url === 'string' && url.trim().length > 0;
+      },
+    }
+  );
+  registeredEvents.push(openExternalAliasEvent);
 
   logger.info('System handlers registered successfully using HandlerFactory:', {
     events: registeredEvents,

@@ -450,9 +450,13 @@ contextBridge.exposeInMainWorld('api', {
       'system:resetDatabase',
       'system:getAppVersion',
 
-      // Updates
-      'check-for-updates',
-      'install-update',
+      // Version Check & Updates
+      'version:check',
+      'version:getInfo',
+      'version:openReleases',
+      'version:download',
+      'version:install',
+      'version:getStatus',
 
       // Analytics
       'analytics:enable',
@@ -504,7 +508,7 @@ contextBridge.exposeInMainWorld('api', {
     return Promise.reject(new Error(`Channel "${channel}" is not allowed.`));
   },
   on: (channel: keyof IpcEvents, listener: (...args: any[]) => void) => {
-    const validChannels: (keyof IpcEvents)[] = [
+    const validChannels: (keyof IpcEvents | string)[] = [
       'sync-status-change',
       'export-complete',
       'import-progress',
@@ -517,6 +521,11 @@ contextBridge.exposeInMainWorld('api', {
       'update-not-available',
       'update-downloaded',
       'download-progress',
+      'update-status',
+      'update-progress',
+      'update-checking',
+      'update-ready',
+      'update-verification-failed',
       'company-intelligence-progress',
       'company-intelligence-complete',
     ];

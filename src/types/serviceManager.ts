@@ -63,6 +63,10 @@ export interface Services {
   kgWorkflowService: any | null;      // WorkflowService - business workflows
   kgSettingsService: any | null;      // SettingsService - settings as KG entities
   kgUserService: any | null;          // UserService - user management as KG entities
+
+  // LINKEDIN OAUTH SERVICES
+  linkedInAuthService: any | null;    // LinkedInAuthenticationService - OAuth flow
+  linkedInSessionService: any | null; // LinkedInSessionService - Session management
 }
 
 /**

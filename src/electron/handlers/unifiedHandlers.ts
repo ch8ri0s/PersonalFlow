@@ -6,6 +6,7 @@
 import { ipcMain, shell, BrowserWindow } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
+import { registerLinkedInOAuthHandlers } from './linkedInOAuthHandlers';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -489,6 +490,19 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
     }
   });
 
+  // ===== LINKEDIN OAUTH INTEGRATION =====
+  // Register LinkedIn OAuth handlers if services are available
+  if (services.linkedInAuthService || services.linkedInSessionService) {
+    logger.info('Registering LinkedIn OAuth handlers...');
+    const linkedInHandlers = registerLinkedInOAuthHandlers(ipcMain, {
+      linkedInAuthService: services.linkedInAuthService,
+      linkedInSessionService: services.linkedInSessionService
+    });
+    logger.info(`Registered ${linkedInHandlers.length} LinkedIn OAuth handlers`);
+  } else {
+    logger.warn('LinkedIn OAuth services not available - handlers not registered');
+  }
+
   const endTime = Date.now();
   logger.info(`Knowledge Graph unified handlers registered in ${endTime - startTime}ms`);
   logger.info('TRUE KG-first architecture now active - 7 core services only');
@@ -540,7 +554,13 @@ export function cleanupHandlers(): void {
     'settings:get',
 
     // System operations
-    'system:info', 'system:openExternal'
+    'system:info', 'system:openExternal',
+
+    // LinkedIn OAuth operations
+    'linkedin:oauth:start', 'linkedin:oauth:callback', 'linkedin:oauth:status',
+    'linkedin:oauth:disconnect', 'linkedin:oauth:refreshToken',
+    'linkedin:profile:fetch', 'linkedin:profile:search',
+    'linkedin:session:check', 'linkedin:session:ensure'
   ];
 
   // Add system operations

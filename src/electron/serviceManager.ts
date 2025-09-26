@@ -27,6 +27,10 @@ import { TransformersService } from '../services/kg/TransformersService';
 import { HTMLParserService } from '../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
 
+// LinkedIn OAuth services
+import { LinkedInAuthenticationService } from '../services/linkedin/LinkedInAuthenticationService';
+import { LinkedInSessionService } from '../services/linkedin/LinkedInSessionService';
+
 import path from 'path';
 import { initializeAIConfig } from '../config/ai.config';
 
@@ -140,6 +144,24 @@ export async function initializeServices(): Promise<Services> {
     await kgUserService.initialize();
     logger.info('UserService initialized');
 
+    // Initialize LinkedIn OAuth services
+    let linkedInAuthService: LinkedInAuthenticationService | undefined;
+    let linkedInSessionService: LinkedInSessionService | undefined;
+
+    try {
+      linkedInAuthService = new LinkedInAuthenticationService();
+      await linkedInAuthService.initialize();
+      logger.info('LinkedInAuthenticationService initialized');
+
+      linkedInSessionService = new LinkedInSessionService();
+      await linkedInSessionService.initialize();
+      logger.info('LinkedInSessionService initialized');
+    } catch (error) {
+      logger.warn('Failed to initialize LinkedIn OAuth services - OAuth will not be available', { error });
+      linkedInAuthService = undefined;
+      linkedInSessionService = undefined;
+    }
+
     // Create the services object with ONLY KG services
     services = {
       db: db as any,
@@ -188,6 +210,10 @@ export async function initializeServices(): Promise<Services> {
       kgWorkflowService,
       kgSettingsService,
       kgUserService,
+
+      // LinkedIn OAuth Services
+      linkedInAuthService: linkedInAuthService || null,
+      linkedInSessionService: linkedInSessionService || null,
     } as Services;
 
     initializationComplete = true;

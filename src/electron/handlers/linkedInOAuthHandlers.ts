@@ -7,11 +7,8 @@
 
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
-import { UnifiedHandlerFactory } from './UnifiedHandlerFactory';
 import { LinkedInAuthenticationService } from '../../services/linkedin/LinkedInAuthenticationService';
 import { LinkedInSessionService } from '../../services/linkedin/LinkedInSessionService';
-import { LinkedInCredentialManager } from '../../services/linkedin/credentials/LinkedInCredentialManager';
-import { ServiceResult } from '../../types/services';
 
 export function registerLinkedInOAuthHandlers(
   ipcMain: IpcMain,
@@ -23,245 +20,202 @@ export function registerLinkedInOAuthHandlers(
   const registeredEvents: string[] = [];
 
   // Start OAuth flow
-  registeredEvents.push(
-    UnifiedHandlerFactory.createCustomHandler(
-      ipcMain,
-      'linkedin:oauth:start',
-      async () => {
-        if (!services.linkedInAuthService) {
-          return {
-            success: false,
-            error: 'LinkedIn authentication service not available'
-          };
-        }
-
-        try {
-          const result = await services.linkedInAuthService.startOAuthFlow();
-          return result;
-        } catch (error) {
-          logger.error('Failed to start LinkedIn OAuth flow', { error });
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : 'Failed to start OAuth flow'
-          };
-        }
-      },
-      {
-        context: 'LinkedIn OAuth',
-        operation: 'Start OAuth Flow'
+  ipcMain.handle('linkedin:oauth:start', async () => {
+    try {
+      if (!services.linkedInAuthService) {
+        return {
+          success: false,
+          error: 'LinkedIn authentication service not available'
+        };
       }
-    )
-  );
 
-  // Get connection status
-  registeredEvents.push(
-    UnifiedHandlerFactory.createCustomHandler(
-      ipcMain,
-      'linkedin:oauth:status',
-      async () => {
-        if (!services.linkedInAuthService) {
-          return {
-            success: false,
-            error: 'LinkedIn authentication service not available'
-          };
-        }
+      const result = await services.linkedInAuthService.startOAuthFlow();
+      return result;
+    } catch (error) {
+      logger.error('Failed to start LinkedIn OAuth flow', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to start OAuth flow'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:oauth:start');
 
-        try {
-          const result = await services.linkedInAuthService.getConnectionStatus();
-          return result;
-        } catch (error) {
-          logger.error('Failed to get LinkedIn connection status', { error });
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : 'Failed to get connection status'
-          };
-        }
-      },
-      {
-        context: 'LinkedIn OAuth',
-        operation: 'Get Connection Status'
+  // Handle OAuth callback
+  ipcMain.handle('linkedin:oauth:callback', async (_, params: { code: string; state: string }) => {
+    try {
+      if (!services.linkedInAuthService) {
+        return {
+          success: false,
+          error: 'LinkedIn authentication service not available'
+        };
       }
-    )
-  );
 
-  // Disconnect LinkedIn
-  registeredEvents.push(
-    UnifiedHandlerFactory.createCustomHandler(
-      ipcMain,
-      'linkedin:oauth:disconnect',
-      async () => {
-        if (!services.linkedInAuthService) {
-          return {
-            success: false,
-            error: 'LinkedIn authentication service not available'
-          };
-        }
+      const result = await services.linkedInAuthService.handleCallback(params.code, params.state);
+      return result;
+    } catch (error) {
+      logger.error('Failed to handle LinkedIn OAuth callback', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to handle OAuth callback'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:oauth:callback');
 
-        try {
-          const result = await services.linkedInAuthService.disconnect();
-          return result;
-        } catch (error) {
-          logger.error('Failed to disconnect LinkedIn', { error });
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : 'Failed to disconnect'
-          };
-        }
-      },
-      {
-        context: 'LinkedIn OAuth',
-        operation: 'Disconnect'
+  // Get OAuth status
+  ipcMain.handle('linkedin:oauth:status', async () => {
+    try {
+      if (!services.linkedInAuthService) {
+        return {
+          success: false,
+          error: 'LinkedIn authentication service not available'
+        };
       }
-    )
-  );
+
+      const result = await services.linkedInAuthService.getAuthStatus();
+      return result;
+    } catch (error) {
+      logger.error('Failed to get LinkedIn OAuth status', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get OAuth status'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:oauth:status');
+
+  // Disconnect OAuth
+  ipcMain.handle('linkedin:oauth:disconnect', async () => {
+    try {
+      if (!services.linkedInAuthService) {
+        return {
+          success: false,
+          error: 'LinkedIn authentication service not available'
+        };
+      }
+
+      const result = await services.linkedInAuthService.disconnect();
+      return result;
+    } catch (error) {
+      logger.error('Failed to disconnect LinkedIn OAuth', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to disconnect OAuth'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:oauth:disconnect');
+
+  // Refresh OAuth token
+  ipcMain.handle('linkedin:oauth:refreshToken', async () => {
+    try {
+      if (!services.linkedInAuthService) {
+        return {
+          success: false,
+          error: 'LinkedIn authentication service not available'
+        };
+      }
+
+      const result = await services.linkedInAuthService.refreshAccessToken();
+      return result;
+    } catch (error) {
+      logger.error('Failed to refresh LinkedIn OAuth token', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to refresh OAuth token'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:oauth:refreshToken');
 
   // Fetch LinkedIn profile
-  registeredEvents.push(
-    UnifiedHandlerFactory.createCustomHandler(
-      ipcMain,
-      'linkedin:profile:fetch',
-      async (profileIdentifier: string) => {
-        if (!services.linkedInSessionService) {
-          return {
-            success: false,
-            error: 'LinkedIn session service not available'
-          };
-        }
-
-        try {
-          logger.info('Fetching LinkedIn profile', { profileIdentifier });
-          const result = await services.linkedInSessionService.fetchProfile(profileIdentifier);
-          return result;
-        } catch (error) {
-          logger.error('Failed to fetch LinkedIn profile', { error, profileIdentifier });
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : 'Failed to fetch profile'
-          };
-        }
-      },
-      {
-        context: 'LinkedIn',
-        operation: 'Fetch Profile',
-        requiredParams: ['profileIdentifier'],
-        validateParams: (args) => {
-          const [profileIdentifier] = args;
-          return typeof profileIdentifier === 'string' && profileIdentifier.length > 0;
-        }
+  ipcMain.handle('linkedin:profile:fetch', async (_, params: { profileUrl: string }) => {
+    try {
+      if (!services.linkedInSessionService) {
+        return {
+          success: false,
+          error: 'LinkedIn session service not available'
+        };
       }
-    )
-  );
 
-  // Fetch LinkedIn company
-  registeredEvents.push(
-    UnifiedHandlerFactory.createCustomHandler(
-      ipcMain,
-      'linkedin:company:fetch',
-      async (companyIdentifier: string) => {
-        if (!services.linkedInSessionService) {
-          return {
-            success: false,
-            error: 'LinkedIn session service not available'
-          };
-        }
+      const result = await services.linkedInSessionService.fetchProfile(params.profileUrl);
+      return result;
+    } catch (error) {
+      logger.error('Failed to fetch LinkedIn profile', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to fetch profile'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:profile:fetch');
 
-        try {
-          logger.info('Fetching LinkedIn company', { companyIdentifier });
-          const result = await services.linkedInSessionService.fetchCompany(companyIdentifier);
-          return result;
-        } catch (error) {
-          logger.error('Failed to fetch LinkedIn company', { error, companyIdentifier });
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : 'Failed to fetch company'
-          };
-        }
-      },
-      {
-        context: 'LinkedIn',
-        operation: 'Fetch Company',
-        requiredParams: ['companyIdentifier'],
-        validateParams: (args) => {
-          const [companyIdentifier] = args;
-          return typeof companyIdentifier === 'string' && companyIdentifier.length > 0;
-        }
+  // Search LinkedIn profiles
+  ipcMain.handle('linkedin:profile:search', async (_, params: { query: string }) => {
+    try {
+      if (!services.linkedInSessionService) {
+        return {
+          success: false,
+          error: 'LinkedIn session service not available'
+        };
       }
-    )
-  );
 
-  // Get rate limit status
-  registeredEvents.push(
-    UnifiedHandlerFactory.createCustomHandler(
-      ipcMain,
-      'linkedin:ratelimit:status',
-      async () => {
-        if (!services.linkedInSessionService) {
-          return {
-            success: false,
-            error: 'LinkedIn session service not available'
-          };
-        }
+      const result = await services.linkedInSessionService.searchProfiles(params.query);
+      return result;
+    } catch (error) {
+      logger.error('Failed to search LinkedIn profiles', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to search profiles'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:profile:search');
 
-        try {
-          // Access rate limiter through session service
-          const rateLimiter = (services.linkedInSessionService as any).rateLimiter;
-          if (!rateLimiter) {
-            return {
-              success: false,
-              error: 'Rate limiter not available'
-            };
-          }
-
-          const stats = rateLimiter.getUsageStats();
-          return {
-            success: true,
-            data: stats
-          };
-        } catch (error) {
-          logger.error('Failed to get rate limit status', { error });
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : 'Failed to get rate limit status'
-          };
-        }
-      },
-      {
-        context: 'LinkedIn',
-        operation: 'Get Rate Limit Status'
+  // Check session status
+  ipcMain.handle('linkedin:session:check', async () => {
+    try {
+      if (!services.linkedInSessionService) {
+        return {
+          success: false,
+          error: 'LinkedIn session service not available'
+        };
       }
-    )
-  );
+
+      const result = await services.linkedInSessionService.checkSession();
+      return result;
+    } catch (error) {
+      logger.error('Failed to check LinkedIn session', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to check session'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:session:check');
 
   // Ensure authenticated session
-  registeredEvents.push(
-    UnifiedHandlerFactory.createCustomHandler(
-      ipcMain,
-      'linkedin:session:ensure',
-      async () => {
-        if (!services.linkedInSessionService) {
-          return {
-            success: false,
-            error: 'LinkedIn session service not available'
-          };
-        }
-
-        try {
-          const result = await services.linkedInSessionService.ensureAuthenticated();
-          return result;
-        } catch (error) {
-          logger.error('Failed to ensure LinkedIn session', { error });
-          return {
-            success: false,
-            error: error instanceof Error ? error.message : 'Failed to ensure session'
-          };
-        }
-      },
-      {
-        context: 'LinkedIn',
-        operation: 'Ensure Authenticated Session'
+  ipcMain.handle('linkedin:session:ensure', async () => {
+    try {
+      if (!services.linkedInSessionService) {
+        return {
+          success: false,
+          error: 'LinkedIn session service not available'
+        };
       }
-    )
-  );
+
+      const result = await services.linkedInSessionService.ensureAuthenticated();
+      return result;
+    } catch (error) {
+      logger.error('Failed to ensure LinkedIn session', { error });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to ensure session'
+      };
+    }
+  });
+  registeredEvents.push('linkedin:session:ensure');
 
   logger.info(`Registered ${registeredEvents.length} LinkedIn OAuth handlers`);
   return registeredEvents;

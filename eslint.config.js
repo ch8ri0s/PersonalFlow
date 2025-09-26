@@ -3,6 +3,9 @@ import typescript from '@typescript-eslint/eslint-plugin';
 import typescriptParser from '@typescript-eslint/parser';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
+import security from 'eslint-plugin-security';
+import noSecrets from 'eslint-plugin-no-secrets';
+import sonarjs from 'eslint-plugin-sonarjs';
 
 export default [
   // Base configuration for all files
@@ -49,6 +52,9 @@ export default [
       '@typescript-eslint': typescript,
       react,
       'react-hooks': reactHooks,
+      security,
+      'no-secrets': noSecrets,
+      sonarjs,
     },
     settings: {
       react: {
@@ -95,9 +101,31 @@ export default [
       // Import rules (simplified for flat config)
       // TODO: Re-enable import rules when eslint-plugin-import supports flat config
       
+      // Security rules
+      'security/detect-object-injection': 'warn',
+      'security/detect-non-literal-fs-filename': 'warn',
+      'security/detect-eval-with-expression': 'error',
+      'security/detect-no-csrf-before-method-override': 'error',
+      'security/detect-buffer-noassert': 'error',
+      'security/detect-child-process': 'warn',
+      'security/detect-disable-mustache-escape': 'error',
+      'security/detect-new-buffer': 'error',
+      'security/detect-possible-timing-attacks': 'warn',
+
+      // No secrets rules
+      'no-secrets/no-secrets': ['error', { tolerance: 5 }],
+
+      // SonarJS code quality rules
+      'sonarjs/no-duplicated-branches': 'error',
+      'sonarjs/no-identical-functions': 'error',
+      'sonarjs/no-redundant-jump': 'error',
+      'sonarjs/no-unused-collection': 'error',
+      'sonarjs/prefer-immediate-return': 'warn',
+      'sonarjs/cognitive-complexity': ['error', 15],
+
       // Disallow console statements (use centralized logger instead)
       'no-console': 'error',
-      
+
       // Disallow legacy duplicate imports
       'no-restricted-imports': [
         'error',

@@ -405,7 +405,12 @@ jobs:
           echo "| 🔒 Security Gate | ${{ needs.security-gate.result }} | ~5min | Privacy-focused |" >> $GITHUB_STEP_SUMMARY
           echo "| 🧪 Test Matrix | ${{ needs.test-matrix.result }} | ~15min | Parallel |" >> $GITHUB_STEP_SUMMARY
           echo "| 🔨 Build Matrix | ${{ needs.build-matrix.result }} | ~10min | Parallel |" >> $GITHUB_STEP_SUMMARY
-          echo "| 🚀 Release Build | ${{ needs.release-build.result }} | ~25min | ${{ github.event_name == 'release' && 'Active' || 'Skipped' }} |" >> $GITHUB_STEP_SUMMARY
+          # Release build status (conditional)
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "| 🚀 Release Build | ${{ needs.release-build.result || 'N/A' }} | ~25min | Active |" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "| 🚀 Release Build | Skipped | N/A | Not triggered |" >> $GITHUB_STEP_SUMMARY
+          fi
           echo "" >> $GITHUB_STEP_SUMMARY
 
           # Overall status

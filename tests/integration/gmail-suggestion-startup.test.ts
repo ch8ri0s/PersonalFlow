@@ -6,19 +6,14 @@ import { render, waitFor } from '@testing-library/react';
 import React from 'react';
 import ContactIntelligencePanel from '../../src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel';
 
-// Mock window.api
-const mockApi = {
-  invoke: vi.fn(),
-  analytics: {
-    track: vi.fn(),
-  },
-  gmail: {
-    rejectSuggestion: vi.fn(),
-  },
+// Pure KG-first: Use window.kg from vitest.setup.ts
+// Analytics tracking mock
+const mockAnalytics = {
+  track: vi.fn(),
 };
 
-Object.defineProperty(window, 'api', {
-  value: mockApi,
+Object.defineProperty(window, 'analytics', {
+  value: mockAnalytics,
   writable: true,
 });
 
@@ -77,7 +72,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
     vi.clearAllMocks();
     
     // Default successful responses for services
-    mockApi.invoke.mockImplementation((channel) => {
+    window.kg.invoke.mockImplementation((channel) => {
       switch (channel) {
         case 'gmail:getConnectionStatus':
           return Promise.resolve({
@@ -89,7 +84,12 @@ describe('Gmail Suggestion Automatic Startup', () => {
               tokenExpiry: new Date(Date.now() + 3600000),
             },
           });
-        case 'gmail:getContactSuggestions':
+        case 'intelligence:findDuplicates':
+          return Promise.resolve({
+            success: true,
+            data: [],
+          });
+        case 'search:gmail-suggestions':
           return Promise.resolve({
             success: true,
             data: [
@@ -103,11 +103,6 @@ describe('Gmail Suggestion Automatic Startup', () => {
                 relevanceScore: 0.85,
               },
             ],
-          });
-        case 'contact:scan-duplicates':
-          return Promise.resolve({
-            success: true,
-            data: [],
           });
         default:
           return Promise.resolve({ success: true, data: null });
@@ -125,15 +120,17 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       // Should call duplicate detection
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
       });
       
-      // Should load Gmail suggestions 
+      // Should load Gmail suggestions via SearchService
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith(
-          'gmail:getContactSuggestions',
-          expect.any(Number), // limit
-          expect.any(Number)  // offset
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'search:gmail-suggestions',
+          expect.objectContaining({
+            limit: expect.any(Number),
+            offset: expect.any(Number),
+          })
         );
       });
     });
@@ -141,20 +138,22 @@ describe('Gmail Suggestion Automatic Startup', () => {
     it('should start loading suggestions directly (no pre-check)', async () => {
       render(React.createElement(ContactIntelligencePanel));
 
-      // Should load Gmail suggestions directly when service is available
+      // Should load Gmail suggestions directly via SearchService
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith(
-          'gmail:getContactSuggestions',
-          10,  // default limit
-          0    // default offset
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'search:gmail-suggestions',
+          expect.objectContaining({
+            limit: 10,
+            offset: 0,
+          })
         );
       });
     });
 
     it('should handle Gmail service errors during suggestion loading', async () => {
       // Mock Gmail suggestions to fail
-      mockApi.invoke.mockImplementation((channel) => {
-        if (channel === 'gmail:getContactSuggestions') {
+      window.kg.invoke.mockImplementation((channel) => {
+        if (channel === 'search:gmail-suggestions') {
           return Promise.reject(new Error('Gmail service unavailable'));
         }
         if (channel === 'intelligence:findDuplicates') {
@@ -167,12 +166,12 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       // Should still call duplicate detection even if Gmail fails
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
       });
 
       // Should attempt to load Gmail suggestions but handle error gracefully
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 0);
+        expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.any(Object));
       });
     });
   });
@@ -183,13 +182,15 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       await waitFor(() => {
         // Should call duplicate scan (using correct IPC channel)
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
         
-        // Should call Gmail suggestions
-        expect(mockApi.invoke).toHaveBeenCalledWith(
-          'gmail:getContactSuggestions',
-          10,  // default limit
-          0    // default offset (page 1)
+        // Should call Gmail suggestions via SearchService
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'search:gmail-suggestions',
+          expect.objectContaining({
+            limit: 10,
+            offset: 0,
+          })
         );
       });
     });
@@ -201,8 +202,8 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       // Should not call general suggestion loading
       await new Promise(resolve => setTimeout(resolve, 100));
-      expect(mockApi.invoke).not.toHaveBeenCalledWith('gmail:getContactSuggestions', expect.anything(), expect.anything());
-      expect(mockApi.invoke).not.toHaveBeenCalledWith('intelligence:findDuplicates');
+      expect(window.kg.invoke).not.toHaveBeenCalledWith('search:gmail-suggestions', expect.anything());
+      expect(window.kg.invoke).not.toHaveBeenCalledWith('intelligence:findDuplicates');
       
       // Should load contact-specific data instead
       // (This would be tested in the contact enhancement hook tests)
@@ -211,8 +212,8 @@ describe('Gmail Suggestion Automatic Startup', () => {
     it('should retry initialization if first attempt fails', async () => {
       // Mock first call to fail, second to succeed
       let callCount = 0;
-      mockApi.invoke.mockImplementation((channel) => {
-        if (channel === 'gmail:getContactSuggestions') {
+      window.kg.invoke.mockImplementation((channel) => {
+        if (channel === 'search:gmail-suggestions') {
           callCount++;
           if (callCount === 1) {
             return Promise.reject(new Error('Service temporarily unavailable'));
@@ -249,12 +250,12 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       await waitFor(() => {
         // Both services should be called when no contact is selected
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-        expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 0);
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
       });
 
       // Should track initialization
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'gmail_suggestions_load_started',
         expect.objectContaining({
           page: 1,
@@ -266,14 +267,14 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
     it('should handle service initialization timing issues', async () => {
       // Mock delayed service responses
-      mockApi.invoke.mockImplementation((channel) => {
+      window.kg.invoke.mockImplementation((channel) => {
         const delay = channel === 'gmail:getContactSuggestions' ? 200 : 50;
         return new Promise((resolve) => {
           setTimeout(() => {
             resolve({
               success: true,
-              data: channel === 'gmail:getContactSuggestions' 
-                ? [{ id: 'gmail-1', name: 'Test', email: 'test@example.com' }] 
+              data: channel === 'search:gmail-suggestions'
+                ? [{ id: 'gmail-1', name: 'Test', email: 'test@example.com' }]
                 : [],
             });
           }, delay);
@@ -284,21 +285,21 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       // Both services should complete despite timing differences
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-        expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 0);
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
       }, { timeout: 1000 });
     });
 
     it('should maintain state consistency during concurrent initialization', async () => {
       // Mock concurrent service calls
       const promises: Promise<any>[] = [];
-      mockApi.invoke.mockImplementation((channel) => {
+      window.kg.invoke.mockImplementation((channel) => {
         const promise = new Promise((resolve) => {
           setTimeout(() => {
             resolve({
               success: true,
-              data: channel === 'gmail:getContactSuggestions' 
-                ? [{ id: 'gmail-1', name: 'Test', email: 'test@example.com' }] 
+              data: channel === 'search:gmail-suggestions'
+                ? [{ id: 'gmail-1', name: 'Test', email: 'test@example.com' }]
                 : [],
             });
           }, Math.random() * 100);
@@ -311,8 +312,8 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       // Wait for all service calls to complete
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-        expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 0);
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
       });
 
       // All promises should resolve without race conditions
@@ -322,8 +323,8 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
   describe('Error Handling', () => {
     it('should continue initialization even if Gmail service fails', async () => {
-      mockApi.invoke.mockImplementation((channel) => {
-        if (channel === 'gmail:getContactSuggestions') {
+      window.kg.invoke.mockImplementation((channel) => {
+        if (channel === 'search:gmail-suggestions') {
           return Promise.reject(new Error('Gmail API quota exceeded'));
         }
         return Promise.resolve({ success: true, data: [] });
@@ -333,13 +334,13 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       // Should still call duplicate detection even if Gmail fails
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-        expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 0);
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
       });
 
       // Should track the error
       await waitFor(() => {
-        expect(mockApi.analytics.track).toHaveBeenCalledWith(
+        expect(mockAnalytics.track).toHaveBeenCalledWith(
           'gmail_suggestions_load_error',
           expect.objectContaining({
             error: 'Gmail API quota exceeded',
@@ -351,14 +352,14 @@ describe('Gmail Suggestion Automatic Startup', () => {
     });
 
     it('should handle authentication errors gracefully', async () => {
-      mockApi.invoke.mockImplementation((channel) => {
+      window.kg.invoke.mockImplementation((channel) => {
         if (channel === 'gmail:getConnectionStatus') {
           return Promise.resolve({
             success: false,
             error: 'Authentication expired',
           });
         }
-        if (channel === 'gmail:getContactSuggestions') {
+        if (channel === 'search:gmail-suggestions') {
           return Promise.resolve({
             success: false,
             error: 'Gmail not authenticated',
@@ -370,7 +371,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
       render(React.createElement(ContactIntelligencePanel));
 
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
       });
 
       // Should handle authentication error without crashing

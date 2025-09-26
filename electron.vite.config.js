@@ -15,6 +15,8 @@ export default defineConfig({
           'google-auth-library',
           'gcp-metadata',
           'dompurify',
+          'cheerio',
+          'bcrypt',
         ],
       },
     },

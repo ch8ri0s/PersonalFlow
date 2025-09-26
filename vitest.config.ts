@@ -40,6 +40,20 @@ export default defineConfig({
     teardownTimeout: 10000,
     maxConcurrency: process.env.CI ? 1 : 5,
 
+    // Worker configuration to prevent memory leaks
+    pool: 'threads',
+    poolOptions: {
+      threads: {
+        singleThread: false,
+        isolate: true,
+        useAtomics: false,
+        minThreads: 1,
+        maxThreads: process.env.CI ? 2 : 4,
+      }
+    },
+    isolate: true,
+    fileParallelism: false,
+
     // Coverage configuration
     coverage: {
       provider: 'v8',

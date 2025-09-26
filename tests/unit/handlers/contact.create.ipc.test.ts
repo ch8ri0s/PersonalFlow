@@ -14,77 +14,267 @@ vi.mock('electron', () => ({
 
 const mainWindowStub = {} as any;
 
-describe('IPC | contact:create (KG-first path)', () => {
-  it('creates a contact and supports read-after-write', async () => {
+describe('IPC | entity:create (KG-first Contact Creation)', () => {
+  it('creates a Contact entity and supports read-after-write', async () => {
     const { ipcMain, invoke } = createFakeIpc();
 
-    const contactService = {
-      create: vi.fn().mockResolvedValue({
+    // Mock KG services (the only services that should exist)
+    const entityService = {
+      createEntity: vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'c_1', first_name: 'Ada', last_name: 'Lovelace' },
+        data: {
+          id: 'contact-c_1',
+          type: 'Contact',
+          name: 'Ada Lovelace',
+          properties: { first_name: 'Ada', last_name: 'Lovelace' },
+          created_at: new Date().toISOString()
+        },
       }),
-      getById: vi.fn().mockResolvedValue({
+      getEntity: vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'c_1', first_name: 'Ada', last_name: 'Lovelace' },
+        data: {
+          id: 'contact-c_1',
+          type: 'Contact',
+          name: 'Ada Lovelace',
+          properties: { first_name: 'Ada', last_name: 'Lovelace' },
+        },
       }),
     };
 
-    const knowledgeGraphService = {
-      createEntity: vi.fn().mockResolvedValue({ id: 'kg_c_1' }),
-    } as any;
+    const relationshipService = {
+      createRelation: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          id: 'relation-1',
+          from_entity_id: 'contact-c_1',
+          to_entity_id: 'email-e_1',
+          relation_type: 'has_email',
+        },
+      }),
+    };
 
-    // Only provide services needed so unrelated handler groups are skipped
+    const workflowService = {
+      createContact: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'contact-c_1', type: 'Contact', name: 'Ada Lovelace' },
+          email: { id: 'email-e_1', type: 'Email', properties: { address: 'ada@example.com' } },
+          relations: [{ id: 'relation-1', relation_type: 'has_email' }],
+        },
+      }),
+    };
+
+    // KG services only - no legacy services
     const services = {
-      contactService,
-      knowledgeGraphService,
-      db: {} as any,
+      entityService,
+      relationshipService,
+      workflowService,
+      searchService: {} as any,
+      intelligenceService: {} as any,
       settingsService: {} as any,
+      userService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
-
     const payload = {
-      firstName: 'Ada',
-      lastName: 'Lovelace',
-      emails: [{ id: 'e1', value: 'ada@example.com', isPrimary: true }],
-    } as any;
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      bio: 'Mathematician and programmer',
+    };
 
-    const res = await invoke('kg:query', { query: { entityType: 'contact', operation: 'create', data: payload } });
-    expect(contactService.create).toHaveBeenCalledWith(payload);
+    // Test entity creation
+    const res = await invoke('entity:create', { type: 'Contact', data: payload });
+    expect(entityService.createEntity).toHaveBeenCalledWith('Contact', payload);
     expect(res?.success).toBe(true);
-    expect(res?.data?.id).toBe('c_1');
+    expect(res?.data?.type).toBe('Contact');
+    expect(res?.data?.name).toBe('Ada Lovelace');
 
-    // Optional read-after-write only if handler exists
-    try {
-      const read = await invoke('kg:query', { query: { entityType: 'contact', operation: 'get', id: 'c_1' } });
-      expect(read?.success).toBe(true);
-      expect(read?.data?.id).toBe('c_1');
-    } catch {}
+    // Test read-after-write
+    const read = await invoke('entity:get', { id: 'contact-c_1' });
+    expect(entityService.getEntity).toHaveBeenCalledWith('contact-c_1');
+    expect(read?.success).toBe(true);
+    expect(read?.data?.id).toBe('contact-c_1');
   });
 
-  it('rejects invalid payloads via strict schema', async () => {
+  it('creates Contact with Email relationship using WorkflowService', async () => {
     const { ipcMain, invoke } = createFakeIpc();
 
-    const contactService = { 
-      create: vi.fn().mockResolvedValue({
+    const workflowService = {
+      createContact: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          contact: {
+            id: 'contact-c_2',
+            type: 'Contact',
+            name: 'Grace Hopper',
+            properties: { first_name: 'Grace', last_name: 'Hopper', bio: 'Computer scientist' }
+          },
+          email: {
+            id: 'email-e_2',
+            type: 'Email',
+            properties: { address: 'grace@example.com', type: 'work' }
+          },
+          relations: [{
+            id: 'relation-2',
+            from_entity_id: 'contact-c_2',
+            to_entity_id: 'email-e_2',
+            relation_type: 'has_email',
+            properties: { is_primary: true }
+          }],
+        },
+      }),
+    };
+
+    const services = {
+      entityService: {} as any,
+      relationshipService: {} as any,
+      workflowService,
+      searchService: {} as any,
+      intelligenceService: {} as any,
+      settingsService: {} as any,
+      userService: {} as any,
+    } as unknown as Services;
+
+    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+
+    const payload = {
+      contact: {
+        first_name: 'Grace',
+        last_name: 'Hopper',
+        bio: 'Computer scientist',
+      },
+      email: {
+        address: 'grace@example.com',
+        type: 'work',
+        is_primary: true,
+      },
+    };
+
+    const res = await invoke('workflow:create-contact', payload);
+    expect(workflowService.createContact).toHaveBeenCalledWith(payload);
+    expect(res?.success).toBe(true);
+    expect(res?.data?.contact?.name).toBe('Grace Hopper');
+    expect(res?.data?.email?.properties?.address).toBe('grace@example.com');
+    expect(res?.data?.relations[0]?.relation_type).toBe('has_email');
+  });
+
+  it('rejects invalid Contact entity creation via validation', async () => {
+    const { ipcMain, invoke } = createFakeIpc();
+
+    const entityService = {
+      createEntity: vi.fn().mockResolvedValue({
         success: false,
-        error: 'Validation failed: first_name must be a string'
+        error: 'Validation failed: Contact requires first_name or last_name',
       })
     };
 
     const services = {
-      contactService,
-      knowledgeGraphService: {} as any,
-      db: {} as any,
+      entityService,
+      relationshipService: {} as any,
+      workflowService: {} as any,
+      searchService: {} as any,
+      intelligenceService: {} as any,
       settingsService: {} as any,
+      userService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
-    const invalid = await invoke('kg:query', { query: { entityType: 'contact', operation: 'create', data: { first_name: 123 } } });
-    expect(invalid).toMatchObject({ success: false });
-    expect(contactService.create).toHaveBeenCalledWith({ first_name: 123 });
+    const invalidPayload = { bio: 'Person without a name' };
+
+    const res = await invoke('entity:create', { type: 'Contact', data: invalidPayload });
+    expect(res).toMatchObject({
+      success: false,
+      error: expect.stringContaining('first_name or last_name')
+    });
+    expect(entityService.createEntity).toHaveBeenCalledWith('Contact', invalidPayload);
+  });
+
+  it('creates Email entity separately from Contact', async () => {
+    const { ipcMain, invoke } = createFakeIpc();
+
+    const entityService = {
+      createEntity: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          id: 'email-e_3',
+          type: 'Email',
+          name: 'test@example.com',
+          properties: { address: 'test@example.com', type: 'personal' },
+        },
+      }),
+    };
+
+    const services = {
+      entityService,
+      relationshipService: {} as any,
+      workflowService: {} as any,
+      searchService: {} as any,
+      intelligenceService: {} as any,
+      settingsService: {} as any,
+      userService: {} as any,
+    } as unknown as Services;
+
+    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+
+    const emailPayload = {
+      address: 'test@example.com',
+      type: 'personal',
+    };
+
+    const res = await invoke('entity:create', { type: 'Email', data: emailPayload });
+    expect(entityService.createEntity).toHaveBeenCalledWith('Email', emailPayload);
+    expect(res?.success).toBe(true);
+    expect(res?.data?.type).toBe('Email');
+    expect(res?.data?.name).toBe('test@example.com');
+  });
+
+  it('creates relationship between Contact and Email entities', async () => {
+    const { ipcMain, invoke } = createFakeIpc();
+
+    const relationshipService = {
+      createRelation: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          id: 'relation-3',
+          from_entity_id: 'contact-c_3',
+          to_entity_id: 'email-e_3',
+          relation_type: 'has_email',
+          properties: { is_primary: true, type: 'work' },
+        },
+      }),
+    };
+
+    const services = {
+      entityService: {} as any,
+      relationshipService,
+      workflowService: {} as any,
+      searchService: {} as any,
+      intelligenceService: {} as any,
+      settingsService: {} as any,
+      userService: {} as any,
+    } as unknown as Services;
+
+    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+
+    const relationPayload = {
+      from_entity_id: 'contact-c_3',
+      to_entity_id: 'email-e_3',
+      relation_type: 'has_email',
+      properties: { is_primary: true, type: 'work' },
+    };
+
+    const res = await invoke('relation:create', relationPayload);
+    expect(relationshipService.createRelation).toHaveBeenCalledWith(
+      'contact-c_3',
+      'email-e_3',
+      'has_email',
+      { is_primary: true, type: 'work' }
+    );
+    expect(res?.success).toBe(true);
+    expect(res?.data?.relation_type).toBe('has_email');
+    expect(res?.data?.properties?.is_primary).toBe(true);
   });
 });
 

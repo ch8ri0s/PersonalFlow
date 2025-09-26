@@ -109,71 +109,91 @@ if (typeof window !== 'undefined') {
     dispatchEvent: vi.fn(),
   }));
 
-  // Mock window.api for renderer process tests
-  Object.defineProperty(window, 'api', {
+  // Mock Knowledge Graph API (window.kg) for renderer process tests
+  Object.defineProperty(window, 'kg', {
     value: {
-      // Core API methods
+      // System operations
+      isServicesReady: vi.fn().mockResolvedValue(true),
+      system: vi.fn().mockResolvedValue({ success: true, data: null }),
+
+      // Generic invoke method for all KG operations
       invoke: vi.fn().mockResolvedValue({ success: true, data: null }),
 
-      // Contact API
-      getContacts: vi.fn().mockResolvedValue({ success: true, data: [] }),
-      getContactById: vi.fn().mockResolvedValue({ success: true, data: null }),
-      createContact: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
-      updateContact: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
-      deleteContact: vi.fn().mockResolvedValue({ success: true, data: true }),
-      bulkDeleteContacts: vi.fn().mockResolvedValue({ success: true, data: { deletedCount: 0 } }),
-      checkDuplicates: vi.fn().mockResolvedValue({
-        success: true,
-        data: { hasDuplicates: false, possibleDuplicates: [], confidence: 0 }
-      }),
+      // Legacy query method for backward compatibility
+      query: vi.fn().mockResolvedValue({ success: true, data: null }),
 
-      // Company API
-      getCompanies: vi.fn().mockResolvedValue({ success: true, data: [] }),
-      getCompanyById: vi.fn().mockResolvedValue({ success: true, data: null }),
-      createCompany: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
-      updateCompany: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
-      deleteCompany: vi.fn().mockResolvedValue({ success: true, data: true }),
-
-      // Gmail API
-      getGmailSuggestions: vi.fn().mockResolvedValue({ success: true, data: [] }),
-      refreshGmailSuggestions: vi.fn().mockResolvedValue({ success: true, data: [] }),
-      addGmailSuggestion: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
-      rejectGmailSuggestion: vi.fn().mockResolvedValue({ success: true, data: true }),
-      authorizeGmail: vi.fn().mockResolvedValue({ success: true, data: { authorized: true } }),
-
-      // Intelligence API
-      findDuplicates: vi.fn().mockResolvedValue({ success: true, data: [] }),
-      mergeDuplicates: vi.fn().mockResolvedValue({ success: true, data: { mergedContactId: 'mock-id' } }),
-
-      // Analytics API
-      analytics: {
-        track: vi.fn().mockResolvedValue(undefined),
-        identify: vi.fn().mockResolvedValue(undefined),
-        page: vi.fn().mockResolvedValue(undefined),
+      // Core entity operations
+      entity: {
+        create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-entity-id', type: 'Contact' } }),
+        get: vi.fn().mockResolvedValue({ success: true, data: null }),
+        update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-entity-id' } }),
+        delete: vi.fn().mockResolvedValue({ success: true, data: true }),
+        search: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        getByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
       },
 
-      // Settings API
-      getSettings: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          analyticsSettings: {
-            enabled: false,
-            shareErrorData: false,
-            shareUsageData: false,
-            consentDate: null,
-          },
-          debugTraces: false,
-        }
-      }),
-      updateSettings: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+      // Relationship operations
+      relation: {
+        create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-relation-id' } }),
+        get: vi.fn().mockResolvedValue({ success: true, data: null }),
+        delete: vi.fn().mockResolvedValue({ success: true, data: true }),
+        traverse: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        network: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      },
 
-      // System API
-      getSystemInfo: vi.fn().mockResolvedValue({ success: true, data: { version: '1.0.0' } }),
-      openExternal: vi.fn().mockResolvedValue({ success: true, data: undefined }),
-      showOpenDialog: vi.fn().mockResolvedValue({ success: true, data: { filePaths: [] } }),
-      showSaveDialog: vi.fn().mockResolvedValue({ success: true, data: { filePath: '' } }),
+      // Unified search across all entities
+      search: {
+        semantic: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        byEmail: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        byPhone: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        duplicates: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        fullText: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      },
 
-      // Event listeners
+      // Workflow operations
+      workflow: {
+        createContact: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+        mergeEntities: vi.fn().mockResolvedValue({ success: true, data: { mergedId: 'mock-merged-id' } }),
+        importData: vi.fn().mockResolvedValue({ success: true, data: { imported: 0 } }),
+        deduplicateAll: vi.fn().mockResolvedValue({ success: true, data: { duplicatesFound: 0 } }),
+      },
+
+      // Intelligence/AI operations
+      intelligence: {
+        generateText: vi.fn().mockResolvedValue({ success: true, data: 'Mock AI response' }),
+        enrichEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
+        extractEntities: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        generateEmbedding: vi.fn().mockResolvedValue({ success: true, data: new Float32Array([0.1, 0.2, 0.3]) }),
+      },
+
+      // Settings as entities in KG
+      settings: {
+        get: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            analyticsSettings: {
+              enabled: false,
+              shareErrorData: false,
+              shareUsageData: false,
+              consentDate: null,
+            },
+            debugTraces: false,
+          }
+        }),
+        set: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+        getAll: vi.fn().mockResolvedValue({ success: true, data: {} }),
+        update: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+      },
+
+      // User management through KG
+      user: {
+        getCurrent: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-user-id' } }),
+        update: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+        getPreferences: vi.fn().mockResolvedValue({ success: true, data: {} }),
+        setPreference: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+      },
+
+      // Events - KG event system only
       on: vi.fn(),
       off: vi.fn(),
       removeAllListeners: vi.fn(),
@@ -181,6 +201,9 @@ if (typeof window !== 'undefined') {
     writable: true,
     configurable: true,
   });
+
+  // NO window.api - Pure KG-first approach only
+  // Tests MUST use window.kg directly
 }
 
 // Mock logger before other imports

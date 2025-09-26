@@ -38,12 +38,10 @@ vi.mock('../../../../src/renderer/src/ui/shadcn/switch', () => ({
   ),
 }));
 
-// Mock window.api IPC calls
-const mockInvoke = vi.fn();
+// Pure KG-first: Use window.kg from vitest.setup.ts
 
 beforeEach(() => {
-  (window as any).api = { invoke: mockInvoke };
-  mockInvoke.mockReset();
+  vi.clearAllMocks();
 });
 
 const baseStatus = {
@@ -69,7 +67,7 @@ const baseStatus = {
 describe('PrivacySettingsPanel', () => {
   it('renders privacy settings panel with analytics status', async () => {
     // Mock the analytics status call
-    mockInvoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: true,
       data: {
         consentGiven: false,

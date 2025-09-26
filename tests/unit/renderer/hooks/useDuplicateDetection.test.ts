@@ -2,17 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useDuplicateDetection } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection';
 
-// Mock window.api
-const mockApi = {
-  invoke: vi.fn(),
-  analytics: {
-    track: vi.fn()
-  }
+// Pure KG-first: Use window.kg from vitest.setup.ts
+// Analytics tracking mock
+const mockAnalytics = {
+  track: vi.fn(),
 };
 
-Object.defineProperty(window, 'api', {
-  value: mockApi,
-  writable: true
+Object.defineProperty(window, 'analytics', {
+  value: mockAnalytics,
+  writable: true,
 });
 
 // Mock logger
@@ -52,7 +50,7 @@ describe('useDuplicateDetection', () => {
         }
       ];
 
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: mockDuplicates
       });
@@ -64,7 +62,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Should call the correct intelligence service endpoint
-      expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+      expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
       
       await waitFor(() => {
         expect(result.current.duplicates).toHaveLength(1);
@@ -78,7 +76,7 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should handle service errors gracefully', async () => {
-      mockApi.invoke.mockRejectedValue(new Error('Service unavailable'));
+      window.kg.invoke.mockRejectedValue(new Error('Service unavailable'));
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -92,7 +90,7 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should handle invalid response format', async () => {
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: false,
         error: 'No handler registered for intelligence:findDuplicates'
       });
@@ -115,7 +113,7 @@ describe('useDuplicateDetection', () => {
       ];
 
       // Setup initial duplicates
-      mockApi.invoke.mockResolvedValueOnce({
+      window.kg.invoke.mockResolvedValueOnce({
         success: true,
         data: mockDuplicates
       });
@@ -127,7 +125,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Mock successful merge
-      mockApi.invoke.mockResolvedValueOnce({
+      window.kg.invoke.mockResolvedValueOnce({
         success: true,
         data: { mergedContactId: 'contact-1' }
       });
@@ -137,7 +135,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Should call the correct merge endpoint with proper parameters
-      expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:mergeDuplicates', 'dup-1');
+      expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:mergeDuplicates', 'dup-1');
       
       // Should remove merged duplicate from list
       expect(result.current.duplicates).toHaveLength(0);
@@ -149,7 +147,7 @@ describe('useDuplicateDetection', () => {
       ];
 
       // Setup initial duplicates
-      mockApi.invoke.mockResolvedValueOnce({
+      window.kg.invoke.mockResolvedValueOnce({
         success: true,
         data: mockDuplicates
       });
@@ -161,7 +159,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Mock merge failure
-      mockApi.invoke.mockResolvedValueOnce({
+      window.kg.invoke.mockResolvedValueOnce({
         success: false,
         error: 'Merge failed'
       });
@@ -177,7 +175,7 @@ describe('useDuplicateDetection', () => {
 
   describe('analytics tracking', () => {
     it('should track duplicate detection events', async () => {
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [{ id: 'dup-1', name: 'Test', confidence: 90 }]
       });
@@ -188,14 +186,14 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_detection_started',
         expect.objectContaining({
           source: 'contact_intelligence_panel'
         })
       );
 
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_detection_completed',
         expect.objectContaining({
           duplicates_found: 1,
@@ -216,7 +214,7 @@ describe('useDuplicateDetection', () => {
         }
       ];
 
-      mockApi.invoke.mockResolvedValueOnce({
+      window.kg.invoke.mockResolvedValueOnce({
         success: true,
         data: mockDuplicates
       });
@@ -227,7 +225,7 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      mockApi.invoke.mockResolvedValueOnce({
+      window.kg.invoke.mockResolvedValueOnce({
         success: true,
         data: { mergedContactId: 'contact-1' }
       });
@@ -236,7 +234,7 @@ describe('useDuplicateDetection', () => {
         await result.current.mergeDuplicate('dup-1');
       });
 
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_merge_started',
         expect.objectContaining({
           duplicate_id: 'dup-1',
@@ -247,7 +245,7 @@ describe('useDuplicateDetection', () => {
         })
       );
 
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_merge_completed',
         expect.objectContaining({
           duplicate_id: 'dup-1',
@@ -266,7 +264,7 @@ describe('useDuplicateDetection', () => {
         { id: 'dup-3', confidence: 0.5 }
       ];
 
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: mockDuplicates
       });
@@ -295,7 +293,7 @@ describe('useDuplicateDetection', () => {
         { id: 'dup-3', confidence: 0.5 }
       ];
 
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: mockDuplicates
       });

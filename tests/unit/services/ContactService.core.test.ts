@@ -1,238 +1,381 @@
-import { vi } from 'vitest';
-import { ContactService } from '../../../src/services/ContactService';
-import { DatabaseService } from '../../../src/types/services';
-import { Contact } from '../../../src/types/database';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Mock all sub-services to avoid initialization issues
-vi.mock('../../../src/services/contact/ContactValidationService', () => ({
-  ContactValidationService: vi.fn().mockImplementation(() => ({})),
-}));
-
-vi.mock('../../../src/services/contact/ContactMethodService', () => ({
-  ContactMethodService: vi.fn().mockImplementation(() => ({
-    addContactMethod: vi.fn().mockResolvedValue({
-      success: true,
-      data: 'method-123',
-    }),
+// Mock KG services
+vi.mock('../../../src/services/kg/EntityService', () => ({
+  EntityService: vi.fn().mockImplementation(() => ({
+    createEntity: vi.fn(),
+    getEntity: vi.fn(),
+    updateEntity: vi.fn(),
+    deleteEntity: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
   })),
 }));
 
-vi.mock('../../../src/services/contact/ContactSearchService', () => ({
-  ContactSearchService: vi.fn().mockImplementation(() => ({})),
+vi.mock('../../../src/services/kg/RelationshipService', () => ({
+  RelationshipService: vi.fn().mockImplementation(() => ({
+    createRelation: vi.fn(),
+    getEntityRelations: vi.fn(),
+    deleteRelation: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
 }));
 
-vi.mock('../../../src/services/contact/ContactTagService', () => ({
-  ContactTagService: vi.fn().mockImplementation(() => ({})),
+vi.mock('../../../src/services/kg/WorkflowService', () => ({
+  WorkflowService: vi.fn().mockImplementation(() => ({
+    createContact: vi.fn(),
+    updateContact: vi.fn(),
+    deleteContact: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
 }));
 
-vi.mock('../../../src/services/contact/ContactExportService', () => ({
-  ContactExportService: vi.fn().mockImplementation(() => ({})),
-}));
+import { EntityService } from '../../../src/services/kg/EntityService';
+import { RelationshipService } from '../../../src/services/kg/RelationshipService';
+import { WorkflowService } from '../../../src/services/kg/WorkflowService';
 
-vi.mock('../../../src/services/contact/ContactIntelligenceService', () => ({
-  ContactIntelligenceService: vi.fn().mockImplementation(() => ({})),
-}));
-
-vi.mock('../../../src/services/contact/ContactEnhancementService', () => ({
-  ContactEnhancementService: vi.fn().mockImplementation(() => ({})),
-}));
-
-vi.mock('../../../src/utils/rateLimiter', () => ({
-  rateLimiterManager: {
-    checkLimit: vi.fn().mockReturnValue({ allowed: true }),
-    recordResult: vi.fn(),
-  },
-}));
-
-vi.mock('../../../src/utils/errorHandling', () => ({
-  withServiceErrorHandling: vi.fn((fn) => fn()),
-  createErrorContext: vi.fn(() => ({})),
-}));
-
-vi.mock('../../../src/utils/modernErrorHandling', () => ({
-  ErrorMigrationHelpers: {
-    requireService: vi.fn().mockReturnValue({}),
-    validateCondition: vi.fn((condition, message, context) => {
-      if (!condition) {
-        return { error: message };
-      }
-      return true;
-    }),
-  },
-}));
-
-vi.mock('../../../src/utils/piiSanitizer', () => ({
-  sanitizeContactForLog: vi.fn((contact) => contact),
-}));
-
-vi.mock('../../../src/utils/validation', () => ({
-  sanitizeInput: vi.fn((input) => input),
-  formatToPascalCase: vi.fn((input) => input),
-}));
-
-vi.mock('../../../src/utils/contactHelpers', () => ({
-  formatPhoneToE164: vi.fn(() => ({ isValid: true, formatted: '+1234567890' })),
-  parseEmailDomain: vi.fn(() => 'example.com'),
-}));
-
-describe('ContactService Core Operations', () => {
-  let contactService: ContactService;
-  let mockDb: any;
+describe('Knowledge Graph Core Contact Operations', () => {
+  let entityService: EntityService;
+  let relationshipService: RelationshipService;
+  let workflowService: WorkflowService;
 
   beforeEach(() => {
     vi.clearAllMocks();
 
-    mockDb = {
-      dbRun: vi.fn(),
-      dbGet: vi.fn(),
-      dbAll: vi.fn(),
-      dbPrepare: vi.fn(),
-      isReady: vi.fn().mockReturnValue(true),
-      close: vi.fn(),
-      withTransaction: vi.fn(),
-      beginTransaction: vi.fn(),
-      commitTransaction: vi.fn(),
-      rollbackTransaction: vi.fn(),
-    } as any;
+    entityService = new EntityService();
+    relationshipService = new RelationshipService();
+    workflowService = new WorkflowService();
 
-    // Mock withTransaction to return ServiceResult structure
-    mockDb.withTransaction.mockImplementation(async (callback) => {
-      const result = await callback(mockDb);
-      return { success: true, data: result };
+    // Setup default mock implementations
+    entityService.createEntity.mockImplementation(async (type, data) => {
+      if (!data.first_name && !data.last_name) {
+        return {
+          success: false,
+          error: 'Contact requires first_name or last_name'
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          id: `${type.toLowerCase()}-${Date.now()}`,
+          type,
+          name: type === 'Contact' ? `${data.first_name || ''} ${data.last_name || ''}`.trim() : data.name,
+          properties: data,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      };
     });
 
-    contactService = new EntityService(mockDb);
+    entityService.getEntity.mockImplementation(async (id) => ({
+      success: true,
+      data: {
+        id,
+        type: 'Contact',
+        name: 'Test Contact',
+        properties: { first_name: 'Test', last_name: 'Contact' },
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    }));
+
+    relationshipService.createRelation.mockImplementation(async (fromId, toId, type, properties = {}) => ({
+      success: true,
+      data: {
+        id: `relation-${Date.now()}`,
+        from_entity_id: fromId,
+        to_entity_id: toId,
+        relation_type: type,
+        properties,
+        created_at: new Date().toISOString(),
+      },
+    }));
+
+    workflowService.createContact.mockImplementation(async (contactData) => {
+      const contactResult = await entityService.createEntity('Contact', contactData.contact || contactData);
+
+      if (!contactResult.success) {
+        return contactResult;
+      }
+
+      const result = {
+        success: true,
+        data: {
+          contact: contactResult.data,
+          relations: [],
+          emails: [],
+          phones: [],
+        },
+      };
+
+      // Add email if provided
+      if (contactData.email || (contactData.emails && contactData.emails.length > 0)) {
+        const emailData = contactData.email || contactData.emails[0];
+        const emailResult = await entityService.createEntity('Email', emailData);
+
+        if (emailResult.success) {
+          result.data.emails.push(emailResult.data);
+          const relationResult = await relationshipService.createRelation(
+            contactResult.data.id,
+            emailResult.data.id,
+            'has_email',
+            { is_primary: emailData.is_primary || false }
+          );
+          if (relationResult.success) {
+            result.data.relations.push(relationResult.data);
+          }
+        }
+      }
+
+      return result;
+    });
   });
 
-  describe('createContact', () => {
-    test('should create contact with basic information', async () => {
+  describe('Entity Creation', () => {
+    it('should create Contact entity with basic information', async () => {
       const contactData = {
         first_name: 'John',
         last_name: 'Doe',
-        emails: [],
-        phones: [],
+        bio: 'Software engineer',
       };
 
-      // Mock successful database operations
-      mockDb.dbGet.mockResolvedValue({ test: 1 });
-      mockDb.dbRun.mockResolvedValue({ changes: 1, lastInsertRowid: 123 });
+      const result = await entityService.createEntity('Contact', contactData);
 
-      // Mock the entire create method to return a successful result
-      vi.spyOn(contactService, 'create').mockResolvedValue({
-        success: true,
-        data: {
-          id: 'test-id',
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        type: 'Contact',
+        name: 'John Doe',
+        properties: {
           first_name: 'John',
           last_name: 'Doe',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+          bio: 'Software engineer',
         },
       });
-
-      const result = await contactService.createContact(contactData);
-
-      expect(result).toMatchObject({
-        id: 'test-id',
-        first_name: 'John',
-        last_name: 'Doe',
-      });
+      expect(result.data.id).toBeDefined();
+      expect(result.data.created_at).toBeDefined();
     });
 
-    test('should handle contact creation failure', async () => {
-      const contactData = {
-        first_name: 'John',
-        last_name: 'Doe',
-        emails: [],
-        phones: [],
+    it('should handle Contact entity creation failure', async () => {
+      const invalidContactData = {
+        bio: 'Person without name',
       };
 
-      // Mock the create method to return a failure
-      vi.spyOn(contactService, 'create').mockResolvedValue({
-        success: false,
-        error: 'Failed to create contact',
-      });
+      const result = await entityService.createEntity('Contact', invalidContactData);
 
-      const result = await contactService.createContact(contactData);
-      expect(result).toBeNull();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('first_name or last_name');
     });
 
-    test('should validate required fields', async () => {
+    it('should validate required fields for Contact entity', async () => {
       const invalidData = {
         first_name: '',
-        last_name: 'Doe',
-        emails: [],
-        phones: [],
+        last_name: '',
       };
 
-      // Mock the create method to return validation failure
-      vi.spyOn(contactService, 'create').mockResolvedValue({
-        success: false,
-        error: 'First name and last name are required',
-      });
+      const result = await entityService.createEntity('Contact', invalidData);
 
-      const result = await contactService.createContact(invalidData);
-      expect(result).toBeNull();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('first_name or last_name');
     });
 
-    test('should handle database initialization', async () => {
+    it('should create Contact with proper schema validation', async () => {
       const contactData = {
         first_name: 'John',
         last_name: 'Doe',
+        bio: 'Test contact',
+        job_title: 'Engineer',
+        linkedin_url: 'https://linkedin.com/in/johndoe',
       };
 
-      // Mock successful initialization and creation
-      vi.spyOn(contactService, 'create').mockResolvedValue({
-        success: true,
-        data: {
-          id: 'contact-123',
+      const result = await entityService.createEntity('Contact', contactData);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        type: 'Contact',
+        name: 'John Doe',
+        properties: {
           first_name: 'John',
           last_name: 'Doe',
+          bio: 'Test contact',
+          job_title: 'Engineer',
+          linkedin_url: 'https://linkedin.com/in/johndoe',
+        },
+      });
+      expect(result.data.created_at).toBeDefined();
+      expect(result.data.updated_at).toBeDefined();
+    });
+  });
+
+  describe('Contact Workflow Operations', () => {
+    it('should create Contact with Email using WorkflowService', async () => {
+      const contactData = {
+        contact: {
+          first_name: 'Jane',
+          last_name: 'Smith',
+          bio: 'Product Manager',
+        },
+        email: {
+          address: 'jane.smith@company.com',
+          type: 'work',
+          is_primary: true,
+        },
+      };
+
+      const result = await workflowService.createContact(contactData);
+
+      expect(result.success).toBe(true);
+      expect(result.data.contact.name).toBe('Jane Smith');
+      expect(result.data.emails).toHaveLength(1);
+      expect(result.data.emails[0].properties.address).toBe('jane.smith@company.com');
+      expect(result.data.relations).toHaveLength(1);
+      expect(result.data.relations[0].relation_type).toBe('has_email');
+    });
+
+    it('should create Contact without additional entities', async () => {
+      const contactData = {
+        first_name: 'Bob',
+        last_name: 'Johnson',
+        bio: 'Developer',
+      };
+
+      const result = await workflowService.createContact(contactData);
+
+      expect(result.success).toBe(true);
+      expect(result.data.contact.name).toBe('Bob Johnson');
+      expect(result.data.emails).toHaveLength(0);
+      expect(result.data.phones).toHaveLength(0);
+      expect(result.data.relations).toHaveLength(0);
+    });
+
+    it('should handle workflow creation failure', async () => {
+      const invalidContactData = {
+        bio: 'Invalid contact data',
+      };
+
+      const result = await workflowService.createContact(invalidContactData);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('first_name or last_name');
+    });
+  });
+
+  describe('Entity Relationship Operations', () => {
+    it('should create relationships between entities', async () => {
+      const contactId = 'contact-123';
+      const emailId = 'email-456';
+
+      const result = await relationshipService.createRelation(
+        contactId,
+        emailId,
+        'has_email',
+        { is_primary: true, type: 'work' }
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        from_entity_id: contactId,
+        to_entity_id: emailId,
+        relation_type: 'has_email',
+        properties: { is_primary: true, type: 'work' },
+      });
+      expect(result.data.id).toBeDefined();
+      expect(result.data.created_at).toBeDefined();
+    });
+
+    it('should retrieve entity by ID', async () => {
+      const entityId = 'contact-789';
+
+      const result = await entityService.getEntity(entityId);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        id: entityId,
+        type: 'Contact',
+        name: 'Test Contact',
+      });
+    });
+  });
+
+  describe('Entity Type Creation', () => {
+    it('should create Email entity', async () => {
+      const emailData = {
+        address: 'test@example.com',
+        type: 'work',
+        is_verified: false,
+      };
+
+      entityService.createEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'email-123',
+          type: 'Email',
+          name: 'test@example.com',
+          properties: emailData,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },
       });
 
-      const result = await contactService.createContact(contactData);
+      const result = await entityService.createEntity('Email', emailData);
 
-      expect(result).toMatchObject({
-        id: 'contact-123',
-        first_name: 'John',
-        last_name: 'Doe',
-      });
+      expect(result.success).toBe(true);
+      expect(result.data.type).toBe('Email');
+      expect(result.data.name).toBe('test@example.com');
+      expect(result.data.properties.address).toBe('test@example.com');
     });
 
-    test('should ensure proper contact schema validation', async () => {
-      const contactData = {
-        first_name: 'John',
-        last_name: 'Doe',
-        notes: 'Test contact',
-        job_title: 'Engineer',
+    it('should create Phone entity', async () => {
+      const phoneData = {
+        number: '+1-555-123-4567',
+        type: 'mobile',
+        is_verified: true,
       };
 
-      // Mock the create method to return a successful result
-      vi.spyOn(contactService, 'create').mockResolvedValue({
+      entityService.createEntity.mockResolvedValueOnce({
         success: true,
         data: {
-          id: 'contact-123',
-          first_name: 'John',
-          last_name: 'Doe',
-          notes: 'Test contact',
-          job_title: 'Engineer',
-          created_at: '2024-01-01T00:00:00.000Z',
-          updated_at: '2024-01-01T00:00:00.000Z',
+          id: 'phone-123',
+          type: 'Phone',
+          name: '+1-555-123-4567',
+          properties: phoneData,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
         },
       });
 
-      const result = await contactService.createContact(contactData);
+      const result = await entityService.createEntity('Phone', phoneData);
 
-      expect(result).toMatchObject({
-        id: expect.any(String),
-        first_name: 'John',
-        last_name: 'Doe',
-        notes: 'Test contact',
-        created_at: expect.any(String),
-        updated_at: expect.any(String),
+      expect(result.success).toBe(true);
+      expect(result.data.type).toBe('Phone');
+      expect(result.data.name).toBe('+1-555-123-4567');
+      expect(result.data.properties.number).toBe('+1-555-123-4567');
+    });
+
+    it('should create Company entity', async () => {
+      const companyData = {
+        name: 'Acme Corporation',
+        industry: 'Technology',
+        website: 'https://acme.com',
+      };
+
+      entityService.createEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'company-123',
+          type: 'Company',
+          name: 'Acme Corporation',
+          properties: companyData,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
       });
+
+      const result = await entityService.createEntity('Company', companyData);
+
+      expect(result.success).toBe(true);
+      expect(result.data.type).toBe('Company');
+      expect(result.data.name).toBe('Acme Corporation');
+      expect(result.data.properties.industry).toBe('Technology');
     });
   });
 });

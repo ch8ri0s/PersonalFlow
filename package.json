@@ -80,6 +80,8 @@
     "test": "vitest",
     "test:fast": "vitest run --pool=forks --poolOptions.forks.singleFork=true",
     "test:dev": "SKIP_REBUILD=true vitest run",
+    "test:clean": "pkill -f vitest || true && vitest",
+    "clean:vitest": "pkill -f vitest || true",
     "test:watch": "vitest --watch",
     "test:coverage": "vitest --coverage",
     "test:duplicates-existing": "node scripts/test-duplicates-existing-db.cjs",
@@ -189,7 +191,7 @@
     "url": "https://github.com/ch8ri0s/PersonalFlow/issues"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^0.5.0",
+    "@modelcontextprotocol/sdk": "^1.18.2",
     "@radix-ui/react-avatar": "^1.1.7",
     "@radix-ui/react-checkbox": "^1.2.3",
     "@radix-ui/react-dialog": "^1.1.11",
@@ -279,9 +281,9 @@
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
     "depcheck": "^1.4.7",
-    "electron": "^37.2.0",
+    "electron": "^38.1.2",
     "electron-builder": "^26.0.12",
-    "electron-vite": "^4.0.0",
+    "electron-vite": "^4.0.1",
     "eslint": "^9.30.1",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-no-secrets": "^2.2.1",
@@ -301,7 +303,7 @@
     "tailwindcss": "^4.1.11",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.2",
-    "vite": "^7.0.4",
+    "vite": "^7.1.7",
     "vitest": "^3.2.4"
   },
   "overrides": {

@@ -1,30 +1,54 @@
 /**
- * Simplified ContactService Unit Tests
- * Tests the contact service in the new simplified architecture
+ * Knowledge Graph Contact Operations Unit Tests
+ * Tests the KG-first contact operations in the new architecture
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ContactService } from '../../../src/services/ContactService';
 
-// Mock database service
-const mockDb = {
-  query: vi.fn(),
-  get: vi.fn(),
-  all: vi.fn(),
-  run: vi.fn(),
-  beginTransaction: vi.fn(),
-  commit: vi.fn(),
-  rollback: vi.fn(),
-  close: vi.fn(),
-  initialize: vi.fn(),
-  isReady: vi.fn().mockReturnValue(true),
-};
+// Mock KG services
+vi.mock('../../../src/services/kg/EntityService', () => ({
+  EntityService: vi.fn().mockImplementation(() => ({
+    createEntity: vi.fn(),
+    getEntity: vi.fn(),
+    updateEntity: vi.fn(),
+    deleteEntity: vi.fn(),
+    searchEntities: vi.fn(),
+    getAllEntities: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
+}));
 
-describe('Simplified ContactService Unit Tests', () => {
-  let contactService: ContactService;
+vi.mock('../../../src/services/kg/RelationshipService', () => ({
+  RelationshipService: vi.fn().mockImplementation(() => ({
+    createRelation: vi.fn(),
+    getEntityRelations: vi.fn(),
+    deleteRelation: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
+}));
+
+vi.mock('../../../src/services/kg/SearchService', () => ({
+  SearchService: vi.fn().mockImplementation(() => ({
+    searchByName: vi.fn(),
+    searchByEmail: vi.fn(),
+    semanticSearch: vi.fn(),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  })),
+}));
+
+import { EntityService } from '../../../src/services/kg/EntityService';
+import { RelationshipService } from '../../../src/services/kg/RelationshipService';
+import { SearchService } from '../../../src/services/kg/SearchService';
+
+describe('Knowledge Graph Contact Operations Unit Tests', () => {
+  let entityService: EntityService;
+  let relationshipService: RelationshipService;
+  let searchService: SearchService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    contactService = new ContactService(mockDb as any);
+    entityService = new EntityService();
+    relationshipService = new RelationshipService();
+    searchService = new SearchService();
   });
 
   describe('Service Initialization', () => {

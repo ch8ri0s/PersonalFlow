@@ -106,7 +106,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
     try {
       setIsMerging(true);
 
-      const result = await window.api['company:mergeDuplicates'](
+      const result = await window.kg['company:mergeDuplicates'](
         duplicateData.primaryCompany.id,
         duplicateData.duplicateCompany.id,
         {

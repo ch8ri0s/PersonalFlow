@@ -101,7 +101,7 @@ describe('ContactService Core Operations', () => {
       return { success: true, data: result };
     });
 
-    contactService = new ContactService(mockDb);
+    contactService = new EntityService(mockDb);
   });
 
   describe('createContact', () => {

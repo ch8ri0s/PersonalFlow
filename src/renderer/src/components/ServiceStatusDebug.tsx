@@ -32,7 +32,7 @@ export const ServiceStatusDebug: React.FC = () => {
 
   const checkStatus = async () => {
     try {
-      const result = await window.api.isServicesReady();
+      const result = await window.kg.isServicesReady();
       const statusData = result.success ? result.data : result;
       setStatus(statusData);
       logger.info('Service Status Debug:', statusData);

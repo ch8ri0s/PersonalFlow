@@ -61,13 +61,15 @@ describe('ContactService - Backward Compatibility', () => {
       mergeDuplicateContacts: vi.fn(),
       enhanceContact: vi.fn(),
       getEnhancementHistory: vi.fn(),
-      shutdown: vi.fn().mockResolvedValue(undefined)
+      shutdown: vi.fn().mockResolvedValue(undefined),
     };
 
     // Mock orchestrator constructor
-    (ContactOrchestratorService as any).mockImplementation(() => mockOrchestrator);
+    (ContactOrchestratorService as any).mockImplementation(
+      () => mockOrchestrator
+    );
 
-    service = new ContactService(mockDb);
+    service = new EntityService(mockDb);
   });
 
   describe('inheritance and delegation', () => {
@@ -89,10 +91,14 @@ describe('ContactService - Backward Compatibility', () => {
   describe('core CRUD operations compatibility', () => {
     it('should delegate create operation', async () => {
       // Arrange
-      const contactData = { first_name: 'John', last_name: 'Doe', email: 'john@example.com' };
+      const contactData = {
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
+      };
       const expectedResult = {
         success: true,
-        data: { id: '123', ...contactData }
+        data: { id: '123', ...contactData },
       };
       mockOrchestrator.create.mockResolvedValue(expectedResult);
 
@@ -109,7 +115,7 @@ describe('ContactService - Backward Compatibility', () => {
       const contactId = '123';
       const expectedResult = {
         success: true,
-        data: { id: '123', first_name: 'John', last_name: 'Doe' }
+        data: { id: '123', first_name: 'John', last_name: 'Doe' },
       };
       mockOrchestrator.getById.mockResolvedValue(expectedResult);
 
@@ -126,7 +132,7 @@ describe('ContactService - Backward Compatibility', () => {
       const filters = { limit: 50, search: 'John' };
       const expectedResult = {
         success: true,
-        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }]
+        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }],
       };
       mockOrchestrator.getAll.mockResolvedValue(expectedResult);
 
@@ -141,10 +147,18 @@ describe('ContactService - Backward Compatibility', () => {
     it('should delegate update operation', async () => {
       // Arrange
       const contactId = '123';
-      const updateData = { notes: 'Updated notes', linkedin_url: 'https://linkedin.com/in/john' };
+      const updateData = {
+        notes: 'Updated notes',
+        linkedin_url: 'https://linkedin.com/in/john',
+      };
       const expectedResult = {
         success: true,
-        data: { id: '123', first_name: 'John', last_name: 'Doe', ...updateData }
+        data: {
+          id: '123',
+          first_name: 'John',
+          last_name: 'Doe',
+          ...updateData,
+        },
       };
       mockOrchestrator.update.mockResolvedValue(expectedResult);
 
@@ -152,7 +166,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.update(contactId, updateData);
 
       // Assert
-      expect(mockOrchestrator.update).toHaveBeenCalledWith(contactId, updateData);
+      expect(mockOrchestrator.update).toHaveBeenCalledWith(
+        contactId,
+        updateData
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -177,7 +194,7 @@ describe('ContactService - Backward Compatibility', () => {
       const query = 'John Doe';
       const expectedResult = {
         success: true,
-        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }]
+        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }],
       };
       mockOrchestrator.search.mockResolvedValue(expectedResult);
 
@@ -194,7 +211,7 @@ describe('ContactService - Backward Compatibility', () => {
       const query = 'search term';
       const expectedResult = {
         success: true,
-        data: [{ id: '456', first_name: 'Jane', last_name: 'Smith' }]
+        data: [{ id: '456', first_name: 'Jane', last_name: 'Smith' }],
       };
       mockOrchestrator.searchContacts.mockResolvedValue(expectedResult);
 
@@ -211,7 +228,7 @@ describe('ContactService - Backward Compatibility', () => {
       const userId = 'user123';
       const expectedResult = {
         success: true,
-        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }]
+        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }],
       };
       mockOrchestrator.getByUser.mockResolvedValue(expectedResult);
 
@@ -228,7 +245,7 @@ describe('ContactService - Backward Compatibility', () => {
       const orgId = 'org123';
       const expectedResult = {
         success: true,
-        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }]
+        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }],
       };
       mockOrchestrator.getByOrg.mockResolvedValue(expectedResult);
 
@@ -245,7 +262,7 @@ describe('ContactService - Backward Compatibility', () => {
       const company = 'Acme Corp';
       const expectedResult = {
         success: true,
-        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }]
+        data: [{ id: '123', first_name: 'John', last_name: 'Doe' }],
       };
       mockOrchestrator.getByOrganization.mockResolvedValue(expectedResult);
 
@@ -263,7 +280,7 @@ describe('ContactService - Backward Compatibility', () => {
       // Arrange
       const updates = [
         { id: '1', notes: 'Updated notes 1' },
-        { id: '2', notes: 'Updated notes 2' }
+        { id: '2', notes: 'Updated notes 2' },
       ];
       const expectedResult = { success: true, data: true };
       mockOrchestrator.bulkUpdate.mockResolvedValue(expectedResult);
@@ -287,7 +304,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.updateLastContacted(contactId, date);
 
       // Assert
-      expect(mockOrchestrator.updateLastContacted).toHaveBeenCalledWith(contactId, date);
+      expect(mockOrchestrator.updateLastContacted).toHaveBeenCalledWith(
+        contactId,
+        date
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -301,7 +321,9 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.validateContact(contactData);
 
       // Assert
-      expect(mockOrchestrator.validateContact).toHaveBeenCalledWith(contactData);
+      expect(mockOrchestrator.validateContact).toHaveBeenCalledWith(
+        contactData
+      );
       expect(result).toEqual(expectedResult);
     });
   });
@@ -337,7 +359,11 @@ describe('ContactService - Backward Compatibility', () => {
     it('should delegate getContactById legacy method', async () => {
       // Arrange
       const contactId = '123';
-      const expectedContact = { id: '123', first_name: 'John', last_name: 'Doe' };
+      const expectedContact = {
+        id: '123',
+        first_name: 'John',
+        last_name: 'Doe',
+      };
       mockOrchestrator.getContactById.mockResolvedValue(expectedContact);
 
       // Act
@@ -352,14 +378,21 @@ describe('ContactService - Backward Compatibility', () => {
       // Arrange
       const contactId = '123';
       const updateData = { notes: 'Updated' };
-      const expectedContact = { id: '123', first_name: 'John', notes: 'Updated' };
+      const expectedContact = {
+        id: '123',
+        first_name: 'John',
+        notes: 'Updated',
+      };
       mockOrchestrator.updateContact.mockResolvedValue(expectedContact);
 
       // Act
       const result = await service.updateContact(contactId, updateData);
 
       // Assert
-      expect(mockOrchestrator.updateContact).toHaveBeenCalledWith(contactId, updateData);
+      expect(mockOrchestrator.updateContact).toHaveBeenCalledWith(
+        contactId,
+        updateData
+      );
       expect(result).toEqual(expectedContact);
     });
 
@@ -368,7 +401,7 @@ describe('ContactService - Backward Compatibility', () => {
       const filters = { limit: 10 };
       const expectedResult = {
         success: true,
-        data: { success: true, contacts: [] }
+        data: { success: true, contacts: [] },
       };
       mockOrchestrator.getContacts.mockResolvedValue(expectedResult);
 
@@ -436,7 +469,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.removeTag(contactId, tagName);
 
       // Assert
-      expect(mockOrchestrator.removeTag).toHaveBeenCalledWith(contactId, tagName);
+      expect(mockOrchestrator.removeTag).toHaveBeenCalledWith(
+        contactId,
+        tagName
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -496,7 +532,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.addContactMethod(contactId, method);
 
       // Assert
-      expect(mockOrchestrator.addContactMethod).toHaveBeenCalledWith(contactId, method);
+      expect(mockOrchestrator.addContactMethod).toHaveBeenCalledWith(
+        contactId,
+        method
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -511,7 +550,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.getContactMethods(contactId, methodType);
 
       // Assert
-      expect(mockOrchestrator.getContactMethods).toHaveBeenCalledWith(contactId, methodType);
+      expect(mockOrchestrator.getContactMethods).toHaveBeenCalledWith(
+        contactId,
+        methodType
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -526,7 +568,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.updateContactMethod(methodId, updates);
 
       // Assert
-      expect(mockOrchestrator.updateContactMethod).toHaveBeenCalledWith(methodId, updates);
+      expect(mockOrchestrator.updateContactMethod).toHaveBeenCalledWith(
+        methodId,
+        updates
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -540,7 +585,9 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.removeContactMethod(methodId);
 
       // Assert
-      expect(mockOrchestrator.removeContactMethod).toHaveBeenCalledWith(methodId);
+      expect(mockOrchestrator.removeContactMethod).toHaveBeenCalledWith(
+        methodId
+      );
       expect(result).toEqual(expectedResult);
     });
   });
@@ -557,7 +604,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.exportContacts(filePath, format);
 
       // Assert
-      expect(mockOrchestrator.exportContacts).toHaveBeenCalledWith(filePath, format);
+      expect(mockOrchestrator.exportContacts).toHaveBeenCalledWith(
+        filePath,
+        format
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -570,10 +620,18 @@ describe('ContactService - Backward Compatibility', () => {
       mockOrchestrator.exportContactDetails.mockResolvedValue(expectedResult);
 
       // Act
-      const result = await service.exportContactDetails(contactId, filePath, format);
+      const result = await service.exportContactDetails(
+        contactId,
+        filePath,
+        format
+      );
 
       // Assert
-      expect(mockOrchestrator.exportContactDetails).toHaveBeenCalledWith(contactId, filePath, format);
+      expect(mockOrchestrator.exportContactDetails).toHaveBeenCalledWith(
+        contactId,
+        filePath,
+        format
+      );
       expect(result).toEqual(expectedResult);
     });
   });
@@ -599,7 +657,7 @@ describe('ContactService - Backward Compatibility', () => {
       const expectedResult = {
         success: true,
         mergedContact: { id: '123', first_name: 'John', last_name: 'Doe' },
-        deletedContactId: '456'
+        deletedContactId: '456',
       };
       mockOrchestrator.mergeDuplicateContacts.mockResolvedValue(expectedResult);
 
@@ -607,7 +665,9 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.mergeDuplicateContacts(duplicateId);
 
       // Assert
-      expect(mockOrchestrator.mergeDuplicateContacts).toHaveBeenCalledWith(duplicateId);
+      expect(mockOrchestrator.mergeDuplicateContacts).toHaveBeenCalledWith(
+        duplicateId
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -621,8 +681,8 @@ describe('ContactService - Backward Compatibility', () => {
           contact: { id: '123', first_name: 'John', last_name: 'Doe' },
           changes: ['bio updated'],
           relationships: [],
-          rawOutput: {}
-        }
+          rawOutput: {},
+        },
       };
       mockOrchestrator.enhanceContact.mockResolvedValue(expectedResult);
 
@@ -630,7 +690,10 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.enhanceContact(contactId, options);
 
       // Assert
-      expect(mockOrchestrator.enhanceContact).toHaveBeenCalledWith(contactId, options);
+      expect(mockOrchestrator.enhanceContact).toHaveBeenCalledWith(
+        contactId,
+        options
+      );
       expect(result).toEqual(expectedResult);
     });
 
@@ -644,7 +707,9 @@ describe('ContactService - Backward Compatibility', () => {
       const result = await service.getEnhancementHistory(contactId);
 
       // Assert
-      expect(mockOrchestrator.getEnhancementHistory).toHaveBeenCalledWith(contactId);
+      expect(mockOrchestrator.getEnhancementHistory).toHaveBeenCalledWith(
+        contactId
+      );
       expect(result).toEqual(expectedResult);
     });
   });
@@ -674,7 +739,9 @@ describe('ContactService - Backward Compatibility', () => {
       mockOrchestrator.create.mockRejectedValue(error);
 
       // Act & Assert
-      await expect(service.create({ first_name: 'John', last_name: 'Doe' })).rejects.toThrow(error);
+      await expect(
+        service.create({ first_name: 'John', last_name: 'Doe' })
+      ).rejects.toThrow(error);
     });
 
     it('should propagate service result errors', async () => {
@@ -682,7 +749,7 @@ describe('ContactService - Backward Compatibility', () => {
       const errorResult = {
         success: false,
         error: 'Validation failed',
-        code: 400
+        code: 400,
       };
       mockOrchestrator.create.mockResolvedValue(errorResult);
 
@@ -729,19 +796,25 @@ describe('ContactService - Backward Compatibility', () => {
       // (actual functionality tested in delegation tests above)
 
       // Legacy create method signature
-      expect(() => service.createContact({ first_name: 'John', last_name: 'Doe' })).not.toThrow();
+      expect(() =>
+        service.createContact({ first_name: 'John', last_name: 'Doe' })
+      ).not.toThrow();
 
       // Legacy get method signature
       expect(() => service.getContactById('123')).not.toThrow();
 
       // Legacy update method signature
-      expect(() => service.updateContact('123', { notes: 'Updated' })).not.toThrow();
+      expect(() =>
+        service.updateContact('123', { notes: 'Updated' })
+      ).not.toThrow();
 
       // Legacy delete method signature
       expect(() => service.deleteContact('123')).not.toThrow();
 
       // Modern ServiceResult methods
-      expect(() => service.create({ first_name: 'John', last_name: 'Doe' })).not.toThrow();
+      expect(() =>
+        service.create({ first_name: 'John', last_name: 'Doe' })
+      ).not.toThrow();
       expect(() => service.getById('123')).not.toThrow();
       expect(() => service.update('123', { notes: 'Updated' })).not.toThrow();
       expect(() => service.delete('123')).not.toThrow();

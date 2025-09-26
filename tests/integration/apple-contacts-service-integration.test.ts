@@ -15,7 +15,10 @@ import { ContactService } from '../../src/services/ContactService';
 import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
 import { MacContactsBridge } from '../../src/electron/services/MacContactsBridge';
 import { TestDatabaseService } from '../__mocks__/TestDatabaseService';
-import { AppleContactsMockData, AppleContactsTestPresets } from '../helpers/appleContactsMockData';
+import {
+  AppleContactsMockData,
+  AppleContactsTestPresets,
+} from '../helpers/appleContactsMockData';
 import { MockContactDeduplicationService } from '../helpers/ServiceMockFactory';
 
 // Mock the MacContactsBridge
@@ -45,14 +48,14 @@ describe('Apple Contacts Service Integration', () => {
       getChanges: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
-      delete: vi.fn()
+      delete: vi.fn(),
     };
 
     // Mock the singleton instance
     vi.mocked(MacContactsBridge.getInstance).mockReturnValue(mockBridge);
 
     // Initialize services
-    contactService = new ContactService(mockDatabase);
+    contactService = new EntityService(mockDatabase);
     await contactService.initialize();
 
     deduplicationService = new MockContactDeduplicationService() as any;
@@ -83,7 +86,7 @@ describe('Apple Contacts Service Integration', () => {
         WHERE type='table' AND name LIKE 'apple_%'
       `);
 
-      const tableNames = tables.map(t => t.name);
+      const tableNames = tables.map((t) => t.name);
       expect(tableNames).toContain('apple_sync_state');
       expect(tableNames).toContain('apple_sync_mapping');
       expect(tableNames).toContain('apple_sync_conflicts');
@@ -122,7 +125,7 @@ describe('Apple Contacts Service Integration', () => {
         platform: 'darwin',
         supported: true,
         authorized: true,
-        connected: true
+        connected: true,
       });
     });
 
@@ -133,7 +136,7 @@ describe('Apple Contacts Service Integration', () => {
       mockBridge.bulkImport.mockResolvedValue({
         contacts: testContacts,
         total: testContacts.length,
-        hasMore: false
+        hasMore: false,
       });
 
       // Mock no duplicates found
@@ -141,12 +144,12 @@ describe('Apple Contacts Service Integration', () => {
         hasDuplicates: false,
         possibleDuplicates: [],
         confidence: 0.1,
-        reasoning: 'No duplicates found'
+        reasoning: 'No duplicates found',
       });
 
       const result = await syncService.importContacts({
         direction: 'import',
-        batchSize: 10
+        batchSize: 10,
       });
 
       expect(result.success).toBe(true);
@@ -158,7 +161,9 @@ describe('Apple Contacts Service Integration', () => {
       expect(allContacts.data?.length).toBe(testContacts.length);
 
       // Verify sync mappings were created
-      const mappings = await mockDatabase.all('SELECT * FROM apple_sync_mapping');
+      const mappings = await mockDatabase.all(
+        'SELECT * FROM apple_sync_mapping'
+      );
       expect(mappings.length).toBe(testContacts.length);
     });
 
@@ -168,7 +173,7 @@ describe('Apple Contacts Service Integration', () => {
       mockBridge.bulkImport.mockResolvedValue({
         contacts: duplicateContacts,
         total: duplicateContacts.length,
-        hasMore: false
+        hasMore: false,
       });
 
       // First contact has no duplicates, second contact is a duplicate
@@ -177,23 +182,25 @@ describe('Apple Contacts Service Integration', () => {
           hasDuplicates: false,
           possibleDuplicates: [],
           confidence: 0.1,
-          reasoning: 'No duplicates found'
+          reasoning: 'No duplicates found',
         })
         .mockResolvedValueOnce({
           hasDuplicates: true,
-          possibleDuplicates: [{
-            id: '1',
-            similarity: 0.92,
-            firstName: duplicateContacts[0].first_name || '',
-            lastName: duplicateContacts[0].last_name || ''
-          }],
+          possibleDuplicates: [
+            {
+              id: '1',
+              similarity: 0.92,
+              firstName: duplicateContacts[0].first_name || '',
+              lastName: duplicateContacts[0].last_name || '',
+            },
+          ],
           confidence: 0.92,
-          reasoning: 'High similarity match found'
+          reasoning: 'High similarity match found',
         });
 
       const result = await syncService.importContacts({
         direction: 'import',
-        conflictResolution: 'local-wins' // Skip duplicates
+        conflictResolution: 'local-wins', // Skip duplicates
       });
 
       expect(result.success).toBe(true);
@@ -201,7 +208,9 @@ describe('Apple Contacts Service Integration', () => {
       expect(result.data?.conflicts).toBeGreaterThan(0);
 
       // Verify conflict was recorded
-      const conflicts = await mockDatabase.all('SELECT * FROM apple_sync_conflicts');
+      const conflicts = await mockDatabase.all(
+        'SELECT * FROM apple_sync_conflicts'
+      );
       expect(conflicts.length).toBeGreaterThan(0);
     });
 
@@ -221,7 +230,7 @@ describe('Apple Contacts Service Integration', () => {
         return {
           contacts: batch,
           total: largeDataset.length,
-          hasMore: offset + limit < largeDataset.length
+          hasMore: offset + limit < largeDataset.length,
         };
       });
 
@@ -230,14 +239,14 @@ describe('Apple Contacts Service Integration', () => {
         hasDuplicates: false,
         possibleDuplicates: [],
         confidence: 0.1,
-        reasoning: 'No duplicates found'
+        reasoning: 'No duplicates found',
       });
 
       const startTime = Date.now();
       const result = await syncService.importContacts({
         direction: 'import',
         batchSize,
-        throttleMs: 100 // Fast throttling for test
+        throttleMs: 100, // Fast throttling for test
       });
       const duration = Date.now() - startTime;
 
@@ -263,12 +272,12 @@ describe('Apple Contacts Service Integration', () => {
         .mockResolvedValueOnce({
           contacts: testContacts.slice(0, 2),
           total: testContacts.length,
-          hasMore: true
+          hasMore: true,
         })
         .mockRejectedValueOnce(new Error('ContactsHelper crashed'));
 
       const result = await syncService.importContacts({
-        direction: 'import'
+        direction: 'import',
       });
 
       expect(result.success).toBe(false);
@@ -288,19 +297,19 @@ describe('Apple Contacts Service Integration', () => {
           platform: 'darwin',
           supported: true,
           authorized: true,
-          connected: true
+          connected: true,
         })
         .mockResolvedValue({
           platform: 'darwin',
           supported: true,
           authorized: false,
-          connected: false
+          connected: false,
         });
 
       mockBridge.bulkImport.mockRejectedValue(new Error('Permission denied'));
 
       const result = await syncService.importContacts({
-        direction: 'import'
+        direction: 'import',
       });
 
       expect(result.success).toBe(false);
@@ -314,7 +323,7 @@ describe('Apple Contacts Service Integration', () => {
         platform: 'darwin',
         supported: true,
         authorized: true,
-        connected: true
+        connected: true,
       });
 
       // Create test contacts in PersonalFlow
@@ -323,14 +332,14 @@ describe('Apple Contacts Service Integration', () => {
           first_name: 'Export',
           last_name: 'Test1',
           email: 'export1@example.com',
-          company: 'Test Corp'
+          company: 'Test Corp',
         },
         {
           first_name: 'Export',
           last_name: 'Test2',
           email: 'export2@example.com',
-          phone: '+1-555-0123'
-        }
+          phone: '+1-555-0123',
+        },
       ];
 
       for (const contact of testContacts) {
@@ -343,11 +352,11 @@ describe('Apple Contacts Service Integration', () => {
         success: true,
         exported: 2,
         failed: 0,
-        errors: []
+        errors: [],
       });
 
       const result = await syncService.exportContacts({
-        direction: 'export'
+        direction: 'export',
       });
 
       expect(result.success).toBe(true);
@@ -360,12 +369,12 @@ describe('Apple Contacts Service Integration', () => {
           expect.objectContaining({
             first_name: 'Export',
             last_name: 'Test1',
-            organization: 'Test Corp'
+            organization: 'Test Corp',
           }),
           expect.objectContaining({
             first_name: 'Export',
-            last_name: 'Test2'
-          })
+            last_name: 'Test2',
+          }),
         ])
       );
     });
@@ -375,11 +384,11 @@ describe('Apple Contacts Service Integration', () => {
         success: false,
         exported: 1,
         failed: 1,
-        errors: ['Failed to create contact: invalid email format']
+        errors: ['Failed to create contact: invalid email format'],
       });
 
       const result = await syncService.exportContacts({
-        direction: 'export'
+        direction: 'export',
       });
 
       expect(result.success).toBe(true); // Service succeeds even with partial failures
@@ -394,7 +403,7 @@ describe('Apple Contacts Service Integration', () => {
         platform: 'darwin',
         supported: true,
         authorized: true,
-        connected: true
+        connected: true,
       });
     });
 
@@ -405,21 +414,21 @@ describe('Apple Contacts Service Integration', () => {
       mockBridge.getChanges.mockResolvedValue({
         contacts: changedContacts,
         deletes: ['deleted_contact_1'],
-        nextToken: 'new_sync_token'
+        nextToken: 'new_sync_token',
       });
 
       // Mock import/export flows
       mockBridge.bulkImport.mockResolvedValue({
         contacts: changedContacts,
         total: changedContacts.length,
-        hasMore: false
+        hasMore: false,
       });
 
       mockBridge.bulkExport.mockResolvedValue({
         success: true,
         exported: 0, // No new PersonalFlow contacts to export
         failed: 0,
-        errors: []
+        errors: [],
       });
 
       // Mock no duplicates
@@ -427,11 +436,11 @@ describe('Apple Contacts Service Integration', () => {
         hasDuplicates: false,
         possibleDuplicates: [],
         confidence: 0.1,
-        reasoning: 'No duplicates found'
+        reasoning: 'No duplicates found',
       });
 
       const result = await syncService.performTwoWaySync({
-        direction: 'two-way'
+        direction: 'two-way',
       });
 
       expect(result.success).toBe(true);
@@ -453,7 +462,7 @@ describe('Apple Contacts Service Integration', () => {
         first_name: 'John',
         last_name: 'Smith',
         email: 'john.smith@company.com',
-        company: 'Tech Corp'
+        company: 'Tech Corp',
       });
 
       expect(personalFlowContact.success).toBe(true);
@@ -462,31 +471,33 @@ describe('Apple Contacts Service Integration', () => {
         platform: 'darwin',
         supported: true,
         authorized: true,
-        connected: true
+        connected: true,
       });
 
       mockBridge.bulkImport.mockResolvedValue({
         contacts: [conflictScenarios[0].appleContact],
         total: 1,
-        hasMore: false
+        hasMore: false,
       });
 
       // Mock duplicate detection that finds conflict
       vi.mocked(deduplicationService.checkForDuplicates).mockResolvedValue({
         hasDuplicates: true,
-        possibleDuplicates: [{
-          id: personalFlowContact.data!.id.toString(),
-          similarity: 0.95,
-          firstName: 'John',
-          lastName: 'Smith'
-        }],
+        possibleDuplicates: [
+          {
+            id: personalFlowContact.data!.id.toString(),
+            similarity: 0.95,
+            firstName: 'John',
+            lastName: 'Smith',
+          },
+        ],
         confidence: 0.95,
-        reasoning: 'High similarity match'
+        reasoning: 'High similarity match',
       });
 
       const result = await syncService.importContacts({
         direction: 'import',
-        conflictResolution: 'manual' // Record conflicts for manual resolution
+        conflictResolution: 'manual', // Record conflicts for manual resolution
       });
 
       expect(result.success).toBe(true);
@@ -521,37 +532,41 @@ describe('Apple Contacts Service Integration', () => {
         platform: 'darwin',
         supported: true,
         authorized: true,
-        connected: true
+        connected: true,
       });
 
       const testContacts = AppleContactsTestPresets.smallBatch();
       mockBridge.bulkImport.mockResolvedValue({
         contacts: testContacts,
         total: testContacts.length,
-        hasMore: false
+        hasMore: false,
       });
 
       vi.mocked(deduplicationService.checkForDuplicates).mockResolvedValue({
         hasDuplicates: false,
         possibleDuplicates: [],
         confidence: 0.1,
-        reasoning: 'No duplicates found'
+        reasoning: 'No duplicates found',
       });
 
       await syncService.importContacts({ direction: 'import' });
 
       // Verify sync state was updated
-      const state = await mockDatabase.get('SELECT * FROM apple_sync_state ORDER BY id DESC LIMIT 1');
+      const state = await mockDatabase.get(
+        'SELECT * FROM apple_sync_state ORDER BY id DESC LIMIT 1'
+      );
       expect(state).toBeTruthy();
       expect(state.sync_in_progress).toBe(0); // Should be complete
       expect(state.synced_contacts).toBe(testContacts.length);
       expect(state.last_sync_time).toBeTruthy();
 
       // Verify sync mappings exist
-      const mappings = await mockDatabase.all('SELECT * FROM apple_sync_mapping');
+      const mappings = await mockDatabase.all(
+        'SELECT * FROM apple_sync_mapping'
+      );
       expect(mappings.length).toBe(testContacts.length);
 
-      mappings.forEach(mapping => {
+      mappings.forEach((mapping) => {
         expect(mapping.contact_id).toBeTruthy();
         expect(mapping.apple_contact_id).toBeTruthy();
         expect(mapping.last_synced).toBeTruthy();
@@ -564,21 +579,21 @@ describe('Apple Contacts Service Integration', () => {
         platform: 'darwin',
         supported: true,
         authorized: true,
-        connected: true
+        connected: true,
       });
 
       const testContacts = AppleContactsTestPresets.smallBatch();
       mockBridge.bulkImport.mockResolvedValue({
         contacts: testContacts,
         total: testContacts.length,
-        hasMore: false
+        hasMore: false,
       });
 
       vi.mocked(deduplicationService.checkForDuplicates).mockResolvedValue({
         hasDuplicates: false,
         possibleDuplicates: [],
         confidence: 0.1,
-        reasoning: 'No duplicates found'
+        reasoning: 'No duplicates found',
       });
 
       await syncService.importContacts({ direction: 'import' });
@@ -587,7 +602,9 @@ describe('Apple Contacts Service Integration', () => {
       await syncService.shutdown();
 
       // Verify final state was saved
-      const finalState = await mockDatabase.get('SELECT * FROM apple_sync_state ORDER BY id DESC LIMIT 1');
+      const finalState = await mockDatabase.get(
+        'SELECT * FROM apple_sync_state ORDER BY id DESC LIMIT 1'
+      );
       expect(finalState.sync_in_progress).toBe(0);
       expect(finalState.updated_at).toBeTruthy();
     });
@@ -597,20 +614,22 @@ describe('Apple Contacts Service Integration', () => {
     it('should handle database errors gracefully', async () => {
       // Mock database failure
       const originalRun = mockDatabase.run;
-      mockDatabase.run = vi.fn().mockRejectedValue(new Error('Database locked'));
+      mockDatabase.run = vi
+        .fn()
+        .mockRejectedValue(new Error('Database locked'));
 
       mockBridge.getStatus.mockResolvedValue({
         platform: 'darwin',
         supported: true,
         authorized: true,
-        connected: true
+        connected: true,
       });
 
       const testContacts = AppleContactsTestPresets.smallBatch();
       mockBridge.bulkImport.mockResolvedValue({
         contacts: testContacts,
         total: testContacts.length,
-        hasMore: false
+        hasMore: false,
       });
 
       const result = await syncService.importContacts({ direction: 'import' });
@@ -627,10 +646,14 @@ describe('Apple Contacts Service Integration', () => {
       const syncServiceWithoutDeps = new AppleContactsSyncService(mockDatabase);
       await syncServiceWithoutDeps.initialize();
 
-      const result = await syncServiceWithoutDeps.importContacts({ direction: 'import' });
+      const result = await syncServiceWithoutDeps.importContacts({
+        direction: 'import',
+      });
 
       expect(result.success).toBe(false);
-      expect(result.error?.message).toContain('Required services not available');
+      expect(result.error?.message).toContain(
+        'Required services not available'
+      );
 
       await syncServiceWithoutDeps.shutdown();
     });

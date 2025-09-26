@@ -46,6 +46,7 @@ function registerExportHandlers(
       async (_event, { format = 'csv' }: ExportRequest = {}) => {
         try {
           // Ask user where to save the file
+
           const result = await dialog.showSaveDialog(
             mainWindow,
             {
@@ -59,6 +60,7 @@ function registerExportHandlers(
           );
 
           if ((result as any).canceled || !(result as any).filePath) {
+
             return { success: false, message: 'Export canceled by user' };
           }
 
@@ -66,6 +68,7 @@ function registerExportHandlers(
           await contactService.exportContacts((result as any).filePath, format);
 
           return { success: true, data: { filePath: (result as any).filePath } };
+
         } catch (error) {
           logger.error('Error exporting contacts:', { error });
           return { success: false, message: (error as Error).message };
@@ -85,6 +88,7 @@ function registerExportHandlers(
           }
 
           // Ask user where to save the file
+
           const result = await dialog.showSaveDialog(
             mainWindow,
             {
@@ -104,6 +108,7 @@ function registerExportHandlers(
           // Execute the export
           await contactService.exportContactDetails(
             contactId,
+
             (result as any).filePath,
             format
           );

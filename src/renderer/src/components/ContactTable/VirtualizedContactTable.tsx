@@ -62,7 +62,7 @@ export const VirtualizedContactTable: React.FC<
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const response = await window.api.invoke('settings:get');
+        const response = await window.kg.invoke('settings:get');
         if (response?.success && response.data?.contactsPerPage) {
           setPageSize(response.data.contactsPerPage);
         }
@@ -501,7 +501,7 @@ export const VirtualizedContactTable: React.FC<
             // Save page size changes to settings using IPC
             if (settings.pageSize && settings.pageSize !== pageSize) {
               try {
-                await window.api.invoke('settings:update', {
+                await window.kg.invoke('settings:update', {
                   contactsPerPage: settings.pageSize,
                 });
                 setPageSize(settings.pageSize);

@@ -225,13 +225,13 @@ class AppLogger implements Logger {
       // Dynamically import to avoid circular dependencies
       const { getServices } = await import('../electron/serviceManager');
       const services = getServices();
-      
-      if (!services.analyticsService) {
+
+      if (!services || !services.analyticsService) {
         return;
       }
 
       const error = message instanceof Error ? message : new Error(message);
-      
+
       await services.analyticsService.trackError(error, {
         service: data.service || 'unknown',
         action: data.action || 'unknown',

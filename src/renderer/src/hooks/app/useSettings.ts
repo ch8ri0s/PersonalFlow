@@ -71,7 +71,7 @@ export const useSettings = (
   const loadSettings = async () => {
     try {
       setIsLoading(true);
-      const result = await window.api.invoke('settings:get');
+      const result = await window.kg.invoke('settings:get');
 
       if (result.success && result.data) {
         setSettings((prevSettings) => ({
@@ -82,7 +82,7 @@ export const useSettings = (
 
       // Load Gmail status
       try {
-        const gmailResult = await window.api.invoke('gmail:getStatus');
+        const gmailResult = await window.kg.invoke('gmail:getStatus');
         if (gmailResult.success) {
           setGmailStatus({
             connected: gmailResult.data.connected,
@@ -98,7 +98,7 @@ export const useSettings = (
 
       // Load Mac Contacts status
       try {
-        const macContactsResult = await window.api.invoke('macContacts:getStatus');
+        const macContactsResult = await window.kg.invoke('macContacts:getStatus');
         if (macContactsResult.success) {
           setMacContactsStatus({
             connected: macContactsResult.data.connected,
@@ -124,7 +124,7 @@ export const useSettings = (
       setIsSaving(true);
 
       // Only send the partial settings to avoid schema validation issues
-      const result = await window.api.saveSettings(settingsToSave);
+      const result = await window.kg.saveSettings(settingsToSave);
 
       // Handle both ServiceResult format and simple boolean
       const isSuccess = result === true || (result && typeof result === 'object' && 'success' in result && result.success === true);
@@ -156,7 +156,7 @@ export const useSettings = (
       setIsSaving(true);
 
       // Only send the partial settings to avoid schema validation issues
-      const result = await window.api.saveSettings(newSettings);
+      const result = await window.kg.saveSettings(newSettings);
 
       // Handle both ServiceResult format and simple boolean
       const isSuccess = result === true || (result && typeof result === 'object' && 'success' in result && result.success === true);
@@ -210,7 +210,7 @@ export const useSettings = (
       if (serviceId === 'gmail') {
         logger.info('Starting Gmail OAuth connection flow...');
         // Gmail uses OAuth flow
-        result = await window.api.invoke('gmail:startOAuth');
+        result = await window.kg.invoke('gmail:startOAuth');
         logger.info('Gmail OAuth invoke result:', result);
         
         // Since OAuth happens in browser, we'll just show info message
@@ -223,9 +223,9 @@ export const useSettings = (
         }
       } else if (serviceId === 'macContacts') {
         // Mac Contacts might have its own connect method
-        result = await window.api.invoke(`${serviceId}:connect`);
+        result = await window.kg.invoke(`${serviceId}:connect`);
       } else {
-        result = await window.api.invoke(`${serviceId}:connect`);
+        result = await window.kg.invoke(`${serviceId}:connect`);
       }
       
       if (result.success) {
@@ -247,7 +247,7 @@ export const useSettings = (
 
   const disconnectIntegration = async (serviceId: string) => {
     try {
-      const result = await window.api.invoke(`${serviceId}:disconnect`);
+      const result = await window.kg.invoke(`${serviceId}:disconnect`);
       if (result.success) {
         if (serviceId === 'gmail') {
           setGmailStatus({ connected: false });
@@ -272,10 +272,10 @@ export const useSettings = (
       if (serviceId === 'gmail') {
         // For Gmail, use the specific force reload credentials endpoint
         logger.info('Forcing Gmail credential reload...');
-        result = await window.api.invoke('gmail:forceReloadCredentials');
+        result = await window.kg.invoke('gmail:forceReloadCredentials');
       } else {
         // For other services, use generic refresh
-        result = await window.api.invoke(`${serviceId}:refresh`);
+        result = await window.kg.invoke(`${serviceId}:refresh`);
       }
       
       if (result.success) {
@@ -298,7 +298,7 @@ export const useSettings = (
   const loadGmailStatus = async () => {
     try {
       logger.info('Loading Gmail status...');
-      const result = await window.api.invoke('gmail:getStatus');
+      const result = await window.kg.invoke('gmail:getStatus');
       logger.info('Gmail status result:', result);
       
       if (result.success) {
@@ -321,7 +321,7 @@ export const useSettings = (
 
   const loadMacContactsStatus = async () => {
     try {
-      const result = await window.api.invoke('macContacts:getStatus');
+      const result = await window.kg.invoke('macContacts:getStatus');
       if (result.success) {
         setMacContactsStatus({
           connected: result.data.connected,

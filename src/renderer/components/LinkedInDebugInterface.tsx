@@ -63,13 +63,13 @@ export const LinkedInDebugInterface: React.FC = () => {
     };
 
     // Setup IPC listeners
-    window.api?.ipcRenderer.on(
+    window.kg?.ipcRenderer.on(
       'linkedin:profileCandidates',
       handleProfileCandidates
     );
 
     return () => {
-      window.api?.ipcRenderer.removeAllListeners('linkedin:profileCandidates');
+      window.kg?.ipcRenderer.removeAllListeners('linkedin:profileCandidates');
     };
   }, []);
 
@@ -98,7 +98,7 @@ export const LinkedInDebugInterface: React.FC = () => {
 
       // Start debug session if in debug mode
       if (debugMode) {
-        const sessionResult = await window.api?.ipcRenderer.invoke(
+        const sessionResult = await window.kg?.ipcRenderer.invoke(
           'linkedin:startDebugSession',
           {
             query,
@@ -118,7 +118,7 @@ export const LinkedInDebugInterface: React.FC = () => {
       }
 
       // Start enhanced scraping
-      const result = await window.api?.ipcRenderer.invoke(
+      const result = await window.kg?.ipcRenderer.invoke(
         'linkedin:scrapeProfileEnhanced',
         {
           query,
@@ -160,7 +160,7 @@ export const LinkedInDebugInterface: React.FC = () => {
       setSelectedProfile(profile);
 
       // Send selection back to main process
-      await window.api?.ipcRenderer.invoke('linkedin:profileSelected', profile);
+      await window.kg?.ipcRenderer.invoke('linkedin:profileSelected', profile);
 
       // Clear candidates list
       setProfileCandidates([]);
@@ -173,7 +173,7 @@ export const LinkedInDebugInterface: React.FC = () => {
     if (!debugSession) return;
 
     try {
-      const result = await window.api?.ipcRenderer.invoke(
+      const result = await window.kg?.ipcRenderer.invoke(
         'linkedin:captureDebugScreenshot',
         {
           sessionId: debugSession.sessionId,
@@ -200,7 +200,7 @@ export const LinkedInDebugInterface: React.FC = () => {
     if (!debugSession) return;
 
     try {
-      const result = await window.api?.ipcRenderer.invoke(
+      const result = await window.kg?.ipcRenderer.invoke(
         'linkedin:endDebugSession',
         {
           sessionId: debugSession.sessionId,

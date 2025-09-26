@@ -39,7 +39,7 @@ describe('CacheUtils', () => {
   describe('HandlerCacheManager', () => {
     describe('getCacheKey', () => {
       it('should generate consistent cache keys for same inputs', () => {
-        const eventName = 'contact:create';
+        const eventName = 'entity:create';
         const args = [{ name: 'John', age: 30 }];
 
         const key1 = HandlerCacheManager.getCacheKey(eventName, args);
@@ -52,17 +52,21 @@ describe('CacheUtils', () => {
       it('should generate different cache keys for different event names', () => {
         const args = [{ name: 'John' }];
 
-        const key1 = HandlerCacheManager.getCacheKey('contact:create', args);
-        const key2 = HandlerCacheManager.getCacheKey('contact:update', args);
+        const key1 = HandlerCacheManager.getCacheKey('entity:create', args);
+        const key2 = HandlerCacheManager.getCacheKey('entity:update', args);
 
         expect(key1).not.toBe(key2);
       });
 
       it('should generate different cache keys for different arguments', () => {
-        const eventName = 'contact:create';
+        const eventName = 'entity:create';
 
-        const key1 = HandlerCacheManager.getCacheKey(eventName, [{ name: 'John' }]);
-        const key2 = HandlerCacheManager.getCacheKey(eventName, [{ name: 'Jane' }]);
+        const key1 = HandlerCacheManager.getCacheKey(eventName, [
+          { name: 'John' },
+        ]);
+        const key2 = HandlerCacheManager.getCacheKey(eventName, [
+          { name: 'Jane' },
+        ]);
 
         expect(key1).not.toBe(key2);
       });
@@ -73,24 +77,37 @@ describe('CacheUtils', () => {
       });
 
       it('should handle complex nested arguments', () => {
-        const complexArgs = [{
-          user: { id: 1, profile: { name: 'John', settings: { theme: 'dark' } } },
-          metadata: { timestamp: 123456789 },
-        }];
+        const complexArgs = [
+          {
+            user: {
+              id: 1,
+              profile: { name: 'John', settings: { theme: 'dark' } },
+            },
+            metadata: { timestamp: 123456789 },
+          },
+        ];
 
-        const key = HandlerCacheManager.getCacheKey('complex:operation', complexArgs);
+        const key = HandlerCacheManager.getCacheKey(
+          'complex:operation',
+          complexArgs
+        );
         expect(key).toContain('complex:operation:');
         expect(key).toContain('John');
         expect(key).toContain('dark');
       });
 
       it('should handle arguments with special characters', () => {
-        const argsWithSpecialChars = [{ 
-          text: 'Hello "world" with \n newlines and \t tabs',
-          special: '!@#$%^&*()' 
-        }];
+        const argsWithSpecialChars = [
+          {
+            text: 'Hello "world" with \n newlines and \t tabs',
+            special: '!@#$%^&*()',
+          },
+        ];
 
-        const key = HandlerCacheManager.getCacheKey('special:test', argsWithSpecialChars);
+        const key = HandlerCacheManager.getCacheKey(
+          'special:test',
+          argsWithSpecialChars
+        );
         expect(key).toContain('special:test:');
         // Should not throw error with special characters
         expect(typeof key).toBe('string');
@@ -290,7 +307,9 @@ describe('CacheUtils', () => {
         HandlerCacheManager.setCachedResult(undefinedContext, undefined);
 
         expect(HandlerCacheManager.getCachedResult(nullContext)).toBeNull();
-        expect(HandlerCacheManager.getCachedResult(undefinedContext)).toBeUndefined();
+        expect(
+          HandlerCacheManager.getCachedResult(undefinedContext)
+        ).toBeUndefined();
       });
 
       it('should handle large objects', () => {
@@ -317,24 +336,26 @@ describe('CacheUtils', () => {
         // Set up some cache entries
         const contexts = [
           {
-            eventName: 'contact:create',
+            eventName: 'entity:create',
             args: [{ id: 1 }],
             config: { enableCaching: true },
           },
           {
-            eventName: 'contact:update',
+            eventName: 'entity:update',
             args: [{ id: 2 }],
             config: { enableCaching: true },
           },
           {
-            eventName: 'company:create',
+            eventName: 'entity:create',
             args: [{ id: 3 }],
             config: { enableCaching: true },
           },
         ];
 
         contexts.forEach((context, index) => {
-          HandlerCacheManager.setCachedResult(context, { data: `test${index}` });
+          HandlerCacheManager.setCachedResult(context, {
+            data: `test${index}`,
+          });
         });
       });
 
@@ -358,7 +379,9 @@ describe('CacheUtils', () => {
         const finalStats = HandlerCacheManager.getCacheStats();
         expect(finalStats.totalEntries).toBe(1); // Only company:create should remain
 
-        expect(logger.info).toHaveBeenCalledWith('Handler cache cleared', { pattern: 'contact' });
+        expect(logger.info).toHaveBeenCalledWith('Handler cache cleared', {
+          pattern: 'contact',
+        });
       });
 
       it('should handle pattern that matches no entries', () => {
@@ -367,7 +390,9 @@ describe('CacheUtils', () => {
         const stats = HandlerCacheManager.getCacheStats();
         expect(stats.totalEntries).toBe(3); // All entries should remain
 
-        expect(logger.info).toHaveBeenCalledWith('Handler cache cleared', { pattern: 'nonexistent' });
+        expect(logger.info).toHaveBeenCalledWith('Handler cache cleared', {
+          pattern: 'nonexistent',
+        });
       });
 
       it('should handle empty pattern', () => {
@@ -407,7 +432,9 @@ describe('CacheUtils', () => {
           expect(stats.activeEntries).toBe(1);
           expect(stats.expiredEntries).toBe(0);
 
-          expect(logger.debug).toHaveBeenCalledWith('Cleaned up 1 expired cache entries');
+          expect(logger.debug).toHaveBeenCalledWith(
+            'Cleaned up 1 expired cache entries'
+          );
         } finally {
           Date.now = originalDateNow;
         }
@@ -458,7 +485,9 @@ describe('CacheUtils', () => {
           const stats = HandlerCacheManager.getCacheStats();
           expect(stats.totalEntries).toBe(0);
 
-          expect(logger.debug).toHaveBeenCalledWith('Cleaned up 5 expired cache entries');
+          expect(logger.debug).toHaveBeenCalledWith(
+            'Cleaned up 5 expired cache entries'
+          );
         } finally {
           Date.now = originalDateNow;
         }
@@ -512,7 +541,9 @@ describe('CacheUtils', () => {
         };
 
         HandlerCacheManager.setCachedResult(activeContext, { data: 'active' });
-        HandlerCacheManager.setCachedResult(expiredContext, { data: 'expired' });
+        HandlerCacheManager.setCachedResult(expiredContext, {
+          data: 'expired',
+        });
 
         // Mock time to expire one entry
         const originalDateNow = Date.now;
@@ -596,7 +627,9 @@ describe('CacheUtils', () => {
     });
 
     it('should execute operation when caching is disabled', async () => {
-      const mockOperation = vi.fn().mockResolvedValue({ data: 'uncached result' });
+      const mockOperation = vi
+        .fn()
+        .mockResolvedValue({ data: 'uncached result' });
       const context: CacheContext = {
         eventName: 'test:operation',
         args: [{ id: 123 }],
@@ -622,7 +655,9 @@ describe('CacheUtils', () => {
         config: { enableCaching: true },
       };
 
-      await expect(executeWithCaching(context, mockOperation)).rejects.toThrow('Operation failed');
+      await expect(executeWithCaching(context, mockOperation)).rejects.toThrow(
+        'Operation failed'
+      );
       expect(mockOperation).toHaveBeenCalledTimes(1);
 
       // Error should not be cached
@@ -665,7 +700,8 @@ describe('CacheUtils', () => {
     });
 
     it('should handle async operations correctly', async () => {
-      const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+      const delay = (ms: number) =>
+        new Promise((resolve) => setTimeout(resolve, ms));
 
       const mockOperation = vi.fn().mockImplementation(async () => {
         await delay(10);
@@ -710,9 +746,18 @@ describe('CacheUtils', () => {
         config: { enableCaching: true },
       };
 
-      const stringResult = await executeWithCaching(stringContext, stringOperation);
-      const numberResult = await executeWithCaching(numberContext, numberOperation);
-      const booleanResult = await executeWithCaching(booleanContext, booleanOperation);
+      const stringResult = await executeWithCaching(
+        stringContext,
+        stringOperation
+      );
+      const numberResult = await executeWithCaching(
+        numberContext,
+        numberOperation
+      );
+      const booleanResult = await executeWithCaching(
+        booleanContext,
+        booleanOperation
+      );
 
       expect(stringResult).toBe('string result');
       expect(numberResult).toBe(42);
@@ -773,7 +818,7 @@ describe('CacheUtils', () => {
 
     it('should handle concurrent operations with same cache key', async () => {
       const operation = vi.fn().mockImplementation(async () => {
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await new Promise((resolve) => setTimeout(resolve, 10));
         return { data: 'concurrent result' };
       });
 
@@ -784,14 +829,14 @@ describe('CacheUtils', () => {
       };
 
       // Start multiple concurrent operations with same context
-      const promises = Array(3).fill(0).map(() => 
-        executeWithCaching(context, operation)
-      );
+      const promises = Array(3)
+        .fill(0)
+        .map(() => executeWithCaching(context, operation));
 
       const results = await Promise.all(promises);
 
       // All should return the same result
-      results.forEach(result => {
+      results.forEach((result) => {
         expect(result).toEqual({ data: 'concurrent result' });
       });
 

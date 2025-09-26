@@ -98,14 +98,14 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
         // If we have contactId or companyId, get the corresponding entity
         if (!targetEntityId) {
           if (contactId) {
-            const entityResult = await window.api.getEntityByContactId(contactId);
+            const entityResult = await window.kg.getEntityByContactId(contactId);
             if (entityResult.success && entityResult.data) {
               targetEntityId = entityResult.data.id;
             } else {
               throw new Error('No knowledge graph entity found for this contact');
             }
           } else if (companyId) {
-            const entityResult = await window.api.getEntityByCompanyId(companyId);
+            const entityResult = await window.kg.getEntityByCompanyId(companyId);
             if (entityResult.success && entityResult.data) {
               targetEntityId = entityResult.data.id;
             } else {
@@ -121,7 +121,7 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
         setCenterEntityId(targetEntityId);
 
         // Get entity network
-        const networkResult = await window.api.getEntityNetwork(targetEntityId, degrees);
+        const networkResult = await window.kg.getEntityNetwork(targetEntityId, degrees);
         
         if (!networkResult.success || !networkResult.data) {
           throw new Error(networkResult.error || 'Failed to load entity network');
@@ -134,13 +134,13 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
           id: entity.id,
           label: entity.name,
           type: entity.type,
-          subType: entity.subtype,
+          subType: (entity as any).subtype,
           data: {
             entity: {
               id: entity.id,
               type: entity.type,
               name: entity.name,
-              properties: entity.metadata || {}
+              properties: (entity as any).metadata || {}
             },
             metadata: {
               isCenter: entity.id === targetEntityId,

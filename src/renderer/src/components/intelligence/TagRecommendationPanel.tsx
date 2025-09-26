@@ -105,7 +105,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
 
       // Get tag recommendations
       if (context === 'contact' && contactId) {
-        const result = await window.api.invoke('contact:autoTag', contactId, {
+        const result = await window.kg.invoke('contact:autoTag', contactId, {
           exclude_existing: true,
           max_suggestions: maxRecommendations,
         });
@@ -114,7 +114,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
           setRecommendations(result.data.suggestions || []);
         }
       } else if (context === 'company' && companyId) {
-        const result = await window.api.invoke('company:autoTagContacts', companyId, {
+        const result = await window.kg.invoke('company:autoTagContacts', companyId, {
           return_suggestions: true,
           max_suggestions: maxRecommendations,
         });
@@ -126,7 +126,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
 
       // Get tag clusters if enabled
       if (showClusters) {
-        const clusterResult = await window.api.invoke('tag:getClusters', {
+        const clusterResult = await window.kg.invoke('tag:getClusters', {
           contact_id: contactId,
           company_id: companyId,
         });
@@ -137,7 +137,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
       }
 
       // Get popular tags
-      const popularResult = await window.api.invoke('tag:list', {
+      const popularResult = await window.kg.invoke('tag:list', {
         sort_by: 'usage_count',
         limit: 50,
       });

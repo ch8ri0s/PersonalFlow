@@ -83,4 +83,14 @@ export class ServiceResultBuilder {
     const message = error instanceof Error ? error.message : defaultMessage;
     return this.error(message);
   }
+
+  /**
+   * Create validation error result
+   */
+  static validationError<T>(errors: string[]): ServiceResult<T> {
+    return {
+      success: false,
+      error: `Validation failed: ${errors.join(', ')}`
+    };
+  }
 }

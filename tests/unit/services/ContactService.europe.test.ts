@@ -8,11 +8,15 @@ let service: any;
 describe('ContactService.create EU/CH handling', () => {
   beforeEach(async () => {
     db = ContactServiceTestHelper.createMockDatabase();
-    service = new ContactService(db as any);
+    service = new EntityService(db as any);
     await service.initialize();
     // Spy on method service
     service.methodService = {
-      addContactMethod: vi.fn(async (_id: string, method: any) => ({ success: true, data: 'm1', method }))
+      addContactMethod: vi.fn(async (_id: string, method: any) => ({
+        success: true,
+        data: 'm1',
+        method,
+      })),
     };
     // Make getById return methods we inserted
     db.dbAll.mockResolvedValueOnce([]); // initial test query in initialize
@@ -28,8 +32,9 @@ describe('ContactService.create EU/CH handling', () => {
       emails: [{ value: 'ueli@example.ch', isPrimary: true }],
     });
     expect(res.success).toBe(true);
-    const calls = (service.methodService.addContactMethod as jest.Mock).mock.calls
-      .filter(([, m]: any[]) => m.method_type === 'phone');
+    const calls = (
+      service.methodService.addContactMethod as jest.Mock
+    ).mock.calls.filter(([, m]: any[]) => m.method_type === 'phone');
     expect(calls.length).toBeGreaterThan(0);
     const phoneValue = calls[0][1].value as string;
     expect(phoneValue).toMatch(/^\+41\d{9}$/);
@@ -43,8 +48,9 @@ describe('ContactService.create EU/CH handling', () => {
       emails: [{ value: 'roger@example.ch', isPrimary: true }],
     });
     expect(res.success).toBe(true);
-    const calls = (service.methodService.addContactMethod as jest.Mock).mock.calls
-      .filter(([, m]: any[]) => m.method_type === 'phone');
+    const calls = (
+      service.methodService.addContactMethod as jest.Mock
+    ).mock.calls.filter(([, m]: any[]) => m.method_type === 'phone');
     const phoneValue = calls[0][1].value as string;
     expect(phoneValue).toMatch(/^\+41\d{9}$/);
   });
@@ -57,8 +63,9 @@ describe('ContactService.create EU/CH handling', () => {
       emails: [{ value: 'francois@example.fr', isPrimary: true }],
     });
     expect(res.success).toBe(true);
-    const calls = (service.methodService.addContactMethod as jest.Mock).mock.calls
-      .filter(([, m]: any[]) => m.method_type === 'phone');
+    const calls = (
+      service.methodService.addContactMethod as jest.Mock
+    ).mock.calls.filter(([, m]: any[]) => m.method_type === 'phone');
     const phoneValue = calls[0][1].value as string;
     expect(phoneValue).toMatch(/^\+33\d{9}$/);
   });
@@ -72,8 +79,9 @@ describe('ContactService.create EU/CH handling', () => {
         { value: 'hans.home@example.ch', label: 'home' },
       ],
     });
-    const calls = (service.methodService.addContactMethod as jest.Mock).mock.calls
-      .filter(([, m]: any[]) => m.method_type === 'email');
+    const calls = (
+      service.methodService.addContactMethod as jest.Mock
+    ).mock.calls.filter(([, m]: any[]) => m.method_type === 'email');
     expect(calls.length).toBeGreaterThan(1);
     const primary = calls.find(([, m]: any[]) => m.is_primary === true);
     expect(primary?.[1]?.value).toContain('hans.work@');

@@ -29,7 +29,7 @@ export function useServiceReadiness() {
     try {
       setState(prev => ({ ...prev, loading: true, error: null }));
       
-      const result = await window.api.isServicesReady();
+      const result = await window.kg.isServicesReady();
       
       // Handle ServiceResult wrapper - extract data from the result
       const statusData = result.success ? result.data : result;
@@ -70,7 +70,7 @@ export function useServiceReadiness() {
       await checkServicesReady();
       
       // Get fresh status instead of using stale state
-      const result = await window.api.isServicesReady();
+      const result = await window.kg.isServicesReady();
       const statusData = result.success ? result.data : result;
       
       if (statusData.ready) {
@@ -96,7 +96,7 @@ export function useServiceReadiness() {
     checkServicesReady();
 
     // Listen for the services-ready event
-    const unsubscribe = window.api.on('services-ready', handleServicesReady);
+    const unsubscribe = window.kg.on('services-ready', handleServicesReady);
 
     return () => {
       if (unsubscribe) {
@@ -126,7 +126,7 @@ export function useSafeApiCall() {
     // For settings and other basic operations, don't wait for ALL services
     // Just check if core services are ready
     if (!requireAllServices) {
-      const result = await window.api.isServicesReady();
+      const result = await window.kg.isServicesReady();
       const statusData = result.success ? result.data : result;
       
       // Check if core services are ready

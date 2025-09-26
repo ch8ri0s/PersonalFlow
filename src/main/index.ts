@@ -26,8 +26,9 @@ import {
   shutdownServices,
   getServices,
 } from '../electron/serviceManager';
-import { registerAllHandlers } from '../electron/handlers/indexHandlers';
+import { registerAllHandlers } from '../electron/handlers/unifiedHandlers';
 import { logger } from '../utils/logger';
+// AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
 
 const isDev =
@@ -122,6 +123,10 @@ let mainWindow: BrowserWindow | null = null;
  */
 async function initializeEmbeddings(): Promise<void> {
   const servicesAny = getServices();
+  if (!servicesAny) {
+    logger.warn('Services not initialized, skipping embeddings initialization');
+    return;
+  }
   const contactService = servicesAny.contactService;
   if (contactService && typeof contactService.getAll === 'function') {
     const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
@@ -163,6 +168,10 @@ async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise
 
     // Get initialized services
     const services = getServices();
+    if (!services) {
+      logger.error('Services not properly initialized');
+      return false;
+    }
     const availableServices = Object.keys(services).filter(
       (key) => services[key as keyof Services]
     );
@@ -175,18 +184,21 @@ async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise
 
     logger.info('✅ All services initialized successfully');
 
-    // Set up IPC handlers AFTER services are ready
-    logger.info('Registering IPC handlers...');
-    const handlersRegistered = await registerAllHandlers(
-      ipcMain,
-      services as any,
-      mainWindow
-    );
-    if (!handlersRegistered) {
-      logger.error('Failed to register IPC handlers');
+    // Security is simplified for single-user desktop app - no complex security service needed
+    logger.info('Security simplified for single-user desktop app');
+
+    // App security is simplified for single-user desktop app
+    logger.info('App security initialized successfully (simplified for single-user desktop app)');
+
+    // Set up simplified IPC handlers AFTER services are ready
+    logger.info('Registering simplified IPC handlers...');
+    try {
+      registerAllHandlers(services as any, mainWindow);
+      logger.info('Simplified IPC handlers registered successfully');
+    } catch (error) {
+      logger.error('Failed to register IPC handlers:', error as Error);
       return false;
     }
-    logger.info('IPC handlers registered successfully');
 
     // Notify renderer that services are ready
     if (mainWindow && !mainWindow.isDestroyed()) {

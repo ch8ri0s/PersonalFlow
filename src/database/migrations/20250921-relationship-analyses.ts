@@ -1,7 +1,7 @@
-import { DatabaseService } from '../../services/database';
+import { Migration } from '../types';
 
-export async function up(db: DatabaseService): Promise<void> {
-  await db.dbRun(`
+export const up: Migration = async (db) => {
+  await db.exec(`
     CREATE TABLE IF NOT EXISTS relationship_analyses (
       id TEXT PRIMARY KEY NOT NULL,
       contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
@@ -35,10 +35,10 @@ export async function up(db: DatabaseService): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_relationship_analyses_dashboard
       ON relationship_analyses(relationship_label, created_at DESC);
   `);
-}
+};
 
-export async function down(db: DatabaseService): Promise<void> {
-  await db.dbRun(`
+export const down: Migration = async (db) => {
+  await db.exec(`
     DROP INDEX IF EXISTS idx_relationship_analyses_dashboard;
     DROP INDEX IF EXISTS idx_relationship_analyses_created_at;
     DROP INDEX IF EXISTS idx_relationship_analyses_label;
@@ -46,4 +46,4 @@ export async function down(db: DatabaseService): Promise<void> {
     DROP INDEX IF EXISTS idx_relationship_analyses_contact_id;
     DROP TABLE IF EXISTS relationship_analyses;
   `);
-}
+};

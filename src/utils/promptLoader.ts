@@ -77,7 +77,7 @@ export class PromptLoader {
     // First, try to get custom prompt from database
     try {
       const services = getServices();
-      if (services.settingsService) {
+      if (services && services.settingsService) {
         const customPrompts = await services.settingsService.get('customPrompts', {});
         const customPromptKey = `${filename}:${promptName}`;
         

@@ -116,7 +116,7 @@ export const VirtualizedCompaniesTable = forwardRef<
         setLoading(true);
         setError(null);
 
-        const response = await window.api.invoke('kg:query', { 
+        const response = await window.kg.invoke('kg:query', { 
           query: { entityType: 'company', operation: 'get' } 
         });
         logger.info('Companies response:', response);
@@ -162,7 +162,7 @@ export const VirtualizedCompaniesTable = forwardRef<
     useEffect(() => {
       const loadSettings = async () => {
         try {
-          const response = await window.api.invoke('settings:get');
+          const response = await window.kg.invoke('settings:get');
           if (response?.success && response.data?.companiesPerPage) {
             setPageSize(response.data.companiesPerPage);
           }
@@ -441,7 +441,7 @@ export const VirtualizedCompaniesTable = forwardRef<
               // Save page size changes to settings using IPC
               if (settings.pageSize && settings.pageSize !== pageSize) {
                 try {
-                  await window.api.invoke('settings:update', {
+                  await window.kg.invoke('settings:update', {
                     companiesPerPage: settings.pageSize,
                   });
                   setPageSize(settings.pageSize);

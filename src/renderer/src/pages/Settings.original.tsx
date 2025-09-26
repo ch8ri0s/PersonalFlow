@@ -165,8 +165,8 @@ const SettingsPage: FC<SettingsProps> = ({
       }
       if (serviceId === 'macos-contacts') {
         try {
-          if (window.api?.['contactsNative:enable']) {
-            const result = await window.api['contactsNative:enable']();
+          if (window.kg?.['contactsNative:enable']) {
+            const result = await window.kg['contactsNative:enable']();
             if (result.success) {
               setMacContactsStatus({ connected: true, lastSync: undefined });
               showMessage('success', 'macOS Contacts enabled');
@@ -194,8 +194,8 @@ const SettingsPage: FC<SettingsProps> = ({
       }
       if (serviceId === 'macos-contacts') {
         try {
-          if (window.api?.['contactsNative:disable']) {
-            const result = await window.api['contactsNative:disable']();
+          if (window.kg?.['contactsNative:disable']) {
+            const result = await window.kg['contactsNative:disable']();
             if (result.success) {
               setMacContactsStatus({ connected: false });
               showMessage('success', 'macOS Contacts disabled');
@@ -220,8 +220,8 @@ const SettingsPage: FC<SettingsProps> = ({
     onRefresh: async (serviceId: string) => {
       if (serviceId === 'gmail') {
         // Reload Gmail status
-        if (window.api?.invoke) {
-          const result = await window.api.invoke('gmail:getStatus');
+        if (window.kg?.invoke) {
+          const result = await window.kg.invoke('gmail:getStatus');
           if (result.success) {
             setGmailStatus(result.data);
             setSettings((prev) => ({
@@ -235,8 +235,8 @@ const SettingsPage: FC<SettingsProps> = ({
       if (serviceId === 'macos-contacts') {
         try {
           // First check status
-          if (window.api?.['contactsNative:getStatus']) {
-            const statusResult = await window.api['contactsNative:getStatus']();
+          if (window.kg?.['contactsNative:getStatus']) {
+            const statusResult = await window.kg['contactsNative:getStatus']();
             if (statusResult.success) {
               const authorized = Boolean(
                 statusResult.data?.authorized || statusResult.data?.connected
@@ -245,8 +245,8 @@ const SettingsPage: FC<SettingsProps> = ({
 
               if (authorized) {
                 // Now try to read contacts
-                if (window.api?.['contactsNative:list']) {
-                  const listResult = await window.api['contactsNative:list']();
+                if (window.kg?.['contactsNative:list']) {
+                  const listResult = await window.kg['contactsNative:list']();
                   if (listResult.success) {
                     const contactCount = Array.isArray(listResult.data)
                       ? listResult.data.length
@@ -297,8 +297,8 @@ const SettingsPage: FC<SettingsProps> = ({
     const loadSettings = async () => {
       try {
         logger.info('Loading settings...');
-        if (window.api?.getSettings) {
-          const response = await window.api.getSettings();
+        if (window.kg?.getSettings) {
+          const response = await window.kg.getSettings();
           const savedSettings = response?.data || response;
 
           logger.debug('Loaded settings:', savedSettings);
@@ -341,8 +341,8 @@ const SettingsPage: FC<SettingsProps> = ({
     const loadGmailStatus = async () => {
       try {
         logger.info('🔍 SETTINGS: Checking Gmail connection status...');
-        if (window.api?.invoke) {
-          const result = await window.api.invoke('gmail:getStatus');
+        if (window.kg?.invoke) {
+          const result = await window.kg.invoke('gmail:getStatus');
           logger.debug('📧 SETTINGS: Gmail status result:', result);
 
           if (result.success) {
@@ -388,8 +388,8 @@ const SettingsPage: FC<SettingsProps> = ({
 
       const checkGmailStatus = async () => {
         try {
-          if (window.api?.invoke) {
-            const result = await window.api.invoke('gmail:getStatus');
+          if (window.kg?.invoke) {
+            const result = await window.kg.invoke('gmail:getStatus');
 
             if (result.success && result.data.connected) {
               logger.info(
@@ -448,10 +448,10 @@ const SettingsPage: FC<SettingsProps> = ({
     const loadPrompts = async () => {
       try {
         logger.info('Loading prompts...', {
-          hasAPI: !!window.api?.getAvailablePrompts,
+          hasAPI: !!window.kg?.getAvailablePrompts,
         });
-        if (window.api?.getAvailablePrompts) {
-          const result = await window.api.getAvailablePrompts();
+        if (window.kg?.getAvailablePrompts) {
+          const result = await window.kg.getAvailablePrompts();
           logger.debug('Prompts result:', result);
           if (result.success) {
             setAvailablePrompts(result.data);
@@ -501,8 +501,8 @@ const SettingsPage: FC<SettingsProps> = ({
   useEffect(() => {
     const loadMacContactsStatus = async () => {
       try {
-        if (window.api?.['contactsNative:getStatus']) {
-          const result = await window.api['contactsNative:getStatus']();
+        if (window.kg?.['contactsNative:getStatus']) {
+          const result = await window.kg['contactsNative:getStatus']();
           if (result.success) {
             const authorized = Boolean(
               result.data?.authorized || result.data?.connected
@@ -550,9 +550,9 @@ const SettingsPage: FC<SettingsProps> = ({
 
         logger.info('Auto-saving settings');
 
-        if (window.api?.saveSettings) {
+        if (window.kg?.saveSettings) {
           try {
-            await window.api.saveSettings(settingsToSave);
+            await window.kg.saveSettings(settingsToSave);
           } catch (error) {
             throw new Error(
               error instanceof Error ? error.message : 'Failed to save settings'
@@ -563,8 +563,8 @@ const SettingsPage: FC<SettingsProps> = ({
         }
 
         // Reload PostHog settings after save
-        if (window.api?.posthogReloadSettings) {
-          await window.api.posthogReloadSettings();
+        if (window.kg?.posthogReloadSettings) {
+          await window.kg.posthogReloadSettings();
           await refreshPostHogStatus();
         }
 
@@ -596,8 +596,8 @@ const SettingsPage: FC<SettingsProps> = ({
 
   const handleGmailConnect = async () => {
     try {
-      if (window.api?.['gmail:startOAuth']) {
-        const result = await window.api['gmail:startOAuth']();
+      if (window.kg?.['gmail:startOAuth']) {
+        const result = await window.kg['gmail:startOAuth']();
         if (result.success) {
           showMessage(
             'info',
@@ -619,8 +619,8 @@ const SettingsPage: FC<SettingsProps> = ({
 
   const handleGmailDisconnect = async () => {
     try {
-      if (window.api?.['gmail:disconnect']) {
-        const result = await window.api['gmail:disconnect']();
+      if (window.kg?.['gmail:disconnect']) {
+        const result = await window.kg['gmail:disconnect']();
         if (result.success) {
           setGmailStatus({ connected: false });
           setSettings((prev) => ({
@@ -643,8 +643,8 @@ const SettingsPage: FC<SettingsProps> = ({
       )
     ) {
       try {
-        if (window.api?.resetDatabase) {
-          await window.api.resetDatabase();
+        if (window.kg?.resetDatabase) {
+          await window.kg.resetDatabase();
           showMessage('success', 'All data has been deleted');
         }
       } catch (_error) {
@@ -795,8 +795,8 @@ const SettingsPage: FC<SettingsProps> = ({
           template: string
         ) => {
           // Reuse existing logic
-          if (window.api?.saveCustomPrompt) {
-            const result = await window.api.saveCustomPrompt(
+          if (window.kg?.saveCustomPrompt) {
+            const result = await window.kg.saveCustomPrompt(
               category,
               key,
               template
@@ -824,8 +824,8 @@ const SettingsPage: FC<SettingsProps> = ({
           }
         }}
         onResetPrompts={async () => {
-          if (window.api?.resetPrompts) {
-            const result = await window.api.resetPrompts();
+          if (window.kg?.resetPrompts) {
+            const result = await window.kg.resetPrompts();
             if (result.success) {
               setSettings((prev) => ({ ...prev, customPrompts: {} }));
             } else {

@@ -6,14 +6,14 @@ export default defineConfig({
     // Global test configuration
     globals: true,
     environment: 'node', // Default environment
-    
+
     // Include patterns for test files
     include: [
       'tests/unit/**/*.{test,spec}.{js,ts}',
       'tests/integration/**/*.{test,spec}.{js,ts}',
-      'src/**/*.{test,spec}.{js,ts}'
+      'src/**/*.{test,spec}.{js,ts}',
     ],
-    
+
     // Exclude patterns
     exclude: [
       'node_modules',
@@ -39,15 +39,13 @@ export default defineConfig({
     hookTimeout: 10000,
     teardownTimeout: 10000,
     maxConcurrency: process.env.CI ? 1 : 5,
-    
+
     // Coverage configuration
     coverage: {
       provider: 'v8',
       reporter: ['text', 'text-summary', 'html', 'lcov'],
       reportsDirectory: './coverage',
-      include: [
-        'src/**/*.{js,jsx,ts,tsx}',
-      ],
+      include: ['src/**/*.{js,jsx,ts,tsx}'],
       exclude: [
         'src/**/*.d.ts',
         'src/main/index.ts',
@@ -72,9 +70,7 @@ export default defineConfig({
     },
 
     // Reporter configuration
-    reporters: process.env.CI 
-      ? ['default', 'junit']
-      : ['default'],
+    reporters: process.env.CI ? ['default', 'junit'] : ['default'],
     outputFile: {
       junit: './coverage/junit.xml',
     },
@@ -95,6 +91,7 @@ export default defineConfig({
             'src/services/**/*.{test,spec}.{js,ts}',
             'src/utils/**/*.{test,spec}.{js,ts}',
             'tests/unit/handlers/**/*.{test,spec}.{js,ts}',
+            'tests/unit/ipc/**/*.{test,spec}.{js,ts}',
             'tests/unit/electron/**/*.{test,spec}.{js,ts}',
             'tests/unit/contracts/**/*.{test,spec}.{js,ts}',
             'tests/unit/preload/**/*.{test,spec}.{js,ts}',
@@ -145,8 +142,8 @@ export default defineConfig({
       '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
       // Mock electron-store
       'electron-store': resolve(__dirname, './src/__mocks__/electron-store.js'),
-      // Mock keytar  
-      'keytar': resolve(__dirname, './tests/__mocks__/keytar.js'),
+      // Mock keytar
+      keytar: resolve(__dirname, './tests/__mocks__/keytar.js'),
     },
   },
 

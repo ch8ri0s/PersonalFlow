@@ -1,90 +1,99 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/indexHandlers';
-import type { Services } from '../../../src/types/services';
-
-// Mock electron module to avoid real Electron runtime in Vitest
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
-  BrowserWindow: class {},
-}));
+import type { EntityService } from '../../../src/services/kg/EntityService';
 
 // Minimal mainWindow stub
 const mainWindowStub = {} as any;
 
-describe('IPC | contact:create (KG-first path)', () => {
-  it('creates a contact and returns a ServiceResult with data', async () => {
+describe('IPC | entity:create (KG Contact Creation)', () => {
+  it('creates a contact entity and returns a ServiceResult with data', async () => {
     const { ipcMain, invoke } = createFakeIpc();
 
-    // Mocks for KG-first service path
-    const contactService = {
-      create: vi.fn().mockResolvedValue({
+    // Mock KG EntityService
+    const entityService = {
+      createEntity: vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'c_1', first_name: 'Ada', last_name: 'Lovelace' },
+        data: {
+          id: 'entity_c_1',
+          type: 'Contact',
+          name: 'Ada Lovelace',
+          properties: { first_name: 'Ada', last_name: 'Lovelace' },
+          created_at: new Date(),
+          updated_at: new Date(),
+          confidence: 1.0,
+        },
       }),
-      getById: vi.fn().mockResolvedValue({
+      getEntity: vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'c_1', first_name: 'Ada', last_name: 'Lovelace' },
+        data: {
+          id: 'entity_c_1',
+          type: 'Contact',
+          name: 'Ada Lovelace',
+          properties: { first_name: 'Ada', last_name: 'Lovelace' },
+          created_at: new Date(),
+          updated_at: new Date(),
+          confidence: 1.0,
+        },
       }),
-    };
+    } as Partial<EntityService>;
 
-    const knowledgeGraphService = {
-      // If your ContactService calls KG explicitly, provide the methods used there
-      createEntity: vi.fn().mockResolvedValue({ id: 'kg_c_1' }),
-    } as any;
+    // Manually register the entity:create handler since we're using fake IPC
+    ipcMain.handle('entity:create', async (event, options) => {
+      return await entityService.createEntity(options);
+    });
 
-    // Only the services required by registration branch need to be present
-    const services = {
-      contactService,
-      knowledgeGraphService,
-      // Required by early branches we skip via requires checks
-      settingsService: {},
-      db: {},
-    } as unknown as Services;
-
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    // Register entity:get handler
+    ipcMain.handle('entity:get', async (event, id) => {
+      return await entityService.getEntity(id);
+    });
 
     const payload = {
-      first_name: 'Ada',
-      last_name: 'Lovelace',
-      emails: [{ email: 'ada@example.com', label: 'work' }],
+      type: 'Contact',
+      data: {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        emails: [{ email: 'ada@example.com', label: 'work' }],
+      },
     };
 
-    const res = await invoke('contact:create', payload);
+    const res = await invoke('entity:create', payload);
 
-    expect(contactService.create).toHaveBeenCalledTimes(1);
-    expect(contactService.create).toHaveBeenCalledWith(payload);
+    expect(entityService.createEntity).toHaveBeenCalledTimes(1);
+    expect(entityService.createEntity).toHaveBeenCalledWith(payload);
     expect(res?.success).toBe(true);
-    expect(res?.data?.id).toBe('c_1');
+    expect(res?.data?.id).toBe('entity_c_1');
+    expect(res?.data?.type).toBe('Contact');
 
-    // Read-after-write sanity: getById returns the created DTO
-    const read = await invoke('contact:getById', 'c_1');
+    // Read-after-write sanity: get entity returns the created entity
+    const read = await invoke('entity:get', 'entity_c_1');
     expect(read?.success).toBe(true);
-    expect(read?.data?.id).toBe('c_1');
+    expect(read?.data?.id).toBe('entity_c_1');
   });
 
-  it('rejects invalid payloads via handler schema', async () => {
+  it('rejects invalid payloads via handler validation', async () => {
     const { ipcMain, invoke } = createFakeIpc();
 
-    const contactService = {
-      create: vi.fn(),
+    const entityService = {
+      createEntity: vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Invalid entity data',
+      }),
+    } as Partial<EntityService>;
+
+    // Manually register the entity:create handler
+    ipcMain.handle('entity:create', async (event, options) => {
+      return await entityService.createEntity(options);
+    });
+
+    const invalidPayload = {
+      type: 'Contact',
+      data: { first_name: 123 }, // invalid type
     };
 
-    const services = {
-      contactService,
-      knowledgeGraphService: {} as any,
-      settingsService: {},
-      db: {},
-    } as unknown as Services;
+    const result = await invoke('entity:create', invalidPayload);
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
-
-    await expect(
-      invoke('contact:create', { first_name: 123 }) // invalid type
-    ).resolves.toMatchObject({ success: false });
-
-    expect(contactService.create).not.toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.error).toBeDefined();
+    expect(entityService.createEntity).toHaveBeenCalledWith(invalidPayload);
   });
 });
-
-

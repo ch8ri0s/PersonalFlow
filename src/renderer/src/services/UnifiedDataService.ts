@@ -58,9 +58,9 @@ class UnifiedDataService {
    * Initialize real-time change notifications from backend
    */
   private initializeRealTimeListener(): void {
-    if (typeof window !== 'undefined' && window.api && 'on' in window.api) {
+    if (typeof window !== 'undefined' && window.kg && 'on' in window.kg) {
       // Listen for change notifications from backend
-      (window.api as any).on('kg:change', (change: Change) => {
+      (window.kg as any).on('kg:change', (change: Change) => {
         this.handleBackendChange(change);
       });
       this.initialized = true;
@@ -104,7 +104,7 @@ class UnifiedDataService {
           query.data?.streamlinedData && query.data?.workflowOptions) {
 
         // Route to streamlined workflow
-        const result = await window.api.invoke('contact:streamlined:create', {
+        const result = await window.kg.invoke('contact:streamlined:create', {
           streamlinedData: query.data.streamlinedData,
           workflowOptions: query.data.workflowOptions
         });
@@ -137,7 +137,7 @@ class UnifiedDataService {
       if (query.operation === 'companyConfirmation' && query.entityType === 'contact' &&
           query.data?.contactData && query.data?.companyDecision) {
         // Route to company confirmation workflow
-        const result = await window.api.invoke('contact:streamlined:companyConfirmation', {
+        const result = await window.kg.invoke('contact:streamlined:companyConfirmation', {
           contactData: query.data.contactData,
           companyDecision: query.data.companyDecision,
           workflowOptions: query.data.workflowOptions || {}
@@ -171,7 +171,7 @@ class UnifiedDataService {
       }
 
       // Standard KG query
-      const result = await window.api.invoke('kg:query', { query });
+      const result = await window.kg.invoke('kg:query', { query });
       
       // Cache successful get operations
       if (query.operation === 'get' && result.success && result.data) {
@@ -315,7 +315,7 @@ class UnifiedDataService {
     }
 
     try {
-      await window.api.invoke('kg:subscribe', {
+      await window.kg.invoke('kg:subscribe', {
         entityType,
         subscriberId: this.subscriberId
       });
@@ -338,7 +338,7 @@ class UnifiedDataService {
     }
 
     try {
-      await window.api.invoke('kg:unsubscribe', {
+      await window.kg.invoke('kg:unsubscribe', {
         entityType,
         subscriberId: this.subscriberId
       });

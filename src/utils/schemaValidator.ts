@@ -6,7 +6,7 @@ import { logger } from './logger';
 import { DatabaseService } from '../types/services';
 import { DatabaseError } from './errors';
 import { TABLES, VIEWS, INDEXES, SCHEMA_VERSION } from './dbSchema';
-import sqlite3 from 'better-sqlite3';
+import sqlite3 from 'better-sqlite3-multiple-ciphers';
 
 interface TableInfo {
   name: string;

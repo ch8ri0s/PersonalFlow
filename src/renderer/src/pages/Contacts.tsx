@@ -382,7 +382,7 @@ const Contacts: React.FC = () => {
                   }
                 );
                 /*
-                await window.api.invoke('contact:addContactMethod', contactId, {
+                await window.kg.invoke('contact:addContactMethod', contactId, {
                   method_type: 'email',
                   subtype: 'work',
                   value: emailEntry.value,
@@ -406,7 +406,7 @@ const Contacts: React.FC = () => {
                   }
                 );
                 /*
-                await window.api.invoke('contact:addContactMethod', contactId, {
+                await window.kg.invoke('contact:addContactMethod', contactId, {
                   method_type: 'phone',
                   subtype: 'work',
                   value: phoneEntry.value,
@@ -430,7 +430,7 @@ const Contacts: React.FC = () => {
                   }
                 );
                 /*
-                await window.api.invoke('contact:addContactMethod', contactId, {
+                await window.kg.invoke('contact:addContactMethod', contactId, {
                   method_type: 'address',
                   subtype: 'work',
                   value: addressEntry.value,
@@ -454,7 +454,7 @@ const Contacts: React.FC = () => {
                   }
                 );
                 /*
-                await window.api.invoke('contact:addContactMethod', contactId, {
+                await window.kg.invoke('contact:addContactMethod', contactId, {
                   method_type: 'meeting',
                   subtype: meeting.platform,
                   value: meeting.meetingId,
@@ -524,7 +524,7 @@ const Contacts: React.FC = () => {
       />
 
       <TableCard
-        title=""
+        title="
         elevation="sm"
         aria-label="Contacts table"
         contentId="contacts-table"

@@ -93,7 +93,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
         }
 
         try {
-          const result = await window.api.createContact({
+          const result = await window.kg.createContact({
             first_name: contactData.firstName.trim(),
             last_name: contactData.lastName.trim(),
             email: contactData.email.trim(),
@@ -108,7 +108,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
             
             // Submit feedback about successful suggestion
             try {
-              await window.api['gmail:submitFeedback'](
+              await window.kg['gmail:submitFeedback'](
                 suggestion.id,
                 suggestion.email,
                 'thumbs_up',

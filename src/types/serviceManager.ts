@@ -10,17 +10,20 @@ import {
 
 /**
  * Interface defining all available services in the application
+ * TRUE Knowledge Graph first architecture - Legacy services are null, only KG services matter
  */
 export interface Services {
   db: DatabaseService | null;
+
+  // LEGACY SERVICES - ALL NULL (kept for backward compatibility only)
   settingsService: SettingsService | null;
   contactService: ContactService | null;
   aiService: AIService | null;
   syncService: SyncService | null;
   linkedInService: any | null;
-  linkedInScraperService: any | null; // Added LinkedIn scraper service
-  publicLinkedInScraperService: any | null; // Added Public LinkedIn scraper service
-  linkedInCredentialsService: any | null; // Added LinkedIn credentials service
+  linkedInScraperService: any | null;
+  publicLinkedInScraperService: any | null;
+  linkedInCredentialsService: any | null;
   paymentService: any | null;
   reportingService: any | null;
   userService: UserService | null;
@@ -46,6 +49,20 @@ export interface Services {
   contactWorkflowOrchestrator: any | null;
   secureStorageService: any | null;
   reminderService: any | null;
+  companyExtractionService: any | null;
+  companyDeduplicationService: any | null;
+  taggingService: any | null;
+  companyIntelligenceService: any | null;
+  relationshipService: any | null;
+
+  // THE 7 CORE KNOWLEDGE GRAPH SERVICES - THE ONLY SERVICES THAT MATTER
+  kgEntityService: any | null;        // EntityService - handles all entity CRUD
+  kgRelationshipService: any | null;  // RelationshipService - handles all relationships
+  kgSearchService: any | null;        // SearchService - unified search
+  kgIntelligenceService: any | null;  // IntelligenceService - AI/ML features
+  kgWorkflowService: any | null;      // WorkflowService - business workflows
+  kgSettingsService: any | null;      // SettingsService - settings as KG entities
+  kgUserService: any | null;          // UserService - user management as KG entities
 }
 
 /**

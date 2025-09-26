@@ -106,7 +106,7 @@ USAGE EXAMPLES:
 INTEGRATION NOTES:
 
 1. IPC Communication:
-   - All components use window.api.invoke() for backend communication
+   - All components use window.kg.invoke() for backend communication
    - Proper error handling with ServiceResult pattern
    - Loading states and progress indicators
 

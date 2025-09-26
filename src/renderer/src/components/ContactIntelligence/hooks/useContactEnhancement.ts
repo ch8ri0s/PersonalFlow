@@ -28,8 +28,8 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
     try {
-      if (window.api?.analytics?.track) {
-        window.api.analytics.track(eventName, data);
+      if (window.kg?.analytics?.track) {
+        window.kg.analytics.track(eventName, data);
       }
     } catch (error) {
       logger.warn('Analytics tracking failed:', { error });
@@ -52,7 +52,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const loadContact = useCallback(async (contactId: string) => {
     try {
-      const result = await window.api.getContactById(contactId);
+      const result = await window.kg.getContactById(contactId);
       if (result.success) {
         setContact(result.data);
         return result.data;
@@ -115,7 +115,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
       }
       
       addDebugInfo('Calling publicLinkedIn.enhanceContact...');
-      const result = await window.api.publicLinkedIn.enhanceContact(contactData);
+      const result = await window.kg.publicLinkedIn.enhanceContact(contactData);
       
       if (result.success) {
         addDebugInfo('✓ Enhancement completed successfully');

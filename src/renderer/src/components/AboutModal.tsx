@@ -48,7 +48,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
 
   const loadAppInfo = async () => {
     try {
-      const info = await window.api.invoke('system:getAppInfo');
+      const info = await window.kg.invoke('system:getAppInfo');
       const systemInfo: SystemInfo = {
         version: info.version,
         isDev: info.isDev,
@@ -122,7 +122,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
     
     try {
       // Check for updates via electron-updater
-      const updateResult = await window.api.invoke('check-for-updates');
+      const updateResult = await window.kg.invoke('check-for-updates');
       
       if (updateResult && updateResult.updateInfo) {
         setLatestRelease({
@@ -175,16 +175,16 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
 
   const handleDownloadUpdate = () => {
     if (latestRelease?.html_url) {
-      window.api.invoke('system:openExternal', latestRelease.html_url);
+      window.kg.invoke('system:openExternal', latestRelease.html_url);
     } else {
       // Fallback to GitHub releases page
-      window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases');
+      window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases');
     }
   };
 
   const handleInstallUpdate = async () => {
     try {
-      await window.api.invoke('install-update');
+      await window.kg.invoke('install-update');
     } catch (error) {
       logger.error('Failed to install update:', { error: error instanceof Error ? error.message : String(error) });
     }
@@ -334,7 +334,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
                   <Button
                     variant="ghost"
                     className="justify-start"
-                    onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow')}
+                    onClick={() => window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow')}
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     GitHub Repository
@@ -342,7 +342,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
                   <Button
                     variant="ghost"
                     className="justify-start"
-                    onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases')}
+                    onClick={() => window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases')}
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     Release Notes
@@ -350,7 +350,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
                   <Button
                     variant="ghost"
                     className="justify-start"
-                    onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/issues')}
+                    onClick={() => window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/issues')}
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     Report Issues

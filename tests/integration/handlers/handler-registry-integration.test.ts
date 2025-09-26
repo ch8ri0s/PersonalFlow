@@ -134,20 +134,20 @@ describe('HandlerRegistry Integration Tests', () => {
       await HandlerRegistry.registerAll(fakeIpc.ipcMain, mockServices);
 
       // Test CRUD operations
-      const createResult = await fakeIpc.invoke('contact:create', { firstName: 'John', lastName: 'Doe' });
+      const createResult = await fakeIpc.invoke('entity:create', { type: 'Contact', data: { firstName: 'John', lastName: 'Doe' });
       expect(createResult.success).toBe(true);
       expect(createResult.data.firstName).toBe('John');
 
-      const getResult = await fakeIpc.invoke('contact:getById', '123');
+      const getResult = await fakeIpc.invoke('entity:get', '123');
       expect(getResult.success).toBe(true);
 
-      const updateResult = await fakeIpc.invoke('contact:update', '123', { firstName: 'Jane' });
+      const updateResult = await fakeIpc.invoke('entity:update', '123', { firstName: 'Jane' });
       expect(updateResult.success).toBe(true);
 
-      const deleteResult = await fakeIpc.invoke('contact:delete', '123');
+      const deleteResult = await fakeIpc.invoke('entity:delete', '123');
       expect(deleteResult.success).toBe(true);
 
-      const getAllResult = await fakeIpc.invoke('contact:getAll', {});
+      const getAllResult = await fakeIpc.invoke('entity:getByType', {});
       expect(getAllResult.success).toBe(true);
       expect(Array.isArray(getAllResult.data)).toBe(true);
     });
@@ -156,7 +156,7 @@ describe('HandlerRegistry Integration Tests', () => {
       await HandlerRegistry.registerAll(fakeIpc.ipcMain, mockServices);
 
       // Test custom contact handlers
-      const searchResult = await fakeIpc.invoke('contact:search', 'John');
+      const searchResult = await fakeIpc.invoke('search:semantic', 'John');
       expect(searchResult.success).toBe(true);
 
       const byUserResult = await fakeIpc.invoke('contact:getByUser', 'user123');
@@ -213,7 +213,7 @@ describe('HandlerRegistry Integration Tests', () => {
       expect(results.totalEntities).toBeLessThan(4); // Should have less than all entities
 
       // Contact handlers should be registered
-      const contactResult = await fakeIpc.invoke('contact:getAll', {});
+      const contactResult = await fakeIpc.invoke('entity:getByType', {});
       expect(contactResult.success).toBe(true);
 
       // Intelligence handlers should be registered
@@ -238,11 +238,11 @@ describe('HandlerRegistry Integration Tests', () => {
       await HandlerRegistry.registerAll(fakeIpc.ipcMain, errorServices);
 
       // Test service error propagation
-      const createResult = await fakeIpc.invoke('contact:create', { firstName: 'John' });
+      const createResult = await fakeIpc.invoke('entity:create', { type: 'Contact', data: { firstName: 'John' });
       expect(createResult.success).toBe(false);
       expect(createResult.error).toBeTruthy();
 
-      const getAllResult = await fakeIpc.invoke('contact:getAll', {});
+      const getAllResult = await fakeIpc.invoke('entity:getByType', {});
       expect(getAllResult.success).toBe(false);
       expect(getAllResult.error).toBe('Validation failed');
     });
@@ -303,8 +303,8 @@ describe('HandlerRegistry Integration Tests', () => {
       await HandlerRegistry.registerAll(fakeIpc.ipcMain, mockServices);
 
       // Perform operations that should be cached
-      const firstCall = await fakeIpc.invoke('contact:getById', '123');
-      const secondCall = await fakeIpc.invoke('contact:getById', '123');
+      const firstCall = await fakeIpc.invoke('entity:get', '123');
+      const secondCall = await fakeIpc.invoke('entity:get', '123');
 
       expect(firstCall.success).toBe(true);
       expect(secondCall.success).toBe(true);
@@ -313,7 +313,7 @@ describe('HandlerRegistry Integration Tests', () => {
       HandlerRegistry.clearAllCaches();
 
       // Should still work after cache clear
-      const thirdCall = await fakeIpc.invoke('contact:getById', '123');
+      const thirdCall = await fakeIpc.invoke('entity:get', '123');
       expect(thirdCall.success).toBe(true);
     });
   });
@@ -336,14 +336,14 @@ describe('HandlerRegistry Integration Tests', () => {
       await HandlerRegistry.registerAll(fakeIpc.ipcMain, mockServices);
 
       const concurrentCalls = Array.from({ length: 10 }, (_, i) =>
-        fakeIpc.invoke('contact:create', { firstName: `User${i}`, lastName: 'Test' })
+        fakeIpc.invoke('entity:create', { type: 'Contact', data: { firstName: `User${i}`, lastName: 'Test' })
       );
 
       const results = await Promise.all(concurrentCalls);
 
       results.forEach((result, index) => {
         expect(result.success).toBe(true);
-        expect(result.data.firstName).toBe(`User${index}`);
+        expect(result.data.properties.first_name).toBe(`User${index}`);
       });
     });
   });
@@ -404,7 +404,7 @@ describe('HandlerRegistry Integration Tests', () => {
       await HandlerRegistry.registerAll(fakeIpc.ipcMain, mockServices);
 
       // Test that legacy event names still work
-      const legacyResult = await fakeIpc.invoke('contact:create', { firstName: 'Legacy', lastName: 'Test' });
+      const legacyResult = await fakeIpc.invoke('entity:create', { type: 'Contact', data: { firstName: 'Legacy', lastName: 'Test' });
       expect(legacyResult.success).toBe(true);
 
       // Test result format compatibility

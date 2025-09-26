@@ -2,7 +2,7 @@
  * Migration: notes-table
  * Created at: 2025-08-05T10:55:24.037Z
  */
-import { Database } from 'better-sqlite3';
+import { Database } from 'better-sqlite3-multiple-ciphers';
 import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {

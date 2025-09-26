@@ -13,8 +13,8 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({ className = '' }) => {
     const feedbackUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSdGH4JR-qvGiI7XwknoExlcSPekgzukDWcWepsSufoADbIftQ/viewform?usp=header';
     
     // Use Electron's shell to open external URL
-    if (window.api) {
-      window.api.invoke('open-external-url', feedbackUrl);
+    if (window.kg) {
+      window.kg.invoke('open-external-url', feedbackUrl);
     } else {
       // Fallback for web version
       window.open(feedbackUrl, '_blank', 'width=800,height=600');

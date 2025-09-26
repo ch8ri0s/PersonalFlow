@@ -31,7 +31,7 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
 
   const handleSaveNote = async (noteId: string) => {
     try {
-      const result = await window.api.invoke('note:update', noteId, {
+      const result = await window.kg.invoke('note:update', noteId, {
         content: editingContent,
       });
 
@@ -54,7 +54,7 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
 
   const handleDeleteNote = async (noteId: string) => {
     try {
-      const result = await window.api.invoke('note:delete', noteId);
+      const result = await window.kg.invoke('note:delete', noteId);
 
       if (result?.success) {
         await onNotesUpdate();
@@ -70,7 +70,7 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
     if (!newNoteContent.trim()) return;
 
     try {
-      const result = await window.api.invoke('note:create', {
+      const result = await window.kg.invoke('note:create', {
         contact_id: contact.id,
         content: newNoteContent,
         created_at: new Date().toISOString(),

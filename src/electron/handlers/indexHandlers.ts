@@ -688,7 +688,6 @@ export async function registerAllHandlers(
         retryable: true, // Background service - should retry
       },
       {
-<<<<<<< HEAD
         name: 'companyIntelligence',
         register: async () => {
           if (!services.db) {
@@ -700,7 +699,6 @@ export async function registerAllHandlers(
 
           logger.info('Initializing company intelligence handlers');
           try {
-            // Initialize the company intelligence handlers
             await initializeCompanyIntelligenceHandlers(services.db);
 
             const companyIntelligenceEvents = [
@@ -727,8 +725,9 @@ export async function registerAllHandlers(
             return [];
           }
         },
-        requires: ['db'], // Only require database, other services are optional
-=======
+        requires: ['db'],
+      },
+      {
         name: 'Clerk Authentication',
         register: async () => {
           const clerkAuthEvents = await registerClerkAuthenticationHandlers(
@@ -742,7 +741,6 @@ export async function registerAllHandlers(
           return clerkAuthEvents;
         },
         requires: ['clerkAuthenticationService', 'subscriptionService', 'featureGatingService'],
->>>>>>> 579d775 (feat: Implement comprehensive Clerk.com authentication integration)
       },
     ];
 

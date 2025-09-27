@@ -10,6 +10,7 @@ import { logger, logError } from '../utils/logger';
 import { showErrorDialog } from './windowManager';
 import { Services } from '../types/services';
 import { MainDatabaseService } from '../main/db/MainDatabaseService';
+import { paths } from './appSetup';
 
 // Import ONLY the 7 core KG services
 import { EntityService } from '../services/kg/EntityService';
@@ -61,11 +62,10 @@ export async function initializeServices(): Promise<Services> {
     initializeAIConfig();
     logger.info('AI configuration initialized');
 
-    // Initialize database
-    const dbPath = path.join(app.getPath('userData'), 'database.sqlite');
-    const db = new MainDatabaseService();
+    // Initialize database using canonical path from appSetup
+    const db = new MainDatabaseService(paths.dbPath);
     await db.initialize();
-    logger.info('Database initialized');
+    logger.info('Database initialized', { path: paths.dbPath });
 
     // Initialize transaction manager and validation service
     const transactionManager = new TransactionManager(db as any);

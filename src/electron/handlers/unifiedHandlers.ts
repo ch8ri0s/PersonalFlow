@@ -73,6 +73,23 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
     }
   });
 
+  ipcMain.handle('kg:entity:query', async (_, params: { sql: string; params?: any[] }) => {
+    try {
+      const db = services.kgEntityService?.['db'] as any;
+      if (!db || !db.db) {
+        return { success: false, error: 'Database not available' };
+      }
+
+      const stmt = db.db.prepare(params.sql);
+      const results = stmt.all(...(params.params || []));
+
+      return { success: true, data: results };
+    } catch (error) {
+      logger.error('Entity query error:', error as any);
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  });
+
   // ===== RELATIONSHIP OPERATIONS =====
   ipcMain.handle('kg:relation:create', async (_, params: { fromId: string; toId: string; type: string; properties?: any }) => {
     try {
@@ -444,7 +461,11 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       if (action === 'log') {
         // Handle frontend logging
         const { level = 'info', message, ...metadata } = data || {};
-        logger[level](`[Frontend] ${message}`, metadata);
+        const logMethod = (logger as any)[level];
+        if (typeof logMethod !== 'function') {
+          return { success: false, error: `Unknown log level: ${level}` };
+        }
+        logMethod.call(logger, `[Frontend] ${message}`, metadata);
         return { success: true };
       }
 

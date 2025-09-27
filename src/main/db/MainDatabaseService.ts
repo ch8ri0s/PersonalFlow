@@ -7,13 +7,15 @@ import { app } from 'electron';
 import * as path from 'path';
 import Database from 'better-sqlite3';
 import { logger } from '../../utils/logger';
+import { paths } from '../../electron/appSetup';
 
 export class MainDatabaseService {
   private db: Database.Database | null = null;
   private dbPath: string;
 
   constructor(dbPath?: string) {
-    this.dbPath = dbPath || path.join(app.getPath('userData'), 'database.sqlite');
+    // Use injected path or canonical default from appSetup
+    this.dbPath = dbPath || paths.dbPath;
   }
 
   async initialize(): Promise<void> {

@@ -23,19 +23,19 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
 
   useEffect(() => {
     // Listen for update events from main process
-    const handleUpdateAvailable = (info: UpdateInfo) => {
+    const handleUpdateAvailable = (_event: unknown, info: UpdateInfo) => {
       logger.info('Update available:', info);
       setUpdateInfo(info);
       setIsVisible(true);
     };
 
-    const handleUpdateDownloaded = (info: UpdateInfo) => {
+    const handleUpdateDownloaded = (_event: unknown, info: UpdateInfo) => {
       logger.info('Update downloaded:', info);
       setIsDownloading(false);
       setDownloadProgress(100);
     };
 
-    const handleDownloadProgress = (progress: any) => {
+    const handleDownloadProgress = (_event: unknown, progress: any) => {
       logger.info('Download progress:', progress);
       setDownloadProgress(progress.percent || 0);
     };

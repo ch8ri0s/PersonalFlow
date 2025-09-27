@@ -21,7 +21,7 @@ const dbPath =
     homedir(),
     'Library',
     'Application Support',
-    'personalflow',
+    'PersonalFlow',
     'database.db'
   );
 

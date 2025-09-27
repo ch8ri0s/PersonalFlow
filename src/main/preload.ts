@@ -107,12 +107,31 @@ const invokeAPI = {
   query: (operation: string, params?: any) => ipcRenderer.invoke(operation, params)
 };
 
+const listenerRegistry = new Map<
+  string,
+  Map<(arg?: any) => void, (_: IpcRendererEvent, arg: any) => void>
+>();
+
 const eventAPI = {
   on: (channel: string, callback: (arg?: any) => void) => {
     if (isValidEvent(channel)) {
       const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
+
+      let channelListeners = listenerRegistry.get(channel);
+      if (!channelListeners) {
+        channelListeners = new Map();
+        listenerRegistry.set(channel, channelListeners);
+      }
+      channelListeners.set(callback, listener);
+
       ipcRenderer.on(channel, listener);
-      return () => ipcRenderer.removeListener(channel, listener);
+      return () => {
+        ipcRenderer.removeListener(channel, listener);
+        channelListeners!.delete(callback);
+        if (channelListeners!.size === 0) {
+          listenerRegistry.delete(channel);
+        }
+      };
     }
 
     log.warn(`Invalid event channel: ${channel}`);
@@ -121,15 +140,28 @@ const eventAPI = {
 
   off: (channel: string, callback?: (arg?: any) => void) => {
     if (callback) {
-      ipcRenderer.removeListener(channel, callback as any);
-    } else {
-      ipcRenderer.removeAllListeners(channel);
+      const channelListeners = listenerRegistry.get(channel);
+      const listener = channelListeners?.get(callback);
+      if (listener) {
+        ipcRenderer.removeListener(channel, listener);
+        channelListeners!.delete(callback);
+        if (channelListeners!.size === 0) {
+          listenerRegistry.delete(channel);
+        }
+      } else {
+        log.warn(`No registered listener found for channel: ${channel}`);
+      }
+      return;
     }
+
+    ipcRenderer.removeAllListeners(channel);
+    listenerRegistry.delete(channel);
   },
 
   removeAllListeners: (channel?: string) => {
     if (channel) {
       ipcRenderer.removeAllListeners(channel);
+      listenerRegistry.delete(channel);
     } else {
       ipcRenderer.removeAllListeners('sync-progress');
       ipcRenderer.removeAllListeners('import-progress');
@@ -139,6 +171,7 @@ const eventAPI = {
       ipcRenderer.removeAllListeners('download-progress');
       ipcRenderer.removeAllListeners('data-changed');
       ipcRenderer.removeAllListeners('linkedin:profileCandidates');
+      listenerRegistry.clear();
     }
   }
 };

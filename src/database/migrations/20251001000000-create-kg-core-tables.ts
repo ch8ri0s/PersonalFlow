@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 
-export async function up(db: Database.Database): Promise<void> {
+export async function up(db: Database): Promise<void> {
   console.log('Creating core Knowledge Graph tables...');
 
   // Create entities table if it doesn't exist
@@ -12,9 +12,16 @@ export async function up(db: Database.Database): Promise<void> {
       properties JSON,
       embedding BLOB,
       confidence REAL DEFAULT 1.0,
+      source TEXT,
+      is_current INTEGER DEFAULT 1,
+      valid_from DATETIME,
+      valid_to DATETIME,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      deleted_at DATETIME
+      deleted_at DATETIME,
+      created_by TEXT,
+      updated_by TEXT,
+      encrypted_properties TEXT
     )
   `);
 
@@ -27,9 +34,12 @@ export async function up(db: Database.Database): Promise<void> {
       relation_type TEXT NOT NULL,
       properties JSON,
       confidence REAL DEFAULT 1.0,
+      source TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       deleted_at DATETIME,
+      created_by TEXT,
+      updated_by TEXT,
       FOREIGN KEY (from_entity_id) REFERENCES entities(id) ON DELETE CASCADE,
       FOREIGN KEY (to_entity_id) REFERENCES entities(id) ON DELETE CASCADE
     )

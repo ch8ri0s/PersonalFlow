@@ -524,7 +524,7 @@ const Contacts: React.FC = () => {
       />
 
       <TableCard
-        title="
+        title=""
         elevation="sm"
         aria-label="Contacts table"
         contentId="contacts-table"

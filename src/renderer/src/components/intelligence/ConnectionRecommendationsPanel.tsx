@@ -95,9 +95,9 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
       logger.info('Fetching connection recommendations', { contactId, limit });
 
       // Get connection recommendations
-      const recommendationsResult = await window.kg.invoke('relationship:getConnectionRecommendations', 
-        contactId || '', 
+      const recommendationsResult = await window.kg.invoke('relationship:getConnectionRecommendations',
         {
+          contactId: contactId || '',
           limit,
           criteria: 'mutual_connections', // Could be made configurable
         }
@@ -146,7 +146,8 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
       ));
 
       // Call backend to update status (if such an endpoint exists)
-      await window.kg.invoke('relationship:updateRecommendationStatus', recommendationId, {
+      await window.kg.invoke('relationship:updateRecommendationStatus', {
+        recommendationId,
         status: action,
         timestamp: new Date().toISOString(),
       });

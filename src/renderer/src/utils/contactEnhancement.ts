@@ -37,7 +37,7 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
         hasLastName: !!contact.last_name,
         hasCompany: !!contact.company 
       });
-      const result = await window.kg.enhanceContact(contact);
+      const result = await window.kg.invoke('contact:enhance', { contact });
       
       // If successful, return the result
       if (result && result.success) {

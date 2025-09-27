@@ -31,8 +31,9 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
 
   const handleSaveNote = async (noteId: string) => {
     try {
-      const result = await window.kg.invoke('note:update', noteId, {
-        content: editingContent,
+      const result = await window.kg.invoke('note:update', {
+        id: noteId,
+        updates: { content: editingContent }
       });
 
       if (result?.success) {

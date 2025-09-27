@@ -106,7 +106,7 @@ const Companies: React.FC = () => {
         }
       />
 
-      <TableCard title=" elevation="sm" aria-label="Companies table"
+      <TableCard title="" elevation="sm" aria-label="Companies table"
 contentId="companies-table">
         <VirtualizedCompaniesTable ref={companiesTableRef} />
       </TableCard>

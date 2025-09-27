@@ -170,29 +170,75 @@ class UnifiedDataService {
         }
       }
 
-      // Standard KG query
-      const result = await window.kg.invoke('kg:query', { query });
-      
+      // Route to appropriate KG-first API based on operation
+      const entityType = this.mapEntityType(query.entityType);
+      let result: any;
+
+      switch (query.operation) {
+        case 'get':
+          if (query.id) {
+            result = await window.kg.entity.get({ id: query.id });
+          } else {
+            result = await window.kg.entity.getByType({
+              type: entityType,
+              filters: query.filters
+            });
+          }
+          break;
+
+        case 'create':
+          result = await window.kg.entity.create({
+            type: entityType,
+            data: query.data
+          });
+          break;
+
+        case 'update':
+          result = await window.kg.entity.update({
+            id: query.id!,
+            updates: query.data
+          });
+          break;
+
+        case 'delete':
+          result = await window.kg.entity.delete({ id: query.id! });
+          break;
+
+        case 'search':
+          result = await window.kg.search.fullText(
+            query.searchTerm || '',
+            [entityType]
+          );
+          break;
+
+        default:
+          return {
+            success: false,
+            data: null as T,
+            error: `Unsupported operation: ${query.operation}`
+          };
+      }
+
       // Cache successful get operations
       if (query.operation === 'get' && result.success && result.data) {
         const cacheKey = this.getCacheKey(query);
         this.entityCache.set(cacheKey, result.data);
       }
-      
+
       // Clear cache and notify subscribers of changes
       if (['create', 'update', 'delete'].includes(query.operation) && result.success) {
         // Clear cache for this entity type to force fresh data on next query
         this.clearCache(query.entityType);
-        
+
         this.notifySubscribers({
           entityType: query.entityType,
-          operation: query.operation === 'create' ? 'created' : 
+          operation: query.operation === 'create' ? 'created' :
                     query.operation === 'update' ? 'updated' : 'deleted',
           entityId: query.id || result.data?.id,
           data: result.data
         });
       }
-      
+
       return result;
     } catch (error) {
       return {
@@ -376,13 +422,19 @@ class UnifiedDataService {
     }
   }
 
+  private mapEntityType(entityType: EntityType): string {
+    // Convert lowercase entity types to PascalCase for KG API
+    // 'company' -> 'Company', 'contact' -> 'Contact'
+    return entityType.charAt(0).toUpperCase() + entityType.slice(1);
+  }
+
   private getCacheKey(query: UnifiedQuery): string {
     const parts = [query.entityType as string, query.operation as string];
-    
+
     if (query.id) parts.push(query.id as string);
     if (query.filters) parts.push(JSON.stringify(query.filters));
     if (query.relations) parts.push(query.relations.join(','));
-    
+
     return parts.join(':');
   }
 

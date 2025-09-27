@@ -359,7 +359,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
                   <div className="flex items-start justify-between">
                     <div className="flex items-start space-x-3 flex-1">
                       <Avatar className="h-10 w-10">
-                        <AvatarImage src=" />
+                        <AvatarImage src="" />
                         <AvatarFallback>
                           {suggestion.name
                             .split(' ')

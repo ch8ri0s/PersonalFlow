@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/indexHandlers';
+import { registerAllHandlers } from '../../../src/electron/handlers/unifiedHandlers';
 import type { Services } from '../../../src/types/services';
 
 vi.mock('electron', () => ({
@@ -70,19 +70,19 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     // KG services only
     const services = {
-      entityService,
-      relationshipService: {} as any,
-      workflowService,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: entityService,
+      kgRelationshipService: {} as any,
+      kgWorkflowService: workflowService,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
     // Test entity creation
-    const res = await invoke('entity:create', {
+    const res = await invoke('kg:entity:create', {
       type: 'Company',
       data: {
         name: 'Analytical Engines',
@@ -101,7 +101,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
     expect(res?.data?.name).toBe('Analytical Engines');
 
     // Test entity retrieval
-    const read = await invoke('entity:get', { id: 'company-co_1' });
+    const read = await invoke('kg:entity:get', { id: 'company-co_1' });
 
     expect(entityService.getEntity).toHaveBeenCalledWith('company-co_1');
     expect(read?.success).toBe(true);
@@ -109,75 +109,51 @@ describe('IPC | entity:create Company (KG-first)', () => {
     expect(read?.data?.name).toBe('Analytical Engines');
   });
 
-  it('creates Company using WorkflowService with additional processing', async () => {
+  it('creates Company entity with basic properties', async () => {
     const { ipcMain, invoke } = createFakeIpc();
 
-    const workflowService = {
-      createCompany: vi.fn().mockResolvedValue({
+    const entityService = {
+      createEntity: vi.fn().mockResolvedValue({
         success: true,
         data: {
-          company: {
-            id: 'company-co_2',
-            type: 'Company',
+          id: 'company-co_2',
+          type: 'Company',
+          name: 'Ada Corp',
+          properties: {
             name: 'Ada Corp',
-            properties: {
-              name: 'Ada Corp',
-              industry: 'Software',
-              website: 'https://ada-corp.com',
-              size: '50-100 employees',
-            },
+            industry: 'Software',
+            size: '50-100 employees',
           },
-          website: {
-            id: 'website-w_1',
-            type: 'Website',
-            properties: {
-              url: 'https://ada-corp.com',
-              is_primary: true,
-            },
-          },
-          relations: [{
-            id: 'relation-1',
-            from_entity_id: 'company-co_2',
-            to_entity_id: 'website-w_1',
-            relation_type: 'has_website',
-            properties: { is_primary: true },
-          }],
+          created_at: new Date().toISOString(),
         },
       }),
     };
 
     const services = {
-      entityService: {} as any,
-      relationshipService: {} as any,
-      workflowService,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: entityService,
+      kgRelationshipService: {} as any,
+      kgWorkflowService: {} as any,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
     const payload = {
-      company: {
-        name: 'Ada Corp',
-        industry: 'Software',
-        size: '50-100 employees',
-      },
-      website: {
-        url: 'https://ada-corp.com',
-        is_primary: true,
-      },
+      name: 'Ada Corp',
+      industry: 'Software',
+      size: '50-100 employees',
     };
 
-    const res = await invoke('workflow:create-company', payload);
+    const res = await invoke('kg:entity:create', { type: 'Company', data: payload });
 
-    expect(workflowService.createCompany).toHaveBeenCalledWith(payload);
+    expect(entityService.createEntity).toHaveBeenCalledWith('Company', payload);
     expect(res?.success).toBe(true);
-    expect(res?.data?.company?.name).toBe('Ada Corp');
-    expect(res?.data?.website?.properties?.url).toBe('https://ada-corp.com');
-    expect(res?.data?.relations).toHaveLength(1);
-    expect(res?.data?.relations[0]?.relation_type).toBe('has_website');
+    expect(res?.data?.type).toBe('Company');
+    expect(res?.data?.name).toBe('Ada Corp');
+    expect(res?.data?.properties?.industry).toBe('Software');
   });
 
   it('handles Company entity creation validation errors', async () => {
@@ -191,13 +167,13 @@ describe('IPC | entity:create Company (KG-first)', () => {
     };
 
     const services = {
-      entityService,
-      relationshipService: {} as any,
-      workflowService: {} as any,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: entityService,
+      kgRelationshipService: {} as any,
+      kgWorkflowService: {} as any,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
@@ -207,7 +183,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
       // Missing required name field
     };
 
-    const res = await invoke('entity:create', {
+    const res = await invoke('kg:entity:create', {
       type: 'Company',
       data: invalidPayload,
     });
@@ -237,28 +213,28 @@ describe('IPC | entity:create Company (KG-first)', () => {
     };
 
     const services = {
-      entityService: {} as any,
-      relationshipService,
-      workflowService: {} as any,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: {} as any,
+      kgRelationshipService: relationshipService,
+      kgWorkflowService: {} as any,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
     const relationPayload = {
-      from_entity_id: 'contact-c_1',
-      to_entity_id: 'company-co_3',
-      relation_type: 'works_at',
+      fromId: 'contact-c_1',
+      toId: 'company-co_3',
+      type: 'works_at',
       properties: {
         job_title: 'CEO',
         start_date: '2024-01-01',
       },
     };
 
-    const res = await invoke('relation:create', relationPayload);
+    const res = await invoke('kg:relation:create', relationPayload);
 
     expect(relationshipService.createRelation).toHaveBeenCalledWith(
       'contact-c_1',
@@ -297,19 +273,19 @@ describe('IPC | entity:create Company (KG-first)', () => {
     };
 
     const services = {
-      entityService,
-      relationshipService: {} as any,
-      workflowService: {} as any,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: entityService,
+      kgRelationshipService: {} as any,
+      kgWorkflowService: {} as any,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
     // Test startup company
-    const startup = await invoke('entity:create', {
+    const startup = await invoke('kg:entity:create', {
       type: 'Company',
       data: {
         name: 'StartupCorp',
@@ -323,7 +299,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
     expect(startup?.data?.properties?.stage).toBe('Series A');
 
     // Test enterprise company
-    const enterprise = await invoke('entity:create', {
+    const enterprise = await invoke('kg:entity:create', {
       type: 'Company',
       data: {
         name: 'Enterprise Inc',
@@ -337,3 +313,4 @@ describe('IPC | entity:create Company (KG-first)', () => {
     expect(enterprise?.data?.properties?.size).toBe('1000+ employees');
   });
 });
+

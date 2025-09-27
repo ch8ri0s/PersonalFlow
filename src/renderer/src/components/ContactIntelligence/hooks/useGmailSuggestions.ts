@@ -57,7 +57,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
       const limit = state.pagination.itemsPerPage;
       const offset = (page - 1) * limit;
       
-      const result = await window.kg.invoke('gmail:getContactSuggestions', limit, offset);
+      const result = await window.kg.invoke('gmail:getContactSuggestions', { limit, offset });
 
       if (result.success && result.data) {
         const suggestions = result.data;
@@ -155,7 +155,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      const result = await window.kg.gmail.rejectSuggestion(suggestionId, reason);
+      const result = await window.kg.invoke('gmail:rejectSuggestion', { suggestionId, reason });
       
       if (result.success) {
         // Remove the rejected suggestion from the list

@@ -1,12 +1,33 @@
 /**
  * Service Readiness Hook
- * 
+ *
  * Handles checking if services are ready and provides a way to wait for them
  * to prevent race conditions when calling API methods.
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+
+interface ServiceReadinessStatus {
+  ready: boolean;
+  coreServicesReady: boolean;
+  availableServices: string[];
+  unavailableServices: string[];
+  totalServices: number;
+}
+
+interface ServiceResult<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+function unwrapServiceResult(result: any): ServiceReadinessStatus {
+  if (result?.success && result.data) {
+    return result.data as ServiceReadinessStatus;
+  }
+  return result as ServiceReadinessStatus;
+}
 
 interface ServiceReadinessState {
   ready: boolean;
@@ -30,12 +51,10 @@ export function useServiceReadiness() {
       setState(prev => ({ ...prev, loading: true, error: null }));
       
       const result = await window.kg.isServicesReady();
-      
-      // Handle ServiceResult wrapper - extract data from the result
-      const statusData = result.success ? result.data : result;
-      
+      const statusData = unwrapServiceResult(result);
+
       setState({
-        ready: statusData.ready,
+        ready: statusData.ready || false,
         availableServices: statusData.availableServices || [],
         totalServices: statusData.totalServices || 0,
         loading: false,
@@ -71,9 +90,9 @@ export function useServiceReadiness() {
       
       // Get fresh status instead of using stale state
       const result = await window.kg.isServicesReady();
-      const statusData = result.success ? result.data : result;
-      
-      if (statusData.ready) {
+      const statusData = unwrapServiceResult(result);
+
+      if (statusData?.ready) {
         return true;
       }
       
@@ -127,10 +146,10 @@ export function useSafeApiCall() {
     // Just check if core services are ready
     if (!requireAllServices) {
       const result = await window.kg.isServicesReady();
-      const statusData = result.success ? result.data : result;
-      
+      const statusData = unwrapServiceResult(result);
+
       // Check if core services are ready
-      if (statusData.coreServicesReady) {
+      if (statusData?.coreServicesReady) {
         logger.debug('Core services ready, proceeding', { 
           available: statusData.availableServices?.length || 0, 
           unavailable: statusData.unavailableServices?.length || 0,

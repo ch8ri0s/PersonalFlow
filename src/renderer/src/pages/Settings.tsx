@@ -199,7 +199,7 @@ const SettingsPage: FC<SettingsProps> = ({
     template: string
   ) => {
     try {
-      const result = await window.kg.invoke('saveCustomPrompt', category, promptId, template);
+      const result = await window.kg.invoke('saveCustomPrompt', { category, promptId, template });
 
       if (result.success) {
         showMessage('success', 'Prompt updated successfully');

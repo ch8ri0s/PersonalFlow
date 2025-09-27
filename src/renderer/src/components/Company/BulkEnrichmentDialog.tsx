@@ -65,7 +65,6 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
 
     // Listen for progress updates from main process
     const handleProgress = (
-      event: any,
       progressData: BulkEnrichmentProgress
     ) => {
       setProgress(progressData);

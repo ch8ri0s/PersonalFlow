@@ -21,8 +21,7 @@ export const syncContactMethods = async (
     );
     const existingResult = await window.kg.invoke(
       'contact:getContactMethods',
-      contactId,
-      methodType
+      { contactId, methodType }
     );
     logger.info(`Existing ${methodType} methods result:`, existingResult);
     const existingMethods = existingResult?.success ? existingResult.data : [];
@@ -33,7 +32,7 @@ export const syncContactMethods = async (
         logger.info(`Removing ${methodType} method:`, existing);
         const removeResult = await window.kg.invoke(
           'contact:removeContactMethod',
-          existing.id
+          { methodId: existing.id }
         );
         logger.info(`Remove ${methodType} result:`, removeResult);
 
@@ -59,8 +58,8 @@ export const syncContactMethods = async (
         });
         const addResult = await window.kg.invoke(
           'contact:addContactMethod',
-          contactId,
           {
+            contactId,
             type: methodType,
             subtype: defaultSubtype,
             value: value,
@@ -84,9 +83,11 @@ export const syncContactMethods = async (
         if (existingMethod && existingMethod.is_primary !== shouldBePrimary) {
           const updateResult = await window.kg.invoke(
             'contact:updateContactMethod',
-            existingMethod.id,
             {
-              is_primary: shouldBePrimary,
+              methodId: existingMethod.id,
+              updates: {
+                is_primary: shouldBePrimary,
+              }
             }
           );
           logger.info(`Update ${methodType} priority result:`, updateResult);
@@ -120,8 +121,7 @@ export const syncContactMethodsWithSubtype = async (
     // Get existing contact methods of this type
     const existingResult = await window.kg.invoke(
       'contact:getContactMethods',
-      contactId,
-      methodType
+      { contactId, methodType }
     );
     const existingMethods = existingResult?.success ? existingResult.data : [];
 
@@ -129,7 +129,7 @@ export const syncContactMethodsWithSubtype = async (
     for (const existing of existingMethods) {
       const stillExists = newValues.some((nv) => nv.value === existing.value);
       if (!stillExists) {
-        await window.kg.invoke('contact:removeContactMethod', existing.id);
+        await window.kg.invoke('contact:removeContactMethod', { methodId: existing.id });
       }
     }
 
@@ -141,7 +141,8 @@ export const syncContactMethodsWithSubtype = async (
       );
 
       if (!exists) {
-        await window.kg.invoke('contact:addContactMethod', contactId, {
+        await window.kg.invoke('contact:addContactMethod', {
+          contactId,
           type: methodType,
           subtype: subtype,
           value: value,
@@ -161,10 +162,12 @@ export const syncContactMethodsWithSubtype = async (
         ) {
           await window.kg.invoke(
             'contact:updateContactMethod',
-            existingMethod.id,
             {
-              is_primary: shouldBePrimary,
-              subtype: subtype,
+              methodId: existingMethod.id,
+              updates: {
+                is_primary: shouldBePrimary,
+                subtype: subtype,
+              }
             }
           );
         }

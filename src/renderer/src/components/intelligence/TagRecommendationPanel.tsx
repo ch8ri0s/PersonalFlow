@@ -105,7 +105,8 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
 
       // Get tag recommendations
       if (context === 'contact' && contactId) {
-        const result = await window.kg.invoke('contact:autoTag', contactId, {
+        const result = await window.kg.invoke('contact:autoTag', {
+          contactId,
           exclude_existing: true,
           max_suggestions: maxRecommendations,
         });
@@ -114,7 +115,8 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
           setRecommendations(result.data.suggestions || []);
         }
       } else if (context === 'company' && companyId) {
-        const result = await window.kg.invoke('company:autoTagContacts', companyId, {
+        const result = await window.kg.invoke('company:autoTagContacts', {
+          companyId,
           return_suggestions: true,
           max_suggestions: maxRecommendations,
         });

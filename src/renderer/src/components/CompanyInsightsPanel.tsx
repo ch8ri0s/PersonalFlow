@@ -90,17 +90,21 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
       // Try to get AI-powered insights if available
       let aiInsights: CompanyInsight[] = [];
       try {
-        if (window.kg?.ai?.generateCompanyInsights) {
-          const aiResult = await window.kg.ai.generateCompanyInsights({
-            companyName,
-            contacts,
-            observations,
-            relationships
-          });
-          
-          if (aiResult?.success && aiResult.data) {
-            aiInsights = aiResult.data;
+        const aiResult = await window.kg.intelligence.generateText(
+          `Analyze company insights for ${companyName} based on contacts and relationships`,
+          {
+            context: {
+              companyName,
+              contacts,
+              observations,
+              relationships
+            },
+            format: 'company_insights'
           }
+        );
+
+        if (aiResult?.success && aiResult.data) {
+          aiInsights = aiResult.data.insights || [];
         }
       } catch (aiError) {
         logger.info('AI insights not available, using local analysis');

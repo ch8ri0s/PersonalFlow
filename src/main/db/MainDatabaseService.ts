@@ -37,6 +37,10 @@ export class MainDatabaseService {
     }
   }
 
+  isConnected(): boolean {
+    return this.db !== null && this.db.open;
+  }
+
   // Simplified query methods for Knowledge Graph operations
   async query(sql: string, params?: any[]): Promise<any> {
     if (!this.db) throw new Error('Database not initialized');

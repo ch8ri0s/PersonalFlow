@@ -6,125 +6,159 @@ import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 
 // Simple fallback logger for preload context
 const log = {
-  error: (msg: string, ...args: any[]) => console.error(`[PRELOAD-ERROR] ${msg}`, ...args),
-  warn: (msg: string, ...args: any[]) => console.warn(`[PRELOAD-WARN] ${msg}`, ...args),
-  info: (msg: string, ...args: any[]) => console.info(`[PRELOAD-INFO] ${msg}`, ...args),
+  error: (msg: string, args?: any) => {
+    if (args) {
+      console.error(`[PRELOAD-ERROR] ${msg}`, args);
+    } else {
+      console.error(`[PRELOAD-ERROR] ${msg}`);
+    }
+  },
+  warn: (msg: string, args?: any) => {
+    if (args) {
+      console.warn(`[PRELOAD-WARN] ${msg}`, args);
+    } else {
+      console.warn(`[PRELOAD-WARN] ${msg}`);
+    }
+  },
+  info: (msg: string, args?: any) => {
+    if (args) {
+      console.info(`[PRELOAD-INFO] ${msg}`, args);
+    } else {
+      console.info(`[PRELOAD-INFO] ${msg}`);
+    }
+  }
 };
 
-// Knowledge Graph API for PersonalFlow CRM - TRUE KG-first architecture
-contextBridge.exposeInMainWorld('kg', {
-  // Generic invoke method for all KG operations (used by UnifiedDataService)
-  invoke: (channel: string, params?: any) => {
-    // Map common channel patterns to specific KG handlers
-    if (channel === 'kg:query') {
-      // Legacy query interface - map to appropriate KG operation
-      const { query } = params;
-      const { entityType, operation } = query;
+// Define nested APIs as separate constants for better contextBridge serialization
+const entityAPI = {
+  create: (params: { type: string; data: any }) => ipcRenderer.invoke('kg:entity:create', params),
+  get: (params: { id: string }) => ipcRenderer.invoke('kg:entity:get', params),
+  update: (params: { id: string; updates: any }) => ipcRenderer.invoke('kg:entity:update', { id: params.id, data: params.updates }),
+  delete: (params: { id: string }) => ipcRenderer.invoke('kg:entity:delete', params),
+  search: (params: { query: any }) => ipcRenderer.invoke('kg:entity:search', params.query),
+  getByType: (params: { type: string; filters?: any }) => ipcRenderer.invoke('kg:entity:getByType', params)
+};
 
-      if (entityType === 'contact' && operation === 'get') {
-        return ipcRenderer.invoke('kg:entity:getByType', { type: 'Contact', filters: query.filters });
-      } else if (entityType === 'contact' && operation === 'create') {
-        return ipcRenderer.invoke('kg:workflow:createContact', query.data);
-      } else if (entityType === 'contact' && operation === 'search') {
-        return ipcRenderer.invoke('kg:search:fullText', { query: query.searchTerm, entityTypes: ['Contact'] });
-      }
-      // Add more mappings as needed
-    }
+const relationAPI = {
+  create: (fromId: string, toId: string, type: string, properties?: any) =>
+    ipcRenderer.invoke('kg:relation:create', { fromId, toId, type, properties }),
+  get: (id: string) => ipcRenderer.invoke('kg:relation:get', { id }),
+  delete: (id: string) => ipcRenderer.invoke('kg:relation:delete', { id }),
+  traverse: (entityId: string, options?: any) => ipcRenderer.invoke('kg:relation:traverse', { entityId, options }),
+  network: (entityId: string, degrees?: number) => ipcRenderer.invoke('kg:relation:network', { entityId, degrees })
+};
 
-    // Direct channel mapping for specific operations
-    return ipcRenderer.invoke(channel, params);
-  },
+const searchAPI = {
+  semantic: (query: string, options?: any) => ipcRenderer.invoke('kg:search:semantic', { query, options }),
+  byEmail: (email: string) => ipcRenderer.invoke('kg:search:byEmail', { email }),
+  byPhone: (phone: string) => ipcRenderer.invoke('kg:search:byPhone', { phone }),
+  duplicates: (entityId: string) => ipcRenderer.invoke('kg:search:duplicates', { entityId }),
+  fullText: (query: string, entityTypes?: string[]) => ipcRenderer.invoke('kg:search:fullText', { query, entityTypes })
+};
 
-  // Legacy query method for backward compatibility
-  query: (operation: string, params?: any) => ipcRenderer.invoke(operation, params),
+const workflowAPI = {
+  createContact: (params: { data: any }) => ipcRenderer.invoke('kg:workflow:createContact', params.data),
+  mergeEntities: (params: { primaryEntityId: string; duplicateEntityIds: string[] }) =>
+    ipcRenderer.invoke('kg:workflow:mergeEntities', { primaryId: params.primaryEntityId, secondaryIds: params.duplicateEntityIds }),
+  importData: (params: { data: any; format: string }) => ipcRenderer.invoke('kg:workflow:import', params),
+  deduplicateAll: () => ipcRenderer.invoke('kg:workflow:deduplicateAll')
+};
 
-  // Core entity operations - all data operations go through Knowledge Graph
-  entity: {
-    create: (type: string, data: any) => ipcRenderer.invoke('kg:entity:create', { type, data }),
-    get: (id: string) => ipcRenderer.invoke('kg:entity:get', { id }),
-    update: (id: string, data: any) => ipcRenderer.invoke('kg:entity:update', { id, data }),
-    delete: (id: string) => ipcRenderer.invoke('kg:entity:delete', { id }),
-    search: (query: any) => ipcRenderer.invoke('kg:entity:search', query),
-    getByType: (type: string, filters?: any) => ipcRenderer.invoke('kg:entity:getByType', { type, filters })
-  },
+const intelligenceAPI = {
+  generateText: (prompt: string, options?: any) => ipcRenderer.invoke('kg:intelligence:generateText', { prompt, options }),
+  enrichEntity: (entityId: string, options?: any) => ipcRenderer.invoke('kg:intelligence:enrichEntity', { entityId, options }),
+  extractEntities: (text: string, options?: any) => ipcRenderer.invoke('kg:intelligence:extractEntities', { text, options }),
+  generateEmbedding: (text: string) => ipcRenderer.invoke('kg:intelligence:generateEmbedding', { text })
+};
 
-  // Relationship operations
-  relation: {
-    create: (fromId: string, toId: string, type: string, properties?: any) =>
-      ipcRenderer.invoke('kg:relation:create', { fromId, toId, type, properties }),
-    get: (id: string) => ipcRenderer.invoke('kg:relation:get', { id }),
-    delete: (id: string) => ipcRenderer.invoke('kg:relation:delete', { id }),
-    traverse: (entityId: string, options?: any) => ipcRenderer.invoke('kg:relation:traverse', { entityId, options }),
-    network: (entityId: string, degrees?: number) => ipcRenderer.invoke('kg:relation:network', { entityId, degrees })
-  },
+const settingsAPI = {
+  get: (key?: string) => ipcRenderer.invoke('kg:settings:get', { key }),
+  set: (key: string, value: any) => ipcRenderer.invoke('kg:settings:set', { key, value }),
+  getAll: () => ipcRenderer.invoke('kg:settings:getAll'),
+  update: (settings: any) => ipcRenderer.invoke('kg:settings:update', settings)
+};
 
-  // Unified search across all entities
-  search: {
-    semantic: (query: string, options?: any) => ipcRenderer.invoke('kg:search:semantic', { query, options }),
-    byEmail: (email: string) => ipcRenderer.invoke('kg:search:byEmail', { email }),
-    byPhone: (phone: string) => ipcRenderer.invoke('kg:search:byPhone', { phone }),
-    duplicates: (entityId: string) => ipcRenderer.invoke('kg:search:duplicates', { entityId }),
-    fullText: (query: string, entityTypes?: string[]) => ipcRenderer.invoke('kg:search:fullText', { query, entityTypes })
-  },
+const userAPI = {
+  getCurrent: () => ipcRenderer.invoke('kg:user:getCurrent'),
+  update: (data: any) => ipcRenderer.invoke('kg:user:update', data),
+  getPreferences: () => ipcRenderer.invoke('kg:user:getPreferences'),
+  setPreference: (key: string, value: any) => ipcRenderer.invoke('kg:user:setPreference', { key, value })
+};
 
-  // Workflow operations - business logic
-  workflow: {
-    createContact: (data: any) => ipcRenderer.invoke('kg:workflow:createContact', data),
-    mergeEntities: (primaryId: string, secondaryIds: string[]) =>
-      ipcRenderer.invoke('kg:workflow:mergeEntities', { primaryId, secondaryIds }),
-    importData: (data: any, format: string) => ipcRenderer.invoke('kg:workflow:import', { data, format }),
-    deduplicateAll: () => ipcRenderer.invoke('kg:workflow:deduplicateAll')
-  },
+// Simplified event validation without dictionary or array methods
+const isValidEvent = (channel: string): boolean => {
+  return channel === 'sync-progress' ||
+         channel === 'import-progress' ||
+         channel === 'services-ready' ||
+         channel === 'update-available' ||
+         channel === 'update-downloaded' ||
+         channel === 'download-progress' ||
+         channel === 'data-changed' ||
+         channel === 'linkedin:profileCandidates';
+};
 
-  // Intelligence/AI operations
-  intelligence: {
-    generateText: (prompt: string, options?: any) => ipcRenderer.invoke('kg:intelligence:generateText', { prompt, options }),
-    enrichEntity: (entityId: string, options?: any) => ipcRenderer.invoke('kg:intelligence:enrichEntity', { entityId, options }),
-    extractEntities: (text: string, options?: any) => ipcRenderer.invoke('kg:intelligence:extractEntities', { text, options }),
-    generateEmbedding: (text: string) => ipcRenderer.invoke('kg:intelligence:generateEmbedding', { text })
-  },
+const systemAPI = {
+  isServicesReady: () => ipcRenderer.invoke('kg:system:isReady'),
+  system: (action: string, data?: any) => ipcRenderer.invoke('kg:system:operation', { action, data })
+};
 
-  // Settings as entities in KG
-  settings: {
-    get: (key?: string) => ipcRenderer.invoke('kg:settings:get', { key }),
-    set: (key: string, value: any) => ipcRenderer.invoke('kg:settings:set', { key, value }),
-    getAll: () => ipcRenderer.invoke('kg:settings:getAll'),
-    update: (settings: any) => ipcRenderer.invoke('kg:settings:update', settings)
-  },
+const invokeAPI = {
+  invoke: (channel: string, params?: any) => ipcRenderer.invoke(channel, params),
+  query: (operation: string, params?: any) => ipcRenderer.invoke(operation, params)
+};
 
-  // User management through KG
-  user: {
-    getCurrent: () => ipcRenderer.invoke('kg:user:getCurrent'),
-    update: (data: any) => ipcRenderer.invoke('kg:user:update', data),
-    getPreferences: () => ipcRenderer.invoke('kg:user:getPreferences'),
-    setPreference: (key: string, value: any) => ipcRenderer.invoke('kg:user:setPreference', { key, value })
-  },
-
-  // System utilities
-  system: {
-    getAppInfo: () => ipcRenderer.invoke('system:info'),
-    openExternal: (url: string) => ipcRenderer.invoke('system:openExternal', url)
-  },
-
-  // Events - simple event system
-  on: (channel: string, callback: (...args: any[]) => void) => {
-    const validEvents = [
-      'sync-progress',
-      'import-progress',
-      'services-ready',
-      'update-available',
-      'data-changed'
-    ];
-
-    if (validEvents.includes(channel)) {
-      const listener = (_: IpcRendererEvent, ...args: any[]) => callback(...args);
+const eventAPI = {
+  on: (channel: string, callback: (arg?: any) => void) => {
+    if (isValidEvent(channel)) {
+      const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
       ipcRenderer.on(channel, listener);
       return () => ipcRenderer.removeListener(channel, listener);
     }
 
     log.warn(`Invalid event channel: ${channel}`);
     return () => {};
+  },
+
+  off: (channel: string, callback?: (arg?: any) => void) => {
+    if (callback) {
+      ipcRenderer.removeListener(channel, callback as any);
+    } else {
+      ipcRenderer.removeAllListeners(channel);
+    }
+  },
+
+  removeAllListeners: (channel?: string) => {
+    if (channel) {
+      ipcRenderer.removeAllListeners(channel);
+    } else {
+      ipcRenderer.removeAllListeners('sync-progress');
+      ipcRenderer.removeAllListeners('import-progress');
+      ipcRenderer.removeAllListeners('services-ready');
+      ipcRenderer.removeAllListeners('update-available');
+      ipcRenderer.removeAllListeners('update-downloaded');
+      ipcRenderer.removeAllListeners('download-progress');
+      ipcRenderer.removeAllListeners('data-changed');
+      ipcRenderer.removeAllListeners('linkedin:profileCandidates');
+    }
   }
+};
+
+// Knowledge Graph API for PersonalFlow CRM - TRUE KG-first architecture
+contextBridge.exposeInMainWorld('kg', {
+  isServicesReady: systemAPI.isServicesReady,
+  system: systemAPI.system,
+  invoke: invokeAPI.invoke,
+  query: invokeAPI.query,
+  entity: entityAPI,
+  relation: relationAPI,
+  search: searchAPI,
+  workflow: workflowAPI,
+  intelligence: intelligenceAPI,
+  settings: settingsAPI,
+  user: userAPI,
+  on: eventAPI.on,
+  off: eventAPI.off,
+  removeAllListeners: eventAPI.removeAllListeners
 });
 
 log.info('Knowledge Graph preload API loaded');

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EntityService } from '../EntityService';
 import { ValidationService } from '../ValidationService';
 import type { DatabaseService } from '../../../types/services';
+import { createMockKGDatabase, sampleEntities, setupServiceWithMocks } from '../../../../tests/helpers/kg-service-mocks';
 
 /**
  * EntityService Integration Tests
@@ -9,27 +10,14 @@ import type { DatabaseService } from '../../../types/services';
  */
 describe('EntityService Integration Tests', () => {
   let entityService: EntityService;
-  let mockDb: DatabaseService;
+  let mockDb: any;
+  let mocks: any;
 
   beforeEach(async () => {
-    // Create comprehensive mock database
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
-          get: vi.fn().mockReturnValue(null),
-          all: vi.fn().mockReturnValue([]),
-        }),
-        transaction: vi.fn().mockImplementation((fn) => fn()),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn().mockResolvedValue(undefined),
-      close: vi.fn().mockResolvedValue(undefined),
-      dbGet: vi.fn().mockResolvedValue(null),
-    } as any;
-
-    entityService = new EntityService(mockDb);
-    await entityService.initialize();
+    const setup = await setupServiceWithMocks(EntityService);
+    entityService = setup.service;
+    mocks = setup.mocks;
+    mockDb = mocks.database;
   });
 
   afterEach(() => {
@@ -47,7 +35,7 @@ describe('EntityService Integration Tests', () => {
       };
 
       // Mock successful database insert
-      (mockDb.db as any).prepare().get.mockReturnValueOnce({
+      mockDb.db.prepare().get.mockReturnValueOnce({
         id: 'contact-123',
         type: 'Contact',
         name: 'John Doe',
@@ -68,7 +56,7 @@ describe('EntityService Integration Tests', () => {
       expect(result.data).toBeDefined();
       expect(result.data?.type).toBe('Contact');
       expect(result.data?.name).toBe('John Doe');
-      expect(result.data?.properties).toEqual(contactData);
+      expect(JSON.parse(result.data?.properties || '{}')).toEqual(contactData);
 
       // Verify database was called correctly
       expect(mockDb.db.prepare).toHaveBeenCalledWith(
@@ -86,7 +74,7 @@ describe('EntityService Integration Tests', () => {
       };
 
       // Mock successful database insert
-      (mockDb.db as any).prepare().get.mockReturnValueOnce({
+      mockDb.db.prepare().get.mockReturnValueOnce({
         id: 'company-456',
         type: 'Company',
         name: 'Tech Corp Inc',

@@ -115,7 +115,8 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         if (formData.emails?.length > 0) {
           for (const emailEntry of formData.emails) {
             if (emailEntry.value) {
-              await window.kg.invoke('contact:addContactMethod', contactId, {
+              await window.kg.invoke('contact:addContactMethod', {
+                contactId,
                 method_type: 'email',
                 subtype: 'work',
                 value: emailEntry.value,
@@ -129,7 +130,8 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         if (formData.phones?.length > 0) {
           for (const phoneEntry of formData.phones) {
             if (phoneEntry.value) {
-              await window.kg.invoke('contact:addContactMethod', contactId, {
+              await window.kg.invoke('contact:addContactMethod', {
+                contactId,
                 method_type: 'phone',
                 subtype: 'work',
                 value: phoneEntry.value,

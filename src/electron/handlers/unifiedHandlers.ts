@@ -278,6 +278,16 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
     }
   });
 
+  // ===== LEGACY SETTINGS HANDLER FOR COMPATIBILITY =====
+  ipcMain.handle('settings:get', async (_, key: string) => {
+    try {
+      return await services.kgSettingsService?.getSetting(key);
+    } catch (error) {
+      logger.error('Legacy settings:get error:', error as any);
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  });
+
   // ===== USER OPERATIONS (as KG entities) =====
   ipcMain.handle('kg:user:getCurrent', async () => {
     try {
@@ -311,31 +321,6 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgUserService?.setUserPreference(params.key, params.value);
     } catch (error) {
       logger.error('User setPreference error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
-    }
-  });
-
-  // ===== LEGACY COMPATIBILITY HANDLERS =====
-  ipcMain.handle('kg:query', async (_, params: any) => {
-    try {
-      const { query } = params;
-      const { entityType, operation } = query;
-
-      // Route legacy query format to appropriate KG services
-      if (entityType === 'contact') {
-        if (operation === 'get') {
-          return await services.kgEntityService?.getEntitiesByType('Contact', query.filters);
-        } else if (operation === 'create') {
-          return await services.kgWorkflowService?.createContactWorkflow(query.data);
-        } else if (operation === 'search') {
-          return await services.kgSearchService?.fullTextSearch(query.searchTerm, ['Contact']);
-        }
-      }
-
-      logger.warn('Unhandled legacy kg:query operation:', { entityType, operation });
-      return { success: false, error: 'Unsupported legacy query operation' };
-    } catch (error) {
-      logger.error('Legacy kg:query error:', error as any);
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
     }
   });
@@ -383,6 +368,104 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
   });
 
   // ===== SYSTEM UTILITIES =====
+  ipcMain.handle('kg:system:isReady', async () => {
+    try {
+      // Check if all KG services are initialized
+      const servicesReady = !!(
+        services.kgEntityService &&
+        services.kgRelationshipService &&
+        services.kgSearchService &&
+        services.kgIntelligenceService &&
+        services.kgWorkflowService &&
+        services.kgSettingsService &&
+        services.kgUserService
+      );
+
+      const coreServicesReady = !!(
+        services.kgEntityService &&
+        services.kgSettingsService &&
+        services.kgUserService
+      );
+
+      const availableServices: string[] = [];
+      const unavailableServices: string[] = [];
+
+      if (services.kgEntityService) availableServices.push('EntityService');
+      else unavailableServices.push('EntityService');
+
+      if (services.kgRelationshipService) availableServices.push('RelationshipService');
+      else unavailableServices.push('RelationshipService');
+
+      if (services.kgSearchService) availableServices.push('SearchService');
+      else unavailableServices.push('SearchService');
+
+      if (services.kgIntelligenceService) availableServices.push('IntelligenceService');
+      else unavailableServices.push('IntelligenceService');
+
+      if (services.kgWorkflowService) availableServices.push('WorkflowService');
+      else unavailableServices.push('WorkflowService');
+
+      if (services.kgSettingsService) availableServices.push('SettingsService');
+      else unavailableServices.push('SettingsService');
+
+      if (services.kgUserService) availableServices.push('UserService');
+      else unavailableServices.push('UserService');
+
+      return {
+        success: true,
+        data: {
+          ready: servicesReady,
+          coreServicesReady,
+          availableServices,
+          unavailableServices,
+          totalServices: 7
+        }
+      };
+    } catch (error) {
+      logger.error('System isReady error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        data: {
+          ready: false,
+          coreServicesReady: false,
+          availableServices: [],
+          unavailableServices: [],
+          totalServices: 7
+        }
+      };
+    }
+  });
+
+  ipcMain.handle('kg:system:operation', async (_, params: { action: string; data?: any }) => {
+    try {
+      const { action, data } = params;
+
+      if (action === 'log') {
+        // Handle frontend logging
+        const { level = 'info', message, ...metadata } = data || {};
+        logger[level](`[Frontend] ${message}`, metadata);
+        return { success: true };
+      }
+
+      if (action === 'getInfo') {
+        return {
+          success: true,
+          data: {
+            version: process.env.npm_package_version || '1.0.0',
+            platform: process.platform,
+            isDev: process.env.NODE_ENV !== 'production'
+          }
+        };
+      }
+
+      return { success: false, error: `Unknown system action: ${action}` };
+    } catch (error) {
+      logger.error('System operation error:', error as any);
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  });
+
   ipcMain.handle('system:info', async () => {
     try {
       return {
@@ -454,12 +537,18 @@ export function cleanupHandlers(): void {
     // Legacy compatibility operations
     'kg:query', 'kg:subscribe', 'kg:unsubscribe',
     'contact:streamlined:create', 'contact:streamlined:companyConfirmation',
+    'settings:get',
 
     // System operations
     'system:info', 'system:openExternal'
   ];
 
-  kgChannels.forEach(channel => {
+  // Add system operations
+  const systemChannels = [
+    'kg:system:isReady', 'kg:system:operation'
+  ];
+
+  [...kgChannels, ...systemChannels].forEach(channel => {
     ipcMain.removeHandler(channel);
   });
 

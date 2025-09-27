@@ -6,19 +6,6 @@
 import { Contact } from '../../../types/database';
 import { ServiceResult } from '../../../types/services';
 
-interface Window {
-  kg: {
-    // Universal query interface - Knowledge Graph operations
-    query: (operation: string, params?: any) => Promise<any>;
-
-    // System operations
-    system: (operation: string, params?: any) => Promise<any>;
-
-    // Simple event system
-    on: (channel: string, callback: (...args: any[]) => void) => () => void;
-  };
-}
-
 // Legacy support for components still using these interfaces
 interface Note {
   id: string;

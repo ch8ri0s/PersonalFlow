@@ -115,7 +115,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
       }
       
       addDebugInfo('Calling publicLinkedIn.enhanceContact...');
-      const result = await window.kg.publicLinkedIn.enhanceContact(contactData);
+      const result = await window.kg.publicLinkedIn?.enhanceContact(contactData);
       
       if (result.success) {
         addDebugInfo('✓ Enhancement completed successfully');

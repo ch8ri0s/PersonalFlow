@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/indexHandlers';
+import { registerAllHandlers } from '../../../src/electron/handlers/unifiedHandlers';
 import type { Services } from '../../../src/types/services';
 
 // Mock electron to avoid real runtime and provide app.getPath for services needing it
@@ -66,13 +66,13 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
 
     // KG services only - no legacy services
     const services = {
-      entityService,
-      relationshipService,
-      workflowService,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: entityService,
+      kgRelationshipService: relationshipService,
+      kgWorkflowService: workflowService,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
@@ -84,14 +84,14 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     };
 
     // Test entity creation
-    const res = await invoke('entity:create', { type: 'Contact', data: payload });
+    const res = await invoke('kg:entity:create', { type: 'Contact', data: payload });
     expect(entityService.createEntity).toHaveBeenCalledWith('Contact', payload);
     expect(res?.success).toBe(true);
     expect(res?.data?.type).toBe('Contact');
     expect(res?.data?.name).toBe('Ada Lovelace');
 
     // Test read-after-write
-    const read = await invoke('entity:get', { id: 'contact-c_1' });
+    const read = await invoke('kg:entity:get', { id: 'contact-c_1' });
     expect(entityService.getEntity).toHaveBeenCalledWith('contact-c_1');
     expect(read?.success).toBe(true);
     expect(read?.data?.id).toBe('contact-c_1');
@@ -127,13 +127,13 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     };
 
     const services = {
-      entityService: {} as any,
-      relationshipService: {} as any,
-      workflowService,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: {} as any,
+      kgRelationshipService: {} as any,
+      kgWorkflowService: workflowService,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
@@ -151,7 +151,7 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
       },
     };
 
-    const res = await invoke('workflow:create-contact', payload);
+    const res = await invoke('kg:workflow:createContact', payload);
     expect(workflowService.createContact).toHaveBeenCalledWith(payload);
     expect(res?.success).toBe(true);
     expect(res?.data?.contact?.name).toBe('Grace Hopper');
@@ -170,20 +170,20 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     };
 
     const services = {
-      entityService,
-      relationshipService: {} as any,
-      workflowService: {} as any,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: entityService,
+      kgRelationshipService: {} as any,
+      kgWorkflowService: {} as any,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
     const invalidPayload = { bio: 'Person without a name' };
 
-    const res = await invoke('entity:create', { type: 'Contact', data: invalidPayload });
+    const res = await invoke('kg:entity:create', { type: 'Contact', data: invalidPayload });
     expect(res).toMatchObject({
       success: false,
       error: expect.stringContaining('first_name or last_name')
@@ -207,13 +207,13 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     };
 
     const services = {
-      entityService,
-      relationshipService: {} as any,
-      workflowService: {} as any,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: entityService,
+      kgRelationshipService: {} as any,
+      kgWorkflowService: {} as any,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
@@ -223,7 +223,7 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
       type: 'personal',
     };
 
-    const res = await invoke('entity:create', { type: 'Email', data: emailPayload });
+    const res = await invoke('kg:entity:create', { type: 'Email', data: emailPayload });
     expect(entityService.createEntity).toHaveBeenCalledWith('Email', emailPayload);
     expect(res?.success).toBe(true);
     expect(res?.data?.type).toBe('Email');
@@ -247,25 +247,25 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     };
 
     const services = {
-      entityService: {} as any,
-      relationshipService,
-      workflowService: {} as any,
-      searchService: {} as any,
-      intelligenceService: {} as any,
-      settingsService: {} as any,
-      userService: {} as any,
+      kgEntityService: {} as any,
+      kgRelationshipService: relationshipService,
+      kgWorkflowService: {} as any,
+      kgSearchService: {} as any,
+      kgIntelligenceService: {} as any,
+      kgSettingsService: {} as any,
+      kgUserService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
     const relationPayload = {
-      from_entity_id: 'contact-c_3',
-      to_entity_id: 'email-e_3',
-      relation_type: 'has_email',
+      fromId: 'contact-c_3',
+      toId: 'email-e_3',
+      type: 'has_email',
       properties: { is_primary: true, type: 'work' },
     };
 
-    const res = await invoke('relation:create', relationPayload);
+    const res = await invoke('kg:relation:create', relationPayload);
     expect(relationshipService.createRelation).toHaveBeenCalledWith(
       'contact-c_3',
       'email-e_3',

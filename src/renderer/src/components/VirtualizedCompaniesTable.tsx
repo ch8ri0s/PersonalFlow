@@ -116,8 +116,8 @@ export const VirtualizedCompaniesTable = forwardRef<
         setLoading(true);
         setError(null);
 
-        const response = await window.kg.invoke('kg:query', { 
-          query: { entityType: 'company', operation: 'get' } 
+        const response = await window.kg.entity.getByType({
+          type: 'Company'
         });
         logger.info('Companies response:', response);
         

@@ -132,7 +132,7 @@ export function createWindow(): BrowserWindow {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
-        webSecurity: true,
+        webSecurity: !isDev, // Allow local file access in dev
         preload: resolvePreloadPath(),
       },
     });

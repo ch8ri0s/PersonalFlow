@@ -28,7 +28,9 @@
       "Bash(coderabbit review:*)",
       "Bash(npx eslint:*)",
       "Bash(timeout 10s npm run typecheck:*)",
-      "Bash(nm:*)"
+      "Bash(nm:*)",
+      "WebSearch",
+      "mcp__context7__resolve-library-id"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

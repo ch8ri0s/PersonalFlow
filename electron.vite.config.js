@@ -72,13 +72,11 @@ export default defineConfig({
     },
     esbuild: {
       // Faster compilation for preload
-      target: 'node18',
+      target: 'node22',
       platform: 'node',
       format: 'cjs',
       // Skip minification in dev for faster builds
       minify: process.env.NODE_ENV !== 'development',
-      // Keep names for better debugging
-      keepNames: true,
     },
     define: {
       // Reduce bundle size by defining constants

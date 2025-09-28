@@ -132,80 +132,182 @@ export async function up(db: Database): Promise<void> {
         AND c.is_current = 1
     `);
 
-    // 2. COMPANY_FULL_VIEW - Complete company information with contacts
+    // 2. COMPANY_LIST_CACHE - Cached table for company data (replaces expensive view)
     db.exec(`
-      CREATE VIEW IF NOT EXISTS company_full_view AS
-      SELECT
-        comp.id,
-        comp.name,
-        comp.properties,
-        comp.confidence,
-        comp.created_at,
-        comp.updated_at,
+      CREATE TABLE IF NOT EXISTS company_list_cache (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        domain TEXT,
+        industry TEXT,
+        location TEXT,
+        size TEXT,
+        founded_year INTEGER,
+        linkedin_url TEXT,
+        website_url TEXT,
 
-        -- Employee count
-        (
-          SELECT COUNT(*)
-          FROM entities c
-          JOIN relations r ON r.from_entity_id = c.id
-          WHERE r.to_entity_id = comp.id
-            AND r.relation_type = 'works_at'
-            AND c.type = 'Contact'
-            AND r.is_current = 1
-            AND c.is_current = 1
-            AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
-        ) as employee_count,
+        -- Aggregated data
+        contact_count INTEGER DEFAULT 0,
+        employee_contact_count INTEGER DEFAULT 0,
+        meeting_count INTEGER DEFAULT 0,
+        last_interaction_date DATETIME,
 
-        -- Key contacts (top 3 by confidence)
-        (
-          SELECT GROUP_CONCAT(c.name, ', ')
-          FROM (
-            SELECT c.name
+        -- Metadata
+        confidence REAL DEFAULT 1.0,
+        created_at DATETIME NOT NULL,
+        cached_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+
+        FOREIGN KEY (id) REFERENCES entities(id) ON DELETE CASCADE
+      )
+    `);
+
+    // Indexes for company cache
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_company_cache_name ON company_list_cache(name)`
+    );
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_company_cache_domain ON company_list_cache(domain)`
+    );
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_company_cache_industry ON company_list_cache(industry)`
+    );
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_company_cache_size ON company_list_cache(size)`
+    );
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_company_cache_employee_count ON company_list_cache(employee_contact_count DESC)`
+    );
+
+    // Triggers to maintain company cache
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS refresh_company_cache_on_entity
+      AFTER UPDATE ON entities
+      WHEN NEW.type = 'Company' AND NEW.is_current = 1
+      BEGIN
+        INSERT OR REPLACE INTO company_list_cache (
+          id, name, domain, industry, location, size, founded_year,
+          linkedin_url, website_url, confidence, created_at, cached_at
+        )
+        SELECT
+          NEW.id,
+          NEW.name,
+          NEW.properties->>'$.domain',
+          NEW.properties->>'$.industry',
+          NEW.properties->>'$.location',
+          NEW.properties->>'$.size',
+          CAST(NEW.properties->>'$.founded_year' AS INTEGER),
+          NEW.properties->>'$.linkedin_url',
+          NEW.properties->>'$.website_url',
+          NEW.confidence,
+          NEW.created_at,
+          CURRENT_TIMESTAMP;
+      END
+    `);
+
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS refresh_company_cache_on_insert
+      AFTER INSERT ON entities
+      WHEN NEW.type = 'Company' AND NEW.is_current = 1
+      BEGIN
+        INSERT OR REPLACE INTO company_list_cache (
+          id, name, domain, industry, location, size, founded_year,
+          linkedin_url, website_url, confidence, created_at, cached_at
+        )
+        SELECT
+          NEW.id,
+          NEW.name,
+          NEW.properties->>'$.domain',
+          NEW.properties->>'$.industry',
+          NEW.properties->>'$.location',
+          NEW.properties->>'$.size',
+          CAST(NEW.properties->>'$.founded_year' AS INTEGER),
+          NEW.properties->>'$.linkedin_url',
+          NEW.properties->>'$.website_url',
+          NEW.confidence,
+          NEW.created_at,
+          CURRENT_TIMESTAMP;
+      END
+    `);
+
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS refresh_company_cache_on_employee_change
+      AFTER INSERT ON relations
+      WHEN NEW.relation_type = 'works_at' AND NEW.is_current = 1
+      BEGIN
+        UPDATE company_list_cache
+        SET
+          employee_contact_count = (
+            SELECT COUNT(*)
             FROM entities c
             JOIN relations r ON r.from_entity_id = c.id
-            WHERE r.to_entity_id = comp.id
+            WHERE r.to_entity_id = NEW.to_entity_id
               AND r.relation_type = 'works_at'
               AND c.type = 'Contact'
               AND r.is_current = 1
               AND c.is_current = 1
-            ORDER BY c.confidence DESC, r.created_at DESC
-            LIMIT 3
-          ) c
-        ) as key_contacts,
+          ),
+          cached_at = CURRENT_TIMESTAMP
+        WHERE id = NEW.to_entity_id;
+      END
+    `);
 
-        -- Company domain
-        comp.properties->>'$.domain' as domain,
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS refresh_company_cache_on_employee_remove
+      AFTER UPDATE ON relations
+      WHEN OLD.relation_type = 'works_at' AND OLD.is_current = 1 AND NEW.is_current = 0
+      BEGIN
+        UPDATE company_list_cache
+        SET
+          employee_contact_count = (
+            SELECT COUNT(*)
+            FROM entities c
+            JOIN relations r ON r.from_entity_id = c.id
+            WHERE r.to_entity_id = OLD.to_entity_id
+              AND r.relation_type = 'works_at'
+              AND c.type = 'Contact'
+              AND r.is_current = 1
+              AND c.is_current = 1
+          ),
+          cached_at = CURRENT_TIMESTAMP
+        WHERE id = OLD.to_entity_id;
+      END
+    `);
 
-        -- Industry
-        comp.properties->>'$.industry' as industry,
-
-        -- Company size
-        comp.properties->>'$.size' as company_size,
-
-        -- Tags
-        (
-          SELECT GROUP_CONCAT(t.name, ', ')
-          FROM entities t
-          JOIN relations r ON r.to_entity_id = t.id
-          WHERE r.from_entity_id = comp.id
-            AND r.relation_type = 'tagged_with'
-            AND t.type = 'Tag'
-            AND r.is_current = 1
-            AND t.is_current = 1
-          ORDER BY t.name
-        ) as tags,
-
-        -- Recent activity
-        (
-          SELECT MAX(obs.observed_at)
-          FROM observations obs
-          WHERE obs.entity_id = comp.id
-            AND obs.is_current = 1
-        ) as last_activity_date
-
+    // Initial population of company cache
+    db.exec(`
+      INSERT OR REPLACE INTO company_list_cache (
+        id, name, domain, industry, location, size, founded_year,
+        linkedin_url, website_url, confidence, created_at, cached_at
+      )
+      SELECT
+        comp.id,
+        comp.name,
+        comp.properties->>'$.domain',
+        comp.properties->>'$.industry',
+        comp.properties->>'$.location',
+        comp.properties->>'$.size',
+        CAST(comp.properties->>'$.founded_year' AS INTEGER),
+        comp.properties->>'$.linkedin_url',
+        comp.properties->>'$.website_url',
+        comp.confidence,
+        comp.created_at,
+        CURRENT_TIMESTAMP
       FROM entities comp
-      WHERE comp.type = 'Company'
-        AND comp.is_current = 1
+      WHERE comp.type = 'Company' AND comp.is_current = 1
+    `);
+
+    // Update employee counts for all companies
+    db.exec(`
+      UPDATE company_list_cache
+      SET employee_contact_count = (
+        SELECT COUNT(*)
+        FROM entities c
+        JOIN relations r ON r.from_entity_id = c.id
+        WHERE r.to_entity_id = company_list_cache.id
+          AND r.relation_type = 'works_at'
+          AND c.type = 'Contact'
+          AND r.is_current = 1
+          AND c.is_current = 1
+      )
     `);
 
     // 3. ENTITY_NETWORK_VIEW - Relationship network for graph traversal
@@ -300,36 +402,12 @@ export async function up(db: Database): Promise<void> {
         OR domain_similarity > 0.9
     `);
 
-    // 5. Create indexes on materialized views for performance
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_contact_full_primary_email ON contact_full_view(primary_email)`
-    );
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_contact_full_company ON contact_full_view(current_company)`
-    );
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_contact_full_activity ON contact_full_view(last_activity_date DESC)`
-    );
+    // 5. Note: Views cannot be indexed in SQLite
+    // Company cache table indexes already created above
+    // Contact full view remains as virtual view (less frequently used)
 
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_company_full_domain ON company_full_view(domain)`
-    );
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_company_full_industry ON company_full_view(industry)`
-    );
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_company_full_size ON company_full_view(employee_count DESC)`
-    );
-
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_network_from_type ON entity_network_view(from_entity_id, from_type)`
-    );
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_network_to_type ON entity_network_view(to_entity_id, to_type)`
-    );
-    db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_network_relation_type ON entity_network_view(relation_type)`
-    );
+    // Note: Cannot create indexes on views in SQLite
+    // Views use underlying table indexes from entities and relations tables
 
     // 6. Performance monitoring views
     db.exec(`
@@ -386,24 +464,30 @@ export async function down(db: Database): Promise<void> {
   console.log('Removing materialized views and performance optimizations...');
 
   db.transaction(() => {
-    // Drop performance indexes
-    db.exec(`DROP INDEX IF EXISTS idx_network_relation_type`);
-    db.exec(`DROP INDEX IF EXISTS idx_network_to_type`);
-    db.exec(`DROP INDEX IF EXISTS idx_network_from_type`);
-    db.exec(`DROP INDEX IF EXISTS idx_company_full_size`);
-    db.exec(`DROP INDEX IF EXISTS idx_company_full_industry`);
-    db.exec(`DROP INDEX IF EXISTS idx_company_full_domain`);
-    db.exec(`DROP INDEX IF EXISTS idx_contact_full_activity`);
-    db.exec(`DROP INDEX IF EXISTS idx_contact_full_company`);
-    db.exec(`DROP INDEX IF EXISTS idx_contact_full_primary_email`);
+    // Note: No view indexes to drop (SQLite doesn't support them)
+
+    // Drop company cache triggers
+    db.exec(`DROP TRIGGER IF EXISTS refresh_company_cache_on_employee_remove`);
+    db.exec(`DROP TRIGGER IF EXISTS refresh_company_cache_on_employee_change`);
+    db.exec(`DROP TRIGGER IF EXISTS refresh_company_cache_on_insert`);
+    db.exec(`DROP TRIGGER IF EXISTS refresh_company_cache_on_entity`);
+
+    // Drop company cache indexes
+    db.exec(`DROP INDEX IF EXISTS idx_company_cache_employee_count`);
+    db.exec(`DROP INDEX IF EXISTS idx_company_cache_size`);
+    db.exec(`DROP INDEX IF EXISTS idx_company_cache_industry`);
+    db.exec(`DROP INDEX IF EXISTS idx_company_cache_domain`);
+    db.exec(`DROP INDEX IF EXISTS idx_company_cache_name`);
+
+    // Drop tables
+    db.exec(`DROP TABLE IF EXISTS company_list_cache`);
 
     // Drop views
     db.exec(`DROP VIEW IF EXISTS performance_stats_view`);
     db.exec(`DROP VIEW IF EXISTS duplicate_candidates_view`);
     db.exec(`DROP VIEW IF EXISTS entity_network_view`);
-    db.exec(`DROP VIEW IF EXISTS company_full_view`);
     db.exec(`DROP VIEW IF EXISTS contact_full_view`);
 
-    console.log('✅ Materialized views and indexes removed');
+    console.log('✅ Cached tables, views and indexes removed');
   })();
 }

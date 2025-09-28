@@ -56,6 +56,62 @@ export async function up(db: Database): Promise<void> {
         AND json_extract(properties, '$.email') IS NOT NULL
     `);
 
+    // Hot JSON path indexes for frequently accessed properties
+    console.log('Creating hot JSON path indexes...');
+
+    // Contact properties (used in search/filter)
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_entity_contact_first_name
+      ON entities(json_extract(properties, '$.first_name'))
+      WHERE type = 'Contact' AND is_current = 1
+        AND json_extract(properties, '$.first_name') IS NOT NULL
+    `);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_entity_contact_last_name
+      ON entities(json_extract(properties, '$.last_name'))
+      WHERE type = 'Contact' AND is_current = 1
+        AND json_extract(properties, '$.last_name') IS NOT NULL
+    `);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_entity_contact_title
+      ON entities(json_extract(properties, '$.title'))
+      WHERE type = 'Contact' AND is_current = 1
+        AND json_extract(properties, '$.title') IS NOT NULL
+    `);
+
+    // Email properties (for direct entity lookups)
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_entity_email_address
+      ON entities(json_extract(properties, '$.address'))
+      WHERE type = 'Email' AND is_current = 1
+        AND json_extract(properties, '$.address') IS NOT NULL
+    `);
+
+    // Phone properties (for direct entity lookups)
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_entity_phone_number
+      ON entities(json_extract(properties, '$.number'))
+      WHERE type = 'Phone' AND is_current = 1
+        AND json_extract(properties, '$.number') IS NOT NULL
+    `);
+
+    // Company properties (for search and filtering)
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_entity_company_domain
+      ON entities(json_extract(properties, '$.domain'))
+      WHERE type = 'Company' AND is_current = 1
+        AND json_extract(properties, '$.domain') IS NOT NULL
+    `);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_entity_company_industry
+      ON entities(json_extract(properties, '$.industry'))
+      WHERE type = 'Company' AND is_current = 1
+        AND json_extract(properties, '$.industry') IS NOT NULL
+    `);
+
     // 3. PARTIAL INDEXES for specific use cases
     console.log('Creating partial indexes for specific use cases...');
 
@@ -73,11 +129,11 @@ export async function up(db: Database): Promise<void> {
       WHERE source IN ('ai', 'llm', 'transformers') AND is_current = 1
     `);
 
-    // Recent entities for activity feeds
+    // Recent entities for activity feeds (without datetime in WHERE clause)
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_entities_recent_activity
       ON entities(updated_at DESC, type, name)
-      WHERE updated_at > datetime('now', '-30 days') AND is_current = 1
+      WHERE is_current = 1
     `);
 
     // 4. COVERING INDEXES to avoid table lookups
@@ -266,6 +322,14 @@ export async function down(db: Database): Promise<void> {
     'idx_relations_to_type_current',
     'idx_relations_from_type_current',
     'idx_entities_type_current_updated',
+    // Hot JSON path indexes
+    'idx_entity_contact_first_name',
+    'idx_entity_contact_last_name',
+    'idx_entity_contact_title',
+    'idx_entity_email_address',
+    'idx_entity_phone_number',
+    'idx_entity_company_domain',
+    'idx_entity_company_industry',
   ];
 
   for (const indexName of advancedIndexes) {

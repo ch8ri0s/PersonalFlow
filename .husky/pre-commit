@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Skip in CI
+if [ -n "$CI" ]; then
+  echo "⏭️  Skipping pre-commit hooks in CI"
+  exit 0
+fi
+
+echo "🔍 Running pre-commit checks..."
+
+# Run lint-staged for incremental checks
+npx lint-staged
+
+# Check for merge conflicts
+if git diff --cached --name-only | xargs grep -l "^<<<<<<< " 2>/dev/null; then
+  echo "❌ Merge conflict markers detected. Please resolve conflicts before committing."
+  exit 1
+fi
+
+# Check for TODO/FIXME in committed code (warning only)
+if git diff --cached --name-only | xargs grep -n "TODO\|FIXME" 2>/dev/null; then
+  echo "⚠️  Warning: TODO/FIXME found in committed files"
+fi
+
+echo "✅ Pre-commit checks passed!"

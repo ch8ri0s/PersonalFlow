@@ -49,7 +49,7 @@ export default defineConfig({
         useAtomics: false,
         minThreads: 1,
         maxThreads: process.env.CI ? 2 : 4,
-      }
+      },
     },
     isolate: true,
     fileParallelism: false,
@@ -163,7 +163,7 @@ export default defineConfig({
 
   // Esbuild configuration for TypeScript
   esbuild: {
-    target: 'node18',
+    target: 'node22',
   },
 
   // Define global constants

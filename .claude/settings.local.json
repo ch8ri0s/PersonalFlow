@@ -30,7 +30,8 @@
       "Bash(timeout 10s npm run typecheck:*)",
       "Bash(nm:*)",
       "WebSearch",
-      "mcp__context7__resolve-library-id"
+      "mcp__context7__resolve-library-id",
+      "mcp__context7__get-library-docs"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, X, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
+import { Download, X, RefreshCw, CheckCircle } from 'lucide-react';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
 
@@ -14,7 +14,10 @@ interface UpdateNotificationProps {
   className?: string;
 }
 
-export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ className = '' }) => {
+/* eslint-disable max-lines-per-function, complexity */
+export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
+  className = '',
+}) => {
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
@@ -40,21 +43,24 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
       setDownloadProgress(progress.percent || 0);
     };
 
-    // Register event listeners
-    if (window.kg) {
-      const removeUpdateAvailable = window.kg.on('update-available', handleUpdateAvailable);
-      const removeUpdateDownloaded = window.kg.on('update-downloaded', handleUpdateDownloaded);
-      const removeDownloadProgress = window.kg.on('download-progress', handleDownloadProgress);
-      
-      return () => {
-        removeUpdateAvailable?.();
-        removeUpdateDownloaded?.();
-        removeDownloadProgress?.();
-      };
-    }
+    // Register event listeners using new update handlers
+    const removeUpdateAvailable = window.electron?.ipcRenderer.on(
+      'update:available',
+      handleUpdateAvailable
+    );
+    const removeUpdateDownloaded = window.electron?.ipcRenderer.on(
+      'update:downloaded',
+      handleUpdateDownloaded
+    );
+    const removeDownloadProgress = window.electron?.ipcRenderer.on(
+      'update:download-progress',
+      handleDownloadProgress
+    );
 
     return () => {
-      // Cleanup is handled by the returned functions from window.kg.on
+      removeUpdateAvailable?.();
+      removeUpdateDownloaded?.();
+      removeDownloadProgress?.();
     };
   }, []);
 
@@ -65,8 +71,8 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
     setDownloadProgress(0);
 
     try {
-      // Trigger download via electron-updater
-      await window.kg.invoke('check-for-updates');
+      // Trigger download via new update handlers
+      await window.electron?.ipcRenderer.invoke('update:download');
     } catch (error) {
       logger.error('Failed to download update:', error as Record<string, any>);
       setIsDownloading(false);
@@ -76,7 +82,8 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
   const handleInstallUpdate = async () => {
     setIsInstalling(true);
     try {
-      await window.kg.invoke('install-update');
+      // Install and restart via new update handlers
+      await window.electron?.ipcRenderer.invoke('update:install');
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
@@ -91,7 +98,10 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
 
   const handleOpenGitHub = () => {
     if (updateInfo?.version) {
-      window.kg.invoke('system:openExternal', `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`);
+      window.kg.invoke(
+        'system:openExternal',
+        `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
+      );
     }
   };
 
@@ -122,7 +132,8 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
         <div className="space-y-3">
           <div>
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              Version <span className="font-medium">{updateInfo.version}</span> is now available.
+              Version <span className="font-medium">{updateInfo.version}</span>{' '}
+              is now available.
             </p>
             {updateInfo.releaseNotes && (
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
@@ -172,11 +183,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
             )}
 
             {isInstalling && (
-              <Button
-                disabled
-                size="sm"
-                className="flex items-center gap-2"
-              >
+              <Button disabled size="sm" className="flex items-center gap-2">
                 <RefreshCw className="h-4 w-4 animate-spin" />
                 Installing...
               </Button>

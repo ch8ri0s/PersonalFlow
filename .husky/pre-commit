@@ -1,6 +1,3 @@
-#!/usr/bin/env sh
-. "$(dirname -- "$0")/_/husky.sh"
-
 # Skip in CI
 if [ -n "$CI" ]; then
   echo "⏭️  Skipping pre-commit hooks in CI"

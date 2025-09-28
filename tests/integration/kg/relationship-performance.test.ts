@@ -12,6 +12,9 @@ describe('Relationship Performance Integration', () => {
   beforeEach(async () => {
     db = new Database(':memory:');
 
+    // CRITICAL: Enable foreign key constraints (SQLite default is OFF)
+    db.pragma('foreign_keys = ON');
+
     // Setup schema for entities and relations tables
     db.exec(`
       CREATE TABLE IF NOT EXISTS entities (
@@ -62,7 +65,10 @@ describe('Relationship Performance Integration', () => {
     };
 
     entityService = new EntityService(dbService);
+    await entityService.initialize();
+
     relationshipService = new RelationshipService(dbService);
+    await relationshipService.initialize();
   });
 
   afterEach(() => {

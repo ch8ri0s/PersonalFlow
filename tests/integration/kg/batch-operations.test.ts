@@ -10,6 +10,9 @@ describe('Batch Operations Performance Integration', () => {
   beforeEach(async () => {
     db = new Database(':memory:');
 
+    // CRITICAL: Enable foreign key constraints (SQLite default is OFF)
+    db.pragma('foreign_keys = ON');
+
     // Setup entities table
     db.exec(`
       CREATE TABLE IF NOT EXISTS entities (
@@ -40,6 +43,7 @@ describe('Batch Operations Performance Integration', () => {
     };
 
     entityService = new EntityService(dbService);
+    await entityService.initialize();
   });
 
   afterEach(() => {
@@ -60,11 +64,17 @@ describe('Batch Operations Performance Integration', () => {
     expect(result.data!.length).toBe(100);
     expect(duration).toBeLessThan(5000); // Should be fast
 
-    // Verify entities were actually created
-    const count = db
-      .prepare("SELECT COUNT(*) as count FROM entities WHERE type = 'Contact'")
-      .get() as { count: number };
-    expect(count.count).toBe(100);
+    // Verify entities were actually created by retrieving them
+    const firstEntity = result.data![0];
+    const retrieved = await entityService.getEntity(firstEntity.id);
+    expect(retrieved.success).toBe(true);
+    expect(retrieved.data?.type).toBe('Contact');
+    expect(retrieved.data?.properties.first_name).toBe('User0');
+
+    // Verify all entities can be queried
+    const allContacts = await entityService.getEntitiesByType('Contact');
+    expect(allContacts.success).toBe(true);
+    expect(allContacts.data!.length).toBe(100);
   });
 
   it('should batch create with different entity types', async () => {
@@ -83,11 +93,18 @@ describe('Batch Operations Performance Integration', () => {
     expect(result.success).toBe(true);
     expect(result.data!.length).toBe(4);
 
-    // Verify different types were created
-    const types = db
-      .prepare('SELECT DISTINCT type FROM entities ORDER BY type')
-      .all() as { type: string }[];
-    expect(types.length).toBeGreaterThanOrEqual(4);
+    // Verify different types were created by querying each type
+    const contactResult = await entityService.getEntitiesByType('Contact');
+    expect(contactResult.data!.length).toBeGreaterThanOrEqual(1);
+
+    const companyResult = await entityService.getEntitiesByType('Company');
+    expect(companyResult.data!.length).toBeGreaterThanOrEqual(1);
+
+    const emailResult = await entityService.getEntitiesByType('Email');
+    expect(emailResult.data!.length).toBeGreaterThanOrEqual(1);
+
+    const phoneResult = await entityService.getEntitiesByType('Phone');
+    expect(phoneResult.data!.length).toBeGreaterThanOrEqual(1);
   });
 
   it('should handle partial batch failures gracefully', async () => {
@@ -161,11 +178,13 @@ describe('Batch Operations Performance Integration', () => {
     // Should complete in reasonable time (less than 15 seconds)
     expect(duration).toBeLessThan(15000);
 
-    // Verify count
-    const count = db
-      .prepare("SELECT COUNT(*) as count FROM entities WHERE type = 'Contact'")
-      .get() as { count: number };
-    expect(count.count).toBe(500);
+    // Verify entities can be queried
+    const queryResult = await entityService.queryEntities({
+      type: 'Contact',
+      limit: 1000,
+    });
+    expect(queryResult.success).toBe(true);
+    expect(queryResult.data!.length).toBe(500);
   });
 
   it('should preserve entity properties correctly in batch', async () => {

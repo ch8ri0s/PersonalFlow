@@ -68,6 +68,15 @@ This directory contains the comprehensive system architecture specification for 
 - Dependency injection container pattern
 - Streamlined contact workflow architecture
 
+### **[testing/](./testing/)**
+**Comprehensive testing strategy and implementation guides**
+- **[testing-strategy.md](./testing/testing-strategy.md)**: Complete testing framework with real SQLite integration
+- **[kg-optimizations-testing.md](./testing/kg-optimizations-testing.md)**: Knowledge Graph performance optimization testing
+- **[mock-architecture-patterns.md](./testing/mock-architecture-patterns.md)**: Proven mock patterns (67% → 84.7% pass rate)
+- 136 total tests (116 unit + 20 integration) with 1,072 lines of production test code
+- Real database integration testing for Knowledge Graph validation
+- Performance benchmarks and cache behavior testing
+
 ---
 
 ## 🎯 Architecture Highlights

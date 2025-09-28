@@ -1487,11 +1487,9 @@ export class EntityService extends BaseService {
         }
 
         // Sort results to match input order
-        const sortedResults = ids
+        return ids
           .map((id) => results.find((entity) => entity.id === id))
           .filter(Boolean) as Entity[];
-
-        return sortedResults;
       },
       {
         service: this.serviceName,

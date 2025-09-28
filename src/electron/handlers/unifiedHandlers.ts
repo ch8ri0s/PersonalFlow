@@ -12,46 +12,73 @@ let mainWindow: BrowserWindow | null = null;
 /**
  * Register all KG IPC handlers - TRUE Knowledge Graph architecture
  */
-export function registerAllHandlers(services: Services, window: BrowserWindow): void {
+export function registerAllHandlers(
+  services: Services,
+  window: BrowserWindow
+): void {
   mainWindow = window;
 
   logger.info('Registering Knowledge Graph unified handlers...');
   const startTime = Date.now();
 
   // ===== ENTITY OPERATIONS =====
-  ipcMain.handle('kg:entity:create', async (_, params: { type: string; data: any }) => {
-    try {
-      return await services.kgEntityService?.createEntity(params.type as any, params.data);
-    } catch (error) {
-      logger.error('Entity create error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:entity:create',
+    async (_, params: { type: string; data: any }) => {
+      try {
+        return await services.kgEntityService?.createEntity(
+          params.type as any,
+          params.data
+        );
+      } catch (error) {
+        logger.error('Entity create error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   ipcMain.handle('kg:entity:get', async (_, params: { id: string }) => {
     try {
       return await services.kgEntityService?.getEntity(params.id);
     } catch (error) {
       logger.error('Entity get error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('kg:entity:update', async (_, params: { id: string; data: any }) => {
-    try {
-      return await services.kgEntityService?.updateEntity(params.id, params.data);
-    } catch (error) {
-      logger.error('Entity update error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:entity:update',
+    async (_, params: { id: string; data: any }) => {
+      try {
+        return await services.kgEntityService?.updateEntity(
+          params.id,
+          params.data
+        );
+      } catch (error) {
+        logger.error('Entity update error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   ipcMain.handle('kg:entity:delete', async (_, params: { id: string }) => {
     try {
       return await services.kgEntityService?.deleteEntity(params.id);
     } catch (error) {
       logger.error('Entity delete error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -60,52 +87,67 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgEntityService?.searchEntities(query);
     } catch (error) {
       logger.error('Entity search error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('kg:entity:getByType', async (_, params: { type: string; filters?: any }) => {
-    try {
-      return await services.kgEntityService?.getEntitiesByType(params.type as any, params.filters);
-    } catch (error) {
-      logger.error('Entity getByType error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
-    }
-  });
-
-  ipcMain.handle('kg:entity:query', async (_, params: { sql: string; params?: any[] }) => {
-    try {
-      const db = services.kgEntityService?.['db'] as any;
-      if (!db || !db.db) {
-        return { success: false, error: 'Database not available' };
+  ipcMain.handle(
+    'kg:entity:getByType',
+    async (_, params: { type: string; filters?: any }) => {
+      try {
+        return await services.kgEntityService?.getEntitiesByType(
+          params.type as any,
+          params.filters
+        );
+      } catch (error) {
+        logger.error('Entity getByType error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
       }
-
-      const stmt = db.db.prepare(params.sql);
-      const results = stmt.all(...(params.params || []));
-
-      return { success: true, data: results };
-    } catch (error) {
-      logger.error('Entity query error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
     }
-  });
+  );
+
+  // SECURITY: Removed kg:entity:query handler - direct SQL execution is a security vulnerability
+  // Use specific entity query methods instead
 
   // ===== RELATIONSHIP OPERATIONS =====
-  ipcMain.handle('kg:relation:create', async (_, params: { fromId: string; toId: string; type: string; properties?: any }) => {
-    try {
-      return await services.kgRelationshipService?.createRelation(params.fromId, params.toId, params.type, params.properties);
-    } catch (error) {
-      logger.error('Relation create error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:relation:create',
+    async (
+      _,
+      params: { fromId: string; toId: string; type: string; properties?: any }
+    ) => {
+      try {
+        return await services.kgRelationshipService?.createRelation(
+          params.fromId,
+          params.toId,
+          params.type,
+          params.properties
+        );
+      } catch (error) {
+        logger.error('Relation create error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   ipcMain.handle('kg:relation:get', async (_, params: { id: string }) => {
     try {
       return await services.kgRelationshipService?.getRelation(params.id);
     } catch (error) {
       logger.error('Relation get error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -114,44 +156,77 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgRelationshipService?.deleteRelation(params.id);
     } catch (error) {
       logger.error('Relation delete error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('kg:relation:traverse', async (_, params: { entityId: string; options?: any }) => {
-    try {
-      return await services.kgRelationshipService?.traverseRelations(params.entityId, params.options);
-    } catch (error) {
-      logger.error('Relation traverse error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:relation:traverse',
+    async (_, params: { entityId: string; options?: any }) => {
+      try {
+        return await services.kgRelationshipService?.traverseRelations(
+          params.entityId,
+          params.options
+        );
+      } catch (error) {
+        logger.error('Relation traverse error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
-  ipcMain.handle('kg:relation:network', async (_, params: { entityId: string; degrees?: number }) => {
-    try {
-      return await services.kgRelationshipService?.getEntityNetwork(params.entityId, params.degrees);
-    } catch (error) {
-      logger.error('Relation network error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:relation:network',
+    async (_, params: { entityId: string; degrees?: number }) => {
+      try {
+        return await services.kgRelationshipService?.getEntityNetwork(
+          params.entityId,
+          params.degrees
+        );
+      } catch (error) {
+        logger.error('Relation network error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   // ===== SEARCH OPERATIONS =====
-  ipcMain.handle('kg:search:semantic', async (_, params: { query: string; options?: any }) => {
-    try {
-      return await services.kgSearchService?.semanticSearch(params.query, params.options);
-    } catch (error) {
-      logger.error('Semantic search error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:search:semantic',
+    async (_, params: { query: string; options?: any }) => {
+      try {
+        return await services.kgSearchService?.semanticSearch(
+          params.query,
+          params.options
+        );
+      } catch (error) {
+        logger.error('Semantic search error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   ipcMain.handle('kg:search:byEmail', async (_, params: { email: string }) => {
     try {
       return await services.kgSearchService?.findByEmail(params.email);
     } catch (error) {
       logger.error('Search by email error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -160,27 +235,47 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgSearchService?.findByPhone(params.phone);
     } catch (error) {
       logger.error('Search by phone error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('kg:search:duplicates', async (_, params: { entityId: string }) => {
-    try {
-      return await services.kgSearchService?.findDuplicateEntities(params.entityId);
-    } catch (error) {
-      logger.error('Search duplicates error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:search:duplicates',
+    async (_, params: { entityId: string }) => {
+      try {
+        return await services.kgSearchService?.findDuplicateEntities(
+          params.entityId
+        );
+      } catch (error) {
+        logger.error('Search duplicates error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
-  ipcMain.handle('kg:search:fullText', async (_, params: { query: string; entityTypes?: string[] }) => {
-    try {
-      return await services.kgSearchService?.fullTextSearch(params.query, params.entityTypes);
-    } catch (error) {
-      logger.error('Full text search error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:search:fullText',
+    async (_, params: { query: string; entityTypes?: string[] }) => {
+      try {
+        return await services.kgSearchService?.fullTextSearch(
+          params.query,
+          params.entityTypes
+        );
+      } catch (error) {
+        logger.error('Full text search error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   // ===== WORKFLOW OPERATIONS =====
   ipcMain.handle('kg:workflow:createContact', async (_, data: any) => {
@@ -188,73 +283,132 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgWorkflowService?.createContactWorkflow(data);
     } catch (error) {
       logger.error('Workflow createContact error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('kg:workflow:mergeEntities', async (_, params: { primaryId: string; secondaryIds: string[] }) => {
-    try {
-      return await services.kgWorkflowService?.mergeEntities(params.primaryId, params.secondaryIds);
-    } catch (error) {
-      logger.error('Workflow merge error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:workflow:mergeEntities',
+    async (_, params: { primaryId: string; secondaryIds: string[] }) => {
+      try {
+        return await services.kgWorkflowService?.mergeEntities(
+          params.primaryId,
+          params.secondaryIds
+        );
+      } catch (error) {
+        logger.error('Workflow merge error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
-  ipcMain.handle('kg:workflow:import', async (_, params: { data: any; format: string }) => {
-    try {
-      return await services.kgWorkflowService?.importData(params.data, params.format);
-    } catch (error) {
-      logger.error('Workflow import error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:workflow:import',
+    async (_, params: { data: any; format: string }) => {
+      try {
+        return await services.kgWorkflowService?.importData(
+          params.data,
+          params.format
+        );
+      } catch (error) {
+        logger.error('Workflow import error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   ipcMain.handle('kg:workflow:deduplicateAll', async () => {
     try {
       return await services.kgWorkflowService?.deduplicateAllEntities();
     } catch (error) {
       logger.error('Workflow deduplicate error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
   // ===== INTELLIGENCE OPERATIONS =====
-  ipcMain.handle('kg:intelligence:generateText', async (_, params: { prompt: string; options?: any }) => {
-    try {
-      return await services.kgIntelligenceService?.generateText(params.prompt, params.options);
-    } catch (error) {
-      logger.error('Intelligence generateText error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:intelligence:generateText',
+    async (_, params: { prompt: string; options?: any }) => {
+      try {
+        return await services.kgIntelligenceService?.generateText(
+          params.prompt,
+          params.options
+        );
+      } catch (error) {
+        logger.error('Intelligence generateText error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
-  ipcMain.handle('kg:intelligence:enrichEntity', async (_, params: { entityId: string; options?: any }) => {
-    try {
-      return await services.kgIntelligenceService?.enrichEntity(params.entityId, params.options);
-    } catch (error) {
-      logger.error('Intelligence enrichEntity error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:intelligence:enrichEntity',
+    async (_, params: { entityId: string; options?: any }) => {
+      try {
+        return await services.kgIntelligenceService?.enrichEntity(
+          params.entityId,
+          params.options
+        );
+      } catch (error) {
+        logger.error('Intelligence enrichEntity error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
-  ipcMain.handle('kg:intelligence:extractEntities', async (_, params: { text: string; options?: any }) => {
-    try {
-      return await services.kgIntelligenceService?.extractEntities(params.text, params.options);
-    } catch (error) {
-      logger.error('Intelligence extractEntities error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:intelligence:extractEntities',
+    async (_, params: { text: string; options?: any }) => {
+      try {
+        return await services.kgIntelligenceService?.extractEntities(
+          params.text,
+          params.options
+        );
+      } catch (error) {
+        logger.error('Intelligence extractEntities error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
-  ipcMain.handle('kg:intelligence:generateEmbedding', async (_, params: { text: string }) => {
-    try {
-      return await services.kgIntelligenceService?.generateEmbedding(params.text);
-    } catch (error) {
-      logger.error('Intelligence generateEmbedding error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:intelligence:generateEmbedding',
+    async (_, params: { text: string }) => {
+      try {
+        return await services.kgIntelligenceService?.generateEmbedding(
+          params.text
+        );
+      } catch (error) {
+        logger.error('Intelligence generateEmbedding error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   // ===== SETTINGS OPERATIONS (as KG entities) =====
   ipcMain.handle('kg:settings:get', async (_, params: { key?: string }) => {
@@ -264,25 +418,40 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
         : await services.kgSettingsService?.getAllSettings();
     } catch (error) {
       logger.error('Settings get error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('kg:settings:set', async (_, params: { key: string; value: any }) => {
-    try {
-      return await services.kgSettingsService?.setSetting(params.key, params.value);
-    } catch (error) {
-      logger.error('Settings set error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:settings:set',
+    async (_, params: { key: string; value: any }) => {
+      try {
+        return await services.kgSettingsService?.setSetting(
+          params.key,
+          params.value
+        );
+      } catch (error) {
+        logger.error('Settings set error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   ipcMain.handle('kg:settings:getAll', async () => {
     try {
       return await services.kgSettingsService?.getAllSettings();
     } catch (error) {
       logger.error('Settings getAll error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -291,7 +460,10 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgSettingsService?.updateSettings(settings);
     } catch (error) {
       logger.error('Settings update error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -301,7 +473,10 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgSettingsService?.getSetting(key);
     } catch (error) {
       logger.error('Legacy settings:get error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -311,7 +486,10 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgUserService?.getCurrentUser();
     } catch (error) {
       logger.error('User getCurrent error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -320,7 +498,10 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgUserService?.updateUser(data);
     } catch (error) {
       logger.error('User update error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -329,18 +510,30 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgUserService?.getUserPreferences();
     } catch (error) {
       logger.error('User getPreferences error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('kg:user:setPreference', async (_, params: { key: string; value: any }) => {
-    try {
-      return await services.kgUserService?.setUserPreference(params.key, params.value);
-    } catch (error) {
-      logger.error('User setPreference error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'kg:user:setPreference',
+    async (_, params: { key: string; value: any }) => {
+      try {
+        return await services.kgUserService?.setUserPreference(
+          params.key,
+          params.value
+        );
+      } catch (error) {
+        logger.error('User setPreference error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   ipcMain.handle('kg:subscribe', async (_, params: any) => {
     try {
@@ -349,7 +542,10 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return { success: true };
     } catch (error) {
       logger.error('KG subscribe error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -360,7 +556,10 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return { success: true };
     } catch (error) {
       logger.error('KG unsubscribe error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
@@ -370,19 +569,30 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       return await services.kgWorkflowService?.createContactWorkflow(params);
     } catch (error) {
       logger.error('Streamlined contact creation error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
   });
 
-  ipcMain.handle('contact:streamlined:companyConfirmation', async (_, params: any) => {
-    try {
-      // Route company confirmation to workflow service
-      return await services.kgWorkflowService?.processCompanyConfirmation?.(params);
-    } catch (error) {
-      logger.error('Company confirmation error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  ipcMain.handle(
+    'contact:streamlined:companyConfirmation',
+    async (_, params: any) => {
+      try {
+        // Route company confirmation to workflow service
+        return await services.kgWorkflowService?.processCompanyConfirmation?.(
+          params
+        );
+      } catch (error) {
+        logger.error('Company confirmation error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
-  });
+  );
 
   // ===== SYSTEM UTILITIES =====
   ipcMain.handle('kg:system:isReady', async () => {
@@ -410,13 +620,15 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
       if (services.kgEntityService) availableServices.push('EntityService');
       else unavailableServices.push('EntityService');
 
-      if (services.kgRelationshipService) availableServices.push('RelationshipService');
+      if (services.kgRelationshipService)
+        availableServices.push('RelationshipService');
       else unavailableServices.push('RelationshipService');
 
       if (services.kgSearchService) availableServices.push('SearchService');
       else unavailableServices.push('SearchService');
 
-      if (services.kgIntelligenceService) availableServices.push('IntelligenceService');
+      if (services.kgIntelligenceService)
+        availableServices.push('IntelligenceService');
       else unavailableServices.push('IntelligenceService');
 
       if (services.kgWorkflowService) availableServices.push('WorkflowService');
@@ -435,8 +647,8 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
           coreServicesReady,
           availableServices,
           unavailableServices,
-          totalServices: 7
-        }
+          totalServices: 7,
+        },
       };
     } catch (error) {
       logger.error('System isReady error:', error as any);
@@ -448,51 +660,57 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
           coreServicesReady: false,
           availableServices: [],
           unavailableServices: [],
-          totalServices: 7
-        }
+          totalServices: 7,
+        },
       };
     }
   });
 
-  ipcMain.handle('kg:system:operation', async (_, params: { action: string; data?: any }) => {
-    try {
-      const { action, data } = params;
+  ipcMain.handle(
+    'kg:system:operation',
+    async (_, params: { action: string; data?: any }) => {
+      try {
+        const { action, data } = params;
 
-      if (action === 'log') {
-        // Handle frontend logging
-        const { level = 'info', message, ...metadata } = data || {};
-        const logMethod = (logger as any)[level];
-        if (typeof logMethod !== 'function') {
-          return { success: false, error: `Unknown log level: ${level}` };
-        }
-        logMethod.call(logger, `[Frontend] ${message}`, metadata);
-        return { success: true };
-      }
-
-      if (action === 'getInfo') {
-        return {
-          success: true,
-          data: {
-            version: process.env.npm_package_version || '1.0.0',
-            platform: process.platform,
-            isDev: process.env.NODE_ENV !== 'production'
+        if (action === 'log') {
+          // Handle frontend logging
+          const { level = 'info', message, ...metadata } = data || {};
+          const logMethod = (logger as any)[level];
+          if (typeof logMethod !== 'function') {
+            return { success: false, error: `Unknown log level: ${level}` };
           }
+          logMethod.call(logger, `[Frontend] ${message}`, metadata);
+          return { success: true };
+        }
+
+        if (action === 'getInfo') {
+          return {
+            success: true,
+            data: {
+              version: process.env.npm_package_version || '1.0.0',
+              platform: process.platform,
+              isDev: process.env.NODE_ENV !== 'production',
+            },
+          };
+        }
+
+        return { success: false, error: `Unknown system action: ${action}` };
+      } catch (error) {
+        logger.error('System operation error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
         };
       }
-
-      return { success: false, error: `Unknown system action: ${action}` };
-    } catch (error) {
-      logger.error('System operation error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
     }
-  });
+  );
 
   ipcMain.handle('system:info', async () => {
     try {
       return {
         version: process.env.npm_package_version || '1.0.0',
         platform: process.platform,
-        isDev: process.env.NODE_ENV !== 'production'
+        isDev: process.env.NODE_ENV !== 'production',
       };
     } catch (error) {
       logger.error('System info error:', error as any);
@@ -511,7 +729,9 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
   });
 
   const endTime = Date.now();
-  logger.info(`Knowledge Graph unified handlers registered in ${endTime - startTime}ms`);
+  logger.info(
+    `Knowledge Graph unified handlers registered in ${endTime - startTime}ms`
+  );
   logger.info('TRUE KG-first architecture now active - 7 core services only');
 }
 
@@ -530,46 +750,68 @@ export function sendToRenderer(channel: string, data: any): void {
 export function cleanupHandlers(): void {
   const kgChannels = [
     // Entity operations
-    'kg:entity:create', 'kg:entity:get', 'kg:entity:update', 'kg:entity:delete',
-    'kg:entity:search', 'kg:entity:getByType',
+    'kg:entity:create',
+    'kg:entity:get',
+    'kg:entity:update',
+    'kg:entity:delete',
+    'kg:entity:search',
+    'kg:entity:getByType',
 
     // Relationship operations
-    'kg:relation:create', 'kg:relation:get', 'kg:relation:delete',
-    'kg:relation:traverse', 'kg:relation:network',
+    'kg:relation:create',
+    'kg:relation:get',
+    'kg:relation:delete',
+    'kg:relation:traverse',
+    'kg:relation:network',
 
     // Search operations
-    'kg:search:semantic', 'kg:search:byEmail', 'kg:search:byPhone',
-    'kg:search:duplicates', 'kg:search:fullText',
+    'kg:search:semantic',
+    'kg:search:byEmail',
+    'kg:search:byPhone',
+    'kg:search:duplicates',
+    'kg:search:fullText',
 
     // Workflow operations
-    'kg:workflow:createContact', 'kg:workflow:mergeEntities',
-    'kg:workflow:import', 'kg:workflow:deduplicateAll',
+    'kg:workflow:createContact',
+    'kg:workflow:mergeEntities',
+    'kg:workflow:import',
+    'kg:workflow:deduplicateAll',
 
     // Intelligence operations
-    'kg:intelligence:generateText', 'kg:intelligence:enrichEntity',
-    'kg:intelligence:extractEntities', 'kg:intelligence:generateEmbedding',
+    'kg:intelligence:generateText',
+    'kg:intelligence:enrichEntity',
+    'kg:intelligence:extractEntities',
+    'kg:intelligence:generateEmbedding',
 
     // Settings operations
-    'kg:settings:get', 'kg:settings:set', 'kg:settings:getAll', 'kg:settings:update',
+    'kg:settings:get',
+    'kg:settings:set',
+    'kg:settings:getAll',
+    'kg:settings:update',
 
     // User operations
-    'kg:user:getCurrent', 'kg:user:update', 'kg:user:getPreferences', 'kg:user:setPreference',
+    'kg:user:getCurrent',
+    'kg:user:update',
+    'kg:user:getPreferences',
+    'kg:user:setPreference',
 
     // Legacy compatibility operations
-    'kg:query', 'kg:subscribe', 'kg:unsubscribe',
-    'contact:streamlined:create', 'contact:streamlined:companyConfirmation',
+    'kg:query',
+    'kg:subscribe',
+    'kg:unsubscribe',
+    'contact:streamlined:create',
+    'contact:streamlined:companyConfirmation',
     'settings:get',
 
     // System operations
-    'system:info', 'system:openExternal'
+    'system:info',
+    'system:openExternal',
   ];
 
   // Add system operations
-  const systemChannels = [
-    'kg:system:isReady', 'kg:system:operation'
-  ];
+  const systemChannels = ['kg:system:isReady', 'kg:system:operation'];
 
-  [...kgChannels, ...systemChannels].forEach(channel => {
+  [...kgChannels, ...systemChannels].forEach((channel) => {
     ipcMain.removeHandler(channel);
   });
 

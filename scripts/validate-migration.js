@@ -32,8 +32,8 @@ function validateMigration(filePath) {
   }
 
   // Check 2: Required exports
-  const hasUpExport = /export\s+(const\s+)?up\s*[:=]/.test(content);
-  const hasDownExport = /export\s+(const\s+)?down\s*[:=]/.test(content);
+  const hasUpExport = /export\s+((const|async)\s+)?(function\s+)?up\s*[:=(]/.test(content);
+  const hasDownExport = /export\s+((const|async)\s+)?(function\s+)?down\s*[:=(]/.test(content);
 
   if (!hasUpExport) {
     log(`❌ Missing 'up' export in ${fileName}`, 'red');

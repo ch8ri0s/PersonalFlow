@@ -1,10 +1,11 @@
 import { ipcMain } from 'electron';
 import { updaterInstance } from '../autoUpdater';
-import type { ServiceResult } from '../../types/serviceResult';
+import type { ServiceResult } from '../../types/services';
 
 /**
  * Helper: Check for updates
  */
+/* eslint-disable complexity */
 const handleUpdateCheck = async (): Promise<
   ServiceResult<{
     updateAvailable: boolean;
@@ -20,11 +21,8 @@ const handleUpdateCheck = async (): Promise<
     if (result.error) {
       return {
         success: false,
-        error: {
-          code: 'UPDATE_CHECK_FAILED',
-          message: result.error.message,
-          details: result.error.stack,
-        },
+        error: `UPDATE_CHECK_FAILED: ${result.error.message}`,
+        message: result.error.stack,
       };
     }
 
@@ -36,19 +34,15 @@ const handleUpdateCheck = async (): Promise<
         latestVersion: result.updateInfo?.version,
         releaseNotes: Array.isArray(result.updateInfo?.releaseNotes)
           ? result.updateInfo.releaseNotes.join('\n')
-          : result.updateInfo?.releaseNotes,
+          : result.updateInfo?.releaseNotes || undefined,
         releaseDate: result.updateInfo?.releaseDate,
       },
     };
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'UPDATE_CHECK_ERROR',
-        message:
-          error instanceof Error ? error.message : 'Unknown error occurred',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `UPDATE_CHECK_ERROR: ${error instanceof Error ? error.message : 'Unknown error occurred'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };
@@ -69,12 +63,8 @@ const handleUpdateDownload = async (): Promise<
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'UPDATE_DOWNLOAD_FAILED',
-        message:
-          error instanceof Error ? error.message : 'Failed to download update',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `UPDATE_DOWNLOAD_FAILED: ${error instanceof Error ? error.message : 'Failed to download update'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };
@@ -89,11 +79,8 @@ const handleUpdateInstall = async (): Promise<
     if (!updaterInstance.isUpdateReady()) {
       return {
         success: false,
-        error: {
-          code: 'NO_UPDATE_AVAILABLE',
-          message: 'No update has been downloaded',
-          details: 'Call update:download first',
-        },
+        error: 'NO_UPDATE_AVAILABLE: No update has been downloaded',
+        message: 'Call update:download first',
       };
     }
 
@@ -106,12 +93,8 @@ const handleUpdateInstall = async (): Promise<
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'UPDATE_INSTALL_FAILED',
-        message:
-          error instanceof Error ? error.message : 'Failed to install update',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `UPDATE_INSTALL_FAILED: ${error instanceof Error ? error.message : 'Failed to install update'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };
@@ -132,12 +115,8 @@ const handleGetVersion = async (): Promise<
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'VERSION_ERROR',
-        message:
-          error instanceof Error ? error.message : 'Failed to get version',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `VERSION_ERROR: ${error instanceof Error ? error.message : 'Failed to get version'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };
@@ -158,14 +137,8 @@ const handleIsUpdating = async (): Promise<
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'UPDATE_STATUS_ERROR',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Failed to get update status',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `UPDATE_STATUS_ERROR: ${error instanceof Error ? error.message : 'Failed to get update status'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };
@@ -186,14 +159,8 @@ const handleIsReady = async (): Promise<
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'UPDATE_READY_STATUS_ERROR',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Failed to get update ready status',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `UPDATE_READY_STATUS_ERROR: ${error instanceof Error ? error.message : 'Failed to get update ready status'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };
@@ -214,14 +181,8 @@ const handleEnableAutoCheck = async (): Promise<
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'AUTO_UPDATE_ENABLE_FAILED',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Failed to enable auto-updates',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `AUTO_UPDATE_ENABLE_FAILED: ${error instanceof Error ? error.message : 'Failed to enable auto-updates'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };
@@ -242,14 +203,8 @@ const handleDisableAutoCheck = async (): Promise<
   } catch (error) {
     return {
       success: false,
-      error: {
-        code: 'AUTO_UPDATE_DISABLE_FAILED',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Failed to disable auto-updates',
-        details: error instanceof Error ? error.stack : undefined,
-      },
+      error: `AUTO_UPDATE_DISABLE_FAILED: ${error instanceof Error ? error.message : 'Failed to disable auto-updates'}`,
+      message: error instanceof Error ? error.stack : undefined,
     };
   }
 };

@@ -1,5 +1,5 @@
 import { autoUpdater, UpdateInfo } from 'electron-updater';
-import { BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog, type MessageBoxReturnValue } from 'electron';
 import log from 'electron-log';
 
 export interface UpdateCheckResult {
@@ -218,7 +218,8 @@ export class AutoUpdater {
    * Show dialog when update is ready
    */
   private showUpdateReadyDialog(info: UpdateInfo): void {
-    if (!this.mainWindow) {
+    const mainWindow = this.mainWindow;
+    if (!mainWindow) {
       return;
     }
 
@@ -226,8 +227,8 @@ export class AutoUpdater {
       ? info.releaseNotes.join('\n')
       : info.releaseNotes || 'No release notes available';
 
-    dialog
-      .showMessageBox(this.mainWindow, {
+    void dialog
+      .showMessageBox(mainWindow, {
         type: 'info',
         title: 'Update Ready',
         message: `PersonalFlow CRM v${info.version} is ready to install`,
@@ -235,13 +236,13 @@ export class AutoUpdater {
         buttons: ['Restart Now', 'Later'],
         defaultId: 0,
         cancelId: 1,
-      })
-      .then((result) => {
+      } as any)
+      .then((result: MessageBoxReturnValue) => {
         if (result.response === 0) {
           this.quitAndInstall();
         }
       })
-      .catch((error) => {
+      .catch((error: Error) => {
         log.error('Error showing update dialog:', error);
       });
   }

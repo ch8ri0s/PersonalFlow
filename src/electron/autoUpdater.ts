@@ -236,7 +236,7 @@ export class AutoUpdater {
         buttons: ['Restart Now', 'Later'],
         defaultId: 0,
         cancelId: 1,
-      } as any)
+      })
       .then((result: MessageBoxReturnValue) => {
         if (result.response === 0) {
           this.quitAndInstall();

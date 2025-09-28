@@ -330,7 +330,8 @@ export class EntityService extends BaseService {
           entity.updated_by
         );
 
-        // Properties are already in correct format
+        // Populate cache after successful insert
+        this.entityCache.set(entity.id, entity);
 
         return entity;
       },
@@ -351,10 +352,7 @@ export class EntityService extends BaseService {
         const cached = this.entityCache.get(id);
         if (cached) {
           this.cacheHits++;
-          return {
-            ...cached,
-            metadata: { source: 'app-cache' },
-          } as Entity;
+          return cached;
         }
 
         this.cacheMisses++;
@@ -374,10 +372,7 @@ export class EntityService extends BaseService {
         // Store in cache
         this.entityCache.set(id, entity);
 
-        return {
-          ...entity,
-          metadata: { source: 'database' },
-        } as Entity;
+        return entity;
       },
       {
         service: this.serviceName,
@@ -599,6 +594,7 @@ export class EntityService extends BaseService {
 
   /**
    * Batch create entities
+   * FIXED: Rewritten to use synchronous transaction (better-sqlite3 requirement)
    */
   async batchCreate(
     entities: CreateEntityOptions[]
@@ -606,19 +602,79 @@ export class EntityService extends BaseService {
     return safeExecute(
       async () => {
         const db = (this.db as any).db;
-        const created: Entity[] = [];
 
-        const transaction = db.transaction(async () => {
-          for (const entityOptions of entities) {
-            const result = await this.createEntity(entityOptions);
-            if (result.success && result.data) {
-              created.push(result.data);
-            }
+        // Step 1: Validate ALL entities BEFORE transaction (validation is synchronous)
+        for (const entityOptions of entities) {
+          const validationResult = this.validationService.validateEntity(
+            entityOptions.type,
+            entityOptions.data
+          );
+
+          if (!validationResult.isValid) {
+            throw new Error(
+              `Entity validation failed for ${entityOptions.type}: ${validationResult.errors.map((e) => e.message).join(', ')}`
+            );
           }
-        });
+        }
 
-        transaction();
-        return created;
+        // Step 2: Execute transaction synchronously (match batchCreateEntities pattern)
+        return db.transaction(() => {
+          const created: Entity[] = [];
+
+          // Use cached statement via this.prepare()
+          const insertStmt = this.prepare(`
+            INSERT INTO entities (id, type, name, properties, confidence, is_current, created_at, source)
+            VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, ?)
+          `);
+
+          for (const entityOptions of entities) {
+            // Sanitize data (synchronous)
+            const validatedData = this.validationService.sanitizeEntityData(
+              entityOptions.type,
+              entityOptions.data
+            );
+
+            // Generate entity fields
+            const id = uuidv4();
+            const name =
+              entityOptions.name ||
+              this.extractEntityName(entityOptions.type, validatedData);
+            const properties = JSON.stringify(validatedData);
+            const confidence = entityOptions.confidence || 1.0;
+            const source = entityOptions.source || 'manual';
+            const now = new Date().toISOString();
+
+            // Execute INSERT (SQLite doesn't support RETURNING in better-sqlite3)
+            insertStmt.run(
+              id,
+              entityOptions.type,
+              name,
+              properties,
+              confidence,
+              source
+            );
+
+            // Create the entity object to return
+            const entity: Entity = {
+              id,
+              type: entityOptions.type,
+              name,
+              properties: JSON.parse(properties),
+              confidence,
+              source,
+              is_current: true,
+              created_at: new Date(now),
+              updated_at: new Date(now),
+            };
+
+            created.push(entity);
+
+            // Populate cache
+            this.entityCache.set(id, entity);
+          }
+
+          return created;
+        })(); // CRITICAL: Call transaction immediately with ()()
       },
       {
         service: this.serviceName,
@@ -1431,11 +1487,9 @@ export class EntityService extends BaseService {
         }
 
         // Sort results to match input order
-        const sortedResults = ids
+        return ids
           .map((id) => results.find((entity) => entity.id === id))
           .filter(Boolean) as Entity[];
-
-        return sortedResults;
       },
       {
         service: this.serviceName,

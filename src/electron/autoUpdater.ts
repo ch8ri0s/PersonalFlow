@@ -227,17 +227,23 @@ export class AutoUpdater {
       ? info.releaseNotes.join('\n')
       : info.releaseNotes || 'No release notes available';
 
-    void dialog
-      .showMessageBox(mainWindow, {
-        type: 'info',
-        title: 'Update Ready',
-        message: `PersonalFlow CRM v${info.version} is ready to install`,
-        detail: `Release Notes:\n${releaseNotes}\n\nWould you like to restart and install the update now?`,
-        buttons: ['Restart Now', 'Later'],
-        defaultId: 0,
-        cancelId: 1,
-      } as any)
-      .then((result: MessageBoxReturnValue) => {
+    const options = {
+      type: 'info' as const,
+      title: 'Update Ready',
+      message: `PersonalFlow CRM v${info.version} is ready to install`,
+      detail: `Release Notes:\n${releaseNotes}\n\nWould you like to restart and install the update now?`,
+      buttons: ['Restart Now', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    };
+
+    void (
+      dialog.showMessageBox(
+        mainWindow,
+        options
+      ) as unknown as Promise<MessageBoxReturnValue>
+    )
+      .then((result) => {
         if (result.response === 0) {
           this.quitAndInstall();
         }

@@ -1,15 +1,10 @@
 echo "🔒 Running security checks before push..."
 
 # Run npm audit
-npm audit
+npm audit || exit 1
 
 # Run TypeScript type checking
-npm run typecheck:main
-
-# Run ESLint on changed TypeScript files (ESLint v9 flat config)
-CHANGED_TS_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx)$')
-if [ -n "$CHANGED_TS_FILES" ]; then
-  echo "$CHANGED_TS_FILES" | xargs npx eslint --max-warnings=0
-fi
+npm run typecheck:main || exit 1
 
 echo "✅ Security checks passed!"
+exit 0

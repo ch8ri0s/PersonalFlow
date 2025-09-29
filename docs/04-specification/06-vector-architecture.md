@@ -1,8 +1,8 @@
-# Vector Database Architecture for PersonalFlow CRM
+# Vector Embedding Architecture for PersonalFlow CRM
 
 ## Executive Summary
 
-This document defines the vector database implementation for PersonalFlow CRM's Knowledge Graph architecture. The design provides elegant semantic search, entity similarity detection, and intelligent deduplication while maintaining KG-first principles.
+This document defines the vector embedding implementation for PersonalFlow CRM's Knowledge Graph architecture. PersonalFlow uses **SQLite as its single database** with vector embeddings stored as BLOBs directly in the entities table. This provides semantic search, entity similarity detection, and intelligent deduplication while maintaining simplicity, privacy, and a local-first approach.
 
 ## Architecture Overview
 
@@ -21,9 +21,9 @@ graph TB
     end
 
     subgraph "Vector Storage"
-        VS1[Vectra Local Index]
-        VS2[SQLite Embedding BLOB]
-        VS3[Embedding Cache]
+        VS1[SQLite Embedding BLOB]
+        VS2[In-Memory Cache]
+        VS3[Embedding Metadata]
     end
 
     subgraph "Similarity Operations"
@@ -80,25 +80,15 @@ class ContactEmbeddingStrategy {
       textParts.push(`name:${contact.properties.first_name}`);
     }
     if (contact.properties.last_name) {
-      textParts.push(`surname:${contact.properties.last_name}`);
+      textParts.push(`name:${contact.properties.last_name}`);
     }
 
     // Professional context
     if (contact.properties.title) {
-      textParts.push(`role:${contact.properties.title}`);
+      textParts.push(`title:${contact.properties.title}`);
     }
-    if (contact.properties.company) {
-      textParts.push(`company:${contact.properties.company}`);
-    }
-
-    // Bio and description
     if (contact.properties.bio) {
       textParts.push(`bio:${contact.properties.bio}`);
-    }
-
-    // Location signals
-    if (contact.properties.city) {
-      textParts.push(`location:${contact.properties.city}`);
     }
 
     // Skills and expertise
@@ -106,8 +96,9 @@ class ContactEmbeddingStrategy {
       textParts.push(`skills:${contact.properties.skills.join(' ')}`);
     }
 
-    // Generate embedding from composite text
-    return this.model.encode(textParts.join(' '));
+    // Generate embedding using local model
+    const text = textParts.join(' ');
+    return await this.embeddingModel.encode(text);
   }
 }
 ```
@@ -119,328 +110,346 @@ class CompanyEmbeddingStrategy {
   async generateCompanyEmbedding(company: Entity): Promise<Float32Array> {
     const textParts = [];
 
-    // Company name and aliases
-    textParts.push(`name:${company.name}`);
-    if (company.properties.legal_name) {
-      textParts.push(`legal:${company.properties.legal_name}`);
+    // Company name and description
+    textParts.push(`company:${company.name}`);
+    if (company.properties.description) {
+      textParts.push(`description:${company.properties.description}`);
     }
 
-    // Industry and sector
+    // Industry and specialties
     if (company.properties.industry) {
       textParts.push(`industry:${company.properties.industry}`);
     }
-    if (company.properties.sector) {
-      textParts.push(`sector:${company.properties.sector}`);
+    if (company.properties.specialties) {
+      textParts.push(`specialties:${company.properties.specialties.join(' ')}`);
     }
 
-    // Description and mission
-    if (company.properties.description) {
-      textParts.push(`about:${company.properties.description}`);
-    }
-
-    // Products and services
-    if (company.properties.products) {
-      textParts.push(`products:${company.properties.products.join(' ')}`);
-    }
-
-    // Size and type
-    if (company.properties.company_size) {
-      textParts.push(`size:${company.properties.company_size}`);
-    }
-
-    return this.model.encode(textParts.join(' '));
+    const text = textParts.join(' ');
+    return await this.embeddingModel.encode(text);
   }
 }
 ```
 
-## 2. Vector Storage Architecture
+## 2. Storage Architecture
 
-### 2.1 Dual Storage Strategy
+### 2.1 SQLite BLOB Storage
+
+Embeddings are stored directly in the SQLite database as BLOBs:
 
 ```typescript
-class VectorStorageManager {
-  private vectraIndex: LocalIndex;  // Fast similarity search
-  private sqliteStore: Database;    // Persistent storage
-  private cache: LRUCache;          // In-memory cache
-
-  // Store embedding in both systems
+class EmbeddingStorageService {
   async storeEmbedding(
     entityId: string,
     embedding: Float32Array,
-    metadata: any
+    metadata?: EmbeddingMetadata
   ): Promise<void> {
-    // 1. Store in SQLite for persistence
-    await this.storeInSQLite(entityId, embedding);
-
-    // 2. Index in Vectra for search
-    await this.indexInVectra(entityId, embedding, metadata);
-
-    // 3. Cache for fast access
-    this.cache.set(entityId, embedding);
-  }
-
-  // Retrieve with fallback chain
-  async getEmbedding(entityId: string): Promise<Float32Array | null> {
-    // Check cache first
-    if (this.cache.has(entityId)) {
-      return this.cache.get(entityId);
-    }
-
-    // Try Vectra index
-    const vectraResult = await this.vectraIndex.getItem(entityId);
-    if (vectraResult) {
-      this.cache.set(entityId, vectraResult.vector);
-      return vectraResult.vector;
-    }
-
-    // Fallback to SQLite
-    return this.loadFromSQLite(entityId);
-  }
-}
-```
-
-### 2.2 Vectra Integration
-
-```typescript
-import { LocalIndex } from 'vectra';
-import path from 'path';
-
-class VectraVectorStore {
-  private index: LocalIndex;
-
-  async initialize(dataPath: string): Promise<void> {
-    this.index = new LocalIndex(path.join(dataPath, 'vectors'));
-
-    if (!await this.index.isIndexCreated()) {
-      await this.index.createIndex({
-        version: 1,
-        deleteIfExists: false,
-        metadata: {
-          type: 'PersonalFlowKG',
-          dimensions: 384,
-          model: 'all-MiniLM-L6-v2'
-        }
-      });
-    }
-  }
-
-  async indexEntity(entity: Entity, embedding: Float32Array): Promise<void> {
-    await this.index.insertItem({
-      id: entity.id,
-      vector: embedding,
-      metadata: {
-        type: entity.type,
-        name: entity.name,
-        created: entity.created_at,
-        confidence: entity.confidence,
-        // Store searchable fields
-        ...this.extractSearchableFields(entity)
-      }
-    });
-  }
-
-  async findSimilar(
-    embedding: Float32Array,
-    options: SimilaritySearchOptions
-  ): Promise<VectorSearchResult[]> {
-    const results = await this.index.queryItems(embedding, options.limit || 10);
-
-    return results
-      .filter(r => r.score >= (options.threshold || 0.7))
-      .map(r => ({
-        entityId: r.item.id,
-        similarity: r.score,
-        metadata: r.item.metadata
-      }));
-  }
-}
-```
-
-### 2.3 SQLite Embedding Storage
-
-```typescript
-class SQLiteEmbeddingStore {
-  // Store as BLOB with compression
-  async storeEmbedding(
-    entityId: string,
-    embedding: Float32Array
-  ): Promise<void> {
-    // Convert to Buffer for efficient storage
+    // Convert Float32Array to BLOB
     const buffer = Buffer.from(embedding.buffer);
 
-    // Optional: Compress for large embeddings
-    const compressed = this.shouldCompress(embedding)
-      ? await this.compress(buffer)
-      : buffer;
-
-    await this.db.prepare(`
+    // Store in SQLite entities table
+    await this.db.run(`
       UPDATE entities
-      SET embedding = ?,
-          embedding_model = ?,
-          embedding_version = ?,
-          embedding_generated_at = CURRENT_TIMESTAMP
+      SET
+        embedding = ?,
+        embedding_model = ?,
+        embedding_dimension = ?,
+        updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(compressed, 'all-MiniLM-L6-v2', '1.0', entityId);
+    `, [
+      buffer,
+      metadata?.model || 'all-MiniLM-L6-v2',
+      metadata?.dimension || 384,
+      entityId
+    ]);
+
+    // Update in-memory cache
+    this.embeddingCache.set(entityId, embedding);
   }
 
-  // Retrieve and decompress
-  async loadEmbedding(entityId: string): Promise<Float32Array | null> {
-    const row = await this.db.prepare(`
-      SELECT embedding, embedding_model
+  async retrieveEmbedding(entityId: string): Promise<Float32Array | null> {
+    // Check cache first
+    if (this.embeddingCache.has(entityId)) {
+      return this.embeddingCache.get(entityId);
+    }
+
+    // Retrieve from SQLite
+    const result = await this.db.get(`
+      SELECT embedding
       FROM entities
-      WHERE id = ?
-    `).get(entityId);
+      WHERE id = ? AND embedding IS NOT NULL
+    `, entityId);
 
-    if (!row?.embedding) return null;
+    if (result?.embedding) {
+      const embedding = new Float32Array(result.embedding.buffer);
+      this.embeddingCache.set(entityId, embedding);
+      return embedding;
+    }
 
-    const buffer = this.isCompressed(row.embedding)
-      ? await this.decompress(row.embedding)
-      : row.embedding;
-
-    return new Float32Array(buffer.buffer);
+    return null;
   }
 }
 ```
 
-## 3. Enhanced SearchService Integration
+### 2.2 In-Memory Cache
 
-### 3.1 Semantic Search Implementation
+For performance optimization, frequently accessed embeddings are cached:
 
 ```typescript
-class EnhancedSearchService extends SearchService {
-  private vectorStore: VectraVectorStore;
-  private embeddingGenerator: EmbeddingGenerator;
+class EmbeddingCache {
+  private cache: Map<string, Float32Array> = new Map();
+  private maxSize: number = 10000; // Cache up to 10k embeddings
+  private lru: string[] = [];
 
-  async semanticSearch(
-    query: string,
-    options: SemanticSearchOptions
-  ): Promise<ServiceResult<SearchResult[]>> {
-    // Generate query embedding
-    const queryEmbedding = await this.embeddingGenerator.generateQueryEmbedding(query);
+  set(entityId: string, embedding: Float32Array): void {
+    // Remove from LRU if exists
+    const index = this.lru.indexOf(entityId);
+    if (index > -1) {
+      this.lru.splice(index, 1);
+    }
 
-    // Search in vector store
-    const vectorResults = await this.vectorStore.findSimilar(queryEmbedding, {
-      limit: options.limit || 50,
-      threshold: options.similarity_threshold || 0.7,
-      filter: {
-        type: options.entity_types
+    // Add to end (most recently used)
+    this.lru.push(entityId);
+    this.cache.set(entityId, embedding);
+
+    // Evict oldest if cache is full
+    if (this.lru.length > this.maxSize) {
+      const oldest = this.lru.shift();
+      if (oldest) {
+        this.cache.delete(oldest);
       }
-    });
+    }
+  }
 
-    // Enrich with entity data
-    const results: SearchResult[] = [];
-    for (const vResult of vectorResults) {
-      const entity = await this.entityService.getEntity(vResult.entityId);
-      if (entity.data) {
+  get(entityId: string): Float32Array | undefined {
+    const embedding = this.cache.get(entityId);
+    if (embedding) {
+      // Update LRU
+      const index = this.lru.indexOf(entityId);
+      if (index > -1) {
+        this.lru.splice(index, 1);
+        this.lru.push(entityId);
+      }
+    }
+    return embedding;
+  }
+}
+```
+
+## 3. Similarity Search Implementation
+
+### 3.1 Cosine Similarity Computation
+
+```typescript
+class SimilaritySearchService {
+  // Compute cosine similarity between two embeddings
+  cosineSimilarity(a: Float32Array, b: Float32Array): number {
+    let dotProduct = 0;
+    let normA = 0;
+    let normB = 0;
+
+    for (let i = 0; i < a.length; i++) {
+      dotProduct += a[i] * b[i];
+      normA += a[i] * a[i];
+      normB += b[i] * b[i];
+    }
+
+    return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+  }
+
+  // Find similar entities using brute force search
+  async findSimilarEntities(
+    queryEmbedding: Float32Array,
+    entityType?: EntityType,
+    limit: number = 10,
+    threshold: number = 0.7
+  ): Promise<SimilarityResult[]> {
+    // Get all entities with embeddings
+    const entities = await this.db.all(`
+      SELECT id, name, type, embedding
+      FROM entities
+      WHERE embedding IS NOT NULL
+        ${entityType ? 'AND type = ?' : ''}
+        AND deleted_at IS NULL
+    `, entityType ? [entityType] : []);
+
+    // Compute similarities
+    const results: SimilarityResult[] = [];
+
+    for (const entity of entities) {
+      const embedding = new Float32Array(entity.embedding.buffer);
+      const similarity = this.cosineSimilarity(queryEmbedding, embedding);
+
+      if (similarity >= threshold) {
         results.push({
-          entity: entity.data,
-          similarity: vResult.similarity,
-          score: vResult.similarity * 100,
-          highlights: this.extractHighlights(query, entity.data)
+          entityId: entity.id,
+          name: entity.name,
+          type: entity.type,
+          similarity
         });
       }
     }
 
-    // Combine with keyword search for hybrid approach
-    if (options.hybrid_search) {
-      const keywordResults = await this.keywordSearch(query, options);
-      return this.mergeResults(results, keywordResults.data || []);
-    }
-
-    return { success: true, data: results };
+    // Sort by similarity and return top N
+    return results
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, limit);
   }
 }
 ```
 
-### 3.2 Vector-Based Deduplication
+### 3.2 Semantic Search
 
 ```typescript
-class VectorDeduplicationService {
-  async findDuplicatesUsingVectors(
+class SemanticSearchService {
+  async search(
+    query: string,
+    options: SearchOptions = {}
+  ): Promise<SearchResult[]> {
+    // Generate embedding for search query
+    const queryEmbedding = await this.embeddingModel.encode(query);
+
+    // Find similar entities
+    const similar = await this.similaritySearch.findSimilarEntities(
+      queryEmbedding,
+      options.entityType,
+      options.limit || 20,
+      options.threshold || 0.5
+    );
+
+    // Enhance results with entity data
+    const results = await Promise.all(
+      similar.map(async (item) => {
+        const entity = await this.entityService.getEntity(item.entityId);
+        return {
+          ...entity,
+          score: item.similarity
+        };
+      })
+    );
+
+    return results;
+  }
+}
+```
+
+## 4. Deduplication System
+
+### 4.1 Duplicate Detection
+
+```typescript
+class DuplicateDetectionService {
+  async findDuplicates(
     entity: Entity,
     threshold: number = 0.85
   ): Promise<DuplicateGroup[]> {
-    // Generate embedding for the entity
-    const embedding = await this.generateEntityEmbedding(entity);
+    // Generate embedding for entity
+    const embedding = await this.generateEmbedding(entity);
 
-    // Find similar entities
-    const similar = await this.vectorStore.findSimilar(embedding, {
-      limit: 20,
-      threshold: threshold,
-      filter: {
-        type: entity.type,
-        id: { $ne: entity.id }  // Exclude self
-      }
-    });
+    // Find highly similar entities
+    const similar = await this.similaritySearch.findSimilarEntities(
+      embedding,
+      entity.type,
+      50, // Check top 50
+      threshold
+    );
 
     // Group by similarity bands
-    const groups = this.groupBySimilarity(similar, [
-      { min: 0.95, label: 'exact_match' },
-      { min: 0.90, label: 'very_likely' },
-      { min: 0.85, label: 'likely' },
-      { min: 0.80, label: 'possible' }
-    ]);
+    const groups: DuplicateGroup[] = [];
 
-    // Validate with additional signals
-    return this.validateDuplicates(entity, groups);
-  }
-
-  private async validateDuplicates(
-    entity: Entity,
-    groups: SimilarityGroup[]
-  ): Promise<DuplicateGroup[]> {
-    const validated: DuplicateGroup[] = [];
-
-    for (const group of groups) {
-      // Additional validation based on entity type
-      if (entity.type === 'Contact') {
-        const hasMatchingEmail = await this.checkEmailMatch(entity, group.entities);
-        const hasMatchingPhone = await this.checkPhoneMatch(entity, group.entities);
-        const nameSimiliarity = this.checkNameSimilarity(entity, group.entities);
-
-        // Boost confidence for multiple signals
-        const confidence = this.calculateConfidence([
-          { signal: 'vector_similarity', value: group.similarity, weight: 0.4 },
-          { signal: 'email_match', value: hasMatchingEmail ? 1 : 0, weight: 0.3 },
-          { signal: 'phone_match', value: hasMatchingPhone ? 1 : 0, weight: 0.2 },
-          { signal: 'name_similarity', value: nameSimiliarity, weight: 0.1 }
-        ]);
-
-        if (confidence >= 0.8) {
-          validated.push({
-            primary_entity: entity,
-            duplicates: group.entities,
-            confidence: confidence,
-            merge_strategy: this.determineMergeStrategy(entity, group.entities)
-          });
-        }
-      }
+    // Exact matches (>0.95)
+    const exact = similar.filter(s => s.similarity > 0.95);
+    if (exact.length > 0) {
+      groups.push({
+        confidence: 'exact',
+        entities: exact,
+        suggestedAction: 'merge'
+      });
     }
 
-    return validated;
+    // Likely duplicates (0.85-0.95)
+    const likely = similar.filter(s => s.similarity > 0.85 && s.similarity <= 0.95);
+    if (likely.length > 0) {
+      groups.push({
+        confidence: 'likely',
+        entities: likely,
+        suggestedAction: 'review'
+      });
+    }
+
+    return groups;
   }
 }
 ```
 
-## 4. IntelligenceService Enhancement
-
-### 4.1 Proper Embedding Models
+### 4.2 Batch Deduplication
 
 ```typescript
-class EnhancedIntelligenceService extends IntelligenceService {
-  private embeddingModel: TransformersEmbedding;
+class BatchDeduplicationService {
+  async deduplicateAllContacts(): Promise<DeduplicationReport> {
+    const contacts = await this.entityService.searchEntities({
+      type: 'Contact',
+      hasEmbedding: true
+    });
 
-  async initialize(): Promise<void> {
-    // Use Transformers.js for local embeddings
-    this.embeddingModel = await pipeline(
+    const duplicateGroups: Map<string, Set<string>> = new Map();
+    const processed = new Set<string>();
+
+    for (const contact of contacts) {
+      if (processed.has(contact.id)) continue;
+
+      const duplicates = await this.findDuplicates(contact);
+
+      if (duplicates.length > 0) {
+        const groupId = contact.id;
+        const group = new Set([contact.id]);
+
+        for (const dup of duplicates) {
+          group.add(dup.entityId);
+          processed.add(dup.entityId);
+        }
+
+        duplicateGroups.set(groupId, group);
+      }
+
+      processed.add(contact.id);
+    }
+
+    return {
+      totalContacts: contacts.length,
+      duplicateGroups: Array.from(duplicateGroups.values()),
+      deduplicationRate: duplicateGroups.size / contacts.length
+    };
+  }
+}
+```
+
+## 5. Model Configuration
+
+### 5.1 Embedding Model Setup
+
+```typescript
+interface EmbeddingModelConfig {
+  model: 'all-MiniLM-L6-v2';  // 384-dimensional embeddings
+  dimension: 384;
+  maxTokens: 256;
+  device: 'cpu' | 'gpu';
+}
+
+class EmbeddingModelService {
+  private model: TransformersEmbedding;
+
+  async initialize(config: EmbeddingModelConfig): Promise<void> {
+    // Load model using Transformers.js
+    this.model = await pipeline(
       'feature-extraction',
-      'Xenova/all-MiniLM-L6-v2'
+      `Xenova/${config.model}`,
+      { device: config.device }
     );
   }
 
-  async generateEmbedding(text: string): Promise<Float32Array> {
-    // Generate using local model
-    const output = await this.embeddingModel(text, {
+  async encode(text: string): Promise<Float32Array> {
+    // Tokenize and encode
+    const output = await this.model(text, {
       pooling: 'mean',
       normalize: true
     });
@@ -448,12 +457,11 @@ class EnhancedIntelligenceService extends IntelligenceService {
     return new Float32Array(output.data);
   }
 
-  async generateBatchEmbeddings(texts: string[]): Promise<Float32Array[]> {
-    // Batch processing for efficiency
-    const outputs = await this.embeddingModel(texts, {
+  async encodeBatch(texts: string[]): Promise<Float32Array[]> {
+    // Batch encoding for efficiency
+    const outputs = await this.model(texts, {
       pooling: 'mean',
-      normalize: true,
-      batch_size: 32
+      normalize: true
     });
 
     return outputs.map(o => new Float32Array(o.data));
@@ -461,305 +469,149 @@ class EnhancedIntelligenceService extends IntelligenceService {
 }
 ```
 
-### 4.2 Intelligent Entity Clustering
+## 6. Performance Optimization
 
-```typescript
-class EntityClusteringService {
-  async clusterEntities(
-    entityType: EntityType,
-    options: ClusteringOptions
-  ): Promise<EntityCluster[]> {
-    // Get all entities of type
-    const entities = await this.entityService.getEntitiesByType(entityType);
+### 6.1 Indexing Strategy
 
-    // Generate embeddings
-    const embeddings = await this.generateBatchEmbeddings(
-      entities.map(e => this.entityToText(e))
-    );
+```sql
+-- Optimize embedding queries
+CREATE INDEX idx_entities_embedding_not_null
+ON entities(id, type)
+WHERE embedding IS NOT NULL AND deleted_at IS NULL;
 
-    // Perform clustering (using HDBSCAN-like approach)
-    const clusters = this.performClustering(embeddings, {
-      min_cluster_size: options.min_cluster_size || 5,
-      min_samples: options.min_samples || 3,
-      metric: 'cosine'
-    });
-
-    // Label clusters with common themes
-    return this.labelClusters(clusters, entities);
-  }
-
-  private labelClusters(
-    clusters: number[],
-    entities: Entity[]
-  ): EntityCluster[] {
-    const clusterMap = new Map<number, Entity[]>();
-
-    // Group entities by cluster
-    clusters.forEach((clusterId, idx) => {
-      if (!clusterMap.has(clusterId)) {
-        clusterMap.set(clusterId, []);
-      }
-      clusterMap.get(clusterId)!.push(entities[idx]);
-    });
-
-    // Generate labels for each cluster
-    const labeledClusters: EntityCluster[] = [];
-    for (const [clusterId, clusterEntities] of clusterMap) {
-      const label = this.extractClusterLabel(clusterEntities);
-      const centroid = this.calculateCentroid(clusterEntities);
-
-      labeledClusters.push({
-        id: clusterId,
-        label: label,
-        entities: clusterEntities,
-        centroid: centroid,
-        size: clusterEntities.length,
-        coherence: this.calculateCoherence(clusterEntities)
-      });
-    }
-
-    return labeledClusters;
-  }
-}
+-- Metadata index for filtering
+CREATE INDEX idx_entities_embedding_model
+ON entities(embedding_model, embedding_dimension)
+WHERE embedding IS NOT NULL;
 ```
 
-## 5. Performance Optimizations
-
-### 5.1 Embedding Cache Strategy
-
-```typescript
-class EmbeddingCache {
-  private memoryCache: LRUCache<string, Float32Array>;
-  private diskCache: DiskCache;
-
-  constructor(options: CacheOptions) {
-    this.memoryCache = new LRUCache({
-      max: options.maxMemoryItems || 1000,
-      ttl: options.ttl || 1000 * 60 * 60, // 1 hour
-      sizeCalculation: (embedding) => embedding.length * 4 // Float32
-    });
-
-    this.diskCache = new DiskCache({
-      path: options.diskPath,
-      maxSize: options.maxDiskSize || 100 * 1024 * 1024 // 100MB
-    });
-  }
-
-  async get(key: string): Promise<Float32Array | null> {
-    // L1: Memory cache
-    if (this.memoryCache.has(key)) {
-      return this.memoryCache.get(key)!;
-    }
-
-    // L2: Disk cache
-    const diskResult = await this.diskCache.get(key);
-    if (diskResult) {
-      this.memoryCache.set(key, diskResult);
-      return diskResult;
-    }
-
-    return null;
-  }
-
-  async set(key: string, embedding: Float32Array): Promise<void> {
-    this.memoryCache.set(key, embedding);
-    await this.diskCache.set(key, embedding);
-  }
-}
-```
-
-### 5.2 Batch Processing
+### 6.2 Batch Processing
 
 ```typescript
 class BatchEmbeddingProcessor {
-  private queue: EmbeddingTask[] = [];
-  private processing = false;
+  async processEntitiesInBatches(
+    entityIds: string[],
+    batchSize: number = 100
+  ): Promise<void> {
+    for (let i = 0; i < entityIds.length; i += batchSize) {
+      const batch = entityIds.slice(i, i + batchSize);
 
-  async processEntity(entity: Entity): Promise<void> {
-    this.queue.push({
-      entity,
-      priority: this.calculatePriority(entity)
-    });
+      // Load entities
+      const entities = await this.entityService.getEntitiesBatch(batch);
 
-    if (!this.processing) {
-      this.startProcessing();
+      // Generate embeddings in parallel
+      const embeddings = await Promise.all(
+        entities.map(e => this.generateEmbedding(e))
+      );
+
+      // Store in transaction
+      await this.db.transaction(async (tx) => {
+        for (let j = 0; j < entities.length; j++) {
+          await this.storeEmbedding(entities[j].id, embeddings[j], tx);
+        }
+      });
     }
-  }
-
-  private async startProcessing(): Promise<void> {
-    this.processing = true;
-
-    while (this.queue.length > 0) {
-      // Sort by priority
-      this.queue.sort((a, b) => b.priority - a.priority);
-
-      // Process in batches
-      const batch = this.queue.splice(0, 32);
-      const texts = batch.map(task => this.entityToText(task.entity));
-
-      // Generate embeddings in batch
-      const embeddings = await this.embeddingModel.batchEncode(texts);
-
-      // Store results
-      await Promise.all(batch.map(async (task, idx) => {
-        await this.vectorStore.storeEmbedding(
-          task.entity.id,
-          embeddings[idx],
-          task.entity
-        );
-      }));
-    }
-
-    this.processing = false;
   }
 }
 ```
 
-## 6. Migration Strategy
+## 7. Migration from External Vector DBs
 
-### 6.1 Database Migration
-
-```sql
--- Add vector-specific columns to entities table
-ALTER TABLE entities ADD COLUMN embedding_model TEXT;
-ALTER TABLE entities ADD COLUMN embedding_version TEXT;
-ALTER TABLE entities ADD COLUMN embedding_generated_at DATETIME;
-ALTER TABLE entities ADD COLUMN embedding_dimensions INTEGER;
-
--- Create vector metadata table
-CREATE TABLE vector_metadata (
-  id TEXT PRIMARY KEY,
-  model_name TEXT NOT NULL,
-  model_version TEXT NOT NULL,
-  dimensions INTEGER NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  config JSON
-);
-
--- Create vector index table for fast lookups
-CREATE TABLE vector_index (
-  entity_id TEXT PRIMARY KEY,
-  vector_id TEXT NOT NULL,
-  similarity_group TEXT,
-  cluster_id INTEGER,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
-);
-```
-
-### 6.2 Progressive Enhancement
+For projects migrating from external vector databases:
 
 ```typescript
 class VectorMigrationService {
-  async migrateExistingEntities(): Promise<void> {
-    // Get entities without embeddings
-    const entities = await this.getEntitiesWithoutEmbeddings();
+  async migrateToSQLiteBLOB(
+    sourceVectorDB: any,
+    targetDB: Database
+  ): Promise<MigrationResult> {
+    const vectors = await sourceVectorDB.getAllVectors();
 
-    // Process in batches to avoid blocking
-    const batchSize = 100;
-    for (let i = 0; i < entities.length; i += batchSize) {
-      const batch = entities.slice(i, i + batchSize);
+    let migrated = 0;
+    const errors = [];
 
-      // Generate embeddings
-      const embeddings = await this.generateBatchEmbeddings(batch);
+    for (const vector of vectors) {
+      try {
+        // Convert to Float32Array if needed
+        const embedding = new Float32Array(vector.values);
 
-      // Store in both systems
-      await Promise.all(batch.map(async (entity, idx) => {
-        await this.storeEmbedding(entity.id, embeddings[idx]);
-      }));
+        // Store in SQLite
+        await targetDB.run(`
+          UPDATE entities
+          SET
+            embedding = ?,
+            embedding_model = ?,
+            embedding_dimension = ?
+          WHERE id = ?
+        `, [
+          Buffer.from(embedding.buffer),
+          vector.metadata?.model || 'all-MiniLM-L6-v2',
+          embedding.length,
+          vector.id
+        ]);
 
-      // Progress update
-      console.log(`Migrated ${i + batch.length}/${entities.length} entities`);
-
-      // Yield to prevent blocking
-      await new Promise(resolve => setTimeout(resolve, 100));
+        migrated++;
+      } catch (error) {
+        errors.push({ id: vector.id, error });
+      }
     }
+
+    return { migrated, errors, total: vectors.length };
   }
 }
 ```
 
-## 7. Testing Strategy
+## 8. Benefits of SQLite-Only Architecture
 
-### 7.1 Similarity Testing
+### 8.1 Simplicity
+- Single database technology
+- No external dependencies
+- Unified backup and restore
+- Single transaction boundary
 
-```typescript
-describe('Vector Similarity', () => {
-  it('should find similar contacts', async () => {
-    const contact1 = createTestContact({
-      first_name: 'John',
-      last_name: 'Smith',
-      company: 'Acme Corp',
-      title: 'Software Engineer'
-    });
+### 8.2 Performance
+- No network latency
+- Efficient BLOB storage
+- In-process computation
+- Cache-friendly access patterns
 
-    const contact2 = createTestContact({
-      first_name: 'John',
-      last_name: 'Smith',
-      company: 'Acme Corporation',
-      title: 'Senior Software Engineer'
-    });
+### 8.3 Privacy & Security
+- All data stays local
+- No external services
+- Encrypted database support
+- Complete data control
 
-    const similarity = await vectorService.calculateSimilarity(
-      contact1,
-      contact2
-    );
+### 8.4 Deployment
+- No vector DB installation
+- Single file database
+- Easy distribution
+- Cross-platform compatibility
 
-    expect(similarity).toBeGreaterThan(0.85);
-  });
+## 9. Limitations & Considerations
 
-  it('should distinguish different entities', async () => {
-    const contact = createTestContact({ name: 'John Smith' });
-    const company = createTestCompany({ name: 'John Smith LLC' });
+### 9.1 Scaling Considerations
+- Brute force search for similarity (OK for <100k entities)
+- Consider approximate methods (LSH) for larger datasets
+- Memory usage grows with cache size
 
-    const similarity = await vectorService.calculateSimilarity(
-      contact,
-      company
-    );
+### 9.2 Performance Tuning
+- Batch embedding generation
+- Strategic caching
+- Background processing for large imports
+- Index optimization for common queries
 
-    expect(similarity).toBeLessThan(0.5);
-  });
-});
-```
+## 10. Implementation Checklist
 
-### 7.2 Performance Benchmarks
-
-```typescript
-describe('Vector Performance', () => {
-  it('should handle large-scale similarity search', async () => {
-    // Create 10,000 test entities
-    const entities = await createTestEntities(10000);
-
-    // Index all entities
-    const indexStart = Date.now();
-    await vectorService.indexEntities(entities);
-    const indexTime = Date.now() - indexStart;
-
-    expect(indexTime).toBeLessThan(30000); // 30 seconds
-
-    // Search performance
-    const searchStart = Date.now();
-    const results = await vectorService.semanticSearch('software engineer', {
-      limit: 100
-    });
-    const searchTime = Date.now() - searchStart;
-
-    expect(searchTime).toBeLessThan(100); // 100ms
-    expect(results.data).toHaveLength(100);
-  });
-});
-```
-
-## Implementation Checklist
-
-- [ ] Install and configure Vectra for local vector storage
-- [ ] Implement VectorService with embedding generation
-- [ ] Create embedding strategies for each entity type
-- [ ] Integrate vector similarity into SearchService
-- [ ] Enhance IntelligenceService with proper embeddings
-- [ ] Implement vector-based deduplication
-- [ ] Add embedding cache layer
-- [ ] Create batch processing pipeline
-- [ ] Write comprehensive tests
-- [ ] Document API changes
+- [x] SQLite schema with embedding BLOB column
+- [x] TransformersService for embedding generation
+- [x] In-memory embedding cache
+- [x] Cosine similarity computation
+- [x] Semantic search implementation
+- [x] Duplicate detection system
+- [ ] Batch processing optimization
 - [ ] Performance benchmarking
-- [ ] Migration scripts for existing data
+- [ ] Migration utilities from external vector DBs
+
+---
+
+This architecture provides a robust, privacy-focused vector search capability using only SQLite, perfectly aligned with PersonalFlow's local-first philosophy.

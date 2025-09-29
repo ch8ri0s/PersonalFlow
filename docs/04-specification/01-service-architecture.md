@@ -2,7 +2,7 @@
 
 ## Overview
 
-PersonalFlow CRM adopts a **Knowledge Graph-first architecture** with only **7 core services** managing all functionality. This represents a 96% reduction from the previous 188+ services, achieving unprecedented simplicity while maintaining full feature capability.
+PersonalFlow CRM adopts a **Knowledge Graph-first architecture** with a streamlined service architecture. The core business logic is organized into primary services with supporting utilities for specialized functionality like AI/ML processing, HTML parsing, and validation.
 
 ---
 
@@ -26,7 +26,10 @@ PersonalFlow CRM adopts a **Knowledge Graph-first architecture** with only **7 c
 
 ---
 
-## The 7 Core Services
+## Core Services Architecture
+
+### Primary Services (7 Core Services)
+These services implement the main business logic and Knowledge Graph operations:
 
 ### **1. EntityService**
 Handles ALL entity CRUD operations regardless of type (Contact, Company, Email, Phone, Meeting, etc.)
@@ -261,64 +264,111 @@ export class UserService extends BaseService {
 
 ---
 
+## Supporting Services
+
+### Utility Services
+These services provide specialized functionality used by the core services:
+
+1. **TransformersService** - Local-first AI/ML operations
+   - Text generation with Flan-T5-base (580M params)
+   - Embeddings with all-MiniLM-L6-v2 (384 dimensions)
+   - Entity extraction and deduplication
+   - Semantic similarity computations
+
+2. **HTMLParserService** - Web content processing
+   - LinkedIn profile parsing
+   - Company page extraction
+   - Clean text extraction for LLM processing
+   - Structured data extraction from HTML
+
+3. **StructuredOutputValidator** - Data validation
+   - Zod schema validation for all entity types
+   - JSON parsing and validation from LLM outputs
+   - Type-safe entity validation
+   - Error handling and recovery
+
+4. **ValidationService** - Business rule validation
+   - Entity validation rules
+   - Relationship constraints
+   - Data integrity checks
+   - Cross-entity validation
+
+5. **TransactionManager** - Database transaction coordination
+   - Cross-service transaction support
+   - Rollback management
+   - Transaction isolation
+   - Deadlock prevention
+
 ## Service Initialization Order
 
 Services must be initialized in dependency order:
 
 ```typescript
-1. DatabaseService (if using traditional DB alongside KG)
-2. EntityService (core CRUD)
-3. RelationshipService (depends on EntityService)
-4. SearchService (depends on Entity and Relationship)
-5. IntelligenceService (depends on all above)
-6. SettingsService (depends on EntityService)
-7. UserService (depends on EntityService)
-8. WorkflowService (depends on all above)
+1. DatabaseService (SQLite with vector embeddings as BLOBs)
+2. TransactionManager (database transaction support)
+3. ValidationService & StructuredOutputValidator (data validation)
+4. EntityService (core CRUD)
+5. RelationshipService (depends on EntityService)
+6. SearchService (depends on Entity and Relationship)
+7. TransformersService (AI/ML features)
+8. HTMLParserService (content processing)
+9. IntelligenceService (depends on all above)
+10. SettingsService (depends on EntityService)
+11. UserService (depends on EntityService)
+12. WorkflowService (orchestrates all services)
 ```
 
 ---
 
-## IPC Handler Mapping
+## IPC Handler Architecture
 
-Each service maps to a unified IPC handler:
+PersonalFlow uses a **unified IPC handler pattern** with namespaced channels:
+
+### Handler Files
+- `unifiedHandlers.ts` - Main IPC handler consolidating all operations
+- `updateHandlers.ts` - Auto-update specific handlers
+
+### Channel Namespace Pattern
+
+All IPC channels follow the `kg:service:method` pattern:
 
 ```typescript
-// entityHandlers.ts
-'entity:create' → EntityService.createEntity()
-'entity:get' → EntityService.getEntity()
-'entity:update' → EntityService.updateEntity()
-'entity:delete' → EntityService.deleteEntity()
-'entity:search' → EntityService.searchEntities()
+// Entity operations
+'kg:entity:create' → EntityService.createEntity()
+'kg:entity:get' → EntityService.getEntity()
+'kg:entity:update' → EntityService.updateEntity()
+'kg:entity:delete' → EntityService.deleteEntity()
+'kg:entity:search' → EntityService.searchEntities()
 
-// relationHandlers.ts
-'relation:create' → RelationshipService.createRelation()
-'relation:traverse' → RelationshipService.findPath()
-'relation:network' → RelationshipService.getEntityNetwork()
+// Relationship operations
+'kg:relation:create' → RelationshipService.createRelation()
+'kg:relation:traverse' → RelationshipService.findPath()
+'kg:relation:network' → RelationshipService.getEntityNetwork()
 
-// searchHandlers.ts
-'search:semantic' → SearchService.semanticSearch()
-'search:duplicates' → SearchService.findDuplicates()
-'search:by-email' → SearchService.findByEmail()
+// Search operations
+'kg:search:semantic' → SearchService.semanticSearch()
+'kg:search:duplicates' → SearchService.findDuplicates()
+'kg:search:by-email' → SearchService.findByEmail()
 
-// workflowHandlers.ts
-'workflow:create-contact' → WorkflowService.createContactWithCompany()
-'workflow:merge-entities' → WorkflowService.mergeContacts()
-'workflow:import-csv' → WorkflowService.importContactsCSV()
+// Workflow operations
+'kg:workflow:create-contact' → WorkflowService.createContactWithCompany()
+'kg:workflow:merge-entities' → WorkflowService.mergeContacts()
+'kg:workflow:import-csv' → WorkflowService.importContactsCSV()
 
-// settingsHandlers.ts
-'settings:get' → SettingsService.getUserSettings()
-'settings:update' → SettingsService.updateUserSetting()
-'settings:consent' → SettingsService.recordConsent()
+// Settings operations
+'kg:settings:get' → SettingsService.getUserSettings()
+'kg:settings:update' → SettingsService.updateUserSetting()
+'kg:settings:consent' → SettingsService.recordConsent()
 
-// userHandlers.ts
-'user:auth' → UserService.authenticate()
-'user:create' → UserService.createUser()
-'user:session' → UserService.createSession()
+// User operations
+'kg:user:auth' → UserService.authenticate()
+'kg:user:create' → UserService.createUser()
+'kg:user:session' → UserService.createSession()
 
-// intelligenceHandlers.ts
-'ai:enrich' → IntelligenceService.enrichContactData()
-'ai:suggest' → IntelligenceService.suggestConnections()
-'ai:observe' → IntelligenceService.addObservation()
+// Intelligence operations
+'kg:intelligence:enrich' → IntelligenceService.enrichContactData()
+'kg:intelligence:suggest' → IntelligenceService.suggestConnections()
+'kg:intelligence:observe' → IntelligenceService.addObservation()
 ```
 
 ---
@@ -326,9 +376,10 @@ Each service maps to a unified IPC handler:
 ## Benefits of This Architecture
 
 ### **Simplicity**
-- 7 services vs 188+ (96% reduction)
-- 7 IPC handlers vs 45+ (85% reduction)
-- Clear mental model
+- 7 core services for business logic
+- Supporting utilities for specialized tasks
+- Unified IPC handler pattern
+- Clear mental model with separation of concerns
 
 ### **Flexibility**
 - New entity types without new services

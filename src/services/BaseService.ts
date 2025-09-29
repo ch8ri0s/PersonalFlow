@@ -9,6 +9,10 @@ import {
   isServiceResult,
   ErrorMigrationHelpers,
 } from '../utils/modernErrorHandling';
+import {
+  PerformanceMonitor,
+  monitoredExecute,
+} from '../utils/performanceMonitor';
 
 /**
  * Abstract base class for all services
@@ -20,6 +24,7 @@ export abstract class BaseService {
   protected serviceName: string;
   protected db?: DatabaseServiceType;
   private initializationPromise: Promise<void> | null = null; // RACE CONDITION FIX
+  protected performanceMonitor = new PerformanceMonitor();
 
   constructor(serviceName: string, db?: DatabaseServiceType) {
     this.serviceName = serviceName;
@@ -43,7 +48,7 @@ export abstract class BaseService {
 
     // Start initialization and store the promise
     this.initializationPromise = this.performInitialization();
-    
+
     try {
       await this.initializationPromise;
     } finally {
@@ -287,5 +292,73 @@ export abstract class DatabaseService extends BaseService {
   protected getDatabase(): DatabaseServiceType {
     this.ensureInitializedSync();
     return this.db;
+  }
+
+  /**
+   * Execute a query with performance monitoring
+   */
+  protected executeQuery<T>(sql: string, params: any[] = []): T[] {
+    return monitoredExecute(
+      sql,
+      () => {
+        if (!(this.db as any)?.db?.prepare) {
+          throw new Error('Database not available');
+        }
+        const stmt = (this.db as any).db.prepare(sql);
+        return stmt.all(...params);
+      },
+      params
+    );
+  }
+
+  /**
+   * Execute a single query with performance monitoring
+   */
+  protected executeQuerySingle<T>(sql: string, params: any[] = []): T | null {
+    return monitoredExecute(
+      sql,
+      () => {
+        if (!(this.db as any)?.db?.prepare) {
+          throw new Error('Database not available');
+        }
+        const stmt = (this.db as any).db.prepare(sql);
+        return stmt.get(...params) || null;
+      },
+      params
+    );
+  }
+
+  /**
+   * Execute a statement (INSERT/UPDATE/DELETE) with performance monitoring
+   */
+  protected executeStatement(
+    sql: string,
+    params: any[] = []
+  ): { changes: number; lastInsertRowid: number } {
+    return monitoredExecute(
+      sql,
+      () => {
+        if (!(this.db as any)?.db?.prepare) {
+          throw new Error('Database not available');
+        }
+        const stmt = (this.db as any).db.prepare(sql);
+        return stmt.run(...params);
+      },
+      params
+    );
+  }
+
+  /**
+   * Get performance metrics for this service
+   */
+  getPerformanceMetrics() {
+    return this.performanceMonitor.exportMetrics();
+  }
+
+  /**
+   * Reset performance metrics for this service
+   */
+  resetPerformanceMetrics() {
+    this.performanceMonitor.reset();
   }
 }

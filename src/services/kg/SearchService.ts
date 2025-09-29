@@ -2,6 +2,7 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
 import type { EntityQuery } from '../../types/knowledgeGraph';
+import { logger } from '../../utils/logger';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity, EntityType } from './EntityService';
@@ -64,6 +65,22 @@ export interface EntityNetwork {
 
 export class SearchService extends BaseService {
   private vectorService?: VectorService;
+  private stmtCache: Map<string, any> = new Map();
+
+  // Security allowlists for dynamic SQL components
+  private readonly allowedOrderColumns = new Set([
+    'id',
+    'type',
+    'name',
+    'created_at',
+    'updated_at',
+    'confidence',
+    'rank',
+    'score',
+    'relevance',
+  ]);
+
+  private readonly allowedOrderDirections = new Set(['ASC', 'DESC']);
 
   constructor(db: DatabaseService, vectorService?: VectorService) {
     super('SearchService', db);
@@ -73,6 +90,44 @@ export class SearchService extends BaseService {
   protected async initializeService(): Promise<void> {
     // Initialize FTS5 virtual table for full-text search
     await this.initializeFTS();
+  }
+
+  /**
+   * Get or create a prepared statement with caching
+   * @param sql SQL query string (used as cache key)
+   * @returns Prepared statement
+   */
+  private prepare(sql: string): any {
+    if (!this.stmtCache.has(sql)) {
+      const stmt = (this.db as any).db.prepare(sql);
+      this.stmtCache.set(sql, stmt);
+    }
+    return this.stmtCache.get(sql)!;
+  }
+
+  /**
+   * Clear prepared statement cache
+   */
+  clearStatementCache(): void {
+    this.stmtCache.clear();
+  }
+
+  /**
+   * Validate ORDER BY column against allowlist
+   * @param column Column name to validate
+   * @returns true if allowed, false otherwise
+   */
+  private validateOrderColumn(column: string): boolean {
+    return this.allowedOrderColumns.has(column);
+  }
+
+  /**
+   * Validate ORDER BY direction against allowlist
+   * @param direction Direction to validate
+   * @returns true if allowed, false otherwise
+   */
+  private validateOrderDirection(direction: string): boolean {
+    return this.allowedOrderDirections.has(direction.toUpperCase());
   }
 
   /**
@@ -131,7 +186,7 @@ export class SearchService extends BaseService {
           params.push(offset);
         }
 
-        const stmt = (this.db as any).db.prepare(sql);
+        const stmt = this.prepare(sql);
         const rows = stmt.all(...params) as any[];
 
         const results: SearchResult[] = [];
@@ -213,7 +268,7 @@ export class SearchService extends BaseService {
    * Helper to get entity by ID
    */
   private async getEntityById(entityId: string): Promise<Entity | null> {
-    const stmt = (this.db as any).db.prepare(`
+    const stmt = this.prepare(`
       SELECT * FROM entities WHERE id = ? AND is_current = 1
     `);
     const row = stmt.get(entityId) as any;
@@ -224,7 +279,7 @@ export class SearchService extends BaseService {
    * Helper to get entity relations
    */
   private async getEntityRelations(entityId: string): Promise<Relation[]> {
-    const stmt = (this.db as any).db.prepare(`
+    const stmt = this.prepare(`
       SELECT * FROM relations
       WHERE (from_entity_id = ? OR to_entity_id = ?)
         AND is_current = 1
@@ -260,7 +315,7 @@ export class SearchService extends BaseService {
         ORDER BY created_at DESC
       `;
 
-        const stmt = (this.db as any).db.prepare(sql);
+        const stmt = this.prepare(sql);
         const rows = stmt.all(entity_type, sanitizedPath, value) as any[];
 
         return rows.map(this.rowToEntity);
@@ -712,7 +767,7 @@ export class SearchService extends BaseService {
 
         sql += ` ORDER BY f.rank`;
 
-        const stmt = (this.db as any).db.prepare(sql);
+        const stmt = this.prepare(sql);
         const rows = stmt.all(...params) as any[];
 
         return rows.map((row) => ({
@@ -775,9 +830,19 @@ export class SearchService extends BaseService {
           }
         }
 
-        // Ordering
+        // Ordering (SECURITY: validate column and direction)
         if (query.order_by) {
+          if (!this.validateOrderColumn(query.order_by)) {
+            throw new Error(
+              `Invalid ORDER BY column: ${query.order_by} not in allowlist`
+            );
+          }
           const direction = query.order_direction || 'DESC';
+          if (!this.validateOrderDirection(direction)) {
+            throw new Error(
+              `Invalid ORDER BY direction: ${direction} not in allowlist`
+            );
+          }
           sql += ` ORDER BY ${query.order_by} ${direction}`;
         } else {
           sql += ` ORDER BY created_at DESC`;
@@ -795,7 +860,7 @@ export class SearchService extends BaseService {
         }
 
         // Execute query
-        const rows = (this.db as any).db.prepare(sql).all(...params) as any[];
+        const rows = this.prepare(sql).all(...params) as any[];
 
         // Convert rows to Entity objects
         const entities = rows.map((row) => this.rowToEntity(row));
@@ -827,6 +892,14 @@ export class SearchService extends BaseService {
 
   private async initializeFTS(): Promise<void> {
     try {
+      // Check if exec method is available (real database vs mock)
+      if (!(this.db as any)?.db?.exec) {
+        logger.debug(
+          'Database exec method not available, skipping FTS initialization'
+        );
+        return;
+      }
+
       // Create FTS5 virtual table for full-text search
       (this.db as any).db.exec(`
         CREATE VIRTUAL TABLE IF NOT EXISTS entities_fts USING fts5(
@@ -866,16 +939,16 @@ export class SearchService extends BaseService {
       const ftsCount = (this.db as any).db
         .prepare(`SELECT COUNT(*) as count FROM entities_fts`)
         .get() as any;
-      if (ftsCount.count === 0) {
+      if (ftsCount?.count === 0) {
         (this.db as any).db.exec(`
           INSERT INTO entities_fts(rowid, id, name, properties)
           SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
         `);
       }
     } catch (error) {
-      console.warn(
+      logger.warn(
         'FTS initialization failed, falling back to regular search:',
-        error
+        error as Error
       );
     }
   }

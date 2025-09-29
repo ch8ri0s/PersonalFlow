@@ -18,13 +18,14 @@ context:
     - duplicate_prevention_rate
   technical:
     stack:
-    - nextjs
+    - electron
+    - react
     - typescript
-    - postgres
-    - docker
-    architecture: microservices
-    deployment: docker-compose
-    ai_integration: LLM for deduplication and field mapping
+    - sqlite
+    - node
+    architecture: knowledge-graph
+    deployment: electron-desktop
+    ai_integration: Local LLM with Transformers.js (Flan-T5, MiniLM)
 documentation:
   structure: VEST
   sources:
@@ -32,13 +33,12 @@ documentation:
     roadmap: docs/01-roadmap/
     epics: docs/02-epics/
     stories: docs/02-epics/
-    specs: docs/04-specifications/
-    implementation: docs/05-implementation/
+    specs: docs/04-specification/
   stats:
-    epics: 22
-    user_stories: 220
-    personas: 13
-    last_updated: '2025-08-12T18:45:00.000000'
+    epics: 8
+    user_stories: 107
+    personas: 3
+    last_updated: '2024-09-29T00:00:00.000000'
 tools_config:
   cursor:
     rules_path: .cursorrules
@@ -52,11 +52,11 @@ tools_config:
     - docs/
   github_copilot:
     includes:
-    - docs/04-specifications
+    - docs/04-specification
 ai_instructions:
-  role: You are helping build PersonalFlow CRM, a privacy-first personal relationship
-    management system with advanced AI capabilities
-  context: See docs/00-vision/product-vision.md for product vision
+  role: You are helping build PersonalFlow CRM, a privacy-first desktop CRM application
+    using Knowledge Graph architecture with local-first AI capabilities
+  context: See docs/00-vision/product-vision.md for product vision and CLAUDE.md for architecture
   principles:
   - User privacy is paramount
   - Prefer simple solutions

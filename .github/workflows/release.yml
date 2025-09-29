@@ -1,28 +1,25 @@
-name: 🚀 PersonalFlow Release Build
+name: 🚀 PersonalFlow Draft Release
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'  # Trigger on version tags like v1.0.0
-  workflow_dispatch:  # Allow manual trigger
+  workflow_dispatch: # Manual trigger only for draft releases
     inputs:
       version:
         description: 'Version to release (e.g., v1.0.0)'
-        required: false
+        required: true
         type: string
-      draft:
-        description: 'Create draft release'
+      prerelease:
+        description: 'Mark as pre-release'
         required: false
-        default: true
+        default: false
         type: boolean
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false  # Don't cancel release builds
+  cancel-in-progress: false # Don't cancel release builds
 
 env:
   NODE_VERSION: '22.x'
-  NODE_OPTIONS: '--max-old-space-size=6144'  # Increased for release builds
+  NODE_OPTIONS: '--max-old-space-size=6144' # Increased for release builds
   npm_config_audit: 'false'
   npm_config_fund: 'false'
   npm_config_python: 'python3'
@@ -46,13 +43,9 @@ jobs:
       - name: Extract version information
         id: version
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.version }}" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-          else
-            VERSION="${{ github.ref_name }}"
-          fi
+          VERSION="${{ github.event.inputs.version }}"
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "🏷️ Release version: ${VERSION}"
+          echo "🏷️ Draft release version: ${VERSION}"
 
       - name: Validate release readiness
         id: validate
@@ -140,7 +133,7 @@ jobs:
             echo "⚠️ No certificate - release will be unsigned"
           fi
 
-      - name: 🔨 Build PersonalFlow release
+      - name: 🔨 Build PersonalFlow draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -149,18 +142,10 @@ jobs:
           CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
-          echo "🔨 Building PersonalFlow ${{ needs.pre-release-check.outputs.version }} for ${{ matrix.platform }}..."
-
-          # Set draft flag based on input
-          if [ "${{ github.event.inputs.draft }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            npm run build:draft
-            echo "📝 Created draft release"
-          else
-            npm run ${{ matrix.build-cmd }}
-            echo "🚀 Created public release"
-          fi
-
-          echo "✅ PersonalFlow release build completed for ${{ matrix.platform }}"
+          echo "🔨 Building PersonalFlow draft ${{ needs.pre-release-check.outputs.version }} for ${{ matrix.platform }}..."
+          npm run build:draft
+          echo "📝 Created draft release for testing"
+          echo "✅ PersonalFlow draft build completed for ${{ matrix.platform }}"
 
       - name: 📊 Validate build artifacts
         run: |
@@ -227,11 +212,11 @@ jobs:
     steps:
       - name: 📋 Generate PersonalFlow release summary
         run: |
-          echo "# 🚀 PersonalFlow Release Build Results" >> $GITHUB_STEP_SUMMARY
+          echo "# 🚀 PersonalFlow Draft Release Build Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Version:** \`${{ needs.pre-release-check.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Trigger:** ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Draft Release:** ${{ github.event.inputs.draft || 'false' }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Type:** Draft Release (Manual Testing)" >> $GITHUB_STEP_SUMMARY
+          echo "**Pre-release:** ${{ github.event.inputs.prerelease || 'false' }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
           # Build results

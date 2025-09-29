@@ -27,7 +27,11 @@
       "Bash(timeout 45 npm run test:unit -- --run --reporter=basic)",
       "Bash(coderabbit review:*)",
       "Bash(npx eslint:*)",
-      "Bash(timeout 10s npm run typecheck:*)"
+      "Bash(timeout 10s npm run typecheck:*)",
+      "Bash(nm:*)",
+      "WebSearch",
+      "mcp__context7__resolve-library-id",
+      "mcp__context7__get-library-docs"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

@@ -212,18 +212,18 @@ export const EnhancedEnhancementSidebar: React.FC<
     };
 
     // Set up event listeners
-    if (window.api && window.api.on) {
-      window.api.on('linkedin:progress', handleProgress);
-      window.api.on('linkedin:debug', handleDebugInfo);
-      window.api.on('linkedin:profileCandidates', handleProfileCandidates);
+    if (window.kg && window.kg.on) {
+      window.kg.on('linkedin:progress', handleProgress);
+      window.kg.on('linkedin:debug', handleDebugInfo);
+      window.kg.on('linkedin:profileCandidates', handleProfileCandidates);
     }
 
     // Cleanup listeners when component unmounts or sidebar closes
     return () => {
-      if (window.api && window.api.removeAllListeners) {
-        window.api.removeAllListeners('linkedin:progress');
-        window.api.removeAllListeners('linkedin:debug');
-        window.api.removeAllListeners('linkedin:profileCandidates');
+      if (window.kg && window.kg.removeAllListeners) {
+        window.kg.removeAllListeners('linkedin:progress');
+        window.kg.removeAllListeners('linkedin:debug');
+        window.kg.removeAllListeners('linkedin:profileCandidates');
       }
     };
   }, [open, enhancementInProgress]);
@@ -281,7 +281,7 @@ export const EnhancedEnhancementSidebar: React.FC<
       ]);
 
       // Use the enhanced LinkedIn scraper with manual selection
-      const result = await window.api.invoke(
+      const result = await window.kg.invoke(
         'linkedin:searchWithManualSelection',
         {
           query: searchQuery,
@@ -362,7 +362,7 @@ export const EnhancedEnhancementSidebar: React.FC<
         ]);
 
         // Send selection back to main process
-        await window.api.invoke('linkedin:profileSelected', profile);
+        await window.kg.invoke('linkedin:profileSelected', profile);
 
         // The actual scraping will be handled by the main process
         // and results will come through the progress events
@@ -481,7 +481,7 @@ export const EnhancedEnhancementSidebar: React.FC<
 
   const clearLinkedInCredentials = async () => {
     try {
-      await window.api.invoke('linkedin:clearCredentials');
+      await window.kg.invoke('linkedin:clearCredentials');
       logger.info('LinkedIn credentials cleared');
     } catch (error) {
       logger.error('Failed to clear LinkedIn credentials:', { error });
@@ -490,7 +490,7 @@ export const EnhancedEnhancementSidebar: React.FC<
 
   const handleManualLogin = async () => {
     try {
-      await window.api.invoke('linkedin:manual-login');
+      await window.kg.invoke('linkedin:manual-login');
     } catch (error) {
       logger.error('Manual login failed:', { error });
     }
@@ -498,7 +498,7 @@ export const EnhancedEnhancementSidebar: React.FC<
 
   const handleTestBrowserVisibility = async () => {
     try {
-      const isVisible = await window.api.invoke(
+      const isVisible = await window.kg.invoke(
         'linkedin:test-browser-visibility'
       );
 

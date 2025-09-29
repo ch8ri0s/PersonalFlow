@@ -22,8 +22,8 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
     // Check if analytics is available and enabled
     const checkAnalyticsStatus = async () => {
       try {
-        if (window.api?.posthogGetStatus) {
-          const status = await window.api.posthogGetStatus()
+        if (window.kg?.posthogGetStatus) {
+          const status = await window.kg.posthogGetStatus()
           
           if (status.success) {
             setIsReady(status.data.available)
@@ -48,8 +48,8 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const refreshStatus = useCallback(async () => {
     try {
-      if (window.api?.posthogGetStatus) {
-        const status = await window.api.posthogGetStatus();
+      if (window.kg?.posthogGetStatus) {
+        const status = await window.kg.posthogGetStatus();
         if (status.success) {
           setIsReady(status.data.available);
           setIsEnabled(status.data.enabled);
@@ -62,12 +62,12 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const trackEvent = useCallback(
     async (event: string, properties?: Record<string, any>) => {
-      if (!isReady || !isEnabled || !window.api?.posthogTrackEvent) {
+      if (!isReady || !isEnabled || !window.kg?.posthogTrackEvent) {
         return;
       }
 
       try {
-        const result = await window.api.posthogTrackEvent(event, properties);
+        const result = await window.kg.posthogTrackEvent(event, properties);
         
         if (!result.success) {
           logger.error('Failed to track event:', { error: result.error });
@@ -81,12 +81,12 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const trackPageView = useCallback(
     async (url: string, properties?: Record<string, any>) => {
-      if (!isReady || !isEnabled || !window.api?.posthogTrackPageView) {
+      if (!isReady || !isEnabled || !window.kg?.posthogTrackPageView) {
         return;
       }
 
       try {
-        const result = await window.api.posthogTrackPageView(url, properties);
+        const result = await window.kg.posthogTrackPageView(url, properties);
         
         if (!result.success) {
           logger.error('Failed to track page view:', { error: result.error });
@@ -100,10 +100,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const identifyUser = useCallback(
     async (userId: string, properties?: Record<string, any>) => {
-      if (!isReady || !isEnabled || !window.api?.posthogIdentifyUser) return
+      if (!isReady || !isEnabled || !window.kg?.posthogIdentifyUser) return
 
       try {
-        const result = await window.api.posthogIdentifyUser(userId, properties)
+        const result = await window.kg.posthogIdentifyUser(userId, properties)
         if (!result.success) {
           logger.error('Failed to identify user:', { error: result.error })
         }
@@ -116,10 +116,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const setOrganizationContext = useCallback(
     async (organizationId: string, properties?: Record<string, any>) => {
-      if (!isReady || !isEnabled || !window.api?.posthogSetOrganizationContext) return
+      if (!isReady || !isEnabled || !window.kg?.posthogSetOrganizationContext) return
 
       try {
-        const result = await window.api.posthogSetOrganizationContext(organizationId, properties)
+        const result = await window.kg.posthogSetOrganizationContext(organizationId, properties)
         if (!result.success) {
           logger.error('Failed to set organization context:', { error: result.error })
         }
@@ -132,10 +132,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const isFeatureEnabled = useCallback(
     async (flag: string): Promise<boolean> => {
-      if (!isReady || !isEnabled || !window.api?.posthogIsFeatureEnabled) return false
+      if (!isReady || !isEnabled || !window.kg?.posthogIsFeatureEnabled) return false
 
       try {
-        const result = await window.api.posthogIsFeatureEnabled(flag)
+        const result = await window.kg.posthogIsFeatureEnabled(flag)
         return result.success ? result.data : false
       } catch (error) {
         logger.error('Failed to check feature flag:', error as Error)
@@ -147,10 +147,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const trackBatch = useCallback(
     async (events: Array<{ event: string; properties?: Record<string, any> }>) => {
-      if (!isReady || !isEnabled || !window.api?.posthogTrackBatch) return
+      if (!isReady || !isEnabled || !window.kg?.posthogTrackBatch) return
 
       try {
-        const result = await window.api.posthogTrackBatch(events)
+        const result = await window.kg.posthogTrackBatch(events)
         if (!result.success) {
           logger.error('Failed to track batch events:', { error: result.error })
         }
@@ -163,10 +163,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
 
   const flush = useCallback(
     async () => {
-      if (!isReady || !isEnabled || !window.api?.posthogFlush) return
+      if (!isReady || !isEnabled || !window.kg?.posthogFlush) return
 
       try {
-        const result = await window.api.posthogFlush()
+        const result = await window.kg.posthogFlush()
         if (!result.success) {
           logger.error('Failed to flush analytics:', { error: result.error })
         }

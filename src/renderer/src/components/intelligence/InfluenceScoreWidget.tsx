@@ -90,7 +90,7 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
       logger.info('Fetching influence metrics', { contactId });
 
       // Get influence metrics (this would be a new IPC handler)
-      const influenceResult = await window.api.invoke('relationship:getInfluenceMetrics', contactId);
+      const influenceResult = await window.kg.invoke('relationship:getInfluenceMetrics', contactId);
       
       if (influenceResult.success) {
         setInfluenceData(influenceResult.data);
@@ -100,7 +100,7 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
 
       // Get benchmark data if requested
       if (showComparison) {
-        const benchmarkResult = await window.api.invoke('relationship:getInfluenceBenchmark', contactId);
+        const benchmarkResult = await window.kg.invoke('relationship:getInfluenceBenchmark', contactId);
         
         if (benchmarkResult.success) {
           setBenchmarkData(benchmarkResult.data);

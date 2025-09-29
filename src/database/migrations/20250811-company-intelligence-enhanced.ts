@@ -3,7 +3,7 @@
  * Created at: 2025-08-11T14:30:00.000Z
  * Creates optimized tables for enhanced company intelligence features
  */
-import type Database from 'better-sqlite3';
+import type Database from 'better-sqlite3-multiple-ciphers';
 
 export async function up(db: Database.Database): Promise<void> {
   console.log('🔄 Creating enhanced company intelligence tables...');

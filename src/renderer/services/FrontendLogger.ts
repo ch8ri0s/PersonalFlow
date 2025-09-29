@@ -164,17 +164,17 @@ export class FrontendLogger {
     this.logQueue = [];
 
     try {
-      // Use window.api.log for individual logs to ensure compatibility
+      // Use window.kg.log for individual logs to ensure compatibility
       // with the existing IPC handler in systemHandlers
       for (const log of logs) {
-        if (window.api && 'log' in window.api) {
-          await (window.api as any).log(log.level, log.message, {
+        if (window.kg) {
+          await window.kg.system('log', { level: log.level, message: log.message, data: {
             ...log.data,
             sessionId: log.sessionId,
             userId: log.userId,
             context: log.context,
             timestamp: log.timestamp,
-          });
+          }});
         }
       }
     } catch (error) {

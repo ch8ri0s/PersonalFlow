@@ -93,7 +93,8 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
       });
 
       // Call the relationship intelligence IPC handler
-      const result = await window.api.invoke('relationship:getInteractionTimeline', contactId, {
+      const result = await window.kg.invoke('relationship:getInteractionTimeline', {
+        contactId,
         startDate,
         endDate,
         interactionTypes: selectedTypes,

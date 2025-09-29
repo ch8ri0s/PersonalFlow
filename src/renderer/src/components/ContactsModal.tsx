@@ -66,8 +66,8 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      if (window.api && window.api.invoke) {
-        const contactsData = await window.api.invoke(
+      if (window.kg && window.kg.invoke) {
+        const contactsData = await window.kg.invoke(
           'company:getContactsByCompanyId',
           companyId
         );

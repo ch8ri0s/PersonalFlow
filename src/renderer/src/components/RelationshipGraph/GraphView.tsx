@@ -84,10 +84,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
         
         if (contactId) {
           // Fetch contact relationships
-          result = await window.api.getContactRelationships(contactId);
+          result = await window.kg.getContactRelationships(contactId);
         } else if (companyId) {
           // Fetch company relationships
-          result = await window.api.getCompanyRelationships(companyId);
+          result = await window.kg.getCompanyRelationships(companyId);
         } else {
           throw new Error('Either contactId or companyId must be provided');
         }

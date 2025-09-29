@@ -23,8 +23,8 @@ export const useContactModalState = (): UseContactModalStateReturn => {
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
     try {
-      if (window.api?.analytics?.track) {
-        window.api.analytics.track(eventName, data);
+      if (window.kg?.analytics?.track) {
+        window.kg.analytics.track(eventName, data);
       }
     } catch (error) {
       logger.warn('Analytics tracking failed:', { error });

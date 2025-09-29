@@ -1,261 +1,297 @@
 /**
- * Service Manager - DI Container Implementation
- * 
- * This is the new version using the DI container system.
- * It maintains the exact same API as the old serviceManager.ts
- * for complete backward compatibility.
+ * Knowledge Graph Service Manager - TRUE KG-first Architecture
+ *
+ * Initializes ONLY the 7 core Knowledge Graph services.
+ * No more legacy relational services.
  */
 
-// import { app } from 'electron'; // Commented out - not used in DI version
+import { app } from 'electron';
 import { logger, logError } from '../utils/logger';
 import { showErrorDialog } from './windowManager';
 import { Services } from '../types/services';
+import { MainDatabaseService } from '../main/db/MainDatabaseService';
+import { paths } from './appSetup';
 
-// Import the new DI system
-import {
-  initializeServices as diInitializeServices,
-  getServices as diGetServices,
-  shutdownServices as diShutdownServices,
-  serviceManager as diServiceManager,
-  ServiceManager as DIServiceManager,
-  DI
-} from '../services/di/DICompatibilityLayer';
+// Import ONLY the 7 core KG services
+import { EntityService } from '../services/kg/EntityService';
+import { RelationshipService } from '../services/kg/RelationshipService';
+import { SearchService } from '../services/kg/SearchService';
+import { IntelligenceService } from '../services/kg/IntelligenceService';
+import { WorkflowService } from '../services/kg/WorkflowService';
+import { SettingsService } from '../services/kg/SettingsService';
+import { UserService } from '../services/kg/UserService';
 
-// Initialization state management (for backward compatibility)
+// Supporting services
+import { TransactionManager } from '../services/kg/TransactionManager';
+import { ValidationService } from '../services/kg/ValidationService';
+import { TransformersService } from '../services/kg/TransformersService';
+import { HTMLParserService } from '../services/kg/HTMLParserService';
+import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
+
+import path from 'path';
+import { initializeAIConfig } from '../config/ai.config';
+
+// Service instances
+let services: Services | null = null;
 let isInitializing = false;
 let initializationComplete = false;
 
-// Progress helper for initialization (for backward compatibility)
-// const progress = (percent: number, message: string) =>
-//   sendProgressUpdate('init-progress', percent, message);
-
 /**
- * Initialize all services using the DI container
- * Maintains the exact same signature as the old function
+ * Initialize ONLY the 7 core Knowledge Graph services
  */
-export async function initializeServices(): Promise<boolean> {
-  // Prevent concurrent initialization
+export async function initializeServices(): Promise<Services> {
   if (isInitializing) {
-    logger.warn('Service initialization already in progress, waiting...');
-    // Wait for current initialization to complete
+    logger.info('KG services are already initializing, waiting...');
     while (isInitializing) {
-      await new Promise((resolve) => global.setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    return initializationComplete;
+    return services!;
   }
 
-  // If already initialized, return success
-  if (initializationComplete) {
-    logger.info('Services already initialized');
-    return true;
+  if (initializationComplete && services) {
+    logger.info('KG services already initialized');
+    return services;
   }
 
   isInitializing = true;
 
   try {
-    // Use the DI container for initialization
-    const success = await diInitializeServices();
-    
-    if (success) {
-      initializationComplete = true;
-      logger.info('Services initialization completed via DI container');
-      
-      // Start background initialization after a short delay  
-      global.setTimeout(() => {
-        initializeBackgroundServices().catch(() => {
-          logger.error('Background service initialization failed');
-        });
-      }, 3000); // Allow UI to fully load first
-    } else {
-      initializationComplete = false;
-      showErrorDialog(
-        'Fatal Application Error',
-        'Critical services failed to initialize. The application cannot continue.'
-      );
-    }
-    
-    return success;
+    logger.info('Starting Knowledge Graph service initialization...');
+
+    // Initialize AI configuration first
+    initializeAIConfig();
+    logger.info('AI configuration initialized');
+
+    // Initialize database using canonical path from appSetup
+    const db = new MainDatabaseService(paths.dbPath);
+    await db.initialize();
+    logger.info('Database initialized', { path: paths.dbPath });
+
+    // Initialize transaction manager and validation service
+    const transactionManager = new TransactionManager(db as any);
+    const validationService = new ValidationService();
+
+    // Initialize HTML parser and structured output validator
+    const htmlParserService = new HTMLParserService();
+    await htmlParserService.initialize();
+    logger.info('HTMLParserService initialized');
+
+    const structuredOutputValidator = new StructuredOutputValidator();
+    await structuredOutputValidator.initialize();
+    logger.info('StructuredOutputValidator initialized');
+
+    // Initialize the 7 core KG services with correct constructor parameters
+    const kgEntityService = new EntityService(db as any);
+    await kgEntityService.initialize();
+    logger.info('EntityService initialized');
+
+    const kgRelationshipService = new RelationshipService(db as any);
+    await kgRelationshipService.initialize();
+    logger.info('RelationshipService initialized');
+
+    const kgSearchService = new SearchService(db as any);
+    await kgSearchService.initialize();
+    logger.info('SearchService initialized');
+
+    // Initialize TransformersService with upgraded models
+    const transformersService = new TransformersService(db as any, {
+      useLocalModels: true,
+      embeddingModel: 'Xenova/all-MiniLM-L6-v2',
+      textModel: 'Xenova/flan-t5-base',
+      cacheModels: true,
+      modelsPath: path.join(app.getPath('userData'), 'models'),
+    });
+    await transformersService.initialize();
+    logger.info(
+      'TransformersService initialized with upgraded Flan-T5-base model'
+    );
+
+    const kgIntelligenceService = new IntelligenceService(
+      db as any,
+      kgEntityService,
+      kgRelationshipService,
+      kgSearchService,
+      transformersService,
+      htmlParserService,
+      structuredOutputValidator
+    );
+    await kgIntelligenceService.initialize();
+    logger.info('IntelligenceService initialized');
+
+    const kgWorkflowService = new WorkflowService(
+      db as any,
+      kgEntityService,
+      kgRelationshipService,
+      kgSearchService,
+      kgIntelligenceService
+    );
+    await kgWorkflowService.initialize();
+    logger.info('WorkflowService initialized');
+
+    const kgSettingsService = new SettingsService(db as any, kgEntityService);
+    await kgSettingsService.initialize();
+    logger.info('SettingsService initialized');
+
+    const kgUserService = new UserService(
+      db as any,
+      kgEntityService,
+      kgSettingsService
+    );
+    await kgUserService.initialize();
+    logger.info('UserService initialized');
+
+    // Create the services object with ONLY KG services
+    services = {
+      db: db as any,
+
+      // Legacy service fields (kept as null to avoid breaking existing code)
+      settingsService: null,
+      userService: null,
+      contactService: null,
+      knowledgeGraphService: null,
+      aiService: null,
+      syncService: null,
+      publicLinkedInScraperService: null,
+      paymentService: null,
+      reportingService: null,
+      transformersService: null,
+      agentManager: null,
+      contactEnhancementService: null,
+      contactIntelligenceService: null,
+      analyticsService: null,
+      postHogAnalyticsService: null,
+      gmailService: null,
+      biometricAuthenticationService: null,
+      relationshipIntelligenceService: null,
+      opikService: null,
+      promptManager: null,
+      companyService: null,
+      companyExtractionService: null,
+      companyDeduplicationService: null,
+      contactCreationMonitoringService: null,
+      embeddingsService: null,
+      vectorStoreService: null,
+      contactVectorDeduplicationService: null,
+      contactDeduplicationService: null,
+      contactWorkflowOrchestrator: null,
+      secureStorageService: null,
+      reminderService: null,
+      taggingService: null,
+      companyIntelligenceService: null,
+      relationshipService: null,
+
+      // The 7 CORE Knowledge Graph Services - THE ONLY SERVICES THAT MATTER
+      kgEntityService,
+      kgRelationshipService,
+      kgSearchService,
+      kgIntelligenceService,
+      kgWorkflowService,
+      kgSettingsService,
+      kgUserService,
+    } as Services;
+
+    initializationComplete = true;
+    logger.info(
+      'Knowledge Graph services initialized successfully - TRUE KG-first architecture active'
+    );
+    logger.info('Legacy services are null - only KG services are active');
+
+    return services;
   } catch (error) {
-    const err = error as Error;
-    logError(
-      'A critical service failed to initialize. The application cannot continue.',
-      err,
-      { fatal: true }
-    );
+    logError('Failed to initialize KG services:', error);
     showErrorDialog(
-      'Fatal Application Error',
-      `A critical service failed to initialize: ${err.message}. The application cannot continue.`
+      'Service Initialization Failed',
+      'Failed to initialize Knowledge Graph services. The application will now exit.'
     );
-    initializationComplete = false;
-    return false;
+    app.quit();
+    throw error;
   } finally {
     isInitializing = false;
   }
 }
 
 /**
- * Initialize heavy/optional services in the background after UI is ready
- * This is handled by the DI container but we keep the function for compatibility
+ * Get initialized services
  */
-async function initializeBackgroundServices(): Promise<void> {
-  logger.info('🔄 Background services initialization handled by DI container');
-  
-  // The DI container already handles background initialization
-  // This function is kept for backward compatibility
-  await DI.waitForBackgroundServices();
-  
-  logger.info('🎉 Background service initialization completed!');
+export function getServices(): Services | null {
+  if (!initializationComplete || !services) {
+    logger.warn('Attempted to get services before KG initialization');
+    return null;
+  }
+  return services;
 }
 
 /**
- * Gracefully shut down all registered services
- * Maintains the exact same signature as the old function
+ * Shutdown all KG services
  */
-export async function shutdownServices(): Promise<boolean> {
-  logger.info('Shutting down services...');
-
-  const allShutdown = await diShutdownServices();
-
-  if (allShutdown) {
-    logger.info('All services shut down gracefully.');
-  } else {
-    logger.warn('Some services did not shut down gracefully.');
+export async function shutdownServices(): Promise<void> {
+  if (!services) {
+    logger.info('No KG services to shutdown');
+    return;
   }
 
-  // Reset initialization flags
-  initializationComplete = false;
-  isInitializing = false;
+  logger.info('Shutting down Knowledge Graph services...');
 
-  return allShutdown;
+  try {
+    // Shutdown the 7 core KG services
+    if (services.kgUserService) {
+      await services.kgUserService.shutdown();
+    }
+    if (services.kgSettingsService) {
+      await services.kgSettingsService.shutdown();
+    }
+    if (services.kgWorkflowService) {
+      await services.kgWorkflowService.shutdown();
+    }
+    if (services.kgIntelligenceService) {
+      await services.kgIntelligenceService.shutdown();
+    }
+    if (services.kgSearchService) {
+      await services.kgSearchService.shutdown();
+    }
+    if (services.kgRelationshipService) {
+      await services.kgRelationshipService.shutdown();
+    }
+    if (services.kgEntityService) {
+      await services.kgEntityService.shutdown();
+    }
+
+    // Shutdown database last
+    if (services.db && typeof (services.db as any).close === 'function') {
+      await (services.db as any).close();
+    }
+
+    // Clear services
+    services = null;
+    initializationComplete = false;
+
+    logger.info('Knowledge Graph services shutdown complete');
+  } catch (error) {
+    logError('Error during KG service shutdown:', error);
+  }
 }
 
 /**
- * Provides access to all initialized services
- * Maintains the exact same signature as the old function
+ * Get service manager status
  */
-export function getServices(): Services {
-  return diGetServices();
-}
-
-/**
- * Checks if all services are ready and initialized
- */
-export function isServicesReady(): boolean {
-  return initializationComplete && !isInitializing;
-}
-
-/**
- * Gets detailed service status for debugging
- */
-export function getServiceStatus(): {
-  ready: boolean;
-  initializing: boolean;
-  initializationComplete: boolean;
-  availableServices: string[];
-  unavailableServices: string[];
-  totalServices: number;
-  coreServicesReady: boolean;
+export function getServiceManagerStatus(): {
+  initialized: boolean;
+  services: string[];
 } {
-  const services = diGetServices();
-  const allServiceKeys = Object.keys(services);
-  const availableServices = allServiceKeys.filter(
-    (key) => services[key as keyof Services] !== null
-  );
-  const unavailableServices = allServiceKeys.filter(
-    (key) => services[key as keyof Services] === null
-  );
-  
-  // Define core services that are essential for basic functionality
-  const coreServices = ['db', 'settingsService', 'userService', 'secureStorageService'];
-  const coreServicesReady = coreServices.every(service => 
-    availableServices.includes(service)
-  );
-  
   return {
-    ready: isServicesReady(),
-    initializing: isInitializing,
-    initializationComplete,
-    availableServices,
-    unavailableServices,
-    totalServices: allServiceKeys.length,
-    coreServicesReady
+    initialized: initializationComplete,
+    services: services
+      ? Object.keys(services).filter(
+          (key) => services![key as keyof Services] !== null
+        )
+      : [],
   };
 }
 
-/**
- * Service manager object for backward compatibility
- */
-export const serviceManager = diServiceManager;
-
-/**
- * Compatibility wrapper for legacy tests expecting a class-based ServiceManager
- * Maintains the exact same API as the old class
- */
-export class ServiceManager extends DIServiceManager {
-  // The DIServiceManager already implements all required methods
-  // This class exists purely for type compatibility
-}
-
-export default ServiceManager;
-
-// CommonJS compatibility for Vitest environments that use CJS interop
-declare const module: any;
-if (typeof module !== 'undefined' && module?.exports) {
-  try {
-    interface CommonJSExport {
-      ServiceManager: typeof ServiceManager;
-      default: typeof ServiceManager;
-      __esModule: boolean;
-    }
-    
-    const cjs: CommonJSExport = { 
-      ServiceManager,
-      default: ServiceManager,
-      __esModule: true
-    };
-    
-    // Check if module.exports is writable before assigning
-    const descriptor = Object.getOwnPropertyDescriptor(module, 'exports');
-    if (descriptor?.writable !== false) {
-      module.exports = cjs;
-    }
-  } catch {
-    // Ignore CommonJS compatibility errors in ESM environments
-  }
-}
-
-/**
- * Advanced DI features (optional - for gradual migration)
- * 
- * These can be used by new code to take advantage of DI features
- * while old code continues to work unchanged
- */
-export const DIHelpers = {
-  /**
-   * Get a service asynchronously from the DI container
-   */
-  async getService<T>(serviceId: string): Promise<T | null> {
-    return DI.getService<T>(serviceId);
-  },
-
-  /**
-   * Check if a service is available
-   */
-  hasService(serviceId: string): boolean {
-    return DI.hasService(serviceId);
-  },
-
-  /**
-   * Get container statistics for debugging
-   */
-  getStats() {
-    return DI.getStats();
-  },
-
-  /**
-   * Wait for all background services to be ready
-   */
-  async waitForAllServices(): Promise<void> {
-    return DI.waitForBackgroundServices();
-  }
+// Re-export for backward compatibility
+export const serviceManager = {
+  initializeServices,
+  getServices,
+  shutdownServices,
+  getServiceManagerStatus,
 };

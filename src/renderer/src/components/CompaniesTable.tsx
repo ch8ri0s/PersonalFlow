@@ -99,12 +99,9 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
       setIsLoading(true);
       setError(null);
       
-      if (window.api && typeof (window.api as any).invoke === 'function') {
-        const response = await (window.api as any).invoke('kg:query', { 
-          query: { 
-            entityType: 'company', 
-            operation: 'get' 
-          } 
+      if (window.kg && window.kg.entity) {
+        const response = await window.kg.entity.getByType({
+          type: 'Company'
         });
         
         if (response && response.success) {
@@ -344,13 +341,10 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     if (contactTooltips[companyId]) return; // Already loaded
 
     try {
-      if (window.api && typeof (window.api as any).invoke === 'function') {
-        const response = await (window.api as any).invoke('kg:query', { 
-          query: { 
-            entityType: 'contact', 
-            operation: 'get',
-            filters: { company_id: companyId }
-          } 
+      if (window.kg && window.kg.entity) {
+        const response = await window.kg.entity.getByType({
+          type: 'Contact',
+          filters: { company_id: companyId }
         });
         
         if (response && response.success) {

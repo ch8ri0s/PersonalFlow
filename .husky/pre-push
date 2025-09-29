@@ -1,0 +1,10 @@
+echo "🔒 Running security checks before push..."
+
+# Run npm audit
+npm audit || exit 1
+
+# Run TypeScript type checking
+npm run typecheck:main || exit 1
+
+echo "✅ Security checks passed!"
+exit 0

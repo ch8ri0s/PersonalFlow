@@ -29,11 +29,11 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
         
         // Fetch data based on entity type
         if (entityType === 'contact') {
-          data = await window.api.getContactById(entityId);
+          data = await window.kg.getContactById(entityId);
         } else if (entityType === 'organization') {
-          data = await window.api.getOrganizationById(entityId);
+          data = await window.kg.getOrganizationById(entityId);
         } else if (entityType === 'note') {
-          data = await window.api.getNoteById(entityId);
+          data = await window.kg.getNoteById(entityId);
         }
         
         setEntity(data);

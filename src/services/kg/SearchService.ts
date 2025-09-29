@@ -1,0 +1,1126 @@
+import { BaseService } from '../BaseService';
+import type { ServiceResult } from '../../types/services';
+import type { DatabaseService } from '../../types/services';
+import type { EntityQuery } from '../../types/knowledgeGraph';
+import { logger } from '../../utils/logger';
+
+import { safeExecute } from '../../utils/modernErrorHandling';
+import type { Entity, EntityType } from './EntityService';
+import type { Relation } from './RelationshipService';
+// VectorService types (to be replaced by TransformersService)
+export interface VectorSearchResult {
+  entityId: string;
+  similarity: number;
+  metadata?: any;
+}
+
+export interface VectorSearchOptions {
+  query?: string;
+  embedding?: Float32Array;
+  limit?: number;
+  threshold?: number;
+}
+
+export interface VectorService {
+  searchSimilar: (
+    options: VectorSearchOptions
+  ) => Promise<ServiceResult<VectorSearchResult[]>>;
+}
+
+export interface SearchOptions {
+  query: string;
+  entity_types?: EntityType[];
+  limit?: number;
+  offset?: number;
+  include_relations?: boolean;
+  confidence_threshold?: number;
+}
+
+export interface SemanticSearchOptions extends SearchOptions {
+  use_embeddings?: boolean;
+  similarity_threshold?: number;
+}
+
+export interface DuplicateSearchOptions {
+  entity_type: EntityType;
+  properties: Record<string, any>;
+  similarity_threshold?: number;
+  max_results?: number;
+}
+
+export interface SearchResult<T = Entity> {
+  entity: T;
+  score?: number;
+  similarity?: number;
+  relations?: Relation[];
+  highlights?: string[];
+}
+
+export interface EntityNetwork {
+  central_entity: Entity;
+  connected_entities: Entity[];
+  relations: Relation[];
+  depth: number;
+}
+
+export class SearchService extends BaseService {
+  private vectorService?: VectorService;
+  private stmtCache: Map<string, any> = new Map();
+
+  // Security allowlists for dynamic SQL components
+  private readonly allowedOrderColumns = new Set([
+    'id',
+    'type',
+    'name',
+    'created_at',
+    'updated_at',
+    'confidence',
+    'rank',
+    'score',
+    'relevance',
+  ]);
+
+  private readonly allowedOrderDirections = new Set(['ASC', 'DESC']);
+
+  constructor(db: DatabaseService, vectorService?: VectorService) {
+    super('SearchService', db);
+    this.vectorService = vectorService;
+  }
+
+  protected async initializeService(): Promise<void> {
+    // Initialize FTS5 virtual table for full-text search
+    await this.initializeFTS();
+  }
+
+  /**
+   * Get or create a prepared statement with caching
+   * @param sql SQL query string (used as cache key)
+   * @returns Prepared statement
+   */
+  private prepare(sql: string): any {
+    if (!this.stmtCache.has(sql)) {
+      const stmt = (this.db as any).db.prepare(sql);
+      this.stmtCache.set(sql, stmt);
+    }
+    return this.stmtCache.get(sql)!;
+  }
+
+  /**
+   * Clear prepared statement cache
+   */
+  clearStatementCache(): void {
+    this.stmtCache.clear();
+  }
+
+  /**
+   * Validate ORDER BY column against allowlist
+   * @param column Column name to validate
+   * @returns true if allowed, false otherwise
+   */
+  private validateOrderColumn(column: string): boolean {
+    return this.allowedOrderColumns.has(column);
+  }
+
+  /**
+   * Validate ORDER BY direction against allowlist
+   * @param direction Direction to validate
+   * @returns true if allowed, false otherwise
+   */
+  private validateOrderDirection(direction: string): boolean {
+    return this.allowedOrderDirections.has(direction.toUpperCase());
+  }
+
+  /**
+   * Universal search across all entities in the Knowledge Graph
+   */
+  async search(options: SearchOptions): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      async () => {
+        const {
+          query,
+          entity_types,
+          limit = 50,
+          offset = 0,
+          confidence_threshold = 0.1,
+        } = options;
+
+        let sql = `
+        SELECT DISTINCT e.*,
+               CASE
+                 WHEN e.name LIKE ? THEN 10
+                 WHEN json_extract(e.properties, '$') LIKE ? THEN 5
+                 ELSE 1
+               END as score
+        FROM entities e
+        WHERE e.is_current = 1
+          AND e.confidence >= ?
+          AND (
+            e.name LIKE ? OR
+            json_extract(e.properties, '$') LIKE ?
+          )
+      `;
+
+        const params: any[] = [
+          `%${query}%`, // name exact match bonus
+          `%${query}%`, // properties match bonus
+          confidence_threshold,
+          `%${query}%`, // name search
+          `%${query}%`, // properties search
+        ];
+
+        // Filter by entity types if specified
+        if (entity_types && entity_types.length > 0) {
+          sql += ` AND e.type IN (${entity_types.map(() => '?').join(',')})`;
+          params.push(...entity_types);
+        }
+
+        sql += ` ORDER BY score DESC, e.name ASC`;
+
+        if (limit) {
+          sql += ` LIMIT ?`;
+          params.push(limit);
+        }
+
+        if (offset) {
+          sql += ` OFFSET ?`;
+          params.push(offset);
+        }
+
+        const stmt = this.prepare(sql);
+        const rows = stmt.all(...params) as any[];
+
+        const results: SearchResult[] = [];
+
+        for (const row of rows) {
+          const entity = this.rowToEntity(row);
+          const searchResult: SearchResult = {
+            entity,
+            score: row.score,
+          };
+
+          // Include relations if requested
+          if (options.include_relations) {
+            const relationSql = `
+            SELECT * FROM relations
+            WHERE (from_entity_id = ? OR to_entity_id = ?)
+              AND is_current = 1
+            ORDER BY strength DESC
+            LIMIT 10
+          `;
+            const relationRows = (this.db as any).db
+              .prepare(relationSql)
+              .all(entity.id, entity.id) as any[];
+            searchResult.relations = relationRows.map(this.rowToRelation);
+          }
+
+          results.push(searchResult);
+        }
+
+        return results;
+      },
+      {
+        service: this.serviceName,
+        operation: 'search',
+      }
+    );
+  }
+
+  /**
+   * Semantic search using vector embeddings
+   */
+  async semanticSearch(
+    options: SemanticSearchOptions
+  ): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      async () => {
+        // Use vector search if available and requested
+        if (options.use_embeddings && this.vectorService) {
+          return this.vectorSemanticSearch(options);
+        }
+
+        // Fall back to regular search
+        const searchResult = await this.search(options);
+        return searchResult.data || [];
+      },
+      {
+        service: this.serviceName,
+        operation: 'semanticSearch',
+      }
+    );
+  }
+
+  /**
+   * Vector-based semantic search implementation
+   */
+  private async vectorSemanticSearch(
+    options: SemanticSearchOptions
+  ): Promise<SearchResult[]> {
+    // Vector search temporarily disabled until TransformersService integration is complete
+    // TODO: Integrate with TransformersService for embeddings
+    // When re-enabled, this will:
+    // 1. Generate query embedding
+    // 2. Search for similar entities
+    // 3. Return ranked results with similarity scores
+    return [];
+  }
+
+  /**
+   * Helper to get entity by ID
+   */
+  private async getEntityById(entityId: string): Promise<Entity | null> {
+    const stmt = this.prepare(`
+      SELECT * FROM entities WHERE id = ? AND is_current = 1
+    `);
+    const row = stmt.get(entityId) as any;
+    return row ? this.rowToEntity(row) : null;
+  }
+
+  /**
+   * Helper to get entity relations
+   */
+  private async getEntityRelations(entityId: string): Promise<Relation[]> {
+    const stmt = this.prepare(`
+      SELECT * FROM relations
+      WHERE (from_entity_id = ? OR to_entity_id = ?)
+        AND is_current = 1
+      ORDER BY strength DESC
+      LIMIT 10
+    `);
+    const rows = stmt.all(entityId, entityId) as any[];
+    return rows.map(this.rowToRelation);
+  }
+
+  /**
+   * Find entities by exact property match
+   */
+  async findByProperty(
+    entity_type: EntityType,
+    property_path: string,
+    value: any
+  ): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        // Validate and sanitize property_path to prevent SQL injection
+        const sanitizedPath = property_path.replace(/[^a-zA-Z0-9_.-]/g, '');
+        if (sanitizedPath !== property_path) {
+          throw new Error('Invalid property path: contains illegal characters');
+        }
+
+        // Use parameterized query with safe json_extract
+        const sql = `
+        SELECT * FROM entities
+        WHERE type = ?
+          AND json_extract(properties, '$.' || ?) = ?
+          AND is_current = 1
+        ORDER BY created_at DESC
+      `;
+
+        const stmt = this.prepare(sql);
+        const rows = stmt.all(entity_type, sanitizedPath, value) as any[];
+
+        return rows.map(this.rowToEntity);
+      },
+      {
+        service: this.serviceName,
+        operation: 'findByEmail',
+      }
+    );
+  }
+
+  /**
+   * Find entities by email address
+   */
+  async findByEmail(email: string): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        // Search both Email entities and entities with email properties
+        const emailEntities = await this.findByProperty(
+          'Email',
+          'address',
+          email
+        );
+        const contactsWithEmail = await this.findByProperty(
+          'Contact',
+          'email',
+          email
+        );
+
+        const allEntities = [
+          ...(emailEntities.data || []),
+          ...(contactsWithEmail.data || []),
+        ];
+
+        // Remove duplicates based on ID
+        const uniqueEntities = allEntities.filter(
+          (entity, index, self) =>
+            index === self.findIndex((e) => e.id === entity.id)
+        );
+
+        return uniqueEntities;
+      },
+      {
+        service: this.serviceName,
+        operation: 'findContactByEmail',
+      }
+    );
+  }
+
+  /**
+   * Find entities by phone number
+   */
+  async findByPhone(phone: string): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        // Normalize phone number for search (remove formatting)
+        const normalizedPhone = phone.replace(/\D/g, '');
+
+        const phoneEntities = await this.findByProperty(
+          'Phone' as EntityType,
+          'number',
+          phone
+        );
+        const contactsWithPhone = await this.findByProperty(
+          'Contact' as EntityType,
+          'phone',
+          phone
+        );
+
+        // Also search by normalized phone
+        let normalizedResults: Entity[] = [];
+        if (normalizedPhone !== phone) {
+          const normalizedPhoneEntities = await this.findByProperty(
+            'Phone' as EntityType,
+            'number',
+            normalizedPhone
+          );
+          const normalizedContactsWithPhone = await this.findByProperty(
+            'Contact' as EntityType,
+            'phone',
+            normalizedPhone
+          );
+          normalizedResults = [
+            ...(normalizedPhoneEntities.data || []),
+            ...(normalizedContactsWithPhone.data || []),
+          ];
+        }
+
+        const allEntities = [
+          ...(phoneEntities.data || []),
+          ...(contactsWithPhone.data || []),
+          ...normalizedResults,
+        ];
+
+        // Remove duplicates
+        const uniqueEntities = allEntities.filter(
+          (entity, index, self) =>
+            index === self.findIndex((e) => e.id === entity.id)
+        );
+
+        return uniqueEntities;
+      },
+      {
+        service: this.serviceName,
+        operation: 'findContactByEmail',
+      }
+    );
+  }
+
+  /**
+   * Find potential duplicate entities using fuzzy matching and vector similarity
+   */
+  async findDuplicates(
+    options: DuplicateSearchOptions
+  ): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      async () => {
+        const {
+          entity_type,
+          properties,
+          similarity_threshold = 0.7,
+          max_results = 10,
+        } = options;
+
+        // Try vector-based duplicate detection first if available
+        if (this.vectorService) {
+          const vectorDuplicates = await this.findVectorDuplicates(
+            entity_type,
+            properties,
+            similarity_threshold,
+            max_results
+          );
+          if (vectorDuplicates.length > 0) {
+            return vectorDuplicates;
+          }
+        }
+
+        const results: SearchResult[] = [];
+
+        // For Contact entities, use specialized duplicate detection
+        if (entity_type === 'Contact') {
+          return this.findDuplicateContacts(
+            properties,
+            similarity_threshold,
+            max_results
+          );
+        }
+
+        // For other entities, use property-based matching
+        const searchTerms = Object.values(properties).join(' ');
+        const searchResults = await this.search({
+          query: searchTerms,
+          entity_types: [entity_type],
+          limit: max_results * 2, // Get more results to filter
+        });
+
+        if (searchResults.data) {
+          for (const result of searchResults.data) {
+            const similarity = this.calculateSimilarity(
+              properties,
+              result.entity.properties
+            );
+            if (similarity >= similarity_threshold) {
+              results.push({
+                ...result,
+                similarity,
+              });
+            }
+          }
+        }
+
+        // Sort by similarity score descending
+        results.sort((a, b) => (b.similarity || 0) - (a.similarity || 0));
+
+        return results.slice(0, max_results);
+      },
+      {
+        service: this.serviceName,
+        operation: 'findSimilarEntities',
+      }
+    );
+  }
+
+  /**
+   * Find duplicates using vector similarity
+   */
+  private async findVectorDuplicates(
+    entityType: EntityType,
+    properties: Record<string, any>,
+    threshold: number,
+    maxResults: number
+  ): Promise<SearchResult[]> {
+    if (!this.vectorService) return [];
+
+    // Create a temporary entity for embedding generation
+    const tempEntity: Entity = {
+      id: 'temp-' + Date.now(),
+      type: entityType,
+      name: properties.name || properties.full_name || 'Unknown',
+      properties,
+      confidence: 1.0,
+      source: 'duplicate_check',
+      is_current: true,
+    };
+
+    // Vector duplicate detection temporarily disabled
+    // TODO: Integrate with TransformersService for duplicate detection
+    // For now, use SQL-based duplicate detection
+    const result = await this.findDuplicates({
+      entity_type: entityType,
+      properties,
+      similarity_threshold: threshold,
+      max_results: maxResults,
+    });
+
+    return result.data || [];
+  }
+
+  /**
+   * Identify which fields match between two entities
+   */
+  private identifyMatchingFields(
+    props1: Record<string, any>,
+    props2: Record<string, any>
+  ): string[] {
+    const matches: string[] = [];
+
+    for (const key of Object.keys(props1)) {
+      if (props2[key] && props1[key] === props2[key]) {
+        matches.push(key);
+      }
+    }
+
+    return matches;
+  }
+
+  /**
+   * Specialized contact duplicate detection
+   */
+  private async findDuplicateContacts(
+    contactData: Record<string, any>,
+    threshold: number,
+    maxResults: number
+  ): Promise<SearchResult[]> {
+    const duplicates: SearchResult[] = [];
+
+    // Search by exact email match first
+    if (contactData.email) {
+      const emailMatches = await this.findByEmail(contactData.email);
+      if (emailMatches.data) {
+        for (const match of emailMatches.data) {
+          if (match.type === 'Contact') {
+            duplicates.push({
+              entity: match,
+              similarity: 1.0,
+              highlights: ['email'],
+            });
+          }
+        }
+      }
+    }
+
+    // Search by exact phone match
+    if (contactData.phone) {
+      const phoneMatches = await this.findByPhone(contactData.phone);
+      if (phoneMatches.data) {
+        for (const match of phoneMatches.data) {
+          if (
+            match.type === 'Contact' &&
+            !duplicates.find((d) => d.entity.id === match.id)
+          ) {
+            duplicates.push({
+              entity: match,
+              similarity: 1.0,
+              highlights: ['phone'],
+            });
+          }
+        }
+      }
+    }
+
+    // Search by name similarity
+    if (contactData.first_name && contactData.last_name) {
+      const nameQuery = `${contactData.first_name} ${contactData.last_name}`;
+      const nameMatches = await this.search({
+        query: nameQuery,
+        entity_types: ['Contact'],
+        limit: maxResults,
+      });
+
+      if (nameMatches.data) {
+        for (const match of nameMatches.data) {
+          // Skip if already found by email/phone
+          if (duplicates.find((d) => d.entity.id === match.entity.id)) {
+            continue;
+          }
+
+          const similarity = this.calculateContactSimilarity(
+            contactData,
+            match.entity.properties
+          );
+          if (similarity >= threshold) {
+            duplicates.push({
+              entity: match.entity,
+              similarity,
+              highlights: ['name'],
+            });
+          }
+        }
+      }
+    }
+
+    // Sort by similarity and return top results
+    return duplicates
+      .sort((a, b) => (b.similarity || 0) - (a.similarity || 0))
+      .slice(0, maxResults);
+  }
+
+  /**
+   * Get full network around an entity (with connected entities)
+   */
+  async getEntityNetwork(
+    entityId: string,
+    depth: number = 2,
+    relationTypes?: string[]
+  ): Promise<ServiceResult<EntityNetwork>> {
+    return safeExecute(
+      async () => {
+        // Get the central entity
+        const entitySql = `SELECT * FROM entities WHERE id = ? AND is_current = 1`;
+        const centralEntity = (this.db as any).db
+          .prepare(entitySql)
+          .get(entityId) as any;
+
+        if (!centralEntity) {
+          throw new Error(`Entity ${entityId} not found`);
+        }
+
+        const connectedEntities: Entity[] = [];
+        const relations: Relation[] = [];
+        const visited = new Set<string>([entityId]);
+        const queue: { id: string; currentDepth: number }[] = [
+          { id: entityId, currentDepth: 0 },
+        ];
+
+        while (queue.length > 0) {
+          const { id, currentDepth } = queue.shift()!;
+
+          if (currentDepth >= depth) continue;
+
+          // Get all relations for this entity
+          let relationSql = `
+          SELECT * FROM relations
+          WHERE (from_entity_id = ? OR to_entity_id = ?)
+            AND is_current = 1
+        `;
+          const relationParams: any[] = [id, id];
+
+          if (relationTypes && relationTypes.length > 0) {
+            relationSql += ` AND relation_type IN (${relationTypes.map(() => '?').join(',')})`;
+            relationParams.push(...relationTypes);
+          }
+
+          const entityRelations = (this.db as any).db
+            .prepare(relationSql)
+            .all(...relationParams) as any[];
+
+          for (const relationRow of entityRelations) {
+            const relation = this.rowToRelation(relationRow);
+            relations.push(relation);
+
+            // Add connected entity to queue if not visited
+            const connectedId =
+              relation.from_entity_id === id
+                ? relation.to_entity_id
+                : relation.from_entity_id;
+
+            if (!visited.has(connectedId)) {
+              visited.add(connectedId);
+              queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
+
+              // Get the connected entity details
+              const connectedEntityRow = (this.db as any).db
+                .prepare(entitySql)
+                .get(connectedId) as any;
+              if (connectedEntityRow) {
+                connectedEntities.push(this.rowToEntity(connectedEntityRow));
+              }
+            }
+          }
+        }
+
+        return {
+          central_entity: this.rowToEntity(centralEntity),
+          connected_entities: connectedEntities,
+          relations,
+          depth,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'findDuplicateContacts',
+      }
+    );
+  }
+
+  /**
+   * Full-text search using SQLite FTS5
+   */
+  async fullTextSearch(
+    query: string,
+    entityTypes?: EntityType[]
+  ): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      async () => {
+        // Check if FTS table exists and is populated
+        const ftsExists = (this.db as any).db
+          .prepare(
+            `
+        SELECT name FROM sqlite_master
+        WHERE type='table' AND name='entities_fts'
+      `
+          )
+          .get();
+
+        if (!ftsExists) {
+          // Fall back to regular search if FTS not available
+          const searchResult = await this.search({
+            query,
+            entity_types: entityTypes,
+          });
+          return searchResult.data || [];
+        }
+
+        let sql = `
+        SELECT e.*, f.rank
+        FROM entities_fts f
+        JOIN entities e ON e.id = f.rowid
+        WHERE entities_fts MATCH ?
+          AND e.is_current = 1
+      `;
+
+        const params: any[] = [query];
+
+        if (entityTypes && entityTypes.length > 0) {
+          sql += ` AND e.type IN (${entityTypes.map(() => '?').join(',')})`;
+          params.push(...entityTypes);
+        }
+
+        sql += ` ORDER BY f.rank`;
+
+        const stmt = this.prepare(sql);
+        const rows = stmt.all(...params) as any[];
+
+        return rows.map((row) => ({
+          entity: this.rowToEntity(row),
+          score: row.rank,
+        }));
+      },
+      {
+        service: this.serviceName,
+        operation: 'fullTextSearch',
+      }
+    );
+  }
+
+  /**
+   * Search entities using EntityQuery interface
+   * This method provides compatibility with the Knowledge Graph architecture
+   */
+  async searchEntities(query: EntityQuery): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        // Build SQL query from EntityQuery parameters
+        let sql = `SELECT * FROM entities WHERE is_current = 1`;
+        const params: any[] = [];
+
+        // Type filter
+        if (query.type) {
+          const types = Array.isArray(query.type) ? query.type : [query.type];
+          sql += ` AND type IN (${types.map(() => '?').join(',')})`;
+          params.push(...types);
+        }
+
+        // Name search
+        if (query.name_contains) {
+          sql += ` AND name LIKE ?`;
+          params.push(`%${query.name_contains}%`);
+        }
+
+        // Confidence filter
+        if (query.confidence_min !== undefined) {
+          sql += ` AND confidence >= ?`;
+          params.push(query.confidence_min);
+        }
+
+        // Source filter
+        if (query.source) {
+          const sources = Array.isArray(query.source)
+            ? query.source
+            : [query.source];
+          sql += ` AND source IN (${sources.map(() => '?').join(',')})`;
+          params.push(...sources);
+        }
+
+        // Has observations filter
+        if (query.has_observations !== undefined) {
+          if (query.has_observations) {
+            sql += ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`;
+          } else {
+            sql += ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`;
+          }
+        }
+
+        // Ordering (SECURITY: validate column and direction)
+        if (query.order_by) {
+          if (!this.validateOrderColumn(query.order_by)) {
+            throw new Error(
+              `Invalid ORDER BY column: ${query.order_by} not in allowlist`
+            );
+          }
+          const direction = query.order_direction || 'DESC';
+          if (!this.validateOrderDirection(direction)) {
+            throw new Error(
+              `Invalid ORDER BY direction: ${direction} not in allowlist`
+            );
+          }
+          sql += ` ORDER BY ${query.order_by} ${direction}`;
+        } else {
+          sql += ` ORDER BY created_at DESC`;
+        }
+
+        // Pagination
+        if (query.limit) {
+          sql += ` LIMIT ?`;
+          params.push(query.limit);
+
+          if (query.offset) {
+            sql += ` OFFSET ?`;
+            params.push(query.offset);
+          }
+        }
+
+        // Execute query
+        const rows = this.prepare(sql).all(...params) as any[];
+
+        // Convert rows to Entity objects
+        const entities = rows.map((row) => this.rowToEntity(row));
+
+        return entities;
+      },
+      {
+        service: this.serviceName,
+        operation: 'searchEntities',
+      }
+    );
+  }
+
+  /**
+   * Search entities by name - compatibility method for ContactServiceFacade
+   */
+  async searchByName(
+    name: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<Entity[]>> {
+    return this.searchEntities({
+      name_contains: name,
+      type: entityType,
+      limit: 100,
+    });
+  }
+
+  // Helper methods
+
+  private async initializeFTS(): Promise<void> {
+    try {
+      // Check if exec method is available (real database vs mock)
+      if (!(this.db as any)?.db?.exec) {
+        logger.debug(
+          'Database exec method not available, skipping FTS initialization'
+        );
+        return;
+      }
+
+      // Create FTS5 virtual table for full-text search
+      (this.db as any).db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS entities_fts USING fts5(
+          id UNINDEXED,
+          name,
+          properties,
+          content='entities',
+          content_rowid='rowid'
+        )
+      `);
+
+      // Create triggers to keep FTS in sync
+      (this.db as any).db.exec(`
+        CREATE TRIGGER IF NOT EXISTS entities_fts_insert AFTER INSERT ON entities BEGIN
+          INSERT INTO entities_fts(rowid, id, name, properties)
+          VALUES (new.rowid, new.id, new.name, new.properties);
+        END
+      `);
+
+      (this.db as any).db.exec(`
+        CREATE TRIGGER IF NOT EXISTS entities_fts_delete AFTER DELETE ON entities BEGIN
+          INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
+          VALUES ('delete', old.rowid, old.id, old.name, old.properties);
+        END
+      `);
+
+      (this.db as any).db.exec(`
+        CREATE TRIGGER IF NOT EXISTS entities_fts_update AFTER UPDATE ON entities BEGIN
+          INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
+          VALUES ('delete', old.rowid, old.id, old.name, old.properties);
+          INSERT INTO entities_fts(rowid, id, name, properties)
+          VALUES (new.rowid, new.id, new.name, new.properties);
+        END
+      `);
+
+      // Populate FTS table if empty
+      const ftsCount = (this.db as any).db
+        .prepare(`SELECT COUNT(*) as count FROM entities_fts`)
+        .get() as any;
+      if (ftsCount?.count === 0) {
+        (this.db as any).db.exec(`
+          INSERT INTO entities_fts(rowid, id, name, properties)
+          SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
+        `);
+      }
+    } catch (error) {
+      logger.warn(
+        'FTS initialization failed, falling back to regular search:',
+        error as Error
+      );
+    }
+  }
+
+  private calculateSimilarity(
+    obj1: Record<string, any>,
+    obj2: Record<string, any>
+  ): number {
+    const keys1 = new Set(Object.keys(obj1));
+    const keys2 = new Set(Object.keys(obj2));
+    const allKeys = new Set([...keys1, ...keys2]);
+
+    let matches = 0;
+    let total = 0;
+
+    for (const key of allKeys) {
+      total++;
+      const val1 = obj1[key];
+      const val2 = obj2[key];
+
+      if (val1 && val2) {
+        if (typeof val1 === 'string' && typeof val2 === 'string') {
+          const similarity = this.stringSimilarity(
+            val1.toLowerCase(),
+            val2.toLowerCase()
+          );
+          matches += similarity;
+        } else if (val1 === val2) {
+          matches += 1;
+        }
+      }
+    }
+
+    return total > 0 ? matches / total : 0;
+  }
+
+  private calculateContactSimilarity(
+    contact1: Record<string, any>,
+    contact2: Record<string, any>
+  ): number {
+    let score = 0;
+    let factors = 0;
+
+    // Name similarity (high weight)
+    if (contact1.first_name && contact2.first_name) {
+      score +=
+        this.stringSimilarity(
+          contact1.first_name.toLowerCase(),
+          contact2.first_name.toLowerCase()
+        ) * 0.4;
+      factors += 0.4;
+    }
+
+    if (contact1.last_name && contact2.last_name) {
+      score +=
+        this.stringSimilarity(
+          contact1.last_name.toLowerCase(),
+          contact2.last_name.toLowerCase()
+        ) * 0.4;
+      factors += 0.4;
+    }
+
+    // Email similarity (exact match)
+    if (contact1.email && contact2.email) {
+      score +=
+        (contact1.email.toLowerCase() === contact2.email.toLowerCase()
+          ? 1
+          : 0) * 0.3;
+      factors += 0.3;
+    }
+
+    // Company similarity
+    if (contact1.company && contact2.company) {
+      score +=
+        this.stringSimilarity(
+          contact1.company.toLowerCase(),
+          contact2.company.toLowerCase()
+        ) * 0.2;
+      factors += 0.2;
+    }
+
+    return factors > 0 ? score / factors : 0;
+  }
+
+  private stringSimilarity(str1: string, str2: string): number {
+    // Simple Levenshtein distance-based similarity
+    const maxLength = Math.max(str1.length, str2.length);
+    if (maxLength === 0) return 1;
+
+    const distance = this.levenshteinDistance(str1, str2);
+    return (maxLength - distance) / maxLength;
+  }
+
+  private levenshteinDistance(str1: string, str2: string): number {
+    const matrix: number[][] = [];
+
+    for (let i = 0; i <= str2.length; i++) {
+      matrix[i] = [i];
+    }
+
+    for (let j = 0; j <= str1.length; j++) {
+      matrix[0][j] = j;
+    }
+
+    for (let i = 1; i <= str2.length; i++) {
+      for (let j = 1; j <= str1.length; j++) {
+        if (str2.charAt(i - 1) === str1.charAt(j - 1)) {
+          matrix[i][j] = matrix[i - 1][j - 1];
+        } else {
+          matrix[i][j] = Math.min(
+            matrix[i - 1][j - 1] + 1, // substitution
+            matrix[i][j - 1] + 1, // insertion
+            matrix[i - 1][j] + 1 // deletion
+          );
+        }
+      }
+    }
+
+    return matrix[str2.length][str1.length];
+  }
+
+  private rowToEntity(row: any): Entity {
+    return {
+      id: row.id,
+      type: row.type,
+      name: row.name,
+      properties: JSON.parse(row.properties || '{}'),
+      embedding: row.embedding,
+      confidence: row.confidence,
+      source: row.source,
+      source_metadata: row.source_metadata
+        ? JSON.parse(row.source_metadata)
+        : undefined,
+      is_encrypted: Boolean(row.is_encrypted),
+      encryption_key_id: row.encryption_key_id,
+      encrypted_properties: row.encrypted_properties,
+      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
+      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
+      is_current: Boolean(row.is_current),
+      created_at: row.created_at ? new Date(row.created_at) : undefined,
+      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      created_by: row.created_by,
+      updated_by: row.updated_by,
+    };
+  }
+
+  private rowToRelation(row: any): Relation {
+    return {
+      id: row.id,
+      from_entity_id: row.from_entity_id,
+      to_entity_id: row.to_entity_id,
+      relation_type: row.relation_type,
+      properties: row.properties ? JSON.parse(row.properties) : undefined,
+      strength: row.strength,
+      confidence: row.confidence,
+      source: row.source,
+      source_metadata: row.source_metadata
+        ? JSON.parse(row.source_metadata)
+        : undefined,
+      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
+      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
+      is_current: Boolean(row.is_current),
+      created_at: row.created_at ? new Date(row.created_at) : undefined,
+      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      created_by: row.created_by,
+    };
+  }
+
+  protected async execute<T>(
+    operation: () => Promise<T> | T,
+    operationName: string
+  ): Promise<ServiceResult<T>> {
+    return this.withErrorHandling(async () => operation(), operationName);
+  }
+}

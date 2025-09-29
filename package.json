@@ -7,6 +7,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "prepare": "husky",
     "start": "electron .",
     "predev": "node scripts/optimize-rebuilds.cjs",
     "dev": "cross-env NODE_ENV=development ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 VITE_DEV_SERVER_PORT=3003 npm run copy-native-deps && electron-vite dev",
@@ -28,7 +29,10 @@
     "setup-enhanced": "node scripts/setup-enhanced-models.cjs",
     "test-lamini": "node scripts/setup-enhanced-models.cjs",
     "generate-csp-hashes": "node scripts/generate-csp-hashes.cjs",
-    "prepare-icon": "bash scripts/create-enhanced-icon.sh && node scripts/prepare-icon.js",
+    "prepare-icon": "node scripts/generate-app-icons.js",
+    "prepare-icon:dev": "cross-env NODE_ENV=development node scripts/generate-app-icons.js",
+    "prepare-icon:prod": "cross-env NODE_ENV=production node scripts/generate-app-icons.js",
+    "prepare-icon-legacy": "bash scripts/create-enhanced-icon.sh && node scripts/prepare-icon.js",
     "test:production": "node scripts/test-production-build.js",
     "test:icons": "node scripts/test-icon-generation.js",
     "build": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder",
@@ -43,6 +47,8 @@
     "typecheck:main": "tsc --project tsconfig.main.json --noEmit",
     "typecheck:renderer": "tsc --project tsconfig.renderer.json --noEmit",
     "typecheck": "npm run typecheck:main && npm run typecheck:renderer",
+    "security:audit": "node scripts/security-audit.js",
+    "security:check": "npm audit && npm run lint",
     "type-check": "npm run typecheck",
     "typecheck:watch:main": "tsc --project tsconfig.main.json --noEmit --watch",
     "typecheck:watch:renderer": "tsc --project tsconfig.renderer.json --noEmit --watch",
@@ -52,6 +58,10 @@
     "check:deps": "npx depcheck",
     "check:circular": "npx madge --circular src/",
     "check:legacy": "node scripts/check-legacy-markers.cjs",
+    "workflows:apply": "node scripts/manage-workflows.js apply",
+    "workflows:list": "node scripts/manage-workflows.js list",
+    "workflows:enable": "node scripts/manage-workflows.js enable",
+    "workflows:disable": "node scripts/manage-workflows.js disable",
     "legacy:baseline:update": "node scripts/update-legacy-baseline.cjs",
     "quality:gate": "node scripts/quality-gate.cjs",
     "quality:monitor": "node scripts/code-quality-monitor.cjs",
@@ -71,6 +81,8 @@
     "test": "vitest",
     "test:fast": "vitest run --pool=forks --poolOptions.forks.singleFork=true",
     "test:dev": "SKIP_REBUILD=true vitest run",
+    "test:clean": "pkill -f vitest || true && vitest",
+    "clean:vitest": "pkill -f vitest || true",
     "test:watch": "vitest --watch",
     "test:coverage": "vitest --coverage",
     "test:duplicates-existing": "node scripts/test-duplicates-existing-db.cjs",
@@ -180,7 +192,7 @@
     "url": "https://github.com/ch8ri0s/PersonalFlow/issues"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^0.5.0",
+    "@modelcontextprotocol/sdk": "^1.18.2",
     "@radix-ui/react-avatar": "^1.1.7",
     "@radix-ui/react-checkbox": "^1.2.3",
     "@radix-ui/react-dialog": "^1.1.11",
@@ -204,8 +216,13 @@
     "@tiptap/pm": "^3.2.0",
     "@tiptap/react": "^3.2.0",
     "@tiptap/starter-kit": "^3.2.0",
+    "@types/bcrypt": "^6.0.0",
+    "@types/joi": "^17.2.2",
     "@xenova/transformers": "^2.17.2",
-    "better-sqlite3": "^12.2.0",
+    "bcrypt": "^6.0.0",
+    "better-sqlite3": "^12.4.1",
+    "better-sqlite3-multiple-ciphers": "^12.2.0",
+    "cheerio": "^1.1.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cors": "^2.8.5",
@@ -219,9 +236,11 @@
     "googleapis": "^155.0.1",
     "i18next": "^25.2.1",
     "i18next-browser-languagedetector": "^8.2.0",
+    "joi": "^18.0.1",
     "js-yaml": "^4.1.0",
     "keytar": "^7.9.0",
     "libphonenumber-js": "^1.12.10",
+    "lru-cache": "^10.1.0",
     "lucide-react": "^0.539.0",
     "onnxruntime-node": "^1.22.0",
     "posthog-node": "^5.1.1",
@@ -238,9 +257,6 @@
     "uuid": "^11.1.0",
     "vcard-parser": "^1.0.0",
     "zod": "^4.0.17"
-  },
-  "optionalDependencies": {
-    "@lancedb/lancedb": "^0.21.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.14.0",
@@ -266,24 +282,32 @@
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
     "depcheck": "^1.4.7",
-    "electron": "^37.2.0",
+    "electron": "^38.1.2",
     "electron-builder": "^26.0.12",
-    "electron-vite": "^4.0.0",
+    "electron-log": "^5.4.3",
+    "electron-vite": "^4.0.1",
     "eslint": "^9.30.1",
     "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-no-secrets": "^2.2.1",
     "eslint-plugin-react": "^7.33.2",
     "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-security": "^3.0.1",
+    "eslint-plugin-sonarjs": "^3.0.5",
     "eslint-plugin-storybook": "^9.1.2",
+    "glob": "^11.0.3",
     "happy-dom": "^18.0.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.2.2",
     "madge": "^8.0.0",
     "playwright": "^1.54.2",
     "postcss": "^8.5.6",
     "prettier": "^3.6.2",
+    "sharp": "^0.34.4",
     "storybook": "^9.1.2",
     "tailwindcss": "^4.1.11",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.2",
-    "vite": "^7.0.4",
+    "vite": "^7.1.7",
     "vitest": "^3.2.4"
   },
   "overrides": {
@@ -301,21 +325,31 @@
     "mac": {
       "category": "public.app-category.productivity",
       "target": [
-        "dmg",
-        "zip"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
       ],
       "identity": "Developer ID Application",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
-      "timestamp": "http://timestamp.apple.com/ts01",
       "entitlements": "assets/entitlements.plist",
       "entitlementsInherit": "assets/entitlements.plist",
-      "notarize": true,
+      "notarize": {
+        "teamId": "${APPLE_TEAM_ID}"
+      },
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",
         "**/node_modules/@xenova/transformers/**/*",
-        "**/node_modules/lancedb/**/*",
         "**/database/migrations/**/*"
       ],
       "signIgnore": [
@@ -326,7 +360,6 @@
         "node_modules/@xenova/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.14.0.dylib",
         "node_modules/@xenova/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node",
         "node_modules/keytar/build/Release/keytar.node",
-        "node_modules/@lancedb/lancedb/lib/native/index.node",
         "node_modules/sharp/build/Release/sharp-darwin-arm64v8.node"
       ],
       "extendInfo": {
@@ -346,12 +379,30 @@
       ]
     },
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "publisherName": "PersonalFlow, Inc.",
+      "verifyUpdateCodeSignature": true,
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",
         "**/node_modules/@xenova/transformers/**/*"
       ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PersonalFlow CRM"
     },
     "files": [
       "dist-electron/main/**/*",
@@ -363,14 +414,28 @@
     ],
     "directories": {
       "buildResources": "assets",
-      "output": "release/${version}"
+      "output": "dist"
     },
     "asarUnpack": [
       "**/*.node",
       "**/node_modules/onnxruntime-node/**/*",
       "**/node_modules/@xenova/transformers/**/*",
-      "**/node_modules/lancedb/**/*",
       "**/database/migrations/**/*"
+    ]
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml}": [
+      "prettier --write"
+    ],
+    "src/database/migrations/*.ts": [
+      "node scripts/validate-migration.js"
+    ],
+    "package.json": [
+      "node scripts/validate-package-json.js"
     ]
   }
 }

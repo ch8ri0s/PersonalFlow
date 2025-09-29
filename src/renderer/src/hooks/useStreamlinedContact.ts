@@ -77,7 +77,7 @@ export function useStreamlinedContact() {
         options 
       });
 
-      const result = await window.api.invoke('contact:streamlined:create', {
+      const result = await window.kg.invoke('contact:streamlined:create', {
         streamlinedData: contactData,
         workflowOptions: options
       });
@@ -112,7 +112,7 @@ export function useStreamlinedContact() {
         name: `${contactData.firstName} ${contactData.lastName}`
       });
 
-      const result = await window.api.invoke('contact:quick:create', contactData);
+      const result = await window.kg.invoke('contact:quick:create', contactData);
 
       if (result.success) {
         logger.info('useStreamlinedContact: Quick contact created successfully', { 
@@ -146,7 +146,7 @@ export function useStreamlinedContact() {
         options 
       });
 
-      const result = await window.api.invoke('contact:batch:create', {
+      const result = await window.kg.invoke('contact:batch:create', {
         contacts,
         options
       });
@@ -181,7 +181,7 @@ export function useStreamlinedContact() {
         name: `${contactData.firstName} ${contactData.lastName}`
       });
 
-      const result = await window.api.invoke('contact:streamlined:validate', contactData);
+      const result = await window.kg.invoke('contact:streamlined:validate', contactData);
 
       if (result.success) {
         return result.data;
@@ -213,7 +213,7 @@ export function useStreamlinedContact() {
         name: `${contactData.firstName} ${contactData.lastName}`
       });
 
-      const result = await window.api.invoke('contact:streamlined:checkDuplicates', contactData);
+      const result = await window.kg.invoke('contact:streamlined:checkDuplicates', contactData);
 
       if (result.success) {
         return result.data;

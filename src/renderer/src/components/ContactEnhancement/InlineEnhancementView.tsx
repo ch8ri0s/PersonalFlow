@@ -66,7 +66,7 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
 
     try {
       // Call the public LinkedIn enhancement service
-      const result = await window.api.publicLinkedIn.enhanceContact(contact);
+      const result = await window.kg.publicLinkedIn?.enhanceContact(contact);
 
       if (result && result.success && result.data) {
         // Transform LinkedIn data to field suggestions

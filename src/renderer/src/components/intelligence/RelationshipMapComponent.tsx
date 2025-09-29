@@ -106,7 +106,7 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
       });
 
       // Call the relationship intelligence IPC handler
-      const result = await window.api.invoke('relationship:getNetworkGraph', {
+      const result = await window.kg.invoke('relationship:getNetworkGraph', {
         contactId,
         depth,
         includeCompanies,

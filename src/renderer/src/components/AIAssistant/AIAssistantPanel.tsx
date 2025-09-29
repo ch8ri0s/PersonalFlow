@@ -1,4 +1,4 @@
-/* eslint-disable max-lines, max-lines-per-function, complexity, no-undef */
+/* eslint-disable max-lines, max-lines-per-function, complexity */
 import React from 'react';
 import {
   X,
@@ -70,7 +70,7 @@ const GmailSyncPanel: React.FC = () => {
   const checkConnectionStatus = React.useCallback(async () => {
     try {
       setIsLoading(true);
-      const api = window.api as any;
+      const api = window.kg as any;
       const response = await api.invoke('gmail:getStatus');
 
       // Handle the wrapped response format
@@ -106,7 +106,7 @@ const GmailSyncPanel: React.FC = () => {
 
   const loadRecentData = async () => {
     try {
-      const api = window.api as any;
+      const api = window.kg as any;
       const response = await api.invoke('gmail:getSyncData', 10);
 
       // Handle the wrapped response format
@@ -128,7 +128,7 @@ const GmailSyncPanel: React.FC = () => {
   const handleSync = async () => {
     try {
       setIsSyncing(true);
-      const api = window.api as any;
+      const api = window.kg as any;
       const response = await api.invoke('gmail:getSyncData', 10);
 
       // Handle the wrapped response format
@@ -343,7 +343,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   React.useEffect(() => {
     const loadPanelWidth = async () => {
       try {
-        const api = window.api as any;
+        const api = window.kg as any;
         if (api && typeof api.getSettings === 'function') {
           const settings = await api.getSettings();
           const savedWidth = settings?.aiAssistantPanelWidth;
@@ -366,7 +366,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   // Save panel width to settings
   const savePanelWidth = async (width: number) => {
     try {
-      const api = window.api as any;
+      const api = window.kg as any;
       if (api && typeof api.saveSettings === 'function') {
         await api.saveSettings({ aiAssistantPanelWidth: width });
       }

@@ -8,7 +8,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import os from 'os';
 import { DatabaseService } from '../../../src/services/core/DatabaseService';
-import { ContactService } from '../../../src/services/contact/ContactService';
+import { EntityService } from '../services/kg/EntityService';
 import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
 
 // Production database path
@@ -25,7 +25,7 @@ const ROGER_FEDRER_TEST_DATA = {
   title: 'Tennis Player',
   companyName: 'Test ATP',
   notes: 'Test contact for deduplication',
-  tags: ['test']
+  tags: ['test'],
 };
 
 describe('Production Database Investigation', () => {
@@ -41,7 +41,7 @@ describe('Production Database Investigation', () => {
     try {
       database = new Database(PRODUCTION_DB_PATH, { readonly: false });
       databaseService = new DatabaseService(database);
-      contactService = new ContactService(databaseService);
+      contactService = new EntityService(databaseService);
       deduplicationService = new ContactDeduplicationService(contactService);
 
       console.log('✅ Successfully connected to production database');
@@ -62,32 +62,33 @@ describe('Production Database Investigation', () => {
       console.log(`Total contacts in database: ${contacts.length}`);
 
       // Look for any Roger contacts
-      const rogerContacts = contacts.filter(contact =>
-        contact.firstName?.toLowerCase().includes('roger') ||
-        contact.lastName?.toLowerCase().includes('roger') ||
-        contact.firstName?.toLowerCase().includes('federer') ||
-        contact.lastName?.toLowerCase().includes('federer')
+      const rogerContacts = contacts.filter(
+        (contact) =>
+          contact.firstName?.toLowerCase().includes('roger') ||
+          contact.lastName?.toLowerCase().includes('roger') ||
+          contact.firstName?.toLowerCase().includes('federer') ||
+          contact.lastName?.toLowerCase().includes('federer')
       );
 
       console.log('Roger/Federer contacts found:', rogerContacts.length);
-      rogerContacts.forEach(contact => {
+      rogerContacts.forEach((contact) => {
         console.log('- Contact:', {
           id: contact.id,
           firstName: contact.firstName,
           lastName: contact.lastName,
           email: contact.email,
-          phone: contact.phone
+          phone: contact.phone,
         });
       });
 
       // Show first 5 contacts for context
       console.log('\nFirst 5 contacts for context:');
-      contacts.slice(0, 5).forEach(contact => {
+      contacts.slice(0, 5).forEach((contact) => {
         console.log('- Contact:', {
           id: contact.id,
           firstName: contact.firstName,
           lastName: contact.lastName,
-          email: contact.email
+          email: contact.email,
         });
       });
     });
@@ -95,13 +96,18 @@ describe('Production Database Investigation', () => {
     it('should test deduplication against existing production data', async () => {
       console.log('\n--- Testing deduplication against production data ---');
 
-      const deduplicationResult = await deduplicationService.findDuplicates(ROGER_FEDRER_TEST_DATA);
+      const deduplicationResult = await deduplicationService.findDuplicates(
+        ROGER_FEDRER_TEST_DATA
+      );
 
       console.log('Deduplication test input:', ROGER_FEDRER_TEST_DATA);
       console.log('Deduplication result success:', deduplicationResult.success);
 
       if (deduplicationResult.success) {
-        console.log('Duplicates found:', deduplicationResult.data.duplicates.length);
+        console.log(
+          'Duplicates found:',
+          deduplicationResult.data.duplicates.length
+        );
 
         deduplicationResult.data.duplicates.forEach((duplicate, index) => {
           console.log(`Duplicate ${index + 1}:`, {
@@ -109,7 +115,7 @@ describe('Production Database Investigation', () => {
             firstName: duplicate.contact.firstName,
             lastName: duplicate.contact.lastName,
             confidence: duplicate.confidence,
-            reason: duplicate.reason
+            reason: duplicate.reason,
           });
         });
 
@@ -143,9 +149,9 @@ describe('Production Database Investigation', () => {
             contact: {
               id: contact.id,
               firstName: contact.firstName,
-              lastName: contact.lastName
+              lastName: contact.lastName,
             },
-            similarity: nameMatch
+            similarity: nameMatch,
           });
         }
       }
@@ -153,12 +159,15 @@ describe('Production Database Investigation', () => {
       console.log('Manual fuzzy matching results:', testResults);
 
       if (testResults.length === 0) {
-        console.log('⚠️  Manual fuzzy matching found no matches - investigating further');
+        console.log(
+          '⚠️  Manual fuzzy matching found no matches - investigating further'
+        );
 
         // Test with exact "Roger Federer" if exists
-        const exactMatch = contacts.find(c =>
-          c.firstName?.toLowerCase() === 'roger' &&
-          c.lastName?.toLowerCase() === 'federer'
+        const exactMatch = contacts.find(
+          (c) =>
+            c.firstName?.toLowerCase() === 'roger' &&
+            c.lastName?.toLowerCase() === 'federer'
         );
 
         if (exactMatch) {
@@ -183,34 +192,34 @@ describe('Production Database Investigation', () => {
 
 // Helper function for manual similarity calculation
 function calculateNameSimilarity(name1: string, name2: string): number {
-    // Simple Levenshtein distance implementation
-    const a = name1.toLowerCase();
-    const b = name2.toLowerCase();
+  // Simple Levenshtein distance implementation
+  const a = name1.toLowerCase();
+  const b = name2.toLowerCase();
 
-    const matrix = Array(b.length + 1).fill(null).map(() =>
-      Array(a.length + 1).fill(null)
-    );
+  const matrix = Array(b.length + 1)
+    .fill(null)
+    .map(() => Array(a.length + 1).fill(null));
 
-    for (let i = 0; i <= a.length; i += 1) {
-      matrix[0][i] = i;
+  for (let i = 0; i <= a.length; i += 1) {
+    matrix[0][i] = i;
+  }
+
+  for (let j = 0; j <= b.length; j += 1) {
+    matrix[j][0] = j;
+  }
+
+  for (let j = 1; j <= b.length; j += 1) {
+    for (let i = 1; i <= a.length; i += 1) {
+      const indicator = a[i - 1] === b[j - 1] ? 0 : 1;
+      matrix[j][i] = Math.min(
+        matrix[j][i - 1] + 1, // deletion
+        matrix[j - 1][i] + 1, // insertion
+        matrix[j - 1][i - 1] + indicator // substitution
+      );
     }
+  }
 
-    for (let j = 0; j <= b.length; j += 1) {
-      matrix[j][0] = j;
-    }
-
-    for (let j = 1; j <= b.length; j += 1) {
-      for (let i = 1; i <= a.length; i += 1) {
-        const indicator = a[i - 1] === b[j - 1] ? 0 : 1;
-        matrix[j][i] = Math.min(
-          matrix[j][i - 1] + 1,     // deletion
-          matrix[j - 1][i] + 1,     // insertion
-          matrix[j - 1][i - 1] + indicator // substitution
-        );
-      }
-    }
-
-    const distance = matrix[b.length][a.length];
-    const maxLength = Math.max(a.length, b.length);
-    return 1 - (distance / maxLength);
+  const distance = matrix[b.length][a.length];
+  const maxLength = Math.max(a.length, b.length);
+  return 1 - distance / maxLength;
 }

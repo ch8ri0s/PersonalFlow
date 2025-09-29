@@ -4,16 +4,14 @@ import React from 'react';
 import DuplicateContactsPanel from '../../src/renderer/src/components/ContactIntelligence/DuplicateContactsPanel';
 import { useDuplicateDetection } from '../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection';
 
-// Mock window.api
-const mockApi = {
-  invoke: vi.fn(),
-  analytics: {
-    track: vi.fn(),
-  },
+// Pure KG-first: Use window.kg from vitest.setup.ts
+// Analytics tracking mock
+const mockAnalytics = {
+  track: vi.fn(),
 };
 
-Object.defineProperty(window, 'api', {
-  value: mockApi,
+Object.defineProperty(window, 'analytics', {
+  value: mockAnalytics,
   writable: true,
 });
 
@@ -80,7 +78,7 @@ describe('Deduplication Scan Button Functionality', () => {
     vi.clearAllMocks();
     
     // Default successful response
-    mockApi.invoke.mockResolvedValue({
+    window.kg.invoke.mockResolvedValue({
       success: true,
       data: [
         {
@@ -129,13 +127,13 @@ describe('Deduplication Scan Button Functionality', () => {
       
       // Should call the intelligence:findDuplicates IPC handler
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
       });
     });
 
     it('should disable button during scan operation', async () => {
       // Mock slower response to test loading state
-      mockApi.invoke.mockImplementation(() => 
+      window.kg.invoke.mockImplementation(() => 
         new Promise(resolve => setTimeout(() => resolve({
           success: true,
           data: []
@@ -192,19 +190,19 @@ describe('Deduplication Scan Button Functionality', () => {
       fireEvent.click(getByTestId('test-scan-button'));
       
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-        expect(mockApi.invoke).toHaveBeenCalledTimes(1);
+        expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
+        expect(window.kg.invoke).toHaveBeenCalledTimes(1);
       });
       
       // Should track analytics
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_detection_started',
         expect.objectContaining({
           source: 'contact_intelligence_panel'
         })
       );
       
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_detection_completed',
         expect.objectContaining({
           duplicates_found: 2,
@@ -216,7 +214,7 @@ describe('Deduplication Scan Button Functionality', () => {
 
     it('should handle backend service errors gracefully', async () => {
       // Mock service error
-      mockApi.invoke.mockRejectedValue(new Error('Contact intelligence service unavailable'));
+      window.kg.invoke.mockRejectedValue(new Error('Contact intelligence service unavailable'));
       
       const { getByTestId } = render(React.createElement(TestDuplicateDetectionComponent));
       
@@ -231,7 +229,7 @@ describe('Deduplication Scan Button Functionality', () => {
       });
       
       // Should track error analytics
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_detection_failed',
         expect.objectContaining({
           error: 'Contact intelligence service unavailable',
@@ -242,7 +240,7 @@ describe('Deduplication Scan Button Functionality', () => {
 
     it('should handle backend service returning unsuccessful result', async () => {
       // Mock unsuccessful result
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: false,
         error: 'Database connection failed'
       });
@@ -259,7 +257,7 @@ describe('Deduplication Scan Button Functionality', () => {
 
     it('should handle empty results correctly', async () => {
       // Mock empty results
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: []
       });
@@ -274,7 +272,7 @@ describe('Deduplication Scan Button Functionality', () => {
       });
       
       // Should still track successful completion
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'duplicate_detection_completed',
         expect.objectContaining({
           duplicates_found: 0,
@@ -300,7 +298,7 @@ describe('Deduplication Scan Button Functionality', () => {
 
     it('should handle malformed service response gracefully', async () => {
       // Mock malformed response
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [
           { /* missing required fields */ },
@@ -336,7 +334,7 @@ describe('Deduplication Scan Button Functionality', () => {
       });
       
       // Change mock to return different data
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [{
           id: 'new-dup',

@@ -19,9 +19,11 @@ class Analytics {
 
   private async initializeStatus(): Promise<void> {
     try {
-      const status = await window.api.analyticsGetStatus();
-      this.isEnabled = status.enabled;
-      this.userId = status.userId;
+      const result = await window.kg.invoke('analytics:getStatus');
+      if (result?.success) {
+        this.isEnabled = result.data.enabled;
+        this.userId = result.data.userId;
+      }
     } catch (error) {
       logger.debug('Failed to get analytics status:', { error });
     }
@@ -36,7 +38,7 @@ class Analytics {
     }
     
     try {
-      await window.api.analyticsTrack(event, properties || {});
+      await window.kg.invoke('analytics:track', { event, properties: properties || {} });
     } catch (error) {
       logger.debug('Analytics track failed:', { error });
     }
@@ -47,11 +49,14 @@ class Analytics {
    */
   async page(pageName: string, properties?: Record<string, any>): Promise<void> {
     try {
-      await window.api.analyticsPage(pageName, {
-        ...properties,
-        url: window.location.pathname,
-        referrer: document.referrer,
-        title: document.title
+      await window.kg.invoke('analytics:page', {
+        pageName,
+        properties: {
+          ...properties,
+          url: window.location.pathname,
+          referrer: document.referrer,
+          title: document.title
+        }
       });
     } catch (error) {
       logger.debug('Analytics page failed:', { error });
@@ -63,7 +68,7 @@ class Analytics {
    */
   async identify(userId?: string, properties?: Record<string, any>): Promise<void> {
     try {
-      await window.api.analyticsIdentify(userId, properties);
+      await window.kg.invoke('analytics:identify', { userId, properties });
       this.userId = userId || this.userId;
     } catch (error) {
       logger.debug('Analytics identify failed:', { error });
@@ -80,7 +85,7 @@ class Analytics {
     action?: string
   ): Promise<void> {
     try {
-      await window.api.analyticsTrackError({
+      await window.kg.invoke('analytics:trackError', {
         error: {
           name: error.name,
           message: error.message,
@@ -101,7 +106,7 @@ class Analytics {
    */
   async enable(apiKey?: string, host?: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const result = await window.api.analyticsEnable(apiKey, host);
+      const result = await window.kg.invoke('analytics:enable', { apiKey, host });
       if (result.success) {
         this.isEnabled = true;
         await this.track('analytics_enabled');
@@ -118,7 +123,7 @@ class Analytics {
    */
   async disable(): Promise<{ success: boolean; error?: string }> {
     try {
-      const result = await window.api.analyticsDisable();
+      const result = await window.kg.invoke('analytics:disable');
       if (result.success) {
         this.isEnabled = false;
         this.userId = null;
@@ -135,7 +140,7 @@ class Analytics {
    */
   async getStatus(): Promise<{ enabled: boolean; userId: string | null; sessionId: string | null }> {
     try {
-      const status = await window.api.analyticsGetStatus();
+      const status = await window.kg.invoke('analytics:getStatus');
       this.isEnabled = status.enabled;
       this.userId = status.userId;
       return status;
@@ -150,7 +155,7 @@ class Analytics {
    */
   async flush(): Promise<void> {
     try {
-      await window.api.analyticsFlush();
+      await window.kg.invoke('analytics:flush');
     } catch (error) {
       logger.debug('Analytics flush failed:', { error });
     }

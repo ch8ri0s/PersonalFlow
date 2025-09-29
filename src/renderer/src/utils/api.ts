@@ -25,19 +25,19 @@ declare global {
 
 /**
  * API wrapper for renderer process IPC communication
- * Uses the window.api object exposed by the preload script
+ * Uses the window.kg object exposed by the preload script
  */
 export const api = {
   /**
    * Invoke an IPC method with arguments
    */
   invoke: (channel: string, ...args: any[]): Promise<any> => {
-    if (typeof window !== 'undefined' && window.api && window.api.invoke) {
-      return window.api.invoke(channel, ...args);
+    if (typeof window !== 'undefined' && window.kg && window.kg.invoke) {
+      return window.kg.invoke(channel, ...args);
     }
     // Fallback for testing environments
     console.warn(
-      `API invoke called with channel "${channel}" but window.api is not available`
+      `API invoke called with channel "${channel}" but window.kg is not available`
     );
     return Promise.resolve(null);
   },
@@ -49,12 +49,12 @@ export const api = {
     channel: string,
     listener: (...args: any[]) => void
   ): (() => void) | null => {
-    if (typeof window !== 'undefined' && window.api && window.api.on) {
-      return window.api.on(channel, listener);
+    if (typeof window !== 'undefined' && window.kg && window.kg.on) {
+      return window.kg.on(channel, listener);
     }
     // Fallback for testing environments
     console.warn(
-      `API event listener registration called for channel "${channel}" but window.api is not available`
+      `API event listener registration called for channel "${channel}" but window.kg is not available`
     );
     return null;
   },
@@ -69,14 +69,14 @@ export const api = {
   }> => {
     if (
       typeof window !== 'undefined' &&
-      window.api &&
-      window.api.analyticsGetStatus
+      window.kg &&
+      window.kg.analyticsGetStatus
     ) {
-      return window.api.analyticsGetStatus();
+      return window.kg.analyticsGetStatus();
     }
     // Fallback for testing environments
     console.warn(
-      'API analyticsGetStatus called but window.api is not available'
+      'API analyticsGetStatus called but window.kg is not available'
     );
     return Promise.resolve({ enabled: false, userId: null, sessionId: '' });
   },

@@ -3,10 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSettings } from '../../../../src/renderer/src/hooks/app/useSettings';
 import { logger } from '../../../../src/renderer/src/utils/FrontendLogger';
 
-// Mock the window.api object
-const mockApi = {
-  invoke: vi.fn(),
-};
+// Pure KG-first: Use window.kg from vitest.setup.ts
 
 // Mock the logger
 vi.mock('../../../../src/renderer/src/utils/FrontendLogger', () => ({
@@ -21,10 +18,6 @@ vi.mock('../../../../src/renderer/src/utils/FrontendLogger', () => ({
 describe('useSettings - Gmail Status Integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Setup window.api mock
-    global.window = {
-      api: mockApi,
-    } as any;
   });
 
   describe('Gmail status loading', () => {
@@ -39,7 +32,7 @@ describe('useSettings - Gmail Status Integration', () => {
       };
 
       // Mock other API calls that useSettings might make
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:getStatus') {
           return Promise.resolve(gmailResponse);
         }
@@ -84,7 +77,7 @@ describe('useSettings - Gmail Status Integration', () => {
         },
       };
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:getStatus') {
           return Promise.resolve(gmailResponse);
         }
@@ -114,7 +107,7 @@ describe('useSettings - Gmail Status Integration', () => {
         },
       };
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:getStatus') {
           return Promise.resolve(gmailResponse);
         }
@@ -140,7 +133,7 @@ describe('useSettings - Gmail Status Integration', () => {
         error: 'Failed to get Gmail status',
       };
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:getStatus') {
           return Promise.resolve(gmailResponse);
         }
@@ -150,7 +143,7 @@ describe('useSettings - Gmail Status Integration', () => {
       const { result } = renderHook(() => useSettings());
 
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getStatus');
+        expect(window.kg.invoke).toHaveBeenCalledWith('gmail:getStatus');
       });
 
       // Status should remain undefined or initial state on failure
@@ -164,7 +157,7 @@ describe('useSettings - Gmail Status Integration', () => {
     it('should handle Gmail status API exception', async () => {
       const error = new Error('Network error');
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:getStatus') {
           return Promise.reject(error);
         }
@@ -174,7 +167,7 @@ describe('useSettings - Gmail Status Integration', () => {
       const { result } = renderHook(() => useSettings());
 
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getStatus');
+        expect(window.kg.invoke).toHaveBeenCalledWith('gmail:getStatus');
       });
 
       expect(result.current.gmailStatus).toBeUndefined();
@@ -204,7 +197,7 @@ describe('useSettings - Gmail Status Integration', () => {
         },
       };
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:startOAuth') {
           return Promise.resolve(oauthResponse);
         }
@@ -230,8 +223,8 @@ describe('useSettings - Gmail Status Integration', () => {
         lastSync: new Date('2025-01-21T12:00:00Z'),
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:startOAuth');
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getStatus');
+      expect(window.kg.invoke).toHaveBeenCalledWith('gmail:startOAuth');
+      expect(window.kg.invoke).toHaveBeenCalledWith('gmail:getStatus');
     });
   });
 
@@ -250,7 +243,7 @@ describe('useSettings - Gmail Status Integration', () => {
         },
       };
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:disconnect') {
           return Promise.resolve(disconnectResponse);
         }
@@ -285,8 +278,8 @@ describe('useSettings - Gmail Status Integration', () => {
         lastSync: undefined,
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:disconnect');
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getStatus');
+      expect(window.kg.invoke).toHaveBeenCalledWith('gmail:disconnect');
+      expect(window.kg.invoke).toHaveBeenCalledWith('gmail:getStatus');
     });
   });
 
@@ -301,7 +294,7 @@ describe('useSettings - Gmail Status Integration', () => {
         },
       };
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:getStatus') {
           return Promise.resolve(statusResponse);
         }
@@ -344,7 +337,7 @@ describe('useSettings - Gmail Status Integration', () => {
         },
       };
 
-      mockApi.invoke.mockImplementation((channel: string) => {
+      window.kg.invoke.mockImplementation((channel: string) => {
         if (channel === 'gmail:getStatus') {
           return Promise.resolve(statusResponse);
         }

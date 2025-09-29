@@ -1,0 +1,172 @@
+/**
+ * Window type definitions for Knowledge Graph architecture
+ * Defines the complete KG API available to the renderer process
+ */
+
+// Service result wrapper
+interface ServiceResult<T = any> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+// Service readiness status
+interface ServiceReadinessStatus {
+  ready: boolean;
+  coreServicesReady: boolean;
+  availableServices: string[];
+  unavailableServices: string[];
+  totalServices: number;
+}
+
+// Entity types
+type EntityType =
+  | 'User'
+  | 'Contact'
+  | 'Company'
+  | 'Tag'
+  | 'Email'
+  | 'Phone'
+  | 'SocialProfile'
+  | 'Meeting'
+  | 'Call'
+  | 'Note'
+  | 'Activity'
+  | 'Setting'
+  | 'Preference'
+  | 'Consent'
+  | 'Integration'
+  | 'VideoConferencePlatform'
+  | 'EmailProvider';
+
+// Entity operations
+interface EntityOperations {
+  create: (params: { type: string; data: any }) => Promise<ServiceResult>;
+  get: (params: { id: string }) => Promise<ServiceResult>;
+  update: (params: { id: string; updates: any }) => Promise<ServiceResult>;
+  delete: (params: { id: string }) => Promise<ServiceResult>;
+  search: (params: { query: any }) => Promise<ServiceResult>;
+  getByType: (params: { type: string; filters?: any }) => Promise<ServiceResult>;
+}
+
+// Relationship operations
+interface RelationOperations {
+  create: (fromId: string, toId: string, type: string, properties?: any) => Promise<ServiceResult>;
+  get: (id: string) => Promise<ServiceResult>;
+  delete: (id: string) => Promise<ServiceResult>;
+  traverse: (entityId: string, options?: any) => Promise<ServiceResult>;
+  network: (entityId: string, degrees?: number) => Promise<ServiceResult>;
+}
+
+// Search operations
+interface SearchOperations {
+  semantic: (query: string, options?: any) => Promise<ServiceResult>;
+  byEmail: (email: string) => Promise<ServiceResult>;
+  byPhone: (phone: string) => Promise<ServiceResult>;
+  duplicates: (entityId: string) => Promise<ServiceResult>;
+  fullText: (query: string, entityTypes?: string[]) => Promise<ServiceResult>;
+}
+
+// Workflow operations
+interface WorkflowOperations {
+  createContact: (params: { data: any }) => Promise<ServiceResult>;
+  mergeEntities: (params: { primaryEntityId: string; duplicateEntityIds: string[] }) => Promise<ServiceResult>;
+  importData: (params: { data: any; format: string }) => Promise<ServiceResult>;
+  deduplicateAll: () => Promise<ServiceResult>;
+}
+
+// Intelligence operations
+interface IntelligenceOperations {
+  generateText: (prompt: string, options?: any) => Promise<ServiceResult>;
+  enrichEntity: (entityId: string, options?: any) => Promise<ServiceResult>;
+  extractEntities: (text: string, options?: any) => Promise<ServiceResult>;
+  generateEmbedding: (text: string) => Promise<ServiceResult>;
+}
+
+// Settings operations
+interface SettingsOperations {
+  get: (key?: string) => Promise<ServiceResult>;
+  set: (key: string, value: any) => Promise<ServiceResult>;
+  getAll: () => Promise<ServiceResult>;
+  update: (settings: any) => Promise<ServiceResult>;
+}
+
+// User operations
+interface UserOperations {
+  getCurrent: () => Promise<ServiceResult>;
+  update: (data: any) => Promise<ServiceResult>;
+  getPreferences: () => Promise<ServiceResult>;
+  setPreference: (key: string, value: any) => Promise<ServiceResult>;
+}
+
+// System operations
+interface SystemOperations {
+  getAppInfo: () => Promise<any>;
+  openExternal: (url: string) => Promise<boolean>;
+}
+
+// Event unsubscribe function
+type UnsubscribeFunction = () => void;
+
+// Main KG API
+interface KGApi {
+  // System operations
+  isServicesReady: () => Promise<ServiceResult<ServiceReadinessStatus>>;
+  system: (action: string, data?: any) => Promise<ServiceResult>;
+
+  // Generic invoke (handles all legacy API calls)
+  invoke: (channel: string, params?: any) => Promise<any>;
+  query: (operation: string, params?: any) => Promise<any>;
+
+  // Entity operations
+  entity: EntityOperations;
+
+  // Relationship operations
+  relation: RelationOperations;
+
+  // Search operations
+  search: SearchOperations;
+
+  // Workflow operations
+  workflow: WorkflowOperations;
+
+  // Intelligence operations
+  intelligence: IntelligenceOperations;
+
+  // Settings operations
+  settings: SettingsOperations;
+
+  // User operations
+  user: UserOperations;
+
+  // Event subscription
+  on: (channel: string, callback: (arg?: any) => void) => UnsubscribeFunction;
+  off: (channel: string, callback?: (arg?: any) => void) => void;
+  removeAllListeners: (channel?: string) => void;
+
+  // Legacy API methods (forwarded via invoke)
+  analytics?: {
+    track: (event: string, properties?: any) => Promise<void>;
+    identify: (userId?: string, properties?: any) => Promise<void>;
+    page: (pageName: string, properties?: any) => Promise<void>;
+  };
+  publicLinkedIn?: {
+    searchLinkedInProfile: (query: string) => Promise<any>;
+    enhanceContact: (contactData: any) => Promise<any>;
+  };
+  gmail?: {
+    getSuggestions: (contactId: string) => Promise<any>;
+  };
+
+  // Dynamic property access for other legacy methods
+  [key: string]: any;
+}
+
+// Declare window interface - Pure KG-first
+declare global {
+  interface Window {
+    kg: KGApi;
+  }
+}
+
+export {};

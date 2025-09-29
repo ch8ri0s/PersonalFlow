@@ -8,7 +8,7 @@
  * - Type-based filtering: 60-80% faster
  */
 
-import { Database } from 'better-sqlite3';
+import { Database } from 'better-sqlite3-multiple-ciphers';
 import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {

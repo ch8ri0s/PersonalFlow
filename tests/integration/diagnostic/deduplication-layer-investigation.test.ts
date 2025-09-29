@@ -8,7 +8,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 import { DatabaseService } from '../../src/services/core/DatabaseService';
-import { ContactService } from '../../src/services/contact/ContactService';
+import { EntityService } from '../services/kg/EntityService';
 import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
 import { ContactVectorDeduplicationService } from '../../src/services/contact/ContactVectorDeduplicationService';
 import { StreamlinedContactWorkflow } from '../../src/services/contact/StreamlinedContactWorkflow';
@@ -30,7 +30,7 @@ const ROGER_FEDERER_EXISTING = {
   notes: 'Tennis legend with 20 Grand Slam titles',
   tags: ['tennis', 'athlete', 'switzerland'],
   createdAt: '2024-01-15T10:30:00.000Z',
-  updatedAt: '2024-01-15T10:30:00.000Z'
+  updatedAt: '2024-01-15T10:30:00.000Z',
 };
 
 const ROGER_FEDRER_NEW = {
@@ -41,7 +41,7 @@ const ROGER_FEDRER_NEW = {
   title: 'Tennis Professional',
   companyName: 'ATP',
   notes: 'Swiss tennis champion',
-  tags: ['sports', 'professional']
+  tags: ['sports', 'professional'],
 };
 
 describe('Deduplication Bug Investigation - Layer by Layer', () => {
@@ -69,7 +69,7 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
     databaseService = new DatabaseService(database);
     await container.register('DatabaseService', databaseService);
 
-    contactService = new ContactService(databaseService);
+    contactService = new EntityService(databaseService);
     await container.register('ContactService', contactService);
 
     companyService = new CompanyService(databaseService);
@@ -79,19 +79,25 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
     embeddingService = {
       generateEmbedding: vi.fn().mockResolvedValue([0.1, 0.2, 0.3]),
       isAvailable: vi.fn().mockReturnValue(true),
-      calculateSimilarity: vi.fn().mockReturnValue(0.95)
+      calculateSimilarity: vi.fn().mockReturnValue(0.95),
     } as any;
     await container.register('EmbeddingService', embeddingService);
 
     // Initialize deduplication services
     deduplicationService = new ContactDeduplicationService(contactService);
-    await container.register('ContactDeduplicationService', deduplicationService);
+    await container.register(
+      'ContactDeduplicationService',
+      deduplicationService
+    );
 
     vectorDeduplicationService = new ContactVectorDeduplicationService(
       contactService,
       embeddingService
     );
-    await container.register('ContactVectorDeduplicationService', vectorDeduplicationService);
+    await container.register(
+      'ContactVectorDeduplicationService',
+      vectorDeduplicationService
+    );
 
     // Initialize streamlined workflow
     streamlinedWorkflow = new StreamlinedContactWorkflow(
@@ -128,7 +134,8 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
     it('should detect fuzzy match between Roger Federer and Roger Fedrer', async () => {
       console.log('\n=== LAYER 2: DIRECT DEDUPLICATION SERVICE ===');
 
-      const result = await deduplicationService.findDuplicates(ROGER_FEDRER_NEW);
+      const result =
+        await deduplicationService.findDuplicates(ROGER_FEDRER_NEW);
 
       console.log('Deduplication service input:', ROGER_FEDRER_NEW);
       console.log('Deduplication service result:', result);
@@ -145,7 +152,8 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
     it('should detect vector similarity when available', async () => {
       console.log('\n=== LAYER 2b: VECTOR DEDUPLICATION SERVICE ===');
 
-      const result = await vectorDeduplicationService.findDuplicates(ROGER_FEDRER_NEW);
+      const result =
+        await vectorDeduplicationService.findDuplicates(ROGER_FEDRER_NEW);
 
       console.log('Vector deduplication input:', ROGER_FEDRER_NEW);
       console.log('Vector deduplication result:', result);
@@ -162,7 +170,8 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
     it('should detect duplicates during workflow execution', async () => {
       console.log('\n=== LAYER 3: STREAMLINED WORKFLOW ===');
 
-      const result = await streamlinedWorkflow.processContactCreation(ROGER_FEDRER_NEW);
+      const result =
+        await streamlinedWorkflow.processContactCreation(ROGER_FEDRER_NEW);
 
       console.log('Workflow input:', ROGER_FEDRER_NEW);
       console.log('Workflow result:', result);
@@ -186,7 +195,8 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
         undefined
       );
 
-      const result = await workflowWithoutVector.processContactCreation(ROGER_FEDRER_NEW);
+      const result =
+        await workflowWithoutVector.processContactCreation(ROGER_FEDRER_NEW);
 
       console.log('Workflow without vector service result:', result);
 
@@ -203,13 +213,20 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
 
       // Check if services are properly available
       const contactServiceAvailable = await container.get('ContactService');
-      const dedupServiceAvailable = await container.get('ContactDeduplicationService');
-      const vectorServiceAvailable = await container.get('ContactVectorDeduplicationService');
+      const dedupServiceAvailable = await container.get(
+        'ContactDeduplicationService'
+      );
+      const vectorServiceAvailable = await container.get(
+        'ContactVectorDeduplicationService'
+      );
 
       console.log('Service availability:');
       console.log('- ContactService:', !!contactServiceAvailable);
       console.log('- ContactDeduplicationService:', !!dedupServiceAvailable);
-      console.log('- ContactVectorDeduplicationService:', !!vectorServiceAvailable);
+      console.log(
+        '- ContactVectorDeduplicationService:',
+        !!vectorServiceAvailable
+      );
 
       expect(contactServiceAvailable).toBeDefined();
       expect(dedupServiceAvailable).toBeDefined();
@@ -234,8 +251,16 @@ describe('Deduplication Bug Investigation - Layer by Layer', () => {
         { confidenceThreshold: 0.5 }
       );
 
-      console.log('High threshold (0.99) result:', highThresholdResult.data?.duplicates?.length || 0, 'duplicates');
-      console.log('Low threshold (0.5) result:', lowThresholdResult.data?.duplicates?.length || 0, 'duplicates');
+      console.log(
+        'High threshold (0.99) result:',
+        highThresholdResult.data?.duplicates?.length || 0,
+        'duplicates'
+      );
+      console.log(
+        'Low threshold (0.5) result:',
+        lowThresholdResult.data?.duplicates?.length || 0,
+        'duplicates'
+      );
 
       expect(lowThresholdResult.data.duplicates).toHaveLength(1);
 

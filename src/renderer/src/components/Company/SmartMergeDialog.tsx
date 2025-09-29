@@ -106,14 +106,10 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
     try {
       setIsMerging(true);
 
-      const result = await window.api['company:mergeDuplicates'](
-        duplicateData.primaryCompany.id,
-        duplicateData.duplicateCompany.id,
-        {
-          ...mergeOptions,
-          customValues,
-        }
-      );
+      const result = await window.kg.workflow.mergeEntities({
+        primaryEntityId: duplicateData.primaryCompany.id,
+        duplicateEntityIds: [duplicateData.duplicateCompany.id]
+      });
 
       if (result.success) {
         if (onMergeComplete) {

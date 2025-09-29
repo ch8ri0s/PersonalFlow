@@ -24,8 +24,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
     try {
-      if (window.api?.analytics?.track) {
-        window.api.analytics.track(eventName, data);
+      if (window.kg?.analytics?.track) {
+        window.kg.analytics.track(eventName, data);
       }
     } catch (error) {
       logger.warn('Analytics tracking failed:', error);
@@ -48,7 +48,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      const result = await window.api.invoke('intelligence:findDuplicates');
+      const result = await window.kg.invoke('intelligence:findDuplicates');
       
       if (result.success && result.data) {
         const duplicates = result.data.map((duplicate: any) => ({
@@ -134,7 +134,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      const result = await window.api.invoke('intelligence:mergeDuplicates', duplicateId);
+      const result = await window.kg.invoke('intelligence:mergeDuplicates', duplicateId);
       
       if (result.success) {
         // Remove the merged duplicate from the list

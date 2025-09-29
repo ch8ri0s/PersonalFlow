@@ -58,9 +58,9 @@ class UnifiedDataService {
    * Initialize real-time change notifications from backend
    */
   private initializeRealTimeListener(): void {
-    if (typeof window !== 'undefined' && window.api && 'on' in window.api) {
+    if (typeof window !== 'undefined' && window.kg && 'on' in window.kg) {
       // Listen for change notifications from backend
-      (window.api as any).on('kg:change', (change: Change) => {
+      (window.kg as any).on('kg:change', (change: Change) => {
         this.handleBackendChange(change);
       });
       this.initialized = true;
@@ -104,7 +104,7 @@ class UnifiedDataService {
           query.data?.streamlinedData && query.data?.workflowOptions) {
 
         // Route to streamlined workflow
-        const result = await window.api.invoke('contact:streamlined:create', {
+        const result = await window.kg.invoke('contact:streamlined:create', {
           streamlinedData: query.data.streamlinedData,
           workflowOptions: query.data.workflowOptions
         });
@@ -137,7 +137,7 @@ class UnifiedDataService {
       if (query.operation === 'companyConfirmation' && query.entityType === 'contact' &&
           query.data?.contactData && query.data?.companyDecision) {
         // Route to company confirmation workflow
-        const result = await window.api.invoke('contact:streamlined:companyConfirmation', {
+        const result = await window.kg.invoke('contact:streamlined:companyConfirmation', {
           contactData: query.data.contactData,
           companyDecision: query.data.companyDecision,
           workflowOptions: query.data.workflowOptions || {}
@@ -170,29 +170,86 @@ class UnifiedDataService {
         }
       }
 
-      // Standard KG query
-      const result = await window.api.invoke('kg:query', { query });
-      
+      // Route to appropriate KG-first API based on operation
+      const entityType = this.mapEntityType(query.entityType);
+      let result: any;
+
+      switch (query.operation) {
+        case 'get':
+          if (query.id) {
+            result = await window.kg.entity.get({ id: query.id });
+          } else {
+            result = await window.kg.entity.getByType({
+              type: entityType,
+              filters: query.filters
+            });
+          }
+          break;
+
+        case 'create':
+          result = await window.kg.entity.create({
+            type: entityType,
+            data: query.data
+          });
+          break;
+
+        case 'update':
+          result = await window.kg.entity.update({
+            id: query.id!,
+            updates: query.data
+          });
+          break;
+
+        case 'delete':
+          result = await window.kg.entity.delete({ id: query.id! });
+          break;
+
+        case 'search':
+          result = await window.kg.search.fullText(
+            query.searchTerm || '',
+            [entityType]
+          );
+          break;
+
+        default:
+          return {
+            success: false,
+            data: null as T,
+            error: `Unsupported operation: ${query.operation}`
+          };
+      }
+
+      // Transform KG entities to domain models if needed
+      if (result.success && result.data && query.operation === 'get') {
+        if (query.entityType === 'contact') {
+          if (Array.isArray(result.data)) {
+            result.data = await this.transformContactsWithRelationships(result.data);
+          } else if (result.data.type === 'Contact') {
+            result.data = await this.transformContactWithRelationships(result.data);
+          }
+        }
+      }
+
       // Cache successful get operations
       if (query.operation === 'get' && result.success && result.data) {
         const cacheKey = this.getCacheKey(query);
         this.entityCache.set(cacheKey, result.data);
       }
-      
+
       // Clear cache and notify subscribers of changes
       if (['create', 'update', 'delete'].includes(query.operation) && result.success) {
         // Clear cache for this entity type to force fresh data on next query
         this.clearCache(query.entityType);
-        
+
         this.notifySubscribers({
           entityType: query.entityType,
-          operation: query.operation === 'create' ? 'created' : 
+          operation: query.operation === 'create' ? 'created' :
                     query.operation === 'update' ? 'updated' : 'deleted',
           entityId: query.id || result.data?.id,
           data: result.data
         });
       }
-      
+
       return result;
     } catch (error) {
       return {
@@ -315,7 +372,7 @@ class UnifiedDataService {
     }
 
     try {
-      await window.api.invoke('kg:subscribe', {
+      await window.kg.invoke('kg:subscribe', {
         entityType,
         subscriberId: this.subscriberId
       });
@@ -338,7 +395,7 @@ class UnifiedDataService {
     }
 
     try {
-      await window.api.invoke('kg:unsubscribe', {
+      await window.kg.invoke('kg:unsubscribe', {
         entityType,
         subscriberId: this.subscriberId
       });
@@ -376,20 +433,26 @@ class UnifiedDataService {
     }
   }
 
+  private mapEntityType(entityType: EntityType): string {
+    // Convert lowercase entity types to PascalCase for KG API
+    // 'company' -> 'Company', 'contact' -> 'Contact'
+    return entityType.charAt(0).toUpperCase() + entityType.slice(1);
+  }
+
   private getCacheKey(query: UnifiedQuery): string {
     const parts = [query.entityType as string, query.operation as string];
-    
+
     if (query.id) parts.push(query.id as string);
     if (query.filters) parts.push(JSON.stringify(query.filters));
     if (query.relations) parts.push(query.relations.join(','));
-    
+
     return parts.join(':');
   }
 
   private notifySubscribers(change: Change): void {
     const key = `${change.entityType}:*`;
     const callbacks = this.subscribers.get(key);
-    
+
     if (callbacks) {
       callbacks.forEach(callback => {
         try {
@@ -403,6 +466,166 @@ class UnifiedDataService {
         }
       });
     }
+  }
+
+  private async transformContactsWithRelationships(entities: any[]): Promise<any[]> {
+    if (!entities || entities.length === 0) {
+      return [];
+    }
+
+    const contactIds = entities.map(e => e.id);
+
+    try {
+      const [emailsResult, phonesResult] = await Promise.all([
+        this.loadEmailsForContacts(contactIds),
+        this.loadPhonesForContacts(contactIds)
+      ]);
+
+      const emailsByContact = emailsResult;
+      const phonesByContact = phonesResult;
+
+      return entities.map(entity => {
+        const contact = this.entityToContactBase(entity);
+        contact.emails = emailsByContact[entity.id] || [];
+        contact.phones = phonesByContact[entity.id] || [];
+
+        if (contact.emails.length > 0 && !contact.email) {
+          const primary = contact.emails.find((e: any) => e.is_primary) || contact.emails[0];
+          contact.email = primary.email;
+        }
+
+        if (contact.phones.length > 0 && !contact.phone) {
+          const primary = contact.phones.find((p: any) => p.is_primary) || contact.phones[0];
+          contact.phone = primary.phone;
+        }
+
+        return contact;
+      });
+    } catch (error) {
+      logger.error('Error loading contact relationships in batch:', error);
+      return entities.map(entity => {
+        const contact = this.entityToContactBase(entity);
+        contact.emails = [];
+        contact.phones = [];
+        return contact;
+      });
+    }
+  }
+
+  private async transformContactWithRelationships(entity: any): Promise<any> {
+    const contacts = await this.transformContactsWithRelationships([entity]);
+    return contacts[0];
+  }
+
+  private async loadEmailsForContacts(contactIds: string[]): Promise<Record<string, any[]>> {
+    if (contactIds.length === 0) return {};
+
+    try {
+      const results: Record<string, any[]> = {};
+
+      const batchQuery = `SELECT r.from_entity_id, e.* FROM relations r
+                          JOIN entities e ON r.to_entity_id = e.id
+                          WHERE r.from_entity_id IN (${contactIds.map(() => '?').join(',')})
+                          AND r.relation_type = 'has_email'
+                          AND r.is_current = 1
+                          AND e.is_current = 1`;
+
+      const rawResult = await window.kg.invoke('kg:entity:query', {
+        sql: batchQuery,
+        params: contactIds
+      });
+
+      if (rawResult?.success && rawResult.data) {
+        rawResult.data.forEach((row: any) => {
+          const contactId = row.from_entity_id;
+          if (!results[contactId]) results[contactId] = [];
+
+          const emailProps = typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties;
+          results[contactId].push({
+            id: row.id,
+            contact_id: contactId,
+            email: emailProps?.address || row.name,
+            type: emailProps?.subtype || 'work',
+            is_primary: emailProps?.is_primary || false,
+            created_at: row.created_at
+          });
+        });
+      }
+
+      return results;
+    } catch (error) {
+      logger.error('Error loading emails for contacts:', error);
+      return {};
+    }
+  }
+
+  private async loadPhonesForContacts(contactIds: string[]): Promise<Record<string, any[]>> {
+    if (contactIds.length === 0) return {};
+
+    try {
+      const results: Record<string, any[]> = {};
+
+      const batchQuery = `SELECT r.from_entity_id, e.* FROM relations r
+                          JOIN entities e ON r.to_entity_id = e.id
+                          WHERE r.from_entity_id IN (${contactIds.map(() => '?').join(',')})
+                          AND r.relation_type = 'has_phone'
+                          AND r.is_current = 1
+                          AND e.is_current = 1`;
+
+      const rawResult = await window.kg.invoke('kg:entity:query', {
+        sql: batchQuery,
+        params: contactIds
+      });
+
+      if (rawResult?.success && rawResult.data) {
+        rawResult.data.forEach((row: any) => {
+          const contactId = row.from_entity_id;
+          if (!results[contactId]) results[contactId] = [];
+
+          const phoneProps = typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties;
+          results[contactId].push({
+            id: row.id,
+            contact_id: contactId,
+            phone: phoneProps?.number || row.name,
+            type: phoneProps?.subtype || 'work',
+            is_whatsapp: phoneProps?.is_whatsapp || false,
+            is_primary: phoneProps?.is_primary || false,
+            created_at: row.created_at
+          });
+        });
+      }
+
+      return results;
+    } catch (error) {
+      logger.error('Error loading phones for contacts:', error);
+      return {};
+    }
+  }
+
+  private entityToContactBase(entity: any): any {
+    if (!entity || !entity.properties) {
+      logger.warn('Invalid entity passed to entityToContactBase:', entity);
+      return entity;
+    }
+
+    const props = entity.properties;
+
+    return {
+      id: entity.id,
+      first_name: props.first_name || '',
+      last_name: props.last_name || '',
+      display_name: props.display_name || entity.name || `${props.first_name || ''} ${props.last_name || ''}`.trim(),
+      email: props.email || null,
+      phone: props.phone || null,
+      company: props.company || null,
+      job_title: props.job_title || null,
+      bio: props.bio || null,
+      notes: props.notes || null,
+      linkedin: props.linkedin || null,
+      created_at: entity.created_at,
+      updated_at: entity.updated_at,
+      user_id: props.user_id || null
+    };
   }
 }
 

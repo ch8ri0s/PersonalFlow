@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
     fromWebContents: vi.fn(() => ({ id: 1 })),
     fromId: vi.fn(() => ({
       isDestroyed: () => false,
-      webContents: { send: vi.fn() }
+      webContents: { send: vi.fn() },
     })),
   },
 }));
@@ -46,7 +46,7 @@ vi.mock('../../../src/electron/handlers/companyIntelligenceHandlers', () => ({
 
 // Mock all the other handler modules
 vi.mock('../../../src/electron/handlers/contact', () => ({
-  registerContactHandlers: vi.fn(() => ['contact:create', 'contact:get']),
+  registerContactHandlers: vi.fn(() => ['entity:create', 'entity:get']),
 }));
 
 vi.mock('../../../src/electron/handlers/userHandlers', () => ({
@@ -87,8 +87,11 @@ const mockHandlerModules = [
 
 mockHandlerModules.forEach((module) => {
   vi.mock(`../../../src/electron/handlers/${module}`, () => ({
-    [`register${module.charAt(0).toUpperCase() + module.slice(1, -8)}Handlers`]: vi.fn(() => []),
-    [`register${module.charAt(0).toUpperCase() + module.slice(1)}`]: vi.fn(() => []),
+    [`register${module.charAt(0).toUpperCase() + module.slice(1, -8)}Handlers`]:
+      vi.fn(() => []),
+    [`register${module.charAt(0).toUpperCase() + module.slice(1)}`]: vi.fn(
+      () => []
+    ),
     registerUnifiedKGHandler: vi.fn(() => []),
     registerContactsNativeHandlers: vi.fn(() => []),
     initializeBiometricService: vi.fn(),
@@ -174,7 +177,9 @@ describe('Company Intelligence Handler Registration', () => {
       '../../../src/electron/handlers/companyIntelligenceHandlers'
     );
 
-    expect(initializeCompanyIntelligenceHandlers).toHaveBeenCalledWith(mockServices.db);
+    expect(initializeCompanyIntelligenceHandlers).toHaveBeenCalledWith(
+      mockServices.db
+    );
   });
 
   it('should handle missing database service gracefully', async () => {
@@ -209,10 +214,17 @@ describe('Company Intelligence Handler Registration', () => {
     // Mock the initialization to throw an error
     const mockError = new Error('Company intelligence initialization failed');
 
-    vi.doMock('../../../src/electron/handlers/companyIntelligenceHandlers', () => ({
-      initializeCompanyIntelligenceHandlers: vi.fn().mockRejectedValue(mockError),
-      cleanupCompanyIntelligenceHandlers: vi.fn().mockResolvedValue(undefined),
-    }));
+    vi.doMock(
+      '../../../src/electron/handlers/companyIntelligenceHandlers',
+      () => ({
+        initializeCompanyIntelligenceHandlers: vi
+          .fn()
+          .mockRejectedValue(mockError),
+        cleanupCompanyIntelligenceHandlers: vi
+          .fn()
+          .mockResolvedValue(undefined),
+      })
+    );
 
     // Re-import after mocking
     const { registerAllHandlers } = await import(
@@ -241,7 +253,9 @@ describe('Company Intelligence Handler Registration', () => {
     ];
 
     // Verify these channels match what's registered in the handler
-    expect(expectedCompanyIntelligenceChannels).toContain('company:enqueueCompanyExtraction');
+    expect(expectedCompanyIntelligenceChannels).toContain(
+      'company:enqueueCompanyExtraction'
+    );
     expect(expectedCompanyIntelligenceChannels).toHaveLength(6);
 
     // These should also be whitelisted in the preload script
@@ -258,7 +272,8 @@ describe('Company Intelligence Handler Registration', () => {
       // Fix: Added company intelligence handler registration to indexHandlers.ts
       // This ensures initializeCompanyIntelligenceHandlers is called during app startup
 
-      const originalError = "Error invoking remote method 'company:enqueueCompanyExtraction': Error: No handler registered";
+      const originalError =
+        "Error invoking remote method 'company:enqueueCompanyExtraction': Error: No handler registered";
 
       // The fix ensures this error won't occur by registering the handler
       expect(originalError).toContain('company:enqueueCompanyExtraction');

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, X, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
+import { Download, X, RefreshCw, CheckCircle } from 'lucide-react';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
 
@@ -14,6 +14,7 @@ interface UpdateNotificationProps {
   className?: string;
 }
 
+/* eslint-disable max-lines-per-function, complexity */
 export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   className = '',
 }) => {
@@ -25,47 +26,41 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
   useEffect(() => {
     // Listen for update events from main process
-    const handleUpdateAvailable = (event: any, info: UpdateInfo) => {
+    const handleUpdateAvailable = (_event: unknown, info: UpdateInfo) => {
       logger.info('Update available:', info);
       setUpdateInfo(info);
       setIsVisible(true);
     };
 
-    const handleUpdateDownloaded = (event: any, info: UpdateInfo) => {
+    const handleUpdateDownloaded = (_event: unknown, info: UpdateInfo) => {
       logger.info('Update downloaded:', info);
       setIsDownloading(false);
       setDownloadProgress(100);
     };
 
-    const handleDownloadProgress = (event: any, progress: any) => {
+    const handleDownloadProgress = (_event: unknown, progress: any) => {
       logger.info('Download progress:', progress);
       setDownloadProgress(progress.percent || 0);
     };
 
-    // Register event listeners
-    if (window.api) {
-      const removeUpdateAvailable = window.api.on(
-        'update-available',
-        handleUpdateAvailable
-      );
-      const removeUpdateDownloaded = window.api.on(
-        'update-downloaded',
-        handleUpdateDownloaded
-      );
-      const removeDownloadProgress = window.api.on(
-        'download-progress',
-        handleDownloadProgress
-      );
-
-      return () => {
-        removeUpdateAvailable?.();
-        removeUpdateDownloaded?.();
-        removeDownloadProgress?.();
-      };
-    }
+    // Register event listeners using new update handlers
+    const removeUpdateAvailable = window.electron?.ipcRenderer.on(
+      'update:available',
+      handleUpdateAvailable
+    );
+    const removeUpdateDownloaded = window.electron?.ipcRenderer.on(
+      'update:downloaded',
+      handleUpdateDownloaded
+    );
+    const removeDownloadProgress = window.electron?.ipcRenderer.on(
+      'update:download-progress',
+      handleDownloadProgress
+    );
 
     return () => {
-      // Cleanup is handled by the returned functions from window.api.on
+      removeUpdateAvailable?.();
+      removeUpdateDownloaded?.();
+      removeDownloadProgress?.();
     };
   }, []);
 
@@ -76,10 +71,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
     setDownloadProgress(0);
 
     try {
-      // Trigger download via simplified API
-      const result = await window.api.invoke('version:download');
-      if (!result.success) {
-        throw new Error(result.error || 'Download failed');
+      // Trigger download via version service
+      const result = await window.kg.version.download();
+      if (result && !result.success) {
+        setIsDownloading(false);
+        logger.error('Failed to download update:', { result });
       }
     } catch (error) {
       logger.error('Failed to download update:', error as Record<string, any>);
@@ -90,11 +86,13 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   const handleInstallUpdate = async () => {
     setIsInstalling(true);
     try {
-      // Use simplified API for install
-      const result = await window.api.invoke('version:install');
-      if (!result.success) {
-        throw new Error(result.error || 'Installation failed');
+      // Install and restart via version service
+      const result = await window.kg.version.install();
+      if (result && !result.success) {
+        logger.error('Failed to install update:', { result });
+        setIsInstalling(false);
       }
+      // If successful, the app will restart automatically
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
@@ -107,12 +105,15 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
     setDownloadProgress(0);
   };
 
-  const handleOpenGitHub = () => {
-    if (updateInfo?.version) {
-      window.api.invoke(
-        'system:openExternal',
-        `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
-      );
+  const handleOpenGitHub = async () => {
+    try {
+      await window.kg.version.openReleases();
+    } catch (error) {
+      logger.error('Failed to open releases page:', error as Record<string, any>);
+      // Fallback to direct URL if available
+      if (updateInfo?.version) {
+        window.kg.system('openExternal', `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`);
+      }
     }
   };
 

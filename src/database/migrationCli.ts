@@ -10,7 +10,7 @@
  */
 import { join } from 'path';
 import { homedir } from 'os';
-import * as Database from 'better-sqlite3';
+import * as Database from 'better-sqlite3-multiple-ciphers';
 import { createMigrator, createMigrationFile } from './migrationConfig';
 import { safeExecute } from '../utils/modernErrorHandling';
 import { logger } from '../utils/logger';
@@ -21,7 +21,7 @@ const dbPath =
     homedir(),
     'Library',
     'Application Support',
-    'personalflow',
+    'PersonalFlow',
     'database.db'
   );
 

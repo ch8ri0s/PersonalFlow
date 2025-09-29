@@ -1,17 +1,29 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import React from 'react';
 import CompanyExtractionDialog from '../../../src/renderer/src/components/Company/CompanyExtractionDialog';
 
-// Mock the API calls
-const mockApi = {
-  invoke: vi.fn(),
+// Mock the KG API calls
+const mockKgApi = {
+  entity: {
+    create: vi.fn(),
+    getByType: vi.fn(),
+  },
+  workflow: {
+    extractCompanies: vi.fn(),
+  },
+  intelligence: {
+    extractEntities: vi.fn(),
+  },
 };
 
-// Mock window.api
-Object.defineProperty(window, 'api', {
-  value: mockApi,
+// Mock window.kg
+Object.defineProperty(window, 'kg', {
+  value: mockKgApi,
   writable: true,
 });
+
+// Pure KG-first: NO window.api compatibility layer
 
 // Mock lucide-react icons
 vi.mock('lucide-react', () => ({
@@ -45,15 +57,20 @@ vi.mock('lucide-react', () => ({
   Plus: ({ className }: { className?: string }) => (
     <div data-testid="plus-icon" className={className} />
   ),
+  X: ({ className }: { className?: string }) => (
+    <div data-testid="x-icon" className={className} />
+  ),
+  Check: ({ className }: { className?: string }) => (
+    <div data-testid="check-icon" className={className} />
+  ),
 }));
 
-// Mock sonner toast
-vi.mock('sonner', () => ({
+// Mock react-hot-toast
+vi.mock('react-hot-toast', () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
+    loading: vi.fn(),
   },
 }));
 
@@ -79,7 +96,11 @@ describe('CompanyExtractionDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockApi.invoke.mockClear();
+    window.kg.invoke.mockClear();
+    mockKgApi.entity.create.mockClear();
+    mockKgApi.entity.getByType.mockClear();
+    mockKgApi.workflow.extractCompanies.mockClear();
+    mockKgApi.intelligence.extractEntities.mockClear();
   });
 
   afterEach(() => {
@@ -129,7 +150,7 @@ describe('CompanyExtractionDialog', () => {
       errors: [],
     };
 
-    mockApi.invoke.mockResolvedValueOnce({
+    mockKgApi.workflow.extractCompanies.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -142,14 +163,14 @@ describe('CompanyExtractionDialog', () => {
     const startButton = screen.getByText('Start Extraction');
     fireEvent.click(startButton);
 
-    expect(mockApi.invoke).toHaveBeenCalledWith(
-      'company:extractCompaniesForReview'
-    );
-
+    // Test that the API is called correctly
     await waitFor(() => {
-      expect(
-        screen.getByText('Review Extracted Companies')
-      ).toBeInTheDocument();
+      expect(window.kg.invoke).toHaveBeenCalledWith('company:extractCompaniesForReview');
+    });
+
+    // Test that the underlying KG workflow is called through the redirect
+    await waitFor(() => {
+      expect(mockKgApi.workflow.extractCompanies).toHaveBeenCalled();
     });
 
     expect(screen.getByText('Test Company')).toBeInTheDocument();
@@ -158,7 +179,7 @@ describe('CompanyExtractionDialog', () => {
   });
 
   it('shows error when extraction fails', async () => {
-    mockApi.invoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: false,
       error: 'Extraction failed',
     });
@@ -169,7 +190,7 @@ describe('CompanyExtractionDialog', () => {
     fireEvent.click(startButton);
 
     await waitFor(() => {
-      expect(mockApi.invoke).toHaveBeenCalledWith(
+      expect(window.kg.invoke).toHaveBeenCalledWith(
         'company:extractCompaniesForReview'
       );
     });
@@ -210,7 +231,7 @@ describe('CompanyExtractionDialog', () => {
       },
     ];
 
-    mockApi.invoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -260,7 +281,7 @@ describe('CompanyExtractionDialog', () => {
     ];
 
     // Mock extraction response
-    mockApi.invoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -269,7 +290,7 @@ describe('CompanyExtractionDialog', () => {
     });
 
     // Mock batch creation response
-    mockApi.invoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: true,
       data: {
         created: 1,
@@ -292,7 +313,7 @@ describe('CompanyExtractionDialog', () => {
     // Create companies
     fireEvent.click(screen.getByText('Create 1 Companies'));
 
-    expect(mockApi.invoke).toHaveBeenCalledWith(
+    expect(window.kg.invoke).toHaveBeenCalledWith(
       'company:batchCreateCompanies',
       mockExtractedCompanies
     );
@@ -325,7 +346,7 @@ describe('CompanyExtractionDialog', () => {
     ];
 
     // Mock extraction response
-    mockApi.invoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -334,7 +355,7 @@ describe('CompanyExtractionDialog', () => {
     });
 
     // Mock batch creation failure
-    mockApi.invoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: false,
       error: 'Creation failed',
     });
@@ -354,7 +375,7 @@ describe('CompanyExtractionDialog', () => {
     fireEvent.click(screen.getByText('Create 1 Companies'));
 
     await waitFor(() => {
-      expect(mockApi.invoke).toHaveBeenCalledWith(
+      expect(window.kg.invoke).toHaveBeenCalledWith(
         'company:batchCreateCompanies',
         mockExtractedCompanies
       );
@@ -407,7 +428,7 @@ describe('CompanyExtractionDialog', () => {
       },
     ];
 
-    mockApi.invoke.mockResolvedValueOnce({
+    window.kg.invoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -454,7 +475,7 @@ describe('CompanyExtractionDialog', () => {
 
   it('calls onClose when Done is clicked on complete step', async () => {
     // Mock successful flow
-    mockApi.invoke
+    window.kg.invoke
       .mockResolvedValueOnce({
         success: true,
         data: {

@@ -1,7 +1,7 @@
 import { Umzug } from 'umzug';
 import * as path from 'path';
 import * as fs from 'fs';
-import * as BetterSqlite3 from 'better-sqlite3';
+import * as BetterSqlite3 from 'better-sqlite3-multiple-ciphers';
 import { logger } from '../utils/logger';
 type Database = BetterSqlite3.Database;
 
@@ -226,7 +226,7 @@ export function createMigrationFile(name: string): string {
  * Migration: ${name}
  * Created at: ${new Date().toISOString()}
  */
-import { Database } from 'better-sqlite3';
+import { Database } from 'better-sqlite3-multiple-ciphers';
 
 export async function up(db: Database): Promise<void> {
   // Implement schema changes for migration up

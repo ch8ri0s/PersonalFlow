@@ -5,6 +5,7 @@
 import { logger } from '../utils/logger';
 import * as path from 'path';
 import { dialog, app, IpcMain, BrowserWindow } from 'electron';
+import type { SaveDialogReturnValue } from 'electron';
 
 interface Services {
   contactService?: {
@@ -45,7 +46,8 @@ function registerExportHandlers(
       async (_event, { format = 'csv' }: ExportRequest = {}) => {
         try {
           // Ask user where to save the file
-          const { canceled, filePath } = await dialog.showSaveDialog(
+
+          const result = await dialog.showSaveDialog(
             mainWindow,
             {
               title: 'Export Contacts',
@@ -57,14 +59,16 @@ function registerExportHandlers(
             }
           );
 
-          if (canceled || !filePath) {
+          if ((result as any).canceled || !(result as any).filePath) {
+
             return { success: false, message: 'Export canceled by user' };
           }
 
           // Execute the export
-          await contactService.exportContacts(filePath, format);
+          await contactService.exportContacts((result as any).filePath, format);
 
-          return { success: true, data: { filePath } };
+          return { success: true, data: { filePath: (result as any).filePath } };
+
         } catch (error) {
           logger.error('Error exporting contacts:', { error });
           return { success: false, message: (error as Error).message };
@@ -84,7 +88,8 @@ function registerExportHandlers(
           }
 
           // Ask user where to save the file
-          const { canceled, filePath } = await dialog.showSaveDialog(
+
+          const result = await dialog.showSaveDialog(
             mainWindow,
             {
               title: 'Export Contact Details',
@@ -96,18 +101,19 @@ function registerExportHandlers(
             }
           );
 
-          if (canceled || !filePath) {
+          if ((result as any).canceled || !(result as any).filePath) {
             return { success: false, message: 'Export canceled by user' };
           }
 
           // Execute the export
           await contactService.exportContactDetails(
             contactId,
-            filePath,
+
+            (result as any).filePath,
             format
           );
 
-          return { success: true, data: { filePath } };
+          return { success: true, data: { filePath: (result as any).filePath } };
         } catch (error) {
           logger.error('Error exporting contact details:', { error });
           return { success: false, message: (error as Error).message };

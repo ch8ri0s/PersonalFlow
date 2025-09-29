@@ -41,12 +41,12 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
       setError(null);
       
       // Check if the API method exists
-      if (!window.api || !window.api['enrichment:get-history']) {
+      if (!window.kg || !window.kg['enrichment:get-history']) {
         setError('Enrichment history service is not available');
         return;
       }
       
-      const result = await window.api['enrichment:get-history'](
+      const result = await window.kg['enrichment:get-history'](
         contactId, 
         minConfidence > 0 ? minConfidence : undefined
       );
@@ -65,8 +65,8 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
         message: errorMessage,
         contactId,
         minConfidence,
-        apiAvailable: !!window.api,
-        handlerAvailable: !!(window.api && window.api['enrichment:get-history'])
+        apiAvailable: !!window.kg,
+        handlerAvailable: !!(window.kg && window.kg['enrichment:get-history'])
       });
       
       // Provide more helpful error messages

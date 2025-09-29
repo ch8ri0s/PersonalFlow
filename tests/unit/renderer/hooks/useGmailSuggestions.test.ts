@@ -2,19 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useGmailSuggestions } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions';
 
-// Mock window.api
-const mockApi = {
-  invoke: vi.fn(),
-  analytics: {
-    track: vi.fn(),
-  },
-  gmail: {
-    rejectSuggestion: vi.fn(),
-  },
+// Pure KG-first: Use window.kg from vitest.setup.ts
+// Analytics tracking mock
+const mockAnalytics = {
+  track: vi.fn(),
 };
 
-Object.defineProperty(window, 'api', {
-  value: mockApi,
+Object.defineProperty(window, 'analytics', {
+  value: mockAnalytics,
   writable: true,
 });
 
@@ -55,7 +50,7 @@ describe('useGmailSuggestions', () => {
         },
       ];
 
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: mockSuggestions,
       });
@@ -67,7 +62,7 @@ describe('useGmailSuggestions', () => {
       });
 
       // Should call the correct Gmail service endpoint with offset-based pagination
-      expect(mockApi.invoke).toHaveBeenCalledWith(
+      expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
         10,
         0
@@ -88,7 +83,7 @@ describe('useGmailSuggestions', () => {
     });
 
     it('should correctly convert page-based to offset-based pagination', async () => {
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -100,7 +95,7 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(2);
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith(
+      expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
         10,
         10
@@ -111,7 +106,7 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(3);
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith(
+      expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
         10,
         20
@@ -130,7 +125,7 @@ describe('useGmailSuggestions', () => {
         },
       ];
 
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: mockSuggestions,
       });
@@ -145,7 +140,7 @@ describe('useGmailSuggestions', () => {
     });
 
     it('should handle service errors gracefully', async () => {
-      mockApi.invoke.mockRejectedValue(new Error('Gmail service unavailable'));
+      window.kg.invoke.mockRejectedValue(new Error('Gmail service unavailable'));
 
       const { result } = renderHook(() => useGmailSuggestions());
 
@@ -159,7 +154,7 @@ describe('useGmailSuggestions', () => {
     });
 
     it('should handle invalid response format', async () => {
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: false,
         error: 'Gmail not authenticated',
       });
@@ -186,7 +181,7 @@ describe('useGmailSuggestions', () => {
         source: 'gmail',
       }));
 
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: mockSuggestions,
       });
@@ -214,7 +209,7 @@ describe('useGmailSuggestions', () => {
           email: `user${i}@example.com`,
         }));
 
-      mockApi.invoke
+      window.kg.invoke
         .mockResolvedValueOnce({
           success: true,
           data: mockSuggestions,
@@ -236,7 +231,7 @@ describe('useGmailSuggestions', () => {
         await result.current.changePage(2);
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith(
+      expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
         10,
         10
@@ -252,7 +247,7 @@ describe('useGmailSuggestions', () => {
       ];
 
       // Setup initial suggestions
-      mockApi.invoke.mockResolvedValueOnce({
+      window.kg.invoke.mockResolvedValueOnce({
         success: true,
         data: mockSuggestions,
       });
@@ -263,8 +258,8 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      // Mock successful rejection
-      mockApi.gmail.rejectSuggestion.mockResolvedValueOnce({
+      // Mock successful rejection via KG invoke
+      window.kg.invoke.mockResolvedValueOnce({
         success: true,
         data: { rejected: true },
       });
@@ -273,14 +268,15 @@ describe('useGmailSuggestions', () => {
         await result.current.rejectSuggestion('gmail-1', 'not_relevant');
       });
 
-      // Should call the Gmail reject service
-      expect(mockApi.gmail.rejectSuggestion).toHaveBeenCalledWith(
+      // Should call the Gmail reject service via KG
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'gmail:rejectSuggestion',
         'gmail-1',
         'not_relevant'
       );
 
       // Should track analytics for rejection
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'gmail_suggestion_rejected',
         expect.objectContaining({
           suggestion_id: 'gmail-1',
@@ -295,7 +291,7 @@ describe('useGmailSuggestions', () => {
 
   describe('analytics tracking', () => {
     it('should track suggestion loading events', async () => {
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [{ id: 'gmail-1', name: 'Test Contact' }],
       });
@@ -306,7 +302,7 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'gmail_suggestions_load_started',
         expect.objectContaining({
           page: 1,
@@ -315,7 +311,7 @@ describe('useGmailSuggestions', () => {
         })
       );
 
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'gmail_suggestions_load_completed',
         expect.objectContaining({
           suggestions_count: 1,
@@ -327,7 +323,7 @@ describe('useGmailSuggestions', () => {
     });
 
     it('should track loading failures', async () => {
-      mockApi.invoke.mockRejectedValue(new Error('Network error'));
+      window.kg.invoke.mockRejectedValue(new Error('Network error'));
 
       const { result } = renderHook(() => useGmailSuggestions());
 
@@ -335,7 +331,7 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      expect(mockApi.analytics.track).toHaveBeenCalledWith(
+      expect(mockAnalytics.track).toHaveBeenCalledWith(
         'gmail_suggestions_load_error',
         expect.objectContaining({
           error: 'Network error',
@@ -348,7 +344,7 @@ describe('useGmailSuggestions', () => {
 
   describe('utility methods', () => {
     it('should handle empty suggestions gracefully', async () => {
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -371,7 +367,7 @@ describe('useGmailSuggestions', () => {
       // Initial blacklist should be empty
       expect(result.current.blacklist.size).toBe(0);
 
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -385,7 +381,7 @@ describe('useGmailSuggestions', () => {
     });
 
     it('should handle refresh properly', async () => {
-      mockApi.invoke.mockResolvedValue({
+      window.kg.invoke.mockResolvedValue({
         success: true,
         data: [{ id: 'gmail-1', name: 'Test' }],
       });
@@ -397,7 +393,7 @@ describe('useGmailSuggestions', () => {
       });
 
       // Should load page 1 by default
-      expect(mockApi.invoke).toHaveBeenCalledWith(
+      expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
         10,
         0

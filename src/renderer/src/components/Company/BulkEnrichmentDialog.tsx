@@ -65,7 +65,6 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
 
     // Listen for progress updates from main process
     const handleProgress = (
-      event: any,
       progressData: BulkEnrichmentProgress
     ) => {
       setProgress(progressData);
@@ -82,7 +81,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
       }
     };
 
-    const unsubscribe = window.api.on('company:bulkEnrichmentProgress', handleProgress);
+    const unsubscribe = window.kg.on('company:bulkEnrichmentProgress', handleProgress);
 
     return () => {
       if (unsubscribe) {
@@ -104,7 +103,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
       });
 
       const result =
-        await window.api.invoke('company:bulkEnrichment', selectedCompanyIds);
+        await window.kg.invoke('company:bulkEnrichment', selectedCompanyIds);
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to start bulk enrichment');

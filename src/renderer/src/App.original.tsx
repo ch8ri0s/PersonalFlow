@@ -173,11 +173,11 @@ const AppLayout: React.FC<{
   const handleAddContact = async (formData: any) => {
     setSubmittingContact(true);
     try {
-      const api = window.api as any;
+      const api = window.kg as any;
 
       // Add debugging to see what API methods are available
-      logger.debug('Available window.api methods:', {
-        methods: api ? Object.keys(api) : 'window.api is null/undefined',
+      logger.debug('Available window.kg methods:', {
+        methods: api ? Object.keys(api) : 'window.kg is null/undefined',
         createContactAvailable: !!(
           api && typeof api.createContact === 'function'
         ),

@@ -45,7 +45,8 @@ export const DuplicateDetectionManager: React.FC<
     setIsCheckingDuplicates(true);
     try {
       // Use new backend-driven decision API
-      const result = await window.api.invoke('contact:checkDuplicatesWithDecision', formData, {
+      const result = await window.kg.invoke('contact:checkDuplicatesWithDecision', {
+        formData,
         skipDuplicateCheck: formData.skipDuplicateCheck,
         backgroundMode: false
       });

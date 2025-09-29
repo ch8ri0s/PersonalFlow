@@ -50,8 +50,8 @@ export const useCompanyIntelligence = () => {
       }
 
       // Use preload API to get all companies via unified KG interface
-      const response = await (window as any).api.invoke('kg:query', {
-        query: { entityType: 'company', operation: 'get' }
+      const response = await window.kg.entity.getByType({
+        type: 'Company'
       });
 
       logger.info('Companies response:', response);
@@ -168,8 +168,8 @@ export const useCompanyIntelligence = () => {
 
       // Step 1: Get all companies for bulk processing
       logger.info('🏢 Starting comprehensive company intelligence refresh...');
-      const companiesResponse = await (window as any).api.invoke('kg:query', {
-        query: { entityType: 'company', operation: 'get' }
+      const companiesResponse = await window.kg.entity.getByType({
+        type: 'Company'
       });
 
       if (!companiesResponse.success || !companiesResponse.data) {
@@ -279,8 +279,8 @@ export const useCompanyIntelligence = () => {
 
       // Get all contact IDs
       logger.info('📧 Starting company extraction from contacts...');
-      const contactsResponse = await (window as any).api.invoke('kg:query', {
-        query: { entityType: 'contact', operation: 'get' }
+      const contactsResponse = await window.kg.entity.getByType({
+        type: 'Contact'
       });
 
       if (!contactsResponse.success || !contactsResponse.data) {

@@ -1,4 +1,4 @@
-/* eslint-disable no-unused-vars, max-lines, complexity, max-lines-per-function */
+/* eslint-disable max-lines, complexity, max-lines-per-function */
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   Dialog,
@@ -51,7 +51,6 @@ interface CompanyExtractionDialogProps {
   onExtractionComplete?: () => void;
 }
 
-// eslint-disable-next-line max-lines-per-function, complexity, max-lines
 const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
   isOpen,
   onClose,

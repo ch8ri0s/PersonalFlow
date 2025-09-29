@@ -3,7 +3,7 @@
  * Creates the complete graph-ready schema based on the DBML specification
  * This is the foundation migration for PersonalFlow CRM
  */
-import { Database } from 'better-sqlite3';
+import { Database } from 'better-sqlite3-multiple-ciphers';
 import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {

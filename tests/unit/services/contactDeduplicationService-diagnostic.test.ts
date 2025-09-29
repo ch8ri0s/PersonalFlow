@@ -5,7 +5,10 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { logger } from '../../../src/utils/logger';
-import { DIContainer, ServiceLifecycle } from '../../../src/services/di/DIContainer';
+import {
+  DIContainer,
+  ServiceLifecycle,
+} from '../../../src/services/di/DIContainer';
 import ServiceRegistry from '../../../src/services/di/ServiceRegistry';
 import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
 import { ContactService } from '../../../src/services/ContactService';
@@ -18,7 +21,7 @@ vi.mock('../../../src/utils/logger', () => ({
     debug: vi.fn(),
     warn: vi.fn(),
     error: vi.fn(),
-  }
+  },
 }));
 
 // Mock DatabaseService
@@ -27,8 +30,8 @@ vi.mock('../../../src/services/database', () => ({
     getInstance: vi.fn().mockResolvedValue({
       initialize: vi.fn().mockResolvedValue(undefined),
       getConnection: vi.fn().mockReturnValue({}),
-    })
-  }
+    }),
+  },
 }));
 
 // Mock ContactService
@@ -43,11 +46,11 @@ vi.mock('../../../src/services/ContactService', () => ({
           last_name: 'Federer',
           email: 'roger@federer.com',
           phone: '+1234567890',
-          company: 'Tennis Pro'
-        }
-      ]
-    })
-  }))
+          company: 'Tennis Pro',
+        },
+      ],
+    }),
+  })),
 }));
 
 describe('ContactDeduplicationService DI Diagnostic', () => {
@@ -66,21 +69,30 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
     // Register mock ContactService
     container.register('contactService', () => {
       console.log('Creating mock ContactService');
-      return new ContactService({} as any);
+      return new EntityService({} as any);
     });
 
     // Register ContactDeduplicationService directly
-    container.register('contactDeduplicationService', (contactService) => {
-      console.log('🚀 DIRECT FACTORY: ContactDeduplicationService factory called');
-      console.log('🚀 DIRECT FACTORY: ContactService received:', !!contactService);
+    container.register(
+      'contactDeduplicationService',
+      (contactService) => {
+        console.log(
+          '🚀 DIRECT FACTORY: ContactDeduplicationService factory called'
+        );
+        console.log(
+          '🚀 DIRECT FACTORY: ContactService received:',
+          !!contactService
+        );
 
-      const service = new ContactDeduplicationService(contactService);
-      console.log('🚀 DIRECT FACTORY: Service created successfully');
-      return service;
-    }, {
-      dependencies: ['contactService'],
-      lifecycle: ServiceLifecycle.SINGLETON
-    });
+        const service = new ContactDeduplicationService(contactService);
+        console.log('🚀 DIRECT FACTORY: Service created successfully');
+        return service;
+      },
+      {
+        dependencies: ['contactService'],
+        lifecycle: ServiceLifecycle.SINGLETON,
+      }
+    );
 
     // Try to resolve the service
     console.log('=== Attempting to resolve contactDeduplicationService ===');
@@ -101,32 +113,41 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
         console.log('Creating mock database');
         return {
           initialize: () => Promise.resolve(),
-          getConnection: () => ({})
+          getConnection: () => ({}),
         };
       },
-      description: 'Mock database for testing'
+      description: 'Mock database for testing',
     });
 
     registry.register({
       id: 'mockContactService',
       factory: (db) => {
         console.log('Creating mock ContactService with db:', !!db);
-        return new ContactService(db);
+        return new EntityService(db);
       },
       dependencies: ['mockDb'],
-      description: 'Mock contact service for testing'
+      description: 'Mock contact service for testing',
     });
 
     // Register ContactDeduplicationService exactly as in ServiceRegistry
     registry.register({
       id: 'contactDeduplicationService',
       factory: async (container) => {
-        console.log('🚀 REGISTRY FACTORY: ContactDeduplicationService factory called');
-        console.log('🚀 REGISTRY FACTORY: Container received:', typeof container, !!container);
+        console.log(
+          '🚀 REGISTRY FACTORY: ContactDeduplicationService factory called'
+        );
+        console.log(
+          '🚀 REGISTRY FACTORY: Container received:',
+          typeof container,
+          !!container
+        );
 
         // Get contactService
         const contactService = await container.get('mockContactService');
-        console.log('🚀 REGISTRY FACTORY: ContactService retrieved:', !!contactService);
+        console.log(
+          '🚀 REGISTRY FACTORY: ContactService retrieved:',
+          !!contactService
+        );
 
         const service = new ContactDeduplicationService(contactService);
         console.log('🚀 REGISTRY FACTORY: Service created successfully');
@@ -139,13 +160,15 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
       },
       dependencies: ['mockContactService'],
       optional: false,
-      description: 'Contact deduplication service test'
+      description: 'Contact deduplication service test',
     });
 
     // Try to resolve through registry
     console.log('=== Attempting to resolve via ServiceRegistry ===');
     const registryContainer = registry.getContainer();
-    const service = await registryContainer.resolve('contactDeduplicationService');
+    const service = await registryContainer.resolve(
+      'contactDeduplicationService'
+    );
 
     expect(service).toBeDefined();
     expect(service).toBeInstanceOf(ContactDeduplicationService);
@@ -156,7 +179,7 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
     console.log('\n=== STEP 3: Fuzzy Matching Test ===');
 
     // Create a working ContactDeduplicationService directly
-    const mockContactService = new ContactService({} as any);
+    const mockContactService = new EntityService({} as any);
     const service = new ContactDeduplicationService(mockContactService);
     await service.initialize();
 
@@ -168,7 +191,7 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
       phones: [{ value: '+1234567890', type: 'work' as const }],
       address: '',
       company: '',
-      notes: ''
+      notes: '',
     };
 
     console.log('Testing Roger Fedrer vs Roger Federer similarity...');
@@ -178,7 +201,7 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
       hasDuplicates: result.hasDuplicates,
       confidence: result.confidence,
       duplicatesFound: result.possibleDuplicates.length,
-      reasoning: result.reasoning
+      reasoning: result.reasoning,
     });
 
     // Should find "Roger Federer" as a duplicate with high confidence
@@ -187,7 +210,9 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
     expect(result.possibleDuplicates).toHaveLength(1);
     expect(result.possibleDuplicates[0].name).toContain('Roger Federer');
 
-    console.log('✅ Fuzzy matching correctly identifies Roger Fedrer as duplicate of Roger Federer');
+    console.log(
+      '✅ Fuzzy matching correctly identifies Roger Fedrer as duplicate of Roger Federer'
+    );
     console.log(`✅ Confidence level: ${result.confidence}% (target: >90%)`);
   });
 
@@ -195,10 +220,16 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
     console.log('\n=== STEP 4: DI Container Error Pattern Diagnosis ===');
 
     // Try to reproduce the exact factory pattern from ServiceRegistry
-    container.register('testContactService', () => new ContactService({} as any));
+    container.register(
+      'testContactService',
+      () => new EntityService({} as any)
+    );
 
     const problematicFactory = async (container: DIContainer) => {
-      console.log('🚀 PROBLEMATIC FACTORY ENTRY: Called with container:', typeof container);
+      console.log(
+        '🚀 PROBLEMATIC FACTORY ENTRY: Called with container:',
+        typeof container
+      );
 
       // This is the pattern that might be causing issues
       let contactService;
@@ -210,20 +241,27 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
           contactService = await container.resolve('testContactService');
           if (contactService) break;
         } catch (error) {
-          console.log(`Waiting for contactService (attempt ${retries + 1}/${maxRetries})`, error);
+          console.log(
+            `Waiting for contactService (attempt ${retries + 1}/${maxRetries})`,
+            error
+          );
         }
 
         if (!contactService) {
-          await new Promise(resolve => setTimeout(resolve, 100));
+          await new Promise((resolve) => setTimeout(resolve, 100));
           retries++;
         }
       }
 
       if (!contactService) {
-        throw new Error('ContactService is required but was not available after retries');
+        throw new Error(
+          'ContactService is required but was not available after retries'
+        );
       }
 
-      console.log('🚀 PROBLEMATIC FACTORY: Creating service with contactService');
+      console.log(
+        '🚀 PROBLEMATIC FACTORY: Creating service with contactService'
+      );
       const service = new ContactDeduplicationService(contactService);
 
       console.log('🚀 PROBLEMATIC FACTORY: About to initialize');
@@ -234,12 +272,14 @@ describe('ContactDeduplicationService DI Diagnostic', () => {
     };
 
     container.register('problematicDeduplicationService', problematicFactory, {
-      dependencies: ['testContactService']
+      dependencies: ['testContactService'],
     });
 
     console.log('=== Testing problematic factory pattern ===');
     try {
-      const service = await container.resolve('problematicDeduplicationService');
+      const service = await container.resolve(
+        'problematicDeduplicationService'
+      );
       expect(service).toBeDefined();
       console.log('✅ Problematic factory pattern actually WORKS');
     } catch (error) {

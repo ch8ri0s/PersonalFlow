@@ -1,11 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  ExternalLink,
-  Download,
-  RefreshCw,
-  CheckCircle,
-  AlertCircle,
-} from 'lucide-react';
+import { ExternalLink, Download, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -45,89 +39,64 @@ interface SystemInfo {
   nodeVersion: string;
 }
 
-export const AboutModal: React.FC<AboutModalProps> = ({
-  open,
-  onOpenChange,
-}) => {
+export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) => {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [latestRelease, setLatestRelease] = useState<ReleaseInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [updateStatus, setUpdateStatus] = useState<
-    'checking' | 'available' | 'latest' | 'error' | null
-  >(null);
+  const [updateStatus, setUpdateStatus] = useState<'checking' | 'available' | 'latest' | 'error' | null>(null);
   const [lastUpdateCheck, setLastUpdateCheck] = useState<number>(0);
 
   const loadAppInfo = async () => {
     try {
-      // Use new simplified version API
-      const result = await window.api.invoke('version:getInfo');
-      if (result.success && result.data) {
-        const info = result.data;
-        const systemInfo: SystemInfo = {
-          version: info.version || info.current || 'Unknown',
-          isDev: info.isDev || false,
-          platform: info.platform || 'Unknown',
-          electronVersion: info.electronVersion || 'Unknown',
-          nodeVersion: info.nodeVersion || 'Unknown',
-        };
-        setSystemInfo(systemInfo);
-      } else {
-        throw new Error(result.error || 'Failed to get version info');
-      }
+      const info = await window.kg.version.getInfo();
+      const systemInfo: SystemInfo = {
+        version: info.current || 'Unknown',
+        isDev: info.isDev || false,
+        platform: info.platform || 'Unknown',
+        electronVersion: info.electronVersion || 'Unknown',
+        nodeVersion: info.nodeVersion || 'Unknown'
+      };
+      setSystemInfo(systemInfo);
     } catch (error) {
-      logger.error('Failed to load app info:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error('Failed to load app info:', { error: error instanceof Error ? error.message : String(error) });
       // Fallback system info
       setSystemInfo({
         version: 'Unknown',
         isDev: true,
         platform: 'Unknown',
         electronVersion: 'Unknown',
-        nodeVersion: 'Unknown',
+        nodeVersion: 'Unknown'
       });
     }
   };
 
   const checkGitHubReleases = useCallback(async () => {
     try {
-      const response = await fetch(
-        'https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest'
-      );
+      const response = await fetch('https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest');
       if (response.ok) {
         const release: ReleaseInfo = await response.json();
         setLatestRelease(release);
-
+        
         // Compare versions
-        if (
-          systemInfo &&
-          isNewerVersion(release.tag_name, systemInfo.version)
-        ) {
+        if (systemInfo && isNewerVersion(release.tag_name, systemInfo.version)) {
           setUpdateStatus('available');
         } else {
           setUpdateStatus('latest');
         }
       } else if (response.status === 404) {
         // Repository not found or private - this is expected for development
-        logger.info(
-          'GitHub repository not found or private - skipping release check'
-        );
+        logger.info('GitHub repository not found or private - skipping release check');
         setUpdateStatus('latest');
       } else if (response.status === 429) {
         // Rate limit exceeded - common during development
         logger.warn('GitHub API rate limit exceeded - skipping release check');
         setUpdateStatus('latest'); // Assume up-to-date when rate limited
       } else {
-        logger.warn('GitHub API returned error:', {
-          status: response.status,
-          statusText: response.statusText,
-        });
+        logger.warn('GitHub API returned error:', { status: response.status, statusText: response.statusText });
         setUpdateStatus('error');
       }
     } catch (error) {
-      logger.error('Failed to check GitHub releases:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error('Failed to check GitHub releases:', { error: error instanceof Error ? error.message : String(error) });
       // Don't show error for network issues in development
       if (systemInfo?.isDev) {
         setUpdateStatus('latest');
@@ -141,57 +110,44 @@ export const AboutModal: React.FC<AboutModalProps> = ({
     // Rate limiting: Don't check more than once per minute
     const now = Date.now();
     const RATE_LIMIT_MS = 60 * 1000; // 1 minute
-
+    
     if (now - lastUpdateCheck < RATE_LIMIT_MS) {
       logger.debug('Skipping update check due to rate limiting');
       return;
     }
-
+    
     setIsCheckingUpdate(true);
     setUpdateStatus('checking');
     setLastUpdateCheck(now);
-
+    
     try {
-      // Use new simplified version check API
-      const result = await window.api.invoke('version:check');
+      // Check for updates via version check service
+      const versionInfo = await window.kg.version.check();
 
-      if (result.success && result.data) {
-        const versionInfo = result.data;
-
-        if (versionInfo.updateAvailable && versionInfo.latest) {
-          setLatestRelease({
-            tag_name: versionInfo.latest,
-            name: `Version ${versionInfo.latest}`,
-            body: versionInfo.releaseNotes || 'No release notes available',
-            published_at: versionInfo.releaseDate || new Date().toISOString(),
-            html_url:
-              versionInfo.downloadUrl ||
-              `https://github.com/ch8ri0s/PersonalFlow/releases`,
-            assets: [],
-          });
-          setUpdateStatus('available');
-        } else {
-          setUpdateStatus('latest');
-        }
-
-        // Update system info with current version
-        if (systemInfo && versionInfo.current) {
-          setSystemInfo({ ...systemInfo, version: versionInfo.current });
-        }
+      if (versionInfo && versionInfo.updateAvailable) {
+        setLatestRelease({
+          tag_name: versionInfo.latest || '',
+          name: `Version ${versionInfo.latest}`,
+          body: versionInfo.releaseNotes || 'No release notes available',
+          published_at: versionInfo.releaseDate || new Date().toISOString(),
+          html_url: versionInfo.downloadUrl || `https://github.com/ch8ri0s/PersonalFlow/releases`,
+          assets: []
+        });
+        setUpdateStatus('available');
+      } else if (versionInfo && versionInfo.latest) {
+        // Have version info but no update available
+        setUpdateStatus('latest');
       } else {
         // Fallback: check GitHub API directly
         await checkGitHubReleases();
       }
     } catch (error) {
-      logger.error('Failed to check for updates:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // Fallback to GitHub API check
-      await checkGitHubReleases();
+      logger.error('Failed to check for updates:', { error: error instanceof Error ? error.message : String(error) });
+      setUpdateStatus('error');
     } finally {
       setIsCheckingUpdate(false);
     }
-  }, [checkGitHubReleases, lastUpdateCheck, systemInfo]);
+  }, [checkGitHubReleases, lastUpdateCheck]);
 
   useEffect(() => {
     if (open) {
@@ -204,54 +160,39 @@ export const AboutModal: React.FC<AboutModalProps> = ({
     // Remove 'v' prefix if present
     const latestVersion = latest.replace(/^v/, '');
     const currentVersion = current.replace(/^v/, '');
-
+    
     // Simple version comparison (assumes semantic versioning)
     const latestParts = latestVersion.split('.').map(Number);
     const currentParts = currentVersion.split('.').map(Number);
-
-    for (
-      let i = 0;
-      i < Math.max(latestParts.length, currentParts.length);
-      i++
-    ) {
+    
+    for (let i = 0; i < Math.max(latestParts.length, currentParts.length); i++) {
       const latestPart = latestParts[i] || 0;
       const currentPart = currentParts[i] || 0;
-
+      
       if (latestPart > currentPart) return true;
       if (latestPart < currentPart) return false;
     }
-
+    
     return false;
   };
 
-  const handleDownloadUpdate = async () => {
-    try {
-      // Use new simplified API to open releases page
-      await window.api.invoke('version:openReleases');
-    } catch (error) {
-      logger.error('Failed to open releases page:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // Fallback to direct system open
-      if (latestRelease?.html_url) {
-        window.api.invoke('system:openExternal', latestRelease.html_url);
-      }
+  const handleDownloadUpdate = () => {
+    if (latestRelease?.html_url) {
+      window.kg.invoke('system:openExternal', latestRelease.html_url);
+    } else {
+      // Fallback to GitHub releases page
+      window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases');
     }
   };
 
   const handleInstallUpdate = async () => {
     try {
-      // Use new simplified API for install
-      const result = await window.api.invoke('version:install');
-      if (!result.success) {
-        throw new Error(result.error || 'Installation failed');
-      }
+      await window.kg.invoke('install-update');
     } catch (error) {
-      logger.error('Failed to install update:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error('Failed to install update:', { error: error instanceof Error ? error.message : String(error) });
     }
   };
+
 
   const getUpdateStatusIcon = () => {
     switch (updateStatus) {
@@ -275,9 +216,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       case 'available':
         return `Update available: ${latestRelease?.tag_name}`;
       case 'latest':
-        return systemInfo?.isDev
-          ? 'Development build - updates checked via GitHub'
-          : 'You have the latest version';
+        return systemInfo?.isDev ? 'Development build - updates checked via GitHub' : 'You have the latest version';
       case 'error':
         return 'Failed to check for updates';
       default:
@@ -306,12 +245,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             <h3 className="text-lg font-semibold">Application Information</h3>
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <span className="font-medium text-muted-foreground">
-                  Version:
-                </span>
-                <span className="ml-2">
-                  {systemInfo?.version || 'Loading...'}
-                </span>
+                <span className="font-medium text-muted-foreground">Version:</span>
+                <span className="ml-2">{systemInfo?.version || 'Loading...'}</span>
                 {systemInfo?.isDev && (
                   <span className="ml-2 px-2 py-1 bg-orange-100 text-orange-800 text-xs rounded">
                     Development
@@ -319,28 +254,16 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                 )}
               </div>
               <div>
-                <span className="font-medium text-muted-foreground">
-                  Platform:
-                </span>
-                <span className="ml-2">
-                  {systemInfo?.platform || 'Loading...'}
-                </span>
+                <span className="font-medium text-muted-foreground">Platform:</span>
+                <span className="ml-2">{systemInfo?.platform || 'Loading...'}</span>
               </div>
               <div>
-                <span className="font-medium text-muted-foreground">
-                  Electron:
-                </span>
-                <span className="ml-2">
-                  {systemInfo?.electronVersion || 'Loading...'}
-                </span>
+                <span className="font-medium text-muted-foreground">Electron:</span>
+                <span className="ml-2">{systemInfo?.electronVersion || 'Loading...'}</span>
               </div>
               <div>
-                <span className="font-medium text-muted-foreground">
-                  Node.js:
-                </span>
-                <span className="ml-2">
-                  {systemInfo?.nodeVersion || 'Loading...'}
-                </span>
+                <span className="font-medium text-muted-foreground">Node.js:</span>
+                <span className="ml-2">{systemInfo?.nodeVersion || 'Loading...'}</span>
               </div>
             </div>
           </div>
@@ -359,9 +282,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                 onClick={checkForUpdates}
                 disabled={isCheckingUpdate}
               >
-                <RefreshCw
-                  className={`h-4 w-4 mr-2 ${isCheckingUpdate ? 'animate-spin' : ''}`}
-                />
+                <RefreshCw className={`h-4 w-4 mr-2 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
                 Check Again
               </Button>
             </div>
@@ -377,7 +298,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                     {new Date(latestRelease.published_at).toLocaleDateString()}
                   </span>
                 </div>
-
+                
                 {latestRelease.body && (
                   <p className="text-sm text-blue-800 mb-3 line-clamp-3">
                     {latestRelease.body}
@@ -393,7 +314,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                     Download Update
                     <ExternalLink className="h-3 w-3" />
                   </Button>
-
+                  
                   {/* Show install button if update is downloaded via electron-updater */}
                   <Button
                     variant="outline"
@@ -416,12 +337,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                   <Button
                     variant="ghost"
                     className="justify-start"
-                    onClick={() =>
-                      window.api.invoke(
-                        'system:openExternal',
-                        'https://github.com/ch8ri0s/PersonalFlow'
-                      )
-                    }
+                    onClick={() => window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow')}
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     GitHub Repository
@@ -429,12 +345,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                   <Button
                     variant="ghost"
                     className="justify-start"
-                    onClick={() =>
-                      window.api.invoke(
-                        'system:openExternal',
-                        'https://github.com/ch8ri0s/PersonalFlow/releases'
-                      )
-                    }
+                    onClick={() => window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases')}
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     Release Notes
@@ -442,12 +353,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                   <Button
                     variant="ghost"
                     className="justify-start"
-                    onClick={() =>
-                      window.api.invoke(
-                        'system:openExternal',
-                        'https://github.com/ch8ri0s/PersonalFlow/issues'
-                      )
-                    }
+                    onClick={() => window.kg.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/issues')}
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     Report Issues
@@ -457,10 +363,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
               {systemInfo?.isDev && (
                 <div className="text-sm text-muted-foreground p-3 bg-muted rounded-lg">
                   <p className="font-medium mb-1">Development Build</p>
-                  <p>
-                    GitHub links are available in production builds. For
-                    development, check the local repository.
-                  </p>
+                  <p>GitHub links are available in production builds. For development, check the local repository.</p>
                 </div>
               )}
             </div>

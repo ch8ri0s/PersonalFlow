@@ -29,7 +29,7 @@ export class LinkedInEnhancementService {
    */
   static async areCredentialsSet(): Promise<boolean> {
     try {
-      const status = await window.api.invoke('linkedin:getCredentialStatus');
+      const status = await window.kg.invoke('linkedin:getCredentialStatus');
       return status.hasCredentials;
     } catch (error) {
       logger.error('Error checking LinkedIn credentials:', { error });
@@ -42,7 +42,7 @@ export class LinkedInEnhancementService {
    */
   static async saveCredentials(credentials: LinkedInCredentials): Promise<boolean> {
     try {
-      const result = await window.api['linkedin:saveCredentials'](credentials);
+      const result = await window.kg['linkedin:saveCredentials'](credentials);
       return result.success;
     } catch (error) {
       logger.error('Error saving LinkedIn credentials:', { error });
@@ -85,7 +85,7 @@ export class LinkedInEnhancementService {
       }
       
       // Call the LinkedIn scraper service using the invoke method
-      const result = await window.api.invoke('linkedin:scrapeProfile', query);
+      const result = await window.kg.invoke('linkedin:scrapeProfile', query);
       
       if (!result) {
         throw new Error('Failed to scrape LinkedIn profile');
@@ -115,14 +115,14 @@ export class LinkedInEnhancementService {
    */
   private static async initializeLinkedInService(): Promise<void> {
     try {
-      const status = await window.api.invoke('linkedin:getCredentialStatus');
+      const status = await window.kg.invoke('linkedin:getCredentialStatus');
       
       if (!status.hasCredentials) {
         throw new Error('LinkedIn credentials are not set');
       }
       
       if (!status.isLoggedIn) {
-        const loginResult = await window.api.invoke('linkedin:testLogin');
+        const loginResult = await window.kg.invoke('linkedin:testLogin');
         if (!loginResult.success) {
           throw new Error(`Failed to log in to LinkedIn: ${loginResult.message}`);
         }

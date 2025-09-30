@@ -41,8 +41,30 @@ function configureAutoUpdater(): void {
     sendProgressUpdate(progress.percent);
   });
 
-  autoUpdater.on('update-downloaded', () => {
+  autoUpdater.on('update-downloaded', async (info) => {
     isDownloading = false;
+
+    // Verify SHA512 hash if available
+    if (info && info.sha512 && versionCheckService) {
+      try {
+        const updateFile = info.downloadedFile || info.path;
+        if (updateFile) {
+          logger.info('Verifying update file hash', { file: updateFile });
+          const isValid = await versionCheckService.verifyFileHash(updateFile, info.sha512);
+          if (!isValid) {
+            logger.error('Update file hash verification failed');
+            sendStatusUpdate('verification-failed');
+            return;
+          }
+          logger.info('Update file hash verified successfully');
+        }
+      } catch (error) {
+        logger.error('Hash verification error:', error);
+        sendStatusUpdate('verification-failed');
+        return;
+      }
+    }
+
     sendStatusUpdate('ready-to-install');
   });
 
@@ -324,4 +346,39 @@ export async function registerSimpleUpdateHandlers(): Promise<void> {
   registerStatusHandler();
 
   logger.info('Simplified update handlers registered successfully');
+}
+
+/**
+ * Cleanup update handlers and resources
+ */
+export function cleanupUpdateHandlers(): void {
+  logger.info('Cleaning up update handlers');
+
+  // Remove all IPC handlers
+  const handlers = [
+    'version:check',
+    'version:getInfo',
+    'version:download',
+    'version:install',
+    'version:openReleases',
+    'version:getStatus'
+  ];
+
+  handlers.forEach(channel => {
+    try {
+      ipcMain.removeHandler(channel);
+    } catch (error) {
+      // Ignore errors if handler doesn't exist
+    }
+  });
+
+  // Remove autoUpdater listeners
+  autoUpdater.removeAllListeners();
+
+  // Clean up service
+  if (versionCheckService) {
+    versionCheckService = null;
+  }
+
+  logger.info('Update handlers cleaned up');
 }

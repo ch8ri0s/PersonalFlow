@@ -728,6 +728,11 @@ export function registerAllHandlers(
     }
   });
 
+  // Register version checking handlers
+  const { registerSimpleUpdateHandlers } = await import('./simpleUpdateHandlers');
+  await registerSimpleUpdateHandlers();
+  logger.info('Version checking handlers registered');
+
   const endTime = Date.now();
   logger.info(
     `Knowledge Graph unified handlers registered in ${endTime - startTime}ms`
@@ -795,6 +800,13 @@ export function cleanupHandlers(): void {
     'kg:user:getPreferences',
     'kg:user:setPreference',
 
+    // Version checking operations
+    'version:check',
+    'version:getInfo',
+    'version:download',
+    'version:install',
+    'version:openReleases',
+
     // Legacy compatibility operations
     'kg:query',
     'kg:subscribe',
@@ -814,6 +826,10 @@ export function cleanupHandlers(): void {
   [...kgChannels, ...systemChannels].forEach((channel) => {
     ipcMain.removeHandler(channel);
   });
+
+  // Cleanup version checking handlers
+  const { cleanupUpdateHandlers } = require('./simpleUpdateHandlers');
+  cleanupUpdateHandlers();
 
   logger.info('Knowledge Graph unified handlers cleaned up');
 }

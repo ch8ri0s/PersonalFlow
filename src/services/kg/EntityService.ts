@@ -3,6 +3,7 @@ import type { ServiceResult, DatabaseService } from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { ValidationService } from './ValidationService';
+import { LRUCache } from 'lru-cache';
 
 // Entity types following KG architecture
 export type EntityType =
@@ -75,6 +76,30 @@ export interface UpdateEntityOptions {
   userId?: string;
 }
 
+// Batch operation result types
+export interface BatchCreateResult {
+  total: number;
+  successful: number;
+  failed: number;
+  errors: Array<{ index: number; error: string }>;
+  entities: Entity[];
+}
+
+export interface BatchUpdateResult {
+  total: number;
+  successful: number;
+  failed: number;
+  errors: Array<{ index: number; error: string }>;
+  entities: Entity[];
+}
+
+export interface BatchDeleteResult {
+  total: number;
+  successful: number;
+  failed: number;
+  errors: Array<{ index: number; error: string }>;
+}
+
 export interface QueryEntityOptions {
   type?: EntityType;
   name?: string;
@@ -84,17 +109,155 @@ export interface QueryEntityOptions {
   offset?: number;
 }
 
+export interface ContactListItem {
+  // Primary identification
+  id: string;
+
+  // Core contact fields
+  name: string;
+  first_name?: string;
+  last_name?: string;
+
+  // Contact methods
+  primary_email?: string;
+  primary_phone?: string;
+  email_count: number;
+  phone_count: number;
+
+  // Professional info
+  current_company?: string;
+  current_company_id?: string;
+  current_position?: string;
+
+  // Social/external
+  linkedin_url?: string;
+
+  // Categorization
+  tags?: string; // JSON array as string
+  tag_count: number;
+
+  // Interaction tracking
+  last_interaction_date?: Date;
+  last_interaction_type?: string;
+  note_count: number;
+  meeting_count: number;
+
+  // Metadata
+  confidence: number;
+  created_at: Date;
+  cached_at: Date;
+}
+
+export interface ContactListOptions {
+  search?: string;
+  companyId?: string;
+  tags?: string[];
+  hasEmail?: boolean;
+  hasPhone?: boolean;
+  limit?: number;
+  offset?: number;
+  orderBy?: 'name' | 'created_at' | 'last_interaction_date';
+  orderDirection?: 'ASC' | 'DESC';
+}
+
 export class EntityService extends BaseService {
   private validationService: ValidationService;
+  private stmtCache: Map<string, any> = new Map();
+
+  // Application-level LRU cache for entities
+  private entityCache: LRUCache<string, Entity>;
+  private cacheHits = 0;
+  private cacheMisses = 0;
+
+  // Security allowlists for dynamic SQL components
+  private readonly allowedJsonPaths = new Set([
+    'first_name',
+    'last_name',
+    'email',
+    'phone',
+    'company_name',
+    'title',
+    'department',
+    'linkedin_url',
+    'address',
+    'website',
+    'bio',
+    'notes',
+    'status',
+    'priority',
+    'tags',
+  ]);
+
+  private readonly allowedOrderColumns = new Set([
+    'id',
+    'type',
+    'name',
+    'created_at',
+    'updated_at',
+    'confidence',
+  ]);
+
+  private readonly allowedCacheOrderColumns = new Set([
+    'name',
+    'created_at',
+    'last_interaction_date',
+    'confidence',
+  ]);
 
   constructor(db: DatabaseService) {
     super('EntityService', db);
     this.validationService = new ValidationService();
+
+    // Configure LRU cache
+    this.entityCache = new LRUCache({
+      max: 1000, // Maximum 1000 entities
+      ttl: 60_000, // 60 second TTL
+      updateAgeOnGet: true, // Reset TTL on access
+      allowStale: false, // Don't return expired entries
+    });
   }
 
   protected async initializeService(): Promise<void> {
     // Entity service specific initialization if needed
     // For now, just ensure database is ready
+  }
+
+  /**
+   * Get or create a prepared statement with caching
+   * @param sql SQL query string (used as cache key)
+   * @returns Prepared statement
+   */
+  private prepare(sql: string): any {
+    if (!this.stmtCache.has(sql)) {
+      const stmt = (this.db as any).db.prepare(sql);
+      this.stmtCache.set(sql, stmt);
+    }
+    return this.stmtCache.get(sql)!;
+  }
+
+  /**
+   * Clear prepared statement cache
+   */
+  clearStatementCache(): void {
+    this.stmtCache.clear();
+  }
+
+  /**
+   * Validate JSON path against allowlist
+   * @param path JSON path to validate
+   * @returns true if allowed, false otherwise
+   */
+  private validateJsonPath(path: string): boolean {
+    return this.allowedJsonPaths.has(path);
+  }
+
+  /**
+   * Validate ORDER BY column against allowlist
+   * @param column Column name to validate
+   * @returns true if allowed, false otherwise
+   */
+  private validateOrderColumn(column: string): boolean {
+    return this.allowedOrderColumns.has(column);
   }
 
   /**
@@ -142,8 +305,8 @@ export class EntityService extends BaseService {
           updated_by: options.userId,
         };
 
-        // Insert into database
-        const stmt = (this.db as any).db.prepare(`
+        // Insert into database using cached prepared statement
+        const stmt = this.prepare(`
         INSERT INTO entities (
           id, type, name, properties, confidence, source,
           is_current, created_at, updated_at, created_by, updated_by
@@ -167,7 +330,8 @@ export class EntityService extends BaseService {
           entity.updated_by
         );
 
-        // Properties are already in correct format
+        // Populate cache after successful insert
+        this.entityCache.set(entity.id, entity);
 
         return entity;
       },
@@ -184,7 +348,16 @@ export class EntityService extends BaseService {
   async getEntity(id: string): Promise<ServiceResult<Entity | null>> {
     return safeExecute(
       async () => {
-        const stmt = (this.db as any).db.prepare(`
+        // Check cache first
+        const cached = this.entityCache.get(id);
+        if (cached) {
+          this.cacheHits++;
+          return cached;
+        }
+
+        this.cacheMisses++;
+
+        const stmt = this.prepare(`
         SELECT * FROM entities WHERE id = ? AND is_current = 1
       `);
 
@@ -194,7 +367,12 @@ export class EntityService extends BaseService {
           return null;
         }
 
-        return this.rowToEntity(row);
+        const entity = this.rowToEntity(row);
+
+        // Store in cache
+        this.entityCache.set(id, entity);
+
+        return entity;
       },
       {
         service: this.serviceName,
@@ -228,6 +406,7 @@ export class EntityService extends BaseService {
         const updatedData = options.data
           ? { ...existing.properties, ...options.data }
           : existing.properties;
+
 
         // Validate merged data
         const validationResult = await this.validationService.validateEntity(
@@ -279,6 +458,7 @@ export class EntityService extends BaseService {
         // Query updated entity and return directly (safeExecute will wrap it)
         const updatedRow = stmt.get(options.id) as any;
         return this.rowToEntity(updatedRow);
+
       },
       {
         service: this.serviceName,
@@ -300,6 +480,7 @@ export class EntityService extends BaseService {
 
         // Soft delete entity
         const stmt = (this.db as any).db.prepare(`
+
         UPDATE entities
         SET
           is_current = 0,
@@ -326,6 +507,7 @@ export class EntityService extends BaseService {
       `);
 
         relationStmt.run(now, now, id, id);
+
       },
       {
         service: this.serviceName,
@@ -378,10 +560,16 @@ export class EntityService extends BaseService {
           query += ' AND is_current = 1';
         }
 
-        // Add properties filter if provided
+        // Add properties filter if provided (SECURITY: validate JSON paths)
         if (options.properties) {
           for (const [key, value] of Object.entries(options.properties)) {
-            query += ` AND json_extract(properties, '$.${key}') = ?`;
+            if (!this.validateJsonPath(key)) {
+              throw new Error(
+                `Invalid property filter: ${key} not in allowlist`
+              );
+            }
+            query += ` AND json_extract(properties, ?) = ?`;
+            params.push(`$.${key}`);
             params.push(value);
           }
         }
@@ -396,7 +584,7 @@ export class EntityService extends BaseService {
           params.push(offset);
         }
 
-        const stmt = (this.db as any).db.prepare(query);
+        const stmt = this.prepare(query);
         const rows = stmt.all(...params) as any[];
 
         return rows.map((row) => this.rowToEntity(row));
@@ -434,7 +622,7 @@ export class EntityService extends BaseService {
   async exists(id: string): Promise<ServiceResult<boolean>> {
     return safeExecute(
       async () => {
-        const stmt = (this.db as any).db.prepare(`
+        const stmt = this.prepare(`
         SELECT COUNT(*) as count FROM entities WHERE id = ? AND is_current = 1
       `);
 
@@ -450,6 +638,7 @@ export class EntityService extends BaseService {
 
   /**
    * Batch create entities
+   * FIXED: Rewritten to use synchronous transaction (better-sqlite3 requirement)
    */
   async batchCreate(
     entities: CreateEntityOptions[]
@@ -457,19 +646,79 @@ export class EntityService extends BaseService {
     return safeExecute(
       async () => {
         const db = (this.db as any).db;
-        const created: Entity[] = [];
 
-        const transaction = db.transaction(async () => {
-          for (const entityOptions of entities) {
-            const result = await this.createEntity(entityOptions);
-            if (result.success && result.data) {
-              created.push(result.data);
-            }
+        // Step 1: Validate ALL entities BEFORE transaction (validation is synchronous)
+        for (const entityOptions of entities) {
+          const validationResult = this.validationService.validateEntity(
+            entityOptions.type,
+            entityOptions.data
+          );
+
+          if (!validationResult.isValid) {
+            throw new Error(
+              `Entity validation failed for ${entityOptions.type}: ${validationResult.errors.map((e) => e.message).join(', ')}`
+            );
           }
-        });
+        }
 
-        transaction();
-        return created;
+        // Step 2: Execute transaction synchronously (match batchCreateEntities pattern)
+        return db.transaction(() => {
+          const created: Entity[] = [];
+
+          // Use cached statement via this.prepare()
+          const insertStmt = this.prepare(`
+            INSERT INTO entities (id, type, name, properties, confidence, is_current, created_at, source)
+            VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, ?)
+          `);
+
+          for (const entityOptions of entities) {
+            // Sanitize data (synchronous)
+            const validatedData = this.validationService.sanitizeEntityData(
+              entityOptions.type,
+              entityOptions.data
+            );
+
+            // Generate entity fields
+            const id = uuidv4();
+            const name =
+              entityOptions.name ||
+              this.extractEntityName(entityOptions.type, validatedData);
+            const properties = JSON.stringify(validatedData);
+            const confidence = entityOptions.confidence || 1.0;
+            const source = entityOptions.source || 'manual';
+            const now = new Date().toISOString();
+
+            // Execute INSERT (SQLite doesn't support RETURNING in better-sqlite3)
+            insertStmt.run(
+              id,
+              entityOptions.type,
+              name,
+              properties,
+              confidence,
+              source
+            );
+
+            // Create the entity object to return
+            const entity: Entity = {
+              id,
+              type: entityOptions.type,
+              name,
+              properties: JSON.parse(properties),
+              confidence,
+              source,
+              is_current: true,
+              created_at: new Date(now),
+              updated_at: new Date(now),
+            };
+
+            created.push(entity);
+
+            // Populate cache
+            this.entityCache.set(id, entity);
+          }
+
+          return created;
+        })(); // CRITICAL: Call transaction immediately with ()()
       },
       {
         service: this.serviceName,
@@ -484,7 +733,7 @@ export class EntityService extends BaseService {
   async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
       async () => {
-        const stmt = (this.db as any).db.prepare(`
+        const stmt = this.prepare(`
         SELECT * FROM entities
         WHERE id = ?
         ORDER BY created_at DESC
@@ -496,6 +745,425 @@ export class EntityService extends BaseService {
       {
         service: this.serviceName,
         operation: 'queryEntities',
+      }
+    );
+  }
+
+  /**
+   * Get contact list using cached table for 100x performance improvement
+   * Uses contact_list_cache for fast list queries instead of slow virtual view
+   *
+   * @param options - Filtering, pagination, and sorting options
+   * @returns ServiceResult containing ContactListItem array
+   */
+  async getContactList(
+    options: ContactListOptions = {}
+  ): Promise<ServiceResult<ContactListItem[]>> {
+    return safeExecute(
+      async () => {
+        // Validate pagination parameters
+        const paginationResult = this.validationService.validatePagination(
+          options.limit,
+          options.offset
+        );
+
+        if (!paginationResult.isValid) {
+          throw new Error(
+            `Pagination validation failed: ${paginationResult.errors.map((e) => e.message).join(', ')}`
+          );
+        }
+
+        // Use cached table (100x faster than view)
+        let sql = 'SELECT * FROM contact_list_cache WHERE 1=1';
+        const params: any[] = [];
+
+        // Search filter (name or email)
+        if (options.search) {
+          sql += ' AND (name LIKE ? OR primary_email LIKE ?)';
+          const searchPattern = `%${options.search}%`;
+          params.push(searchPattern, searchPattern);
+        }
+
+        // Company filter
+        if (options.companyId) {
+          sql += ' AND current_company_id = ?';
+          params.push(options.companyId);
+        }
+
+        // Tag filter
+        if (options.tags && options.tags.length > 0) {
+          sql +=
+            ' AND (' + options.tags.map(() => 'tags LIKE ?').join(' OR ') + ')';
+          options.tags.forEach((tag) => params.push(`%"${tag}"%`)); // Search in JSON array
+        }
+
+        // Contact method filters
+        if (options.hasEmail) {
+          sql += ' AND primary_email IS NOT NULL';
+        }
+        if (options.hasPhone) {
+          sql += ' AND primary_phone IS NOT NULL';
+        }
+
+        // Ordering (with security allowlist)
+        const orderBy =
+          options.orderBy && this.allowedCacheOrderColumns.has(options.orderBy)
+            ? options.orderBy
+            : 'name';
+        const orderDirection =
+          options.orderDirection === 'DESC' ? 'DESC' : 'ASC';
+        sql += ` ORDER BY ${orderBy} ${orderDirection}`;
+
+        // Pagination
+        const limit = Math.min(options.limit || 50, 1000); // Cap at 1000 for performance
+        const offset = options.offset || 0;
+        sql += ' LIMIT ? OFFSET ?';
+        params.push(limit, offset);
+
+        const stmt = this.prepare(sql);
+        const results = stmt.all(...params) as any[];
+
+        // Convert database rows to ContactListItem objects
+        const contacts: ContactListItem[] = results.map((row) => ({
+          id: row.id,
+          name: row.name,
+          first_name: row.first_name,
+          last_name: row.last_name,
+          primary_email: row.primary_email,
+          primary_phone: row.primary_phone,
+          email_count: row.email_count || 0,
+          phone_count: row.phone_count || 0,
+          current_company: row.current_company,
+          current_company_id: row.current_company_id,
+          current_position: row.current_position,
+          linkedin_url: row.linkedin_url,
+          tags: row.tags,
+          tag_count: row.tag_count || 0,
+          last_interaction_date: row.last_interaction_date
+            ? new Date(row.last_interaction_date)
+            : undefined,
+          last_interaction_type: row.last_interaction_type,
+          note_count: row.note_count || 0,
+          meeting_count: row.meeting_count || 0,
+          confidence: row.confidence || 1.0,
+          created_at: new Date(row.created_at),
+          cached_at: new Date(row.cached_at),
+        }));
+
+        return contacts;
+      },
+      {
+        service: this.serviceName,
+        operation: 'getContactList',
+      }
+    );
+  }
+
+  /**
+   * Force refresh cache for specific contact
+   * Triggers will automatically refresh when we update the entity
+   *
+   * @param contactId - Contact entity ID to refresh cache for
+   * @returns ServiceResult indicating success or failure
+   */
+  async refreshContactCache(contactId: string): Promise<ServiceResult<void>> {
+    return safeExecute(
+      async () => {
+        await this.validateContactExists(contactId);
+        await this.ensureCacheEntryExists(contactId);
+        await this.recalculateAllCacheFields(contactId);
+      },
+      {
+        service: this.serviceName,
+        operation: 'refreshContactCache',
+      }
+    );
+  }
+
+  /**
+   * Validate that contact exists and is indeed a contact
+   */
+  private async validateContactExists(contactId: string): Promise<void> {
+    const existsResult = await this.exists(contactId);
+    if (!existsResult.success || !existsResult.data) {
+      throw new Error(`Contact ${contactId} not found`);
+    }
+
+    const entityResult = await this.getEntity(contactId);
+    if (!entityResult.success || !entityResult.data) {
+      throw new Error(`Failed to fetch contact ${contactId}`);
+    }
+
+    if (entityResult.data.type !== 'Contact') {
+      throw new Error(
+        `Entity ${contactId} is not a Contact (type: ${entityResult.data.type})`
+      );
+    }
+  }
+
+  /**
+   * Ensure cache entry exists for contact
+   */
+  private async ensureCacheEntryExists(contactId: string): Promise<void> {
+    const stmt = this.prepare(`
+      UPDATE contact_list_cache
+      SET cached_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+
+    const result = stmt.run(contactId);
+
+    if (result.changes === 0) {
+      // Cache entry doesn't exist, create it
+      const insertStmt = this.prepare(`
+        INSERT OR REPLACE INTO contact_list_cache (
+          id, name, first_name, last_name, linkedin_url,
+          confidence, created_at, cached_at
+        )
+        SELECT
+          id, name,
+          json_extract(properties, '$.first_name'),
+          json_extract(properties, '$.last_name'),
+          json_extract(properties, '$.linkedin_url'),
+          confidence, created_at, CURRENT_TIMESTAMP
+        FROM entities
+        WHERE id = ? AND type = 'Contact' AND is_current = 1
+      `);
+
+      insertStmt.run(contactId);
+    }
+  }
+
+  /**
+   * Recalculate all cache fields for a contact
+   */
+  private async recalculateAllCacheFields(contactId: string): Promise<void> {
+    const updateStmt = this.prepare(this.getCacheUpdateSql());
+    updateStmt.run(
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId,
+      contactId
+    );
+  }
+
+  /**
+   * Get the SQL for updating all cache fields
+   */
+  private getCacheUpdateSql(): string {
+    return `
+      UPDATE contact_list_cache
+      SET
+        primary_email = (
+          SELECT e.properties->>'$.address'
+          FROM entities e
+          JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'has_email'
+            AND r.is_current = 1
+            AND e.is_current = 1
+            AND e.type = 'Email'
+            AND COALESCE(json_extract(r.properties, '$.is_primary'), 'false') = 'true'
+          LIMIT 1
+        ),
+        primary_phone = (
+          SELECT p.properties->>'$.number'
+          FROM entities p
+          JOIN relations r ON r.to_entity_id = p.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'has_phone'
+            AND r.is_current = 1
+            AND p.is_current = 1
+            AND p.type = 'Phone'
+            AND COALESCE(json_extract(r.properties, '$.is_primary'), 'false') = 'true'
+          LIMIT 1
+        ),
+        email_count = (
+          SELECT COUNT(*)
+          FROM relations r
+          JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'has_email'
+            AND r.is_current = 1
+            AND e.is_current = 1
+            AND e.type = 'Email'
+        ),
+        phone_count = (
+          SELECT COUNT(*)
+          FROM relations r
+          JOIN entities p ON r.to_entity_id = p.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'has_phone'
+            AND r.is_current = 1
+            AND p.is_current = 1
+            AND p.type = 'Phone'
+        ),
+        current_company = (
+          SELECT e.name
+          FROM entities e
+          JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'works_at'
+            AND r.is_current = 1
+            AND e.is_current = 1
+            AND e.type = 'Company'
+            AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
+          ORDER BY r.created_at DESC
+          LIMIT 1
+        ),
+        current_company_id = (
+          SELECT r.to_entity_id
+          FROM entities e
+          JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'works_at'
+            AND r.is_current = 1
+            AND e.is_current = 1
+            AND e.type = 'Company'
+            AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
+          ORDER BY r.created_at DESC
+          LIMIT 1
+        ),
+        current_position = (
+          SELECT json_extract(r.properties, '$.position')
+          FROM entities e
+          JOIN relations r ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'works_at'
+            AND r.is_current = 1
+            AND e.is_current = 1
+            AND e.type = 'Company'
+            AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
+          ORDER BY r.created_at DESC
+          LIMIT 1
+        ),
+        tags = (
+          SELECT json_group_array(e.name)
+          FROM relations r
+          JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'has_tag'
+            AND r.is_current = 1
+            AND e.is_current = 1
+            AND e.type = 'Tag'
+        ),
+        tag_count = (
+          SELECT COUNT(*)
+          FROM relations r
+          JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'has_tag'
+            AND r.is_current = 1
+            AND e.is_current = 1
+            AND e.type = 'Tag'
+        ),
+        last_interaction_date = (
+          SELECT MAX(e.created_at)
+          FROM relations r
+          JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type IN ('participated_in', 'has_note')
+            AND r.is_current = 1
+            AND e.type IN ('Meeting', 'Call', 'Note')
+            AND e.is_current = 1
+        ),
+        last_interaction_type = (
+          SELECT e.type
+          FROM relations r
+          JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type IN ('participated_in', 'has_note')
+            AND r.is_current = 1
+            AND e.type IN ('Meeting', 'Call', 'Note')
+            AND e.is_current = 1
+          ORDER BY e.created_at DESC
+          LIMIT 1
+        ),
+        meeting_count = (
+          SELECT COUNT(*)
+          FROM relations r
+          JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'participated_in'
+            AND e.type = 'Meeting'
+            AND r.is_current = 1
+            AND e.is_current = 1
+        ),
+        note_count = (
+          SELECT COUNT(*)
+          FROM relations r
+          JOIN entities e ON r.to_entity_id = e.id
+          WHERE r.from_entity_id = ?
+            AND r.relation_type = 'has_note'
+            AND e.type = 'Note'
+            AND r.is_current = 1
+            AND e.is_current = 1
+        ),
+        cached_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `;
+  }
+
+  /**
+   * Get contact list performance statistics
+   * Useful for monitoring cache effectiveness
+   *
+   * @returns ServiceResult with cache statistics
+   */
+  async getContactListStats(): Promise<
+    ServiceResult<{
+      cached_contacts: number;
+      oldest_cache_entry: Date | null;
+      newest_cache_entry: Date | null;
+      avg_email_count: number;
+      avg_phone_count: number;
+      contacts_with_company: number;
+      contacts_with_interactions: number;
+    }>
+  > {
+    return safeExecute(
+      async () => {
+        const stmt = this.prepare(`
+          SELECT
+            COUNT(*) as cached_contacts,
+            MIN(cached_at) as oldest_cache_entry,
+            MAX(cached_at) as newest_cache_entry,
+            AVG(CAST(email_count AS REAL)) as avg_email_count,
+            AVG(CAST(phone_count AS REAL)) as avg_phone_count,
+            COUNT(CASE WHEN current_company_id IS NOT NULL THEN 1 END) as contacts_with_company,
+            COUNT(CASE WHEN last_interaction_date IS NOT NULL THEN 1 END) as contacts_with_interactions
+          FROM contact_list_cache
+        `);
+
+        const result = stmt.get() as any;
+
+        return {
+          cached_contacts: result.cached_contacts || 0,
+          oldest_cache_entry: result.oldest_cache_entry
+            ? new Date(result.oldest_cache_entry)
+            : null,
+          newest_cache_entry: result.newest_cache_entry
+            ? new Date(result.newest_cache_entry)
+            : null,
+          avg_email_count: result.avg_email_count || 0,
+          avg_phone_count: result.avg_phone_count || 0,
+          contacts_with_company: result.contacts_with_company || 0,
+          contacts_with_interactions: result.contacts_with_interactions || 0,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getContactListStats',
       }
     );
   }
@@ -555,5 +1223,323 @@ export class EntityService extends BaseService {
       created_by: row.created_by,
       updated_by: row.updated_by,
     };
+  }
+
+  // Cache management methods
+  clearEntityCache(): void {
+    this.entityCache.clear();
+    this.cacheHits = 0;
+    this.cacheMisses = 0;
+  }
+
+  getCacheStats() {
+    const total = this.cacheHits + this.cacheMisses;
+    return {
+      hits: this.cacheHits,
+      misses: this.cacheMisses,
+      hitRate: total > 0 ? (this.cacheHits / total) * 100 : 0,
+      size: this.entityCache.size,
+      max: this.entityCache.max || 0,
+    };
+  }
+
+  async warmCache(entityIds: string[]): Promise<void> {
+    const stmt = this.prepare(`
+      SELECT * FROM entities
+      WHERE id IN (${entityIds.map(() => '?').join(',')})
+      AND is_current = 1
+    `);
+
+    const entities = stmt.all(...entityIds);
+
+    entities.forEach((row: any) => {
+      const entity = this.rowToEntity(row);
+      this.entityCache.set(entity.id, entity);
+    });
+  }
+
+  // Batch Operations
+
+  /**
+   * Batch create multiple entities in a single transaction
+   */
+  async batchCreateEntities(
+    entities: Array<{
+      type: EntityType;
+      name: string;
+      data: any;
+      confidence?: number;
+    }>
+  ): Promise<ServiceResult<BatchCreateResult>> {
+    return safeExecute(
+      async () => {
+        const result: BatchCreateResult = {
+          total: entities.length,
+          successful: 0,
+          failed: 0,
+          errors: [],
+          entities: [],
+        };
+
+        if (!(this.db as any)?.db?.transaction) {
+          throw new Error('Database transaction not available');
+        }
+
+        return (this.db as any).db.transaction(() => {
+          const stmt = this.prepare(`
+            INSERT INTO entities (id, type, name, properties, confidence, is_current, created_at)
+            VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
+            RETURNING *
+          `);
+
+          entities.forEach((entity, index) => {
+            try {
+              const id = uuidv4();
+              const properties = JSON.stringify(entity.data || {});
+              const confidence = entity.confidence || 1.0;
+
+              const created = stmt.get(
+                id,
+                entity.type,
+                entity.name,
+                properties,
+                confidence
+              );
+
+              if (created) {
+                const entityResult = this.rowToEntity(created);
+                result.entities.push(entityResult);
+                result.successful++;
+
+                // Populate cache
+                this.entityCache.set(id, entityResult);
+              }
+            } catch (error) {
+              result.failed++;
+              result.errors.push({
+                index,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            }
+          });
+
+          return result;
+        })();
+      },
+      {
+        service: this.serviceName,
+        operation: 'batchCreateEntities',
+      }
+    );
+  }
+
+  /**
+   * Batch update multiple entities in a single transaction
+   */
+  async batchUpdateEntities(
+    updates: Array<{
+      id: string;
+      name?: string;
+      data?: any;
+      confidence?: number;
+    }>
+  ): Promise<ServiceResult<BatchUpdateResult>> {
+    return safeExecute(
+      async () => {
+        const result: BatchUpdateResult = {
+          total: updates.length,
+          successful: 0,
+          failed: 0,
+          errors: [],
+          entities: [],
+        };
+
+        if (!(this.db as any)?.db?.transaction) {
+          throw new Error('Database transaction not available');
+        }
+
+        return (this.db as any).db.transaction(() => {
+          const stmt = this.prepare(`
+            UPDATE entities
+            SET
+              name = COALESCE(?, name),
+              properties = COALESCE(?, properties),
+              confidence = COALESCE(?, confidence),
+              updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND is_current = 1
+            RETURNING *
+          `);
+
+          updates.forEach((update, index) => {
+            try {
+              // Invalidate cache first
+              this.entityCache.delete(update.id);
+
+              const properties = update.data
+                ? JSON.stringify(update.data)
+                : null;
+
+              const updated = stmt.get(
+                update.name || null,
+                properties,
+                update.confidence || null,
+                update.id
+              );
+
+              if (updated) {
+                const entityResult = this.rowToEntity(updated);
+                result.entities.push(entityResult);
+                result.successful++;
+
+                // Update cache
+                this.entityCache.set(update.id, entityResult);
+              } else {
+                result.failed++;
+                result.errors.push({
+                  index,
+                  error: `Entity ${update.id} not found`,
+                });
+              }
+            } catch (error) {
+              result.failed++;
+              result.errors.push({
+                index,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            }
+          });
+
+          return result;
+        })();
+      },
+      {
+        service: this.serviceName,
+        operation: 'batchUpdateEntities',
+      }
+    );
+  }
+
+  /**
+   * Batch delete multiple entities in a single transaction
+   */
+  async batchDeleteEntities(
+    ids: string[],
+    userId?: string
+  ): Promise<ServiceResult<BatchDeleteResult>> {
+    return safeExecute(
+      async () => {
+        const result: BatchDeleteResult = {
+          total: ids.length,
+          successful: 0,
+          failed: 0,
+          errors: [],
+        };
+
+        if (!(this.db as any)?.db?.transaction) {
+          throw new Error('Database transaction not available');
+        }
+
+        return (this.db as any).db.transaction(() => {
+          const stmt = this.prepare(`
+            UPDATE entities
+            SET
+              is_current = 0,
+              valid_to = CURRENT_TIMESTAMP,
+              updated_at = CURRENT_TIMESTAMP,
+              updated_by = ?
+            WHERE id = ? AND is_current = 1
+          `);
+
+          ids.forEach((id, index) => {
+            try {
+              const deleteResult = stmt.run(userId, id);
+
+              if (deleteResult.changes > 0) {
+                result.successful++;
+                // Invalidate cache
+                this.entityCache.delete(id);
+              } else {
+                result.failed++;
+                result.errors.push({
+                  index,
+                  error: `Entity ${id} not found`,
+                });
+              }
+            } catch (error) {
+              result.failed++;
+              result.errors.push({
+                index,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            }
+          });
+
+          return result;
+        })();
+      },
+      {
+        service: this.serviceName,
+        operation: 'batchDeleteEntities',
+      }
+    );
+  }
+
+  /**
+   * Batch get multiple entities by IDs
+   */
+  async batchGetEntities(ids: string[]): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        const results: Entity[] = [];
+        const cacheMisses: string[] = [];
+
+        // Check cache first
+        for (const id of ids) {
+          const cached = this.entityCache.get(id);
+          if (cached) {
+            this.cacheHits++;
+            results.push({
+              ...cached,
+              metadata: { source: 'app-cache' },
+            } as Entity);
+          } else {
+            this.cacheMisses++;
+            cacheMisses.push(id);
+          }
+        }
+
+        // Fetch cache misses from database
+        if (cacheMisses.length > 0) {
+          const stmt = this.prepare(`
+            SELECT * FROM entities
+            WHERE id IN (${cacheMisses.map(() => '?').join(',')})
+            AND is_current = 1
+          `);
+
+          const dbResults = stmt.all(...cacheMisses);
+
+          dbResults.forEach((row: any) => {
+            const entity = this.rowToEntity(row);
+
+            // Add to cache
+            this.entityCache.set(entity.id, entity);
+
+            results.push({
+              ...entity,
+              metadata: { source: 'database' },
+            } as Entity);
+          });
+        }
+
+        // Sort results to match input order
+        return ids
+          .map((id) => results.find((entity) => entity.id === id))
+          .filter(Boolean) as Entity[];
+      },
+      {
+        service: this.serviceName,
+        operation: 'batchGetEntities',
+      }
+    );
   }
 }

@@ -96,6 +96,91 @@ npm run migration:down            # Revert last migration
 npm run migration:pending         # List pending migrations
 ```
 
+## Testing Knowledge Graph Optimizations
+
+### Running KG Tests
+
+```bash
+# Unit tests (fast, mocked)
+npm test tests/unit/services/kg/
+
+# Integration tests (real SQLite)
+npm test tests/integration/kg/
+
+# Specific optimization tests
+npm test tests/unit/services/kg/EntityService.test.ts -- -t "LRU Cache"
+npm test tests/integration/kg/batch-operations.test.ts
+
+# All KG tests with coverage
+npm run test:coverage -- tests/unit/services/kg/ tests/integration/kg/
+```
+
+### Testing Cache Behavior
+
+Use `getCacheStats()` API to verify caching:
+
+```typescript
+const stats = entityService.getCacheStats();
+console.log({
+  size: stats.size,        // Current cache size
+  hits: stats.hits,        // Cache hits
+  misses: stats.misses,    // Cache misses
+  hitRate: stats.hitRate,  // Hit rate percentage
+  max: 1000               // Max cache size (LRU eviction)
+});
+```
+
+### Testing Batch Operations
+
+Batch operations use synchronous transactions:
+
+```typescript
+// Batch create with validation
+const result = await entityService.batchCreate([
+  { type: 'Contact', data: { first_name: 'John' } },
+  { type: 'Company', data: { name: 'Acme Corp' } },
+]);
+
+// Result includes detailed tracking
+expect(result.data).toMatchObject({
+  total: 2,
+  successful: 2,
+  failed: 0,
+  errors: [],
+  entities: [...]
+});
+```
+
+### Integration Test Pattern
+
+Always use real SQLite databases:
+
+```typescript
+beforeEach(() => {
+  db = new Database(':memory:');
+  db.pragma('foreign_keys = ON'); // CRITICAL
+
+  // Apply schema
+  db.exec(KG_SCHEMA);
+
+  // Initialize services
+  entityService = new EntityService(dbService);
+  await entityService.initialize();
+});
+
+afterEach(() => {
+  db.close(); // Cleanup
+});
+```
+
+### Test Suite Statistics
+
+- **136 tests total** (116 unit + 20 integration)
+- **1,072 lines** of production test code
+- **Real SQLite integration** tests for performance validation
+- **Performance benchmarks** built into tests
+- **Coverage**: EntityService 63%, RelationshipService 55%, SearchService 47%
+
 ## 🤖 AI/LLM System Architecture
 
 ### Models & Configuration

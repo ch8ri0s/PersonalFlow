@@ -715,34 +715,11 @@ export async function registerAllHandlers(services: Services, window: BrowserWin
     }
   });
 
-  // ===== MINIMAL COMPATIBILITY HANDLERS =====
-  // These are temporary stubs for UI compatibility - data should be stored as KG entities
+  // Register version checking handlers
+  const { registerSimpleUpdateHandlers } = await import('./simpleUpdateHandlers');
+  await registerSimpleUpdateHandlers();
+  logger.info('Version checking handlers registered');
 
-  ipcMain.handle('getAvailablePrompts', async () => {
-    // In KG architecture, prompts would be entities of type 'Prompt'
-    // For now, return empty to prevent UI errors
-    return { success: true, data: [] };
-  });
-
-
-  // ===== REGISTER SPECIALIZED HANDLERS =====
-  try {
-    const { registerGmailHandlers } = await import('./gmailHandlers');
-    const { registerLinkedInHandlers } = await import('./linkedinHandlers');
-    const { registerAiHandlers } = await import('./aiHandlers');
-    const { registerAnalyticsHandlers } = await import('./analyticsHandlers');
-    const { registerMacContactHandlers } = await import('./macContactHandlers');
-
-    registerGmailHandlers(services);
-    registerLinkedInHandlers(services);
-    registerAiHandlers();
-    registerAnalyticsHandlers(services);
-    registerMacContactHandlers();
-
-    logger.info('Specialized handlers registered successfully');
-  } catch (error) {
-    logger.error('Failed to register specialized handlers:', error as any);
-  }
 
   const endTime = Date.now();
   logger.info(
@@ -811,6 +788,13 @@ export async function cleanupHandlers(): Promise<void> {
     'kg:user:getPreferences',
     'kg:user:setPreference',
 
+    // Version checking operations
+    'version:check',
+    'version:getInfo',
+    'version:download',
+    'version:install',
+    'version:openReleases',
+
     // Legacy compatibility operations
     'kg:query',
     'kg:subscribe',
@@ -837,24 +821,10 @@ export async function cleanupHandlers(): Promise<void> {
     ipcMain.removeHandler(channel);
   });
 
-  // Cleanup specialized handlers
-  try {
-    const { cleanupGmailHandlers } = await import('./gmailHandlers');
-    const { cleanupLinkedInHandlers } = await import('./linkedinHandlers');
-    const { cleanupAiHandlers } = await import('./aiHandlers');
-    const { cleanupAnalyticsHandlers } = await import('./analyticsHandlers');
-    const { cleanupMacContactHandlers } = await import('./macContactHandlers');
+  // Cleanup version checking handlers
+  const { cleanupUpdateHandlers } = require('./simpleUpdateHandlers');
+  cleanupUpdateHandlers();
 
-    cleanupGmailHandlers();
-    cleanupLinkedInHandlers();
-    cleanupAiHandlers();
-    cleanupAnalyticsHandlers();
-    cleanupMacContactHandlers();
-
-    logger.info('Specialized handlers cleaned up');
-  } catch (error) {
-    logger.error('Failed to cleanup specialized handlers:', error as any);
-  }
 
   logger.info('Knowledge Graph unified handlers cleaned up');
 }

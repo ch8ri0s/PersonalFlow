@@ -48,10 +48,10 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
 
   const loadAppInfo = async () => {
     try {
-      const info = await window.kg.invoke('system:getAppInfo');
+      const info = await window.kg.version.getInfo();
       const systemInfo: SystemInfo = {
-        version: info.version,
-        isDev: info.isDev,
+        version: info.current || 'Unknown',
+        isDev: info.isDev || false,
         platform: info.platform || 'Unknown',
         electronVersion: info.electronVersion || 'Unknown',
         nodeVersion: info.nodeVersion || 'Unknown'
@@ -121,19 +121,22 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
     setLastUpdateCheck(now);
     
     try {
-      // Check for updates via electron-updater
-      const updateResult = await window.kg.invoke('check-for-updates');
-      
-      if (updateResult && updateResult.updateInfo) {
+      // Check for updates via version check service
+      const versionInfo = await window.kg.version.check();
+
+      if (versionInfo && versionInfo.updateAvailable) {
         setLatestRelease({
-          tag_name: updateResult.updateInfo.version,
-          name: `Version ${updateResult.updateInfo.version}`,
-          body: updateResult.updateInfo.releaseNotes || 'No release notes available',
-          published_at: updateResult.updateInfo.releaseDate || new Date().toISOString(),
-          html_url: `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateResult.updateInfo.version}`,
+          tag_name: versionInfo.latest || '',
+          name: `Version ${versionInfo.latest}`,
+          body: versionInfo.releaseNotes || 'No release notes available',
+          published_at: versionInfo.releaseDate || new Date().toISOString(),
+          html_url: versionInfo.downloadUrl || `https://github.com/ch8ri0s/PersonalFlow/releases`,
           assets: []
         });
         setUpdateStatus('available');
+      } else if (versionInfo && versionInfo.latest) {
+        // Have version info but no update available
+        setUpdateStatus('latest');
       } else {
         // Fallback: check GitHub API directly
         await checkGitHubReleases();

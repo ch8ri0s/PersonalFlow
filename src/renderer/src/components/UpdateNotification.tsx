@@ -71,8 +71,13 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
     setDownloadProgress(0);
 
     try {
-      // Trigger download via new update handlers
-      await window.Electron?.ipcRenderer.invoke('update:download');
+      // Trigger download via version service
+      const result = await window.kg.version.download();
+      if (result && !result.success) {
+        setIsDownloading(false);
+        logger.error('Failed to download update:', { result });
+      }
+
     } catch (error) {
       logger.error('Failed to download update:', error as Record<string, any>);
       setIsDownloading(false);
@@ -82,8 +87,14 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   const handleInstallUpdate = async () => {
     setIsInstalling(true);
     try {
-      // Install and restart via new update handlers
-      await window.Electron?.ipcRenderer.invoke('update:install');
+      // Install and restart via version service
+      const result = await window.kg.version.install();
+      if (result && !result.success) {
+        logger.error('Failed to install update:', { result });
+        setIsInstalling(false);
+      }
+      // If successful, the app will restart automatically
+
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
@@ -96,12 +107,15 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
     setDownloadProgress(0);
   };
 
-  const handleOpenGitHub = () => {
-    if (updateInfo?.version) {
-      window.kg.invoke(
-        'system:openExternal',
-        `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
-      );
+  const handleOpenGitHub = async () => {
+    try {
+      await window.kg.version.openReleases();
+    } catch (error) {
+      logger.error('Failed to open releases page:', error as Record<string, any>);
+      // Fallback to direct URL if available
+      if (updateInfo?.version) {
+        window.kg.system('openExternal', `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`);
+      }
     }
   };
 

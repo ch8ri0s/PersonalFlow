@@ -85,17 +85,14 @@ const userAPI = {
   setPreference: (key: string, value: any) => ipcRenderer.invoke('kg:user:setPreference', { key, value })
 };
 
-const analyticsAPI = {
-  getStatus: () => ipcRenderer.invoke('analytics:getStatus'),
-  page: (page: string, properties?: Record<string, any>) =>
-    ipcRenderer.invoke('analytics:page', { page, properties }),
-  track: (event: string, properties?: Record<string, any>) =>
-    ipcRenderer.invoke('analytics:track', { event, properties }),
-  requestConsent: (params: { analyticsEnabled: boolean; allowErrorReporting: boolean; allowUsageMetrics: boolean }) =>
-    ipcRenderer.invoke('analytics:requestConsent', params),
-  setConsent: (consent: boolean) =>
-    ipcRenderer.invoke('analytics:setConsent', { consent }),
-  flush: () => ipcRenderer.invoke('analytics:flush')
+// Version check API
+const versionAPI = {
+  check: () => ipcRenderer.invoke('version:check'),
+  getInfo: () => ipcRenderer.invoke('version:getInfo'),
+  download: () => ipcRenderer.invoke('version:download'),
+  install: () => ipcRenderer.invoke('version:install'),
+  openReleases: () => ipcRenderer.invoke('version:openReleases')
+
 };
 
 // Simplified event validation without dictionary or array methods
@@ -203,7 +200,7 @@ contextBridge.exposeInMainWorld('kg', {
   intelligence: intelligenceAPI,
   settings: settingsAPI,
   user: userAPI,
-  analytics: analyticsAPI,
+  version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,
   removeAllListeners: eventAPI.removeAllListeners

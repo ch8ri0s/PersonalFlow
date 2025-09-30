@@ -59,7 +59,7 @@ export class EntityMergeService extends BaseService {
   ): Promise<ServiceResult<EntityMergeResult>> {
     return safeExecute(
       async () => {
-        const result = await this.transactionManager.executeWithRetry(async () => {
+        return await this.transactionManager.executeWithRetry(async () => {
           const {
             primary_entity_id,
             duplicate_entity_ids,
@@ -140,8 +140,6 @@ export class EntityMergeService extends BaseService {
 
           return result;
         });
-
-        return result;
       },
       {
         service: this.serviceName,

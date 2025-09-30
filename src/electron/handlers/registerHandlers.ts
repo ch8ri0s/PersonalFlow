@@ -19,7 +19,7 @@ import { registerLinkedInHandlers } from './linkedinHandlers';
 import { registerGmailHandlers } from './gmailHandlers';
 import { registerMacContactHandlers } from './macContactHandlers';
 import { registerAiHandlers } from './aiHandlers';
-import { registerUpdateHandlers } from './updateHandlers';
+// import { registerUpdateHandlers } from './updateHandlers'; // File removed
 
 let factory: IPCHandlerFactory | null = null;
 
@@ -63,7 +63,7 @@ export async function registerHandlersWithFactory(
     await registerGmailHandlers(services);
     await registerMacContactHandlers();
     await registerAiHandlers();
-    await registerUpdateHandlers();
+    // await registerUpdateHandlers(); // File removed
 
     logger.info('Legacy handlers registered (pending migration)');
   } catch (error) {

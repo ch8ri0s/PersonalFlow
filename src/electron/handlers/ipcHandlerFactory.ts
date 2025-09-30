@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface RateLimitConfig {
-  maxCalls: number;
+  maxRequests: number;
   windowMs: number;
 }
 
@@ -203,7 +203,7 @@ export class IPCHandlerFactory {
     }
 
     // Check if limit exceeded
-    if (clientLimit.calls >= config.maxCalls) {
+    if (clientLimit.calls >= config.maxRequests) {
       const retryAfter = Math.ceil((clientLimit.resetTime - now) / 1000);
       return { allowed: false, retryAfter };
     }
@@ -310,6 +310,13 @@ export class IPCHandlerFactory {
 
     // Generic error message for unknown errors
     return 'An unexpected error occurred. Please try again or contact support.';
+  }
+
+  /**
+   * Get handler metrics for monitoring
+   */
+  getMetrics(): Record<string, any> {
+    return this.getStatistics();
   }
 
   /**

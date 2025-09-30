@@ -1,0 +1,107 @@
+/**
+ * Settings IPC Handlers using Factory Pattern
+ * Migrated from unifiedHandlers.ts with Zod validation
+ */
+import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { Services } from '../../../types/serviceManager';
+import { schemas } from '../../validation/schemas';
+import { logger } from '../../../utils/logger';
+
+export function registerSettingsHandlers(factory: IPCHandlerFactory, services: Services): void {
+  // Get Setting
+  factory.register({
+    channel: 'kg:settings:get',
+    schema: schemas.settings.get,
+    rateLimit: { maxRequests: 500, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting setting', params);
+      const result = await services.kgSettingsService?.getSetting(
+        params.key,
+        params.user_id
+      );
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    }
+  });
+
+  // Update Setting
+  factory.register({
+    channel: 'kg:settings:update',
+    schema: schemas.settings.update,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Updating setting', params);
+      const result = await services.kgSettingsService?.setSetting({
+        key: params.key,
+        value: params.value,
+        userId: params.user_id
+      });
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    }
+  });
+
+  // Batch Update Settings
+  factory.register({
+    channel: 'kg:settings:batch-update',
+    schema: schemas.settings.batchUpdate,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Batch updating settings', { count: params.settings.length });
+      const results = await Promise.all(
+        params.settings.map(setting =>
+          services.kgSettingsService?.setSetting({
+            key: setting.key,
+            value: setting.value,
+            userId: params.user_id
+          })
+        )
+      );
+      return {
+        success: results.every(r => r?.success),
+        data: results
+      };
+    }
+  });
+
+  // Delete Setting
+  factory.register({
+    channel: 'kg:settings:delete',
+    schema: schemas.settings.get, // Reuse get schema (key + user_id)
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Deleting setting', params);
+      const result = await services.kgSettingsService?.deleteSetting(
+        params.key,
+        params.user_id
+      );
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    }
+  });
+
+  // Get All Settings
+  factory.register({
+    channel: 'kg:settings:get-all',
+    schema: schemas.settings.get.partial(), // Only user_id optional
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting all settings', params);
+      const result = await services.kgSettingsService?.getAllSettings(
+        params.user_id
+      );
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    }
+  });
+
+  logger.info('Settings handlers registered with factory');
+}

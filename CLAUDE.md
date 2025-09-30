@@ -17,8 +17,10 @@ PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 ### System Architecture
 - **Knowledge Graph-first**: Everything is an entity (contacts, companies, emails, phones, meetings, settings)
 - **3 core tables only**: entities, relations, observations
-- **7 core services**: EntityService, RelationshipService, SearchService, IntelligenceService, WorkflowService, SettingsService, UserService
-- **7 unified IPC handlers**: entity, relation, search, workflow, settings, user, intelligence handlers
+- **Core services**: EntityService, RelationshipService, SearchService, IntelligenceService, SettingsService, UserService
+- **Workflow services** (SOLID principle): ContactWorkflowService, EntityMergeService, BulkImportService, WorkflowExecutionService
+- **Repository pattern**: EntityRepository, RelationRepository with IRepository interface
+- **Unified IPC handlers**: entity, relation, search, workflow, settings, user, intelligence handlers
 
 → **KG Architecture**: See [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
 → **Service Architecture**: See [`/docs/04-specification/01-service-architecture.md`](/docs/04-specification/01-service-architecture.md)
@@ -47,6 +49,113 @@ Do what has been asked; nothing more, nothing less.
 NEVER create files unless they're absolutely necessary for achieving your goal.
 ALWAYS prefer editing an existing file to creating a new one.
 NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.
+
+## 🏗️ Recent Architectural Improvements
+
+### Repository Pattern Implementation
+
+PersonalFlow now implements the Repository pattern for improved database abstraction and testability:
+
+```typescript
+// Base repository with common CRUD operations
+export abstract class BaseRepository<T, TCreateData, TUpdateData> {
+  protected executeQuery<R>(sql: string, params?: any[]): R[];
+  protected executeStatement(sql: string, params?: any[]): { changes: number; lastInsertRowid: number };
+  protected buildWhereClause(criteria: Record<string, any>): { clause: string; params: any[] };
+  // ... other common methods
+}
+
+// Entity-specific repository
+export class EntityRepository extends BaseRepository<Entity, EntityCreateData, EntityUpdateData> {
+  async findByType(type: string): Promise<Entity[]>;
+  async findSimilar(embedding: Buffer, threshold?: number): Promise<Array<Entity & { similarity: number }>>;
+  async updateEmbedding(id: string, embedding: Buffer): Promise<boolean>;
+  // ... Knowledge Graph specific methods
+}
+```
+
+**Benefits:**
+- **Database abstraction**: Services no longer directly access SQLite
+- **Improved testability**: Easy to mock repositories for unit tests
+- **Performance optimization**: Built-in prepared statement caching and query optimization
+- **Type safety**: Strongly typed CRUD operations with validation
+- **Consistency**: Unified patterns across all data access
+
+### Workflow Service Split (SOLID Principles)
+
+The monolithic WorkflowService has been split into focused, single-responsibility services:
+
+#### 1. ContactWorkflowService
+```typescript
+// Handles contact-specific workflows
+export class ContactWorkflowService extends BaseService {
+  async createContact(options: ContactCreationWorkflowOptions): Promise<ServiceResult<ContactCreationResult>>;
+  private async createContactRelations(contact: Entity): Promise<Relation[]>;
+}
+```
+
+#### 2. EntityMergeService
+```typescript
+// Handles entity merging and deduplication
+export class EntityMergeService extends BaseService {
+  async mergeEntities(options: EntityMergeOptions): Promise<ServiceResult<EntityMergeResult>>;
+  async findMergeCandidates(entityId: string): Promise<ServiceResult<Entity[]>>;
+  async previewMerge(options: EntityMergeOptions): Promise<ServiceResult<{}>>;
+}
+```
+
+#### 3. BulkImportService
+```typescript
+// Handles large-scale data import operations
+export class BulkImportService extends BaseService {
+  async bulkImport(options: BulkImportOptions): Promise<ServiceResult<BulkImportResult>>;
+  onProgress(callback: (progress: BulkImportProgress) => void): void;
+  async validateImportData(data: BulkImportItem[]): Promise<ServiceResult<{}>>;
+}
+```
+
+#### 4. WorkflowExecutionService
+```typescript
+// Handles generic workflow execution
+export class WorkflowExecutionService extends BaseService {
+  async executeWorkflow(workflow: WorkflowOptions): Promise<ServiceResult<WorkflowExecutionResult>>;
+  async cancelWorkflow(executionId: string): Promise<ServiceResult<boolean>>;
+  getRunningWorkflows(): WorkflowExecution[];
+}
+```
+
+**Benefits:**
+- **Single Responsibility**: Each service has one clear purpose
+- **Easier testing**: Smaller, focused services are easier to test
+- **Better maintainability**: Changes to one workflow type don't affect others
+- **Improved reusability**: Services can be used independently
+- **Clear boundaries**: Well-defined interfaces and responsibilities
+
+### Enhanced Service Architecture
+
+```typescript
+// Modern service with repository integration
+export class ModernEntityService extends BaseService {
+  constructor(
+    db: DatabaseService,
+    repositoryManager: RepositoryManager  // New repository integration
+  ) {
+    super('ModernEntityService', db, repositoryManager);
+  }
+
+  async createEntity(type: string, data: any): Promise<ServiceResult<Entity>> {
+    // Uses repository instead of direct database access
+    const repository = this.repositoryManager.getEntityRepository();
+    return repository.create({ type, ...data });
+  }
+}
+```
+
+### Security Improvements
+
+- **SecureConfigService**: Enhanced OAuth credential management for LinkedIn, PostHog, and Opik
+- **Input validation**: All IPC handlers now use Zod schemas for request validation
+- **Type safety**: Comprehensive TypeScript coverage across all new components
 
 ## Code Quality Rules
 
@@ -489,36 +598,60 @@ SELECT contact_id, email_entity_id, 'has_email' FROM ...;
 
 ## 🗂️ Project Structure (KG-Aligned)
 
-### Services (7 Total)
+### Core Services
 ```
 /src/services/kg/
 ├── EntityService.ts          # All entity CRUD
 ├── RelationshipService.ts    # All relationships
 ├── SearchService.ts          # Unified search
 ├── IntelligenceService.ts    # AI/ML features
-├── WorkflowService.ts        # Business workflows
 ├── SettingsService.ts        # Settings/preferences
 └── UserService.ts            # User management
 ```
 
-### IPC Handlers (7 Total)
+### Workflow Services (SOLID Principle)
 ```
-/src/electron/handlers/kg/
-├── entityHandlers.ts         # Entity operations
-├── relationHandlers.ts       # Relationship operations
-├── searchHandlers.ts         # Search operations
-├── workflowHandlers.ts       # Workflow operations
-├── settingsHandlers.ts       # Settings operations
-├── userHandlers.ts           # User operations
-└── intelligenceHandlers.ts   # AI operations
+/src/services/kg/workflows/
+├── ContactWorkflowService.ts     # Contact creation workflows
+├── EntityMergeService.ts         # Entity merging and deduplication
+├── BulkImportService.ts          # Large-scale data import
+├── WorkflowExecutionService.ts   # Generic workflow execution
+└── index.ts                      # Unified exports
 ```
 
-### Database (3 Tables)
+### Repository Layer
+```
+/src/repositories/
+├── interfaces/
+│   ├── IRepository.ts            # Base repository interface
+│   ├── IEntityRepository.ts      # Entity-specific interface
+│   └── IRelationRepository.ts    # Relation-specific interface
+├── BaseRepository.ts             # Common repository functionality
+├── EntityRepository.ts           # Entity data access layer
+├── RepositoryManager.ts          # Repository dependency injection
+└── index.ts                      # Repository exports
+```
+
+### IPC Handlers (Factory Pattern)
+```
+/src/electron/handlers/
+├── migrated/
+│   ├── entityHandlers.ts         # Entity operations (factory)
+│   ├── relationHandlers.ts       # Relationship operations (factory)
+│   ├── searchHandlers.ts         # Search operations (factory)
+│   └── settingsHandlers.ts       # Settings operations (factory)
+├── ipcHandlerFactory.ts          # Handler factory with validation
+├── registerHandlers.ts           # Handler registration
+└── validation/
+    └── schemas.ts                 # Zod validation schemas
+```
+
+### Database (3 Tables + Repository Support)
 ```
 /src/database/
 ├── migrations/
-│   └── 001-knowledge-graph.ts  # Creates entities, relations, observations
-└── schema.ts                    # KG schema definitions
+│   └── 001-knowledge-graph.ts    # Creates entities, relations, observations
+└── schema.ts                      # KG schema definitions
 ```
 
 ## 🎓 Quick Reference

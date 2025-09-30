@@ -1,0 +1,133 @@
+/**
+ * Entity Repository Interface
+ * Provides Knowledge Graph-specific operations for entities
+ */
+
+import { IRepository } from './IRepository';
+
+export interface EntityData {
+  id?: string;
+  type: string;
+  name: string;
+  properties: Record<string, any>;
+  confidence?: number;
+  source?: string;
+  source_metadata?: Record<string, any>;
+  is_encrypted?: boolean;
+  encryption_key_id?: string;
+  encrypted_properties?: Buffer;
+  embedding?: Buffer;
+  created_by?: string;
+  updated_by?: string;
+}
+
+export interface Entity extends Required<Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>> {
+  id: string;
+  encrypted_properties?: Buffer;
+  embedding?: Buffer;
+  is_current: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface EntitySearchOptions {
+  type?: string;
+  types?: string[];
+  query?: string;
+  limit?: number;
+  offset?: number;
+  confidence_threshold?: number;
+  include_deleted?: boolean;
+  orderBy?: 'name' | 'type' | 'created_at' | 'updated_at' | 'confidence';
+  orderDirection?: 'ASC' | 'DESC';
+}
+
+export interface EntityCreateData extends Omit<EntityData, 'id'> {
+  // All fields from EntityData except id
+}
+
+export interface EntityUpdateData extends Partial<Omit<EntityData, 'id' | 'type'>> {
+  // Partial update data, cannot change id or type
+}
+
+export interface IEntityRepository extends IRepository<Entity, EntityCreateData, EntityUpdateData> {
+  /**
+   * Find entities by type
+   */
+  findByType(type: string, options?: Omit<EntitySearchOptions, 'type'>): Promise<Entity[]>;
+
+  /**
+   * Find entities by types
+   */
+  findByTypes(types: string[], options?: Omit<EntitySearchOptions, 'types'>): Promise<Entity[]>;
+
+  /**
+   * Search entities with full-text search
+   */
+  search(options: EntitySearchOptions): Promise<Entity[]>;
+
+  /**
+   * Find entities by property values
+   */
+  findByProperty(key: string, value: any, type?: string): Promise<Entity[]>;
+
+  /**
+   * Find entities by multiple properties
+   */
+  findByProperties(properties: Record<string, any>, type?: string): Promise<Entity[]>;
+
+  /**
+   * Find entities with embedding similarity search
+   */
+  findSimilar(embedding: Buffer, threshold?: number, limit?: number): Promise<Array<Entity & { similarity: number }>>;
+
+  /**
+   * Soft delete entity (set is_current = false)
+   */
+  softDelete(id: string): Promise<boolean>;
+
+  /**
+   * Restore soft-deleted entity
+   */
+  restore(id: string): Promise<boolean>;
+
+  /**
+   * Find deleted entities
+   */
+  findDeleted(type?: string): Promise<Entity[]>;
+
+  /**
+   * Get entity versions/history
+   */
+  getVersions(id: string): Promise<Entity[]>;
+
+  /**
+   * Update entity embedding
+   */
+  updateEmbedding(id: string, embedding: Buffer): Promise<boolean>;
+
+  /**
+   * Batch update embeddings
+   */
+  batchUpdateEmbeddings(updates: Array<{ id: string; embedding: Buffer }>): Promise<number>;
+
+  /**
+   * Get entities without embeddings
+   */
+  findWithoutEmbeddings(type?: string, limit?: number): Promise<Entity[]>;
+
+  /**
+   * Count entities by type
+   */
+  countByType(type: string): Promise<number>;
+
+  /**
+   * Get all entity types
+   */
+  getEntityTypes(): Promise<string[]>;
+
+  /**
+   * Validate entity data before creation/update
+   */
+  validateEntity(data: EntityCreateData | EntityUpdateData): Promise<{ valid: boolean; errors: string[] }>;
+}

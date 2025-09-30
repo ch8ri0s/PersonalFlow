@@ -173,6 +173,42 @@ export class SecureConfigService extends BaseService {
   }
 
   /**
+   * Get OAuth credential by key (for backward compatibility)
+   */
+  async getOAuthCredential(
+    provider: string,
+    key: 'client_id' | 'client_secret' | 'api_key' | 'endpoint' | 'host'
+  ): Promise<string | null> {
+    try {
+      // Handle standard OAuth providers
+      if (provider === 'google' || provider === 'linkedin') {
+        const config = await this.getOAuthConfig(provider);
+        if (config.success && config.data) {
+          const value = config.data[key as keyof OAuthConfig];
+          return Array.isArray(value) ? value.join(',') : (value || null);
+        }
+        return null;
+      }
+
+      // Handle special service providers
+      if (provider === 'opik' && (key === 'api_key' || key === 'endpoint')) {
+        const envKey = key === 'api_key' ? 'OPIK_API_KEY' : 'OPIK_ENDPOINT';
+        return process.env[envKey] || null;
+      }
+
+      if (provider === 'posthog' && (key === 'api_key' || key === 'host')) {
+        const envKey = key === 'api_key' ? 'POSTHOG_API_KEY' : 'POSTHOG_HOST';
+        return process.env[envKey] || null;
+      }
+
+      return null;
+    } catch (error) {
+      logger.error(`Failed to get OAuth credential ${key} for ${provider}:`, error as Error);
+      return null;
+    }
+  }
+
+  /**
    * Clear all cached configurations
    */
   clearCache(): void {

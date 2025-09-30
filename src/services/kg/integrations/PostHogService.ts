@@ -7,6 +7,7 @@ import { PostHog } from 'posthog-node';
 import { logger } from '../../../utils/logger';
 import type { EntityType, EntityService } from '../EntityService';
 import type { SettingsService } from '../SettingsService';
+import { SecureConfigService } from '../SecureConfigService';
 
 export class PostHogService {
   private client: PostHog | null = null;
@@ -14,6 +15,7 @@ export class PostHogService {
   private userId: string | null = null;
   private entityService: EntityService;
   private settingsService: SettingsService;
+  private secureConfigService: SecureConfigService;
   private consentChecked: boolean = false;
   private loggingStartedAt: Date | null = null;
   private initialized: boolean = false;
@@ -24,6 +26,7 @@ export class PostHogService {
 
     this.entityService = entityService;
     this.settingsService = settingsService;
+    this.secureConfigService = new SecureConfigService((entityService as any).db);
     // DO NOT call initialize() here - must be called explicitly
   }
 
@@ -32,8 +35,8 @@ export class PostHogService {
       logger.warn('PostHogService already initialized');
       return;
     }
-    const apiKey = process.env.POSTHOG_API_KEY;
-    const host = process.env.POSTHOG_HOST || 'https://app.posthog.com';
+    const apiKey = await this.secureConfigService.getOAuthCredential('posthog', 'api_key');
+    const host = await this.secureConfigService.getOAuthCredential('posthog', 'host') || 'https://app.posthog.com';
 
     if (apiKey) {
       try {

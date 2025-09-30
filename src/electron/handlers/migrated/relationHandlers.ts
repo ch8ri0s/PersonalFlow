@@ -1,0 +1,104 @@
+/**
+ * Relationship IPC Handlers using Factory Pattern
+ * Migrated from unifiedHandlers.ts with Zod validation
+ */
+import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { Services } from '../../../types/serviceManager';
+import { schemas } from '../../validation/schemas';
+import { logger } from '../../../utils/logger';
+
+export function registerRelationHandlers(factory: IPCHandlerFactory, services: Services): void {
+  // Relation Create
+  factory.register({
+    channel: 'kg:relation:create',
+    schema: schemas.relation.create,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Creating relation', params);
+      const result = await services.kgRelationshipService?.createRelation(
+        params.from_entity_id,
+        params.to_entity_id,
+        params.type as any,
+        params.properties
+      );
+      if (!result) {
+        throw new Error('Relationship service not available');
+      }
+      return result;
+    }
+  });
+
+  // Relation Get
+  factory.register({
+    channel: 'kg:relation:get',
+    schema: schemas.relation.get,
+    rateLimit: { maxRequests: 500, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting relations', params);
+      const result = await services.kgRelationshipService?.getRelations(
+        params.from_entity_id,
+        params.to_entity_id,
+        params.type as any
+      );
+      if (!result) {
+        throw new Error('Relationship service not available');
+      }
+      return result;
+    }
+  });
+
+  // Relation Delete
+  factory.register({
+    channel: 'kg:relation:delete',
+    schema: schemas.relation.delete,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Deleting relation', { id: params.id });
+      const result = await services.kgRelationshipService?.deleteRelation(params.id);
+      if (!result) {
+        throw new Error('Relationship service not available');
+      }
+      return result;
+    }
+  });
+
+  // Relation Traverse
+  factory.register({
+    channel: 'kg:relation:traverse',
+    schema: schemas.relation.traverse,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Traversing relations', params);
+      const result = await services.kgRelationshipService?.traverseRelations(
+        params.entity_id,
+        params.depth,
+        params.relation_type as any,
+        params.direction
+      );
+      if (!result) {
+        throw new Error('Relationship service not available');
+      }
+      return result;
+    }
+  });
+
+  // Network Analysis
+  factory.register({
+    channel: 'kg:relation:network',
+    schema: schemas.relation.traverse, // Reuse traverse schema
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Analyzing network', params);
+      const result = await services.kgRelationshipService?.getEntityNetwork(
+        params.entity_id,
+        params.depth
+      );
+      if (!result) {
+        throw new Error('Relationship service not available');
+      }
+      return result;
+    }
+  });
+
+  logger.info('Relationship handlers registered with factory');
+}

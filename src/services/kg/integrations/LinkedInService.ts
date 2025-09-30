@@ -10,6 +10,7 @@ import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
 import type { EntityService, Entity } from '../EntityService';
 import type { SettingsService } from '../SettingsService';
+import { SecureConfigService } from '../SecureConfigService';
 
 export interface OAuthConfig {
   provider: 'linkedin';
@@ -40,6 +41,7 @@ interface OAuthState {
 export class LinkedInService {
   private entityService: EntityService;
   private settingsService: SettingsService;
+  private secureConfigService: SecureConfigService;
   private initialized: boolean = false;
 
   constructor(entityService: EntityService, settingsService: SettingsService) {
@@ -48,6 +50,8 @@ export class LinkedInService {
 
     this.entityService = entityService;
     this.settingsService = settingsService;
+    // Pass the database service from EntityService to SecureConfigService
+    this.secureConfigService = new SecureConfigService((entityService as any).db);
   }
 
   /**
@@ -75,7 +79,7 @@ export class LinkedInService {
   }>> {
     try {
       // Get OAuth config for LinkedIn
-      const config = this.getOAuthConfig();
+      const config = await this.getOAuthConfig();
 
       // Create or update Integration entity
       const integration = await this.createIntegrationEntity(config);
@@ -137,7 +141,7 @@ export class LinkedInService {
         throw new Error('Integration not found');
       }
 
-      const config = this.getOAuthConfig();
+      const config = await this.getOAuthConfig();
 
       // Exchange code for tokens
       const tokens = await this.exchangeCodeForTokens(
@@ -345,11 +349,14 @@ export class LinkedInService {
 
   // Private helper methods
 
-  private getOAuthConfig(): OAuthConfig {
+  private async getOAuthConfig(): Promise<OAuthConfig> {
+    const clientId = await this.secureConfigService.getOAuthCredential('linkedin', 'client_id');
+    const clientSecret = await this.secureConfigService.getOAuthCredential('linkedin', 'client_secret');
+
     return {
       provider: 'linkedin',
-      client_id: process.env.LINKEDIN_CLIENT_ID || '',
-      client_secret: process.env.LINKEDIN_CLIENT_SECRET || '',
+      client_id: clientId || '',
+      client_secret: clientSecret || '',
       redirect_uri: 'http://localhost:3000/oauth/callback',
       scopes: [
         'r_liteprofile',

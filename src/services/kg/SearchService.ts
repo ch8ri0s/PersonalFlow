@@ -70,6 +70,11 @@ export interface EntityNetwork {
 export class SearchService extends BaseService {
   private vectorService?: VectorService;
   private opikService?: OpikService;
+  private stmtCache: Map<string, any> = new Map();
+  private allowedOrderColumns: Set<string> = new Set([
+    'name', 'type', 'created_at', 'updated_at', 'confidence'
+  ]);
+  private allowedOrderDirections: Set<string> = new Set(['ASC', 'DESC']);
 
 
   constructor(

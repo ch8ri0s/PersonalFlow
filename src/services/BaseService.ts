@@ -13,6 +13,7 @@ import {
   PerformanceMonitor,
   monitoredExecute,
 } from '../utils/performanceMonitor';
+import type { RepositoryManager } from '../repositories/RepositoryManager';
 
 /**
  * Abstract base class for all services
@@ -23,12 +24,14 @@ export abstract class BaseService {
   protected initialized = false;
   protected serviceName: string;
   protected db?: DatabaseServiceType;
+  protected repositoryManager?: RepositoryManager;
   private initializationPromise: Promise<void> | null = null; // RACE CONDITION FIX
   protected performanceMonitor = new PerformanceMonitor();
 
-  constructor(serviceName: string, db?: DatabaseServiceType) {
+  constructor(serviceName: string, db?: DatabaseServiceType, repositoryManager?: RepositoryManager) {
     this.serviceName = serviceName;
     this.db = db;
+    this.repositoryManager = repositoryManager;
   }
 
   /**
@@ -80,6 +83,11 @@ export abstract class BaseService {
 
         // Test database connectivity with retries
         await this.verifyDatabaseConnection();
+      }
+
+      // Initialize repository manager if provided
+      if (this.repositoryManager && !this.repositoryManager.isInitialized()) {
+        await this.repositoryManager.initialize();
       }
 
       // Call service-specific initialization
@@ -273,8 +281,8 @@ export abstract class BaseService {
 export abstract class DatabaseService extends BaseService {
   protected db: DatabaseServiceType;
 
-  constructor(serviceName: string, db: DatabaseServiceType) {
-    super(serviceName, db);
+  constructor(serviceName: string, db: DatabaseServiceType, repositoryManager?: RepositoryManager) {
+    super(serviceName, db, repositoryManager);
     const dbServiceCheck = ErrorMigrationHelpers.requireService(
       db,
       'DatabaseService',

@@ -1,0 +1,312 @@
+/**
+ * Base Repository Implementation
+ * Provides common database operations with prepared statement caching and performance monitoring
+ */
+
+import { LRUCache } from 'lru-cache';
+import type { DatabaseService } from '../types/services';
+import { logger } from '../utils/logger';
+import { PerformanceMonitor, monitoredExecute } from '../utils/performanceMonitor';
+import { IRepository } from './interfaces/IRepository';
+
+export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = Partial<T>>
+  implements IRepository<T, TCreateData, TUpdateData> {
+
+  protected db: DatabaseService;
+  protected tableName: string;
+  protected stmtCache: LRUCache<string, any>;
+  protected performanceMonitor: PerformanceMonitor;
+
+  constructor(db: DatabaseService, tableName: string) {
+    this.db = db;
+    this.tableName = tableName;
+    this.stmtCache = new LRUCache<string, any>({
+      max: 100, // Cache up to 100 prepared statements
+      ttl: 1000 * 60 * 30, // 30 minute TTL
+    });
+    this.performanceMonitor = new PerformanceMonitor();
+  }
+
+  /**
+   * Get cached prepared statement
+   */
+  protected prepare(sql: string): any {
+    if (!this.stmtCache.has(sql)) {
+      const stmt = (this.db as any).db.prepare(sql);
+      this.stmtCache.set(sql, stmt);
+    }
+    return this.stmtCache.get(sql)!;
+  }
+
+  /**
+   * Clear statement cache
+   */
+  protected clearCache(): void {
+    this.stmtCache.clear();
+  }
+
+  /**
+   * Execute query with performance monitoring
+   */
+  protected executeQuery<R = any>(sql: string, params: any[] = []): R[] {
+    return monitoredExecute(
+      sql,
+      () => {
+        const stmt = this.prepare(sql);
+        return stmt.all(...params);
+      },
+      params
+    );
+  }
+
+  /**
+   * Execute single query with performance monitoring
+   */
+  protected executeQueryOne<R = any>(sql: string, params: any[] = []): R | null {
+    return monitoredExecute(
+      sql,
+      () => {
+        const stmt = this.prepare(sql);
+        return stmt.get(...params) || null;
+      },
+      params
+    );
+  }
+
+  /**
+   * Execute statement (INSERT/UPDATE/DELETE) with performance monitoring
+   */
+  protected executeStatement(sql: string, params: any[] = []): { changes: number; lastInsertRowid: number } {
+    return monitoredExecute(
+      sql,
+      () => {
+        const stmt = this.prepare(sql);
+        return stmt.run(...params);
+      },
+      params
+    );
+  }
+
+  /**
+   * Build WHERE clause from criteria object
+   */
+  protected buildWhereClause(criteria: Record<string, any>): { clause: string; params: any[] } {
+    if (!criteria || Object.keys(criteria).length === 0) {
+      return { clause: '', params: [] };
+    }
+
+    const conditions: string[] = [];
+    const params: any[] = [];
+
+    Object.entries(criteria).forEach(([key, value]) => {
+      if (value === null) {
+        conditions.push(`${key} IS NULL`);
+      } else if (value === undefined) {
+        // Skip undefined values
+        return;
+      } else if (Array.isArray(value)) {
+        conditions.push(`${key} IN (${value.map(() => '?').join(', ')})`);
+        params.push(...value);
+      } else {
+        conditions.push(`${key} = ?`);
+        params.push(value);
+      }
+    });
+
+    return {
+      clause: conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '',
+      params
+    };
+  }
+
+  /**
+   * Build ORDER BY clause
+   */
+  protected buildOrderByClause(orderBy?: string, orderDirection: 'ASC' | 'DESC' = 'ASC'): string {
+    if (!orderBy) return '';
+
+    // Validate column name to prevent SQL injection
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(orderBy)) {
+      logger.warn(`Invalid order by column: ${orderBy}`);
+      return '';
+    }
+
+    return `ORDER BY ${orderBy} ${orderDirection}`;
+  }
+
+  /**
+   * Build LIMIT/OFFSET clause
+   */
+  protected buildLimitClause(limit?: number, offset?: number): { clause: string; params: any[] } {
+    const parts: string[] = [];
+    const params: any[] = [];
+
+    if (limit !== undefined && limit > 0) {
+      parts.push('LIMIT ?');
+      params.push(limit);
+    }
+
+    if (offset !== undefined && offset > 0) {
+      parts.push('OFFSET ?');
+      params.push(offset);
+    }
+
+    return {
+      clause: parts.join(' '),
+      params
+    };
+  }
+
+  // Abstract methods that must be implemented by concrete repositories
+  abstract create(data: TCreateData): Promise<T>;
+  abstract createMany(data: TCreateData[]): Promise<T[]>;
+  abstract findById(id: string): Promise<T | null>;
+  abstract findByIds(ids: string[]): Promise<T[]>;
+  abstract update(id: string, data: TUpdateData): Promise<T | null>;
+  abstract delete(id: string): Promise<boolean>;
+
+  // Default implementations that can be overridden
+  async findAll(options?: {
+    limit?: number;
+    offset?: number;
+    orderBy?: string;
+    orderDirection?: 'ASC' | 'DESC';
+    where?: Record<string, any>;
+  }): Promise<T[]> {
+    const whereClause = this.buildWhereClause(options?.where || {});
+    const orderByClause = this.buildOrderByClause(options?.orderBy, options?.orderDirection);
+    const limitClause = this.buildLimitClause(options?.limit, options?.offset);
+
+    const sql = `
+      SELECT * FROM ${this.tableName}
+      ${whereClause.clause}
+      ${orderByClause}
+      ${limitClause.clause}
+    `.trim();
+
+    const params = [...whereClause.params, ...limitClause.params];
+
+    return this.executeQuery<T>(sql, params);
+  }
+
+  async findOne(criteria: Record<string, any>): Promise<T | null> {
+    const whereClause = this.buildWhereClause(criteria);
+
+    const sql = `
+      SELECT * FROM ${this.tableName}
+      ${whereClause.clause}
+      LIMIT 1
+    `;
+
+    return this.executeQueryOne<T>(sql, whereClause.params);
+  }
+
+  async findBy(criteria: Record<string, any>, options?: {
+    limit?: number;
+    offset?: number;
+    orderBy?: string;
+    orderDirection?: 'ASC' | 'DESC';
+  }): Promise<T[]> {
+    const whereClause = this.buildWhereClause(criteria);
+    const orderByClause = this.buildOrderByClause(options?.orderBy, options?.orderDirection);
+    const limitClause = this.buildLimitClause(options?.limit, options?.offset);
+
+    const sql = `
+      SELECT * FROM ${this.tableName}
+      ${whereClause.clause}
+      ${orderByClause}
+      ${limitClause.clause}
+    `.trim();
+
+    const params = [...whereClause.params, ...limitClause.params];
+
+    return this.executeQuery<T>(sql, params);
+  }
+
+  async updateBy(criteria: Record<string, any>, data: TUpdateData): Promise<number> {
+    const whereClause = this.buildWhereClause(criteria);
+
+    if (!whereClause.clause) {
+      throw new Error('Update without WHERE clause is not allowed');
+    }
+
+    const updateFields = Object.keys(data as Record<string, any>);
+    if (updateFields.length === 0) {
+      return 0;
+    }
+
+    const setClause = updateFields.map(field => `${field} = ?`).join(', ');
+    const updateParams = Object.values(data as Record<string, any>);
+
+    const sql = `
+      UPDATE ${this.tableName}
+      SET ${setClause}, updated_at = CURRENT_TIMESTAMP
+      ${whereClause.clause}
+    `;
+
+    const params = [...updateParams, ...whereClause.params];
+    const result = this.executeStatement(sql, params);
+
+    return result.changes;
+  }
+
+  async deleteBy(criteria: Record<string, any>): Promise<number> {
+    const whereClause = this.buildWhereClause(criteria);
+
+    if (!whereClause.clause) {
+      throw new Error('Delete without WHERE clause is not allowed');
+    }
+
+    const sql = `
+      DELETE FROM ${this.tableName}
+      ${whereClause.clause}
+    `;
+
+    const result = this.executeStatement(sql, whereClause.params);
+    return result.changes;
+  }
+
+  async count(criteria?: Record<string, any>): Promise<number> {
+    const whereClause = this.buildWhereClause(criteria || {});
+
+    const sql = `
+      SELECT COUNT(*) as count FROM ${this.tableName}
+      ${whereClause.clause}
+    `;
+
+    const result = this.executeQueryOne<{ count: number }>(sql, whereClause.params);
+    return result?.count || 0;
+  }
+
+  async exists(id: string): Promise<boolean> {
+    const sql = `SELECT 1 FROM ${this.tableName} WHERE id = ? LIMIT 1`;
+    const result = this.executeQueryOne(sql, [id]);
+    return result !== null;
+  }
+
+  async rawQuery<R = any>(sql: string, params: any[] = []): Promise<R[]> {
+    return this.executeQuery<R>(sql, params);
+  }
+
+  async rawQueryOne<R = any>(sql: string, params: any[] = []): Promise<R | null> {
+    return this.executeQueryOne<R>(sql, params);
+  }
+
+  async transaction<R>(callback: () => Promise<R>): Promise<R> {
+    return (this.db as any).db.transaction(callback)();
+  }
+
+  /**
+   * Get performance metrics for this repository
+   */
+  getPerformanceMetrics() {
+    return this.performanceMonitor.exportMetrics();
+  }
+
+  /**
+   * Reset performance metrics
+   */
+  resetPerformanceMetrics() {
+    this.performanceMonitor.reset();
+  }
+}

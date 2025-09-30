@@ -26,6 +26,7 @@ import {
   getServices,
 } from '../electron/serviceManager';
 import { registerAllHandlers } from '../electron/handlers/unifiedHandlers';
+import { registerHandlersWithFactory, shutdownHandlers } from '../electron/handlers/registerHandlers';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
@@ -157,6 +158,9 @@ async function initializeServicesAndHandlers(
     // Set up simplified IPC handlers AFTER services are ready
     logger.info('Registering simplified IPC handlers...');
     try {
+      // Use new factory-based registration for critical handlers
+      await registerHandlersWithFactory(services as any, mainWindow);
+      // Keep legacy registration for remaining handlers
       await registerAllHandlers(services as any, mainWindow);
       logger.info('Simplified IPC handlers registered successfully');
     } catch (error) {
@@ -291,5 +295,6 @@ app.on('window-all-closed', () => {
  */
 app.on('before-quit', async (_event) => {
   logger.info('Application shutting down...');
+  await shutdownHandlers();
   await shutdownServices();
 });

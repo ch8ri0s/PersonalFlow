@@ -6,6 +6,7 @@
 import { logger } from '../../../utils/logger';
 import type { EntityType, EntityService } from '../EntityService';
 import type { SettingsService } from '../SettingsService';
+import { SecureConfigService } from '../SecureConfigService';
 
 interface OpikTrace {
   id: string;
@@ -36,6 +37,7 @@ export class OpikService {
   private endpoint: string;
   private entityService: EntityService;
   private settingsService: SettingsService;
+  private secureConfigService: SecureConfigService;
   private consentChecked: boolean = false;
   private loggingStartedAt: Date | null = null;
   private initialized: boolean = false;
@@ -46,7 +48,8 @@ export class OpikService {
 
     this.entityService = entityService;
     this.settingsService = settingsService;
-    this.endpoint = process.env.OPIK_ENDPOINT || 'http://localhost:5173';
+    this.secureConfigService = new SecureConfigService((entityService as any).db);
+    this.endpoint = 'http://localhost:5173'; // Default endpoint
     // DO NOT call initialize() here - must be called explicitly
   }
 
@@ -55,7 +58,8 @@ export class OpikService {
       logger.warn('OpikService already initialized');
       return;
     }
-    this.apiKey = process.env.OPIK_API_KEY || null;
+    this.apiKey = await this.secureConfigService.getOAuthCredential('opik', 'api_key');
+    this.endpoint = await this.secureConfigService.getOAuthCredential('opik', 'endpoint') || 'http://localhost:5173';
     this.enabled = !!this.apiKey;
 
     if (this.enabled) {

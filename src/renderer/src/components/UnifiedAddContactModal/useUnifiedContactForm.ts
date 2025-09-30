@@ -40,11 +40,10 @@ export function useUnifiedContactForm(
 
   const [formData, _setFormData] = useState<UnifiedContactFormData>(() => {
     const base = createInitial();
-    const merged = {
+    return {
       ...base,
       ...(options.initial || {}),
     } as UnifiedContactFormData;
-    return merged;
   });
 
   const validation = useMemo(() => validateContactForm(formData), [formData]);

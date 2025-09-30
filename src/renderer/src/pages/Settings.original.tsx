@@ -1,11 +1,7 @@
+/* eslint-disable max-lines, max-lines-per-function, complexity, max-depth, sonarjs/cognitive-complexity, no-undef, @typescript-eslint/no-unused-vars -- Legacy settings implementation with inline state management, kept for reference during refactoring */
 import React, { FC, useState, useEffect } from 'react';
 import { Check, Info, AlertCircle, Loader2, Mail, Contact } from 'lucide-react';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '../ui';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
 import { Alert, AlertDescription } from '../ui';
 import useTranslation from '../hooks/useTranslation';
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
@@ -550,9 +546,9 @@ const SettingsPage: FC<SettingsProps> = ({
 
         logger.info('Auto-saving settings');
 
-        if (window.kg?.saveSettings) {
+        if (window.kg?.settings?.update) {
           try {
-            await window.kg.saveSettings(settingsToSave);
+            await window.kg.settings.update(settingsToSave);
           } catch (error) {
             throw new Error(
               error instanceof Error ? error.message : 'Failed to save settings'

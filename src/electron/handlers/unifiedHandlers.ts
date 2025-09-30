@@ -6,13 +6,16 @@
 import { ipcMain, shell, BrowserWindow } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as yaml from 'js-yaml';
 
 let mainWindow: BrowserWindow | null = null;
 
 /**
  * Register all KG IPC handlers - TRUE Knowledge Graph architecture
  */
-export function registerAllHandlers(services: Services, window: BrowserWindow): void {
+export async function registerAllHandlers(services: Services, window: BrowserWindow): Promise<void> {
   mainWindow = window;
 
   logger.info('Registering Knowledge Graph unified handlers...');
@@ -73,22 +76,11 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
     }
   });
 
-  ipcMain.handle('kg:entity:query', async (_, params: { sql: string; params?: any[] }) => {
-    try {
-      const db = services.kgEntityService?.['db'] as any;
-      if (!db || !db.db) {
-        return { success: false, error: 'Database not available' };
-      }
-
-      const stmt = db.db.prepare(params.sql);
-      const results = stmt.all(...(params.params || []));
-
-      return { success: true, data: results };
-    } catch (error) {
-      logger.error('Entity query error:', error as any);
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
-    }
-  });
+  // SQL INJECTION VULNERABILITY REMOVED - Direct SQL queries are not allowed
+  // Use specific service methods instead:
+  // - services.kgEntityService for entity operations
+  // - services.kgSearchService for search operations
+  // - services.kgRelationshipService for relationship queries
 
   // ===== RELATIONSHIP OPERATIONS =====
   ipcMain.handle('kg:relation:create', async (_, params: { fromId: string; toId: string; type: string; properties?: any }) => {
@@ -510,6 +502,35 @@ export function registerAllHandlers(services: Services, window: BrowserWindow): 
     }
   });
 
+  // ===== MINIMAL COMPATIBILITY HANDLERS =====
+  // These are temporary stubs for UI compatibility - data should be stored as KG entities
+
+  ipcMain.handle('getAvailablePrompts', async () => {
+    // In KG architecture, prompts would be entities of type 'Prompt'
+    // For now, return empty to prevent UI errors
+    return { success: true, data: [] };
+  });
+
+
+  // ===== REGISTER SPECIALIZED HANDLERS =====
+  try {
+    const { registerGmailHandlers } = await import('./gmailHandlers');
+    const { registerLinkedInHandlers } = await import('./linkedinHandlers');
+    const { registerAiHandlers } = await import('./aiHandlers');
+    const { registerAnalyticsHandlers } = await import('./analyticsHandlers');
+    const { registerMacContactHandlers } = await import('./macContactHandlers');
+
+    registerGmailHandlers(services);
+    registerLinkedInHandlers(services);
+    registerAiHandlers();
+    registerAnalyticsHandlers(services);
+    registerMacContactHandlers();
+
+    logger.info('Specialized handlers registered successfully');
+  } catch (error) {
+    logger.error('Failed to register specialized handlers:', error as any);
+  }
+
   const endTime = Date.now();
   logger.info(`Knowledge Graph unified handlers registered in ${endTime - startTime}ms`);
   logger.info('TRUE KG-first architecture now active - 7 core services only');
@@ -527,7 +548,7 @@ export function sendToRenderer(channel: string, data: any): void {
 /**
  * Cleanup handlers on shutdown
  */
-export function cleanupHandlers(): void {
+export async function cleanupHandlers(): Promise<void> {
   const kgChannels = [
     // Entity operations
     'kg:entity:create', 'kg:entity:get', 'kg:entity:update', 'kg:entity:delete',
@@ -566,12 +587,34 @@ export function cleanupHandlers(): void {
 
   // Add system operations
   const systemChannels = [
-    'kg:system:isReady', 'kg:system:operation'
+    'kg:system:isReady', 'kg:system:operation',
+    'getAvailablePrompts',
+    'system:open-external', 'contact:streamlined:create',
+    'contact:streamlined:companyConfirmation'
   ];
 
   [...kgChannels, ...systemChannels].forEach(channel => {
     ipcMain.removeHandler(channel);
   });
+
+  // Cleanup specialized handlers
+  try {
+    const { cleanupGmailHandlers } = await import('./gmailHandlers');
+    const { cleanupLinkedInHandlers } = await import('./linkedinHandlers');
+    const { cleanupAiHandlers } = await import('./aiHandlers');
+    const { cleanupAnalyticsHandlers } = await import('./analyticsHandlers');
+    const { cleanupMacContactHandlers } = await import('./macContactHandlers');
+
+    cleanupGmailHandlers();
+    cleanupLinkedInHandlers();
+    cleanupAiHandlers();
+    cleanupAnalyticsHandlers();
+    cleanupMacContactHandlers();
+
+    logger.info('Specialized handlers cleaned up');
+  } catch (error) {
+    logger.error('Failed to cleanup specialized handlers:', error as any);
+  }
 
   logger.info('Knowledge Graph unified handlers cleaned up');
 }

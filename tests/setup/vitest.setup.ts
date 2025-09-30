@@ -453,6 +453,7 @@ const electronMock = {
   ipcMain: {
     handle: vi.fn(),
     on: vi.fn(),
+    removeHandler: vi.fn(),
     removeAllListeners: vi.fn(),
   },
   ipcRenderer: {
@@ -505,6 +506,31 @@ vi.hoisted(() => {
 });
 
 vi.mock('electron', () => electronMock);
+
+// Mock electron-updater for auto-update functionality
+vi.mock('electron-updater', () => ({
+  autoUpdater: {
+    checkForUpdates: vi.fn().mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
+    checkForUpdatesAndNotify: vi.fn().mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
+    downloadUpdate: vi.fn().mockResolvedValue([]),
+    quitAndInstall: vi.fn(),
+    on: vi.fn(),
+    once: vi.fn(),
+    removeListener: vi.fn(),
+    removeAllListeners: vi.fn(),
+    setFeedURL: vi.fn(),
+    getFeedURL: vi.fn().mockReturnValue('https://example.com/updates'),
+    currentVersion: {
+      version: '1.0.0',
+    },
+  },
+}));
+
+// Mock simpleUpdateHandlers to prevent import errors in tests
+vi.mock('../../src/electron/handlers/simpleUpdateHandlers', () => ({
+  registerSimpleUpdateHandlers: vi.fn().mockResolvedValue(undefined),
+  cleanupUpdateHandlers: vi.fn(),
+}));
 
 // Mock SecureStorageService
 vi.mock('../../src/services/SecureStorageService', () => ({

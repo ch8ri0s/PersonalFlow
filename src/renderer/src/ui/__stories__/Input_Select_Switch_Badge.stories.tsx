@@ -51,4 +51,3 @@ export const Badges: Story = {
     </div>
   ),
 };
-

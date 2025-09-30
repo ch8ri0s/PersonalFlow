@@ -85,6 +85,19 @@ const userAPI = {
   setPreference: (key: string, value: any) => ipcRenderer.invoke('kg:user:setPreference', { key, value })
 };
 
+const analyticsAPI = {
+  getStatus: () => ipcRenderer.invoke('analytics:getStatus'),
+  page: (page: string, properties?: Record<string, any>) =>
+    ipcRenderer.invoke('analytics:page', { page, properties }),
+  track: (event: string, properties?: Record<string, any>) =>
+    ipcRenderer.invoke('analytics:track', { event, properties }),
+  requestConsent: (params: { analyticsEnabled: boolean; allowErrorReporting: boolean; allowUsageMetrics: boolean }) =>
+    ipcRenderer.invoke('analytics:requestConsent', params),
+  setConsent: (consent: boolean) =>
+    ipcRenderer.invoke('analytics:setConsent', { consent }),
+  flush: () => ipcRenderer.invoke('analytics:flush')
+};
+
 // Simplified event validation without dictionary or array methods
 const isValidEvent = (channel: string): boolean => {
   return channel === 'sync-progress' ||
@@ -94,7 +107,8 @@ const isValidEvent = (channel: string): boolean => {
          channel === 'update-downloaded' ||
          channel === 'download-progress' ||
          channel === 'data-changed' ||
-         channel === 'linkedin:profileCandidates';
+         channel === 'linkedin:profileCandidates' ||
+         channel === 'kg:change';  // Added for Knowledge Graph real-time updates
 };
 
 const systemAPI = {
@@ -189,6 +203,7 @@ contextBridge.exposeInMainWorld('kg', {
   intelligence: intelligenceAPI,
   settings: settingsAPI,
   user: userAPI,
+  analytics: analyticsAPI,
   on: eventAPI.on,
   off: eventAPI.off,
   removeAllListeners: eventAPI.removeAllListeners

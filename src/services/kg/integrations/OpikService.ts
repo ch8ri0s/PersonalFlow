@@ -4,7 +4,8 @@
  */
 
 import { logger } from '../../../utils/logger';
-import { EntityType } from '../EntityService';
+import type { EntityType, EntityService } from '../EntityService';
+import type { SettingsService } from '../SettingsService';
 
 interface OpikTrace {
   id: string;
@@ -33,20 +34,112 @@ export class OpikService {
   private spans: Map<string, OpikSpan> = new Map();
   private apiKey: string | null = null;
   private endpoint: string;
+  private entityService: EntityService;
+  private settingsService: SettingsService;
+  private consentChecked: boolean = false;
+  private loggingStartedAt: Date | null = null;
+  private initialized: boolean = false;
 
-  constructor() {
-    this.initialize();
+  constructor(entityService: EntityService, settingsService: SettingsService) {
+    if (!entityService) throw new Error('EntityService is required for OpikService');
+    if (!settingsService) throw new Error('SettingsService is required for OpikService');
+
+    this.entityService = entityService;
+    this.settingsService = settingsService;
     this.endpoint = process.env.OPIK_ENDPOINT || 'http://localhost:5173';
+    // DO NOT call initialize() here - must be called explicitly
   }
 
-  private initialize(): void {
+  async initialize(): Promise<void> {
+    if (this.initialized) {
+      logger.warn('OpikService already initialized');
+      return;
+    }
     this.apiKey = process.env.OPIK_API_KEY || null;
     this.enabled = !!this.apiKey;
 
     if (this.enabled) {
+      // Check for consent if services are available
+      if (this.entityService && this.settingsService) {
+        await this.checkOrCreateConsent();
+      }
       logger.info('Opik observability initialized');
     } else {
       logger.info('Opik observability disabled (no API key)');
+    }
+
+    this.initialized = true;
+  }
+
+  /**
+   * Check for existing consent or create new one
+   */
+  private async checkOrCreateConsent(): Promise<void> {
+    if (!this.entityService || this.consentChecked) return;
+
+    try {
+      // Check for existing consent
+      const consents = await this.entityService.queryEntities({
+        type: 'Consent',
+        properties: { consent_type: 'opik_observability' }
+      });
+
+      if (!consents.success || !consents.data || consents.data.length === 0) {
+        // Create consent entity
+        await this.entityService.createEntity({
+          type: 'Consent',
+          data: {
+            consent_type: 'opik_observability',
+            granted: true,
+            purpose: 'LLM observability and performance monitoring',
+            data_categories: ['performance_metrics', 'llm_traces', 'system_telemetry'],
+            granted_at: new Date(),
+            revocable: true,
+            integration_name: 'Opik',
+            auto_granted: true, // Auto-granted based on API key presence
+            notice: 'Opik observability enabled for development and debugging'
+          }
+        } as any);
+        logger.info('Created Opik observability consent entity');
+        this.loggingStartedAt = new Date();
+        logger.info(`Opik logging started at: ${this.loggingStartedAt.toISOString()}`);
+      }
+
+      this.consentChecked = true;
+    } catch (error) {
+      logger.error('Failed to check/create Opik consent:', error as any);
+    }
+  }
+
+  /**
+   * Revoke consent and disable Opik
+   */
+  async revokeConsent(): Promise<void> {
+    if (!this.entityService) return;
+
+    try {
+      const consents = await this.entityService.queryEntities({
+        type: 'Consent',
+        properties: { consent_type: 'opik_observability', granted: true }
+      });
+
+      if (consents.success && consents.data && consents.data.length > 0) {
+        for (const consent of consents.data) {
+          await this.entityService.updateEntity({
+            id: consent.id,
+            data: {
+              granted: false,
+              revoked_at: new Date(),
+              revoked_reason: 'User disabled Opik observability'
+            }
+          });
+        }
+      }
+
+      this.enabled = false;
+      logger.info('Opik observability consent revoked');
+    } catch (error) {
+      logger.error('Failed to revoke Opik consent:', error as any);
     }
   }
 
@@ -56,7 +149,21 @@ export class OpikService {
     input: any,
     metadata?: Record<string, any>
   ): Promise<string> {
+    // Check consent before logging - if no consent, no logs
     if (!this.enabled) return 'disabled';
+
+    // Check consent status
+    const hasConsent = await this.hasOpikConsent();
+    if (!hasConsent) {
+      // No consent = no logs
+      return 'no-consent';
+    }
+
+    // Ensure logging timestamp is recorded
+    if (!this.loggingStartedAt) {
+      this.loggingStartedAt = new Date();
+      logger.info(`Opik logging started at: ${this.loggingStartedAt.toISOString()}`);
+    }
 
     const traceId = `trace_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
@@ -213,6 +320,25 @@ export class OpikService {
 
     for (const [traceId, trace] of this.traces) {
       await this.endTrace(traceId, null, 'Flushed on shutdown');
+    }
+  }
+
+  /**
+   * Check if Opik consent is granted
+   */
+  private async hasOpikConsent(): Promise<boolean> {
+    if (!this.entityService) return this.enabled;
+
+    try {
+      const consents = await this.entityService.queryEntities({
+        type: 'Consent',
+        properties: { consent_type: 'opik_observability', granted: true }
+      });
+
+      return !!(consents.success && consents.data && consents.data.length > 0);
+    } catch (error) {
+      logger.error('Failed to check Opik consent:', error as any);
+      return false;
     }
   }
 

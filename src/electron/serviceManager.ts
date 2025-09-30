@@ -21,6 +21,12 @@ import { WorkflowService } from '../services/kg/WorkflowService';
 import { SettingsService } from '../services/kg/SettingsService';
 import { UserService } from '../services/kg/UserService';
 
+// Integration services (KG-compatible)
+import { GmailService } from '../services/kg/integrations/GmailService';
+import { LinkedInService } from '../services/kg/integrations/LinkedInService';
+import { OpikService } from '../services/kg/integrations/OpikService';
+import { PostHogService } from '../services/kg/integrations/PostHogService';
+
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
 import { ValidationService } from '../services/kg/ValidationService';
@@ -140,6 +146,23 @@ export async function initializeServices(): Promise<Services> {
     await kgUserService.initialize();
     logger.info('UserService initialized');
 
+    // Initialize integration services (KG-compatible)
+    const gmailService = new GmailService(kgEntityService, kgSettingsService);
+    await gmailService.initialize();
+    logger.info('GmailService initialized (KG-compatible)');
+
+    const linkedinService = new LinkedInService(kgEntityService, kgSettingsService);
+    await linkedinService.initialize();
+    logger.info('LinkedInService initialized (KG-compatible)');
+
+    const opikService = new OpikService(kgEntityService, kgSettingsService);
+    await opikService.initialize();
+    logger.info('OpikService initialized (KG-compatible)');
+
+    const postHogService = new PostHogService(kgEntityService, kgSettingsService);
+    await postHogService.initialize();
+    logger.info('PostHogService initialized (KG-compatible)');
+
     // Create the services object with ONLY KG services
     services = {
       db: db as any,
@@ -159,11 +182,12 @@ export async function initializeServices(): Promise<Services> {
       contactEnhancementService: null,
       contactIntelligenceService: null,
       analyticsService: null,
-      postHogAnalyticsService: null,
-      gmailService: null,
+      postHogAnalyticsService: postHogService as any,
+      gmailService: gmailService as any,
+      linkedInService: linkedinService as any,
       biometricAuthenticationService: null,
       relationshipIntelligenceService: null,
-      opikService: null,
+      opikService: opikService as any,
       promptManager: null,
       companyService: null,
       companyExtractionService: null,
@@ -233,25 +257,46 @@ export async function shutdownServices(): Promise<void> {
   logger.info('Shutting down Knowledge Graph services...');
 
   try {
-    // Shutdown the 7 core KG services
-    if (services.kgUserService) {
-      await services.kgUserService.shutdown();
+    // Shutdown integration services first (depend on KG services)
+    if (services.postHogAnalyticsService && typeof services.postHogAnalyticsService.flush === 'function') {
+      await services.postHogAnalyticsService.flush();
     }
-    if (services.kgSettingsService) {
-      await services.kgSettingsService.shutdown();
+    if (services.opikService && typeof services.opikService.flush === 'function') {
+      await services.opikService.flush();
     }
+
+    // Shutdown KG services in reverse dependency order
+    // WorkflowService depends on Entity, Relationship, Search, Intelligence
     if (services.kgWorkflowService) {
       await services.kgWorkflowService.shutdown();
     }
+
+    // IntelligenceService depends on Entity, Relationship, Search
     if (services.kgIntelligenceService) {
       await services.kgIntelligenceService.shutdown();
     }
+
+    // UserService depends on Entity, Settings
+    if (services.kgUserService) {
+      await services.kgUserService.shutdown();
+    }
+
+    // SettingsService depends on Entity
+    if (services.kgSettingsService) {
+      await services.kgSettingsService.shutdown();
+    }
+
+    // SearchService depends on DB
     if (services.kgSearchService) {
       await services.kgSearchService.shutdown();
     }
+
+    // RelationshipService depends on DB
     if (services.kgRelationshipService) {
       await services.kgRelationshipService.shutdown();
     }
+
+    // EntityService depends on DB
     if (services.kgEntityService) {
       await services.kgEntityService.shutdown();
     }

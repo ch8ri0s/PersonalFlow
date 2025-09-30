@@ -502,7 +502,7 @@ class UnifiedDataService {
         return contact;
       });
     } catch (error) {
-      logger.error('Error loading contact relationships in batch:', error);
+      logger.error('Error loading contact relationships in batch:', error as Record<string, any>);
       return entities.map(entity => {
         const contact = this.entityToContactBase(entity);
         contact.emails = [];
@@ -523,38 +523,31 @@ class UnifiedDataService {
     try {
       const results: Record<string, any[]> = {};
 
-      const batchQuery = `SELECT r.from_entity_id, e.* FROM relations r
-                          JOIN entities e ON r.to_entity_id = e.id
-                          WHERE r.from_entity_id IN (${contactIds.map(() => '?').join(',')})
-                          AND r.relation_type = 'has_email'
-                          AND r.is_current = 1
-                          AND e.is_current = 1`;
-
-      const rawResult = await window.kg.invoke('kg:entity:query', {
-        sql: batchQuery,
-        params: contactIds
-      });
-
-      if (rawResult?.success && rawResult.data) {
-        rawResult.data.forEach((row: any) => {
-          const contactId = row.from_entity_id;
-          if (!results[contactId]) results[contactId] = [];
-
-          const emailProps = typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties;
-          results[contactId].push({
-            id: row.id,
-            contact_id: contactId,
-            email: emailProps?.address || row.name,
-            type: emailProps?.subtype || 'work',
-            is_primary: emailProps?.is_primary || false,
-            created_at: row.created_at
-          });
+      // Use proper service methods instead of raw SQL
+      for (const contactId of contactIds) {
+        const relationResult = await window.kg.relation.traverse(contactId, {
+          relation_type: 'has_email',
+          include_properties: true
         });
+
+        if (relationResult?.success && relationResult.data) {
+          results[contactId] = relationResult.data.map((rel: any) => {
+            const emailProps = rel.to_entity?.properties || {};
+            return {
+              id: rel.to_entity?.id,
+              contact_id: contactId,
+              email: emailProps.address || rel.to_entity?.name,
+              type: emailProps.subtype || 'work',
+              is_primary: emailProps.is_primary || false,
+              created_at: rel.to_entity?.created_at
+            };
+          });
+        }
       }
 
       return results;
     } catch (error) {
-      logger.error('Error loading emails for contacts:', error);
+      logger.error('Error loading emails for contacts:', error as Record<string, any>);
       return {};
     }
   }
@@ -565,39 +558,32 @@ class UnifiedDataService {
     try {
       const results: Record<string, any[]> = {};
 
-      const batchQuery = `SELECT r.from_entity_id, e.* FROM relations r
-                          JOIN entities e ON r.to_entity_id = e.id
-                          WHERE r.from_entity_id IN (${contactIds.map(() => '?').join(',')})
-                          AND r.relation_type = 'has_phone'
-                          AND r.is_current = 1
-                          AND e.is_current = 1`;
-
-      const rawResult = await window.kg.invoke('kg:entity:query', {
-        sql: batchQuery,
-        params: contactIds
-      });
-
-      if (rawResult?.success && rawResult.data) {
-        rawResult.data.forEach((row: any) => {
-          const contactId = row.from_entity_id;
-          if (!results[contactId]) results[contactId] = [];
-
-          const phoneProps = typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties;
-          results[contactId].push({
-            id: row.id,
-            contact_id: contactId,
-            phone: phoneProps?.number || row.name,
-            type: phoneProps?.subtype || 'work',
-            is_whatsapp: phoneProps?.is_whatsapp || false,
-            is_primary: phoneProps?.is_primary || false,
-            created_at: row.created_at
-          });
+      // Use proper service methods instead of raw SQL
+      for (const contactId of contactIds) {
+        const relationResult = await window.kg.relation.traverse(contactId, {
+          relation_type: 'has_phone',
+          include_properties: true
         });
+
+        if (relationResult?.success && relationResult.data) {
+          results[contactId] = relationResult.data.map((rel: any) => {
+            const phoneProps = rel.to_entity?.properties || {};
+            return {
+              id: rel.to_entity?.id,
+              contact_id: contactId,
+              phone: phoneProps.number || rel.to_entity?.name,
+              type: phoneProps.subtype || 'work',
+              is_whatsapp: phoneProps.is_whatsapp || false,
+              is_primary: phoneProps.is_primary || false,
+              created_at: rel.to_entity?.created_at
+            };
+          });
+        }
       }
 
       return results;
     } catch (error) {
-      logger.error('Error loading phones for contacts:', error);
+      logger.error('Error loading phones for contacts:', error as Record<string, any>);
       return {};
     }
   }

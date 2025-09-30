@@ -40,18 +40,17 @@ export default defineConfig({
     teardownTimeout: 10000,
     maxConcurrency: process.env.CI ? 1 : 5,
 
-    // Worker configuration to prevent memory leaks
-    pool: 'threads',
+    // Worker configuration - disable pooling for better-sqlite3 compatibility
+    pool: 'forks',
     poolOptions: {
-      threads: {
-        singleThread: false,
-        isolate: true,
-        useAtomics: false,
-        minThreads: 1,
-        maxThreads: process.env.CI ? 2 : 4,
+      forks: {
+        singleFork: true, // Run all tests in single process for database operations
+        isolate: false,
+        minForks: 1,
+        maxForks: 1,
       },
     },
-    isolate: true,
+    isolate: false,
     fileParallelism: false,
 
     // Coverage configuration

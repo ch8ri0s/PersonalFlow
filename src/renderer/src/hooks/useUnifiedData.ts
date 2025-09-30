@@ -1,12 +1,17 @@
 /**
  * Unified Data Hook - Knowledge Graph First
- * 
+ *
  * Single hook interface for all domain data with automatic service readiness,
  * caching, real-time updates, and error handling.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { dataService, UnifiedQuery, QueryResult, Change } from '../services/UnifiedDataService';
+import {
+  dataService,
+  UnifiedQuery,
+  QueryResult,
+  Change,
+} from '../services/UnifiedDataService';
 import { useServiceReadiness } from './app/useServiceReadiness';
 import { logger } from '../utils/logger';
 
@@ -15,17 +20,17 @@ interface UseUnifiedDataOptions {
    * Skip automatic fetching on mount
    */
   skip?: boolean;
-  
+
   /**
    * Enable real-time subscriptions for updates
    */
   realtime?: boolean;
-  
+
   /**
    * Use cached data if available (default: true)
    */
   useCache?: boolean;
-  
+
   /**
    * Refetch interval in milliseconds
    */
@@ -51,22 +56,24 @@ export function useUnifiedData<T = any>(
     skip = false,
     realtime = true,
     useCache = true,
-    refetchInterval
+    refetchInterval,
   } = options;
 
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(!skip);
   const [error, setError] = useState<string | null>(null);
-  
+
   const { ready: servicesReady } = useServiceReadiness();
   const queryRef = useRef(query);
+  // eslint-disable-next-line no-undef -- NodeJS types available in Electron renderer
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  
+
   // Update query ref when query changes
   useEffect(() => {
     queryRef.current = query;
   }, [query]);
 
+  // eslint-disable-next-line complexity -- Data fetching requires cache checks, service calls, and error handling
   const fetchData = useCallback(async (): Promise<void> => {
     if (skip || !servicesReady) return;
 
@@ -91,7 +98,10 @@ export function useUnifiedData<T = any>(
       if (result.success) {
         setData(result.data);
         setError(null);
-        logger.debug('Fetched data successfully:', { query, dataCount: Array.isArray(result.data) ? result.data.length : 1 });
+        logger.debug('Fetched data successfully:', {
+          query,
+          dataCount: Array.isArray(result.data) ? result.data.length : 1,
+        });
       } else {
         setError(result.error || 'Unknown error occurred');
         logger.error('Failed to fetch data:', { query, error: result.error });
@@ -116,16 +126,17 @@ export function useUnifiedData<T = any>(
   useEffect(() => {
     if (!realtime || skip) return;
 
-    const unsubscribe = dataService.subscribe(query.entityType, (changes: Change[]) => {
+    return dataService.subscribe(query.entityType, (changes: Change[]) => {
       // Check if any change affects our query
-      const relevantChange = changes.some(change => {
+      // eslint-disable-next-line max-nested-callbacks -- Real-time subscription requires nested event handlers for change detection
+      const relevantChange = changes.some((change) => {
         if (change.entityType !== query.entityType) return false;
-        
+
         // If we're fetching a specific ID, only update if that ID changed
         if (query.id) {
           return change.entityId === query.id;
         }
-        
+
         // For list queries, any change to the entity type is relevant
         return true;
       });
@@ -135,8 +146,6 @@ export function useUnifiedData<T = any>(
         fetchData();
       }
     });
-
-    return unsubscribe;
   }, [query, realtime, skip, fetchData]);
 
   // Refetch interval
@@ -166,7 +175,7 @@ export function useUnifiedData<T = any>(
     loading,
     error,
     refetch: fetchData,
-    clearCache
+    clearCache,
   };
 }
 
@@ -203,49 +212,61 @@ export function useUnifiedMutation<T = any>() {
   return {
     mutate,
     loading,
-    error
+    error,
   };
 }
 
 /**
  * Convenience hooks for common entity types
  */
-export function useContacts(filters?: Record<string, any>, relations?: string[]) {
+export function useContacts(
+  filters?: Record<string, any>,
+  relations?: string[]
+) {
   return useUnifiedData({
     entityType: 'contact',
     operation: 'get',
     filters,
-    relations
+    relations,
   });
 }
 
 export function useContact(id: string, relations?: string[]) {
-  return useUnifiedData({
-    entityType: 'contact',
-    operation: 'get',
-    id,
-    relations
-  }, {
-    skip: !id
-  });
+  return useUnifiedData(
+    {
+      entityType: 'contact',
+      operation: 'get',
+      id,
+      relations,
+    },
+    {
+      skip: !id,
+    }
+  );
 }
 
-export function useCompanies(filters?: Record<string, any>, relations?: string[]) {
+export function useCompanies(
+  filters?: Record<string, any>,
+  relations?: string[]
+) {
   return useUnifiedData({
     entityType: 'company',
     operation: 'get',
     filters,
-    relations
+    relations,
   });
 }
 
 export function useCompany(id: string, relations?: string[]) {
-  return useUnifiedData({
-    entityType: 'company',
-    operation: 'get',
-    id,
-    relations
-  }, {
-    skip: !id
-  });
+  return useUnifiedData(
+    {
+      entityType: 'company',
+      operation: 'get',
+      id,
+      relations,
+    },
+    {
+      skip: !id,
+    }
+  );
 }

@@ -147,7 +147,10 @@ describe('IPC | entity:create Company (KG-first)', () => {
       size: '50-100 employees',
     };
 
-    const res = await invoke('kg:entity:create', { type: 'Company', data: payload });
+    const res = await invoke('kg:entity:create', {
+      type: 'Company',
+      data: payload,
+    });
 
     expect(entityService.createEntity).toHaveBeenCalledWith('Company', payload);
     expect(res?.success).toBe(true);
@@ -190,7 +193,10 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     expect(res?.success).toBe(false);
     expect(res?.error).toContain('name is required');
-    expect(entityService.createEntity).toHaveBeenCalledWith('Company', invalidPayload);
+    expect(entityService.createEntity).toHaveBeenCalledWith(
+      'Company',
+      invalidPayload
+    );
   });
 
   it('creates Company with Contact relationship', async () => {
@@ -251,14 +257,19 @@ describe('IPC | entity:create Company (KG-first)', () => {
     const { ipcMain, invoke } = createFakeIpc();
 
     const entityService = {
-      createEntity: vi.fn()
+      createEntity: vi
+        .fn()
         .mockResolvedValueOnce({
           success: true,
           data: {
             id: 'company-startup',
             type: 'Company',
             name: 'StartupCorp',
-            properties: { name: 'StartupCorp', industry: 'FinTech', stage: 'Series A' },
+            properties: {
+              name: 'StartupCorp',
+              industry: 'FinTech',
+              stage: 'Series A',
+            },
           },
         })
         .mockResolvedValueOnce({
@@ -267,7 +278,11 @@ describe('IPC | entity:create Company (KG-first)', () => {
             id: 'company-enterprise',
             type: 'Company',
             name: 'Enterprise Inc',
-            properties: { name: 'Enterprise Inc', industry: 'Manufacturing', size: '1000+ employees' },
+            properties: {
+              name: 'Enterprise Inc',
+              industry: 'Manufacturing',
+              size: '1000+ employees',
+            },
           },
         }),
     };
@@ -313,4 +328,3 @@ describe('IPC | entity:create Company (KG-first)', () => {
     expect(enterprise?.data?.properties?.size).toBe('1000+ employees');
   });
 });
-

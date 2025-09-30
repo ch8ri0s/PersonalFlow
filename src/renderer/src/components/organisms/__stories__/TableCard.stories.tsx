@@ -64,4 +64,3 @@ export const Default: Story = {
     </TableCard>
   ),
 };
-

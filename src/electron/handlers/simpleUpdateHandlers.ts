@@ -5,7 +5,6 @@
 
 import { ipcMain, BrowserWindow, app, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import { UnifiedHandlerFactory } from './UnifiedHandlerFactory';
 import { logger } from '../../utils/logger';
 import { SimpleVersionCheckService } from '../../services/update/SimpleVersionCheckService';
 
@@ -50,7 +49,10 @@ function configureAutoUpdater(): void {
         const updateFile = info.downloadedFile || info.path;
         if (updateFile) {
           logger.info('Verifying update file hash', { file: updateFile });
-          const isValid = await versionCheckService.verifyFileHash(updateFile, info.sha512);
+          const isValid = await versionCheckService.verifyFileHash(
+            updateFile,
+            info.sha512
+          );
           if (!isValid) {
             logger.error('Update file hash verification failed');
             sendStatusUpdate('verification-failed');
@@ -59,7 +61,9 @@ function configureAutoUpdater(): void {
           logger.info('Update file hash verified successfully');
         }
       } catch (error) {
-        logger.error('Hash verification error:', error);
+        logger.error('Hash verification error:', {
+          error: error instanceof Error ? error.message : String(error),
+        });
         sendStatusUpdate('verification-failed');
         return;
       }
@@ -101,47 +105,38 @@ function sendProgressUpdate(percent: number): void {
  */
 function registerVersionCheckHandler(): void {
   // Handler: Check for updates (for About dialog)
-  UnifiedHandlerFactory.createCustomHandler(
-    ipcMain,
-    'version:check',
-    async () => {
-      try {
-        if (isCheckingUpdate) {
-          return {
-            success: false,
-            error: 'Update check already in progress',
-          };
-        }
-
-        if (!versionCheckService) {
-          return {
-            success: false,
-            error: 'Version check service not available',
-          };
-        }
-
-        isCheckingUpdate = true;
-        const result = await versionCheckService.checkForUpdates();
-        isCheckingUpdate = false;
-
-        return result;
-      } catch (error) {
-        isCheckingUpdate = false;
-        logger.error('Version check failed:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
+  ipcMain.handle('version:check', async () => {
+    try {
+      if (isCheckingUpdate) {
         return {
           success: false,
-          error:
-            error instanceof Error ? error.message : 'Version check failed',
+          error: 'Update check already in progress',
         };
       }
-    },
-    {
-      context: 'Update Handler',
-      operation: 'Check Version',
+
+      if (!versionCheckService) {
+        return {
+          success: false,
+          error: 'Version check service not available',
+        };
+      }
+
+      isCheckingUpdate = true;
+      const result = await versionCheckService.checkForUpdates();
+      isCheckingUpdate = false;
+
+      return result;
+    } catch (error) {
+      isCheckingUpdate = false;
+      logger.error('Version check failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Version check failed',
+      };
     }
-  );
+  });
 }
 
 /**
@@ -149,50 +144,42 @@ function registerVersionCheckHandler(): void {
  */
 function registerAppInfoHandler(): void {
   // Handler: Get current app info (for About dialog)
-  UnifiedHandlerFactory.createCustomHandler(
-    ipcMain,
-    'version:getInfo',
-    async () => {
-      try {
-        const appInfo = {
-          current: app.getVersion(),
-          updateAvailable: false,
-          // Additional system info for AboutModal
-          version: app.getVersion(),
-          platform: process.platform,
-          arch: process.arch,
-          electronVersion: process.versions.electron,
-          nodeVersion: process.versions.node,
-          chromeVersion: process.versions.chrome,
-          isDev: !app.isPackaged,
-          appPath: app.getAppPath(),
-        };
+  ipcMain.handle('version:getInfo', async () => {
+    try {
+      const appInfo = {
+        current: app.getVersion(),
+        updateAvailable: false,
+        // Additional system info for AboutModal
+        version: app.getVersion(),
+        platform: process.platform,
+        arch: process.arch,
+        electronVersion: process.versions.electron,
+        nodeVersion: process.versions.node,
+        chromeVersion: process.versions.chrome,
+        isDev: !app.isPackaged,
+        appPath: app.getAppPath(),
+      };
 
-        return {
-          success: true,
-          data: appInfo,
-        };
-      } catch (error) {
-        logger.error('Failed to get app info:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return {
-          success: true,
-          data: {
-            current: app.getVersion(),
-            version: app.getVersion(),
-            updateAvailable: false,
-            isDev: !app.isPackaged,
-            platform: process.platform,
-          },
-        };
-      }
-    },
-    {
-      context: 'Update Handler',
-      operation: 'Get App Info',
+      return {
+        success: true,
+        data: appInfo,
+      };
+    } catch (error) {
+      logger.error('Failed to get app info:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        success: true,
+        data: {
+          current: app.getVersion(),
+          version: app.getVersion(),
+          updateAvailable: false,
+          isDev: !app.isPackaged,
+          platform: process.platform,
+        },
+      };
     }
-  );
+  });
 }
 
 /**
@@ -200,29 +187,21 @@ function registerAppInfoHandler(): void {
  */
 function registerOpenReleasesHandler(): void {
   // Handler: Open GitHub releases page (manual download)
-  UnifiedHandlerFactory.createCustomHandler(
-    ipcMain,
-    'version:openReleases',
-    async () => {
-      try {
-        const url = 'https://github.com/ch8ri0s/PersonalFlow/releases';
-        await shell.openExternal(url);
-        return { success: true };
-      } catch (error) {
-        logger.error('Failed to open releases page:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return {
-          success: false,
-          error: 'Failed to open releases page',
-        };
-      }
-    },
-    {
-      context: 'Update Handler',
-      operation: 'Open Releases Page',
+  ipcMain.handle('version:openReleases', async () => {
+    try {
+      const url = 'https://github.com/ch8ri0s/PersonalFlow/releases';
+      await shell.openExternal(url);
+      return { success: true };
+    } catch (error) {
+      logger.error('Failed to open releases page:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        success: false,
+        error: 'Failed to open releases page',
+      };
     }
-  );
+  });
 }
 
 /**
@@ -230,41 +209,33 @@ function registerOpenReleasesHandler(): void {
  */
 function registerDownloadHandler(): void {
   // Handler: Download update (optional - if auto-update desired)
-  UnifiedHandlerFactory.createCustomHandler(
-    ipcMain,
-    'version:download',
-    async () => {
-      try {
-        if (isDownloading) {
-          return {
-            success: false,
-            error: 'Download already in progress',
-          };
-        }
-
-        isDownloading = true;
-        downloadProgress = 0;
-
-        logger.info('Starting update download');
-        await autoUpdater.downloadUpdate();
-
-        return { success: true };
-      } catch (error) {
-        isDownloading = false;
-        logger.error('Download failed:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
+  ipcMain.handle('version:download', async () => {
+    try {
+      if (isDownloading) {
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Download failed',
+          error: 'Download already in progress',
         };
       }
-    },
-    {
-      context: 'Update Handler',
-      operation: 'Download Update',
+
+      isDownloading = true;
+      downloadProgress = 0;
+
+      logger.info('Starting update download');
+      await autoUpdater.downloadUpdate();
+
+      return { success: true };
+    } catch (error) {
+      isDownloading = false;
+      logger.error('Download failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Download failed',
+      };
     }
-  );
+  });
 }
 
 /**
@@ -272,34 +243,26 @@ function registerDownloadHandler(): void {
  */
 function registerInstallHandler(): void {
   // Handler: Install update and restart
-  UnifiedHandlerFactory.createCustomHandler(
-    ipcMain,
-    'version:install',
-    async () => {
-      try {
-        logger.info('Installing update and restarting');
+  ipcMain.handle('version:install', async () => {
+    try {
+      logger.info('Installing update and restarting');
 
-        // Schedule restart after response is sent
-        process.nextTick(() => {
-          autoUpdater.quitAndInstall(false, true);
-        });
+      // Schedule restart after response is sent
+      process.nextTick(() => {
+        autoUpdater.quitAndInstall(false, true);
+      });
 
-        return { success: true };
-      } catch (error) {
-        logger.error('Install failed:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Install failed',
-        };
-      }
-    },
-    {
-      context: 'Update Handler',
-      operation: 'Install Update',
+      return { success: true };
+    } catch (error) {
+      logger.error('Install failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Install failed',
+      };
     }
-  );
+  });
 }
 
 /**
@@ -307,24 +270,16 @@ function registerInstallHandler(): void {
  */
 function registerStatusHandler(): void {
   // Handler: Get update status
-  UnifiedHandlerFactory.createCustomHandler(
-    ipcMain,
-    'version:getStatus',
-    async () => {
-      return {
-        success: true,
-        data: {
-          isChecking: isCheckingUpdate,
-          isDownloading,
-          downloadProgress,
-        },
-      };
-    },
-    {
-      context: 'Update Handler',
-      operation: 'Get Update Status',
-    }
-  );
+  ipcMain.handle('version:getStatus', async () => {
+    return {
+      success: true,
+      data: {
+        isChecking: isCheckingUpdate,
+        isDownloading,
+        downloadProgress,
+      },
+    };
+  });
 }
 
 /**
@@ -361,10 +316,10 @@ export function cleanupUpdateHandlers(): void {
     'version:download',
     'version:install',
     'version:openReleases',
-    'version:getStatus'
+    'version:getStatus',
   ];
 
-  handlers.forEach(channel => {
+  handlers.forEach((channel) => {
     try {
       ipcMain.removeHandler(channel);
     } catch (error) {

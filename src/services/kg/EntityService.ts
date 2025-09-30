@@ -211,39 +211,74 @@ export class EntityService extends BaseService {
   ): Promise<ServiceResult<Entity>> {
     return safeExecute(
       async () => {
-        const existing = await this.getEntity(options.id);
-        if (!existing.data) {
+        // Query entity directly without ServiceResult wrapper
+        const stmt = (this.db as any).db.prepare(`
+          SELECT * FROM entities WHERE id = ? AND is_current = 1
+        `);
+        const existingRow = stmt.get(options.id) as any;
+
+        if (!existingRow) {
           throw new Error(`Entity ${options.id} not found`);
         }
 
+        const existing = this.rowToEntity(existingRow);
         const now = new Date();
-        const updatedData = options.data || existing.data.properties;
-        const updatedName = options.name || existing.data.name;
 
-        // Create new version (temporal tracking)
-        const stmt = (this.db as any).db.prepare(`
-        UPDATE entities
-        SET
-          name = ?,
-          properties = ?,
-          confidence = ?,
-          updated_at = ?,
-          updated_by = ?
-        WHERE id = ? AND is_current = 1
-      `);
+        // Merge updated data with existing properties (shallow merge)
+        const updatedData = options.data
+          ? { ...existing.properties, ...options.data }
+          : existing.properties;
 
-        stmt.run(
+        // Validate merged data
+        const validationResult = await this.validationService.validateEntity(
+          existing.type,
+          updatedData
+        );
+
+        if (!validationResult.isValid) {
+          throw new Error(
+            `Entity validation failed: ${validationResult.errors.map((e) => e.message).join(', ')}`
+          );
+        }
+
+        // Sanitize merged data
+        const sanitizedData = this.validationService.sanitizeEntityData(
+          existing.type,
+          updatedData
+        );
+
+        // Extract updated name from sanitized data if not explicitly provided
+        const updatedName =
+          options.name || this.extractEntityName(existing.type, sanitizedData);
+
+        // Update entity
+        const updateStmt = (this.db as any).db.prepare(`
+          UPDATE entities
+          SET
+            name = ?,
+            properties = ?,
+            confidence = ?,
+            updated_at = ?,
+            updated_by = ?
+          WHERE id = ? AND is_current = 1
+        `);
+
+        const result = updateStmt.run(
           updatedName,
-          JSON.stringify(updatedData),
-          options.confidence || existing.data.confidence,
+          JSON.stringify(sanitizedData),
+          options.confidence || existing.confidence,
           now.toISOString(),
           options.userId,
           options.id
         );
 
-        // Return updated entity
-        const result = await this.getEntity(options.id);
-        return result.data!;
+        if (result.changes === 0) {
+          throw new Error(`Entity ${options.id} not found or update failed`);
+        }
+
+        // Query updated entity and return directly (safeExecute will wrap it)
+        const updatedRow = stmt.get(options.id) as any;
+        return this.rowToEntity(updatedRow);
       },
       {
         service: this.serviceName,
@@ -261,6 +296,9 @@ export class EntityService extends BaseService {
   ): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
+        const now = new Date().toISOString();
+
+        // Soft delete entity
         const stmt = (this.db as any).db.prepare(`
         UPDATE entities
         SET
@@ -271,16 +309,23 @@ export class EntityService extends BaseService {
         WHERE id = ? AND is_current = 1
       `);
 
-        const result = stmt.run(
-          new Date().toISOString(),
-          new Date().toISOString(),
-          userId,
-          id
-        );
+        const result = stmt.run(now, now, userId, id);
 
         if (result.changes === 0) {
           throw new Error(`Entity ${id} not found`);
         }
+
+        // CASCADE: Soft delete all relations where this entity is involved
+        const relationStmt = (this.db as any).db.prepare(`
+        UPDATE relations
+        SET
+          is_current = 0,
+          valid_to = ?,
+          updated_at = ?
+        WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
+      `);
+
+        relationStmt.run(now, now, id, id);
       },
       {
         service: this.serviceName,
@@ -296,6 +341,7 @@ export class EntityService extends BaseService {
     options: QueryEntityOptions
   ): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
+      // eslint-disable-next-line complexity
       async () => {
         // Validate pagination parameters
         const paginationResult = this.validationService.validatePagination(
@@ -456,6 +502,7 @@ export class EntityService extends BaseService {
 
   // Helper methods
 
+  // eslint-disable-next-line complexity
   private extractEntityName(
     type: EntityType,
     data: Record<string, any>

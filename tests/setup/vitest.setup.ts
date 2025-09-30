@@ -124,9 +124,16 @@ if (typeof window !== 'undefined') {
 
       // Core entity operations
       entity: {
-        create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-entity-id', type: 'Contact' } }),
+        create: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { id: 'mock-entity-id', type: 'Contact' },
+          }),
         get: vi.fn().mockResolvedValue({ success: true, data: null }),
-        update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-entity-id' } }),
+        update: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { id: 'mock-entity-id' } }),
         delete: vi.fn().mockResolvedValue({ success: true, data: true }),
         search: vi.fn().mockResolvedValue({ success: true, data: [] }),
         getByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -134,7 +141,12 @@ if (typeof window !== 'undefined') {
 
       // Relationship operations
       relation: {
-        create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-relation-id' } }),
+        create: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { id: 'mock-relation-id' },
+          }),
         get: vi.fn().mockResolvedValue({ success: true, data: null }),
         delete: vi.fn().mockResolvedValue({ success: true, data: true }),
         traverse: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -152,18 +164,39 @@ if (typeof window !== 'undefined') {
 
       // Workflow operations
       workflow: {
-        createContact: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
-        mergeEntities: vi.fn().mockResolvedValue({ success: true, data: { mergedId: 'mock-merged-id' } }),
-        importData: vi.fn().mockResolvedValue({ success: true, data: { imported: 0 } }),
-        deduplicateAll: vi.fn().mockResolvedValue({ success: true, data: { duplicatesFound: 0 } }),
+        createContact: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { id: 'mock-contact-id' },
+          }),
+        mergeEntities: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { mergedId: 'mock-merged-id' },
+          }),
+        importData: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { imported: 0 } }),
+        deduplicateAll: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { duplicatesFound: 0 } }),
       },
 
       // Intelligence/AI operations
       intelligence: {
-        generateText: vi.fn().mockResolvedValue({ success: true, data: 'Mock AI response' }),
+        generateText: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: 'Mock AI response' }),
         enrichEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
         extractEntities: vi.fn().mockResolvedValue({ success: true, data: [] }),
-        generateEmbedding: vi.fn().mockResolvedValue({ success: true, data: new Float32Array([0.1, 0.2, 0.3]) }),
+        generateEmbedding: vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: new Float32Array([0.1, 0.2, 0.3]),
+          }),
       },
 
       // Settings as entities in KG
@@ -178,7 +211,7 @@ if (typeof window !== 'undefined') {
               consentDate: null,
             },
             debugTraces: false,
-          }
+          },
         }),
         set: vi.fn().mockResolvedValue({ success: true, data: undefined }),
         getAll: vi.fn().mockResolvedValue({ success: true, data: {} }),
@@ -187,10 +220,14 @@ if (typeof window !== 'undefined') {
 
       // User management through KG
       user: {
-        getCurrent: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-user-id' } }),
+        getCurrent: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { id: 'mock-user-id' } }),
         update: vi.fn().mockResolvedValue({ success: true, data: undefined }),
         getPreferences: vi.fn().mockResolvedValue({ success: true, data: {} }),
-        setPreference: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+        setPreference: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: undefined }),
       },
 
       // Events - KG event system only
@@ -229,24 +266,157 @@ vi.mock('../../src/utils/logger', () => ({
   },
 }));
 
-// Mock better-sqlite3 for database operations
+// Mock better-sqlite3 for database operations with in-memory storage
 vi.mock('better-sqlite3', () => {
-  const mockPreparedStatement = {
-    run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
-    get: vi.fn().mockReturnValue(null),
-    all: vi.fn().mockReturnValue([]),
-    finalize: vi.fn(),
+  const createMockDatabase = () => {
+    // Instance-specific in-memory storage
+    const tables: Record<string, any[]> = {};
+
+    const createMockPreparedStatement = (sql: string) => {
+      return {
+        run: vi.fn().mockImplementation((...params: any[]) => {
+          // Parse INSERT statements
+          const insertMatch = sql.match(/INSERT INTO (\w+)/i);
+          if (insertMatch) {
+            const tableName = insertMatch[1];
+            if (!tables[tableName]) tables[tableName] = [];
+
+            // Create row object from params
+            const row: Record<string, any> = {};
+            const valuesMatch = sql.match(/VALUES\s*\(([\s\S]*?)\)/i);
+            if (valuesMatch) {
+              const placeholders = valuesMatch[1]
+                .split(',')
+                .map((p) => p.trim());
+              const columnsMatch = sql.match(/\(([^)]+)\)\s*VALUES/i);
+              if (columnsMatch) {
+                const columns = columnsMatch[1].split(',').map((c) => c.trim());
+                columns.forEach((col, i) => {
+                  row[col] = params[i];
+                });
+                tables[tableName].push(row);
+              }
+            }
+            return { changes: 1, lastInsertRowid: tables[tableName].length };
+          }
+
+          // Parse UPDATE statements
+          const updateMatch = sql.match(/UPDATE (\w+)/i);
+          if (updateMatch) {
+            const tableName = updateMatch[1];
+            if (tables[tableName]) {
+              const setMatch = sql.match(/SET\s+([\s\S]+?)\s+WHERE/i);
+              const whereMatch = sql.match(/WHERE\s+([\s\S]+)/i);
+
+              if (setMatch && whereMatch) {
+                // Parse WHERE clause
+                const whereClause = whereMatch[1].trim();
+                let changedCount = 0;
+
+                // Handle complex WHERE clauses like (col1 = ? OR col2 = ?)
+                tables[tableName].forEach((row) => {
+                  let matches = false;
+
+                  // Check for OR conditions
+                  if (whereClause.includes(' OR ')) {
+                    const orConditions = whereClause.split(' OR ');
+                    matches = orConditions.some((condition) => {
+                      const match = condition.match(/(\w+)\s*=\s*\?/);
+                      if (match) {
+                        const col = match[1];
+                        const val =
+                          params[
+                            params.length -
+                              orConditions.length +
+                              orConditions.indexOf(condition)
+                          ];
+                        return row[col] === val;
+                      }
+                      return false;
+                    });
+                  } else {
+                    // Simple WHERE col = ?
+                    const simpleMatch = whereClause.match(/(\w+)\s*=\s*\?/);
+                    if (simpleMatch) {
+                      const col = simpleMatch[1];
+                      const val = params[params.length - 1];
+                      matches = row[col] === val;
+                    }
+                  }
+
+                  if (matches) {
+                    // Parse SET clause and update row
+                    const setPairs = setMatch[1].split(',');
+                    setPairs.forEach((pair, i) => {
+                      const [col] = pair.trim().split('=');
+                      row[col.trim()] = params[i];
+                    });
+                    changedCount++;
+                  }
+                });
+
+                return { changes: changedCount, lastInsertRowid: 0 };
+              }
+              return { changes: 1 };
+            }
+          }
+
+          return { changes: 0, lastInsertRowid: 0 };
+        }),
+        get: vi.fn().mockImplementation((...params: any[]) => {
+          const selectMatch = sql.match(/SELECT .+ FROM (\w+)/i);
+          if (selectMatch) {
+            const tableName = selectMatch[1];
+            if (tables[tableName] && tables[tableName].length > 0) {
+              // Return first matching row
+              const whereMatch = sql.match(/WHERE\s+(\w+)\s*=\s*\?/i);
+              if (whereMatch && params.length > 0) {
+                const column = whereMatch[1];
+                const value = params[0];
+                return (
+                  tables[tableName].find((row) => row[column] === value) || null
+                );
+              }
+              return tables[tableName][0];
+            }
+          }
+          return null;
+        }),
+        all: vi.fn().mockImplementation((...params: any[]) => {
+          const selectMatch = sql.match(/SELECT .+ FROM (\w+)/i);
+          if (selectMatch) {
+            const tableName = selectMatch[1];
+            return tables[tableName] || [];
+          }
+          return [];
+        }),
+        finalize: vi.fn(),
+      };
+    };
+
+    const mockDatabase = {
+      prepare: vi.fn((sql: string) => createMockPreparedStatement(sql)),
+      exec: vi.fn().mockImplementation((sql: string) => {
+        // Handle CREATE TABLE statements
+        const createMatch = sql.match(/CREATE TABLE (\w+)/gi);
+        if (createMatch) {
+          createMatch.forEach((stmt) => {
+            const tableMatch = stmt.match(/CREATE TABLE (\w+)/i);
+            if (tableMatch) {
+              tables[tableMatch[1]] = [];
+            }
+          });
+        }
+      }),
+      close: vi.fn(),
+      pragma: vi.fn().mockReturnValue([]),
+      transaction: vi.fn().mockImplementation((fn: Function) => fn),
+    };
+
+    return mockDatabase;
   };
 
-  const mockDatabase = {
-    prepare: vi.fn(() => mockPreparedStatement),
-    exec: vi.fn(),
-    close: vi.fn(),
-    pragma: vi.fn().mockReturnValue([]),
-    transaction: vi.fn().mockImplementation((fn: Function) => fn),
-  };
-
-  return { default: vi.fn(() => mockDatabase) };
+  return { default: vi.fn(() => createMockDatabase()) };
 });
 
 // Mock electron modules - comprehensive mocking for both import and require
@@ -305,7 +475,11 @@ const electronMock = {
   },
   safeStorage: {
     isEncryptionAvailable: vi.fn().mockReturnValue(true),
-    encryptString: vi.fn().mockImplementation((plainText: string) => Buffer.from(`encrypted:${plainText}`)),
+    encryptString: vi
+      .fn()
+      .mockImplementation((plainText: string) =>
+        Buffer.from(`encrypted:${plainText}`)
+      ),
     decryptString: vi.fn().mockImplementation((encrypted: Buffer) => {
       const str = encrypted.toString();
       return str.replace('encrypted:', '');
@@ -362,7 +536,10 @@ vi.mock('../../src/services/SecureStorageService', () => ({
     }),
     migrateKeyToSecureStorage: vi.fn().mockImplementation((keyId: string) => {
       // Generate a proper 32-byte key for AES-256
-      const key = Buffer.alloc(32, `migrated-key-${keyId}`.repeat(10).slice(0, 32));
+      const key = Buffer.alloc(
+        32,
+        `migrated-key-${keyId}`.repeat(10).slice(0, 32)
+      );
       return Promise.resolve({
         success: true,
         data: key,
@@ -397,7 +574,10 @@ vi.mock('../../src/services/SecureStorageService', () => ({
     }),
     migrateKeyToSecureStorage: vi.fn().mockImplementation((keyId: string) => {
       // Generate a proper 32-byte key for AES-256
-      const key = Buffer.alloc(32, `migrated-key-${keyId}`.repeat(10).slice(0, 32));
+      const key = Buffer.alloc(
+        32,
+        `migrated-key-${keyId}`.repeat(10).slice(0, 32)
+      );
       return Promise.resolve({
         success: true,
         data: key,
@@ -418,39 +598,77 @@ vi.mock('@/electron/serviceManager', () => ({
 // Enhanced service mocking for consistent service behavior
 vi.mock('../../src/services/di/DIServiceManager', () => ({
   DIServiceManager: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue({ success: true, data: { servicesInitialized: 5 } }),
+    initialize: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { servicesInitialized: 5 } }),
     shutdown: vi.fn().mockResolvedValue(undefined),
     getService: vi.fn().mockImplementation((name: string) => {
       const mockServices = {
         DatabaseService: global.createMockDatabaseService(),
         ContactService: {
-          create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+          create: vi
+            .fn()
+            .mockResolvedValue({
+              success: true,
+              data: { id: 'mock-contact-id' },
+            }),
           getById: vi.fn().mockResolvedValue({ success: true, data: null }),
           getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-          update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+          update: vi
+            .fn()
+            .mockResolvedValue({
+              success: true,
+              data: { id: 'mock-contact-id' },
+            }),
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
-          checkDuplicates: vi.fn().mockResolvedValue({ success: true, data: { hasDuplicates: false } }),
+          checkDuplicates: vi
+            .fn()
+            .mockResolvedValue({
+              success: true,
+              data: { hasDuplicates: false },
+            }),
           initialize: vi.fn().mockResolvedValue({ success: true }),
           shutdown: vi.fn().mockResolvedValue(undefined),
         },
         CompanyService: {
-          create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
+          create: vi
+            .fn()
+            .mockResolvedValue({
+              success: true,
+              data: { id: 'mock-company-id' },
+            }),
           getById: vi.fn().mockResolvedValue({ success: true, data: null }),
           getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-          update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
+          update: vi
+            .fn()
+            .mockResolvedValue({
+              success: true,
+              data: { id: 'mock-company-id' },
+            }),
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
-          extractFromContact: vi.fn().mockResolvedValue({ success: true, data: null }),
+          extractFromContact: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: null }),
           initialize: vi.fn().mockResolvedValue({ success: true }),
           shutdown: vi.fn().mockResolvedValue(undefined),
         },
         AIService: {
-          generateText: vi.fn().mockResolvedValue({ success: true, data: 'Mock AI response' }),
-          analyzeText: vi.fn().mockResolvedValue({ success: true, data: { sentiment: 'neutral' } }),
-          embedText: vi.fn().mockResolvedValue({ success: true, data: new Float32Array(128) }),
+          generateText: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: 'Mock AI response' }),
+          analyzeText: vi
+            .fn()
+            .mockResolvedValue({
+              success: true,
+              data: { sentiment: 'neutral' },
+            }),
+          embedText: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: new Float32Array(128) }),
           isConfigured: vi.fn().mockReturnValue(true),
           initialize: vi.fn().mockResolvedValue({ success: true }),
           shutdown: vi.fn().mockResolvedValue(undefined),
-        }
+        },
       };
       return mockServices[name] || null;
     }),
@@ -458,49 +676,59 @@ vi.mock('../../src/services/di/DIServiceManager', () => ({
       DatabaseService: global.createMockDatabaseService(),
     }),
     isServiceAvailable: vi.fn().mockReturnValue(true),
-    triggerComprehensiveRefresh: vi.fn().mockResolvedValue({ success: true, data: 'Refresh completed' }),
-  }))
+    triggerComprehensiveRefresh: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: 'Refresh completed' }),
+  })),
 }));
 
 // Mock TransformersService for AI operations
 vi.mock('../../src/services/TransformersService', () => ({
   default: vi.fn().mockImplementation(() => ({
     initialize: vi.fn().mockResolvedValue(true),
-    generateEmbedding: vi.fn().mockResolvedValue(new Float32Array([0.1, 0.2, 0.3])),
+    generateEmbedding: vi
+      .fn()
+      .mockResolvedValue(new Float32Array([0.1, 0.2, 0.3])),
     isAvailable: vi.fn().mockReturnValue(true),
     shutdown: vi.fn().mockResolvedValue(undefined),
-  }))
+  })),
 }));
 
 // Mock DatabaseEncryptionService
-vi.mock('../../src/services/database/security/DatabaseEncryptionService', () => ({
-  DatabaseEncryptionService: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(true),
-    encrypt: vi.fn().mockImplementation((data) => `encrypted:${data}`),
-    decrypt: vi.fn().mockImplementation((data) => data.replace('encrypted:', '')),
-    shutdown: vi.fn().mockResolvedValue(undefined),
-  }))
-}));
+vi.mock(
+  '../../src/services/database/security/DatabaseEncryptionService',
+  () => ({
+    DatabaseEncryptionService: vi.fn().mockImplementation(() => ({
+      initialize: vi.fn().mockResolvedValue(true),
+      encrypt: vi.fn().mockImplementation((data) => `encrypted:${data}`),
+      decrypt: vi
+        .fn()
+        .mockImplementation((data) => data.replace('encrypted:', '')),
+      shutdown: vi.fn().mockResolvedValue(undefined),
+    })),
+  })
+);
 
 // Mock CompanyEntityMixin
 vi.mock('../../src/services/company/CompanyEntityMixin', () => ({
   CompanyEntityMixin: vi.fn().mockImplementation(() => ({
     entityToCompany: vi.fn().mockImplementation((entity) => {
       if (!entity) return null;
-      const properties = typeof entity.properties === 'string'
-        ? JSON.parse(entity.properties)
-        : entity.properties || {};
+      const properties =
+        typeof entity.properties === 'string'
+          ? JSON.parse(entity.properties)
+          : entity.properties || {};
       return {
         id: entity.id,
         name: entity.name,
         domain: properties.domain,
         industry: properties.industry,
         created_at: entity.created_at,
-        updated_at: entity.updated_at
+        updated_at: entity.updated_at,
       };
     }),
     updateCompanyEntity: vi.fn().mockResolvedValue(undefined),
-  }))
+  })),
 }));
 
 // Mock fs module for tests that need file operations

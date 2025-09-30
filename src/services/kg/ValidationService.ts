@@ -1,8 +1,21 @@
 /**
  * Validation Service for Knowledge Graph entities
- * Validates entity data based on type-specific rules
+ * Validates entity data based on type-specific rules with Zod schemas
  */
 import type { EntityType } from './EntityService';
+import {
+  createPhoneEntitySchema,
+  EmailEntitySchema,
+  MeetingEntitySchema,
+  CompanyEntitySchema,
+  ContactEntitySchema,
+  validateContactFormData,
+  formatZodErrors,
+  isValidEmail,
+  type ValidationContext,
+  type RegionalFormat,
+} from './schemas/ContactValidationSchemas';
+import { z } from 'zod';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -23,6 +36,41 @@ export interface ValidationWarning {
 }
 
 export class ValidationService {
+  private region: RegionalFormat = 'AUTO';
+
+  /**
+   * Set regional format for phone number validation
+   */
+  setRegion(region: RegionalFormat): void {
+    this.region = region;
+  }
+
+  /**
+   * Get current regional setting (from system if AUTO)
+   */
+  getRegion(): RegionalFormat {
+    if (this.region !== 'AUTO') {
+      return this.region;
+    }
+
+    // Attempt to detect region from system locale
+    try {
+      const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+      if (locale.startsWith('en-US') || locale.startsWith('en_US')) {
+        return 'US';
+      } else if (
+        locale.startsWith('en-GB') ||
+        locale.startsWith('de') ||
+        locale.startsWith('fr')
+      ) {
+        return 'EU';
+      }
+    } catch {
+      // Fall through to AUTO
+    }
+
+    return 'AUTO';
+  }
   /**
    * Validate pagination parameters
    */
@@ -60,37 +108,56 @@ export class ValidationService {
     };
   }
   /**
-   * Validate entity data based on its type
+   * Validate entity data based on its type (uses Zod schemas)
    */
-  validateEntity(type: EntityType, data: any): ValidationResult {
+  // eslint-disable-next-line complexity -- Entity type validation requires switch statement with multiple cases
+  validateEntity(
+    type: EntityType,
+    data: any,
+    context?: ValidationContext
+  ): ValidationResult {
     const errors: ValidationError[] = [];
     const warnings: ValidationWarning[] = [];
 
-    switch (type) {
-      case 'Contact':
-        this.validateContact(data, errors, warnings);
-        break;
-      case 'Company':
-        this.validateCompany(data, errors, warnings);
-        break;
-      case 'Email':
-        this.validateEmail(data, errors, warnings);
-        break;
-      case 'Phone':
-        this.validatePhone(data, errors, warnings);
-        break;
-      case 'Meeting':
-        this.validateMeeting(data, errors, warnings);
-        break;
-      case 'Tag':
-        this.validateTag(data, errors, warnings);
-        break;
-      case 'Setting':
-        this.validateSetting(data, errors, warnings);
-        break;
-      default:
-        // Generic validation for custom entity types
-        this.validateGeneric(data, errors, warnings);
+    // Use Zod schemas for known entity types
+    try {
+      switch (type) {
+        case 'Contact':
+          return this.validateWithZod(ContactEntitySchema, data);
+
+        case 'Company':
+          return this.validateWithZod(CompanyEntitySchema, data);
+
+        case 'Email':
+          return this.validateWithZod(EmailEntitySchema, data);
+
+        case 'Phone':
+          return this.validateWithZod(
+            createPhoneEntitySchema(context?.region || this.getRegion()),
+            data
+          );
+
+        case 'Meeting':
+          return this.validateWithZod(MeetingEntitySchema, data);
+
+        case 'Tag':
+          this.validateTag(data, errors, warnings);
+          break;
+
+        case 'Setting':
+          this.validateSetting(data, errors, warnings);
+          break;
+
+        default:
+          // Generic validation for custom entity types
+          this.validateGeneric(data, errors, warnings);
+      }
+    } catch (error) {
+      errors.push({
+        field: 'general',
+        message: `Validation error: ${(error as Error).message}`,
+        code: 'VALIDATION_ERROR',
+      });
     }
 
     return {
@@ -100,37 +167,114 @@ export class ValidationService {
     };
   }
 
+  /**
+   * Validate using Zod schema and convert to ValidationResult
+   */
+  private validateWithZod(schema: z.ZodSchema, data: any): ValidationResult {
+    const result = schema.safeParse(data);
+
+    if (result.success) {
+      return {
+        isValid: true,
+        errors: [],
+        warnings: undefined,
+      };
+    }
+
+    const formatted = formatZodErrors(result.error);
+    const errors: ValidationError[] = [];
+
+    // Convert field errors
+    Object.entries(formatted.fieldErrors).forEach(([field, messages]) => {
+      messages.forEach((message) => {
+        errors.push({
+          field,
+          message,
+          code: 'VALIDATION_ERROR',
+        });
+      });
+    });
+
+    // Convert general errors
+    formatted.generalErrors.forEach((message) => {
+      errors.push({
+        field: 'general',
+        message,
+        code: 'VALIDATION_ERROR',
+      });
+    });
+
+    return {
+      isValid: false,
+      errors,
+      warnings: undefined,
+    };
+  }
+
+  /**
+   * Validate contact form data (from UI)
+   */
+  validateContactForm(
+    data: any,
+    context?: ValidationContext
+  ): ValidationResult {
+    const validationContext: ValidationContext = {
+      region: context?.region || this.getRegion(),
+      skipDeduplication: context?.skipDeduplication || false,
+      allowPartialData: context?.allowPartialData || false,
+    };
+
+    const result = validateContactFormData(data, validationContext);
+
+    if (result.success) {
+      return {
+        isValid: true,
+        errors: [],
+        warnings: undefined,
+      };
+    }
+
+    const errors: ValidationError[] = [];
+
+    // Convert field errors
+    if (result.fieldErrors) {
+      Object.entries(result.fieldErrors).forEach(([field, messages]) => {
+        messages.forEach((message) => {
+          errors.push({
+            field,
+            message,
+            code: 'VALIDATION_ERROR',
+          });
+        });
+      });
+    }
+
+    // Convert general errors
+    if (result.generalErrors) {
+      result.generalErrors.forEach((message) => {
+        errors.push({
+          field: 'general',
+          message,
+          code: 'VALIDATION_ERROR',
+        });
+      });
+    }
+
+    return {
+      isValid: false,
+      errors,
+      warnings: undefined,
+    };
+  }
+
   private validateContact(
     data: any,
     errors: ValidationError[],
-    warnings: ValidationWarning[]
+    _warnings: ValidationWarning[]
   ): void {
-    // At least first name or last name required
-    if (!data.first_name && !data.last_name) {
-      errors.push({
-        field: 'name',
-        message: 'Either first name or last name is required',
-        code: 'MISSING_NAME',
-      });
-    }
-
-    // Validate email format if provided
-    if (data.email && !this.isValidEmail(data.email)) {
-      errors.push({
-        field: 'email',
-        message: 'Invalid email format',
-        code: 'INVALID_EMAIL',
-      });
-    }
-
-    // Warn if no contact method
-    if (!data.email && !data.phone) {
-      warnings.push({
-        field: 'contact_method',
-        message: 'No contact method provided (email or phone)',
-        code: 'NO_CONTACT_METHOD',
-      });
-    }
+    // Use Zod schema validation instead (legacy method for backwards compatibility)
+    const result = this.validateWithZod(ContactEntitySchema, data);
+    errors.push(...result.errors);
   }
 
   private validateCompany(
@@ -174,7 +318,7 @@ export class ValidationService {
   private validateEmail(
     data: any,
     errors: ValidationError[],
-    warnings: ValidationWarning[]
+    _warnings: ValidationWarning[]
   ): void {
     // Email address required and must be valid
     if (!data.address) {
@@ -220,7 +364,7 @@ export class ValidationService {
   private validateMeeting(
     data: any,
     errors: ValidationError[],
-    warnings: ValidationWarning[]
+    _warnings: ValidationWarning[]
   ): void {
     // Meeting title required
     if (!data.title) {
@@ -264,7 +408,7 @@ export class ValidationService {
   private validateTag(
     data: any,
     errors: ValidationError[],
-    warnings: ValidationWarning[]
+    _warnings: ValidationWarning[]
   ): void {
     // Tag name required
     if (!data.name) {
@@ -279,7 +423,7 @@ export class ValidationService {
   private validateSetting(
     data: any,
     errors: ValidationError[],
-    warnings: ValidationWarning[]
+    _warnings: ValidationWarning[]
   ): void {
     // Setting key required
     if (!data.key) {
@@ -316,8 +460,7 @@ export class ValidationService {
   }
 
   private isValidEmail(email: string): boolean {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
+    return isValidEmail(email);
   }
 
   private isValidUrl(url: string): boolean {
@@ -383,7 +526,7 @@ export class ValidationService {
       case 'Phone':
         // Keep only digits and common separators
         if (sanitized.number) {
-          sanitized.number = sanitized.number.replace(/[^\d\s\-\+\(\)\.]/g, '');
+          sanitized.number = sanitized.number.replace(/[^\d\s\-+().]/g, '');
         }
         break;
 

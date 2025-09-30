@@ -44,23 +44,23 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
     };
 
     // Register event listeners using new update handlers
-    const removeUpdateAvailable = window.electron?.ipcRenderer.on(
+    const removeUpdateAvailable = window.Electron?.ipcRenderer.on(
       'update:available',
       handleUpdateAvailable
-    );
-    const removeUpdateDownloaded = window.electron?.ipcRenderer.on(
+    ) as unknown as (() => void) | undefined;
+    const removeUpdateDownloaded = window.Electron?.ipcRenderer.on(
       'update:downloaded',
       handleUpdateDownloaded
-    );
-    const removeDownloadProgress = window.electron?.ipcRenderer.on(
+    ) as unknown as (() => void) | undefined;
+    const removeDownloadProgress = window.Electron?.ipcRenderer.on(
       'update:download-progress',
       handleDownloadProgress
-    );
+    ) as unknown as (() => void) | undefined;
 
     return () => {
-      removeUpdateAvailable?.();
-      removeUpdateDownloaded?.();
-      removeDownloadProgress?.();
+      if (removeUpdateAvailable) removeUpdateAvailable();
+      if (removeUpdateDownloaded) removeUpdateDownloaded();
+      if (removeDownloadProgress) removeDownloadProgress();
     };
   }, []);
 
@@ -77,6 +77,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         setIsDownloading(false);
         logger.error('Failed to download update:', { result });
       }
+
     } catch (error) {
       logger.error('Failed to download update:', error as Record<string, any>);
       setIsDownloading(false);
@@ -93,6 +94,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         setIsInstalling(false);
       }
       // If successful, the app will restart automatically
+
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);

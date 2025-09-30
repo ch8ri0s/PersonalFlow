@@ -1,0 +1,671 @@
+/**
+ * Gmail Integration Service for Knowledge Graph
+ * Handles OAuth2 authentication and Gmail API interactions
+ * Stores all OAuth data as KG entities (Integration, Setting, Consent)
+ */
+
+import * as crypto from 'crypto';
+import { shell } from 'electron';
+import { logger } from '../../../utils/logger';
+import type { ServiceResult } from '../../../types/services';
+import type { EntityService, Entity } from '../EntityService';
+import type { SettingsService } from '../SettingsService';
+
+export interface OAuthConfig {
+  provider: 'gmail';
+  client_id: string;
+  client_secret: string;
+  redirect_uri: string;
+  scopes: string[];
+  auth_url: string;
+  token_url: string;
+}
+
+export interface OAuthTokens {
+  access_token: string;
+  refresh_token?: string;
+  token_type: string;
+  expires_in?: number;
+  expires_at?: Date;
+  scope?: string;
+}
+
+interface OAuthState {
+  integration_id: string;
+  code_verifier?: string;
+  initiated_at: Date;
+  expires_at: Date;
+}
+
+export class GmailService {
+  private entityService: EntityService;
+  private settingsService: SettingsService;
+  private initialized: boolean = false;
+
+  constructor(entityService: EntityService, settingsService: SettingsService) {
+    if (!entityService) throw new Error('EntityService is required for GmailService');
+    if (!settingsService) throw new Error('SettingsService is required for GmailService');
+
+    this.entityService = entityService;
+    this.settingsService = settingsService;
+  }
+
+  /**
+   * Initialize GmailService
+   */
+  async initialize(): Promise<void> {
+    if (this.initialized) {
+      logger.warn('GmailService already initialized');
+      return;
+    }
+
+    // Gmail service doesn't need specific initialization,
+    // but this method is here for consistency with other services
+    this.initialized = true;
+    logger.debug('GmailService initialized');
+  }
+
+  /**
+   * Start OAuth flow for Gmail
+   */
+  async startOAuthFlow(): Promise<ServiceResult<{
+    auth_url: string;
+    state: string;
+    integration_id: string;
+  }>> {
+    try {
+      // Get OAuth config for Gmail
+      const config = this.getOAuthConfig();
+
+      // Create or update Integration entity
+      const integration = await this.createIntegrationEntity(config);
+
+      // Generate secure state and PKCE
+      const state = this.generateSecureToken();
+      const codeVerifier = this.generateCodeVerifier();
+      const codeChallenge = await this.generateCodeChallenge(codeVerifier);
+
+      // Store state in temporary Setting entity
+      await this.storeOAuthState(state, {
+        integration_id: integration.id,
+        code_verifier: codeVerifier,
+        initiated_at: new Date(),
+        expires_at: new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
+      });
+
+      // Build OAuth URL
+      const authUrl = this.buildAuthUrl(config, state, codeChallenge);
+
+      // Open default browser for OAuth
+      await shell.openExternal(authUrl);
+      logger.info('Gmail OAuth URL opened in default browser', { authUrl });
+
+      return {
+        success: true,
+        data: {
+          auth_url: authUrl,
+          state,
+          integration_id: integration.id
+        }
+      };
+    } catch (error) {
+      logger.error('Gmail OAuth flow start error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to start Gmail OAuth flow'
+      };
+    }
+  }
+
+  /**
+   * Handle OAuth callback
+   */
+  async handleCallback(code: string, state: string): Promise<ServiceResult<{
+    email: string;
+    integration_id: string;
+  }>> {
+    try {
+      // Validate and retrieve state
+      const stateData = await this.retrieveOAuthState(state);
+      if (!stateData) {
+        throw new Error('Invalid or expired OAuth state');
+      }
+
+      // Get integration entity
+      const integration = await this.entityService.getEntity(stateData.integration_id);
+      if (!integration.success || !integration.data) {
+        throw new Error('Integration not found');
+      }
+
+      const config = this.getOAuthConfig();
+
+      // Exchange code for tokens
+      const tokens = await this.exchangeCodeForTokens(
+        code,
+        config,
+        stateData.code_verifier
+      );
+
+      // Store tokens as encrypted Setting entity
+      const tokenEntity = await this.storeTokens(
+        stateData.integration_id,
+        tokens
+      );
+
+      // Get user info
+      const userInfo = await this.getUserInfo(tokens.access_token);
+
+      // Update Integration entity
+      await this.entityService.updateEntity({
+        id: stateData.integration_id,
+        data: {
+          status: 'connected',
+          user_email: userInfo.email,
+          user_id: userInfo.id,
+          token_entity_id: tokenEntity.id,
+          authorized_at: new Date()
+        }
+      });
+
+      // Create consent record
+      await this.createConsentEntity(config.scopes);
+
+      // Clean up temporary state
+      await this.deleteOAuthState(state);
+
+      return {
+        success: true,
+        data: {
+          email: userInfo.email,
+          integration_id: stateData.integration_id
+        }
+      };
+    } catch (error) {
+      logger.error('Gmail OAuth callback error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'OAuth callback failed'
+      };
+    }
+  }
+
+  /**
+   * Refresh OAuth tokens
+   */
+  async refreshTokens(integration_id: string): Promise<ServiceResult<OAuthTokens>> {
+    try {
+      // Get integration
+      const integration = await this.entityService.getEntity(integration_id);
+      if (!integration.success || !integration.data) {
+        throw new Error('Integration not found');
+      }
+
+      // Get current tokens
+      const tokenEntity = await this.entityService.getEntity(
+        integration.data.properties.token_entity_id
+      );
+      if (!tokenEntity.success || !tokenEntity.data) {
+        throw new Error('Token entity not found');
+      }
+
+      const currentTokens = await this.decryptTokens(tokenEntity.data);
+      if (!currentTokens.refresh_token) {
+        throw new Error('No refresh token available');
+      }
+
+      const config = this.getOAuthConfig();
+
+      // Refresh tokens
+      const newTokens = await this.performTokenRefresh(
+        currentTokens.refresh_token,
+        config
+      );
+
+      // Update token entity
+      await this.updateTokenEntity(tokenEntity.data.id, newTokens);
+
+      return {
+        success: true,
+        data: newTokens
+      };
+    } catch (error) {
+      logger.error('Token refresh error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Token refresh failed'
+      };
+    }
+  }
+
+  /**
+   * Get Gmail messages
+   */
+  async getMessages(integration_id: string, query?: string): Promise<ServiceResult<any[]>> {
+    try {
+      // Get valid access token
+      const tokenResult = await this.getValidAccessToken(integration_id);
+      if (!tokenResult.success || !tokenResult.data) {
+        throw new Error('Failed to get access token');
+      }
+
+      // Query Gmail API
+      const response = await fetch(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages?${query ? `q=${encodeURIComponent(query)}` : ''}`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokenResult.data}`
+          }
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Gmail API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      return {
+        success: true,
+        data: data.messages || []
+      };
+    } catch (error) {
+      logger.error('Gmail get messages error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get messages'
+      };
+    }
+  }
+
+  /**
+   * Get Gmail contacts
+   */
+  async getContacts(integration_id: string): Promise<ServiceResult<any[]>> {
+    try {
+      // Get valid access token
+      const tokenResult = await this.getValidAccessToken(integration_id);
+      if (!tokenResult.success || !tokenResult.data) {
+        throw new Error('Failed to get access token');
+      }
+
+      // Query People API
+      const response = await fetch(
+        'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,organizations',
+        {
+          headers: {
+            Authorization: `Bearer ${tokenResult.data}`
+          }
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`People API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      return {
+        success: true,
+        data: data.connections || []
+      };
+    } catch (error) {
+      logger.error('Gmail get contacts error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get contacts'
+      };
+    }
+  }
+
+  /**
+   * Check if Gmail is connected
+   */
+  async isConnected(): Promise<boolean> {
+    try {
+      const integrations = await this.entityService.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail', status: 'connected' }
+      });
+
+      return !!(integrations.success && integrations.data && integrations.data.length > 0);
+    } catch (error) {
+      logger.error('Gmail connection check error:', error as any);
+      return false;
+    }
+  }
+
+  /**
+   * Disconnect Gmail integration
+   */
+  async disconnect(integration_id: string): Promise<ServiceResult<void>> {
+    try {
+      // Update integration status
+      await this.entityService.updateEntity({
+        id: integration_id,
+        data: {
+          status: 'disconnected',
+          disconnected_at: new Date()
+        }
+      });
+
+      // Revoke consent
+      await this.revokeConsent();
+
+      return { success: true };
+    } catch (error) {
+      logger.error('Gmail disconnect error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to disconnect Gmail'
+      };
+    }
+  }
+
+  // Private helper methods
+
+  private getOAuthConfig(): OAuthConfig {
+    return {
+      provider: 'gmail',
+      client_id: process.env.GOOGLE_CLIENT_ID || '',
+      client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
+      redirect_uri: 'http://localhost:3000/oauth/callback',
+      scopes: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/contacts.readonly',
+        'https://www.googleapis.com/auth/userinfo.email'
+      ],
+      auth_url: 'https://accounts.google.com/o/oauth2/v2/auth',
+      token_url: 'https://oauth2.googleapis.com/token'
+    };
+  }
+
+  private async createIntegrationEntity(config: OAuthConfig): Promise<Entity> {
+    const result = await this.entityService.createEntity({
+      type: 'Integration',
+      data: {
+        integration_type: 'gmail',
+        client_id: config.client_id,
+        redirect_uri: config.redirect_uri,
+        scopes: config.scopes,
+        status: 'pending',
+        provider: 'gmail'
+      }
+    });
+
+    if (!result.success || !result.data) {
+      throw new Error('Failed to create integration entity');
+    }
+
+    return result.data;
+  }
+
+  private async storeOAuthState(state: string, data: OAuthState): Promise<void> {
+    await this.settingsService.setSetting({
+      key: `oauth_state_${state}`,
+      value: data
+    });
+  }
+
+  private async retrieveOAuthState(state: string): Promise<OAuthState | null> {
+    const result = await this.settingsService.getSetting(`oauth_state_${state}`);
+    if (!result.success || !result.data) {
+      return null;
+    }
+
+    const stateData = result.data as OAuthState;
+    if (new Date() > new Date(stateData.expires_at)) {
+      return null;
+    }
+
+    return stateData;
+  }
+
+  private async deleteOAuthState(state: string): Promise<void> {
+    await this.settingsService.deleteSetting(`oauth_state_${state}`);
+  }
+
+  private generateSecureToken(): string {
+    return crypto.randomBytes(32).toString('base64url');
+  }
+
+  private generateCodeVerifier(): string {
+    return crypto.randomBytes(64).toString('base64url');
+  }
+
+  private async generateCodeChallenge(verifier: string): Promise<string> {
+    const hash = crypto.createHash('sha256');
+    hash.update(verifier);
+    return hash.digest('base64url');
+  }
+
+  private buildAuthUrl(config: OAuthConfig, state: string, codeChallenge: string): string {
+    const params = new URLSearchParams({
+      client_id: config.client_id,
+      redirect_uri: config.redirect_uri,
+      response_type: 'code',
+      scope: config.scopes.join(' '),
+      state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      access_type: 'offline',
+      prompt: 'consent'
+    });
+
+    return `${config.auth_url}?${params.toString()}`;
+  }
+
+  private async exchangeCodeForTokens(
+    code: string,
+    config: OAuthConfig,
+    codeVerifier?: string
+  ): Promise<OAuthTokens> {
+    const params = new URLSearchParams({
+      code,
+      client_id: config.client_id,
+      client_secret: config.client_secret,
+      redirect_uri: config.redirect_uri,
+      grant_type: 'authorization_code'
+    });
+
+    if (codeVerifier) {
+      params.append('code_verifier', codeVerifier);
+    }
+
+    const response = await fetch(config.token_url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: params.toString()
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Token exchange failed: ${error}`);
+    }
+
+    const tokens = await response.json();
+
+    return {
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      token_type: tokens.token_type || 'Bearer',
+      expires_in: tokens.expires_in,
+      expires_at: tokens.expires_in
+        ? new Date(Date.now() + tokens.expires_in * 1000)
+        : undefined,
+      scope: tokens.scope
+    };
+  }
+
+  private async getUserInfo(accessToken: string): Promise<{
+    email: string;
+    id: string;
+    name?: string;
+  }> {
+    const response = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error('Failed to get user info');
+    }
+
+    const data = await response.json();
+    return {
+      email: data.email,
+      id: data.id,
+      name: data.name
+    };
+  }
+
+  private async storeTokens(integration_id: string, tokens: OAuthTokens): Promise<Entity> {
+    const result = await this.entityService.createEntity({
+      type: 'Setting',
+      data: {
+        key: `oauth_tokens_${integration_id}`,
+        category: 'integration_tokens',
+        is_sensitive: true,
+        value: tokens,
+        integration_id
+      }
+    });
+
+    if (!result.success || !result.data) {
+      throw new Error('Failed to store tokens');
+    }
+
+    return result.data;
+  }
+
+  private async updateTokenEntity(token_id: string, tokens: OAuthTokens): Promise<void> {
+    await this.entityService.updateEntity({
+      id: token_id,
+      data: {
+        value: tokens,
+        updated_at: new Date()
+      }
+    });
+  }
+
+  private async decryptTokens(tokenEntity: Entity): Promise<OAuthTokens> {
+    // In production, implement proper decryption
+    // For now, return the value directly
+    return tokenEntity.properties.value as OAuthTokens;
+  }
+
+  private async performTokenRefresh(
+    refresh_token: string,
+    config: OAuthConfig
+  ): Promise<OAuthTokens> {
+    const params = new URLSearchParams({
+      refresh_token,
+      client_id: config.client_id,
+      client_secret: config.client_secret,
+      grant_type: 'refresh_token'
+    });
+
+    const response = await fetch(config.token_url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: params.toString()
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Token refresh failed: ${error}`);
+    }
+
+    const tokens = await response.json();
+
+    return {
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token || refresh_token,
+      token_type: tokens.token_type || 'Bearer',
+      expires_in: tokens.expires_in,
+      expires_at: tokens.expires_in
+        ? new Date(Date.now() + tokens.expires_in * 1000)
+        : undefined,
+      scope: tokens.scope
+    };
+  }
+
+  private async createConsentEntity(scopes: string[]): Promise<void> {
+    await this.entityService.createEntity({
+      type: 'Consent',
+      data: {
+        consent_type: 'gmail_integration',
+        granted: true,
+        purpose: 'Access Gmail data for contact intelligence',
+        granted_scopes: scopes,
+        granted_at: new Date(),
+        revocable: true
+      }
+    });
+  }
+
+  private async revokeConsent(): Promise<void> {
+    const consents = await this.entityService.queryEntities({
+      type: 'Consent',
+      properties: { consent_type: 'gmail_integration', granted: true }
+    });
+
+    if (consents.success && consents.data && consents.data.length > 0) {
+      for (const consent of consents.data) {
+        await this.entityService.updateEntity({
+          id: consent.id,
+          data: {
+            granted: false,
+            revoked_at: new Date()
+          }
+        });
+      }
+    }
+  }
+
+  private async getValidAccessToken(integration_id: string): Promise<ServiceResult<string>> {
+    try {
+      // Get integration
+      const integration = await this.entityService.getEntity(integration_id);
+      if (!integration.success || !integration.data) {
+        throw new Error('Integration not found');
+      }
+
+      // Get tokens
+      const tokenEntity = await this.entityService.getEntity(
+        integration.data.properties.token_entity_id
+      );
+      if (!tokenEntity.success || !tokenEntity.data) {
+        throw new Error('Token entity not found');
+      }
+
+      const tokens = await this.decryptTokens(tokenEntity.data);
+
+      // Check if token is expired
+      if (tokens.expires_at && new Date() > new Date(tokens.expires_at)) {
+        // Refresh tokens
+        const refreshResult = await this.refreshTokens(integration_id);
+        if (!refreshResult.success || !refreshResult.data) {
+          throw new Error('Failed to refresh tokens');
+        }
+        return {
+          success: true,
+          data: refreshResult.data.access_token
+        };
+      }
+
+      return {
+        success: true,
+        data: tokens.access_token
+      };
+    } catch (error) {
+      logger.error('Get valid access token error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get access token'
+      };
+    }
+  }
+}

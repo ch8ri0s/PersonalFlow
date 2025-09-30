@@ -9,6 +9,8 @@
  * - LOW CONFIDENCE (< lowerThreshold): No duplicate detected
  */
 
+import { logger } from '../utils/logger';
+
 export interface DeduplicationConfig {
   // ============================================================================
   // CORE DEDUPLICATION THRESHOLDS
@@ -95,12 +97,12 @@ export interface DeduplicationConfig {
      * Weights for different fields in fuzzy matching
      */
     fieldWeights: {
-      firstName: number;      // Weight for first name similarity
-      lastName: number;       // Weight for last name similarity
-      email: number;          // Weight for email similarity
-      phone: number;          // Weight for phone similarity
-      company: number;        // Weight for company similarity
-      fullNameBonus: number;  // Bonus for identical full names
+      firstName: number; // Weight for first name similarity
+      lastName: number; // Weight for last name similarity
+      email: number; // Weight for email similarity
+      phone: number; // Weight for phone similarity
+      company: number; // Weight for company similarity
+      fullNameBonus: number; // Bonus for identical full names
     };
   };
 
@@ -190,54 +192,54 @@ export interface DeduplicationConfig {
  */
 export const DEFAULT_DEDUPLICATION_CONFIG: DeduplicationConfig = {
   // Core decision thresholds
-  duplicateThreshold: 85,           // Show merge screen at 85%+
-  autoMergeThreshold: 99.5,         // Auto-merge only at 99.5%+ (very high confidence)
+  duplicateThreshold: 85, // Show merge screen at 85%+
+  autoMergeThreshold: 99.5, // Auto-merge only at 99.5%+ (very high confidence)
 
   // Vector-based detection (primary method)
   vector: {
     enabled: true,
-    similarityThreshold: 0.85,      // 85% vector similarity = high confidence duplicate
-    llmVerificationThreshold: 0.70, // 70-85% = borderline, needs LLM verification
-    topK: 10,                       // Examine top 10 similar contacts
-    useLLMVerification: true,       // Use LLM for borderline cases
-    indexAllContacts: true          // Index all contacts on startup
+    similarityThreshold: 0.85, // 85% vector similarity = high confidence duplicate
+    llmVerificationThreshold: 0.7, // 70-85% = borderline, needs LLM verification
+    topK: 10, // Examine top 10 similar contacts
+    useLLMVerification: true, // Use LLM for borderline cases
+    indexAllContacts: true, // Index all contacts on startup
   },
 
   // Fuzzy string matching (fallback method)
   fuzzy: {
     enabled: true,
-    confidenceThreshold: 80,        // 80%+ fuzzy match = potential duplicate
+    confidenceThreshold: 80, // 80%+ fuzzy match = potential duplicate
     fieldWeights: {
-      firstName: 0.20,              // 20% weight
-      lastName: 0.20,               // 20% weight
-      email: 0.35,                  // 35% weight (most reliable identifier)
-      phone: 0.15,                  // 15% weight
-      company: 0.10,                // 10% weight
-      fullNameBonus: 0.25           // 25% bonus for exact full name match (not part of base 100%)
-    }
+      firstName: 0.2, // 20% weight
+      lastName: 0.2, // 20% weight
+      email: 0.35, // 35% weight (most reliable identifier)
+      phone: 0.15, // 15% weight
+      company: 0.1, // 10% weight
+      fullNameBonus: 0.25, // 25% bonus for exact full name match (not part of base 100%)
+    },
   },
 
   // LLM configuration
   llm: {
-    deduplicationTemperature: 0.3,  // Low temperature for consistent decisions
-    deduplicationMaxTokens: 300,    // Enough for structured response
-    defaultTemperature: 0.7,         // Balanced for general use
-    defaultMaxTokens: 1000           // Standard limit for most operations
+    deduplicationTemperature: 0.3, // Low temperature for consistent decisions
+    deduplicationMaxTokens: 300, // Enough for structured response
+    defaultTemperature: 0.7, // Balanced for general use
+    defaultMaxTokens: 1000, // Standard limit for most operations
   },
 
   // Strategy configuration
   strategy: {
-    preferVector: true,             // Try vector-based first
-    allowFallback: true,            // Fall back to fuzzy if vector fails
-    enableCache: true,              // Cache results for performance
-    cacheTTL: 300                   // 5 minute cache
+    preferVector: true, // Try vector-based first
+    allowFallback: true, // Fall back to fuzzy if vector fails
+    enableCache: true, // Cache results for performance
+    cacheTTL: 300, // 5 minute cache
   },
 
   // Monitoring & telemetry
   monitoring: {
-    enableOpikTracing: false,       // Privacy-first: disabled by default
-    verboseLogging: false           // Minimal logging by default
-  }
+    enableOpikTracing: false, // Privacy-first: disabled by default
+    verboseLogging: false, // Minimal logging by default
+  },
 };
 
 /**
@@ -262,6 +264,7 @@ export class DeduplicationConfigLoader {
    * Load configuration with environment variable overrides
    * Environment variables take precedence over defaults
    */
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- Configuration loading requires checking many environment variables
   private static loadConfig(): DeduplicationConfig {
     const config = JSON.parse(JSON.stringify(DEFAULT_DEDUPLICATION_CONFIG));
 
@@ -272,12 +275,16 @@ export class DeduplicationConfigLoader {
       if (!isNaN(parsed) && parsed >= 0 && parsed <= 100) {
         config.duplicateThreshold = parsed;
       } else {
-        console.warn(`Invalid DEDUP_DUPLICATE_THRESHOLD: ${process.env.DEDUP_DUPLICATE_THRESHOLD}, using default: ${config.duplicateThreshold}`);
+        logger.warn(
+          `Invalid DEDUP_DUPLICATE_THRESHOLD: ${process.env.DEDUP_DUPLICATE_THRESHOLD}, using default: ${config.duplicateThreshold}`
+        );
       }
     }
 
     if (process.env.DEDUP_AUTO_MERGE_THRESHOLD) {
-      config.autoMergeThreshold = parseFloat(process.env.DEDUP_AUTO_MERGE_THRESHOLD);
+      config.autoMergeThreshold = parseFloat(
+        process.env.DEDUP_AUTO_MERGE_THRESHOLD
+      );
     }
 
     if (process.env.DEDUP_VECTOR_ENABLED !== undefined) {
@@ -289,12 +296,16 @@ export class DeduplicationConfigLoader {
       if (!isNaN(parsed) && parsed >= 0 && parsed <= 1) {
         config.vector.similarityThreshold = parsed;
       } else {
-        console.warn(`Invalid DEDUP_VECTOR_SIMILARITY_THRESHOLD: ${process.env.DEDUP_VECTOR_SIMILARITY_THRESHOLD}, using default: ${config.vector.similarityThreshold}`);
+        logger.warn(
+          `Invalid DEDUP_VECTOR_SIMILARITY_THRESHOLD: ${process.env.DEDUP_VECTOR_SIMILARITY_THRESHOLD}, using default: ${config.vector.similarityThreshold}`
+        );
       }
     }
 
     if (process.env.DEDUP_VECTOR_LLM_THRESHOLD) {
-      config.vector.llmVerificationThreshold = parseFloat(process.env.DEDUP_VECTOR_LLM_THRESHOLD);
+      config.vector.llmVerificationThreshold = parseFloat(
+        process.env.DEDUP_VECTOR_LLM_THRESHOLD
+      );
     }
 
     if (process.env.DEDUP_VECTOR_TOP_K) {
@@ -302,7 +313,8 @@ export class DeduplicationConfigLoader {
     }
 
     if (process.env.DEDUP_VECTOR_USE_LLM !== undefined) {
-      config.vector.useLLMVerification = process.env.DEDUP_VECTOR_USE_LLM === 'true';
+      config.vector.useLLMVerification =
+        process.env.DEDUP_VECTOR_USE_LLM === 'true';
     }
 
     // ========== Fuzzy Configuration ==========
@@ -311,16 +323,24 @@ export class DeduplicationConfigLoader {
     }
 
     if (process.env.DEDUP_FUZZY_THRESHOLD) {
-      config.fuzzy.confidenceThreshold = parseInt(process.env.DEDUP_FUZZY_THRESHOLD, 10);
+      config.fuzzy.confidenceThreshold = parseInt(
+        process.env.DEDUP_FUZZY_THRESHOLD,
+        10
+      );
     }
 
     // ========== LLM Configuration ==========
     if (process.env.DEDUP_LLM_TEMPERATURE) {
-      config.llm.deduplicationTemperature = parseFloat(process.env.DEDUP_LLM_TEMPERATURE);
+      config.llm.deduplicationTemperature = parseFloat(
+        process.env.DEDUP_LLM_TEMPERATURE
+      );
     }
 
     if (process.env.DEDUP_LLM_MAX_TOKENS) {
-      config.llm.deduplicationMaxTokens = parseInt(process.env.DEDUP_LLM_MAX_TOKENS, 10);
+      config.llm.deduplicationMaxTokens = parseInt(
+        process.env.DEDUP_LLM_MAX_TOKENS,
+        10
+      );
     }
 
     // ========== Strategy Configuration ==========
@@ -329,7 +349,8 @@ export class DeduplicationConfigLoader {
     }
 
     if (process.env.DEDUP_ALLOW_FALLBACK !== undefined) {
-      config.strategy.allowFallback = process.env.DEDUP_ALLOW_FALLBACK === 'true';
+      config.strategy.allowFallback =
+        process.env.DEDUP_ALLOW_FALLBACK === 'true';
     }
 
     if (process.env.DEDUP_CACHE_TTL) {
@@ -338,11 +359,13 @@ export class DeduplicationConfigLoader {
 
     // ========== Monitoring Configuration ==========
     if (process.env.DEDUP_ENABLE_OPIK !== undefined) {
-      config.monitoring.enableOpikTracing = process.env.DEDUP_ENABLE_OPIK === 'true';
+      config.monitoring.enableOpikTracing =
+        process.env.DEDUP_ENABLE_OPIK === 'true';
     }
 
     if (process.env.DEDUP_VERBOSE_LOGGING !== undefined) {
-      config.monitoring.verboseLogging = process.env.DEDUP_VERBOSE_LOGGING === 'true';
+      config.monitoring.verboseLogging =
+        process.env.DEDUP_VERBOSE_LOGGING === 'true';
     }
 
     return config;
@@ -365,28 +388,28 @@ export class DeduplicationConfigLoader {
       ...config,
       vector: {
         ...DEFAULT_DEDUPLICATION_CONFIG.vector,
-        ...(config.vector || {})
+        ...(config.vector || {}),
       },
       fuzzy: {
         ...DEFAULT_DEDUPLICATION_CONFIG.fuzzy,
         ...(config.fuzzy || {}),
         fieldWeights: {
           ...DEFAULT_DEDUPLICATION_CONFIG.fuzzy.fieldWeights,
-          ...(config.fuzzy?.fieldWeights || {})
-        }
+          ...(config.fuzzy?.fieldWeights || {}),
+        },
       },
       llm: {
         ...DEFAULT_DEDUPLICATION_CONFIG.llm,
-        ...(config.llm || {})
+        ...(config.llm || {}),
       },
       strategy: {
         ...DEFAULT_DEDUPLICATION_CONFIG.strategy,
-        ...(config.strategy || {})
+        ...(config.strategy || {}),
       },
       monitoring: {
         ...DEFAULT_DEDUPLICATION_CONFIG.monitoring,
-        ...(config.monitoring || {})
-      }
+        ...(config.monitoring || {}),
+      },
     };
   }
 
@@ -447,7 +470,9 @@ Monitoring:
 }
 
 // Export convenience function
-export const getDeduplicationConfig = () => DeduplicationConfigLoader.getConfig();
+export const getDeduplicationConfig = () =>
+  DeduplicationConfigLoader.getConfig();
 
 // Export documentation function
-export const getDeduplicationDocumentation = () => DeduplicationConfigLoader.getDocumentation();
+export const getDeduplicationDocumentation = () =>
+  DeduplicationConfigLoader.getDocumentation();

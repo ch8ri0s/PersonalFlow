@@ -92,6 +92,7 @@ const versionAPI = {
   download: () => ipcRenderer.invoke('version:download'),
   install: () => ipcRenderer.invoke('version:install'),
   openReleases: () => ipcRenderer.invoke('version:openReleases')
+
 };
 
 // Simplified event validation without dictionary or array methods
@@ -103,7 +104,8 @@ const isValidEvent = (channel: string): boolean => {
          channel === 'update-downloaded' ||
          channel === 'download-progress' ||
          channel === 'data-changed' ||
-         channel === 'linkedin:profileCandidates';
+         channel === 'linkedin:profileCandidates' ||
+         channel === 'kg:change';  // Added for Knowledge Graph real-time updates
 };
 
 const systemAPI = {

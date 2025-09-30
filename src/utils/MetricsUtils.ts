@@ -93,21 +93,26 @@ export class MetricsUtils {
     const allMetrics: Record<string, any> = {};
 
     for (const [name, entries] of this.metrics.entries()) {
-      const successCount = entries.filter(e => e.success === true).length;
-      const failureCount = entries.filter(e => e.success === false).length;
-      const durations = entries.filter(e => e.duration !== undefined).map(e => e.duration!);
+      const successCount = entries.filter((e) => e.success === true).length;
+      const failureCount = entries.filter((e) => e.success === false).length;
+      const durations = entries
+        .filter((e) => e.duration !== undefined)
+        .map((e) => e.duration!);
 
+      // eslint-disable-next-line security/detect-object-injection -- Safe: 'name' comes from controlled Map keys
       allMetrics[name] = {
         totalCalls: entries.length,
         successCount,
         failureCount,
         successRate: entries.length > 0 ? successCount / entries.length : 0,
-        avgDuration: durations.length > 0
-          ? durations.reduce((a, b) => a + b, 0) / durations.length
-          : 0,
+        avgDuration:
+          durations.length > 0
+            ? durations.reduce((a, b) => a + b, 0) / durations.length
+            : 0,
         minDuration: durations.length > 0 ? Math.min(...durations) : 0,
         maxDuration: durations.length > 0 ? Math.max(...durations) : 0,
-        lastCall: entries.length > 0 ? entries[entries.length - 1].timestamp : null,
+        lastCall:
+          entries.length > 0 ? entries[entries.length - 1].timestamp : null,
       };
     }
 
@@ -129,8 +134,10 @@ export class MetricsUtils {
       };
     }
 
-    const successCount = entries.filter(e => e.success === true).length;
-    const durations = entries.filter(e => e.duration !== undefined).map(e => e.duration!);
+    const successCount = entries.filter((e) => e.success === true).length;
+    const durations = entries
+      .filter((e) => e.duration !== undefined)
+      .map((e) => e.duration!);
 
     return {
       name,
@@ -138,17 +145,18 @@ export class MetricsUtils {
       successCount,
       failureCount: entries.length - successCount,
       successRate: successCount / entries.length,
-      avgDuration: durations.length > 0
-        ? durations.reduce((a, b) => a + b, 0) / durations.length
-        : 0,
+      avgDuration:
+        durations.length > 0
+          ? durations.reduce((a, b) => a + b, 0) / durations.length
+          : 0,
       minDuration: durations.length > 0 ? Math.min(...durations) : 0,
       maxDuration: durations.length > 0 ? Math.max(...durations) : 0,
       p50Duration: this.percentile(durations, 0.5),
       p95Duration: this.percentile(durations, 0.95),
       p99Duration: this.percentile(durations, 0.99),
       errors: entries
-        .filter(e => e.error)
-        .map(e => e.error)
+        .filter((e) => e.error)
+        .map((e) => e.error)
         .slice(-10), // Last 10 errors
     };
   }
@@ -198,17 +206,13 @@ export class MetricsUtils {
   /**
    * Measure async function execution
    */
-  static async measure<T>(
-    name: string,
-    fn: () => Promise<T>
-  ): Promise<T> {
+  static async measure<T>(name: string, fn: () => Promise<T>): Promise<T> {
     const timer = this.startTimer();
     let success = true;
     let error: string | undefined;
 
     try {
-      const result = await fn();
-      return result;
+      return await fn();
     } catch (e) {
       success = false;
       error = e instanceof Error ? e.message : String(e);

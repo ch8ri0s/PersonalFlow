@@ -87,7 +87,9 @@ async function initializeEmbeddings(): Promise<void> {
   }
   const contactService = servicesAny.contactService;
   if (contactService && typeof contactService.getAll === 'function') {
-    const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
+    const { EmbeddingCoordinator } = await import(
+      '../electron/services/EmbeddingCoordinator'
+    );
     const contactsResult = await contactService.getAll();
     if (contactsResult.success && contactsResult.data) {
       // Smart backfill that skips contacts that already have embeddings
@@ -116,7 +118,9 @@ function setupDevelopmentDockIcon(): void {
 /**
  * Initialize services and IPC handlers
  */
-async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise<boolean> {
+async function initializeServicesAndHandlers(
+  mainWindow: BrowserWindow
+): Promise<boolean> {
   try {
     const servicesInitialized = await initializeServices();
     if (!servicesInitialized) {
@@ -146,12 +150,14 @@ async function initializeServicesAndHandlers(mainWindow: BrowserWindow): Promise
     logger.info('Security simplified for single-user desktop app');
 
     // App security is simplified for single-user desktop app
-    logger.info('App security initialized successfully (simplified for single-user desktop app)');
+    logger.info(
+      'App security initialized successfully (simplified for single-user desktop app)'
+    );
 
     // Set up simplified IPC handlers AFTER services are ready
     logger.info('Registering simplified IPC handlers...');
     try {
-      registerAllHandlers(services as any, mainWindow);
+      await registerAllHandlers(services as any, mainWindow);
       logger.info('Simplified IPC handlers registered successfully');
     } catch (error) {
       logger.error('Failed to register IPC handlers:', error as Error);
@@ -207,15 +213,19 @@ app.whenReady().then(async () => {
 
     // Initialize services in parallel while UI loads
     logger.info('Starting service initialization in parallel with UI...');
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Service init runs in background, promise intentionally not awaited
     const serviceInitPromise = initializeServicesAndHandlers(mainWindow!);
 
     // Don't await the service initialization - let it happen in background
-    logger.info('Main window created successfully - services initializing in background');
+    logger.info(
+      'Main window created successfully - services initializing in background'
+    );
 
     // Defer embeddings backfill until after UI is loaded to prevent startup delay
     // Only run embeddings in production or when explicitly enabled
-    const shouldRunEmbeddings = process.env.NODE_ENV === 'production' ||
-                               process.env.ENABLE_EMBEDDINGS === 'true';
+    const shouldRunEmbeddings =
+      process.env.NODE_ENV === 'production' ||
+      process.env.ENABLE_EMBEDDINGS === 'true';
 
     if (shouldRunEmbeddings) {
       // Use void to ignore the promise and avoid nesting
@@ -223,11 +233,14 @@ app.whenReady().then(async () => {
         void initializeEmbeddings();
       }, 10000); // Extended delay to allow UI to fully load first
     } else {
-      logger.info('Embeddings backfill skipped (development mode - set ENABLE_EMBEDDINGS=true to enable)');
+      logger.info(
+        'Embeddings backfill skipped (development mode - set ENABLE_EMBEDDINGS=true to enable)'
+      );
     }
 
     // Version checking handled by SimpleVersionCheckService through IPC handlers
     // See src/electron/handlers/simpleUpdateHandlers.ts
+
 
     // System info handler
     ipcMain.handle('system:getAppInfo', () => {
@@ -236,7 +249,7 @@ app.whenReady().then(async () => {
         isDev: isDev,
         platform: process.platform,
         electronVersion: process.versions.electron,
-        nodeVersion: process.versions.node
+        nodeVersion: process.versions.node,
       };
     });
 

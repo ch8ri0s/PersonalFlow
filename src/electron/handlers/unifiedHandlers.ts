@@ -6,16 +6,17 @@
 import { ipcMain, shell, BrowserWindow } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as yaml from 'js-yaml';
 
 let mainWindow: BrowserWindow | null = null;
 
 /**
  * Register all KG IPC handlers - TRUE Knowledge Graph architecture
  */
-export function registerAllHandlers(
-  services: Services,
-  window: BrowserWindow
-): void {
+export async function registerAllHandlers(services: Services, window: BrowserWindow): Promise<void> {
+
   mainWindow = window;
 
   logger.info('Registering Knowledge Graph unified handlers...');
@@ -94,26 +95,12 @@ export function registerAllHandlers(
     }
   });
 
-  ipcMain.handle(
-    'kg:entity:getByType',
-    async (_, params: { type: string; filters?: any }) => {
-      try {
-        return await services.kgEntityService?.getEntitiesByType(
-          params.type as any,
-          params.filters
-        );
-      } catch (error) {
-        logger.error('Entity getByType error:', error as any);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        };
-      }
-    }
-  );
+  // SQL INJECTION VULNERABILITY REMOVED - Direct SQL queries are not allowed
+  // Use specific service methods instead:
+  // - services.kgEntityService for entity operations
+  // - services.kgSearchService for search operations
+  // - services.kgRelationshipService for relationship queries
 
-  // SECURITY: Removed kg:entity:query handler - direct SQL execution is a security vulnerability
-  // Use specific entity query methods instead
 
   // ===== RELATIONSHIP OPERATIONS =====
   ipcMain.handle(
@@ -733,6 +720,7 @@ export function registerAllHandlers(
   await registerSimpleUpdateHandlers();
   logger.info('Version checking handlers registered');
 
+
   const endTime = Date.now();
   logger.info(
     `Knowledge Graph unified handlers registered in ${endTime - startTime}ms`
@@ -752,7 +740,7 @@ export function sendToRenderer(channel: string, data: any): void {
 /**
  * Cleanup handlers on shutdown
  */
-export function cleanupHandlers(): void {
+export async function cleanupHandlers(): Promise<void> {
   const kgChannels = [
     // Entity operations
     'kg:entity:create',
@@ -821,7 +809,13 @@ export function cleanupHandlers(): void {
   ];
 
   // Add system operations
-  const systemChannels = ['kg:system:isReady', 'kg:system:operation'];
+  const systemChannels = [
+    'kg:system:isReady', 'kg:system:operation',
+    'getAvailablePrompts',
+    'system:open-external', 'contact:streamlined:create',
+    'contact:streamlined:companyConfirmation'
+  ];
+
 
   [...kgChannels, ...systemChannels].forEach((channel) => {
     ipcMain.removeHandler(channel);
@@ -830,6 +824,7 @@ export function cleanupHandlers(): void {
   // Cleanup version checking handlers
   const { cleanupUpdateHandlers } = require('./simpleUpdateHandlers');
   cleanupUpdateHandlers();
+
 
   logger.info('Knowledge Graph unified handlers cleaned up');
 }

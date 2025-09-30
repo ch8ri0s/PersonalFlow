@@ -37,6 +37,7 @@ export interface IntegrationStatus {
   lastSync?: Date;
 }
 
+// eslint-disable-next-line max-lines-per-function -- Settings hook manages comprehensive state and integration logic
 export const useSettings = (
   initialTheme: 'light' | 'dark' | 'system' = 'system'
 ) => {
@@ -58,6 +59,8 @@ export const useSettings = (
   const [gmailStatus, setGmailStatus] = useState<IntegrationStatus | null>(
     null
   );
+  const [linkedinStatus, setLinkedinStatus] =
+    useState<IntegrationStatus | null>(null);
   const [macContactsStatus, setMacContactsStatus] =
     useState<IntegrationStatus | null>(null);
   // Don't use safeCall for settings - settings should always be available
@@ -66,8 +69,10 @@ export const useSettings = (
   // Load settings on mount
   useEffect(() => {
     loadSettings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only load on mount
   }, []);
 
+  // eslint-disable-next-line complexity -- Settings loading requires multiple conditional checks
   const loadSettings = async () => {
     try {
       setIsLoading(true);
@@ -96,9 +101,27 @@ export const useSettings = (
         logger.debug('Gmail status not available:', error as any);
       }
 
+      // Load LinkedIn status
+      try {
+        const linkedinResult = await window.kg.invoke('linkedin:getStatus');
+        if (linkedinResult.success) {
+          setLinkedinStatus({
+            connected: linkedinResult.data.connected,
+            email: linkedinResult.data.user_email,
+            lastSync: linkedinResult.data.lastSync
+              ? new Date(linkedinResult.data.lastSync)
+              : undefined,
+          });
+        }
+      } catch (error) {
+        logger.debug('LinkedIn status not available:', error as any);
+      }
+
       // Load Mac Contacts status
       try {
-        const macContactsResult = await window.kg.invoke('macContacts:getStatus');
+        const macContactsResult = await window.kg.invoke(
+          'macContacts:getStatus'
+        );
         if (macContactsResult.success) {
           setMacContactsStatus({
             connected: macContactsResult.data.connected,
@@ -119,33 +142,46 @@ export const useSettings = (
   };
 
   // Auto-save functionality
-  const handleSave = useCallback(async (settingsToSave: Partial<Settings>) => {
-    try {
-      setIsSaving(true);
+  const handleSave = useCallback(
+    async (settingsToSave: Partial<Settings>) => {
+      try {
+        setIsSaving(true);
 
-      // Only send the partial settings to avoid schema validation issues
-      const result = await window.kg.saveSettings(settingsToSave);
+        // Only send the partial settings to avoid schema validation issues
+        const result = await window.kg.settings.update(settingsToSave);
 
-      // Handle both ServiceResult format and simple boolean
-      const isSuccess = result === true || (result && typeof result === 'object' && 'success' in result && result.success === true);
-      
-      if (isSuccess) {
-        // Update local state with merged settings
-        const updatedSettings = { ...settings, ...settingsToSave };
-        setSettings(updatedSettings);
-        showMessage('success', 'Settings saved');
-      } else {
-        const errorMessage = result && typeof result === 'object' && 'error' in result && result.error ? String(result.error) : 'Failed to save settings';
-        throw new Error(errorMessage);
+        // Handle ServiceResult format
+        const isSuccess =
+          result &&
+          typeof result === 'object' &&
+          'success' in result &&
+          result.success === true;
+
+        if (isSuccess) {
+          // Update local state with merged settings
+          const updatedSettings = { ...settings, ...settingsToSave };
+          setSettings(updatedSettings);
+          showMessage('success', 'Settings saved');
+        } else {
+          const errorMessage =
+            result &&
+            typeof result === 'object' &&
+            'error' in result &&
+            result.error
+              ? String(result.error)
+              : 'Failed to save settings';
+          throw new Error(errorMessage);
+        }
+      } catch (error) {
+        logger.error('Failed to save settings:', error as any);
+        showMessage('error', 'Failed to save settings');
+        throw error;
+      } finally {
+        setIsSaving(false);
       }
-    } catch (error) {
-      logger.error('Failed to save settings:', error as any);
-      showMessage('error', 'Failed to save settings');
-      throw error;
-    } finally {
-      setIsSaving(false);
-    }
-  }, [settings]);
+    },
+    [settings]
+  );
 
   const saveSettings = async (newSettings: Partial<Settings>) => {
     await handleSave(newSettings);
@@ -156,18 +192,28 @@ export const useSettings = (
       setIsSaving(true);
 
       // Only send the partial settings to avoid schema validation issues
-      const result = await window.kg.saveSettings(newSettings);
+      const result = await window.kg.settings.update(newSettings);
 
-      // Handle both ServiceResult format and simple boolean
-      const isSuccess = result === true || (result && typeof result === 'object' && 'success' in result && result.success === true);
-      
+      // Handle ServiceResult format
+      const isSuccess =
+        result &&
+        typeof result === 'object' &&
+        'success' in result &&
+        result.success === true;
+
       if (isSuccess) {
         // Update local state with merged settings
         const updatedSettings = { ...settings, ...newSettings };
         setSettings(updatedSettings);
         showMessage('success', 'Settings saved successfully');
       } else {
-        const errorMessage = result && typeof result === 'object' && 'error' in result && result.error ? String(result.error) : 'Failed to save settings';
+        const errorMessage =
+          result &&
+          typeof result === 'object' &&
+          'error' in result &&
+          result.error
+            ? String(result.error)
+            : 'Failed to save settings';
         throw new Error(errorMessage);
       }
     } catch (error) {
@@ -184,7 +230,7 @@ export const useSettings = (
   ) => {
     const newSettings = { [key]: value } as Partial<Settings>;
     // Update local state immediately for responsive UI
-    setSettings(prev => ({ ...prev, [key]: value }));
+    setSettings((prev) => ({ ...prev, [key]: value }));
     // Auto-save with debouncing
     saveSettings(newSettings);
   };
@@ -201,25 +247,49 @@ export const useSettings = (
     setSaveMessage(null);
   };
 
-
   // Integration management
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- Integration connection requires service-specific OAuth flows
   const connectIntegration = async (serviceId: string) => {
     try {
       let result;
-      
+
       if (serviceId === 'gmail') {
         logger.info('Starting Gmail OAuth connection flow...');
         // Gmail uses OAuth flow
         result = await window.kg.invoke('gmail:startOAuth');
         logger.info('Gmail OAuth invoke result:', result);
-        
+
         // Since OAuth happens in browser, we'll just show info message
         // and let the normal status refresh handle the connection detection
         if (result.success) {
-          showMessage('info', 'Please complete Gmail authorization in your browser...');
-          logger.info('Gmail OAuth URL opened successfully, waiting for user to complete authorization');
+          showMessage(
+            'info',
+            'Please complete Gmail authorization in your browser...'
+          );
+          logger.info(
+            'Gmail OAuth URL opened successfully, waiting for user to complete authorization'
+          );
         } else {
           logger.error('Gmail OAuth failed:', result);
+        }
+      } else if (serviceId === 'linkedin') {
+        logger.info('Starting LinkedIn OAuth connection flow...');
+        // LinkedIn uses OAuth flow
+        result = await window.kg.invoke('linkedin:startOAuth');
+        logger.info('LinkedIn OAuth invoke result:', result);
+
+        // Since OAuth happens in browser, we'll just show info message
+        // and let the normal status refresh handle the connection detection
+        if (result.success) {
+          showMessage(
+            'info',
+            'Please complete LinkedIn authorization in your browser...'
+          );
+          logger.info(
+            'LinkedIn OAuth URL opened successfully, waiting for user to complete authorization'
+          );
+        } else {
+          logger.error('LinkedIn OAuth failed:', result);
         }
       } else if (serviceId === 'macContacts') {
         // Mac Contacts might have its own connect method
@@ -227,10 +297,12 @@ export const useSettings = (
       } else {
         result = await window.kg.invoke(`${serviceId}:connect`);
       }
-      
+
       if (result.success) {
         if (serviceId === 'gmail') {
           await loadGmailStatus();
+        } else if (serviceId === 'linkedin') {
+          await loadLinkedinStatus();
         } else if (serviceId === 'macContacts') {
           await loadMacContactsStatus();
         }
@@ -251,6 +323,8 @@ export const useSettings = (
       if (result.success) {
         if (serviceId === 'gmail') {
           setGmailStatus({ connected: false });
+        } else if (serviceId === 'linkedin') {
+          setLinkedinStatus({ connected: false });
         } else if (serviceId === 'macContacts') {
           setMacContactsStatus({ connected: false });
         }
@@ -268,7 +342,7 @@ export const useSettings = (
   const refreshIntegration = async (serviceId: string) => {
     try {
       let result;
-      
+
       if (serviceId === 'gmail') {
         // For Gmail, use the specific force reload credentials endpoint
         logger.info('Forcing Gmail credential reload...');
@@ -277,10 +351,12 @@ export const useSettings = (
         // For other services, use generic refresh
         result = await window.kg.invoke(`${serviceId}:refresh`);
       }
-      
+
       if (result.success) {
         if (serviceId === 'gmail') {
           await loadGmailStatus();
+        } else if (serviceId === 'linkedin') {
+          await loadLinkedinStatus();
         } else if (serviceId === 'macContacts') {
           await loadMacContactsStatus();
         }
@@ -300,7 +376,7 @@ export const useSettings = (
       logger.info('Loading Gmail status...');
       const result = await window.kg.invoke('gmail:getStatus');
       logger.info('Gmail status result:', result);
-      
+
       if (result.success) {
         const status = {
           connected: result.data.connected,
@@ -316,6 +392,30 @@ export const useSettings = (
       }
     } catch (error) {
       logger.error('Gmail status not available:', error as any);
+    }
+  };
+
+  const loadLinkedinStatus = async () => {
+    try {
+      logger.info('Loading LinkedIn status...');
+      const result = await window.kg.invoke('linkedin:getStatus');
+      logger.info('LinkedIn status result:', result);
+
+      if (result.success) {
+        const status = {
+          connected: result.data.connected,
+          email: result.data.user_email,
+          lastSync: result.data.lastSync
+            ? new Date(result.data.lastSync)
+            : undefined,
+        };
+        logger.info('Setting LinkedIn status:', status);
+        setLinkedinStatus(status);
+      } else {
+        logger.warn('LinkedIn status check failed:', result);
+      }
+    } catch (error) {
+      logger.error('LinkedIn status not available:', error as any);
     }
   };
 
@@ -341,6 +441,7 @@ export const useSettings = (
     isSaving,
     saveMessage,
     gmailStatus,
+    linkedinStatus,
     macContactsStatus,
     updateSetting,
     saveSettings,

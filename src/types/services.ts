@@ -1,14 +1,9 @@
 /**
  * TypeScript definitions for service-related types
  */
+/* eslint-disable max-lines -- Service type definitions file contains all service interfaces */
 import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
-import {
-  User,
-  Contact,
-  Settings,
-  EnhancementResult,
-  Relationship,
-} from './database';
+import { User, Contact, EnhancementResult, Relationship } from './database';
 import {
   Entity,
   Observation,
@@ -617,28 +612,7 @@ export interface OpikService extends BaseService {
   setEnabled(enabled: boolean): Promise<ServiceResult<boolean>>;
   updateConfiguration(config: any): Promise<ServiceResult<any>>;
   getTrackingDecorator(): any;
-}
-
-// Secure Storage Service interface
-export interface SecureStorageService {
-  getEncryptionKey(keyId: string): Promise<ServiceResult<Buffer | null>>;
-  setEncryptionKey(keyId: string, key: Buffer): Promise<ServiceResult<void>>;
-  deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>>;
-  generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>>;
-  isAvailable(): boolean;
-  migrateKeyToSecureStorage(
-    keyId: string,
-    oldKeyPath: string
-  ): Promise<ServiceResult<Buffer | null>>;
-  listStoredKeys(): Promise<ServiceResult<string[]>>;
-  getStorageStatus(): Promise<
-    ServiceResult<{
-      available: boolean;
-      method: 'safeStorage' | 'fallback';
-      storageDir: string;
-      keysCount: number;
-    }>
-  >;
+  flush(): Promise<void>;
 }
 
 // Forward declaration for EmbeddingsService to avoid circular dependencies

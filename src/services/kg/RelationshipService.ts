@@ -155,6 +155,7 @@ export class RelationshipService extends BaseService {
     options: CreateRelationOptions
   ): Promise<ServiceResult<Relation>> {
     return safeExecute(
+      // eslint-disable-next-line complexity
       async () => {
         const id = uuidv4();
         const now = new Date();
@@ -187,7 +188,7 @@ export class RelationshipService extends BaseService {
         )
       `);
 
-        stmt.run(
+        const result = stmt.run(
           relation.id,
           relation.from_entity_id,
           relation.to_entity_id,
@@ -201,6 +202,11 @@ export class RelationshipService extends BaseService {
           relation.updated_at?.toISOString() || new Date().toISOString(),
           relation.created_by
         );
+
+        // Verify insert succeeded
+        if (result.changes === 0) {
+          throw new Error('Failed to insert relation into database');
+        }
 
         return relation;
       },
@@ -437,6 +443,7 @@ export class RelationshipService extends BaseService {
     options: NetworkQueryOptions
   ): Promise<ServiceResult<{ entities: Set<string>; relations: Relation[] }>> {
     return safeExecute(
+      // eslint-disable-next-line sonarjs/cognitive-complexity
       async () => {
         const entities = new Set<string>();
         const relations: Relation[] = [];

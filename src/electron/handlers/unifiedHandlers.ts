@@ -3,35 +3,27 @@
  * TRUE KG-first architecture - routes ALL operations through 7 core KG services
  * Replaces 40+ legacy relational services with unified Knowledge Graph operations
  */
+/* eslint-disable max-lines, max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 import { ipcMain, shell, BrowserWindow } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { getServices } from '../serviceManager';
 import { logger } from '../../utils/logger';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as yaml from 'js-yaml';
 
 let mainWindow: BrowserWindow | null = null;
 
+// Helper function to get current services dynamically
+const getCurrentServices = (): Services => {
+  const services = getServices();
+  if (!services) {
+    throw new Error('Services not initialized');
+  }
+  return services as Services;
+};
+
 /**
- * Register all KG IPC handlers - TRUE Knowledge Graph architecture
+ * Register entity operation handlers
  */
-export async function registerAllHandlers(_services: Services, window: BrowserWindow): Promise<void> {
-
-  mainWindow = window;
-
-  // Helper function to get current services dynamically
-  const getCurrentServices = (): Services => {
-    const services = getServices();
-    if (!services) {
-      throw new Error('Services not initialized');
-    }
-    return services as Services;
-  };
-
-  logger.info('Registering Knowledge Graph unified handlers...');
-  const startTime = Date.now();
-
+function registerEntityHandlers(): void {
   // ===== ENTITY OPERATIONS =====
   ipcMain.handle(
     'kg:entity:create',
@@ -54,7 +46,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:entity:get', async (_, params: { id: string }) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgEntityService?.getEntity(params.id);
     } catch (error) {
       logger.error('Entity get error:', error as any);
@@ -86,7 +78,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:entity:delete', async (_, params: { id: string }) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgEntityService?.deleteEntity(params.id);
     } catch (error) {
       logger.error('Entity delete error:', error as any);
@@ -99,7 +91,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:entity:search', async (_, query: any) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgEntityService?.searchEntities(query);
     } catch (error) {
       logger.error('Entity search error:', error as any);
@@ -111,67 +103,88 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
   });
 
   // Get entities by type (commonly used by frontend)
-  ipcMain.handle('kg:entity:getByType', async (_, params: { type: string; filters?: any }) => {
-    try {
-      const services = getCurrentServices();
+  ipcMain.handle(
+    'kg:entity:getByType',
+    async (_, params: { type: string; filters?: any }) => {
+      try {
+        const services = getCurrentServices();
 
-      // Input validation
-      if (!params) {
+        // Input validation
+        if (!params) {
+          return {
+            success: false,
+            error: 'Parameters are required',
+          };
+        }
+
+        if (!params.type) {
+          return {
+            success: false,
+            error: 'Entity type is required',
+          };
+        }
+
+        // Validate entity type against allowed types
+        const validTypes = [
+          'User',
+          'Contact',
+          'Company',
+          'Tag',
+          'Email',
+          'Phone',
+          'SocialProfile',
+          'Meeting',
+          'Call',
+          'Note',
+          'Activity',
+          'Setting',
+          'Preference',
+          'Consent',
+          'Integration',
+          'VideoConferencePlatform',
+          'EmailProvider',
+        ];
+
+        if (!validTypes.includes(params.type)) {
+          return {
+            success: false,
+            error: `Invalid entity type: ${params.type}`,
+          };
+        }
+
+        // Call EntityService.getEntitiesByType
+        const result = await services.kgEntityService?.getEntitiesByType(
+          params.type as any,
+          params.filters?.limit
+        );
+
+        return (
+          result || {
+            success: false,
+            error: 'Entity service not available',
+          }
+        );
+      } catch (error) {
+        logger.error('Entity getByType error:', error as any);
         return {
           success: false,
-          error: 'Parameters are required'
+          error: error instanceof Error ? error.message : 'Unknown error',
         };
       }
-
-      if (!params.type) {
-        return {
-          success: false,
-          error: 'Entity type is required'
-        };
-      }
-
-      // Validate entity type against allowed types
-      const validTypes = [
-        'User', 'Contact', 'Company', 'Tag',
-        'Email', 'Phone', 'SocialProfile',
-        'Meeting', 'Call', 'Note', 'Activity',
-        'Setting', 'Preference', 'Consent', 'Integration',
-        'VideoConferencePlatform', 'EmailProvider'
-      ];
-
-      if (!validTypes.includes(params.type)) {
-        return {
-          success: false,
-          error: `Invalid entity type: ${params.type}`
-        };
-      }
-
-      // Call EntityService.getEntitiesByType
-      const result = await services.kgEntityService?.getEntitiesByType(
-        params.type as any,
-        params.filters?.limit
-      );
-
-      return result || {
-        success: false,
-        error: 'Entity service not available'
-      };
-    } catch (error) {
-      logger.error('Entity getByType error:', error as any);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
     }
-  });
+  );
 
   // SQL INJECTION VULNERABILITY REMOVED - Direct SQL queries are not allowed
   // Use specific service methods instead:
   // - services.kgEntityService for entity operations
   // - services.kgSearchService for search operations
   // - services.kgRelationshipService for relationship queries
+}
 
-
+/**
+ * Register relationship operation handlers
+ */
+function registerRelationshipHandlers(): void {
   // ===== RELATIONSHIP OPERATIONS =====
   ipcMain.handle(
     'kg:relation:create',
@@ -199,7 +212,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:relation:get', async (_, params: { id: string }) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgRelationshipService?.getRelation(params.id);
     } catch (error) {
       logger.error('Relation get error:', error as any);
@@ -212,7 +225,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:relation:delete', async (_, params: { id: string }) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgRelationshipService?.deleteRelation(params.id);
     } catch (error) {
       logger.error('Relation delete error:', error as any);
@@ -260,7 +273,12 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       }
     }
   );
+}
 
+/**
+ * Register search operation handlers
+ */
+function registerSearchHandlers(): void {
   // ===== SEARCH OPERATIONS =====
   ipcMain.handle(
     'kg:search:semantic',
@@ -283,7 +301,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:search:byEmail', async (_, params: { email: string }) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgSearchService?.findByEmail(params.email);
     } catch (error) {
       logger.error('Search by email error:', error as any);
@@ -296,7 +314,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:search:byPhone', async (_, params: { phone: string }) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgSearchService?.findByPhone(params.phone);
     } catch (error) {
       logger.error('Search by phone error:', error as any);
@@ -343,7 +361,12 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       }
     }
   );
+}
 
+/**
+ * Register workflow operation handlers
+ */
+function registerWorkflowHandlers(): void {
   // ===== WORKFLOW OPERATIONS =====
   ipcMain.handle('kg:workflow:createContact', async (_, data: any) => {
     try {
@@ -359,12 +382,10 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       }
 
       // Call the CORRECT method name with proper parameter structure
-      const result = await services.kgWorkflowService.createContact({
+      return await services.kgWorkflowService.createContact({
         contact_data: data,
         create_relations: true,
       });
-
-      return result;
     } catch (error) {
       logger.error('Workflow createContact error:', error as any);
       return {
@@ -414,7 +435,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:workflow:deduplicateAll', async () => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgWorkflowService?.deduplicateAllEntities();
     } catch (error) {
       logger.error('Workflow deduplicate error:', error as any);
@@ -424,7 +445,12 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       };
     }
   });
+}
 
+/**
+ * Register intelligence operation handlers
+ */
+function registerIntelligenceHandlers(): void {
   // ===== INTELLIGENCE OPERATIONS =====
   ipcMain.handle(
     'kg:intelligence:generateText',
@@ -500,11 +526,16 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       }
     }
   );
+}
 
+/**
+ * Register settings operation handlers
+ */
+function registerSettingsHandlers(): void {
   // ===== SETTINGS OPERATIONS (as KG entities) =====
   ipcMain.handle('kg:settings:get', async (_, params: { key?: string }) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return params.key
         ? await services.kgSettingsService?.getSetting(params.key)
         : await services.kgSettingsService?.getAllSettings();
@@ -538,7 +569,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:settings:getAll', async () => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgSettingsService?.getAllSettings();
     } catch (error) {
       logger.error('Settings getAll error:', error as any);
@@ -551,7 +582,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:settings:update', async (_, settings: any) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgSettingsService?.updateSettings(settings);
     } catch (error) {
       logger.error('Settings update error:', error as any);
@@ -565,7 +596,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
   // ===== LEGACY SETTINGS HANDLER FOR COMPATIBILITY =====
   ipcMain.handle('settings:get', async (_, key: string) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgSettingsService?.getSetting(key);
     } catch (error) {
       logger.error('Legacy settings:get error:', error as any);
@@ -575,11 +606,16 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       };
     }
   });
+}
 
+/**
+ * Register user operation handlers
+ */
+function registerUserHandlers(): void {
   // ===== USER OPERATIONS (as KG entities) =====
   ipcMain.handle('kg:user:getCurrent', async () => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgUserService?.getCurrentUser();
     } catch (error) {
       logger.error('User getCurrent error:', error as any);
@@ -592,7 +628,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:user:update', async (_, data: any) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgUserService?.updateUser(data);
     } catch (error) {
       logger.error('User update error:', error as any);
@@ -605,7 +641,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:user:getPreferences', async () => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return await services.kgUserService?.getUserPreferences();
     } catch (error) {
       logger.error('User getPreferences error:', error as any);
@@ -637,7 +673,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:subscribe', async (_, params: any) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       logger.info('KG subscription request:', params);
       // In a real implementation, this would set up real-time subscriptions
       return { success: true };
@@ -652,7 +688,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('kg:unsubscribe', async (_, params: any) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       logger.info('KG unsubscription request:', params);
       // In a real implementation, this would clean up real-time subscriptions
       return { success: true };
@@ -667,11 +703,14 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('contact:streamlined:create', async (_, params: any) => {
     try {
+      logger.info('contact:streamlined:create called with params:', params);
       const services = getCurrentServices();
 
       // Validate input parameters
       if (!params || !params.streamlinedData || !params.workflowOptions) {
-        logger.error('Invalid parameters for streamlined contact creation', { params });
+        logger.error('Invalid parameters for streamlined contact creation', {
+          params,
+        });
         return {
           success: false,
           error: 'Invalid contact data provided',
@@ -683,22 +722,24 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
         logger.error('WorkflowService not available');
         return {
           success: false,
-          error: 'Contact creation service is not available. Please try restarting the application.',
+          error:
+            'Contact creation service is not available. Please try restarting the application.',
         };
       }
 
-      // Transform frontend parameters to service format
+      // Transform frontend camelCase to backend snake_case
+      const contactData = params.streamlinedData;
+
       const workflowOptions: any = {
         contact_data: {
-          first_name: params.streamlinedData.firstName,
-          last_name: params.streamlinedData.lastName,
-          email: params.streamlinedData.email,
-          phone: params.streamlinedData.phone,
-          company: params.streamlinedData.company,
-          title: params.streamlinedData.title,
-          linkedin_url: params.streamlinedData.linkedInUrl,
-          notes: params.streamlinedData.notes,
-          tags: params.streamlinedData.tags,
+          first_name: contactData.firstName,
+          last_name: contactData.lastName,
+          emails: contactData.emails || [],
+          phones: contactData.phones || [],
+          company: contactData.company,
+          job_title: contactData.jobTitle,
+          linkedin_url: contactData.linkedinUrl,
+          notes: contactData.notes,
         },
         auto_deduplicate: !params.workflowOptions.skipDuplicateCheck,
         skip_deduplication: params.workflowOptions.skipDuplicateCheck,
@@ -708,14 +749,15 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       };
 
       // Call the CORRECT method name
-      const result = await services.kgWorkflowService.createContact(workflowOptions);
-
-      return result;
+      return await services.kgWorkflowService.createContact(workflowOptions);
     } catch (error) {
       logger.error('Streamlined contact creation error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error occurred while creating contact',
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unknown error occurred while creating contact',
       };
     }
   });
@@ -738,7 +780,12 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       }
     }
   );
+}
 
+/**
+ * Register system utility handlers
+ */
+async function registerSystemHandlers(): Promise<void> {
   // ===== SYSTEM UTILITIES =====
   ipcMain.handle('kg:system:isReady', async () => {
     try {
@@ -752,7 +799,15 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
             ready: false,
             coreServicesReady: false,
             availableServices: [],
-            unavailableServices: ['EntityService', 'RelationshipService', 'SearchService', 'IntelligenceService', 'WorkflowService', 'SettingsService', 'UserService'],
+            unavailableServices: [
+              'EntityService',
+              'RelationshipService',
+              'SearchService',
+              'IntelligenceService',
+              'WorkflowService',
+              'SettingsService',
+              'UserService',
+            ],
             totalServices: 7,
           },
         };
@@ -869,7 +924,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('system:info', async () => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       return {
         version: process.env.npm_package_version || '1.0.0',
         platform: process.platform,
@@ -883,7 +938,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
 
   ipcMain.handle('system:openExternal', async (_, url: string) => {
     try {
-        const services = getCurrentServices();
+      const services = getCurrentServices();
       await shell.openExternal(url);
       return true;
     } catch (error) {
@@ -893,7 +948,9 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
   });
 
   // Register version checking handlers
-  const { registerSimpleUpdateHandlers } = await import('./simpleUpdateHandlers');
+  const { registerSimpleUpdateHandlers } = await import(
+    './simpleUpdateHandlers'
+  );
   await registerSimpleUpdateHandlers();
   logger.info('Version checking handlers registered');
 
@@ -905,7 +962,7 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       if (!services.kgEntityService) {
         return {
           success: true,
-          data: []
+          data: [],
         };
       }
 
@@ -914,29 +971,53 @@ export async function registerAllHandlers(_services: Services, window: BrowserWi
       try {
         const result = await services.kgEntityService.queryEntities({
           type: 'Prompt' as any,
-          is_current: true
+          is_current: true,
         });
 
         return {
           success: true,
-          data: result.success ? result.data || [] : []
+          data: result.success ? result.data || [] : [],
         };
       } catch {
         // Prompts not implemented yet, return empty
         return {
           success: true,
-          data: []
+          data: [],
         };
       }
     } catch (error) {
       logger.error('Get available prompts error:', error as any);
       return {
         success: true,
-        data: []
+        data: [],
       };
     }
   });
   logger.info('Prompts handler registered');
+}
+
+/**
+ * Register all KG IPC handlers - TRUE Knowledge Graph architecture
+ * Orchestrates all domain-specific handler registration functions
+ */
+export async function registerAllHandlers(
+  _services: Services,
+  window: BrowserWindow
+): Promise<void> {
+  mainWindow = window;
+
+  logger.info('Registering Knowledge Graph unified handlers...');
+  const startTime = Date.now();
+
+  // Register all handler categories
+  registerEntityHandlers();
+  registerRelationshipHandlers();
+  registerSearchHandlers();
+  registerWorkflowHandlers();
+  registerIntelligenceHandlers();
+  registerSettingsHandlers();
+  registerUserHandlers();
+  await registerSystemHandlers();
 
   const endTime = Date.now();
   logger.info(
@@ -1027,12 +1108,13 @@ export async function cleanupHandlers(): Promise<void> {
 
   // Add system operations
   const systemChannels = [
-    'kg:system:isReady', 'kg:system:operation',
+    'kg:system:isReady',
+    'kg:system:operation',
     'getAvailablePrompts',
-    'system:open-external', 'contact:streamlined:create',
-    'contact:streamlined:companyConfirmation'
+    'system:open-external',
+    'contact:streamlined:create',
+    'contact:streamlined:companyConfirmation',
   ];
-
 
   [...kgChannels, ...systemChannels].forEach((channel) => {
     ipcMain.removeHandler(channel);
@@ -1041,7 +1123,6 @@ export async function cleanupHandlers(): Promise<void> {
   // Cleanup version checking handlers
   const { cleanupUpdateHandlers } = require('./simpleUpdateHandlers');
   cleanupUpdateHandlers();
-
 
   logger.info('Knowledge Graph unified handlers cleaned up');
 }

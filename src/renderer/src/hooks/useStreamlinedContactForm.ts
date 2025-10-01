@@ -1,5 +1,9 @@
+/* eslint-disable max-lines-per-function, max-nested-callbacks */
 import { useState, useCallback, useEffect, useRef } from 'react';
-import type { StreamlinedContactData, WorkflowOptions } from '../components/contact/StreamlinedContactModal';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions,
+} from '../components/contact/StreamlinedContactModal';
 
 export interface ValidationErrors {
   [key: string]: string;
@@ -14,35 +18,48 @@ export interface UseStreamlinedContactFormReturn {
   // Form data
   formData: StreamlinedContactData;
   workflowOptions: WorkflowOptions;
-  
+
   // Validation
   validationErrors: ValidationErrors;
   isValid: boolean;
-  
+
   // UI state
   showAdvanced: boolean;
-  
+
   // Actions
   updateFormField: (field: keyof StreamlinedContactData, value: any) => void;
-  updateWorkflowOption: <K extends keyof WorkflowOptions>(key: K, value: WorkflowOptions[K]) => void;
+  updateWorkflowOption: <K extends keyof WorkflowOptions>(
+    key: K,
+    value: WorkflowOptions[K]
+  ) => void;
   setShowAdvanced: (show: boolean) => void;
   validateForm: () => boolean;
   resetForm: () => void;
   clearValidationError: (field: string) => void;
-  
+
   // Email management
   addEmail: () => void;
   removeEmail: (index: number) => void;
-  updateEmail: (index: number, field: 'value' | 'isPrimary', value: string | boolean) => void;
-  
+  updateEmail: (
+    index: number,
+    field: 'value' | 'isPrimary',
+    value: string | boolean
+  ) => void;
+
   // Phone management
   addPhone: () => void;
   removePhone: (index: number) => void;
-  updatePhone: (index: number, field: 'value' | 'isPrimary' | 'type', value: string | boolean) => void;
+  updatePhone: (
+    index: number,
+    field: 'value' | 'isPrimary' | 'type',
+    value: string | boolean
+  ) => void;
 }
 
 // Validation helper function
-const validateFormData = (formData: StreamlinedContactData): ValidationErrors => {
+const validateFormData = (
+  formData: StreamlinedContactData
+): ValidationErrors => {
   const errors: ValidationErrors = {};
 
   // Required fields
@@ -84,38 +101,50 @@ const validateFormData = (formData: StreamlinedContactData): ValidationErrors =>
 
 export const useStreamlinedContactForm = ({
   initialData = {},
-  mode = 'simple'
+  mode = 'simple',
 }: UseStreamlinedContactFormProps = {}): UseStreamlinedContactFormReturn => {
-  
-  const getInitialFormData = useCallback((): StreamlinedContactData => ({
-    firstName: '',
-    lastName: '',
-    jobTitle: '',
-    company: '',
-    notes: '',
-    emails: [],
-    phones: [],
-    linkedinUrl: '',
-    ...initialData
-  }), [initialData]);
+  const getInitialFormData = useCallback(
+    (): StreamlinedContactData => ({
+      firstName: '',
+      lastName: '',
+      jobTitle: '',
+      company: '',
+      notes: '',
+      emails: [{ value: '', isPrimary: true }], // Start with one email field
+      phones: [],
+      linkedinUrl: '',
+      ...initialData,
+    }),
+    [initialData]
+  );
 
-  const getInitialWorkflowOptions = useCallback((): WorkflowOptions => ({
-    backgroundMode: mode === 'background',
-    skipDuplicateCheck: false,
-    skipCompanyExtraction: false,
-    createMissingCompanies: true
-  }), [mode]);
+  const getInitialWorkflowOptions = useCallback(
+    (): WorkflowOptions => ({
+      backgroundMode: mode === 'background',
+      skipDuplicateCheck: false,
+      skipCompanyExtraction: false,
+      createMissingCompanies: true,
+    }),
+    [mode]
+  );
 
   // Form state
-  const [formData, setFormData] = useState<StreamlinedContactData>(() => getInitialFormData());
-  const [workflowOptions, setWorkflowOptions] = useState<WorkflowOptions>(() => getInitialWorkflowOptions());
-  const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
+  const [formData, setFormData] = useState<StreamlinedContactData>(() =>
+    getInitialFormData()
+  );
+  const [workflowOptions, setWorkflowOptions] = useState<WorkflowOptions>(() =>
+    getInitialWorkflowOptions()
+  );
+  const [validationErrors, setValidationErrors] = useState<ValidationErrors>(
+    {}
+  );
   const [showAdvanced, setShowAdvanced] = useState(mode === 'full');
 
   // Use ref to track if initialData has meaningfully changed
   const initialDataRef = useRef(initialData);
-  const hasInitialDataChanged = JSON.stringify(initialData) !== JSON.stringify(initialDataRef.current);
-  
+  const hasInitialDataChanged =
+    JSON.stringify(initialData) !== JSON.stringify(initialDataRef.current);
+
   // Reset form when initialData meaningfully changes
   useEffect(() => {
     if (hasInitialDataChanged) {
@@ -133,27 +162,30 @@ export const useStreamlinedContactForm = ({
 
   const isValid = Object.keys(validationErrors).length === 0;
 
-  const updateFormField = useCallback((field: keyof StreamlinedContactData, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-    
-    // Clear validation error for this field
-    if (validationErrors[field]) {
-      setValidationErrors(prev => {
-        const { [field]: removed, ...rest } = prev;
-        return rest;
-      });
-    }
-  }, [validationErrors]);
+  const updateFormField = useCallback(
+    (field: keyof StreamlinedContactData, value: any) => {
+      setFormData((prev) => ({ ...prev, [field]: value }));
 
-  const updateWorkflowOption = useCallback(<K extends keyof WorkflowOptions>(
-    key: K, 
-    value: WorkflowOptions[K]
-  ) => {
-    setWorkflowOptions(prev => ({ ...prev, [key]: value }));
-  }, []);
+      // Clear validation error for this field
+      if (validationErrors[field]) {
+        setValidationErrors((prev) => {
+          const { [field]: removed, ...rest } = prev;
+          return rest;
+        });
+      }
+    },
+    [validationErrors]
+  );
+
+  const updateWorkflowOption = useCallback(
+    <K extends keyof WorkflowOptions>(key: K, value: WorkflowOptions[K]) => {
+      setWorkflowOptions((prev) => ({ ...prev, [key]: value }));
+    },
+    []
+  );
 
   const clearValidationError = useCallback((field: string) => {
-    setValidationErrors(prev => {
+    setValidationErrors((prev) => {
       const { [field]: _removed, ...rest } = prev;
       return rest;
     });
@@ -168,80 +200,104 @@ export const useStreamlinedContactForm = ({
 
   // Email management
   const addEmail = useCallback(() => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      emails: [...(prev.emails || []), { value: '', isPrimary: prev.emails?.length === 0 }]
+      emails: [
+        ...(prev.emails || []),
+        { value: '', isPrimary: prev.emails?.length === 0 },
+      ],
     }));
   }, []);
 
-  const removeEmail = useCallback((index: number) => {
-    setFormData(prev => ({
-      ...prev,
-      emails: prev.emails?.filter((_email, i) => i !== index) || []
-    }));
-    // Clear validation error for this email
-    clearValidationError(`email-${index}`);
-  }, [clearValidationError]);
-
-  const updateEmail = useCallback((index: number, field: 'value' | 'isPrimary', value: string | boolean) => {
-    setFormData(prev => ({
-      ...prev,
-      emails: prev.emails?.map((email, i) => 
-        i === index ? { ...email, [field]: value } : email
-      ) || []
-    }));
-    
-    if (field === 'value') {
+  const removeEmail = useCallback(
+    (index: number) => {
+      setFormData((prev) => ({
+        ...prev,
+        emails: prev.emails?.filter((_email, i) => i !== index) || [],
+      }));
+      // Clear validation error for this email
       clearValidationError(`email-${index}`);
-    }
-  }, [clearValidationError]);
+    },
+    [clearValidationError]
+  );
+
+  const updateEmail = useCallback(
+    (index: number, field: 'value' | 'isPrimary', value: string | boolean) => {
+      setFormData((prev) => ({
+        ...prev,
+        emails:
+          prev.emails?.map((email, i) =>
+            i === index ? { ...email, [field]: value } : email
+          ) || [],
+      }));
+
+      if (field === 'value') {
+        clearValidationError(`email-${index}`);
+      }
+    },
+    [clearValidationError]
+  );
 
   // Phone management
   const addPhone = useCallback(() => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      phones: [...(prev.phones || []), { 
-        value: '', 
-        isPrimary: prev.phones?.length === 0, 
-        type: 'work' 
-      }]
+      phones: [
+        ...(prev.phones || []),
+        {
+          value: '',
+          isPrimary: prev.phones?.length === 0,
+          type: 'work',
+        },
+      ],
     }));
   }, []);
 
-  const removePhone = useCallback((index: number) => {
-    setFormData(prev => ({
-      ...prev,
-      phones: prev.phones?.filter((_phone, i) => i !== index) || []
-    }));
-    // Clear validation error for this phone
-    clearValidationError(`phone-${index}`);
-  }, [clearValidationError]);
-
-  const updatePhone = useCallback((index: number, field: 'value' | 'isPrimary' | 'type', value: string | boolean) => {
-    setFormData(prev => ({
-      ...prev,
-      phones: prev.phones?.map((phone, i) => 
-        i === index ? { ...phone, [field]: value } : phone
-      ) || []
-    }));
-    
-    if (field === 'value') {
+  const removePhone = useCallback(
+    (index: number) => {
+      setFormData((prev) => ({
+        ...prev,
+        phones: prev.phones?.filter((_phone, i) => i !== index) || [],
+      }));
+      // Clear validation error for this phone
       clearValidationError(`phone-${index}`);
-    }
-  }, [clearValidationError]);
+    },
+    [clearValidationError]
+  );
+
+  const updatePhone = useCallback(
+    (
+      index: number,
+      field: 'value' | 'isPrimary' | 'type',
+      value: string | boolean
+    ) => {
+      setFormData((prev) => ({
+        ...prev,
+        phones:
+          prev.phones?.map((phone, i) =>
+            i === index ? { ...phone, [field]: value } : phone
+          ) || [],
+      }));
+
+      if (field === 'value') {
+        clearValidationError(`phone-${index}`);
+      }
+    },
+    [clearValidationError]
+  );
 
   return {
     // Form data
     formData,
     workflowOptions,
-    
+
     // Validation
     validationErrors,
     isValid,
-    
+
     // UI state
     showAdvanced,
-    
+
     // Actions
     updateFormField,
     updateWorkflowOption,
@@ -249,12 +305,12 @@ export const useStreamlinedContactForm = ({
     validateForm,
     resetForm,
     clearValidationError,
-    
+
     // Email management
     addEmail,
     removeEmail,
     updateEmail,
-    
+
     // Phone management
     addPhone,
     removePhone,

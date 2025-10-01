@@ -186,7 +186,7 @@ export function useUnifiedMutation<T = any>() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const mutate = useCallback(async (query: UnifiedQuery): Promise<T | null> => {
+  const mutate = useCallback(async (query: UnifiedQuery): Promise<T> => {
     setLoading(true);
     setError(null);
 
@@ -197,13 +197,14 @@ export function useUnifiedMutation<T = any>() {
         setError(null);
         return result.data;
       } else {
-        setError(result.error || 'Mutation failed');
-        return null;
+        const errorMsg = result.error || 'Mutation failed';
+        setError(errorMsg);
+        throw new Error(errorMsg);
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
       setError(errorMessage);
-      return null;
+      throw err;
     } finally {
       setLoading(false);
     }

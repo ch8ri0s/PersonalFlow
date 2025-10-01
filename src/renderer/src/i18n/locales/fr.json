@@ -28,7 +28,8 @@
     "refresh": "Actualiser",
     "export": "Exporter",
     "import": "Importer",
-    "note": "Note"
+    "note": "Note",
+    "actions": "Actions"
   },
   "navigation": {
     "dashboard": "Tableau de bord",
@@ -51,6 +52,10 @@
   "contacts": {
     "title": "Contacts",
     "description": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
+    "subtitle": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
+    "allContacts": "Tous les Contacts",
+    "importContacts": "Importer des Contacts",
+    "exportContacts": "Exporter des Contacts",
     "newContact": "Nouveau Contact",
     "addContact": "Ajouter un Contact",
     "editContact": "Modifier le Contact",
@@ -247,4 +252,4 @@
       "noData": "Aucune donnée de communication disponible"
     }
   }
-} 
+}

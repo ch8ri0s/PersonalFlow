@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function, complexity */
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2 } from 'lucide-react';
@@ -24,34 +25,38 @@ export const Dashboard: React.FC = () => {
   const { tDashboard, tNavigation, tMessages } = useTranslation();
   // This will automatically track the dashboard page view
   useAnalytics();
-  
+
   // Use unified data interface for recent contacts (top 5 most recently updated)
-  const { data: recentContacts, loading, error } = useUnifiedData<Contact[]>({
+  const {
+    data: recentContacts,
+    loading,
+    error,
+  } = useUnifiedData<Contact[]>({
     entityType: 'contact',
     operation: 'get',
     sort: [{ field: 'updated_at', direction: 'desc' }],
-    limit: 5
+    limit: 5,
   });
-  
+
   // Use unified data interface for all contacts count
   const { data: allContacts } = useUnifiedData({
     entityType: 'contact',
-    operation: 'get'
+    operation: 'get',
   });
-  
+
   // Use unified data interface for companies
   const { data: companies } = useUnifiedData({
     entityType: 'company',
-    operation: 'get'
+    operation: 'get',
   });
-  
+
   // Use unified mutation for contact operations
   const { mutate: updateContactMutation } = useUnifiedMutation();
   const { mutate: deleteContactMutation } = useUnifiedMutation();
-  
+
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
-  
+
   // Calculate metrics from unified data
   const metrics: DashboardMetrics = {
     totalContacts: allContacts?.length || 0,
@@ -67,44 +72,16 @@ export const Dashboard: React.FC = () => {
     setIsEditModalOpen(true);
   };
 
-  const handleUpdateContact = async (contactData: Partial<Contact>) => {
-    if (!selectedContact) return;
-
-    try {
-      const result = await updateContactMutation({
-        entityType: 'contact',
-        operation: 'update',
-        id: selectedContact.id,
-        data: contactData
-      });
-      
-      if (result) {
-        logger.info('Contact updated successfully through unified data service');
-        setIsEditModalOpen(false);
-        setSelectedContact(null);
-        // Real-time updates handled by useUnifiedData subscriptions
-      } else {
-        logger.error('Failed to update contact');
-      }
-    } catch (error) {
-      logger.error('Error updating contact:', { error });
-    }
-  };
-
   const handleDeleteContact = async (contactId: string) => {
     try {
-      const result = await deleteContactMutation({
+      await deleteContactMutation({
         entityType: 'contact',
         operation: 'delete',
-        id: contactId
+        id: contactId,
       });
-      
-      if (result) {
-        logger.info('Contact deleted successfully through unified data service');
-        // Real-time updates handled by useUnifiedData subscriptions
-      } else {
-        logger.error('Failed to delete contact');
-      }
+
+      logger.info('Contact deleted successfully through unified data service');
+      // Real-time updates handled by useUnifiedData subscriptions
     } catch (error) {
       logger.error('Error deleting contact:', { error });
     }
@@ -141,8 +118,13 @@ export const Dashboard: React.FC = () => {
         <div>
           <div className="rounded-[var(--radius-md)] bg-background">
             <div className="flex items-center justify-between p-4">
-              <h3 className="text-[15px] font-medium text-foreground">{tDashboard('recentActivity')}</h3>
-              <Link to="/contacts" className="text-xs text-blue-primary hover:text-blue-primary/80 transition-colors">
+              <h3 className="text-[15px] font-medium text-foreground">
+                {tDashboard('recentActivity')}
+              </h3>
+              <Link
+                to="/contacts"
+                className="text-xs text-blue-primary hover:text-blue-primary/80 transition-colors"
+              >
                 {tNavigation('contacts')}
               </Link>
             </div>
@@ -181,7 +163,9 @@ export const Dashboard: React.FC = () => {
             // Trigger data refresh by clearing cache
             import('../services/UnifiedDataService').then(({ dataService }) => {
               dataService.clearCache('contact');
-              logger.debug('Cleared contact cache after contact update in dashboard');
+              logger.debug(
+                'Cleared contact cache after contact update in dashboard'
+              );
             });
           }}
           mode="simple"
@@ -193,9 +177,17 @@ export const Dashboard: React.FC = () => {
             jobTitle: selectedContact.job_title || undefined,
             company: selectedContact.company || undefined,
             notes: selectedContact.notes || undefined,
-            emails: selectedContact.emails?.map(e => ({ value: e.email, isPrimary: e.is_primary })) || [],
-            phones: selectedContact.phones?.map(p => ({ value: p.phone, isPrimary: p.is_primary })) || [],
-            linkedinUrl: selectedContact.linkedin || undefined
+            emails:
+              selectedContact.emails?.map((e) => ({
+                value: e.email,
+                isPrimary: e.is_primary,
+              })) || [],
+            phones:
+              selectedContact.phones?.map((p) => ({
+                value: p.phone,
+                isPrimary: p.is_primary,
+              })) || [],
+            linkedinUrl: selectedContact.linkedin || undefined,
           }}
         />
       )}

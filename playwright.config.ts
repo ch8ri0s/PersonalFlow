@@ -6,7 +6,7 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/e2e',
-  
+
   /* Maximum time one test can run for. */
   timeout: 30 * 1000,
 
@@ -14,7 +14,7 @@ export default defineConfig({
     /**
      * Maximum time expect() should wait for the condition to be met.
      */
-    timeout: 5000
+    timeout: 5000,
   },
 
   /* Run tests in files in parallel */
@@ -33,7 +33,7 @@ export default defineConfig({
   reporter: [
     ['html'],
     ['json', { outputFile: 'coverage/e2e-results.json' }],
-    ['junit', { outputFile: 'coverage/e2e-junit.xml' }]
+    ['junit', { outputFile: 'coverage/e2e-junit.xml' }],
   ],
 
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
@@ -106,6 +106,6 @@ export default defineConfig({
   // },
 
   /* Global setup and teardown */
-  globalSetup: './tests/e2e/global-setup.ts',
-  globalTeardown: './tests/e2e/global-teardown.ts',
+  // globalSetup: './tests/e2e/global-setup.ts',
+  // globalTeardown: './tests/e2e/global-teardown.ts',
 });

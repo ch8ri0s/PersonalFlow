@@ -107,3 +107,20 @@ release/
 release/1.0.5/builder-effective-config.yaml
 release/1.0.5/latest-mac.yml
 .env.local
+
+# Electron development data
+electron-data-dev/
+
+# Test artifacts
+test-data/
+playwright-report/
+tests/e2e-results/
+
+# Documentation (optional - commit if needed)
+*_REPORT.md
+*_REVIEW.md
+*_SUMMARY.md
+debug-*.png
+
+# Migration backups
+src/database/migrations-backup/

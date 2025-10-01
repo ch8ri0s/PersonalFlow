@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers';
 
-export async function up(db: Database): Promise<void> {
+export async function up(db: Database.Database): Promise<void> {
   console.log('Creating core Knowledge Graph tables...');
 
   // Create entities table if it doesn't exist
@@ -143,7 +143,7 @@ export async function up(db: Database): Promise<void> {
   console.log('✓ Performance indexes (composite, covering, JSON extraction)');
 }
 
-export async function down(db: Database): Promise<void> {
+export async function down(db: Database.Database): Promise<void> {
   console.log('Dropping core Knowledge Graph tables...');
 
   // Drop tables in reverse order due to foreign key constraints

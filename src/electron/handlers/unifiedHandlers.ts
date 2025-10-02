@@ -816,7 +816,7 @@ function registerUserHandlers(): void {
         }
 
         // Get the actual note entities
-        const notes = [];
+        const notes: any[] = [];
         for (const relation of relations.data) {
           const noteResult = await services.kgEntityService.getEntity(
             relation.to_entity_id
@@ -828,7 +828,7 @@ function registerUserHandlers(): void {
 
         return { success: true, data: notes };
       } catch (error) {
-        logger.error('Failed to get notes:', error);
+        logger.error('Failed to get notes:', error as Record<string, any>);
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Unknown error',
@@ -877,7 +877,7 @@ function registerUserHandlers(): void {
         data: noteResult.data,
       };
     } catch (error) {
-      logger.error('Failed to add note:', error);
+      logger.error('Failed to add note:', error as Record<string, any>);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -894,7 +894,7 @@ function registerUserHandlers(): void {
 
         return await services.kgEntityService.deleteEntity(params.noteId);
       } catch (error) {
-        logger.error('Failed to delete note:', error);
+        logger.error('Failed to delete note:', error as Record<string, any>);
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Unknown error',
@@ -922,7 +922,10 @@ function registerUserHandlers(): void {
 
         return { success: true, data: relations.data };
       } catch (error) {
-        logger.error('Failed to get relationships:', error);
+        logger.error(
+          'Failed to get relationships:',
+          error as Record<string, any>
+        );
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Unknown error',

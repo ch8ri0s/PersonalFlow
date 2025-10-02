@@ -12,6 +12,7 @@ import {
   Textarea
 } from '../../ui';
 import { logger } from '../../../utils/logger';
+import { sanitizeText } from '../../../utils/sanitizer';
 
 export interface DeduplicationStepProps {
   contactData: any;
@@ -357,11 +358,11 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                     >
                       <div>
                         <p className="font-medium">
-                          {duplicate.firstName} {duplicate.lastName}
+                          {sanitizeText(duplicate.firstName)} {sanitizeText(duplicate.lastName)}
                         </p>
-                        <p className="text-sm text-gray-600">{duplicate.email}</p>
+                        <p className="text-sm text-gray-600">{sanitizeText(duplicate.email)}</p>
                         {duplicate.company && (
-                          <p className="text-sm text-gray-500">{duplicate.company}</p>
+                          <p className="text-sm text-gray-500">{sanitizeText(duplicate.company)}</p>
                         )}
                       </div>
                       <div className="flex flex-col items-end space-y-1">
@@ -369,7 +370,7 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                           {duplicate.confidence || result.confidence}% match
                         </Badge>
                         {duplicate.matchReason && (
-                          <span className="text-xs text-gray-500">{duplicate.matchReason}</span>
+                          <span className="text-xs text-gray-500">{sanitizeText(duplicate.matchReason)}</span>
                         )}
                       </div>
                     </div>

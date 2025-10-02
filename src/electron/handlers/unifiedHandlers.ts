@@ -8,8 +8,16 @@ import { ipcMain, shell, BrowserWindow } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { getServices } from '../serviceManager';
 import { logger } from '../../utils/logger';
+import { validateContactFormData } from '../../services/kg/schemas/ContactValidationSchemas';
+import { rateLimiterManager } from '../../utils/rateLimiter';
 
 let mainWindow: BrowserWindow | null = null;
+
+// Payload size limit (100KB)
+const MAX_PAYLOAD_SIZE = 100 * 1024;
+
+// Initialize rate limiters on module load
+rateLimiterManager.initializePredefinedLimiters();
 
 // Helper function to get current services dynamically
 const getCurrentServices = (): Services => {
@@ -706,6 +714,34 @@ function registerUserHandlers(): void {
       logger.info('contact:streamlined:create called with params:', params);
       const services = getCurrentServices();
 
+      // Rate limiting check (10 contact creations per minute)
+      const rateLimitResult = rateLimiterManager.checkLimit('contact_creation', {
+        userId: params.userId || 'global'
+      });
+
+      if (!rateLimitResult.allowed) {
+        logger.warn('Rate limit exceeded for contact creation', {
+          userId: params.userId || 'global',
+          retryAfter: rateLimitResult.retryAfter
+        });
+        return {
+          success: false,
+          error: `Too many contact creation attempts. Please try again in ${rateLimitResult.retryAfter || 60} seconds.`,
+          rateLimitExceeded: true,
+          retryAfter: rateLimitResult.retryAfter
+        };
+      }
+
+      // Check payload size to prevent DoS
+      const payloadSize = JSON.stringify(params).length;
+      if (payloadSize > MAX_PAYLOAD_SIZE) {
+        logger.error('Payload size exceeds limit', { size: payloadSize });
+        return {
+          success: false,
+          error: 'Contact data is too large. Please reduce the size of notes or other fields.',
+        };
+      }
+
       // Validate input parameters
       if (!params || !params.streamlinedData || !params.workflowOptions) {
         logger.error('Invalid parameters for streamlined contact creation', {
@@ -717,6 +753,24 @@ function registerUserHandlers(): void {
         };
       }
 
+      // Validate contact data with Zod schema
+      const validationResult = validateContactFormData(params.streamlinedData);
+      if (!validationResult.success) {
+        logger.error('Contact data validation failed', {
+          fieldErrors: validationResult.fieldErrors,
+          generalErrors: validationResult.generalErrors,
+        });
+        return {
+          success: false,
+          error: 'Validation failed',
+          fieldErrors: validationResult.fieldErrors,
+          generalErrors: validationResult.generalErrors,
+        };
+      }
+
+      // Use validated data instead of raw params
+      const contactData = validationResult.data!;
+
       // Check service availability
       if (!services.kgWorkflowService) {
         logger.error('WorkflowService not available');
@@ -727,18 +781,16 @@ function registerUserHandlers(): void {
         };
       }
 
-      // Transform frontend camelCase to backend snake_case
-      const contactData = params.streamlinedData;
-
+      // Transform validated data (already in snake_case) to workflow options
       const workflowOptions: any = {
         contact_data: {
-          first_name: contactData.firstName,
-          last_name: contactData.lastName,
+          first_name: contactData.first_name,
+          last_name: contactData.last_name,
           emails: contactData.emails || [],
           phones: contactData.phones || [],
           company: contactData.company,
-          job_title: contactData.jobTitle,
-          linkedin_url: contactData.linkedinUrl,
+          job_title: contactData.job_title,
+          linkedin_url: contactData.linkedin_url,
           notes: contactData.notes,
         },
         auto_deduplicate: !params.workflowOptions.skipDuplicateCheck,

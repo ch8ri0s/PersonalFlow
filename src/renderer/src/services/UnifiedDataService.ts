@@ -4,7 +4,7 @@
  * Single interface for all domain data access through the Knowledge Graph.
  * App settings remain separate and simple.
  */
-/* eslint-disable complexity, sonarjs/cognitive-complexity */
+/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines */
 import { logger } from '../utils/logger';
 
 export type EntityType =
@@ -113,11 +113,11 @@ class UnifiedDataService {
       this.notifySubscribers({
         entityType: 'contact',
         operation: 'created',
-        entityId: result.data.contactId,
-        data: result.data,
+        entityId: result.contactId,
+        data: result,
       });
 
-      return { success: true, data: result.data as T };
+      return { success: true, data: result as T };
     }
 
     return {
@@ -167,7 +167,7 @@ class UnifiedDataService {
   /**
    * Execute standard entity operation (CRUD)
    */
-  private async executeEntityOperation<T>(query: UnifiedQuery): Promise<any> {
+  private async executeEntityOperation(query: UnifiedQuery): Promise<any> {
     const entityType = this.mapEntityType(query.entityType);
 
     switch (query.operation) {

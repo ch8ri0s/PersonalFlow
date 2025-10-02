@@ -673,7 +673,7 @@ function registerUserHandlers(): void {
 
   ipcMain.handle('kg:subscribe', async (_, params: any) => {
     try {
-      const services = getCurrentServices();
+      // const services = getCurrentServices(); // Reserved for future real-time subscriptions
       logger.info('KG subscription request:', params);
       // In a real implementation, this would set up real-time subscriptions
       return { success: true };
@@ -688,7 +688,7 @@ function registerUserHandlers(): void {
 
   ipcMain.handle('kg:unsubscribe', async (_, params: any) => {
     try {
-      const services = getCurrentServices();
+      // const services = getCurrentServices(); // Reserved for future real-time subscriptions
       logger.info('KG unsubscription request:', params);
       // In a real implementation, this would clean up real-time subscriptions
       return { success: true };
@@ -749,7 +749,23 @@ function registerUserHandlers(): void {
       };
 
       // Call the CORRECT method name
-      return await services.kgWorkflowService.createContact(workflowOptions);
+      const result =
+        await services.kgWorkflowService.createContact(workflowOptions);
+
+      // Transform backend response to frontend format
+      if (result.success && result.data) {
+        return {
+          success: true,
+          contactId: result.data.contact?.id,
+          contact: result.data.contact,
+          wasMerged: result.data.was_merged,
+          createdRelations: result.data.created_relations,
+          duplicatesFound: result.data.duplicates_found,
+          warnings: result.data.warnings,
+        };
+      }
+
+      return result;
     } catch (error) {
       logger.error('Streamlined contact creation error:', error as any);
       return {
@@ -773,6 +789,140 @@ function registerUserHandlers(): void {
         );
       } catch (error) {
         logger.error('Company confirmation error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
+    }
+  );
+
+  // Contact notes handlers
+  ipcMain.handle(
+    'contact:getNotes',
+    async (_, params: { contactId: string }) => {
+      try {
+        const services = getCurrentServices();
+        logger.info('contact:getNotes called with:', params);
+
+        // Get all Note entities related to this contact via has_note relations
+        const relations = await services.kgRelationshipService.queryRelations({
+          from_entity_id: params.contactId,
+          relation_type: 'has_note',
+        });
+
+        if (!relations.success || !relations.data) {
+          return { success: true, data: [] };
+        }
+
+        // Get the actual note entities
+        const notes = [];
+        for (const relation of relations.data) {
+          const noteResult = await services.kgEntityService.getEntity(
+            relation.to_entity_id
+          );
+          if (noteResult.success && noteResult.data) {
+            notes.push(noteResult.data);
+          }
+        }
+
+        return { success: true, data: notes };
+      } catch (error) {
+        logger.error('Failed to get notes:', error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
+    }
+  );
+
+  ipcMain.handle('contact:addNote', async (_, params: any) => {
+    try {
+      const services = getCurrentServices();
+      logger.info('contact:addNote called with:', params);
+
+      // Create note entity
+      const noteResult = await services.kgEntityService.createEntity({
+        type: 'Note',
+        data: {
+          content: params.content,
+          title: params.title || '',
+          created_by: params.userId,
+        },
+      });
+
+      if (!noteResult.success || !noteResult.data) {
+        return {
+          success: false,
+          error: 'Failed to create note entity',
+        };
+      }
+
+      // Create relation
+      const relationResult =
+        await services.kgRelationshipService.createRelation({
+          from: params.contactId,
+          to: noteResult.data.id,
+          type: 'has_note',
+          properties: {},
+        });
+
+      if (!relationResult.success) {
+        logger.error('Failed to create note relation:', relationResult.error);
+      }
+
+      return {
+        success: true,
+        data: noteResult.data,
+      };
+    } catch (error) {
+      logger.error('Failed to add note:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  });
+
+  ipcMain.handle(
+    'contact:deleteNote',
+    async (_, params: { noteId: string }) => {
+      try {
+        const services = getCurrentServices();
+        logger.info('contact:deleteNote called with:', params);
+
+        return await services.kgEntityService.deleteEntity(params.noteId);
+      } catch (error) {
+        logger.error('Failed to delete note:', error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
+    }
+  );
+
+  // Contact relationships handler
+  ipcMain.handle(
+    'contact:getRelationships',
+    async (_, params: { contactId: string }) => {
+      try {
+        const services = getCurrentServices();
+        logger.info('contact:getRelationships called with:', params);
+
+        // Get all relations for this contact using queryRelations
+        const relations = await services.kgRelationshipService.queryRelations({
+          from_entity_id: params.contactId,
+        });
+
+        if (!relations.success || !relations.data) {
+          return { success: true, data: [] };
+        }
+
+        return { success: true, data: relations.data };
+      } catch (error) {
+        logger.error('Failed to get relationships:', error);
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Unknown error',
@@ -886,7 +1036,7 @@ async function registerSystemHandlers(): Promise<void> {
     'kg:system:operation',
     async (_, params: { action: string; data?: any }) => {
       try {
-        const services = getCurrentServices();
+        // const services = getCurrentServices(); // Reserved for future system operations
         const { action, data } = params;
 
         if (action === 'log') {
@@ -924,7 +1074,7 @@ async function registerSystemHandlers(): Promise<void> {
 
   ipcMain.handle('system:info', async () => {
     try {
-      const services = getCurrentServices();
+      // const services = getCurrentServices(); // Reserved for future system info operations
       return {
         version: process.env.npm_package_version || '1.0.0',
         platform: process.platform,
@@ -938,7 +1088,7 @@ async function registerSystemHandlers(): Promise<void> {
 
   ipcMain.handle('system:openExternal', async (_, url: string) => {
     try {
-      const services = getCurrentServices();
+      // const services = getCurrentServices(); // Reserved for future external operations
       await shell.openExternal(url);
       return true;
     } catch (error) {

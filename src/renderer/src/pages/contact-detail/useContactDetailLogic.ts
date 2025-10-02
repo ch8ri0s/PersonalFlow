@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function */
 /**
  * useContactDetailLogic - Business logic hook for Contact Detail page
  * Manages contact detail state and operations
@@ -6,8 +7,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import type { Contact, Note, EnhancementResult, Relationship } from '../../types/contacts';
-import { useContact, useContacts, useUnifiedMutation } from '../../hooks/useUnifiedData';
+import type {
+  Contact,
+  Note,
+  EnhancementResult,
+  Relationship,
+} from '../../types/contacts';
+import {
+  useContact,
+  useContacts,
+  useUnifiedMutation,
+} from '../../hooks/useUnifiedData';
 import { LinkedInEnhancementService } from '../../services/LinkedInEnhancementService';
 import { logger } from '../../utils/logger';
 
@@ -61,12 +71,18 @@ export interface UseContactDetailLogicReturn {
   confirmDelete: () => Promise<void>;
 }
 
-export function useContactDetailLogic(contactId: string | undefined): UseContactDetailLogicReturn {
+export function useContactDetailLogic(
+  contactId: string | undefined
+): UseContactDetailLogicReturn {
   const navigate = useNavigate();
 
   // Data fetching
-  const { data: contact, loading: isLoading, error, refetch: refetchContact } =
-    useContact(contactId || '', ['phones', 'emails']);
+  const {
+    data: contact,
+    loading: isLoading,
+    error,
+    refetch: refetchContact,
+  } = useContact(contactId || '', ['phones', 'emails']);
   const { data: allContacts = [] } = useContacts();
   const { mutate: updateContactMutation } = useUnifiedMutation();
   const { mutate: deleteContactMutation } = useUnifiedMutation();
@@ -78,7 +94,9 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
   const [currentContactIndex, setCurrentContactIndex] = useState(-1);
   const [loadingEnhancement, setLoadingEnhancement] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>('details');
-  const [enhancementResults, setEnhancementResults] = useState<EnhancementResult[]>([]);
+  const [enhancementResults, setEnhancementResults] = useState<
+    EnhancementResult[]
+  >([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [showInlineEnhancement, setShowInlineEnhancement] = useState(false);
   const [deleteModal, setDeleteModal] = useState<DeleteModalState>({
@@ -92,7 +110,7 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
   // Update current contact index when contacts change
   useEffect(() => {
     if (contact && allContacts.length > 0) {
-      const index = allContacts.findIndex(c => c.id === contact.id);
+      const index = allContacts.findIndex((c) => c.id === contact.id);
       setCurrentContactIndex(index);
     }
   }, [contact, allContacts]);
@@ -107,7 +125,9 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
 
   const loadContactNotes = async (contactId: string) => {
     try {
-      const response = await window.electron.invoke('contact:getNotes', { contactId });
+      const response = await window.kg.invoke('contact:getNotes', {
+        contactId,
+      });
       if (response.success && response.data) {
         setNotes(response.data);
       }
@@ -118,7 +138,9 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
 
   const loadContactRelationships = async (contactId: string) => {
     try {
-      const response = await window.electron.invoke('contact:getRelationships', { contactId });
+      const response = await window.kg.invoke('contact:getRelationships', {
+        contactId,
+      });
       if (response.success && response.data) {
         setRelationships(response.data);
       }
@@ -127,33 +149,39 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
     }
   };
 
-  const handleUpdateContact = useCallback(async (updates: Partial<Contact>) => {
-    if (!contact) return;
+  const handleUpdateContact = useCallback(
+    async (updates: Partial<Contact>) => {
+      if (!contact) return;
 
-    try {
-      await updateContactMutation({
-        type: 'contact:update',
-        payload: { id: contact.id, ...updates }
-      });
+      try {
+        await updateContactMutation({
+          entityType: 'contact',
+          operation: 'update',
+          id: contact.id,
+          data: updates,
+        });
 
-      toast.success('Contact updated successfully');
-      setIsEditModalOpen(false);
-      await refetchContact();
-    } catch (error) {
-      logger.error('Failed to update contact:', error);
-      toast.error('Failed to update contact');
-    }
-  }, [contact, updateContactMutation, refetchContact]);
+        toast.success('Contact updated successfully');
+        setIsEditModalOpen(false);
+        await refetchContact();
+      } catch (error) {
+        logger.error('Failed to update contact:', error);
+        toast.error('Failed to update contact');
+      }
+    },
+    [contact, updateContactMutation, refetchContact]
+  );
 
   const handleDeleteContact = useCallback(async () => {
     if (!contact) return;
 
-    setDeleteModal(prev => ({ ...prev, isDeleting: true }));
+    setDeleteModal((prev) => ({ ...prev, isDeleting: true }));
 
     try {
       await deleteContactMutation({
-        type: 'contact:delete',
-        payload: { id: contact.id }
+        entityType: 'contact',
+        operation: 'delete',
+        id: contact.id,
       });
 
       toast.success('Contact deleted successfully');
@@ -161,42 +189,50 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
     } catch (error) {
       logger.error('Failed to delete contact:', error);
       toast.error('Failed to delete contact');
-      setDeleteModal(prev => ({ ...prev, isDeleting: false }));
+      setDeleteModal((prev) => ({ ...prev, isDeleting: false }));
     }
   }, [contact, deleteContactMutation, navigate]);
 
-  const handleAddNote = useCallback(async (note: Omit<Note, 'id' | 'timestamp'>) => {
-    if (!contact) return;
+  const handleAddNote = useCallback(
+    async (note: Omit<Note, 'id' | 'timestamp'>) => {
+      if (!contact) return;
 
-    try {
-      const response = await window.electron.invoke('contact:addNote', {
-        contactId: contact.id,
-        ...note,
-      });
+      try {
+        const response = await window.kg.invoke('contact:addNote', {
+          contactId: contact.id,
+          ...note,
+        });
 
-      if (response.success) {
-        toast.success('Note added successfully');
-        await loadContactNotes(contact.id, setNotes);
+        if (response.success) {
+          toast.success('Note added successfully');
+          await loadContactNotes(contact.id);
+        }
+      } catch (error) {
+        logger.error('Failed to add note:', error);
+        toast.error('Failed to add note');
       }
-    } catch (error) {
-      logger.error('Failed to add note:', error);
-      toast.error('Failed to add note');
-    }
-  }, [contact]);
+    },
+    [contact]
+  );
 
-  const handleDeleteNote = useCallback(async (noteId: string) => {
-    try {
-      const response = await window.electron.invoke('contact:deleteNote', { noteId });
+  const handleDeleteNote = useCallback(
+    async (noteId: string) => {
+      try {
+        const response = await window.kg.invoke('contact:deleteNote', {
+          noteId,
+        });
 
-      if (response.success && contact) {
-        toast.success('Note deleted successfully');
-        await loadContactNotes(contact.id, setNotes);
+        if (response.success && contact) {
+          toast.success('Note deleted successfully');
+          await loadContactNotes(contact.id);
+        }
+      } catch (error) {
+        logger.error('Failed to delete note:', error);
+        toast.error('Failed to delete note');
       }
-    } catch (error) {
-      logger.error('Failed to delete note:', error);
-      toast.error('Failed to delete note');
-    }
-  }, [contact]);
+    },
+    [contact]
+  );
 
   const handleEnhancement = useCallback(async () => {
     if (!contact) return;
@@ -208,7 +244,7 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
       const result = await enhancementService.enhance(contact);
 
       if (result) {
-        setEnhancementResults(prev => [...prev, result]);
+        setEnhancementResults((prev) => [...prev, result]);
         toast.success('Enhancement completed successfully');
       }
     } catch (error) {
@@ -219,22 +255,28 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
     }
   }, [contact]);
 
-  const handleNavigateContact = useCallback((direction: 'prev' | 'next') => {
-    if (currentContactIndex === -1 || allContacts.length === 0) return;
+  const handleNavigateContact = useCallback(
+    (direction: 'prev' | 'next') => {
+      if (currentContactIndex === -1 || allContacts.length === 0) return;
 
-    let newIndex = currentContactIndex;
+      let newIndex = currentContactIndex;
 
-    if (direction === 'prev' && currentContactIndex > 0) {
-      newIndex = currentContactIndex - 1;
-    } else if (direction === 'next' && currentContactIndex < allContacts.length - 1) {
-      newIndex = currentContactIndex + 1;
-    }
+      if (direction === 'prev' && currentContactIndex > 0) {
+        newIndex = currentContactIndex - 1;
+      } else if (
+        direction === 'next' &&
+        currentContactIndex < allContacts.length - 1
+      ) {
+        newIndex = currentContactIndex + 1;
+      }
 
-    if (newIndex !== currentContactIndex) {
-      const newContact = allContacts[newIndex];
-      navigate(`/contacts/${newContact.id}`);
-    }
-  }, [currentContactIndex, allContacts, navigate]);
+      if (newIndex !== currentContactIndex) {
+        const newContact = allContacts[newIndex];
+        navigate(`/contacts/${newContact.id}`);
+      }
+    },
+    [currentContactIndex, allContacts, navigate]
+  );
 
   // Delete modal handlers
   const openDeleteModal = useCallback(() => {
@@ -242,7 +284,8 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
       setDeleteModal({
         isOpen: true,
         contact,
-        contactName: `${contact.firstName} ${contact.lastName}`.trim() || 'This contact',
+        contactName:
+          `${contact.firstName} ${contact.lastName}`.trim() || 'This contact',
         isDeleting: false,
         hasRelatedData: notes.length > 0 || relationships.length > 0,
       });
@@ -250,7 +293,7 @@ export function useContactDetailLogic(contactId: string | undefined): UseContact
   }, [contact, notes.length, relationships.length]);
 
   const closeDeleteModal = useCallback(() => {
-    setDeleteModal(prev => ({ ...prev, isOpen: false }));
+    setDeleteModal((prev) => ({ ...prev, isOpen: false }));
   }, []);
 
   const confirmDelete = useCallback(async () => {

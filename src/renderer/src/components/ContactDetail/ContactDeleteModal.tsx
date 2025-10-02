@@ -31,21 +31,19 @@ export const ContactDeleteModal: React.FC<ContactDeleteModalProps> = ({
     if (hasRelatedData) {
       return (
         <>
-          <p>
-            Are you sure you want to delete <strong>{contactName}</strong>?
-          </p>
-          <p className="text-sm text-orange-600 dark:text-orange-400 mt-2">
+          Are you sure you want to delete <strong>{contactName}</strong>?
+          <span className="block text-sm text-orange-600 dark:text-orange-400 mt-2">
             ⚠️ This contact has related data (notes, reminders, or
             relationships) that will also be deleted.
-          </p>
+          </span>
         </>
       );
     }
 
     return (
-      <p>
+      <>
         Are you sure you want to delete <strong>{contactName}</strong>?
-      </p>
+      </>
     );
   };
 

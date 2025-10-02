@@ -31,7 +31,8 @@
       "Bash(nm:*)",
       "WebSearch",
       "mcp__context7__resolve-library-id",
-      "mcp__context7__get-library-docs"
+      "mcp__context7__get-library-docs",
+      "Bash(npx playwright test:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"
@@ -41,6 +42,9 @@
     "DeepGraph TypeScript MCP",
     "DeepGraph React MCP",
     "context7"
+  ],
+  "disabledMcpjsonServers": [
+    "supabase"
   ],
   "hooks": {
     "PostToolUse": [
@@ -63,8 +67,5 @@
         ]
       }
     ]
-  },
-  "disabledMcpjsonServers": [
-    "supabase"
-  ]
+  }
 }

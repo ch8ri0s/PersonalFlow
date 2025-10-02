@@ -108,8 +108,8 @@ release/1.0.5/builder-effective-config.yaml
 release/1.0.5/latest-mac.yml
 .env.local
 
-# Electron development data
-electron-data-dev/
+# Electron test data (E2E tests set ELECTRON_USER_DATA to these paths)
+electron-data-*/
 
 # Test artifacts
 test-data/

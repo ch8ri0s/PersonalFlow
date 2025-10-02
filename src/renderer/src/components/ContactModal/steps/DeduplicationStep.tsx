@@ -267,7 +267,10 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                     Searching existing contacts to prevent duplicates
                   </p>
                   <div className="max-w-xs mx-auto">
-                    <Progress value={progress} className="h-2" role="progressbar" />
+                    <Progress value={progress} className="h-2" role="progressbar" aria-label="Duplicate check progress" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} />
+                  </div>
+                  <div aria-live="polite" aria-atomic="true" className="sr-only">
+                    Checking for duplicates, {progress}% complete
                   </div>
                 </div>
               </CardContent>
@@ -518,11 +521,14 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                         <div className="space-y-3">
                           <div className="flex items-center space-x-2">
                             <div className="w-2 h-2 rounded-full bg-primary"></div>
-                            <Label className="text-sm font-medium text-foreground">Name</Label>
+                            <Label id="name-merge-label" className="text-sm font-medium text-foreground">Name</Label>
                           </div>
-                          <div className="grid grid-cols-2 gap-3">
+                          <div role="radiogroup" aria-labelledby="name-merge-label" className="grid grid-cols-2 gap-3">
                             <button
                               type="button"
+                              role="radio"
+                              aria-checked={mergeSelections.firstName === 'existing' && mergeSelections.lastName === 'existing'}
+                              aria-label={`Keep existing name: ${result.possibleDuplicates[0]?.firstName || 'Unknown'} ${result.possibleDuplicates[0]?.lastName || 'Contact'}`}
                               onClick={() => {
                                 handleMergeSelectionChange('firstName', 'existing');
                                 handleMergeSelectionChange('lastName', 'existing');
@@ -554,6 +560,9 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                             
                             <button
                               type="button"
+                              role="radio"
+                              aria-checked={mergeSelections.firstName === 'new' && mergeSelections.lastName === 'new'}
+                              aria-label={`Keep new name: ${contactData.firstName} ${contactData.lastName}`}
                               onClick={() => {
                                 handleMergeSelectionChange('firstName', 'new');
                                 handleMergeSelectionChange('lastName', 'new');
@@ -590,11 +599,14 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                           <div className="space-y-3">
                             <div className="flex items-center space-x-2">
                               <div className="w-2 h-2 rounded-full bg-primary"></div>
-                              <Label className="text-sm font-medium text-foreground">Company</Label>
+                              <Label id="company-merge-label" className="text-sm font-medium text-foreground">Company</Label>
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div role="radiogroup" aria-labelledby="company-merge-label" className="grid grid-cols-2 gap-3">
                               <button
                                 type="button"
+                                role="radio"
+                                aria-checked={mergeSelections.company === 'existing'}
+                                aria-label={`Keep existing company: ${result.possibleDuplicates[0]?.company || 'None'}`}
                                 onClick={() => handleMergeSelectionChange('company', 'existing')}
                                 className={`group relative p-4 rounded-lg border text-left transition-all ${
                                   mergeSelections.company === 'existing'
@@ -623,6 +635,9 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                               
                               <button
                                 type="button"
+                                role="radio"
+                                aria-checked={mergeSelections.company === 'new'}
+                                aria-label={`Keep new company: ${contactData.company || 'None'}`}
                                 onClick={() => handleMergeSelectionChange('company', 'new')}
                                 className={`group relative p-4 rounded-lg border text-left transition-all ${
                                   mergeSelections.company === 'new'
@@ -657,11 +672,14 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                           <div className="space-y-3">
                             <div className="flex items-center space-x-2">
                               <div className="w-2 h-2 rounded-full bg-primary"></div>
-                              <Label className="text-sm font-medium text-foreground">Job Title</Label>
+                              <Label id="jobtitle-merge-label" className="text-sm font-medium text-foreground">Job Title</Label>
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div role="radiogroup" aria-labelledby="jobtitle-merge-label" className="grid grid-cols-2 gap-3">
                               <button
                                 type="button"
+                                role="radio"
+                                aria-checked={mergeSelections.jobTitle === 'existing'}
+                                aria-label={`Keep existing job title: ${result.possibleDuplicates[0]?.jobTitle || 'None'}`}
                                 onClick={() => handleMergeSelectionChange('jobTitle', 'existing')}
                                 className={`group relative p-4 rounded-lg border text-left transition-all ${
                                   mergeSelections.jobTitle === 'existing'
@@ -690,6 +708,9 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                               
                               <button
                                 type="button"
+                                role="radio"
+                                aria-checked={mergeSelections.jobTitle === 'new'}
+                                aria-label={`Keep new job title: ${contactData.jobTitle || 'None'}`}
                                 onClick={() => handleMergeSelectionChange('jobTitle', 'new')}
                                 className={`group relative p-4 rounded-lg border text-left transition-all ${
                                   mergeSelections.jobTitle === 'new'
@@ -724,11 +745,14 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                           <div className="space-y-3">
                             <div className="flex items-center space-x-2">
                               <div className="w-2 h-2 rounded-full bg-primary"></div>
-                              <Label className="text-sm font-medium text-foreground">Phone</Label>
+                              <Label id="phone-merge-label" className="text-sm font-medium text-foreground">Phone</Label>
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div role="radiogroup" aria-labelledby="phone-merge-label" className="grid grid-cols-2 gap-3">
                               <button
                                 type="button"
+                                role="radio"
+                                aria-checked={mergeSelections.phone === 'existing'}
+                                aria-label={`Keep existing phone: ${result.possibleDuplicates[0]?.phone || 'None'}`}
                                 onClick={() => handleMergeSelectionChange('phone', 'existing')}
                                 className={`group relative p-4 rounded-lg border text-left transition-all ${
                                   mergeSelections.phone === 'existing'
@@ -757,6 +781,9 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
                               
                               <button
                                 type="button"
+                                role="radio"
+                                aria-checked={mergeSelections.phone === 'new'}
+                                aria-label={`Keep new phone: ${contactData.phones?.[0]?.value || 'None'}`}
                                 onClick={() => handleMergeSelectionChange('phone', 'new')}
                                 className={`group relative p-4 rounded-lg border text-left transition-all ${
                                   mergeSelections.phone === 'new'

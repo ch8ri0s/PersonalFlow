@@ -24,6 +24,10 @@ interface ApplicationPaths {
  */
 export const paths: ApplicationPaths = {
   get userDataPath() {
+    // Allow E2E tests to override userData path
+    if (process.env.ELECTRON_USER_DATA) {
+      return process.env.ELECTRON_USER_DATA;
+    }
     return app.getPath('userData');
   },
   get dbPath() {

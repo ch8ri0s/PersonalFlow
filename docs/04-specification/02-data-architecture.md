@@ -1,1009 +1,946 @@
-# PersonalFlow CRM - Data Architecture & Database Schema
+# PersonalFlow CRM - Knowledge Graph Data Architecture
 
 ## Overview
 
-This document defines the comprehensive data architecture and database schema for PersonalFlow CRM, designed to support privacy-first relationship management with intelligent company analysis and network mapping capabilities.
+PersonalFlow CRM uses a **Knowledge Graph-first architecture** where all data is stored as entities and relationships in a flexible, graph-based structure. This eliminates data duplication, provides ultimate flexibility, and enables powerful relationship intelligence.
+
+**Core Philosophy**: Everything is an entity. Emails, phones, companies, contacts, notes, and tags are all first-class entities connected through typed relationships.
 
 ---
 
-## Database Architecture Principles
+## Architecture Principles
 
-### **1. Privacy-First Design**
+### 1. Privacy-First Design
 - All data stored locally in encrypted SQLite database
-- Field-level encryption for sensitive information
-- User control over data retention and deletion
+- No external data synchronization without explicit consent
+- Field-level encryption for sensitive properties
+- User control over all data retention and deletion
 - Comprehensive audit trails for compliance
 
-### **2. Scalability for Growth**
-- Optimized for 50,000+ contacts per user
-- Strategic indexing for fast queries (<300ms)
-- Efficient schema design with proper normalization
-- Background processing for heavy operations
+### 2. Knowledge Graph-First
+- **3 core tables only**: `entities`, `relations`, `observations`
+- Everything is an entity with flexible JSON properties
+- Rich relationship modeling between any entities
+- Temporal data support with `valid_from`/`valid_to`
+- Single source of truth for all data
 
-### **3. Relationship Intelligence**
-- Rich relationship modeling between entities
-- Temporal data support for career tracking
-- Knowledge graph foundations
-- Company hierarchy and network mapping
+### 3. Performance & Scalability
+- Optimized for 50,000+ entities per user
+- Partial indexes for each entity and relation type
+- Strategic indexing for sub-300ms queries
+- Vector embeddings for semantic search
+- Efficient batch operations with transactions
 
-### **4. Data Integrity**
-- Foreign key constraints and referential integrity
-- Data validation at database level
-- Transaction support for complex operations
-- Backup and recovery mechanisms
-
----
-
-## Core Database Schema
-
-### **Users Table**
-```sql
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    email VARCHAR(255) UNIQUE NOT NULL,
-    first_name VARCHAR(100),
-    last_name VARCHAR(100),
-    profile_image_url VARCHAR(500),
-    
-    -- Privacy settings
-    privacy_level INTEGER DEFAULT 1, -- 1=standard, 2=high, 3=maximum
-    data_retention_months INTEGER DEFAULT 120, -- 10 years default
-    analytics_consent BOOLEAN DEFAULT FALSE,
-    external_enrichment_consent BOOLEAN DEFAULT FALSE,
-    
-    -- Security
-    biometric_enabled BOOLEAN DEFAULT FALSE,
-    encryption_key_id VARCHAR(100),
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    last_login_at TIMESTAMP,
-    
-    -- Soft delete
-    deleted_at TIMESTAMP NULL
-);
-
--- Indexes
-CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_users_deleted ON users(deleted_at) WHERE deleted_at IS NULL;
-```
-
-### **Companies Table**
-```sql
-CREATE TABLE companies (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    name VARCHAR(255) NOT NULL,
-    legal_name VARCHAR(255),
-    domain VARCHAR(255),
-    website_url VARCHAR(500),
-    
-    -- Company details
-    industry VARCHAR(100),
-    industry_code VARCHAR(10), -- NAICS/SIC codes
-    company_size VARCHAR(50), -- startup, small, medium, large, enterprise
-    employee_count_range VARCHAR(50), -- 1-10, 11-50, 51-200, etc.
-    annual_revenue_range VARCHAR(50),
-    founded_year INTEGER,
-    
-    -- Location
-    headquarters_country VARCHAR(100),
-    headquarters_state VARCHAR(100),
-    headquarters_city VARCHAR(100),
-    headquarters_address TEXT,
-    timezone VARCHAR(50),
-    
-    -- Intelligence metadata
-    extraction_confidence REAL DEFAULT 1.0, -- 0.0-1.0 confidence score
-    data_source VARCHAR(50) DEFAULT 'manual', -- manual, email_extraction, enrichment
-    last_enriched_at TIMESTAMP,
-    enrichment_provider VARCHAR(100),
-    
-    -- Status and verification
-    is_verified BOOLEAN DEFAULT FALSE,
-    verification_source VARCHAR(100),
-    status VARCHAR(50) DEFAULT 'active', -- active, inactive, acquired, merged
-    
-    -- Privacy and consent
-    enrichment_consent BOOLEAN DEFAULT FALSE,
-    data_processing_consent BOOLEAN DEFAULT TRUE,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL
-);
-
--- Indexes for performance
-CREATE INDEX idx_companies_domain ON companies(domain) WHERE domain IS NOT NULL;
-CREATE INDEX idx_companies_name ON companies(name);
-CREATE INDEX idx_companies_industry ON companies(industry);
-CREATE INDEX idx_companies_size ON companies(company_size);
-CREATE INDEX idx_companies_deleted ON companies(deleted_at) WHERE deleted_at IS NULL;
-
--- Full-text search index
-CREATE VIRTUAL TABLE companies_fts USING fts5(
-    name, legal_name, domain, industry, 
-    content='companies',
-    content_rowid='rowid'
-);
-```
-
-### **Contacts Table** (Enhanced)
-```sql
-CREATE TABLE contacts (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    
-    -- Basic information
-    first_name VARCHAR(100),
-    last_name VARCHAR(100),
-    full_name VARCHAR(200) GENERATED ALWAYS AS (
-        CASE 
-            WHEN first_name IS NOT NULL AND last_name IS NOT NULL 
-            THEN first_name || ' ' || last_name
-            ELSE COALESCE(first_name, last_name, 'Unknown')
-        END
-    ) STORED,
-    display_name VARCHAR(200),
-    nickname VARCHAR(100),
-    
-    -- Contact information
-    primary_email VARCHAR(255),
-    personal_email VARCHAR(255),
-    work_email VARCHAR(255),
-    primary_phone VARCHAR(50),
-    mobile_phone VARCHAR(50),
-    work_phone VARCHAR(50),
-    
-    -- Professional information
-    current_company_id UUID REFERENCES companies(id),
-    current_job_title VARCHAR(255),
-    current_department VARCHAR(100),
-    linkedin_url VARCHAR(500),
-    twitter_handle VARCHAR(100),
-    
-    -- Personal information  
-    birthday DATE,
-    anniversary DATE,
-    spouse_name VARCHAR(200),
-    children_count INTEGER,
-    
-    -- Location
-    country VARCHAR(100),
-    state VARCHAR(100),
-    city VARCHAR(100),
-    address TEXT,
-    timezone VARCHAR(50),
-    
-    -- Relationship metadata
-    relationship_type VARCHAR(100), -- colleague, friend, client, prospect, etc.
-    relationship_strength INTEGER DEFAULT 3, -- 1-5 scale
-    how_we_met TEXT,
-    mutual_connections INTEGER DEFAULT 0,
-    
-    -- Interaction tracking
-    last_interaction_at TIMESTAMP,
-    last_interaction_type VARCHAR(100),
-    interaction_count INTEGER DEFAULT 0,
-    email_interaction_count INTEGER DEFAULT 0,
-    meeting_interaction_count INTEGER DEFAULT 0,
-    
-    -- Intelligence and tags
-    ai_summary TEXT, -- AI-generated summary of relationship
-    personal_notes TEXT ENCRYPTED, -- User's private notes
-    tags TEXT, -- JSON array of tags
-    categories TEXT, -- JSON array of categories
-    
-    -- Data sources and confidence
-    data_source VARCHAR(50) DEFAULT 'manual', -- manual, gmail, linkedin, import
-    data_confidence REAL DEFAULT 1.0,
-    last_verified_at TIMESTAMP,
-    
-    -- Privacy settings
-    is_sensitive BOOLEAN DEFAULT FALSE, -- Extra privacy protection
-    sharing_consent BOOLEAN DEFAULT FALSE,
-    
-    -- Profile and media
-    profile_image_url VARCHAR(500),
-    profile_image_data BLOB ENCRYPTED, -- Locally stored image
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL
-);
-
--- Performance indexes
-CREATE INDEX idx_contacts_user_id ON contacts(user_id);
-CREATE INDEX idx_contacts_company_id ON contacts(current_company_id);
-CREATE INDEX idx_contacts_email ON contacts(primary_email);
-CREATE INDEX idx_contacts_name ON contacts(first_name, last_name);
-CREATE INDEX idx_contacts_last_interaction ON contacts(last_interaction_at DESC);
-CREATE INDEX idx_contacts_relationship ON contacts(relationship_strength, relationship_type);
-CREATE INDEX idx_contacts_deleted ON contacts(deleted_at) WHERE deleted_at IS NULL;
-
--- Composite indexes for common queries
-CREATE INDEX idx_contacts_company_active ON contacts(current_company_id, deleted_at) 
-    WHERE deleted_at IS NULL;
-CREATE INDEX idx_contacts_user_company ON contacts(user_id, current_company_id);
-
--- Full-text search
-CREATE VIRTUAL TABLE contacts_fts USING fts5(
-    first_name, last_name, display_name, primary_email, 
-    current_job_title, personal_notes, ai_summary,
-    content='contacts',
-    content_rowid='rowid'
-);
-```
-
-### **Employment Relationships Table**
-```sql
-CREATE TABLE employment_relationships (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-    
-    -- Position details
-    job_title VARCHAR(255),
-    department VARCHAR(100),
-    division VARCHAR(100),
-    level VARCHAR(100), -- junior, senior, director, vp, c-level
-    employment_type VARCHAR(50), -- full_time, part_time, contractor, intern
-    
-    -- Temporal information
-    start_date DATE,
-    end_date DATE,
-    is_current BOOLEAN DEFAULT FALSE,
-    duration_months INTEGER GENERATED ALWAYS AS (
-        CASE 
-            WHEN start_date IS NOT NULL THEN
-                CASE 
-                    WHEN end_date IS NOT NULL 
-                    THEN CAST((julianday(end_date) - julianday(start_date)) / 30.44 AS INTEGER)
-                    ELSE CAST((julianday('now') - julianday(start_date)) / 30.44 AS INTEGER)
-                END
-            ELSE NULL
-        END
-    ) STORED,
-    
-    -- Metadata
-    confidence_score REAL DEFAULT 1.0,
-    data_source VARCHAR(50) DEFAULT 'manual', -- manual, linkedin, email_detection
-    verification_status VARCHAR(50) DEFAULT 'unverified', -- verified, unverified, disputed
-    
-    -- Additional context
-    reporting_manager_contact_id UUID REFERENCES contacts(id),
-    team_size INTEGER,
-    responsibilities TEXT,
-    achievements TEXT,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL,
-    
-    -- Constraints
-    UNIQUE(contact_id, company_id, start_date),
-    CHECK (start_date <= COALESCE(end_date, DATE('now')))
-);
-
--- Indexes
-CREATE INDEX idx_employment_contact ON employment_relationships(contact_id);
-CREATE INDEX idx_employment_company ON employment_relationships(company_id);
-CREATE INDEX idx_employment_current ON employment_relationships(is_current, end_date);
-CREATE INDEX idx_employment_temporal ON employment_relationships(start_date, end_date);
-CREATE INDEX idx_employment_company_current ON employment_relationships(company_id, is_current);
-
--- Trigger to maintain is_current field
-CREATE TRIGGER maintain_current_employment
-AFTER INSERT ON employment_relationships
-BEGIN
-    UPDATE employment_relationships 
-    SET is_current = FALSE 
-    WHERE contact_id = NEW.contact_id 
-    AND id != NEW.id 
-    AND NEW.is_current = TRUE;
-END;
-```
-
-### **Interactions Table** (Enhanced)
-```sql
-CREATE TABLE interactions (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    
-    -- Interaction details
-    type VARCHAR(100) NOT NULL, -- email, call, meeting, linkedin, note, etc.
-    subject VARCHAR(255),
-    content TEXT ENCRYPTED, -- Interaction notes/summary
-    outcome VARCHAR(100), -- positive, negative, neutral, follow_up_needed
-    
-    -- Temporal information
-    interaction_date TIMESTAMP NOT NULL,
-    duration_minutes INTEGER,
-    
-    -- Context and location
-    location VARCHAR(255),
-    platform VARCHAR(100), -- gmail, zoom, linkedin, in_person, etc.
-    meeting_type VARCHAR(100), -- one_on_one, group, conference, etc.
-    
-    -- Related entities
-    related_company_id UUID REFERENCES companies(id),
-    related_opportunity_id UUID, -- Future opportunity tracking
-    parent_interaction_id UUID REFERENCES interactions(id), -- For follow-ups
-    
-    -- Metadata and tracking
-    is_outbound BOOLEAN DEFAULT TRUE, -- Did user initiate?
-    response_time_hours INTEGER, -- How long to respond
-    sentiment_score REAL, -- -1.0 to 1.0, AI-analyzed sentiment
-    importance_level INTEGER DEFAULT 3, -- 1-5 scale
-    
-    -- AI analysis
-    ai_summary TEXT, -- AI-generated interaction summary
-    extracted_entities TEXT, -- JSON of people, companies, topics mentioned
-    action_items TEXT, -- JSON array of follow-up actions
-    
-    -- Privacy and consent
-    is_sensitive BOOLEAN DEFAULT FALSE,
-    sharing_consent BOOLEAN DEFAULT FALSE,
-    
-    -- External references
-    external_id VARCHAR(255), -- Gmail message ID, calendar event ID, etc.
-    external_url VARCHAR(500), -- Link to external resource
-    
-    -- Attachments and media
-    has_attachments BOOLEAN DEFAULT FALSE,
-    attachment_count INTEGER DEFAULT 0,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL
-);
-
--- Performance indexes
-CREATE INDEX idx_interactions_contact ON interactions(contact_id);
-CREATE INDEX idx_interactions_date ON interactions(interaction_date DESC);
-CREATE INDEX idx_interactions_type ON interactions(type);
-CREATE INDEX idx_interactions_user_date ON interactions(user_id, interaction_date DESC);
-CREATE INDEX idx_interactions_contact_date ON interactions(contact_id, interaction_date DESC);
-CREATE INDEX idx_interactions_company ON interactions(related_company_id);
-CREATE INDEX idx_interactions_deleted ON interactions(deleted_at) WHERE deleted_at IS NULL;
-
--- Full-text search for interaction content
-CREATE VIRTUAL TABLE interactions_fts USING fts5(
-    subject, content, ai_summary, location,
-    content='interactions',
-    content_rowid='rowid'
-);
-```
-
-### **Reminders Table** (Enhanced)
-```sql
-CREATE TABLE reminders (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    
-    -- Reminder details
-    title VARCHAR(255) NOT NULL,
-    description TEXT,
-    type VARCHAR(100) DEFAULT 'follow_up', -- follow_up, birthday, anniversary, meeting, call
-    priority INTEGER DEFAULT 3, -- 1-5 scale
-    
-    -- Scheduling
-    due_date TIMESTAMP NOT NULL,
-    due_time TIME,
-    timezone VARCHAR(50),
-    
-    -- Recurrence
-    is_recurring BOOLEAN DEFAULT FALSE,
-    recurrence_pattern VARCHAR(100), -- daily, weekly, monthly, yearly, custom
-    recurrence_interval INTEGER DEFAULT 1,
-    recurrence_end_date DATE,
-    parent_reminder_id UUID REFERENCES reminders(id), -- For recurring series
-    
-    -- Status and completion
-    status VARCHAR(50) DEFAULT 'pending', -- pending, completed, snoozed, cancelled
-    completed_at TIMESTAMP,
-    completed_notes TEXT,
-    snooze_until TIMESTAMP,
-    snooze_count INTEGER DEFAULT 0,
-    
-    -- AI and automation
-    is_auto_generated BOOLEAN DEFAULT FALSE,
-    auto_generation_rule VARCHAR(100), -- last_interaction, birthday, etc.
-    suggested_actions TEXT, -- JSON array of AI-suggested actions
-    
-    -- Related entities
-    related_company_id UUID REFERENCES companies(id),
-    related_interaction_id UUID REFERENCES interactions(id),
-    
-    -- Notification settings
-    notification_methods TEXT, -- JSON: ["desktop", "email", "mobile"]
-    advance_notification_hours INTEGER DEFAULT 24,
-    
-    -- Context and preparation
-    preparation_notes TEXT,
-    relevant_context TEXT, -- AI-generated context for the reminder
-    last_interaction_summary TEXT,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL,
-    
-    -- Constraints
-    CHECK (due_date > created_at)
-);
-
--- Indexes
-CREATE INDEX idx_reminders_contact ON reminders(contact_id);
-CREATE INDEX idx_reminders_due_date ON reminders(due_date);
-CREATE INDEX idx_reminders_status ON reminders(status);
-CREATE INDEX idx_reminders_user_due ON reminders(user_id, due_date);
-CREATE INDEX idx_reminders_pending ON reminders(status, due_date) 
-    WHERE status = 'pending';
-CREATE INDEX idx_reminders_recurring ON reminders(is_recurring, parent_reminder_id);
-```
-
-### **Company Hierarchies Table**
-```sql
-CREATE TABLE company_hierarchies (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    parent_company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-    child_company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-    
-    -- Relationship details
-    relationship_type VARCHAR(100) NOT NULL, -- subsidiary, division, acquired, merged, partner
-    ownership_percentage REAL, -- 0.0-100.0 for ownership stakes
-    
-    -- Temporal information
-    effective_date DATE NOT NULL,
-    end_date DATE,
-    is_active BOOLEAN DEFAULT TRUE,
-    
-    -- Transaction details (for acquisitions/mergers)
-    transaction_value DECIMAL(15,2),
-    transaction_currency VARCHAR(10) DEFAULT 'USD',
-    announcement_date DATE,
-    
-    -- Metadata
-    data_source VARCHAR(100) DEFAULT 'manual',
-    confidence_score REAL DEFAULT 1.0,
-    verification_status VARCHAR(50) DEFAULT 'unverified',
-    
-    -- Additional context
-    notes TEXT,
-    public_announcement_url VARCHAR(500),
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL,
-    
-    -- Constraints
-    UNIQUE(parent_company_id, child_company_id, effective_date),
-    CHECK (parent_company_id != child_company_id),
-    CHECK (effective_date <= COALESCE(end_date, DATE('now')))
-);
-
--- Indexes for hierarchy queries
-CREATE INDEX idx_hierarchy_parent ON company_hierarchies(parent_company_id);
-CREATE INDEX idx_hierarchy_child ON company_hierarchies(child_company_id);
-CREATE INDEX idx_hierarchy_active ON company_hierarchies(is_active, effective_date);
-CREATE INDEX idx_hierarchy_temporal ON company_hierarchies(effective_date, end_date);
-```
-
-### **Contact Tags Table** (Enhanced)
-```sql
-CREATE TABLE contact_tags (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    
-    -- Tag details
-    tag_name VARCHAR(100) NOT NULL,
-    tag_category VARCHAR(100), -- company, industry, skill, interest, relationship, etc.
-    tag_type VARCHAR(50) DEFAULT 'manual', -- manual, auto_company, auto_industry, auto_ai
-    
-    -- Company relationship (for company-derived tags)
-    related_company_id UUID REFERENCES companies(id),
-    
-    -- Tag metadata
-    confidence_score REAL DEFAULT 1.0,
-    data_source VARCHAR(100) DEFAULT 'manual',
-    
-    -- Color and display
-    color_hex VARCHAR(7), -- #RRGGBB format
-    is_highlighted BOOLEAN DEFAULT FALSE,
-    
-    -- Usage tracking
-    usage_count INTEGER DEFAULT 1,
-    last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL,
-    
-    -- Constraints
-    UNIQUE(contact_id, tag_name, tag_category)
-);
-
--- Indexes
-CREATE INDEX idx_tags_contact ON contact_tags(contact_id);
-CREATE INDEX idx_tags_name ON contact_tags(tag_name);
-CREATE INDEX idx_tags_category ON contact_tags(tag_category);
-CREATE INDEX idx_tags_type ON contact_tags(tag_type);
-CREATE INDEX idx_tags_company ON contact_tags(related_company_id);
-CREATE INDEX idx_tags_usage ON contact_tags(usage_count DESC, last_used_at DESC);
-```
+### 4. Data Integrity
+- Foreign key constraints with CASCADE delete
+- Soft deletes with `deleted_at` timestamps
+- Temporal validity tracking with `is_current`
+- Confidence scoring for AI-extracted data
+- Source attribution for all entities
 
 ---
 
-## Intelligence and Analytics Tables
+## Core Knowledge Graph Schema
 
-### **Contact Embeddings Table** (Phase 2)
-```sql
-CREATE TABLE contact_embeddings (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    contact_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    
-    -- Embedding data
-    embedding_vector BLOB NOT NULL, -- Serialized vector data
-    vector_dimensions INTEGER NOT NULL DEFAULT 384,
-    model_name VARCHAR(100) NOT NULL,
-    model_version VARCHAR(50) NOT NULL,
-    
-    -- Source and content
-    source_fields TEXT, -- JSON array of fields used for embedding
-    content_hash VARCHAR(64), -- SHA-256 of source content
-    
-    -- Metadata
-    embedding_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    is_current BOOLEAN DEFAULT TRUE,
-    quality_score REAL, -- 0.0-1.0 embedding quality
-    
-    -- Performance tracking
-    generation_time_ms INTEGER,
-    token_count INTEGER,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    
-    -- Constraints
-    UNIQUE(contact_id, model_name, model_version, content_hash)
-);
+### 3 Core Tables Architecture
 
--- Indexes
-CREATE INDEX idx_embeddings_contact ON contact_embeddings(contact_id);
-CREATE INDEX idx_embeddings_current ON contact_embeddings(is_current, model_name);
-CREATE INDEX idx_embeddings_model ON contact_embeddings(model_name, model_version);
+PersonalFlow's entire data model is built on just 3 tables:
+
+```
+entities      ← All data objects (contacts, companies, emails, etc.)
+    ↓
+relations     ← All connections between entities
+    ↓
+observations  ← Temporal tracking and metadata
 ```
 
-### **Network Connections Table** (Phase 2)
-```sql
-CREATE TABLE network_connections (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    contact1_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    contact2_id UUID NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-    
-    -- Connection strength and analysis
-    connection_strength REAL DEFAULT 0.5, -- 0.0-1.0 calculated strength
-    connection_type VARCHAR(100), -- colleagues, mutual_contacts, same_company, etc.
-    
-    -- Connection paths
-    shortest_path_length INTEGER,
-    connection_path TEXT, -- JSON array of connection path
-    mutual_companies INTEGER DEFAULT 0,
-    mutual_connections INTEGER DEFAULT 0,
-    
-    -- Temporal analysis
-    connection_start_date DATE,
-    connection_end_date DATE,
-    overlap_months INTEGER,
-    
-    -- Interaction analysis
-    mutual_interactions INTEGER DEFAULT 0,
-    last_mutual_interaction TIMESTAMP,
-    
-    -- Analysis metadata
-    analysis_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    analysis_version VARCHAR(20),
-    confidence_score REAL DEFAULT 0.5,
-    
-    -- Manual overrides
-    user_assigned_strength REAL,
-    user_notes TEXT,
-    is_hidden BOOLEAN DEFAULT FALSE,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    
-    -- Constraints
-    UNIQUE(contact1_id, contact2_id),
-    CHECK (contact1_id < contact2_id), -- Ensure ordered pairs
-    CHECK (connection_strength BETWEEN 0.0 AND 1.0)
-);
+### 1. Entities Table
 
--- Indexes for network analysis
-CREATE INDEX idx_connections_contact1 ON network_connections(contact1_id);
-CREATE INDEX idx_connections_contact2 ON network_connections(contact2_id);
-CREATE INDEX idx_connections_strength ON network_connections(connection_strength DESC);
-CREATE INDEX idx_connections_type ON network_connections(connection_type);
+**The foundation of the Knowledge Graph** - stores all data objects as flexible entities.
+
+```sql
+CREATE TABLE entities (
+  -- Identity
+  id TEXT PRIMARY KEY,                    -- UUID
+  type TEXT NOT NULL,                     -- Contact, Company, Email, Phone, etc.
+  name TEXT,                              -- Display name/identifier
+
+  -- Flexible data storage
+  properties JSON,                        -- Type-specific properties
+
+  -- AI and intelligence
+  embedding BLOB,                         -- Vector embedding for semantic search
+  confidence REAL DEFAULT 1.0,            -- Data quality confidence (0.0-1.0)
+  source TEXT,                            -- Data source attribution
+
+  -- Temporal validity (bitemporal model)
+  is_current INTEGER DEFAULT 1,           -- Is this the current version?
+  valid_from DATETIME,                    -- When this version became valid
+  valid_to DATETIME,                      -- When this version became invalid
+
+  -- Audit tracking
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  deleted_at DATETIME,                    -- Soft delete
+  created_by TEXT,                        -- User who created
+  updated_by TEXT,                        -- User who last updated
+
+  -- Security
+  encrypted_properties TEXT               -- Encrypted sensitive data
+);
 ```
 
-### **Company Intelligence Table** (Phase 2)
-```sql
-CREATE TABLE company_intelligence (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-    
-    -- Intelligence data
-    intelligence_type VARCHAR(100) NOT NULL, -- industry_analysis, competitor_analysis, news, etc.
-    data_payload TEXT NOT NULL, -- JSON data specific to intelligence type
-    
-    -- Source and confidence
-    data_source VARCHAR(100) NOT NULL, -- ai_analysis, web_scraping, user_input, etc.
-    confidence_score REAL DEFAULT 0.5,
-    source_url VARCHAR(500),
-    
-    -- Temporal information
-    data_date DATE, -- Date the intelligence data refers to
-    expiry_date DATE, -- When this intelligence expires
-    is_current BOOLEAN DEFAULT TRUE,
-    
-    -- Processing metadata
-    processing_model VARCHAR(100),
-    processing_version VARCHAR(50),
-    processing_time_ms INTEGER,
-    
-    -- User interaction
-    user_rating INTEGER, -- 1-5 user rating of intelligence quality
-    user_feedback TEXT,
-    is_verified BOOLEAN DEFAULT FALSE,
-    verified_by_user_at TIMESTAMP,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL
-);
+**Key Features:**
+- **Flexible schema**: Properties stored as JSON, no schema migrations needed
+- **Temporal tracking**: Supports version history with `is_current`, `valid_from`, `valid_to`
+- **AI-ready**: Embedding storage for semantic search and similarity
+- **Soft deletes**: `deleted_at` preserves data for recovery and audit
+- **Source tracking**: Know where each entity came from
 
--- Indexes
-CREATE INDEX idx_intelligence_company ON company_intelligence(company_id);
-CREATE INDEX idx_intelligence_type ON company_intelligence(intelligence_type);
-CREATE INDEX idx_intelligence_date ON company_intelligence(data_date DESC);
-CREATE INDEX idx_intelligence_current ON company_intelligence(is_current, expiry_date);
+### 2. Relations Table
+
+**Connects entities in the Knowledge Graph** - stores all relationships with metadata.
+
+```sql
+CREATE TABLE relations (
+  -- Identity
+  id TEXT PRIMARY KEY,                    -- UUID
+  from_entity_id TEXT NOT NULL,           -- Source entity
+  to_entity_id TEXT NOT NULL,             -- Target entity
+  relation_type TEXT NOT NULL,            -- works_at, has_email, etc.
+
+  -- Relationship metadata
+  properties JSON,                        -- Relation-specific properties
+  confidence REAL DEFAULT 1.0,            -- Relationship confidence
+  source TEXT,                            -- How was this relation discovered?
+
+  -- Audit tracking
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  deleted_at DATETIME,
+  created_by TEXT,
+  updated_by TEXT,
+
+  -- Foreign key constraints
+  FOREIGN KEY (from_entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+  FOREIGN KEY (to_entity_id) REFERENCES entities(id) ON DELETE CASCADE
+);
 ```
+
+**Key Features:**
+- **Directed graph**: Relations flow from `from_entity_id` → `to_entity_id`
+- **Typed relationships**: `relation_type` defines semantic meaning
+- **Flexible metadata**: Store relation-specific data in `properties`
+- **Cascade deletes**: Automatic cleanup when entities are deleted
+- **Confidence scoring**: Track relationship quality and certainty
+
+### 3. Observations Table
+
+**Temporal event tracking** - stores time-series data and observations about entities.
+
+```sql
+CREATE TABLE observations (
+  -- Identity
+  id TEXT PRIMARY KEY,                    -- UUID
+  entity_id TEXT NOT NULL,                -- Which entity was observed
+
+  -- Observation details
+  observed_at DATETIME NOT NULL,          -- When was this observed?
+  observer_type TEXT NOT NULL,            -- user, system, ai, external
+  observation_type TEXT NOT NULL,         -- viewed, updated, enriched, etc.
+  data JSON,                              -- Observation-specific data
+  confidence REAL DEFAULT 1.0,            -- Observation confidence
+
+  -- Audit tracking
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+
+  -- Foreign key constraint
+  FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+);
+```
+
+**Key Features:**
+- **Time-series data**: Track when and how entities change
+- **Multi-source observations**: Track observations from users, AI, and systems
+- **Event sourcing**: Reconstruct entity state at any point in time
+- **Activity tracking**: Monitor entity usage and access patterns
 
 ---
 
-## Security and Audit Tables
+## Entity Types
 
-### **Audit Logs Table**
-```sql
-CREATE TABLE audit_logs (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    user_id UUID REFERENCES users(id),
-    
-    -- Operation details
-    table_name VARCHAR(100) NOT NULL,
-    record_id UUID,
-    operation VARCHAR(50) NOT NULL, -- SELECT, INSERT, UPDATE, DELETE
-    
-    -- Data tracking
-    old_values TEXT, -- JSON of previous values
-    new_values TEXT, -- JSON of new values
-    changed_fields TEXT, -- JSON array of changed field names
-    
-    -- Context
-    source_ip VARCHAR(45), -- IPv4/IPv6 address
-    user_agent TEXT,
-    session_id VARCHAR(255),
-    api_endpoint VARCHAR(255),
-    
-    -- GDPR and compliance
-    data_category VARCHAR(100), -- personal, company, interaction, etc.
-    processing_purpose VARCHAR(255), -- user_management, contact_analysis, etc.
-    legal_basis VARCHAR(100), -- consent, legitimate_interest, etc.
-    
-    -- Timestamp
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+PersonalFlow supports multiple entity types, each with specialized properties but unified storage.
 
--- Indexes for audit queries
-CREATE INDEX idx_audit_user ON audit_logs(user_id);
-CREATE INDEX idx_audit_table ON audit_logs(table_name);
-CREATE INDEX idx_audit_operation ON audit_logs(operation);
-CREATE INDEX idx_audit_timestamp ON audit_logs(created_at DESC);
-CREATE INDEX idx_audit_record ON audit_logs(table_name, record_id);
+### Core Entities
+
+#### Contact Entity
+**People in your professional network**
+
+```typescript
+{
+  type: 'Contact',
+  name: 'John Doe',                       // Full name
+  properties: {
+    first_name: 'John',
+    last_name: 'Doe',
+    bio: 'Software engineer and entrepreneur',
+    birthday: '1990-05-15',
+    timezone: 'America/New_York',
+    linkedin_url: 'https://linkedin.com/in/johndoe',
+    twitter_handle: '@johndoe',
+    profile_image_url: 'https://...',
+    last_interaction_at: '2024-01-15T10:30:00Z',
+    relationship_strength: 4,              // 1-5 scale
+    how_we_met: 'Conference in 2023',
+    tags: ['engineering', 'leadership'],
+    custom_fields: { /* user-defined */ }
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
 ```
 
-### **Data Consent Table**
-```sql
-CREATE TABLE data_consent (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    
-    -- Consent details
-    consent_type VARCHAR(100) NOT NULL, -- analytics, ai_processing, external_enrichment, etc.
-    consent_granted BOOLEAN NOT NULL,
-    consent_version VARCHAR(20) NOT NULL,
-    
-    -- Legal and compliance
-    legal_basis VARCHAR(100), -- gdpr_consent, ccpa_consent, legitimate_interest
-    consent_text TEXT, -- The actual consent text shown to user
-    processing_purposes TEXT, -- JSON array of processing purposes
-    
-    -- Temporal tracking
-    granted_at TIMESTAMP,
-    withdrawn_at TIMESTAMP,
-    expires_at TIMESTAMP,
-    
-    -- Source and context
-    consent_method VARCHAR(100), -- ui_dialog, api_call, import
-    ip_address VARCHAR(45),
-    user_agent TEXT,
-    
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+#### Company Entity
+**Organizations and employers**
 
--- Indexes
-CREATE INDEX idx_consent_user ON data_consent(user_id);
-CREATE INDEX idx_consent_type ON data_consent(consent_type);
-CREATE INDEX idx_consent_granted ON data_consent(consent_granted);
-CREATE INDEX idx_consent_current ON data_consent(user_id, consent_type, withdrawn_at) 
-    WHERE withdrawn_at IS NULL;
+```typescript
+{
+  type: 'Company',
+  name: 'Acme Corp',
+  properties: {
+    domain: 'acme.com',
+    website: 'https://acme.com',
+    industry: 'Technology',
+    size: 'medium',                        // startup, small, medium, large, enterprise
+    employee_count_range: '51-200',
+    founded_year: 2015,
+    headquarters_location: 'San Francisco, CA',
+    description: 'Leading SaaS company...',
+    linkedin_url: 'https://linkedin.com/company/acme',
+    status: 'active',                      // active, inactive, acquired
+    tags: ['saas', 'b2b']
+  },
+  confidence: 0.95,
+  source: 'linkedin_extraction'
+}
 ```
+
+### Contact Method Entities
+
+#### Email Entity
+**Email addresses (work, personal, etc.)**
+
+```typescript
+{
+  type: 'Email',
+  name: 'john@example.com',                // The email address
+  properties: {
+    address: 'john@example.com',
+    email_type: 'work',                    // work, personal, other
+    is_verified: true,
+    last_verified_at: '2024-01-10T12:00:00Z',
+    is_deliverable: true,
+    bounce_status: null
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+**Relation**: `Contact --[has_email]--> Email`
+
+#### Phone Entity
+**Phone numbers (mobile, work, home)**
+
+```typescript
+{
+  type: 'Phone',
+  name: '+1-555-123-4567',                 // Normalized format
+  properties: {
+    number: '+15551234567',                // E.164 format
+    country_code: '+1',
+    national_number: '5551234567',
+    phone_type: 'mobile',                  // mobile, work, home, fax
+    is_verified: true,
+    can_receive_sms: true
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+**Relation**: `Contact --[has_phone]--> Phone`
+
+#### MeetingID Entity
+**Video conference identifiers (Zoom, Teams, etc.)**
+
+```typescript
+{
+  type: 'MeetingID',
+  name: 'Zoom: 123-456-7890',
+  properties: {
+    platform: 'zoom',                      // zoom, teams, meet, webex
+    meeting_id: '123-456-7890',
+    personal_meeting_id: true,
+    join_url: 'https://zoom.us/j/1234567890',
+    passcode: 'encrypted',
+    owner_contact_id: 'contact_uuid'
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+**Relation**: `Contact --[has_meeting_id]--> MeetingID`
+
+### Supporting Entities
+
+#### Note Entity
+**Notes and comments about entities**
+
+```typescript
+{
+  type: 'Note',
+  name: 'Meeting notes - 2024-01-15',
+  properties: {
+    content: 'Discussed Q4 strategy...',
+    note_type: 'meeting',                  // meeting, call, general, private
+    is_pinned: false,
+    markdown: true,
+    tags: ['q4', 'strategy']
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+**Relations**:
+- `Contact --[has_note]--> Note`
+- `Company --[has_note]--> Note`
+- `Any Entity --[has_note]--> Note`
+
+#### Tag Entity
+**Labels and categories for organization**
+
+```typescript
+{
+  type: 'Tag',
+  name: 'Engineering',
+  properties: {
+    category: 'department',                // department, skill, industry, custom
+    color: '#3B82F6',                      // Hex color
+    description: 'Software engineering professionals',
+    usage_count: 42
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+**Relation**: `Any Entity --[tagged_with]--> Tag`
+
+---
+
+## Relation Types
+
+PersonalFlow supports typed relationships that define semantic connections between entities.
+
+### Contact → Company Relations
+
+#### works_at
+**Current or past employment relationship**
+
+```typescript
+{
+  relation_type: 'works_at',
+  from_entity_id: 'contact_uuid',
+  to_entity_id: 'company_uuid',
+  properties: {
+    job_title: 'Senior Software Engineer',
+    department: 'Engineering',
+    start_date: '2022-01-15',
+    end_date: null,                        // null = current
+    is_current: true,
+    employment_type: 'full_time',          // full_time, part_time, contract
+    seniority: 'senior',                   // junior, mid, senior, lead, director, vp, c-level
+    location: 'San Francisco, CA'
+  },
+  confidence: 1.0,
+  source: 'linkedin'
+}
+```
+
+**Query Example:**
+```sql
+-- Find all employees at a company
+SELECT e.* FROM entities e
+JOIN relations r ON r.from_entity_id = e.id
+WHERE r.relation_type = 'works_at'
+  AND r.to_entity_id = ?
+  AND r.properties->>'is_current' = 'true';
+```
+
+### Contact → Contact Method Relations
+
+#### has_email
+**Contact owns an email address**
+
+```typescript
+{
+  relation_type: 'has_email',
+  from_entity_id: 'contact_uuid',
+  to_entity_id: 'email_uuid',
+  properties: {
+    is_primary: true,                      // Is this the primary email?
+    email_type: 'work',                    // work, personal, other
+    verified_at: '2024-01-10T12:00:00Z'
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+#### has_phone
+**Contact owns a phone number**
+
+```typescript
+{
+  relation_type: 'has_phone',
+  from_entity_id: 'contact_uuid',
+  to_entity_id: 'phone_uuid',
+  properties: {
+    is_primary: true,
+    phone_type: 'mobile',
+    preferred_contact_method: true
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+#### has_meeting_id
+**Contact has a video conference ID**
+
+```typescript
+{
+  relation_type: 'has_meeting_id',
+  from_entity_id: 'contact_uuid',
+  to_entity_id: 'meeting_id_uuid',
+  properties: {
+    platform: 'zoom',
+    is_default: true,
+    shared_at: '2024-01-10T12:00:00Z'
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+### Universal Relations
+
+#### has_note
+**Any entity can have notes attached**
+
+```typescript
+{
+  relation_type: 'has_note',
+  from_entity_id: 'any_entity_uuid',
+  to_entity_id: 'note_uuid',
+  properties: {
+    note_date: '2024-01-15',
+    is_pinned: false,
+    visibility: 'private'                  // private, shared
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+**Examples:**
+- `Contact --[has_note]--> Note` (notes about a contact)
+- `Company --[has_note]--> Note` (notes about a company)
+- `Email --[has_note]--> Note` (notes about an email thread)
+
+#### tagged_with
+**Any entity can be tagged**
+
+```typescript
+{
+  relation_type: 'tagged_with',
+  from_entity_id: 'any_entity_uuid',
+  to_entity_id: 'tag_uuid',
+  properties: {
+    tagged_at: '2024-01-15T10:00:00Z',
+    tagged_by: 'user_uuid',
+    auto_tagged: false                     // Was this auto-tagged by AI?
+  },
+  confidence: 1.0,
+  source: 'manual'
+}
+```
+
+**Examples:**
+- `Contact --[tagged_with]--> Tag` (tag a contact as "Engineering")
+- `Company --[tagged_with]--> Tag` (tag a company as "Fintech")
 
 ---
 
 ## Performance Optimization
 
-### **Database Configuration**
+### Index Strategy
+
+PersonalFlow uses **partial indexes** for optimal query performance while minimizing index overhead.
+
+#### Entity Type Indexes
 ```sql
--- SQLite performance optimizations
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
-PRAGMA cache_size = -64000; -- 64MB cache
-PRAGMA temp_store = MEMORY;
-PRAGMA mmap_size = 268435456; -- 256MB memory map
-PRAGMA optimize;
+-- Partial index for each entity type
+CREATE INDEX idx_entities_contacts ON entities(type, name)
+  WHERE type = 'Contact';
 
--- Enable foreign key constraints
-PRAGMA foreign_keys = ON;
+CREATE INDEX idx_entities_companies ON entities(type, name)
+  WHERE type = 'Company';
 
--- Auto-vacuum for space management
-PRAGMA auto_vacuum = INCREMENTAL;
+CREATE INDEX idx_entities_emails ON entities(type, name)
+  WHERE type = 'Email';
+
+CREATE INDEX idx_entities_phones ON entities(type, name)
+  WHERE type = 'Phone';
+
+CREATE INDEX idx_entities_meeting_ids ON entities(type, name)
+  WHERE type = 'MeetingID';
+
+CREATE INDEX idx_entities_notes ON entities(type, created_at DESC)
+  WHERE type = 'Note';
+
+CREATE INDEX idx_entities_tags ON entities(type, name)
+  WHERE type = 'Tag';
 ```
 
-### **Query Optimization Patterns**
+**Benefits:**
+- Index only contains relevant rows for each type
+- Faster queries for type-specific searches
+- Reduced index size and maintenance overhead
+
+#### Relation Type Indexes
 ```sql
--- Efficient contact search with company info
-SELECT 
-    c.id, c.first_name, c.last_name, c.primary_email,
-    c.current_job_title, co.name as company_name, co.industry
-FROM contacts c
-LEFT JOIN companies co ON c.current_company_id = co.id
-WHERE c.deleted_at IS NULL
-    AND c.user_id = ?
-    AND (
-        c.first_name LIKE ? OR 
-        c.last_name LIKE ? OR 
-        c.primary_email LIKE ? OR
-        co.name LIKE ?
+-- Partial index for each relation type
+CREATE INDEX idx_relations_works_at ON relations(from_entity_id, to_entity_id)
+  WHERE relation_type = 'works_at';
+
+CREATE INDEX idx_relations_has_email ON relations(from_entity_id, to_entity_id)
+  WHERE relation_type = 'has_email';
+
+CREATE INDEX idx_relations_has_phone ON relations(from_entity_id, to_entity_id)
+  WHERE relation_type = 'has_phone';
+
+CREATE INDEX idx_relations_has_meeting_id ON relations(from_entity_id, to_entity_id)
+  WHERE relation_type = 'has_meeting_id';
+
+CREATE INDEX idx_relations_has_note ON relations(from_entity_id, to_entity_id, created_at DESC)
+  WHERE relation_type = 'has_note';
+
+CREATE INDEX idx_relations_tagged_with ON relations(from_entity_id, to_entity_id)
+  WHERE relation_type = 'tagged_with';
+```
+
+#### General Performance Indexes
+```sql
+-- Core entity queries
+CREATE INDEX idx_entities_type ON entities(type);
+CREATE INDEX idx_entities_name ON entities(name);
+CREATE INDEX idx_entities_created ON entities(created_at);
+CREATE INDEX idx_entities_deleted ON entities(deleted_at);
+
+-- Relationship traversal
+CREATE INDEX idx_relations_from ON relations(from_entity_id);
+CREATE INDEX idx_relations_to ON relations(to_entity_id);
+CREATE INDEX idx_relations_type ON relations(relation_type);
+CREATE INDEX idx_relations_created ON relations(created_at);
+
+-- Observation queries
+CREATE INDEX idx_observations_entity ON observations(entity_id);
+CREATE INDEX idx_observations_type ON observations(observation_type);
+CREATE INDEX idx_observations_observed ON observations(observed_at);
+```
+
+### Query Performance Targets
+
+- **Entity lookup by ID**: < 10ms
+- **Entity search by type**: < 50ms
+- **Relationship traversal**: < 100ms
+- **Complex multi-hop queries**: < 300ms
+- **Semantic search with embeddings**: < 500ms
+
+---
+
+## Example Queries
+
+### Common Query Patterns
+
+#### 1. Get Contact with All Contact Methods
+```sql
+-- Get contact with emails, phones, and meeting IDs
+SELECT
+  c.id,
+  c.name,
+  c.properties as contact_data,
+  (
+    SELECT json_group_array(
+      json_object(
+        'id', e.id,
+        'address', e.name,
+        'properties', json(e.properties)
+      )
     )
-ORDER BY c.last_interaction_at DESC NULLS LAST
-LIMIT 50;
-
--- Company employee aggregation
-SELECT 
-    co.id, co.name, co.industry,
-    COUNT(c.id) as employee_count,
-    MAX(i.interaction_date) as last_interaction
-FROM companies co
-LEFT JOIN contacts c ON co.id = c.current_company_id AND c.deleted_at IS NULL
-LEFT JOIN interactions i ON c.id = i.contact_id
-WHERE co.deleted_at IS NULL
-GROUP BY co.id, co.name, co.industry
-HAVING employee_count > 0
-ORDER BY employee_count DESC;
+    FROM entities e
+    JOIN relations r ON r.to_entity_id = e.id
+    WHERE r.from_entity_id = c.id
+      AND r.relation_type = 'has_email'
+      AND e.deleted_at IS NULL
+  ) as emails,
+  (
+    SELECT json_group_array(
+      json_object(
+        'id', p.id,
+        'number', p.name,
+        'properties', json(p.properties)
+      )
+    )
+    FROM entities p
+    JOIN relations r ON r.to_entity_id = p.id
+    WHERE r.from_entity_id = c.id
+      AND r.relation_type = 'has_phone'
+      AND p.deleted_at IS NULL
+  ) as phones
+FROM entities c
+WHERE c.type = 'Contact'
+  AND c.id = ?
+  AND c.deleted_at IS NULL;
 ```
 
-### **Backup and Recovery**
+#### 2. Find All Employees at a Company
 ```sql
--- Incremental backup strategy
-CREATE TABLE backup_metadata (
-    id UUID PRIMARY KEY DEFAULT (uuid()),
-    backup_type VARCHAR(50) NOT NULL, -- full, incremental
-    backup_path VARCHAR(500) NOT NULL,
-    backup_size_bytes INTEGER,
-    checksum VARCHAR(64),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+-- Get all contacts working at a specific company
+SELECT
+  c.id,
+  c.name,
+  r.properties->>'job_title' as title,
+  r.properties->>'start_date' as started,
+  r.properties->>'is_current' as current
+FROM entities c
+JOIN relations r ON r.from_entity_id = c.id
+WHERE c.type = 'Contact'
+  AND r.relation_type = 'works_at'
+  AND r.to_entity_id = ?
+  AND c.deleted_at IS NULL
+ORDER BY r.properties->>'is_current' DESC, c.name;
+```
 
--- Data retention policy
-CREATE TRIGGER enforce_data_retention
-AFTER UPDATE ON users
-WHEN NEW.data_retention_months IS NOT NULL
-BEGIN
-    DELETE FROM interactions 
-    WHERE user_id = NEW.id 
-    AND created_at < datetime('now', '-' || NEW.data_retention_months || ' months');
-    
-    DELETE FROM reminders 
-    WHERE user_id = NEW.id 
-    AND created_at < datetime('now', '-' || NEW.data_retention_months || ' months')
-    AND status IN ('completed', 'cancelled');
-END;
+#### 3. Get All Notes for an Entity
+```sql
+-- Get all notes attached to any entity
+SELECT
+  n.id,
+  n.name,
+  n.properties->>'content' as content,
+  n.properties->>'note_type' as type,
+  n.created_at
+FROM entities n
+JOIN relations r ON r.to_entity_id = n.id
+WHERE n.type = 'Note'
+  AND r.relation_type = 'has_note'
+  AND r.from_entity_id = ?
+  AND n.deleted_at IS NULL
+ORDER BY n.created_at DESC;
+```
+
+#### 4. Search Contacts by Tag
+```sql
+-- Find all contacts with a specific tag
+SELECT DISTINCT
+  c.id,
+  c.name,
+  c.properties
+FROM entities c
+JOIN relations rt ON rt.from_entity_id = c.id
+JOIN entities t ON t.id = rt.to_entity_id
+WHERE c.type = 'Contact'
+  AND rt.relation_type = 'tagged_with'
+  AND t.type = 'Tag'
+  AND t.name = 'Engineering'
+  AND c.deleted_at IS NULL;
+```
+
+#### 5. Find Contact by Email
+```sql
+-- Search for contact by email address
+SELECT
+  c.id,
+  c.name,
+  c.properties
+FROM entities c
+JOIN relations r ON r.from_entity_id = c.id
+JOIN entities e ON e.id = r.to_entity_id
+WHERE c.type = 'Contact'
+  AND r.relation_type = 'has_email'
+  AND e.type = 'Email'
+  AND e.name = 'john@example.com'
+  AND c.deleted_at IS NULL;
+```
+
+#### 6. Get Company with All Contacts
+```sql
+-- Get company details with all associated contacts
+SELECT
+  co.id,
+  co.name as company_name,
+  co.properties as company_data,
+  (
+    SELECT json_group_array(
+      json_object(
+        'id', c.id,
+        'name', c.name,
+        'job_title', r.properties->>'job_title',
+        'is_current', r.properties->>'is_current'
+      )
+    )
+    FROM entities c
+    JOIN relations r ON r.from_entity_id = c.id
+    WHERE c.type = 'Contact'
+      AND r.relation_type = 'works_at'
+      AND r.to_entity_id = co.id
+      AND c.deleted_at IS NULL
+  ) as employees
+FROM entities co
+WHERE co.type = 'Company'
+  AND co.id = ?
+  AND co.deleted_at IS NULL;
 ```
 
 ---
 
-## Data Migration Scripts
+## Data Migration & Evolution
 
-### **From Existing PersonalFlow Schema**
-```sql
--- Migration script to add company intelligence features
-ALTER TABLE contacts ADD COLUMN current_company_id UUID REFERENCES companies(id);
-ALTER TABLE contacts ADD COLUMN ai_summary TEXT;
-ALTER TABLE contacts ADD COLUMN relationship_strength INTEGER DEFAULT 3;
+### Schema Evolution Benefits
 
--- Migrate existing company data from string fields
-INSERT INTO companies (id, name, domain, created_at)
-SELECT 
-    uuid(),
-    DISTINCT company,
-    CASE 
-        WHEN email LIKE '%@%.%' THEN SUBSTR(email, INSTR(email, '@') + 1)
-        ELSE NULL
-    END,
-    MIN(created_at)
-FROM contacts 
-WHERE company IS NOT NULL AND company != ''
-GROUP BY company, SUBSTR(email, INSTR(email, '@') + 1);
+The Knowledge Graph architecture makes schema evolution trivial:
 
--- Update contact references
-UPDATE contacts 
-SET current_company_id = (
-    SELECT id FROM companies 
-    WHERE companies.name = contacts.company
-    LIMIT 1
-)
-WHERE company IS NOT NULL;
+**Adding New Entity Types:**
+```typescript
+// No migration needed! Just start creating entities
+await entityService.createEntity('Meeting', {
+  title: 'Q4 Planning',
+  start_time: '2024-01-15T14:00:00Z',
+  duration_minutes: 60,
+  platform: 'zoom'
+});
 ```
 
-### **Import from External CRM Systems**
-```sql
--- Salesforce import mapping
-CREATE TEMPORARY TABLE salesforce_import (
-    sfdc_id TEXT,
-    first_name TEXT,
-    last_name TEXT,
-    email TEXT,
-    phone TEXT,
-    account_name TEXT,
-    title TEXT,
-    -- ... other Salesforce fields
+**Adding New Properties:**
+```typescript
+// No migration needed! Just add to properties
+await entityService.updateEntity(contactId, {
+  properties: {
+    ...existingProperties,
+    new_field: 'new_value',  // Instantly available
+    another_field: 123
+  }
+});
+```
+
+**Adding New Relation Types:**
+```typescript
+// No migration needed! Just create the relation
+await relationshipService.createRelation(
+  contactId,
+  meetingId,
+  'attended',  // New relation type
+  { role: 'participant', attendance: 'attended' }
 );
+```
 
-INSERT INTO companies (name, data_source)
-SELECT DISTINCT account_name, 'salesforce_import'
-FROM salesforce_import
-WHERE account_name IS NOT NULL;
+### Migration from Legacy Schema
 
-INSERT INTO contacts (
-    first_name, last_name, primary_email, primary_phone,
-    current_company_id, current_job_title, data_source
-)
-SELECT 
-    si.first_name, si.last_name, si.email, si.phone,
-    c.id, si.title, 'salesforce_import'
-FROM salesforce_import si
-LEFT JOIN companies c ON c.name = si.account_name;
+If migrating from a traditional relational schema:
+
+```sql
+-- Migrate contacts from old schema
+INSERT INTO entities (id, type, name, properties)
+SELECT
+  id,
+  'Contact',
+  first_name || ' ' || last_name,
+  json_object(
+    'first_name', first_name,
+    'last_name', last_name,
+    'bio', bio,
+    'linkedin_url', linkedin_url
+  )
+FROM old_contacts;
+
+-- Migrate emails and create relations
+INSERT INTO entities (id, type, name, properties)
+SELECT
+  uuid(),
+  'Email',
+  email,
+  json_object('address', email, 'email_type', 'work')
+FROM old_contacts
+WHERE email IS NOT NULL;
+
+INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties)
+SELECT
+  uuid(),
+  c.id,
+  e.id,
+  'has_email',
+  json_object('is_primary', true)
+FROM old_contacts c
+JOIN entities e ON e.name = c.email AND e.type = 'Email';
 ```
 
 ---
 
-## Data Validation and Constraints
+## Security & Privacy
 
-### **Business Rule Validation**
-```sql
--- Ensure unique current employment per contact
-CREATE TRIGGER validate_current_employment
-BEFORE INSERT ON employment_relationships
-WHEN NEW.is_current = TRUE
-BEGIN
-    SELECT RAISE(ABORT, 'Contact already has a current employment')
-    WHERE EXISTS (
-        SELECT 1 FROM employment_relationships 
-        WHERE contact_id = NEW.contact_id 
-        AND is_current = TRUE 
-        AND id != NEW.id
-    );
-END;
+### Data Encryption
 
--- Validate interaction dates are not in the future
-CREATE TRIGGER validate_interaction_date
-BEFORE INSERT ON interactions
-BEGIN
-    SELECT RAISE(ABORT, 'Interaction date cannot be in the future')
-    WHERE NEW.interaction_date > datetime('now');
-END;
-
--- Ensure reminder due dates are reasonable
-CREATE TRIGGER validate_reminder_date
-BEFORE INSERT ON reminders
-BEGIN
-    SELECT RAISE(ABORT, 'Reminder due date must be in the future')
-    WHERE NEW.due_date <= datetime('now');
-    
-    SELECT RAISE(ABORT, 'Reminder due date too far in future')
-    WHERE NEW.due_date > datetime('now', '+10 years');
-END;
+**Sensitive Properties:**
+```typescript
+// Store sensitive data in encrypted_properties
+const contact = await entityService.createEntity('Contact', {
+  name: 'John Doe',
+  properties: {
+    first_name: 'John',
+    last_name: 'Doe'
+  },
+  encrypted_properties: encryptData({
+    ssn: '123-45-6789',
+    salary: 150000,
+    private_notes: 'Very sensitive information...'
+  })
+});
 ```
 
-### **Data Quality Checks**
-```sql
--- Email format validation
-CREATE TRIGGER validate_email_format
-BEFORE INSERT ON contacts
-WHEN NEW.primary_email IS NOT NULL
-BEGIN
-    SELECT RAISE(ABORT, 'Invalid email format')
-    WHERE NEW.primary_email NOT GLOB '*@*.*';
-END;
+**Embedding Privacy:**
+```typescript
+// Embeddings stored as BLOBs, not human-readable
+const embedding = await generateEmbedding(contactData);
+await entityRepository.updateEmbedding(contactId, embedding);
+```
 
--- Phone number normalization
-CREATE TRIGGER normalize_phone_numbers
-BEFORE INSERT ON contacts
-BEGIN
-    UPDATE contacts SET 
-        primary_phone = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
-            NEW.primary_phone, '(', ''), ')', ''), '-', ''), ' ', ''), '.', '')
-    WHERE NEW.primary_phone IS NOT NULL;
-END;
+### Soft Deletes
+
+All entities use soft deletes for recovery and audit:
+
+```sql
+-- Soft delete (preferred)
+UPDATE entities SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?;
+
+-- Restore from soft delete
+UPDATE entities SET deleted_at = NULL WHERE id = ?;
+
+-- Permanent delete (rare, GDPR compliance)
+DELETE FROM entities WHERE id = ? AND deleted_at IS NOT NULL;
+```
+
+### Audit Trail
+
+Use the `observations` table for comprehensive audit logging:
+
+```typescript
+// Track entity access
+await observationService.recordObservation(entityId, {
+  observer_type: 'user',
+  observation_type: 'viewed',
+  observed_at: new Date(),
+  data: { viewed_from: 'contact_detail_page', user_id: userId }
+});
+
+// Track entity updates
+await observationService.recordObservation(entityId, {
+  observer_type: 'user',
+  observation_type: 'updated',
+  observed_at: new Date(),
+  data: {
+    changed_fields: ['bio', 'linkedin_url'],
+    old_values: { ... },
+    new_values: { ... }
+  }
+});
 ```
 
 ---
 
 ## Implementation Checklist
 
-### **Phase 1: Foundation Database (Priority 1)**
-- [ ] Core schema implementation (users, contacts, companies)
-- [ ] Employment relationships tracking
-- [ ] Basic interactions and reminders
-- [ ] Contact tags and categorization
-- [ ] Performance indexes and optimization
+### Phase 1: Core Knowledge Graph (Complete)
+- [x] Entities table with flexible JSON properties
+- [x] Relations table with typed relationships
+- [x] Observations table for temporal tracking
+- [x] Partial indexes for entity and relation types
+- [x] Soft delete support with `deleted_at`
+- [x] Foreign key constraints with CASCADE
 
-### **Phase 2: Intelligence Database (Priority 2)**
-- [ ] Contact embeddings for semantic search
-- [ ] Network connections analysis
-- [ ] Company intelligence storage
-- [ ] Advanced analytics tables
-- [ ] Full-text search optimization
+### Phase 2: Entity Types Implementation
+- [x] Contact entity with full profile support
+- [x] Company entity with organization data
+- [x] Email entity for contact methods
+- [x] Phone entity for contact methods
+- [x] MeetingID entity for video conferencing
+- [x] Note entity for annotations
+- [x] Tag entity for categorization
 
-### **Phase 3: Security and Compliance (Priority 1)**
-- [ ] Audit logging implementation
-- [ ] Data consent management
-- [ ] Encryption key management
-- [ ] Backup and recovery procedures
-- [ ] GDPR compliance validation
+### Phase 3: Relationship Types
+- [x] `works_at` for employment relationships
+- [x] `has_email` for email associations
+- [x] `has_phone` for phone associations
+- [x] `has_meeting_id` for video conference IDs
+- [x] `has_note` for entity annotations
+- [x] `tagged_with` for entity categorization
 
-### **Performance and Maintenance**
-- [ ] Query performance monitoring
-- [ ] Index usage analysis
-- [ ] Data retention policy enforcement
-- [ ] Database size monitoring and optimization
-- [ ] Regular backup and recovery testing
+### Phase 4: Advanced Features (In Progress)
+- [ ] Vector embeddings for semantic search
+- [ ] Full-text search with FTS5
+- [ ] Materialized views for complex queries
+- [ ] Graph traversal optimizations
+- [ ] Batch operations API
+- [ ] Migration utilities for legacy data
+
+### Phase 5: Intelligence Features (Planned)
+- [ ] AI entity extraction from unstructured text
+- [ ] Relationship inference and suggestions
+- [ ] Duplicate detection and merging
+- [ ] Network analysis and visualization
+- [ ] Predictive relationship strength scoring
 
 ---
 
-**This data architecture provides the foundation for PersonalFlow CRM's evolution from basic contact management to sophisticated relationship intelligence while maintaining optimal performance and privacy compliance.**
+## Architecture Benefits
+
+### Flexibility
+- **No schema migrations**: Add new entity types and properties instantly
+- **Evolve with requirements**: Adapt to changing business needs without database changes
+- **Experimental features**: Test new features without affecting core schema
+
+### Performance
+- **Partial indexes**: Efficient queries for specific entity and relation types
+- **Denormalized data**: Properties as JSON reduces joins
+- **Strategic caching**: LRU caches for frequently accessed entities
+- **Batch operations**: Transaction-based bulk operations
+
+### Maintainability
+- **Single source of truth**: All data in one unified model
+- **Clear relationships**: Explicit typed relationships
+- **Simple testing**: Easy to mock and test with 3 tables
+- **Consistent patterns**: Same CRUD operations for all entity types
+
+### Privacy & Security
+- **Local-first**: All data stored locally in SQLite
+- **Encryption support**: Field-level encryption for sensitive data
+- **Audit trails**: Comprehensive observation tracking
+- **GDPR compliance**: Soft deletes and permanent deletion support
+
+---
+
+**This Knowledge Graph architecture provides PersonalFlow with unmatched flexibility, performance, and privacy while maintaining simplicity through a 3-table design. Everything is an entity, everything is connected, and everything is local.**

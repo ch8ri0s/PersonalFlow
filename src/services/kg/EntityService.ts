@@ -187,6 +187,16 @@ export class EntityService extends BaseService {
     'status',
     'priority',
     'tags',
+    // Settings and configuration properties (used during service initialization)
+    'key',
+    'category',
+    'user_id',
+    'consent_type',
+    'service',
+    // User properties (used during initialization)
+    'username',
+    'role',
+    'is_active',
   ]);
 
   private readonly allowedOrderColumns = new Set([

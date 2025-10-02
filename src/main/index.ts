@@ -155,17 +155,17 @@ async function initializeServicesAndHandlers(
       'App security initialized successfully (simplified for single-user desktop app)'
     );
 
-    // Set up simplified IPC handlers AFTER services are ready
-    logger.info('Registering simplified IPC handlers...');
+    // Handlers were already registered before services initialized
+    // Just log that services are now available
+    logger.info('Services are now available to IPC handlers');
+
+    // Register analytics handlers now that services are available
     try {
-      // Use new factory-based registration for critical handlers
-      await registerHandlersWithFactory(services as any, mainWindow);
-      // Keep legacy registration for remaining handlers
-      await registerAllHandlers(services as any, mainWindow);
-      logger.info('Simplified IPC handlers registered successfully');
+      const { registerAnalyticsHandlers } = await import('../electron/handlers/analyticsHandlers');
+      registerAnalyticsHandlers(services as any);
+      logger.info('Analytics handlers registered after service initialization');
     } catch (error) {
-      logger.error('Failed to register IPC handlers:', error as Error);
-      return false;
+      logger.warn('Failed to register analytics handlers:', error as Error);
     }
 
     // Notify renderer that services are ready
@@ -214,6 +214,23 @@ app.whenReady().then(async () => {
 
     // Set up development dock icon if needed
     setupDevelopmentDockIcon();
+
+    // Register handlers IMMEDIATELY so frontend doesn't get "handler not registered" errors
+    // These handlers will be available even before services are initialized
+    logger.info('Registering IPC handlers immediately...');
+    try {
+      // Get services (may be null/undefined initially)
+      const services = getServices() || {};
+
+      // Register unified KG handlers (includes all system handlers)
+      // This includes kg:system:isReady, kg:subscribe, kg:system:operation
+      await registerAllHandlers(services as any, mainWindow);
+
+      logger.info('IPC handlers registered successfully');
+    } catch (error) {
+      logger.error('Failed to register IPC handlers:', error as Error);
+      // Don't throw - continue with initialization
+    }
 
     // Initialize services in parallel while UI loads
     logger.info('Starting service initialization in parallel with UI...');

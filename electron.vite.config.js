@@ -9,6 +9,7 @@ export default defineConfig({
       rollupOptions: {
         external: [
           'better-sqlite3',
+          'better-sqlite3-multiple-ciphers',
           'onnxruntime-node',
           '@xenova/transformers',
           'googleapis',
@@ -43,6 +44,7 @@ export default defineConfig({
         external: [
           // Keep heavy dependencies external to speed up preload compilation
           'better-sqlite3',
+          'better-sqlite3-multiple-ciphers',
           'onnxruntime-node',
           '@xenova/transformers',
           'googleapis',
@@ -64,6 +66,7 @@ export default defineConfig({
       exclude: [
         'electron',
         'better-sqlite3',
+        'better-sqlite3-multiple-ciphers',
         '@xenova/transformers',
         'onnxruntime-node',
         'googleapis',
@@ -165,6 +168,7 @@ export default defineConfig({
         '@xenova/transformers',
         'onnxruntime-node',
         'better-sqlite3',
+        'better-sqlite3-multiple-ciphers',
         'electron',
         'googleapis',
         'google-auth-library',

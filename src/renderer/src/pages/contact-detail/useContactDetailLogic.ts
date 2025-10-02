@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function */
 /**
  * useContactDetailLogic - Business logic hook for Contact Detail page
  * Manages contact detail state and operations
@@ -168,6 +169,7 @@ export function useContactDetailLogic(
         await refetchContact();
       } catch (error) {
         logger.error('Failed to update contact:', error as Record<string, any>);
+
         toast.error('Failed to update contact');
       }
     },
@@ -211,6 +213,7 @@ export function useContactDetailLogic(
         }
       } catch (error) {
         logger.error('Failed to add note:', error as Record<string, any>);
+
         toast.error('Failed to add note');
       }
     },
@@ -230,6 +233,7 @@ export function useContactDetailLogic(
         }
       } catch (error) {
         logger.error('Failed to delete note:', error as Record<string, any>);
+
         toast.error('Failed to delete note');
       }
     },

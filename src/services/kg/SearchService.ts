@@ -454,6 +454,52 @@ export class SearchService extends BaseService {
   }
 
   /**
+   * Find companies by email domain
+   * Enables company extraction from email addresses
+   * @param domain - Email domain (e.g., "acme.com" from "john@acme.com")
+   * @returns Companies matching the domain, excluding free email providers
+   */
+  async findCompanyByDomain(domain: string): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        // Skip free email providers
+        const freeProviders = [
+          'gmail.com',
+          'outlook.com',
+          'hotmail.com',
+          'yahoo.com',
+          'icloud.com',
+          'protonmail.com',
+          'aol.com',
+          'mail.com',
+        ];
+
+        const normalizedDomain = domain.toLowerCase().trim();
+
+        if (freeProviders.includes(normalizedDomain)) {
+          logger.info('Skipping company search for free email provider', {
+            domain: normalizedDomain,
+          });
+          return [];
+        }
+
+        // Search for companies with matching domain property
+        const companies = await this.findByProperty(
+          'Company' as EntityType,
+          'domain',
+          normalizedDomain
+        );
+
+        return companies.data || [];
+      },
+      {
+        service: this.serviceName,
+        operation: 'findCompanyByDomain',
+      }
+    );
+  }
+
+  /**
    * Find potential duplicate entities using fuzzy matching and vector similarity
    */
   // eslint-disable-next-line max-lines-per-function -- Duplicate detection requires comprehensive logic for vector search, fuzzy matching, and telemetry
@@ -625,6 +671,7 @@ export class SearchService extends BaseService {
 
     // Create a temporary entity for embedding generation (will be used when TransformersService is integrated)
     // Currently unused but kept for future vector-based duplicate detection
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const _tempEntity: Entity = {
       id: 'temp-' + Date.now(),
       type: entityType,
@@ -1063,7 +1110,8 @@ export class SearchService extends BaseService {
             INSERT INTO entities_fts(rowid, id, name, properties)
             SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
           `);
-        } catch (populateError) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        } catch (_populateError) {
           // If rowid doesn't exist, FTS won't work - that's okay
           logger.warn(
             'FTS population skipped: entities table may not have rowid column'

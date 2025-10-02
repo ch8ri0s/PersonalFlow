@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
@@ -63,7 +64,6 @@ export interface CreateRelationOptions {
   to: string; // to_entity_id
   type: RelationType | string;
   properties?: Record<string, any>;
-  strength?: number;
   confidence?: number;
   source?: string;
   userId?: string;
@@ -161,6 +161,7 @@ export class RelationshipService extends BaseService {
 
     return this.withRetryAndContext(
       // eslint-disable-next-line complexity
+
       async () => {
         const id = uuidv4();
         const now = new Date();
@@ -171,24 +172,22 @@ export class RelationshipService extends BaseService {
           to_entity_id: options.to,
           relation_type: options.type,
           properties: options.properties,
-          strength: options.strength || 0.5,
           confidence: options.confidence || 1.0,
           source: options.source || 'manual',
-          is_current: true,
           created_at: now,
           updated_at: now,
           created_by: options.userId,
         };
 
-        // Insert into database
+        // Insert into database (only columns that exist in the schema)
         const stmt = this.prepare(`
         INSERT INTO relations (
           id, from_entity_id, to_entity_id, relation_type, properties,
-          strength, confidence, source, is_current,
+          confidence, source,
           created_at, updated_at, created_by
         ) VALUES (
           ?, ?, ?, ?, ?,
-          ?, ?, ?, ?,
+          ?, ?,
           ?, ?, ?
         )
       `);
@@ -199,10 +198,8 @@ export class RelationshipService extends BaseService {
           relation.to_entity_id,
           relation.relation_type,
           JSON.stringify(relation.properties || {}),
-          relation.strength,
           relation.confidence,
           relation.source,
-          relation.is_current ? 1 : 0,
           relation.created_at?.toISOString() || new Date().toISOString(),
           relation.updated_at?.toISOString() || new Date().toISOString(),
           relation.created_by
@@ -284,6 +281,73 @@ export class RelationshipService extends BaseService {
       },
       'deleteRelation',
       reqContext
+    );
+  }
+
+  /**
+   * Update a relationship's properties
+   */
+  async updateRelation(
+    id: string,
+    updates: {
+      properties?: Record<string, any>;
+      valid_to?: string;
+      strength?: number;
+      confidence?: number;
+    },
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        // First, get the existing relation
+        const existingResult = await this.getRelation(id);
+        if (!existingResult.data) {
+          throw new Error(`Relation ${id} not found`);
+        }
+
+        const existing = existingResult.data;
+
+        // Merge properties
+        const updatedProperties = updates.properties
+          ? { ...existing.properties, ...updates.properties }
+          : existing.properties;
+
+        const stmt = this.prepare(`
+          UPDATE relations
+          SET
+            properties = ?,
+            valid_to = ?,
+            strength = ?,
+            confidence = ?,
+            updated_at = ?,
+            created_by = ?
+          WHERE id = ?
+        `);
+
+        stmt.run(
+          JSON.stringify(updatedProperties),
+          updates.valid_to || existing.valid_to || null,
+          updates.strength !== undefined ? updates.strength : existing.strength,
+          updates.confidence !== undefined
+            ? updates.confidence
+            : existing.confidence,
+          new Date().toISOString(),
+          userId || existing.created_by,
+          id
+        );
+
+        // Return updated relation
+        const updatedResult = await this.getRelation(id);
+        if (!updatedResult.data) {
+          throw new Error('Failed to retrieve updated relation');
+        }
+
+        return updatedResult.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateRelation',
+      }
     );
   }
 
@@ -628,6 +692,79 @@ export class RelationshipService extends BaseService {
       type: 'works_at',
       properties: { role },
     });
+  }
+
+  /**
+   * Update contact's company with historical tracking
+   * Marks old works_at relation as historical (past employment)
+   * Creates new works_at relation as current
+   *
+   * @param contactId - Contact entity ID
+   * @param newCompanyId - New company entity ID
+   * @param jobTitle - Job title at new company
+   * @returns Object with historical and current relations
+   */
+  async updateContactCompany(
+    contactId: string,
+    newCompanyId: string,
+    jobTitle?: string
+  ): Promise<ServiceResult<{ historical?: Relation; current: Relation }>> {
+    return safeExecute(
+      async () => {
+        // Find existing current works_at relation
+        const existingResult = await this.queryRelations({
+          from_entity_id: contactId,
+          relation_type: 'works_at',
+        });
+
+        const existingCurrent = existingResult.data?.find(
+          (r) => !r.properties?.is_current || r.properties?.is_current !== false
+        );
+
+        let historical: Relation | undefined;
+
+        // Mark old relation as historical (past employment)
+        if (existingCurrent && existingCurrent.to_entity_id !== newCompanyId) {
+          const updateResult = await this.updateRelation(existingCurrent.id, {
+            properties: {
+              ...existingCurrent.properties,
+              is_current: false,
+              end_date: new Date().toISOString(),
+            },
+            valid_to: new Date().toISOString(),
+          });
+
+          if (updateResult.data) {
+            historical = updateResult.data;
+          }
+        }
+
+        // Create new current relation
+        const currentResult = await this.createRelation({
+          from: contactId,
+          to: newCompanyId,
+          type: 'works_at',
+          properties: {
+            position: jobTitle,
+            is_current: true,
+            start_date: new Date().toISOString(),
+          },
+        });
+
+        if (!currentResult.data) {
+          throw new Error('Failed to create new works_at relation');
+        }
+
+        return {
+          historical,
+          current: currentResult.data,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateContactCompany',
+      }
+    );
   }
 
   /**

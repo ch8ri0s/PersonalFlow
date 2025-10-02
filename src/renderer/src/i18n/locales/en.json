@@ -28,7 +28,8 @@
     "refresh": "Refresh",
     "export": "Export",
     "import": "Import",
-    "note": "Note"
+    "note": "Note",
+    "actions": "Actions"
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -52,6 +53,10 @@
   "contacts": {
     "title": "Contacts",
     "description": "Every person record in your workspace in one place",
+    "subtitle": "Every person record in your workspace in one place",
+    "allContacts": "All Contacts",
+    "importContacts": "Import Contacts",
+    "exportContacts": "Export Contacts",
     "newContact": "New Contact",
     "addContact": "Add Contact",
     "editContact": "Edit Contact",
@@ -217,7 +222,7 @@
   "relationships": {
     "labels": {
       "strong": "Strong",
-      "moderate": "Moderate", 
+      "moderate": "Moderate",
       "weak": "Weak",
       "inactive": "Inactive"
     },
@@ -238,7 +243,7 @@
     },
     "trends": {
       "improving": "Improving",
-      "stable": "Stable", 
+      "stable": "Stable",
       "declining": "Declining"
     },
     "analysis": {
@@ -248,4 +253,4 @@
       "noData": "No communication data available"
     }
   }
-} 
+}

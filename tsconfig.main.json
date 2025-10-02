@@ -42,6 +42,7 @@
     "vitest.config.ts",
     "playwright.config.js",
     "**/__mocks__/**/*",
-    "**/setupTests.*"
+    "**/setupTests.*",
+    "src/database/migrations-backup/**/*"
   ]
 }

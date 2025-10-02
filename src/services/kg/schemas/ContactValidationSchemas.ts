@@ -280,15 +280,15 @@ export function createContactFormSchema(context: ValidationContext = {}) {
 
   return z
     .object({
-      // Required fields
-      firstName: allowPartialData
+      // Required fields - snake_case
+      first_name: allowPartialData
         ? z.string().optional()
         : z
             .string()
             .min(1, 'First name is required')
             .max(100, 'First name too long'),
 
-      lastName: allowPartialData
+      last_name: allowPartialData
         ? z.string().optional()
         : z
             .string()
@@ -324,14 +324,14 @@ export function createContactFormSchema(context: ValidationContext = {}) {
           { message: 'Only one phone can be marked as primary' }
         ),
 
-      // Professional information
+      // Professional information - snake_case
       company: z.string().max(200, 'Company name too long').optional(),
-      companyId: z.string().uuid('Invalid company ID').optional(),
-      jobTitle: z.string().max(200, 'Job title too long').optional(),
-      linkedinUrl: LinkedInUrlSchema,
+      company_id: z.string().uuid('Invalid company ID').optional(),
+      job_title: z.string().max(200, 'Job title too long').optional(),
+      linkedin_url: LinkedInUrlSchema,
 
-      // Communication
-      meetingIds: z
+      // Communication - snake_case
+      meeting_ids: z
         .array(MeetingIdSchema)
         .max(10, 'Maximum 10 meeting IDs allowed')
         .optional()
@@ -348,7 +348,7 @@ export function createContactFormSchema(context: ValidationContext = {}) {
         .enum(['manual', 'gmail', 'linkedin', 'import'])
         .optional()
         .default('manual'),
-      sourceId: z.string().optional(),
+      source_id: z.string().optional(),
       tags: z
         .array(TagSchema)
         .max(20, 'Maximum 20 tags allowed')

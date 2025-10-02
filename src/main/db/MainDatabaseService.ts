@@ -3,11 +3,10 @@
  * Simplified database interface for single-user desktop app
  */
 
-import { app } from 'electron';
-import * as path from 'path';
-import Database from 'better-sqlite3';
+import Database from 'better-sqlite3-multiple-ciphers';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
+import { createMigrator } from '../../database/migrationConfig';
 
 export class MainDatabaseService {
   private db: Database.Database | null = null;
@@ -25,8 +24,42 @@ export class MainDatabaseService {
       this.db.pragma('foreign_keys = ON');
 
       logger.info('Database initialized successfully', { path: this.dbPath });
+
+      // Run pending migrations automatically
+      await this.runMigrations();
     } catch (error) {
       logger.error('Failed to initialize database', error as Error);
+      throw error;
+    }
+  }
+
+  private async runMigrations(): Promise<void> {
+    if (!this.db) {
+      throw new Error('Database not initialized');
+    }
+
+    try {
+      logger.info('Running database migrations...');
+      const migrator = createMigrator(this.db);
+
+      // Get pending migrations
+      const pending = await migrator.pending();
+
+      if (pending.length === 0) {
+        logger.info('No pending migrations');
+        return;
+      }
+
+      logger.info(`Found ${pending.length} pending migrations`);
+
+      // Run migrations
+      const results = await migrator.up();
+
+      logger.info(`Successfully ran ${results.length} migrations`, {
+        migrations: results.map((m) => m.name),
+      });
+    } catch (error) {
+      logger.error('Failed to run migrations', error as Error);
       throw error;
     }
   }

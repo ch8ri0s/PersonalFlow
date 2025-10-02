@@ -1,3 +1,4 @@
+/* eslint-disable max-params, max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 /**
  * Contact Workflow Service
  * Handles contact-specific workflow operations including creation, deduplication, and relation management
@@ -6,13 +7,11 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
-import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity, EntityType, CreateEntityOptions } from '../EntityService';
+import type { Entity, CreateEntityOptions } from '../EntityService';
 import type { Relation, CreateRelationOptions } from '../RelationshipService';
 import { TransactionManager } from '../TransactionManager';
 import { ValidationService } from '../ValidationService';
 import type { OpikService } from '../integrations/OpikService';
-import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../../utils/logger';
 
 // Contact workflow types
@@ -84,30 +83,40 @@ export class ContactWorkflowService extends BaseService {
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult>> {
     // Start Opik trace for contact creation workflow
-    const traceId = await this.opikService?.startTrace('contact_creation_workflow', {
-      has_dedup: options.auto_deduplicate ?? true,
-      skip_dedup: options.skip_deduplication || false,
-      auto_merge: options.auto_merge || false,
-      create_relations: options.create_relations ?? true
-    });
+    const traceId = await this.opikService?.startTrace(
+      'contact_creation_workflow',
+      {
+        has_dedup: options.auto_deduplicate ?? true,
+        skip_dedup: options.skip_deduplication || false,
+        auto_merge: options.auto_merge || false,
+        create_relations: options.create_relations ?? true,
+      }
+    );
 
     try {
       // Validate input data first using Zod schemas with regional support
-      const validationSpan = await this.opikService?.startSpan(traceId!, 'validation');
+      const validationSpan = await this.opikService?.startSpan(
+        traceId!,
+        'validation'
+      );
 
       const validationResult = await this.validationService.validateContactForm(
         options.contact_data,
         {
           region: this.validationService.getRegion(),
           skipDeduplication: options.skip_deduplication || false,
-          allowPartialData: false
+          allowPartialData: false,
         }
       );
 
       await this.opikService?.endSpan(validationSpan!);
 
       if (!validationResult.isValid) {
-        await this.opikService?.endTrace(traceId!, undefined, 'Validation failed');
+        await this.opikService?.endTrace(
+          traceId!,
+          undefined,
+          'Validation failed'
+        );
         return {
           success: false,
           error: validationResult.errors.map((e) => e.message).join(', '),
@@ -115,121 +124,146 @@ export class ContactWorkflowService extends BaseService {
         };
       }
 
-      const result = await this.transactionManager.executeWithRetry(async () => {
-        const {
-          contact_data,
-          auto_deduplicate = true,
-          skip_deduplication = false,
-          auto_merge = false,
-          create_relations = true,
-          user_id,
-        } = options;
+      const result = await this.transactionManager.executeWithRetry(
+        async () => {
+          const {
+            contact_data,
+            auto_deduplicate = true,
+            skip_deduplication = false,
+            auto_merge = false,
+            create_relations = true,
+            user_id,
+          } = options;
 
-        const result: ContactCreationResult = {
-          contact: {} as Entity,
-          was_merged: false,
-          created_relations: [],
-          duplicates_found: [],
-          warnings: [],
-        };
-
-        // 1. Deduplication check (unless explicitly skipped)
-        if (auto_deduplicate && !skip_deduplication) {
-          const dedupSpan = await this.opikService?.startSpan(traceId!, 'deduplication');
-
-          const duplicateSearchData = {
-            first_name: contact_data.first_name,
-            last_name: contact_data.last_name,
-            email: contact_data.email,
+          const result: ContactCreationResult = {
+            contact: {} as Entity,
+            was_merged: false,
+            created_relations: [],
+            duplicates_found: [],
+            warnings: [],
           };
 
-          const duplicateSearch = await this.searchService.findDuplicateContacts(
-            duplicateSearchData
-          );
+          // 1. Deduplication check (unless explicitly skipped)
+          if (auto_deduplicate && !skip_deduplication) {
+            const dedupSpan = await this.opikService?.startSpan(
+              traceId!,
+              'deduplication'
+            );
 
-          await this.opikService?.endSpan(dedupSpan!);
+            const duplicateSearchData = {
+              first_name: contact_data.first_name,
+              last_name: contact_data.last_name,
+              email: contact_data.email,
+            };
 
-          if (duplicateSearch.data && duplicateSearch.data.length > 0) {
-            result.duplicates_found = duplicateSearch.data;
-
-            if (auto_merge) {
-              // Auto-merge with highest confidence duplicate
-              const bestMatch = duplicateSearch.data.reduce((best, current) =>
-                (current.confidence || 0) > (best.confidence || 0) ? current : best
+            const duplicateSearch =
+              await this.searchService.findDuplicateContacts(
+                duplicateSearchData
               );
 
-              const mergeSpan = await this.opikService?.startSpan(traceId!, 'auto_merge');
+            await this.opikService?.endSpan(dedupSpan!);
 
-              const mergeResult = await this.entityService.updateEntity(
-                bestMatch.id,
-                {
-                  ...contact_data,
-                  properties: {
-                    ...bestMatch.properties,
-                    ...contact_data.properties,
+            if (duplicateSearch.data && duplicateSearch.data.length > 0) {
+              result.duplicates_found = duplicateSearch.data;
+
+              if (auto_merge) {
+                // Auto-merge with highest confidence duplicate
+                const bestMatch = duplicateSearch.data.reduce(
+                  (best, current) =>
+                    (current.confidence || 0) > (best.confidence || 0)
+                      ? current
+                      : best
+                );
+
+                const mergeSpan = await this.opikService?.startSpan(
+                  traceId!,
+                  'auto_merge'
+                );
+
+                const mergeResult = await this.entityService.updateEntity(
+                  bestMatch.id,
+                  {
+                    ...contact_data,
+                    properties: {
+                      ...bestMatch.properties,
+                      ...contact_data.properties,
+                    },
                   },
-                },
-                { userId: user_id }
-              );
+                  { userId: user_id }
+                );
 
-              await this.opikService?.endSpan(mergeSpan!);
+                await this.opikService?.endSpan(mergeSpan!);
 
-              if (mergeResult.data) {
-                result.contact = mergeResult.data;
-                result.was_merged = true;
-                await this.opikService?.endTrace(traceId!, result);
-                return result;
+                if (mergeResult.data) {
+                  result.contact = mergeResult.data;
+                  result.was_merged = true;
+                  await this.opikService?.endTrace(traceId!, result);
+                  return result;
+                }
+              } else {
+                // Return duplicate warning but continue with creation
+                result.warnings.push(
+                  `Found ${duplicateSearch.data.length} potential duplicate(s)`
+                );
               }
-            } else {
-              // Return duplicate warning but continue with creation
-              result.warnings.push(
-                `Found ${duplicateSearch.data.length} potential duplicate(s)`
-              );
             }
           }
+
+          // 2. Create new contact
+          const createSpan = await this.opikService?.startSpan(
+            traceId!,
+            'create_entity'
+          );
+
+          const contactResult = await this.entityService.createEntity(
+            'Contact',
+            {
+              first_name: contact_data.first_name,
+              last_name: contact_data.last_name,
+              email: contact_data.email,
+              phone: contact_data.phone,
+              company: contact_data.company,
+              title: contact_data.title,
+              linkedin_url: contact_data.linkedin_url,
+              ...contact_data.properties,
+            },
+            { userId: user_id } as CreateEntityOptions
+          );
+
+          await this.opikService?.endSpan(createSpan!);
+
+          if (!contactResult.data) {
+            throw new Error('Failed to create contact entity');
+          }
+
+          result.contact = contactResult.data;
+
+          // 3. Create related entities and relationships
+          if (create_relations) {
+            const relationsSpan = await this.opikService?.startSpan(
+              traceId!,
+              'create_relations'
+            );
+            const relations = await this.createContactRelations(
+              result.contact,
+              user_id
+            );
+            result.created_relations = relations;
+            await this.opikService?.endSpan(relationsSpan!);
+          }
+
+          await this.opikService?.endTrace(traceId!, result);
+          return result;
         }
-
-        // 2. Create new contact
-        const createSpan = await this.opikService?.startSpan(traceId!, 'create_entity');
-
-        const contactResult = await this.entityService.createEntity(
-          'Contact',
-          {
-            first_name: contact_data.first_name,
-            last_name: contact_data.last_name,
-            email: contact_data.email,
-            phone: contact_data.phone,
-            company: contact_data.company,
-            title: contact_data.title,
-            linkedin_url: contact_data.linkedin_url,
-            ...contact_data.properties,
-          },
-          { userId: user_id } as CreateEntityOptions
-        );
-
-        await this.opikService?.endSpan(createSpan!);
-
-        if (!contactResult.data) {
-          throw new Error('Failed to create contact entity');
-        }
-
-        result.contact = contactResult.data;
-
-        // 3. Create related entities and relationships
-        if (create_relations) {
-          const relationsSpan = await this.opikService?.startSpan(traceId!, 'create_relations');
-          const relations = await this.createContactRelations(result.contact, user_id);
-          result.created_relations = relations;
-          await this.opikService?.endSpan(relationsSpan!);
-        }
-
-        await this.opikService?.endTrace(traceId!, result);
-        return result;
-      });
+      );
 
       return { success: true, data: result };
     } catch (error) {
-      await this.opikService?.endTrace(traceId!, undefined, (error as Error).message);
+      await this.opikService?.endTrace(
+        traceId!,
+        undefined,
+        (error as Error).message
+      );
       logger.error('Contact creation workflow failed:', error as Error);
       return {
         success: false,
@@ -242,7 +276,10 @@ export class ContactWorkflowService extends BaseService {
   /**
    * Create all relations for a contact entity
    */
-  private async createContactRelations(contact: Entity, userId?: string): Promise<Relation[]> {
+  private async createContactRelations(
+    contact: Entity,
+    userId?: string
+  ): Promise<Relation[]> {
     const createdRelations: Relation[] = [];
 
     // Email relationships
@@ -250,7 +287,9 @@ export class ContactWorkflowService extends BaseService {
       for (const emailData of contact.properties.emails) {
         // Create or find Email entity
         let emailEntity: Entity;
-        const existingEmailResult = await this.searchService.findByEmail(emailData.address);
+        const existingEmailResult = await this.searchService.findByEmail(
+          emailData.address
+        );
 
         if (existingEmailResult.data && existingEmailResult.data.length > 0) {
           emailEntity = existingEmailResult.data[0];
@@ -291,8 +330,13 @@ export class ContactWorkflowService extends BaseService {
     }
 
     // Single email (for backward compatibility)
-    if (contact.properties.email && typeof contact.properties.email === 'string') {
-      const existingEmailResult = await this.searchService.findByEmail(contact.properties.email);
+    if (
+      contact.properties.email &&
+      typeof contact.properties.email === 'string'
+    ) {
+      const existingEmailResult = await this.searchService.findByEmail(
+        contact.properties.email
+      );
       let emailEntity: Entity;
 
       if (existingEmailResult.data && existingEmailResult.data.length > 0) {
@@ -361,7 +405,10 @@ export class ContactWorkflowService extends BaseService {
     }
 
     // Single phone (for backward compatibility)
-    if (contact.properties.phone && typeof contact.properties.phone === 'string') {
+    if (
+      contact.properties.phone &&
+      typeof contact.properties.phone === 'string'
+    ) {
       const phoneResult = await this.entityService.createEntity(
         'Phone',
         {
@@ -387,8 +434,12 @@ export class ContactWorkflowService extends BaseService {
     }
 
     // Meeting relationships
-    if (contact.properties.meetingIds && Array.isArray(contact.properties.meetingIds)) {
-      for (const meetingData of contact.properties.meetingIds) {
+    if (
+      contact.properties.meetingIds &&
+      Array.isArray(contact.properties.meetingIds)
+    ) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      for (const _meetingData of contact.properties.meetingIds) {
         // Assume meeting entities already exist
         // Create relationship to existing meeting
       }
@@ -432,6 +483,44 @@ export class ContactWorkflowService extends BaseService {
 
         if (relationResult.data) {
           createdRelations.push(relationResult.data);
+        }
+      }
+    }
+
+    // Company extraction from email domain (if no company provided)
+    let extractedCompanyDomain: string | null = null;
+    let companySuggestions: Entity[] = [];
+
+    if (!contact.properties.company) {
+      // Try to extract company from primary email
+      const primaryEmail =
+        contact.properties.emails?.find((e: any) => e.isPrimary || e.is_primary)
+          ?.value ||
+        contact.properties.emails?.[0]?.value ||
+        contact.properties.email;
+
+      if (primaryEmail && typeof primaryEmail === 'string') {
+        const emailParts = primaryEmail.split('@');
+        if (emailParts.length === 2) {
+          extractedCompanyDomain = emailParts[1];
+
+          // Search for companies by domain
+          const domainSearchResult =
+            await this.searchService.findCompanyByDomain(
+              extractedCompanyDomain
+            );
+
+          if (domainSearchResult.data && domainSearchResult.data.length > 0) {
+            companySuggestions = domainSearchResult.data;
+            logger.info('Company suggestions found from email domain', {
+              domain: extractedCompanyDomain,
+              count: companySuggestions.length,
+              companies: companySuggestions.map((c) => c.name),
+            });
+
+            // TODO: Return these suggestions for user confirmation
+            // For now, we just log them and don't auto-create the relationship
+          }
         }
       }
     }
@@ -490,10 +579,20 @@ export class ContactWorkflowService extends BaseService {
    */
   private generateTagColor(tagName: string): string {
     const colors = [
-      '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7',
-      '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9'
+      '#FF6B6B',
+      '#4ECDC4',
+      '#45B7D1',
+      '#96CEB4',
+      '#FFEAA7',
+      '#DDA0DD',
+      '#98D8C8',
+      '#F7DC6F',
+      '#BB8FCE',
+      '#85C1E9',
     ];
-    const index = tagName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
+    const index =
+      tagName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) %
+      colors.length;
     return colors[index];
   }
 }

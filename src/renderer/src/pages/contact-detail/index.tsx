@@ -79,7 +79,7 @@ export const ContactDetailPage: React.FC<ContactDetailProps> = () => {
     return <ContactDetailError error={error} />;
   }
 
-  const hasNavigationControls = allContacts.length > 1;
+  const hasNavigationControls = allContacts && allContacts.length > 1;
 
   return (
     <div className="flex h-full">

@@ -36,7 +36,7 @@ export const ContactsPage: React.FC = () => {
     refetch,
   } = contactsLogic;
 
-  if (loading && !contacts.length) {
+  if (loading && (!contacts || !contacts.length)) {
     return (
       <div className="flex h-full items-center justify-center">
         <LoadingSpinner />

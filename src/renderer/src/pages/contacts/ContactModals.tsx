@@ -1,5 +1,5 @@
 import React from 'react';
-import UnifiedAddContactModal from '../../components/UnifiedAddContactModal';
+import { ContactModal } from '../../components/ContactModal';
 import { StreamlinedContactModal } from '../../components/contact/StreamlinedContactModal';
 import { Contact } from '../../types';
 
@@ -24,11 +24,13 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
 }) => (
   <>
     {showAddModal && (
-      <UnifiedAddContactModal
+      <ContactModal
+        mode="create"
         open={showAddModal}
-        onClose={onCloseModals}
+        onOpenChange={(open) => !open && onCloseModals()}
         onSubmit={onCreateContact}
-        isSubmitting={submitting}
+        initialData={{}}
+        initialStep={1}
       />
     )}
     {showEditModal && editingContact && (

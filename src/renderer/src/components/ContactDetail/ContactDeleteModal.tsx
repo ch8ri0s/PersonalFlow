@@ -5,58 +5,51 @@
 
 import React from 'react';
 import ConfirmationModal from '../../ui/ConfirmationModal';
-import type { Contact } from '../../types/contacts';
 
-interface DeleteModalState {
+interface ContactDeleteModalProps {
   isOpen: boolean;
-  contact: Contact | null;
   contactName: string;
   isDeleting: boolean;
   hasRelatedData: boolean;
-}
-
-interface ContactDeleteModalProps {
-  deleteModal: DeleteModalState;
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }
 
 export const ContactDeleteModal: React.FC<ContactDeleteModalProps> = ({
-  deleteModal,
+  isOpen,
+  contactName,
+  isDeleting,
+  hasRelatedData,
   onClose,
   onConfirm,
 }) => {
-  if (!deleteModal.isOpen || !deleteModal.contact) {
+  if (!isOpen) {
     return null;
   }
 
   const getDeleteMessage = () => {
-    if (deleteModal.hasRelatedData) {
+    if (hasRelatedData) {
       return (
         <>
-          <p>
-            Are you sure you want to delete{' '}
-            <strong>{deleteModal.contactName}</strong>?
-          </p>
-          <p className="text-sm text-orange-600 dark:text-orange-400 mt-2">
+          Are you sure you want to delete <strong>{contactName}</strong>?
+          <span className="block text-sm text-orange-600 dark:text-orange-400 mt-2">
             ⚠️ This contact has related data (notes, reminders, or
             relationships) that will also be deleted.
-          </p>
+          </span>
         </>
       );
     }
 
     return (
-      <p>
-        Are you sure you want to delete{' '}
-        <strong>{deleteModal.contactName}</strong>?
-      </p>
+      <>
+        Are you sure you want to delete <strong>{contactName}</strong>?
+      </>
     );
   };
 
   return (
     <ConfirmationModal
-      isOpen={deleteModal.isOpen}
+      isOpen={isOpen}
       title="Delete Contact"
       message={getDeleteMessage()}
       confirmText="Delete Contact"
@@ -64,7 +57,7 @@ export const ContactDeleteModal: React.FC<ContactDeleteModalProps> = ({
       onConfirm={onConfirm}
       onClose={onClose}
       variant="danger"
-      isLoading={deleteModal.isDeleting}
+      isLoading={isDeleting}
       loadingText="Deleting..."
     />
   );

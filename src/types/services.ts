@@ -45,6 +45,7 @@ export interface ServiceResult<T> {
   message?: string;
   error?: string;
   code?: number;
+  metadata?: Record<string, any>;
 }
 
 // Export ServiceResultBuilder utility

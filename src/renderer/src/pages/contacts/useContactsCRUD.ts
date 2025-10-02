@@ -35,15 +35,16 @@ export function useContactsCRUD({
         setSubmitting(true);
         setLocalError(null);
         await deleteContact({
-          type: 'contact:delete',
-          payload: { id: contactId },
+          entityType: 'contact',
+          operation: 'delete',
+          id: contactId,
         });
         trackFeatureUsage('contact_deleted');
         await refetch();
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to delete contact';
-        logger.error('Delete contact error:', err);
+        logger.error('Delete contact error:', err as Record<string, any>);
         setLocalError(msg);
       } finally {
         setSubmitting(false);
@@ -57,14 +58,18 @@ export function useContactsCRUD({
       try {
         setSubmitting(true);
         setLocalError(null);
-        await createContact({ type: 'contact:create', payload: contactData });
+        await createContact({
+          entityType: 'contact',
+          operation: 'create',
+          data: contactData,
+        });
         trackFeatureUsage('contact_created');
         setShowAddModal(false);
         await refetch();
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create contact';
-        logger.error('Create contact error:', err);
+        logger.error('Create contact error:', err as Record<string, any>);
         setLocalError(msg);
         throw err;
       } finally {
@@ -80,8 +85,10 @@ export function useContactsCRUD({
         setSubmitting(true);
         setLocalError(null);
         await updateContact({
-          type: 'contact:update',
-          payload: { id: contactId, ...updates },
+          entityType: 'contact',
+          operation: 'update',
+          id: contactId,
+          data: updates,
         });
         trackFeatureUsage('contact_updated');
         setShowEditModal(false);
@@ -90,7 +97,7 @@ export function useContactsCRUD({
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update contact';
-        logger.error('Update contact error:', err);
+        logger.error('Update contact error:', err as Record<string, any>);
         setLocalError(msg);
         throw err;
       } finally {

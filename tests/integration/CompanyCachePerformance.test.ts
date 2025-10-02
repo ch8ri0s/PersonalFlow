@@ -41,7 +41,6 @@ describe('Company Cache Performance Tests', () => {
         to_entity_id TEXT NOT NULL,
         relation_type TEXT NOT NULL,
         properties TEXT DEFAULT '{}',
-        strength REAL DEFAULT 1.0,
         confidence REAL DEFAULT 1.0,
         is_current INTEGER DEFAULT 1,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

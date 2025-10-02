@@ -4,7 +4,7 @@ import type { DatabaseService } from '../../types/services';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService';
-import { v4 as uuidv4 } from 'uuid';
+// import { v4 as uuidv4 } from 'uuid'; // Used in userSessionManager
 import bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 
@@ -778,6 +778,49 @@ export class UserService extends BaseService {
       purpose: 'Enable core application functionality',
       user_id: userId,
     });
+  }
+
+  /**
+   * Get user by ID (alias for getUser for consistency)
+   */
+  async getUserById(userId: string): Promise<ServiceResult<UserEntity | null>> {
+    return this.getUser(userId);
+  }
+
+  /**
+   * Query users with filters
+   */
+  async queryUsers(
+    options: {
+      limit?: number;
+      offset?: number;
+      is_active?: boolean;
+    } = {}
+  ): Promise<ServiceResult<UserEntity[]>> {
+    return safeExecute(
+      async () => {
+        const query: any = {
+          type: 'User',
+          limit: options.limit || 10,
+          offset: options.offset || 0,
+        };
+
+        if (options.is_active !== undefined) {
+          query.properties = { is_active: options.is_active };
+        }
+
+        const result = await this.entityService.queryEntities(query, {
+          service: this.serviceName,
+          operation: 'queryUsers',
+        });
+
+        return (result.data || []) as UserEntity[];
+      },
+      {
+        service: this.serviceName,
+        operation: 'queryUsers',
+      }
+    );
   }
 
   protected async execute<T>(

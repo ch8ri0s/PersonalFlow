@@ -132,7 +132,7 @@ export function useContactDetailLogic(
         setNotes(response.data);
       }
     } catch (error) {
-      logger.error('Failed to load notes:', error);
+      logger.error('Failed to load notes:', error as Record<string, any>);
     }
   };
 
@@ -145,7 +145,10 @@ export function useContactDetailLogic(
         setRelationships(response.data);
       }
     } catch (error) {
-      logger.error('Failed to load relationships:', error);
+      logger.error(
+        'Failed to load relationships:',
+        error as Record<string, any>
+      );
     }
   };
 
@@ -165,7 +168,8 @@ export function useContactDetailLogic(
         setIsEditModalOpen(false);
         await refetchContact();
       } catch (error) {
-        logger.error('Failed to update contact:', error);
+        logger.error('Failed to update contact:', error as Record<string, any>);
+
         toast.error('Failed to update contact');
       }
     },
@@ -187,7 +191,7 @@ export function useContactDetailLogic(
       toast.success('Contact deleted successfully');
       navigate('/contacts');
     } catch (error) {
-      logger.error('Failed to delete contact:', error);
+      logger.error('Failed to delete contact:', error as Record<string, any>);
       toast.error('Failed to delete contact');
       setDeleteModal((prev) => ({ ...prev, isDeleting: false }));
     }
@@ -208,7 +212,8 @@ export function useContactDetailLogic(
           await loadContactNotes(contact.id);
         }
       } catch (error) {
-        logger.error('Failed to add note:', error);
+        logger.error('Failed to add note:', error as Record<string, any>);
+
         toast.error('Failed to add note');
       }
     },
@@ -227,7 +232,8 @@ export function useContactDetailLogic(
           await loadContactNotes(contact.id);
         }
       } catch (error) {
-        logger.error('Failed to delete note:', error);
+        logger.error('Failed to delete note:', error as Record<string, any>);
+
         toast.error('Failed to delete note');
       }
     },
@@ -240,15 +246,14 @@ export function useContactDetailLogic(
     setLoadingEnhancement(true);
 
     try {
-      const enhancementService = new LinkedInEnhancementService();
-      const result = await enhancementService.enhance(contact);
+      const result = await LinkedInEnhancementService.enhanceContact(contact);
 
       if (result) {
         setEnhancementResults((prev) => [...prev, result]);
         toast.success('Enhancement completed successfully');
       }
     } catch (error) {
-      logger.error('Enhancement failed:', error);
+      logger.error('Enhancement failed:', error as Record<string, any>);
       toast.error('Enhancement failed');
     } finally {
       setLoadingEnhancement(false);

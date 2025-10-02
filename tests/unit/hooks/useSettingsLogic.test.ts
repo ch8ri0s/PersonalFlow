@@ -1,0 +1,321 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { useSettingsLogic } from '../../../src/renderer/src/pages/settings/useSettingsLogic';
+
+// Mock dependencies
+vi.mock('../../../src/renderer/src/hooks/app/useSettings', () => ({
+  useSettings: vi.fn(),
+}));
+
+vi.mock('../../../src/renderer/src/hooks/useSettingsSearch', () => ({
+  useSettingsSearch: vi.fn(),
+}));
+
+vi.mock('../../../src/renderer/src/hooks/usePostHogAnalytics', () => ({
+  usePostHogAnalytics: vi.fn(() => ({
+    trackEvent: vi.fn(),
+  })),
+}));
+
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+  },
+}));
+
+import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
+import { useSettingsSearch } from '../../../src/renderer/src/hooks/useSettingsSearch';
+import { usePostHogAnalytics } from '../../../src/renderer/src/hooks/usePostHogAnalytics';
+
+describe('useSettingsLogic', () => {
+  const mockSettings = {
+    theme: 'light',
+    notifications: true,
+    autoSync: false,
+  };
+
+  const mockUpdateSetting = vi.fn();
+  const mockConnectIntegration = vi.fn();
+  const mockDisconnectIntegration = vi.fn();
+  const mockShowMessage = vi.fn();
+  const mockTrackEvent = vi.fn();
+  const mockSetThemeMode = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    (useSettings as any).mockReturnValue({
+      settings: mockSettings,
+      isLoading: false,
+      isSaving: false,
+      saveMessage: null,
+      gmailStatus: { connected: false },
+      linkedinStatus: { connected: false },
+      macContactsStatus: { connected: false },
+      updateSetting: mockUpdateSetting,
+      showMessage: mockShowMessage,
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+    });
+
+    (useSettingsSearch as any).mockReturnValue({
+      searchQuery: '',
+      searchResults: [],
+      handleSearch: vi.fn(),
+    });
+
+    (usePostHogAnalytics as any).mockReturnValue({
+      trackEvent: mockTrackEvent,
+    });
+  });
+
+  it('should initialize with correct default state', () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    expect(result.current.activeTab).toBe('general');
+    expect(result.current.showPromptModal).toBe(false);
+    expect(result.current.selectedPromptCategory).toBe(null);
+    expect(result.current.settings).toEqual(mockSettings);
+  });
+
+  it('should change active tab', () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    act(() => {
+      result.current.setActiveTab('privacy');
+    });
+
+    expect(result.current.activeTab).toBe('privacy');
+    expect(mockTrackEvent).toHaveBeenCalledWith('settings_tab_changed', {
+      from: 'general',
+      to: 'privacy',
+    });
+  });
+
+  it('should track tab view on mount', async () => {
+    renderHook(() => useSettingsLogic('light', mockSetThemeMode));
+
+    await waitFor(() => {
+      expect(mockTrackEvent).toHaveBeenCalledWith('settings_tab_viewed', {
+        tab: 'general',
+      });
+    });
+  });
+
+  it('should update setting and track event', () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    act(() => {
+      result.current.updateSetting('notifications', false);
+    });
+
+    expect(mockUpdateSetting).toHaveBeenCalledWith('notifications', false);
+    expect(mockTrackEvent).toHaveBeenCalledWith('setting_changed', {
+      setting: 'notifications',
+      value: false,
+    });
+  });
+
+  it('should change theme mode and track event', () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    act(() => {
+      result.current.setThemeMode('dark');
+    });
+
+    expect(mockSetThemeMode).toHaveBeenCalledWith('dark');
+    expect(mockTrackEvent).toHaveBeenCalledWith('theme_changed', {
+      theme: 'dark',
+    });
+  });
+
+  it('should open and close prompt modal', () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    act(() => {
+      result.current.setShowPromptModal(true);
+    });
+
+    expect(result.current.showPromptModal).toBe(true);
+
+    act(() => {
+      result.current.setShowPromptModal(false);
+    });
+
+    expect(result.current.showPromptModal).toBe(false);
+  });
+
+  it('should set selected prompt category', () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    act(() => {
+      result.current.setSelectedPromptCategory('contacts');
+    });
+
+    expect(result.current.selectedPromptCategory).toBe('contacts');
+  });
+
+  it('should navigate to tab based on search results', async () => {
+    (useSettingsSearch as any).mockReturnValue({
+      searchQuery: 'privacy',
+      searchResults: [{ section: 'Privacy', title: 'Data Privacy' }],
+      handleSearch: vi.fn(),
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    await waitFor(() => {
+      expect(result.current.activeTab).toBe('privacy');
+    });
+  });
+
+  it('should provide integration services for all platforms', () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    expect(result.current.integrationServices).toHaveLength(2); // Gmail and LinkedIn
+    expect(result.current.integrationServices[0].id).toBe('gmail');
+    expect(result.current.integrationServices[1].id).toBe('linkedin');
+  });
+
+  it('should include macOS Contacts on darwin platform', () => {
+    const originalWindow = global.window;
+    global.window = {
+      ...originalWindow,
+      electron: {
+        ...originalWindow?.electron,
+        platform: 'darwin',
+      },
+    } as any;
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    expect(result.current.integrationServices).toHaveLength(3);
+    expect(result.current.integrationServices[2]?.id).toBe('mac-contacts');
+
+    global.window = originalWindow;
+  });
+
+  it('should handle integration connection', async () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    await act(async () => {
+      await result.current.integrationActions.onConnect('gmail');
+    });
+
+    expect(mockConnectIntegration).toHaveBeenCalledWith('gmail');
+  });
+
+  it('should handle integration disconnection', async () => {
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    await act(async () => {
+      await result.current.integrationActions.onDisconnect('gmail');
+    });
+
+    expect(mockDisconnectIntegration).toHaveBeenCalledWith('gmail');
+  });
+
+  it('should reflect loading state from useSettings', () => {
+    (useSettings as any).mockReturnValue({
+      ...((useSettings as any)() || {}),
+      isLoading: true,
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it('should reflect saving state from useSettings', () => {
+    (useSettings as any).mockReturnValue({
+      settings: mockSettings,
+      isLoading: false,
+      isSaving: true,
+      saveMessage: 'Saving...',
+      gmailStatus: { connected: false },
+      linkedinStatus: { connected: false },
+      macContactsStatus: { connected: false },
+      updateSetting: mockUpdateSetting,
+      showMessage: mockShowMessage,
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    expect(result.current.isSaving).toBe(true);
+    expect(result.current.saveMessage).toBe('Saving...');
+  });
+
+  it('should reflect integration status from useSettings', () => {
+    const gmailStatus = { connected: true, email: 'test@gmail.com' };
+    const linkedinStatus = { connected: true, profile: 'linkedin.com/in/test' };
+
+    (useSettings as any).mockReturnValue({
+      settings: mockSettings,
+      isLoading: false,
+      isSaving: false,
+      saveMessage: null,
+      gmailStatus,
+      linkedinStatus,
+      macContactsStatus: { connected: false },
+      updateSetting: mockUpdateSetting,
+      showMessage: mockShowMessage,
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    expect(result.current.gmailStatus).toEqual(gmailStatus);
+    expect(result.current.linkedinStatus).toEqual(linkedinStatus);
+  });
+
+  it('should pass search query and results', () => {
+    const mockSearchQuery = 'test query';
+    const mockSearchResults = [{ section: 'General', title: 'Test Result' }];
+
+    (useSettingsSearch as any).mockReturnValue({
+      searchQuery: mockSearchQuery,
+      searchResults: mockSearchResults,
+      handleSearch: vi.fn(),
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    expect(result.current.searchQuery).toBe(mockSearchQuery);
+    expect(result.current.searchResults).toEqual(mockSearchResults);
+  });
+});

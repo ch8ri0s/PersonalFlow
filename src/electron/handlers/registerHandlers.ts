@@ -6,6 +6,7 @@ import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
+import { userSessionManager } from '../../utils/userSessionManager';
 
 // Import all handler modules
 import { registerEntityHandlers } from './migrated/entityHandlers';
@@ -34,8 +35,13 @@ export async function registerHandlersWithFactory(
   logger.info('Registering IPC handlers with factory pattern...');
   const startTime = Date.now();
 
-  // Create factory instance
-  factory = new IPCHandlerFactory();
+  // Initialize user session (create default user if needed)
+  if (services.userService) {
+    await userSessionManager.initializeCurrentUser(services.userService as any);
+  }
+
+  // Create factory instance with user session manager
+  factory = new IPCHandlerFactory(userSessionManager);
 
   // Register migrated handlers using factory
   try {

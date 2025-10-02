@@ -11,6 +11,7 @@ import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity, EntityType } from './EntityService';
 import type { Relation } from './RelationshipService';
 import type { OpikService } from './integrations/OpikService';
+import { RequestContext } from '../../types/RequestContext';
 // VectorService types (to be replaced by TransformersService)
 export interface VectorSearchResult {
   entityId: string;
@@ -145,8 +146,13 @@ export class SearchService extends BaseService {
   /**
    * Universal search across all entities in the Knowledge Graph
    */
-  async search(options: SearchOptions): Promise<ServiceResult<SearchResult[]>> {
-    return safeExecute(
+  async search(
+    options: SearchOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<SearchResult[]>> {
+    const reqContext = context || this.createDefaultContext('search');
+
+    return this.withRetryAndContext(
       async () => {
         const {
           query,
@@ -230,10 +236,8 @@ export class SearchService extends BaseService {
 
         return results;
       },
-      {
-        service: this.serviceName,
-        operation: 'search',
-      }
+      'search',
+      reqContext
     );
   }
 
@@ -241,9 +245,12 @@ export class SearchService extends BaseService {
    * Semantic search using vector embeddings
    */
   async semanticSearch(
-    options: SemanticSearchOptions
+    options: SemanticSearchOptions,
+    context?: RequestContext
   ): Promise<ServiceResult<SearchResult[]>> {
-    return safeExecute(
+    const reqContext = context || this.createDefaultContext('semanticSearch');
+
+    return this.withRetryAndContext(
       async () => {
         // Use vector search if available and requested
         if (options.use_embeddings && this.vectorService) {
@@ -251,13 +258,11 @@ export class SearchService extends BaseService {
         }
 
         // Fall back to regular search
-        const searchResult = await this.search(options);
+        const searchResult = await this.search(options, reqContext);
         return searchResult.data || [];
       },
-      {
-        service: this.serviceName,
-        operation: 'semanticSearch',
-      }
+      'semanticSearch',
+      reqContext
     );
   }
 
@@ -308,9 +313,12 @@ export class SearchService extends BaseService {
   async findByProperty(
     entity_type: EntityType,
     property_path: string,
-    value: any
+    value: any,
+    context?: RequestContext
   ): Promise<ServiceResult<Entity[]>> {
-    return safeExecute(
+    const reqContext = context || this.createDefaultContext('findByProperty');
+
+    return this.withRetryAndContext(
       async () => {
         // Validate and sanitize property_path to prevent SQL injection
         const sanitizedPath = property_path.replace(/[^a-zA-Z0-9_.-]/g, '');
@@ -332,29 +340,34 @@ export class SearchService extends BaseService {
 
         return rows.map(this.rowToEntity);
       },
-      {
-        service: this.serviceName,
-        operation: 'findByEmail',
-      }
+      'findByProperty',
+      reqContext
     );
   }
 
   /**
    * Find entities by email address
    */
-  async findByEmail(email: string): Promise<ServiceResult<Entity[]>> {
-    return safeExecute(
+  async findByEmail(
+    email: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>> {
+    const reqContext = context || this.createDefaultContext('findByEmail');
+
+    return this.withRetryAndContext(
       async () => {
         // Search both Email entities and entities with email properties
         const emailEntities = await this.findByProperty(
           'Email',
           'address',
-          email
+          email,
+          reqContext
         );
         const contactsWithEmail = await this.findByProperty(
           'Contact',
           'email',
-          email
+          email,
+          reqContext
         );
 
         const allEntities = [
@@ -369,18 +382,21 @@ export class SearchService extends BaseService {
             index === self.findIndex((e) => e.id === entity.id)
         );
       },
-      {
-        service: this.serviceName,
-        operation: 'findContactByEmail',
-      }
+      'findByEmail',
+      reqContext
     );
   }
 
   /**
    * Find entities by phone number
    */
-  async findByPhone(phone: string): Promise<ServiceResult<Entity[]>> {
-    return safeExecute(
+  async findByPhone(
+    phone: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>> {
+    const reqContext = context || this.createDefaultContext('findByPhone');
+
+    return this.withRetryAndContext(
       async () => {
         // Normalize phone number for search (remove formatting)
         const normalizedPhone = phone.replace(/\D/g, '');
@@ -388,12 +404,14 @@ export class SearchService extends BaseService {
         const phoneEntities = await this.findByProperty(
           'Phone' as EntityType,
           'number',
-          phone
+          phone,
+          reqContext
         );
         const contactsWithPhone = await this.findByProperty(
           'Contact' as EntityType,
           'phone',
-          phone
+          phone,
+          reqContext
         );
 
         // Also search by normalized phone
@@ -402,12 +420,14 @@ export class SearchService extends BaseService {
           const normalizedPhoneEntities = await this.findByProperty(
             'Phone' as EntityType,
             'number',
-            normalizedPhone
+            normalizedPhone,
+            reqContext
           );
           const normalizedContactsWithPhone = await this.findByProperty(
             'Contact' as EntityType,
             'phone',
-            normalizedPhone
+            normalizedPhone,
+            reqContext
           );
           normalizedResults = [
             ...(normalizedPhoneEntities.data || []),
@@ -428,10 +448,8 @@ export class SearchService extends BaseService {
             index === self.findIndex((e) => e.id === entity.id)
         );
       },
-      {
-        service: this.serviceName,
-        operation: 'findContactByEmail',
-      }
+      'findByPhone',
+      reqContext
     );
   }
 
@@ -486,9 +504,12 @@ export class SearchService extends BaseService {
    */
   // eslint-disable-next-line max-lines-per-function -- Duplicate detection requires comprehensive logic for vector search, fuzzy matching, and telemetry
   async findDuplicates(
-    options: DuplicateSearchOptions
+    options: DuplicateSearchOptions,
+    context?: RequestContext
   ): Promise<ServiceResult<SearchResult[]>> {
-    return safeExecute(
+    const reqContext = context || this.createDefaultContext('findDuplicates');
+
+    return this.withRetryAndContext(
       // eslint-disable-next-line max-lines-per-function -- Complex duplicate detection with multiple strategies and Opik tracing
       async () => {
         const {
@@ -632,10 +653,8 @@ export class SearchService extends BaseService {
           throw error;
         }
       },
-      {
-        service: this.serviceName,
-        operation: 'findDuplicates',
-      }
+      'findDuplicates',
+      reqContext
     );
   }
 
@@ -928,8 +947,13 @@ export class SearchService extends BaseService {
    * Search entities using EntityQuery interface
    * This method provides compatibility with the Knowledge Graph architecture
    */
-  async searchEntities(query: EntityQuery): Promise<ServiceResult<Entity[]>> {
-    return safeExecute(
+  async searchEntities(
+    query: EntityQuery,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>> {
+    const reqContext = context || this.createDefaultContext('searchEntities');
+
+    return this.withRetryAndContext(
       async () => {
         // Build SQL query from EntityQuery parameters
         let sql = `SELECT * FROM entities WHERE is_current = 1`;
@@ -1007,10 +1031,8 @@ export class SearchService extends BaseService {
         // Convert rows to Entity objects
         return rows.map((row) => this.rowToEntity(row));
       },
-      {
-        service: this.serviceName,
-        operation: 'searchEntities',
-      }
+      'searchEntities',
+      reqContext
     );
   }
 

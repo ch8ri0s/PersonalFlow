@@ -4,6 +4,7 @@ import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { ValidationService } from './ValidationService';
 import { LRUCache } from 'lru-cache';
+import { RequestContext } from '../../types/RequestContext';
 
 // Entity types following KG architecture
 export type EntityType =
@@ -274,9 +275,13 @@ export class EntityService extends BaseService {
    * Create a new entity in the Knowledge Graph
    */
   async createEntity(
-    options: CreateEntityOptions
+    options: CreateEntityOptions,
+    context?: RequestContext
   ): Promise<ServiceResult<Entity>> {
-    return safeExecute(
+    const reqContext =
+      context || this.createDefaultContext('createEntity', options.userId);
+
+    return this.withRetryAndContext(
       async () => {
         // Validate and sanitize input data
         const validationResult = await this.validationService.validateEntity(
@@ -345,18 +350,21 @@ export class EntityService extends BaseService {
 
         return entity;
       },
-      {
-        service: this.serviceName,
-        operation: 'createEntity',
-      }
+      'createEntity',
+      reqContext
     );
   }
 
   /**
    * Get an entity by ID
    */
-  async getEntity(id: string): Promise<ServiceResult<Entity | null>> {
-    return safeExecute(
+  async getEntity(
+    id: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity | null>> {
+    const reqContext = context || this.createDefaultContext('getEntity');
+
+    return this.withRetryAndContext(
       async () => {
         // Check cache first
         const cached = this.entityCache.get(id);
@@ -384,10 +392,8 @@ export class EntityService extends BaseService {
 
         return entity;
       },
-      {
-        service: this.serviceName,
-        operation: 'getEntity',
-      }
+      'getEntity',
+      reqContext
     );
   }
 
@@ -395,9 +401,13 @@ export class EntityService extends BaseService {
    * Update an existing entity
    */
   async updateEntity(
-    options: UpdateEntityOptions
+    options: UpdateEntityOptions,
+    context?: RequestContext
   ): Promise<ServiceResult<Entity>> {
-    return safeExecute(
+    const reqContext =
+      context || this.createDefaultContext('updateEntity', options.userId);
+
+    return this.withRetryAndContext(
       async () => {
         // Query entity directly without ServiceResult wrapper
         const stmt = (this.db as any).db.prepare(`
@@ -416,7 +426,6 @@ export class EntityService extends BaseService {
         const updatedData = options.data
           ? { ...existing.properties, ...options.data }
           : existing.properties;
-
 
         // Validate merged data
         const validationResult = await this.validationService.validateEntity(
@@ -468,12 +477,9 @@ export class EntityService extends BaseService {
         // Query updated entity and return directly (safeExecute will wrap it)
         const updatedRow = stmt.get(options.id) as any;
         return this.rowToEntity(updatedRow);
-
       },
-      {
-        service: this.serviceName,
-        operation: 'updateEntity',
-      }
+      'updateEntity',
+      reqContext
     );
   }
 
@@ -482,9 +488,13 @@ export class EntityService extends BaseService {
    */
   async deleteEntity(
     id: string,
-    userId?: string
+    userId?: string,
+    context?: RequestContext
   ): Promise<ServiceResult<void>> {
-    return safeExecute(
+    const reqContext =
+      context || this.createDefaultContext('deleteEntity', userId);
+
+    return this.withRetryAndContext(
       async () => {
         const now = new Date().toISOString();
 
@@ -517,12 +527,9 @@ export class EntityService extends BaseService {
       `);
 
         relationStmt.run(now, now, id, id);
-
       },
-      {
-        service: this.serviceName,
-        operation: 'deleteEntity',
-      }
+      'deleteEntity',
+      reqContext
     );
   }
 

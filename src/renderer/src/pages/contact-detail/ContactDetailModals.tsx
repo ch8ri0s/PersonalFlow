@@ -64,12 +64,9 @@ export const ContactDetailModals: React.FC<ContactDetailModalsProps> = ({
     )}
 
     <ContactDeleteModal
-      isOpen={deleteModal.isOpen}
+      deleteModal={deleteModal}
       onClose={closeDeleteModal}
       onConfirm={confirmDelete}
-      contactName={deleteModal.contactName}
-      isDeleting={deleteModal.isDeleting}
-      hasRelatedData={deleteModal.hasRelatedData}
     />
   </>
 );

@@ -1,0 +1,387 @@
+import { DatabaseService as BaseDatabaseService } from '../../BaseService';
+import type { ServiceResult, DatabaseService } from '../../../types/services';
+import { safeExecute } from '../../../utils/modernErrorHandling';
+import { v4 as uuidv4 } from 'uuid';
+import type {
+  Entity,
+  EntityType,
+  CreateEntityOptions,
+  UpdateEntityOptions,
+} from '../EntityService';
+import { ValidationService } from '../ValidationService';
+
+export interface BatchCreateResult {
+  total: number;
+  successful: number;
+  failed: number;
+  errors: Array<{ index: number; error: string }>;
+  entities: Entity[];
+}
+
+export interface BatchUpdateResult {
+  total: number;
+  successful: number;
+  failed: number;
+  errors: Array<{ index: number; error: string }>;
+  entities: Entity[];
+}
+
+export interface BatchDeleteResult {
+  total: number;
+  successful: number;
+  failed: number;
+  errors: Array<{ index: number; error: string }>;
+}
+
+export class EntityBatchService extends BaseDatabaseService {
+  private validationService: ValidationService;
+
+  constructor(db: DatabaseService) {
+    super('EntityBatchService', db);
+    this.validationService = new ValidationService();
+  }
+
+  protected async initializeService(): Promise<void> {
+    // No additional initialization needed
+  }
+
+  async batchCreate(
+    entities: CreateEntityOptions[]
+  ): Promise<ServiceResult<BatchCreateResult>> {
+    return safeExecute(
+      async () => {
+        const result: BatchCreateResult = {
+          total: entities.length,
+          successful: 0,
+          failed: 0,
+          errors: [],
+          entities: [],
+        };
+
+        // Use database transaction
+        if (!(this.db as any)?.db?.transaction) {
+          throw new Error('Database transaction support not available');
+        }
+
+        const transaction = (this.db as any).db.transaction(
+          (items: CreateEntityOptions[]) => {
+            for (let i = 0; i < items.length; i++) {
+              try {
+                const entityData = items[i];
+                const entity = this.createSingleEntity(entityData);
+                result.entities.push(entity);
+                result.successful++;
+              } catch (error) {
+                result.failed++;
+                result.errors.push({
+                  index: i,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              }
+            }
+          }
+        );
+
+        transaction(entities);
+
+        return result;
+      },
+      { service: this.serviceName, operation: 'batchCreate' }
+    );
+  }
+
+  private createSingleEntity(options: CreateEntityOptions): Entity {
+    const { type, data, confidence = 1.0, source, userId } = options;
+
+    // Validate entity data
+    const validationResult = this.validationService.validateEntity(type, data);
+    if (!validationResult.isValid) {
+      const errorMessages = validationResult.errors
+        .map((e) => e.message)
+        .join(', ');
+      throw new Error(`Validation failed: ${errorMessages}`);
+    }
+
+    const id = uuidv4();
+    const name = this.extractName(type, data);
+    const now = new Date().toISOString();
+
+    const entity: Entity = {
+      id,
+      type,
+      name,
+      properties: data,
+      confidence,
+      source,
+      is_current: true,
+      created_at: new Date(now),
+      updated_at: new Date(now),
+      created_by: userId,
+    };
+
+    // Insert into database using helper method
+    this.executeStatement(
+      `
+      INSERT INTO entities (
+        id, type, name, properties, confidence, source,
+        is_current, created_at, updated_at, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+      [
+        entity.id,
+        entity.type,
+        entity.name,
+        JSON.stringify(entity.properties),
+        entity.confidence,
+        entity.source || null,
+        entity.is_current ? 1 : 0,
+        now,
+        now,
+        entity.created_by || null,
+      ]
+    );
+
+    return entity;
+  }
+
+  private extractName(type: EntityType, data: Record<string, any>): string {
+    switch (type) {
+      case 'Contact':
+        return (
+          [data.first_name, data.last_name].filter(Boolean).join(' ') ||
+          'Unknown Contact'
+        );
+      case 'Company':
+        return data.name || 'Unknown Company';
+      case 'Email':
+        return data.address || 'Unknown Email';
+      case 'Phone':
+        return data.number || 'Unknown Phone';
+      case 'Meeting':
+        return data.title || 'Untitled Meeting';
+      case 'Tag':
+        return data.name || 'Unnamed Tag';
+      case 'Note':
+        return data.title || 'Untitled Note';
+      default:
+        return data.name || `${type} Entity`;
+    }
+  }
+
+  async batchUpdate(
+    updates: UpdateEntityOptions[]
+  ): Promise<ServiceResult<BatchUpdateResult>> {
+    return safeExecute(
+      async () => {
+        const result: BatchUpdateResult = {
+          total: updates.length,
+          successful: 0,
+          failed: 0,
+          errors: [],
+          entities: [],
+        };
+
+        // Use database transaction
+        if (!(this.db as any)?.db?.transaction) {
+          throw new Error('Database transaction support not available');
+        }
+
+        const transaction = (this.db as any).db.transaction(
+          (items: UpdateEntityOptions[]) => {
+            for (let i = 0; i < items.length; i++) {
+              try {
+                const updateData = items[i];
+                const entity = this.updateSingleEntity(updateData);
+                if (entity) {
+                  result.entities.push(entity);
+                  result.successful++;
+                } else {
+                  result.failed++;
+                  result.errors.push({
+                    index: i,
+                    error: 'Entity not found',
+                  });
+                }
+              } catch (error) {
+                result.failed++;
+                result.errors.push({
+                  index: i,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              }
+            }
+          }
+        );
+
+        transaction(updates);
+
+        return result;
+      },
+      { service: this.serviceName, operation: 'batchUpdate' }
+    );
+  }
+
+  private updateSingleEntity(options: UpdateEntityOptions): Entity | null {
+    const { id, name, data, confidence, userId } = options;
+
+    // Get existing entity using helper method
+    const existing = this.executeQuerySingle<any>(
+      `SELECT * FROM entities WHERE id = ? AND is_current = 1`,
+      [id]
+    );
+
+    if (!existing) {
+      return null;
+    }
+
+    const now = new Date().toISOString();
+    const updatedProperties = data
+      ? { ...JSON.parse(existing.properties), ...data }
+      : JSON.parse(existing.properties);
+
+    const updatedName =
+      name || this.extractName(existing.type, updatedProperties);
+
+    // Update entity using helper method
+    this.executeStatement(
+      `
+      UPDATE entities
+      SET
+        name = ?,
+        properties = ?,
+        confidence = ?,
+        updated_at = ?,
+        updated_by = ?
+      WHERE id = ? AND is_current = 1
+    `,
+      [
+        updatedName,
+        JSON.stringify(updatedProperties),
+        confidence ?? existing.confidence,
+        now,
+        userId || null,
+        id,
+      ]
+    );
+
+    return {
+      id,
+      type: existing.type,
+      name: updatedName,
+      properties: updatedProperties,
+      confidence: confidence ?? existing.confidence,
+      source: existing.source,
+      is_current: true,
+      created_at: new Date(existing.created_at),
+      updated_at: new Date(now),
+      created_by: existing.created_by,
+      updated_by: userId,
+    };
+  }
+
+  async batchDelete(ids: string[]): Promise<ServiceResult<BatchDeleteResult>> {
+    return safeExecute(
+      async () => {
+        const result: BatchDeleteResult = {
+          total: ids.length,
+          successful: 0,
+          failed: 0,
+          errors: [],
+        };
+
+        // Use database transaction
+        if (!(this.db as any)?.db?.transaction) {
+          throw new Error('Database transaction support not available');
+        }
+
+        const transaction = (this.db as any).db.transaction(
+          (entityIds: string[]) => {
+            for (let i = 0; i < entityIds.length; i++) {
+              try {
+                const id = entityIds[i];
+                const deleted = this.deleteSingleEntity(id);
+                if (deleted) {
+                  result.successful++;
+                } else {
+                  result.failed++;
+                  result.errors.push({
+                    index: i,
+                    error: 'Entity not found',
+                  });
+                }
+              } catch (error) {
+                result.failed++;
+                result.errors.push({
+                  index: i,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              }
+            }
+          }
+        );
+
+        transaction(ids);
+
+        return result;
+      },
+      { service: this.serviceName, operation: 'batchDelete' }
+    );
+  }
+
+  private deleteSingleEntity(id: string): boolean {
+    const result = this.executeStatement(
+      `
+      UPDATE entities
+      SET is_current = 0, valid_to = CURRENT_TIMESTAMP
+      WHERE id = ? AND is_current = 1
+    `,
+      [id]
+    );
+
+    return result.changes > 0;
+  }
+
+  async batchGet(ids: string[]): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        if (ids.length === 0) {
+          return [];
+        }
+
+        const placeholders = ids.map(() => '?').join(',');
+        const rows = this.executeQuery<any>(
+          `
+          SELECT * FROM entities
+          WHERE id IN (${placeholders})
+            AND is_current = 1
+          ORDER BY created_at DESC
+        `,
+          ids
+        );
+
+        return rows.map((row) => ({
+          id: row.id,
+          type: row.type,
+          name: row.name,
+          properties: JSON.parse(row.properties),
+          embedding: row.embedding,
+          confidence: row.confidence,
+          source: row.source,
+          source_metadata: row.source_metadata
+            ? JSON.parse(row.source_metadata)
+            : undefined,
+          is_encrypted: Boolean(row.is_encrypted),
+          encryption_key_id: row.encryption_key_id,
+          valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
+          valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
+          is_current: Boolean(row.is_current),
+          created_at: new Date(row.created_at),
+          updated_at: new Date(row.updated_at),
+          created_by: row.created_by,
+          updated_by: row.updated_by,
+        }));
+      },
+      { service: this.serviceName, operation: 'batchGet' }
+    );
+  }
+}

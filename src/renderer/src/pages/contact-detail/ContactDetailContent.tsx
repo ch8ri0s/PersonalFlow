@@ -101,20 +101,34 @@ export const ContactDetailContent: React.FC<ContactDetailContentProps> = ({
             />
           )}
           {activeTab === 'enrichment' && (
-            <ContactEnhancementTab contact={contact} onContactUpdate={refetchContact} />
+            <ContactEnhancementTab
+              contact={contact}
+              onContactUpdate={async () => {
+                await refetchContact();
+              }}
+            />
           )}
         </div>
       </div>
     </div>
 
     {detailsSidebarOpen && (
-      <ContactDetailsSidebar contact={contact} open={detailsSidebarOpen} onClose={() => {}} />
+      <ContactDetailsSidebar
+        contact={contact}
+        open={detailsSidebarOpen}
+        onClose={() => {}}
+      />
     )}
     {isLinkedInModalOpen && (
       <EnhancedEnhancementSidebar
         open={isLinkedInModalOpen}
         contact={contact}
         onClose={() => setIsLinkedInModalOpen(false)}
+        onAccept={async () => {
+          await refetchContact();
+          setIsLinkedInModalOpen(false);
+        }}
+        onReject={() => setIsLinkedInModalOpen(false)}
       />
     )}
   </>

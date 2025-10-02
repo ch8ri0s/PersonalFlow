@@ -5,6 +5,7 @@ import type { DatabaseService } from '../../types/services';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
+import { RequestContext } from '../../types/RequestContext';
 
 // Common relationship types in the Knowledge Graph
 export type RelationType =
@@ -152,9 +153,15 @@ export class RelationshipService extends BaseService {
    * Create a new relationship between entities
    */
   async createRelation(
-    options: CreateRelationOptions
+    options: CreateRelationOptions,
+    context?: RequestContext
   ): Promise<ServiceResult<Relation>> {
-    return safeExecute(
+    const reqContext =
+      context || this.createDefaultContext('createRelation', options.userId);
+
+    return this.withRetryAndContext(
+      // eslint-disable-next-line complexity
+
       async () => {
         const id = uuidv4();
         const now = new Date();
@@ -205,18 +212,21 @@ export class RelationshipService extends BaseService {
 
         return relation;
       },
-      {
-        service: this.serviceName,
-        operation: 'createRelation',
-      }
+      'createRelation',
+      reqContext
     );
   }
 
   /**
    * Get a relationship by ID
    */
-  async getRelation(id: string): Promise<ServiceResult<Relation | null>> {
-    return safeExecute(
+  async getRelation(
+    id: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Relation | null>> {
+    const reqContext = context || this.createDefaultContext('getRelation');
+
+    return this.withRetryAndContext(
       async () => {
         const stmt = this.prepare(`
         SELECT * FROM relations WHERE id = ? AND is_current = 1
@@ -230,10 +240,8 @@ export class RelationshipService extends BaseService {
 
         return this.rowToRelation(row);
       },
-      {
-        service: this.serviceName,
-        operation: 'getRelation',
-      }
+      'getRelation',
+      reqContext
     );
   }
 
@@ -242,9 +250,13 @@ export class RelationshipService extends BaseService {
    */
   async deleteRelation(
     id: string,
-    userId?: string
+    userId?: string,
+    context?: RequestContext
   ): Promise<ServiceResult<void>> {
-    return safeExecute(
+    const reqContext =
+      context || this.createDefaultContext('deleteRelation', userId);
+
+    return this.withRetryAndContext(
       async () => {
         const stmt = this.prepare(`
         UPDATE relations
@@ -267,10 +279,8 @@ export class RelationshipService extends BaseService {
           throw new Error(`Relation ${id} not found`);
         }
       },
-      {
-        service: this.serviceName,
-        operation: 'deleteRelation',
-      }
+      'deleteRelation',
+      reqContext
     );
   }
 

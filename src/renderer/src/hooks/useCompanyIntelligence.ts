@@ -30,9 +30,10 @@ interface CompanyAnalysis {
   growthTrend?: 'growing' | 'stable' | 'declining';
 }
 
+/* eslint-disable max-lines-per-function */
 export const useCompanyIntelligence = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [analyses, setAnalyses] = useState<CompanyAnalysis[]>([]);
+  const [analyses] = useState<CompanyAnalysis[]>([]);
   const [duplicates, setDuplicates] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -43,7 +44,7 @@ export const useCompanyIntelligence = () => {
       setIsLoading(true);
 
       // Check if API is available
-      if (!(window as any).api) {
+      if (!window.kg) {
         throw new Error(
           'Window API not available - app may not be running in Electron context'
         );
@@ -51,7 +52,7 @@ export const useCompanyIntelligence = () => {
 
       // Use preload API to get all companies via unified KG interface
       const response = await window.kg.entity.getByType({
-        type: 'Company'
+        type: 'Company',
       });
 
       logger.info('Companies response:', response);
@@ -86,14 +87,16 @@ export const useCompanyIntelligence = () => {
   const loadDuplicates = useCallback(async () => {
     try {
       // Check if API is available
-      if (!(window as any).api) {
+      if (!window.kg) {
         throw new Error(
           'Window API not available - app may not be running in Electron context'
         );
       }
 
       // TODO: Implement company duplicate detection via unified KG interface
-      logger.info('Company duplicate detection not yet available via unified KG interface');
+      logger.info(
+        'Company duplicate detection not yet available via unified KG interface'
+      );
       setDuplicates([]);
     } catch (error) {
       logger.error('Error loading duplicates:', { error });
@@ -101,65 +104,81 @@ export const useCompanyIntelligence = () => {
     }
   }, []);
 
-  const monitorJobProgress = useCallback(async (jobId: string): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      const progressHandler = async (progress: any) => {
-        logger.info('Job progress update:', progress);
+  const monitorJobProgress = useCallback(
+    async (jobId: string): Promise<void> => {
+      return new Promise((resolve, reject) => {
+        const progressHandler = async (progress: any) => {
+          logger.info('Job progress update:', progress);
 
-        if (progress.jobId === jobId) {
-          setAnalysisProgress(Math.min(95, progress.percentage || 0));
+          if (progress.jobId === jobId) {
+            setAnalysisProgress(Math.min(95, progress.percentage || 0));
 
-          if (progress.status === 'completed') {
-            setAnalysisProgress(95);
-            // Reload data to show results
-            await loadCompanies();
-            await loadDuplicates();
-            setAnalysisProgress(100);
-            cleanup();
-            resolve();
-          } else if (progress.status === 'failed') {
-            logger.error('Enrichment job failed:', progress.errors);
-            cleanup();
-            reject(new Error(`Job failed: ${progress.errors?.join(', ') || 'Unknown error'}`));
-          }
-        }
-      };
-
-      // Listen for progress updates
-      const progressCleanup = (window as any).api.on('company-intelligence-progress', progressHandler);
-
-      // Clean up listener when monitoring completes
-      const cleanup = () => {
-        if (progressCleanup && typeof progressCleanup === 'function') {
-          progressCleanup();
-        }
-      };
-
-      // Poll for status updates as backup
-      const pollInterval = setInterval(async () => {
-        try {
-          const statusResponse = await (window as any).api.invoke('company:getJobProgress', { jobId });
-          if (statusResponse.success) {
-            await progressHandler(statusResponse.data);
-
-            if (statusResponse.data.status === 'completed' || statusResponse.data.status === 'failed') {
-              clearInterval(pollInterval);
+            if (progress.status === 'completed') {
+              setAnalysisProgress(95);
+              // Reload data to show results
+              await loadCompanies();
+              await loadDuplicates();
+              setAnalysisProgress(100);
               cleanup();
+              resolve();
+            } else if (progress.status === 'failed') {
+              logger.error('Enrichment job failed:', progress.errors);
+              cleanup();
+              reject(
+                new Error(
+                  `Job failed: ${progress.errors?.join(', ') || 'Unknown error'}`
+                )
+              );
             }
           }
-        } catch (error) {
-          logger.warn('Failed to poll job status:', { error: String(error) });
-        }
-      }, 2000);
+        };
 
-      // Timeout after 5 minutes
-      setTimeout(() => {
-        clearInterval(pollInterval);
-        cleanup();
-        reject(new Error('Job monitoring timeout'));
-      }, 300000);
-    });
-  }, [loadCompanies, loadDuplicates]);
+        // Listen for progress updates
+        const progressCleanup = window.kg?.on?.(
+          'company-intelligence-progress',
+          progressHandler
+        );
+
+        // Clean up listener when monitoring completes
+        const cleanup = () => {
+          if (progressCleanup && typeof progressCleanup === 'function') {
+            progressCleanup();
+          }
+        };
+
+        // Poll for status updates as backup
+        const pollInterval = setInterval(async () => {
+          try {
+            const statusResponse = await window.kg.invoke(
+              'company:getJobProgress',
+              { jobId }
+            );
+            if (statusResponse.success) {
+              await progressHandler(statusResponse.data);
+
+              if (
+                statusResponse.data.status === 'completed' ||
+                statusResponse.data.status === 'failed'
+              ) {
+                clearInterval(pollInterval);
+                cleanup();
+              }
+            }
+          } catch (error) {
+            logger.warn('Failed to poll job status:', { error: String(error) });
+          }
+        }, 2000);
+
+        // Timeout after 5 minutes
+        setTimeout(() => {
+          clearInterval(pollInterval);
+          cleanup();
+          reject(new Error('Job monitoring timeout'));
+        }, 300000);
+      });
+    },
+    [loadCompanies, loadDuplicates]
+  );
 
   const updateCompanies = useCallback(async () => {
     try {
@@ -169,7 +188,7 @@ export const useCompanyIntelligence = () => {
       // Step 1: Get all companies for bulk processing
       logger.info('🏢 Starting comprehensive company intelligence refresh...');
       const companiesResponse = await window.kg.entity.getByType({
-        type: 'Company'
+        type: 'Company',
       });
 
       if (!companiesResponse.success || !companiesResponse.data) {
@@ -187,19 +206,26 @@ export const useCompanyIntelligence = () => {
       }
 
       // Step 2: Enqueue bulk enrichment job
-      logger.info('🚀 Enqueuing bulk enrichment job...', { companyCount: companyIds.length });
-      const jobResponse = await (window as any).api.invoke('company:enqueueBulkEnrichment', {
-        companyIds,
-        options: {
-          priority: 3,
-          batchSize: 5,
-          includeDeduplication: true,
-          callbackChannel: 'company-intelligence-progress'
-        }
+      logger.info('🚀 Enqueuing bulk enrichment job...', {
+        companyCount: companyIds.length,
       });
+      const jobResponse = await window.kg.invoke(
+        'company:enqueueBulkEnrichment',
+        {
+          companyIds,
+          options: {
+            priority: 3,
+            batchSize: 5,
+            includeDeduplication: true,
+            callbackChannel: 'company-intelligence-progress',
+          },
+        }
+      );
 
       if (!jobResponse.success) {
-        throw new Error(jobResponse.error || 'Failed to enqueue enrichment job');
+        throw new Error(
+          jobResponse.error || 'Failed to enqueue enrichment job'
+        );
       }
 
       const jobId = jobResponse.data;
@@ -216,7 +242,9 @@ export const useCompanyIntelligence = () => {
         await loadCompanies();
         await loadDuplicates();
       } catch (reloadError) {
-        logger.error('Failed to reload data after error:', { error: reloadError });
+        logger.error('Failed to reload data after error:', {
+          error: reloadError,
+        });
       }
     } finally {
       setIsAnalyzing(false);
@@ -224,22 +252,26 @@ export const useCompanyIntelligence = () => {
     }
   }, [loadCompanies, loadDuplicates, monitorJobProgress]);
 
-  const analyzeSpecificCompany = useCallback(async (company: Company) => {
-    try {
-      // Use new enhancement service
-      const response = await (window as any).api.invoke('company:enhanceWithAI',
-        company.id
-      );
+  const analyzeSpecificCompany = useCallback(
+    async (company: Company) => {
+      try {
+        // Use new enhancement service
+        const response = await window.kg.invoke(
+          'company:enhanceWithAI',
+          company.id
+        );
 
-      if (response.success) {
-        logger.info('Company enhanced:', response.data);
-        // Reload companies to get updated data
-        await loadCompanies();
+        if (response.success) {
+          logger.info('Company enhanced:', response.data);
+          // Reload companies to get updated data
+          await loadCompanies();
+        }
+      } catch (error) {
+        logger.error('Error analyzing specific company:', { error });
       }
-    } catch (error) {
-      logger.error('Error analyzing specific company:', { error });
-    }
-  }, [loadCompanies]);
+    },
+    [loadCompanies]
+  );
 
   const triggerDeduplicationScan = useCallback(async () => {
     try {
@@ -247,16 +279,21 @@ export const useCompanyIntelligence = () => {
       setAnalysisProgress(5);
 
       logger.info('🔍 Starting deduplication scan...');
-      const jobResponse = await (window as any).api.invoke('company:enqueueDeduplicationScan', {
-        options: {
-          priority: 4,
-          confidenceThreshold: 0.8,
-          callbackChannel: 'company-intelligence-progress'
+      const jobResponse = await window.kg.invoke(
+        'company:enqueueDeduplicationScan',
+        {
+          options: {
+            priority: 4,
+            confidenceThreshold: 0.8,
+            callbackChannel: 'company-intelligence-progress',
+          },
         }
-      });
+      );
 
       if (!jobResponse.success) {
-        throw new Error(jobResponse.error || 'Failed to enqueue deduplication scan');
+        throw new Error(
+          jobResponse.error || 'Failed to enqueue deduplication scan'
+        );
       }
 
       const jobId = jobResponse.data;
@@ -280,7 +317,7 @@ export const useCompanyIntelligence = () => {
       // Get all contact IDs
       logger.info('📧 Starting company extraction from contacts...');
       const contactsResponse = await window.kg.entity.getByType({
-        type: 'Contact'
+        type: 'Contact',
       });
 
       if (!contactsResponse.success || !contactsResponse.data) {
@@ -297,17 +334,22 @@ export const useCompanyIntelligence = () => {
         return;
       }
 
-      const jobResponse = await (window as any).api.invoke('company:enqueueCompanyExtraction', {
-        contactIds,
-        options: {
-          priority: 2,
-          batchSize: 10,
-          callbackChannel: 'company-intelligence-progress'
+      const jobResponse = await window.kg.invoke(
+        'company:enqueueCompanyExtraction',
+        {
+          contactIds,
+          options: {
+            priority: 2,
+            batchSize: 10,
+            callbackChannel: 'company-intelligence-progress',
+          },
         }
-      });
+      );
 
       if (!jobResponse.success) {
-        throw new Error(jobResponse.error || 'Failed to enqueue company extraction');
+        throw new Error(
+          jobResponse.error || 'Failed to enqueue company extraction'
+        );
       }
 
       const jobId = jobResponse.data;
@@ -326,11 +368,12 @@ export const useCompanyIntelligence = () => {
   // Initialize data on mount
   useEffect(() => {
     // Debug: log available API methods
-    if ((window as any).api) {
-      const apiMethods = Object.keys((window as any).api).filter((key) =>
-        key.startsWith('company:')
+    if (window.kg) {
+      logger.info('Knowledge Graph API available');
+    } else {
+      logger.warn(
+        'Knowledge Graph API not available - may not be running in Electron context'
       );
-      logger.info('Available company API methods:', apiMethods);
     }
 
     loadCompanies();

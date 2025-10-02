@@ -15,13 +15,15 @@ import { retryMetrics } from './retryMetrics';
 
 /**
  * SQLite error codes that indicate database lock/busy
+ * Available for reference but not currently used in code
  */
-const SQLITE_ERROR_CODES = {
-  BUSY: 'SQLITE_BUSY',
-  LOCKED: 'SQLITE_LOCKED',
-  BUSY_SNAPSHOT: 'SQLITE_BUSY_SNAPSHOT',
-  BUSY_RECOVERY: 'SQLITE_BUSY_RECOVERY',
-};
+// Commented out to avoid unused variable warning
+// const SQLITE_ERROR_CODES = {
+//   BUSY: 'SQLITE_BUSY',
+//   LOCKED: 'SQLITE_LOCKED',
+//   BUSY_SNAPSHOT: 'SQLITE_BUSY_SNAPSHOT',
+//   BUSY_RECOVERY: 'SQLITE_BUSY_RECOVERY',
+// };
 
 /**
  * Check if error is retryable

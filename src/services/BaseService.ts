@@ -14,7 +14,7 @@ import {
   monitoredExecute,
 } from '../utils/performanceMonitor';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
-import { RequestContext, ErrorContext } from '../types/RequestContext';
+import { RequestContext } from '../types/RequestContext';
 import {
   createRequestContext,
   createErrorContext,

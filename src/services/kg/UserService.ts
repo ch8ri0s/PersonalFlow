@@ -4,7 +4,7 @@ import type { DatabaseService } from '../../types/services';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService';
-import { v4 as uuidv4 } from 'uuid';
+// import { v4 as uuidv4 } from 'uuid'; // Used in userSessionManager
 import bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 

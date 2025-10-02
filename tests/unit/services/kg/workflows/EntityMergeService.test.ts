@@ -23,6 +23,7 @@ describe('EntityMergeService', () => {
   let mockDb: DatabaseService;
   let mockEntityService: any;
   let mockRelationshipService: any;
+  let mockSearchService: any;
   let mockTransactionManager: any;
 
   beforeEach(() => {
@@ -62,6 +63,13 @@ describe('EntityMergeService', () => {
       deleteRelation: vi.fn(),
     };
 
+    // Mock SearchService
+    mockSearchService = {
+      findDuplicates: vi.fn(),
+      semanticSearch: vi.fn(),
+      searchByName: vi.fn(),
+    };
+
     // Mock TransactionManager
     mockTransactionManager = {
       executeWithRetry: vi.fn((fn) => fn()),
@@ -71,6 +79,7 @@ describe('EntityMergeService', () => {
       mockDb,
       mockEntityService,
       mockRelationshipService,
+      mockSearchService,
       mockTransactionManager
     );
   });
@@ -543,14 +552,24 @@ describe('EntityMergeService', () => {
         properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
       });
 
+      const candidate1 = EntityTestDataFactory.createEntity('Contact', {
+        id: 'contact-2',
+        properties: { first_name: 'John', last_name: 'Doe', email: 'john.doe@example.com' },
+      });
+
       mockEntityService.getEntity.mockResolvedValue({ success: true, data: contact });
+      mockSearchService.findDuplicates.mockResolvedValue({
+        success: true,
+        data: [{ entity: candidate1, score: 0.85 }],
+      });
 
       const result = await mergeService.findMergeCandidates('contact-1', 0.8);
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      // Current implementation returns empty array (search service integration pending)
       expect(Array.isArray(result.data)).toBe(true);
+      expect(result.data!.length).toBe(1);
+      expect(result.data![0].id).toBe('contact-2');
     });
 
     it('should find Company merge candidates by name', async () => {
@@ -559,12 +578,23 @@ describe('EntityMergeService', () => {
         properties: { name: 'Acme Corporation' },
       });
 
+      const candidate = EntityTestDataFactory.createEntity('Company', {
+        id: 'company-2',
+        properties: { name: 'Acme Corp' },
+      });
+
       mockEntityService.getEntity.mockResolvedValue({ success: true, data: company });
+      mockSearchService.findDuplicates.mockResolvedValue({
+        success: true,
+        data: [{ entity: candidate, score: 0.92 }],
+      });
 
       const result = await mergeService.findMergeCandidates('company-1', 0.9);
 
       expect(result.success).toBe(true);
       expect(Array.isArray(result.data)).toBe(true);
+      expect(result.data!.length).toBe(1);
+      expect(result.data![0].id).toBe('company-2');
     });
 
     it('should handle entity not found error', async () => {

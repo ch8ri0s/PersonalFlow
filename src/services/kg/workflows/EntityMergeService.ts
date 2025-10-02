@@ -33,17 +33,20 @@ export interface EntityMergeResult {
 export class EntityMergeService extends BaseService {
   private entityService: any;
   private relationshipService: any;
+  private searchService: any;
   private transactionManager: TransactionManager;
 
   constructor(
     db: DatabaseService,
     entityService: any,
     relationshipService: any,
+    searchService: any,
     transactionManager: TransactionManager
   ) {
     super('EntityMergeService', db);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
+    this.searchService = searchService;
     this.transactionManager = transactionManager;
   }
 
@@ -282,25 +285,21 @@ export class EntityMergeService extends BaseService {
         const entity = entityResult.data;
 
         // Use search service to find potential duplicates
-        const searchData: Record<string, any> = {};
+        const duplicatesResult = await this.searchService.findDuplicates({
+          entity_type: entity.type,
+          properties: entity.properties,
+          similarity_threshold: threshold,
+          max_results: 10
+        });
 
-        // Extract searchable fields based on entity type
-        switch (entity.type) {
-          case 'Contact':
-            if (entity.properties.first_name) searchData.first_name = entity.properties.first_name;
-            if (entity.properties.last_name) searchData.last_name = entity.properties.last_name;
-            if (entity.properties.email) searchData.email = entity.properties.email;
-            break;
-          case 'Company':
-            if (entity.properties.name) searchData.name = entity.properties.name;
-            break;
-          default:
-            if (entity.name) searchData.name = entity.name;
+        if (!duplicatesResult.success) {
+          throw new Error(`Failed to find duplicates: ${duplicatesResult.error}`);
         }
 
-        // This would need to be implemented in the search service
-        // For now, return empty array
-        return [];
+        // Extract entities from search results and filter out the original entity
+        return (duplicatesResult.data || [])
+          .map((result: any) => result.entity)
+          .filter((e: Entity) => e.id !== entityId);
       },
       {
         service: this.serviceName,

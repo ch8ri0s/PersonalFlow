@@ -21,6 +21,9 @@ import { WorkflowService } from '../services/kg/WorkflowService';
 import { SettingsService } from '../services/kg/SettingsService';
 import { UserService } from '../services/kg/UserService';
 
+// Workflow-specific services (SOLID principle)
+import { EntityMergeService } from '../services/kg/workflows/EntityMergeService';
+
 // Integration services (KG-compatible)
 import { GmailService } from '../services/kg/integrations/GmailService';
 import { LinkedInService } from '../services/kg/integrations/LinkedInService';
@@ -134,6 +137,17 @@ export async function initializeServices(): Promise<Services> {
     await kgWorkflowService.initialize();
     logger.info('WorkflowService initialized');
 
+    // Initialize EntityMergeService (workflow-specific service following SOLID)
+    const kgEntityMergeService = new EntityMergeService(
+      db as any,
+      kgEntityService,
+      kgRelationshipService,
+      kgSearchService,
+      transactionManager
+    );
+    await kgEntityMergeService.initialize();
+    logger.info('EntityMergeService initialized');
+
     const kgSettingsService = new SettingsService(db as any, kgEntityService);
     await kgSettingsService.initialize();
     logger.info('SettingsService initialized');
@@ -210,6 +224,7 @@ export async function initializeServices(): Promise<Services> {
       kgSearchService,
       kgIntelligenceService,
       kgWorkflowService,
+      kgEntityMergeService,
       kgSettingsService,
       kgUserService,
     } as Services;

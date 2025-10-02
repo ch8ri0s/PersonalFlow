@@ -160,7 +160,7 @@ export class RelationshipService extends BaseService {
       context || this.createDefaultContext('createRelation', options.userId);
 
     return this.withRetryAndContext(
-      // eslint-disable-next-line complexity
+       
 
       async () => {
         const id = uuidv4();

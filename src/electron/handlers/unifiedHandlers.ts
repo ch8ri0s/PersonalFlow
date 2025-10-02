@@ -5,11 +5,12 @@
  */
 /* eslint-disable max-lines, max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 import { ipcMain, shell, BrowserWindow } from 'electron';
-import { Services } from '../../types/serviceManager';
+import type { Services } from '../../types/serviceManager';
 import { getServices } from '../serviceManager';
 import { logger } from '../../utils/logger';
 import { validateContactFormData } from '../../services/kg/schemas/ContactValidationSchemas';
 import { rateLimiterManager } from '../../utils/rateLimiter';
+import { z } from 'zod';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -18,6 +19,21 @@ const MAX_PAYLOAD_SIZE = 100 * 1024;
 
 // Initialize rate limiters on module load
 rateLimiterManager.initializePredefinedLimiters();
+
+// Validation schemas for merge operations
+const EntityMergeOptionsSchema = z.object({
+  primary_entity_id: z.string().min(1, 'Primary entity ID is required'),
+  duplicate_entity_ids: z.array(z.string()).min(1, 'At least one duplicate ID required'),
+  merge_strategy: z.enum(['properties', 'confidence', 'manual']).default('properties'),
+  merge_relations: z.boolean().optional(),
+  custom_properties: z.record(z.string(), z.any()).optional(),
+  user_id: z.string().optional()
+});
+
+const FindMergeCandidatesSchema = z.object({
+  entityId: z.string().min(1, 'Entity ID is required'),
+  threshold: z.number().min(0).max(1).optional()
+});
 
 // Helper function to get current services dynamically
 const getCurrentServices = (): Services => {
@@ -405,18 +421,103 @@ function registerWorkflowHandlers(): void {
 
   ipcMain.handle(
     'kg:workflow:mergeEntities',
-    async (_, params: { primaryId: string; secondaryIds: string[] }) => {
+    async (_, options: any) => {
       try {
         const services = getCurrentServices();
-        return await services.kgWorkflowService?.mergeEntities(
-          params.primaryId,
-          params.secondaryIds
-        );
+
+        // Validate input
+        const validation = EntityMergeOptionsSchema.safeParse(options);
+        if (!validation.success) {
+          return {
+            success: false,
+            error: `Validation failed: ${validation.error.issues.map(e => e.message).join(', ')}`
+          };
+        }
+
+        if (!services.kgEntityMergeService) {
+          return {
+            success: false,
+            error: 'Entity merge service not available'
+          };
+        }
+
+        return await services.kgEntityMergeService.mergeEntities(validation.data);
       } catch (error) {
         logger.error('Workflow merge error:', error as any);
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
+    }
+  );
+
+  // Preview merge without executing
+  ipcMain.handle(
+    'kg:workflow:previewMerge',
+    async (_, options: any) => {
+      try {
+        const services = getCurrentServices();
+
+        // Validate input
+        const validation = EntityMergeOptionsSchema.safeParse(options);
+        if (!validation.success) {
+          return {
+            success: false,
+            error: `Validation failed: ${validation.error.issues.map(e => e.message).join(', ')}`
+          };
+        }
+
+        if (!services.kgEntityMergeService) {
+          return {
+            success: false,
+            error: 'Entity merge service not available'
+          };
+        }
+
+        return await services.kgEntityMergeService.previewMerge(validation.data);
+      } catch (error) {
+        logger.error('Preview merge error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        };
+      }
+    }
+  );
+
+  // Find merge candidates for an entity
+  ipcMain.handle(
+    'kg:workflow:findMergeCandidates',
+    async (_, params: any) => {
+      try {
+        const services = getCurrentServices();
+
+        // Validate input
+        const validation = FindMergeCandidatesSchema.safeParse(params);
+        if (!validation.success) {
+          return {
+            success: false,
+            error: `Validation failed: ${validation.error.issues.map(e => e.message).join(', ')}`
+          };
+        }
+
+        if (!services.kgEntityMergeService) {
+          return {
+            success: false,
+            error: 'Entity merge service not available'
+          };
+        }
+
+        return await services.kgEntityMergeService.findMergeCandidates(
+          validation.data.entityId,
+          validation.data.threshold || 0.8
+        );
+      } catch (error) {
+        logger.error('Find merge candidates error:', error as any);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error'
         };
       }
     }
@@ -1270,6 +1371,8 @@ export async function cleanupHandlers(): Promise<void> {
     // Workflow operations
     'kg:workflow:createContact',
     'kg:workflow:mergeEntities',
+    'kg:workflow:previewMerge',
+    'kg:workflow:findMergeCandidates',
     'kg:workflow:import',
     'kg:workflow:deduplicateAll',
 

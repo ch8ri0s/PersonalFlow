@@ -74,7 +74,6 @@ describe('Contact Update & Delete - Comprehensive Tests', () => {
         relation_type TEXT NOT NULL,
         properties TEXT,
         confidence REAL DEFAULT 1.0,
-        strength REAL DEFAULT 0.5,
         source TEXT DEFAULT 'manual',
         source_metadata JSON,
         valid_from DATETIME,

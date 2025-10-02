@@ -9,6 +9,9 @@ import type { ServiceResult } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
+import { RequestContext } from '../../types/RequestContext';
+import { createRequestContext } from '../../utils/requestContext';
+import { UserSessionManager } from '../../utils/userSessionManager';
 
 export interface RateLimitConfig {
   maxRequests: number;
@@ -20,7 +23,11 @@ export interface IPCHandlerConfig<TParams, TResult> {
   schema?: z.ZodSchema<TParams>;
   requireAuth?: boolean;
   rateLimit?: RateLimitConfig;
-  handler: (params: TParams, event: IpcMainInvokeEvent) => Promise<ServiceResult<TResult>>;
+  handler: (
+    params: TParams,
+    event: IpcMainInvokeEvent,
+    context: RequestContext
+  ) => Promise<ServiceResult<TResult>>;
 }
 
 interface RateLimitEntry {
@@ -32,6 +39,11 @@ export class IPCHandlerFactory {
   private handlers = new Map<string, IPCHandlerConfig<any, any>>();
   private rateLimits = new Map<string, Map<string, RateLimitEntry>>();
   private registeredChannels = new Set<string>();
+  private userSessionManager: UserSessionManager;
+
+  constructor(userSessionManager: UserSessionManager) {
+    this.userSessionManager = userSessionManager;
+  }
 
   /**
    * Register a type-safe IPC handler with automatic error handling
@@ -53,100 +65,125 @@ export class IPCHandlerFactory {
       this.rateLimits.set(channel, new Map());
     }
 
-    ipcMain.handle(channel, async (event: IpcMainInvokeEvent, params: unknown) => {
-      const startTime = Date.now();
-      const correlationId = this.generateCorrelationId();
+    ipcMain.handle(
+      channel,
+      async (event: IpcMainInvokeEvent, params: unknown) => {
+        const startTime = Date.now();
 
-      try {
-        // 1. Rate limiting
-        if (rateLimit) {
-          const rateLimitResult = this.checkRateLimit(channel, event, rateLimit);
-          if (!rateLimitResult.allowed) {
-            return {
-              success: false,
-              error: 'Rate limit exceeded. Please try again later.',
-              code: 'RATE_LIMITED',
-              correlationId,
-              retryAfter: rateLimitResult.retryAfter
-            };
+        // Create request context with full tracing information
+        const requestContext = createRequestContext(
+          `ipc:${channel}`,
+          this.userSessionManager.getCurrentUserId() // Extract userId from session
+        );
+
+        try {
+          // 1. Rate limiting
+          if (rateLimit) {
+            const rateLimitResult = this.checkRateLimit(
+              channel,
+              event,
+              rateLimit
+            );
+            if (!rateLimitResult.allowed) {
+              return {
+                success: false,
+                error: 'Rate limit exceeded. Please try again later.',
+                code: 'RATE_LIMITED',
+                correlationId: requestContext.correlationId,
+                requestId: requestContext.requestId,
+                retryAfter: rateLimitResult.retryAfter,
+              };
+            }
           }
-        }
 
-        // 2. Authentication check
-        if (requireAuth && !this.isAuthenticated(event)) {
-          logger.warn(`Unauthorized access attempt to ${channel}`, { correlationId });
-          return {
-            success: false,
-            error: 'Authentication required',
-            code: 'UNAUTHORIZED',
-            correlationId
-          };
-        }
-
-        // 3. Input validation
-        let validatedParams: TParams;
-        if (schema) {
-          const validation = schema.safeParse(params);
-          if (!validation.success) {
-            logger.warn(`Invalid parameters for ${channel}`, {
-              correlationId,
-              errors: validation.error.issues
+          // 2. Authentication check
+          if (requireAuth && !this.isAuthenticated(event)) {
+            logger.warn(`Unauthorized access attempt to ${channel}`, {
+              requestId: requestContext.requestId,
+              correlationId: requestContext.correlationId,
             });
             return {
               success: false,
-              error: 'Invalid request parameters',
-              code: 'VALIDATION_ERROR',
-              details: this.formatValidationErrors(validation.error.issues),
-              correlationId
+              error: 'Authentication required',
+              code: 'UNAUTHORIZED',
+              correlationId: requestContext.correlationId,
+              requestId: requestContext.requestId,
             };
           }
-          validatedParams = validation.data;
-        } else {
-          validatedParams = params as TParams;
+
+          // 3. Input validation
+          let validatedParams: TParams;
+          if (schema) {
+            const validation = schema.safeParse(params);
+            if (!validation.success) {
+              logger.warn(`Invalid parameters for ${channel}`, {
+                requestId: requestContext.requestId,
+                correlationId: requestContext.correlationId,
+                errors: validation.error.issues,
+              });
+              return {
+                success: false,
+                error: 'Invalid request parameters',
+                code: 'VALIDATION_ERROR',
+                details: this.formatValidationErrors(validation.error.issues),
+                correlationId: requestContext.correlationId,
+                requestId: requestContext.requestId,
+              };
+            }
+            validatedParams = validation.data;
+          } else {
+            validatedParams = params as TParams;
+          }
+
+          // 4. Execute handler with request context
+          const result = await handler(validatedParams, event, requestContext);
+
+          // 5. Add metadata to successful result
+          if (result && typeof result === 'object') {
+            (result as any).correlationId = requestContext.correlationId;
+            (result as any).requestId = requestContext.requestId;
+            (result as any).duration = Date.now() - startTime;
+          }
+
+          // 6. Log successful operations (debug level)
+          logger.debug(`IPC handler completed`, {
+            channel,
+            requestId: requestContext.requestId,
+            correlationId: requestContext.correlationId,
+            duration: Date.now() - startTime,
+            success: result.success,
+          });
+
+          return result;
+        } catch (error) {
+          // Centralized error handling for all IPC calls
+          const duration = Date.now() - startTime;
+
+          logger.error('IPC handler error', {
+            channel,
+            requestId: requestContext.requestId,
+            correlationId: requestContext.correlationId,
+            duration,
+            error:
+              error instanceof Error
+                ? {
+                    message: error.message,
+                    stack: error.stack,
+                  }
+                : error,
+            params: this.sanitizeParams(params),
+          });
+
+          return {
+            success: false,
+            error: this.sanitizeErrorForClient(error),
+            code: 'INTERNAL_ERROR',
+            correlationId: requestContext.correlationId,
+            requestId: requestContext.requestId,
+          };
         }
-
-        // 4. Execute handler with context
-        const result = await handler(validatedParams, event);
-
-        // 5. Add metadata to successful result
-        if (result && typeof result === 'object') {
-          (result as any).correlationId = correlationId;
-          (result as any).duration = Date.now() - startTime;
-        }
-
-        // 6. Log successful operations (debug level)
-        logger.debug(`IPC handler completed`, {
-          channel,
-          correlationId,
-          duration: Date.now() - startTime,
-          success: result.success
-        });
-
-        return result;
-
-      } catch (error) {
-        // Centralized error handling for all IPC calls
-        const duration = Date.now() - startTime;
-
-        logger.error('IPC handler error', {
-          channel,
-          correlationId,
-          duration,
-          error: error instanceof Error ? {
-            message: error.message,
-            stack: error.stack
-          } : error,
-          params: this.sanitizeParams(params)
-        });
-
-        return {
-          success: false,
-          error: this.sanitizeErrorForClient(error),
-          code: 'INTERNAL_ERROR',
-          correlationId
-        };
       }
-    });
+    );
   }
 
   /**
@@ -197,7 +234,7 @@ export class IPCHandlerFactory {
     if (!clientLimit || now > clientLimit.resetTime) {
       clientLimit = {
         calls: 0,
-        resetTime: now + config.windowMs
+        resetTime: now + config.windowMs,
       };
       channelLimits.set(clientId, clientLimit);
     }
@@ -242,7 +279,7 @@ export class IPCHandlerFactory {
    * Format validation errors for client
    */
   private formatValidationErrors(issues: z.ZodIssue[]): string[] {
-    return issues.map(issue => {
+    return issues.map((issue) => {
       const path = issue.path.join('.');
       return path ? `${path}: ${issue.message}` : issue.message;
     });
@@ -256,18 +293,29 @@ export class IPCHandlerFactory {
       return params;
     }
 
-    const sanitized = { ...params as any };
+    const sanitized = { ...(params as any) };
     const sensitiveKeys = [
-      'password', 'token', 'secret', 'apiKey', 'api_key',
-      'client_secret', 'refresh_token', 'access_token'
+      'password',
+      'token',
+      'secret',
+      'apiKey',
+      'api_key',
+      'client_secret',
+      'refresh_token',
+      'access_token',
     ];
 
     for (const key of Object.keys(sanitized)) {
-      if (sensitiveKeys.some(sensitive =>
-        key.toLowerCase().includes(sensitive.toLowerCase())
-      )) {
+      if (
+        sensitiveKeys.some((sensitive) =>
+          key.toLowerCase().includes(sensitive.toLowerCase())
+        )
+      ) {
         sanitized[key] = '[REDACTED]';
-      } else if (typeof sanitized[key] === 'object' && sanitized[key] !== null) {
+      } else if (
+        typeof sanitized[key] === 'object' &&
+        sanitized[key] !== null
+      ) {
         // Recursively sanitize nested objects
         sanitized[key] = this.sanitizeParams(sanitized[key]);
       }
@@ -289,16 +337,16 @@ export class IPCHandlerFactory {
     const message = error instanceof Error ? error.message : String(error);
 
     const errorMap: Record<string, string> = {
-      'SQLITE_CONSTRAINT': 'Data constraint violation. Please check your input.',
-      'SQLITE_BUSY': 'Database is busy. Please try again.',
-      'ECONNREFUSED': 'Service temporarily unavailable.',
-      'ETIMEDOUT': 'Request timed out. Please try again.',
-      'ENOTFOUND': 'Service not found. Please check your configuration.',
-      'EACCES': 'Permission denied.',
-      'ENOENT': 'Resource not found.',
+      SQLITE_CONSTRAINT: 'Data constraint violation. Please check your input.',
+      SQLITE_BUSY: 'Database is busy. Please try again.',
+      ECONNREFUSED: 'Service temporarily unavailable.',
+      ETIMEDOUT: 'Request timed out. Please try again.',
+      ENOTFOUND: 'Service not found. Please check your configuration.',
+      EACCES: 'Permission denied.',
+      ENOENT: 'Resource not found.',
       'UNIQUE constraint failed': 'This item already exists.',
       'FOREIGN KEY constraint failed': 'Related data not found.',
-      'NOT NULL constraint failed': 'Required field is missing.'
+      'NOT NULL constraint failed': 'Required field is missing.',
     };
 
     // Check if message contains any known error patterns
@@ -326,7 +374,7 @@ export class IPCHandlerFactory {
     const stats: Record<string, any> = {
       totalHandlers: this.handlers.size,
       registeredChannels: Array.from(this.registeredChannels),
-      rateLimitedChannels: Array.from(this.rateLimits.keys())
+      rateLimitedChannels: Array.from(this.rateLimits.keys()),
     };
 
     // Add rate limit statistics
@@ -336,8 +384,8 @@ export class IPCHandlerFactory {
         clients: Array.from(limits.entries()).map(([clientId, entry]) => ({
           clientId,
           calls: entry.calls,
-          resetTime: new Date(entry.resetTime).toISOString()
-        }))
+          resetTime: new Date(entry.resetTime).toISOString(),
+        })),
       };
     }
 
@@ -345,5 +393,7 @@ export class IPCHandlerFactory {
   }
 }
 
-// Export singleton instance
-export const ipcHandlerFactory = new IPCHandlerFactory();
+// Export singleton instance (will be initialized with userSessionManager in registerHandlers)
+// Note: Import userSessionManager at the top of this file if using directly
+import { userSessionManager } from '../../utils/userSessionManager';
+export const ipcHandlerFactory = new IPCHandlerFactory(userSessionManager);

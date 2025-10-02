@@ -14,6 +14,13 @@ import {
   monitoredExecute,
 } from '../utils/performanceMonitor';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
+import { RequestContext, ErrorContext } from '../types/RequestContext';
+import {
+  createRequestContext,
+  createErrorContext,
+  formatErrorContext,
+} from '../utils/requestContext';
+import { withRetry, RETRY_PRESETS } from '../utils/retry';
 
 /**
  * Abstract base class for all services
@@ -28,7 +35,11 @@ export abstract class BaseService {
   private initializationPromise: Promise<void> | null = null; // RACE CONDITION FIX
   protected performanceMonitor = new PerformanceMonitor();
 
-  constructor(serviceName: string, db?: DatabaseServiceType, repositoryManager?: RepositoryManager) {
+  constructor(
+    serviceName: string,
+    db?: DatabaseServiceType,
+    repositoryManager?: RepositoryManager
+  ) {
     this.serviceName = serviceName;
     this.db = db;
     this.repositoryManager = repositoryManager;
@@ -273,6 +284,102 @@ export abstract class BaseService {
       }
     );
   }
+
+  /**
+   * Handle error with request context for enhanced debugging
+   *
+   * @param error - The error that occurred
+   * @param operation - Operation that failed
+   * @param context - Request context
+   * @param additionalContext - Additional debugging context
+   * @returns ServiceResult with error
+   */
+  protected handleError<T = never>(
+    error: Error,
+    operation: string,
+    context: RequestContext,
+    additionalContext?: Record<string, any>
+  ): ServiceResult<T> {
+    const errorContext = createErrorContext(
+      context,
+      operation,
+      this.serviceName,
+      error,
+      additionalContext
+    );
+
+    const formattedError = formatErrorContext(errorContext);
+    logger.error(formattedError, {
+      requestId: context.requestId,
+      service: this.serviceName,
+      operation,
+      error: error.message,
+      stack: error.stack,
+      ...additionalContext,
+    });
+
+    return {
+      success: false,
+      data: null as T,
+      error: error.message,
+      metadata: {
+        requestId: context.requestId,
+        service: this.serviceName,
+        operation,
+        timestamp: context.timestamp,
+        ...additionalContext,
+      },
+    };
+  }
+
+  /**
+   * Execute operation with retry logic and request context
+   *
+   * @param operation - Operation to execute
+   * @param operationName - Name of operation for logging
+   * @param context - Request context
+   * @returns ServiceResult
+   */
+  protected async withRetryAndContext<T>(
+    operation: () => Promise<T>,
+    operationName: string,
+    context: RequestContext
+  ): Promise<ServiceResult<T>> {
+    try {
+      const result = await withRetry(
+        operation,
+        context,
+        RETRY_PRESETS.STANDARD
+      );
+
+      return {
+        success: true,
+        data: result,
+        error: undefined,
+        metadata: {
+          requestId: context.requestId,
+          service: this.serviceName,
+          operation: operationName,
+        },
+      };
+    } catch (error) {
+      return this.handleError(error as Error, operationName, context);
+    }
+  }
+
+  /**
+   * Create a default request context for operations without explicit context
+   *
+   * @param operation - Operation name
+   * @param userId - Optional user ID
+   * @returns RequestContext
+   */
+  protected createDefaultContext(
+    operation: string,
+    userId?: string
+  ): RequestContext {
+    return createRequestContext(`${this.serviceName}:${operation}`, userId);
+  }
 }
 
 /**
@@ -281,7 +388,11 @@ export abstract class BaseService {
 export abstract class DatabaseService extends BaseService {
   protected db: DatabaseServiceType;
 
-  constructor(serviceName: string, db: DatabaseServiceType, repositoryManager?: RepositoryManager) {
+  constructor(
+    serviceName: string,
+    db: DatabaseServiceType,
+    repositoryManager?: RepositoryManager
+  ) {
     super(serviceName, db, repositoryManager);
     const dbServiceCheck = ErrorMigrationHelpers.requireService(
       db,
@@ -354,6 +465,69 @@ export abstract class DatabaseService extends BaseService {
       },
       params
     );
+  }
+
+  /**
+   * Execute a query with retry logic and request context
+   */
+  protected async executeQueryWithRetry<T>(
+    sql: string,
+    params: any[],
+    context: RequestContext
+  ): Promise<T[]> {
+    const result = await this.withRetryAndContext(
+      () => Promise.resolve(this.executeQuery<T>(sql, params)),
+      'executeQuery',
+      context
+    );
+
+    if (!result.success || !result.data) {
+      throw new Error(result.error || 'Query execution failed');
+    }
+
+    return result.data;
+  }
+
+  /**
+   * Execute a single query with retry logic and request context
+   */
+  protected async executeQuerySingleWithRetry<T>(
+    sql: string,
+    params: any[],
+    context: RequestContext
+  ): Promise<T | null> {
+    const result = await this.withRetryAndContext(
+      () => Promise.resolve(this.executeQuerySingle<T>(sql, params)),
+      'executeQuerySingle',
+      context
+    );
+
+    if (!result.success) {
+      throw new Error(result.error || 'Query execution failed');
+    }
+
+    return result.data ?? null;
+  }
+
+  /**
+   * Execute a statement with retry logic and request context
+   */
+  protected async executeStatementWithRetry(
+    sql: string,
+    params: any[],
+    context: RequestContext
+  ): Promise<{ changes: number; lastInsertRowid: number }> {
+    const result = await this.withRetryAndContext(
+      () => Promise.resolve(this.executeStatement(sql, params)),
+      'executeStatement',
+      context
+    );
+
+    if (!result.success || !result.data) {
+      throw new Error(result.error || 'Statement execution failed');
+    }
+
+    return result.data;
   }
 
   /**

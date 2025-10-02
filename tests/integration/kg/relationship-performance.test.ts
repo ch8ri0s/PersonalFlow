@@ -38,7 +38,6 @@ describe('Relationship Performance Integration', () => {
         to_entity_id TEXT NOT NULL,
         relation_type TEXT NOT NULL,
         properties TEXT,
-        strength REAL DEFAULT 1.0,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'manual',
         is_current INTEGER DEFAULT 1,

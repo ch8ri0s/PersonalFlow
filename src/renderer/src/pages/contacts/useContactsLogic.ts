@@ -14,7 +14,7 @@ export interface UseContactsLogicReturn {
   // Data
   contacts: Contact[];
   loading: boolean;
-  error: Error | null;
+  error: any;
   submitting: boolean;
   localError: string | null;
 
@@ -43,7 +43,7 @@ export interface UseContactsLogicReturn {
 
 // Helper function for export
 async function exportContacts(): Promise<void> {
-  const response = await window.electron.invoke('contact:export', {});
+  const response = await window.kg.invoke('contact:export', {});
   if (!response.success) {
     throw new Error(response.error || 'Export failed');
   }
@@ -53,7 +53,7 @@ async function exportContacts(): Promise<void> {
 // Helper function for import
 async function importContacts(file: File): Promise<number> {
   const fileContent = await file.text();
-  const response = await window.electron.invoke('contact:import', {
+  const response = await window.kg.invoke('contact:import', {
     data: fileContent,
     format: file.name.endsWith('.csv') ? 'csv' : 'json',
   });

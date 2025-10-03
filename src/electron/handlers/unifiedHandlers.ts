@@ -304,6 +304,87 @@ function registerRelationshipHandlers(): void {
  */
 function registerSearchHandlers(): void {
   // ===== SEARCH OPERATIONS =====
+
+  // Company search handler (used by CompanyAutocomplete)
+  ipcMain.handle(
+    'company:search',
+    async (_, params: { query: string; limit?: number }) => {
+      try {
+        // Validate input
+        const CompanySearchSchema = z.object({
+          query: z.string().min(2, 'Query must be at least 2 characters').max(100),
+          limit: z.number().int().min(1).max(100).optional()
+        });
+
+        const validation = CompanySearchSchema.safeParse(params);
+        if (!validation.success) {
+          logger.warn('Invalid company search parameters', {
+            errors: validation.error.issues
+          });
+          return {
+            companies: [],
+            hasMore: false,
+            totalCount: 0
+          };
+        }
+
+        const { query, limit = 10 } = validation.data;
+        const services = getCurrentServices();
+
+        if (!services.kgSearchService) {
+          logger.error('SearchService not available for company search');
+          return {
+            companies: [],
+            hasMore: false,
+            totalCount: 0
+          };
+        }
+
+        // Search for Company entities
+        const searchResult = await services.kgSearchService.search({
+          query,
+          entity_types: ['Company'],
+          limit
+        });
+
+        if (!searchResult?.success || !searchResult?.data) {
+          return {
+            companies: [],
+            hasMore: false,
+            totalCount: 0
+          };
+        }
+
+        // Transform SearchService results to CompanyOption format
+        const companies = searchResult.data.map((result: any) => ({
+          id: result.entity.id,
+          name: result.entity.name || result.entity.properties?.name || '',
+          domain: result.entity.properties?.domain,
+          employeeCount: result.entity.properties?.employee_count,
+          isNew: false
+        }));
+
+        logger.debug('Company search completed', {
+          query,
+          resultCount: companies.length
+        });
+
+        return {
+          companies,
+          hasMore: companies.length >= limit,
+          totalCount: companies.length
+        };
+      } catch (error) {
+        logger.error('Company search error:', error as any);
+        return {
+          companies: [],
+          hasMore: false,
+          totalCount: 0
+        };
+      }
+    }
+  );
+
   ipcMain.handle(
     'kg:search:semantic',
     async (_, params: { query: string; options?: any }) => {
@@ -1422,6 +1503,11 @@ export async function cleanupHandlers(): Promise<void> {
     'system:open-external',
     'contact:streamlined:create',
     'contact:streamlined:companyConfirmation',
+    'company:search',
+    'contact:getNotes',
+    'contact:addNote',
+    'contact:deleteNote',
+    'contact:getRelationships',
   ];
 
   [...kgChannels, ...systemChannels].forEach((channel) => {

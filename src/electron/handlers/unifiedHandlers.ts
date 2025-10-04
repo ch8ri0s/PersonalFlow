@@ -11,7 +11,10 @@ import { logger } from '../../utils/logger';
 import { validateContactFormData } from '../../services/kg/schemas/ContactValidationSchemas';
 import { rateLimiterManager } from '../../utils/rateLimiter';
 import { z } from 'zod';
-import type { CompanyOption, CompanySearchResult } from '../../types/company.types';
+import type {
+  CompanyOption,
+  CompanySearchResult,
+} from '../../types/company.types';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -24,16 +27,20 @@ rateLimiterManager.initializePredefinedLimiters();
 // Validation schemas for merge operations
 const EntityMergeOptionsSchema = z.object({
   primary_entity_id: z.string().min(1, 'Primary entity ID is required'),
-  duplicate_entity_ids: z.array(z.string()).min(1, 'At least one duplicate ID required'),
-  merge_strategy: z.enum(['properties', 'confidence', 'manual']).default('properties'),
+  duplicate_entity_ids: z
+    .array(z.string())
+    .min(1, 'At least one duplicate ID required'),
+  merge_strategy: z
+    .enum(['properties', 'confidence', 'manual'])
+    .default('properties'),
   merge_relations: z.boolean().optional(),
   custom_properties: z.record(z.string(), z.any()).optional(),
-  user_id: z.string().optional()
+  user_id: z.string().optional(),
 });
 
 const FindMergeCandidatesSchema = z.object({
   entityId: z.string().min(1, 'Entity ID is required'),
-  threshold: z.number().min(0).max(1).optional()
+  threshold: z.number().min(0).max(1).optional(),
 });
 
 // Helper function to get current services dynamically
@@ -309,25 +316,33 @@ function registerSearchHandlers(): void {
   // Company search handler (used by CompanyAutocomplete)
   ipcMain.handle(
     'company:search',
-    async (_, params: { query: string; limit?: number }): Promise<CompanySearchResult> => {
+    async (
+      _,
+      params: { query: string; limit?: number }
+    ): Promise<CompanySearchResult> => {
       try {
         // Validate input
         const CompanySearchSchema = z.object({
-          query: z.string().min(2, 'Query must be at least 2 characters').max(100),
-          limit: z.number().int().min(1).max(100).optional()
+          query: z
+            .string()
+            .min(2, 'Query must be at least 2 characters')
+            .max(100),
+          limit: z.number().int().min(1).max(100).optional(),
         });
 
         const validation = CompanySearchSchema.safeParse(params);
         if (!validation.success) {
-          const errorMsg = validation.error.issues.map(i => i.message).join(', ');
+          const errorMsg = validation.error.issues
+            .map((i) => i.message)
+            .join(', ');
           logger.warn('Invalid company search parameters', {
-            errors: validation.error.issues
+            errors: validation.error.issues,
           });
           return {
             companies: [],
             hasMore: false,
             totalCount: 0,
-            error: errorMsg
+            error: errorMsg,
           };
         }
 
@@ -341,7 +356,7 @@ function registerSearchHandlers(): void {
             companies: [],
             hasMore: false,
             totalCount: 0,
-            error: errorMsg
+            error: errorMsg,
           };
         }
 
@@ -349,7 +364,7 @@ function registerSearchHandlers(): void {
         const searchResult = await services.kgSearchService.search({
           query,
           entity_types: ['Company'],
-          limit
+          limit,
         });
 
         if (!searchResult?.success) {
@@ -357,7 +372,7 @@ function registerSearchHandlers(): void {
             companies: [],
             hasMore: false,
             totalCount: 0,
-            error: searchResult?.error || 'Search failed'
+            error: searchResult?.error || 'Search failed',
           };
         }
 
@@ -365,37 +380,40 @@ function registerSearchHandlers(): void {
           return {
             companies: [],
             hasMore: false,
-            totalCount: 0
+            totalCount: 0,
           };
         }
 
         // Transform SearchService results to CompanyOption format
-        const companies: CompanyOption[] = searchResult.data.map((result: any) => ({
-          id: result.entity.id,
-          name: result.entity.name || result.entity.properties?.name || '',
-          domain: result.entity.properties?.domain,
-          employeeCount: result.entity.properties?.employee_count,
-          isNew: false
-        }));
+        const companies: CompanyOption[] = searchResult.data.map(
+          (result: any) => ({
+            id: result.entity.id,
+            name: result.entity.name || result.entity.properties?.name || '',
+            domain: result.entity.properties?.domain,
+            employeeCount: result.entity.properties?.employee_count,
+            isNew: false,
+          })
+        );
 
         logger.debug('Company search completed', {
           query,
-          resultCount: companies.length
+          resultCount: companies.length,
         });
 
         return {
           companies,
           hasMore: companies.length >= limit,
-          totalCount: companies.length
+          totalCount: companies.length,
         };
       } catch (error) {
-        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+        const errorMsg =
+          error instanceof Error ? error.message : 'Unknown error';
         logger.error('Company search error:', error as any);
         return {
           companies: [],
           hasMore: false,
           totalCount: 0,
-          error: errorMsg
+          error: errorMsg,
         };
       }
     }
@@ -516,109 +534,100 @@ function registerWorkflowHandlers(): void {
     }
   });
 
-  ipcMain.handle(
-    'kg:workflow:mergeEntities',
-    async (_, options: any) => {
-      try {
-        const services = getCurrentServices();
+  ipcMain.handle('kg:workflow:mergeEntities', async (_, options: any) => {
+    try {
+      const services = getCurrentServices();
 
-        // Validate input
-        const validation = EntityMergeOptionsSchema.safeParse(options);
-        if (!validation.success) {
-          return {
-            success: false,
-            error: `Validation failed: ${validation.error.issues.map(e => e.message).join(', ')}`
-          };
-        }
-
-        if (!services.kgEntityMergeService) {
-          return {
-            success: false,
-            error: 'Entity merge service not available'
-          };
-        }
-
-        return await services.kgEntityMergeService.mergeEntities(validation.data);
-      } catch (error) {
-        logger.error('Workflow merge error:', error as any);
+      // Validate input
+      const validation = EntityMergeOptionsSchema.safeParse(options);
+      if (!validation.success) {
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
+          error: `Validation failed: ${validation.error.issues.map((e) => e.message).join(', ')}`,
         };
       }
+
+      if (!services.kgEntityMergeService) {
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+        };
+      }
+
+      return await services.kgEntityMergeService.mergeEntities(validation.data);
+    } catch (error) {
+      logger.error('Workflow merge error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
-  );
+  });
 
   // Preview merge without executing
-  ipcMain.handle(
-    'kg:workflow:previewMerge',
-    async (_, options: any) => {
-      try {
-        const services = getCurrentServices();
+  ipcMain.handle('kg:workflow:previewMerge', async (_, options: any) => {
+    try {
+      const services = getCurrentServices();
 
-        // Validate input
-        const validation = EntityMergeOptionsSchema.safeParse(options);
-        if (!validation.success) {
-          return {
-            success: false,
-            error: `Validation failed: ${validation.error.issues.map(e => e.message).join(', ')}`
-          };
-        }
-
-        if (!services.kgEntityMergeService) {
-          return {
-            success: false,
-            error: 'Entity merge service not available'
-          };
-        }
-
-        return await services.kgEntityMergeService.previewMerge(validation.data);
-      } catch (error) {
-        logger.error('Preview merge error:', error as any);
+      // Validate input
+      const validation = EntityMergeOptionsSchema.safeParse(options);
+      if (!validation.success) {
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: `Validation failed: ${validation.error.issues.map((e) => e.message).join(', ')}`,
         };
       }
+
+      if (!services.kgEntityMergeService) {
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+        };
+      }
+
+      return await services.kgEntityMergeService.previewMerge(validation.data);
+    } catch (error) {
+      logger.error('Preview merge error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
-  );
+  });
 
   // Find merge candidates for an entity
-  ipcMain.handle(
-    'kg:workflow:findMergeCandidates',
-    async (_, params: any) => {
-      try {
-        const services = getCurrentServices();
+  ipcMain.handle('kg:workflow:findMergeCandidates', async (_, params: any) => {
+    try {
+      const services = getCurrentServices();
 
-        // Validate input
-        const validation = FindMergeCandidatesSchema.safeParse(params);
-        if (!validation.success) {
-          return {
-            success: false,
-            error: `Validation failed: ${validation.error.issues.map(e => e.message).join(', ')}`
-          };
-        }
-
-        if (!services.kgEntityMergeService) {
-          return {
-            success: false,
-            error: 'Entity merge service not available'
-          };
-        }
-
-        return await services.kgEntityMergeService.findMergeCandidates(
-          validation.data.entityId,
-          validation.data.threshold || 0.8
-        );
-      } catch (error) {
-        logger.error('Find merge candidates error:', error as any);
+      // Validate input
+      const validation = FindMergeCandidatesSchema.safeParse(params);
+      if (!validation.success) {
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: `Validation failed: ${validation.error.issues.map((e) => e.message).join(', ')}`,
         };
       }
+
+      if (!services.kgEntityMergeService) {
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+        };
+      }
+
+      return await services.kgEntityMergeService.findMergeCandidates(
+        validation.data.entityId,
+        validation.data.threshold || 0.8
+      );
+    } catch (error) {
+      logger.error('Find merge candidates error:', error as any);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
-  );
+  });
 
   ipcMain.handle(
     'kg:workflow:import',
@@ -913,20 +922,23 @@ function registerUserHandlers(): void {
       const services = getCurrentServices();
 
       // Rate limiting check (10 contact creations per minute)
-      const rateLimitResult = rateLimiterManager.checkLimit('contact_creation', {
-        userId: params.userId || 'global'
-      });
+      const rateLimitResult = rateLimiterManager.checkLimit(
+        'contact_creation',
+        {
+          userId: params.userId || 'global',
+        }
+      );
 
       if (!rateLimitResult.allowed) {
         logger.warn('Rate limit exceeded for contact creation', {
           userId: params.userId || 'global',
-          retryAfter: rateLimitResult.retryAfter
+          retryAfter: rateLimitResult.retryAfter,
         });
         return {
           success: false,
           error: `Too many contact creation attempts. Please try again in ${rateLimitResult.retryAfter || 60} seconds.`,
           rateLimitExceeded: true,
-          retryAfter: rateLimitResult.retryAfter
+          retryAfter: rateLimitResult.retryAfter,
         };
       }
 
@@ -936,7 +948,8 @@ function registerUserHandlers(): void {
         logger.error('Payload size exceeds limit', { size: payloadSize });
         return {
           success: false,
-          error: 'Contact data is too large. Please reduce the size of notes or other fields.',
+          error:
+            'Contact data is too large. Please reduce the size of notes or other fields.',
         };
       }
 
@@ -1086,6 +1099,101 @@ function registerUserHandlers(): void {
       }
     }
   );
+
+  // Contact duplicate detection handler
+  ipcMain.handle('contact:checkDuplicates', async (_, params: any) => {
+    try {
+      const services = getCurrentServices();
+      logger.info('contact:checkDuplicates called with:', params);
+
+      if (!services.kgSearchService) {
+        return {
+          success: false,
+          error: 'Search service not available',
+        };
+      }
+
+      // Transform input to SearchService format
+      const properties: Record<string, any> = {
+        first_name: params.firstName,
+        last_name: params.lastName,
+      };
+
+      // Add emails if provided
+      if (params.emails && params.emails.length > 0) {
+        properties.emails = params.emails;
+      }
+
+      // Add phones if provided
+      if (params.phones && params.phones.length > 0) {
+        properties.phones = params.phones;
+      }
+
+      // Add optional fields
+      if (params.jobTitle) properties.job_title = params.jobTitle;
+      if (params.company) properties.company = params.company;
+
+      // Call SearchService to find duplicates
+      const searchResult = await services.kgSearchService.findDuplicates({
+        entity_type: 'Contact',
+        properties,
+        similarity_threshold: 0.7,
+        max_results: 10,
+      });
+
+      if (!searchResult.success) {
+        return {
+          success: false,
+          error: searchResult.error || 'Failed to check for duplicates',
+        };
+      }
+
+      const duplicates = searchResult.data || [];
+
+      // Transform SearchResult[] to DuplicateCheckResult
+      const hasDuplicates = duplicates.length > 0;
+      const confidence = hasDuplicates
+        ? Math.max(...duplicates.map((d) => (d.similarity || 0) * 100))
+        : 0;
+
+      const possibleDuplicates = duplicates.map((result) => ({
+        id: result.entity.id,
+        name:
+          result.entity.name ||
+          `${result.entity.properties?.first_name || ''} ${result.entity.properties?.last_name || ''}`.trim(),
+        first_name: result.entity.properties?.first_name,
+        last_name: result.entity.properties?.last_name,
+        job_title: result.entity.properties?.job_title,
+        email:
+          result.entity.properties?.email ||
+          result.entity.properties?.emails?.[0],
+        phone:
+          result.entity.properties?.phone ||
+          result.entity.properties?.phones?.[0],
+        company: result.entity.properties?.company,
+        confidence: (result.similarity || 0) * 100,
+        matchingFields: result.highlights || [],
+      }));
+
+      return {
+        success: true,
+        data: {
+          hasDuplicates,
+          confidence,
+          possibleDuplicates,
+          reasoning: hasDuplicates
+            ? `Found ${duplicates.length} potential duplicate(s) with ${confidence.toFixed(0)}% confidence`
+            : 'No duplicates found',
+        },
+      };
+    } catch (error) {
+      logger.error('Failed to check duplicates:', error as Record<string, any>);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  });
 
   ipcMain.handle('contact:addNote', async (_, params: any) => {
     try {

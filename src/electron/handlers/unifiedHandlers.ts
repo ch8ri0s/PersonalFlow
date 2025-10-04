@@ -11,6 +11,7 @@ import { logger } from '../../utils/logger';
 import { validateContactFormData } from '../../services/kg/schemas/ContactValidationSchemas';
 import { rateLimiterManager } from '../../utils/rateLimiter';
 import { z } from 'zod';
+import type { CompanyOption, CompanySearchResult } from '../../types/company.types';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -308,7 +309,7 @@ function registerSearchHandlers(): void {
   // Company search handler (used by CompanyAutocomplete)
   ipcMain.handle(
     'company:search',
-    async (_, params: { query: string; limit?: number }) => {
+    async (_, params: { query: string; limit?: number }): Promise<CompanySearchResult> => {
       try {
         // Validate input
         const CompanySearchSchema = z.object({
@@ -318,13 +319,15 @@ function registerSearchHandlers(): void {
 
         const validation = CompanySearchSchema.safeParse(params);
         if (!validation.success) {
+          const errorMsg = validation.error.issues.map(i => i.message).join(', ');
           logger.warn('Invalid company search parameters', {
             errors: validation.error.issues
           });
           return {
             companies: [],
             hasMore: false,
-            totalCount: 0
+            totalCount: 0,
+            error: errorMsg
           };
         }
 
@@ -332,11 +335,13 @@ function registerSearchHandlers(): void {
         const services = getCurrentServices();
 
         if (!services.kgSearchService) {
-          logger.error('SearchService not available for company search');
+          const errorMsg = 'Search service not available';
+          logger.error(errorMsg);
           return {
             companies: [],
             hasMore: false,
-            totalCount: 0
+            totalCount: 0,
+            error: errorMsg
           };
         }
 
@@ -347,7 +352,16 @@ function registerSearchHandlers(): void {
           limit
         });
 
-        if (!searchResult?.success || !searchResult?.data) {
+        if (!searchResult?.success) {
+          return {
+            companies: [],
+            hasMore: false,
+            totalCount: 0,
+            error: searchResult?.error || 'Search failed'
+          };
+        }
+
+        if (!searchResult?.data) {
           return {
             companies: [],
             hasMore: false,
@@ -356,7 +370,7 @@ function registerSearchHandlers(): void {
         }
 
         // Transform SearchService results to CompanyOption format
-        const companies = searchResult.data.map((result: any) => ({
+        const companies: CompanyOption[] = searchResult.data.map((result: any) => ({
           id: result.entity.id,
           name: result.entity.name || result.entity.properties?.name || '',
           domain: result.entity.properties?.domain,
@@ -375,11 +389,13 @@ function registerSearchHandlers(): void {
           totalCount: companies.length
         };
       } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
         logger.error('Company search error:', error as any);
         return {
           companies: [],
           hasMore: false,
-          totalCount: 0
+          totalCount: 0,
+          error: errorMsg
         };
       }
     }

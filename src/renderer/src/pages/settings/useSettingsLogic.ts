@@ -5,11 +5,14 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { Mail, Linkedin, User } from 'lucide-react';
-import { useSettings } from '../../hooks/app/useSettings';
+import { useSettings, Message } from '../../hooks/app/useSettings';
 import { useSettingsSearch } from '../../hooks/useSettingsSearch';
 import { usePostHogAnalytics } from '../../hooks/usePostHogAnalytics';
 import { logger } from '../../utils/logger';
-import type { IntegrationService, IntegrationActions } from '../../components/settings/types';
+import type {
+  IntegrationService,
+  IntegrationActions,
+} from '../../components/settings/types';
 
 export interface SettingsTab {
   id: string;
@@ -76,7 +79,7 @@ export interface UseSettingsLogicReturn {
   settings: any;
   isLoading: boolean;
   isSaving: boolean;
-  saveMessage: string | null;
+  saveMessage: Message | null;
 
   // Integration status
   gmailStatus: any;
@@ -130,7 +133,9 @@ export function useSettingsLogic(
   // Local state
   const [activeTab, setActiveTab] = useState<string>('general');
   const [showPromptModal, setShowPromptModal] = useState(false);
-  const [selectedPromptCategory, setSelectedPromptCategory] = useState<string | null>(null);
+  const [selectedPromptCategory, setSelectedPromptCategory] = useState<
+    string | null
+  >(null);
 
   // Track tab changes
   useEffect(() => {
@@ -143,11 +148,11 @@ export function useSettingsLogic(
   useEffect(() => {
     if (searchResults.length > 0 && searchResults[0]?.section) {
       const tabMapping: Record<string, string> = {
-        'General': 'general',
-        'Privacy': 'privacy',
-        'Integrations': 'integrations',
+        General: 'general',
+        Privacy: 'privacy',
+        Integrations: 'integrations',
         'AI Assistant': 'ai',
-        'Sync': 'sync',
+        Sync: 'sync',
       };
       const targetTab = tabMapping[searchResults[0].section];
       if (targetTab && targetTab !== activeTab) {
@@ -175,21 +180,30 @@ export function useSettingsLogic(
     },
   };
 
-  const handleTabChange = useCallback((tab: string) => {
-    setActiveTab(tab);
-    trackEvent('settings_tab_changed', { from: activeTab, to: tab });
-  }, [activeTab, trackEvent]);
+  const handleTabChange = useCallback(
+    (tab: string) => {
+      setActiveTab(tab);
+      trackEvent('settings_tab_changed', { from: activeTab, to: tab });
+    },
+    [activeTab, trackEvent]
+  );
 
-  const handleUpdateSetting = useCallback((key: string, value: any) => {
-    logger.info('Updating setting', { key, value });
-    updateSetting(key as keyof typeof settings, value);
-    trackEvent('setting_changed', { setting: key, value });
-  }, [updateSetting, trackEvent]);
+  const handleUpdateSetting = useCallback(
+    (key: string, value: any) => {
+      logger.info('Updating setting', { key, value });
+      updateSetting(key as keyof typeof settings, value);
+      trackEvent('setting_changed', { setting: key, value });
+    },
+    [updateSetting, trackEvent]
+  );
 
-  const handleThemeModeChange = useCallback((mode: 'light' | 'dark' | 'system') => {
-    setThemeMode(mode);
-    trackEvent('theme_changed', { theme: mode });
-  }, [setThemeMode, trackEvent]);
+  const handleThemeModeChange = useCallback(
+    (mode: 'light' | 'dark' | 'system') => {
+      setThemeMode(mode);
+      trackEvent('theme_changed', { theme: mode });
+    },
+    [setThemeMode, trackEvent]
+  );
 
   return {
     // State

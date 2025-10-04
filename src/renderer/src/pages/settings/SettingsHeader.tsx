@@ -9,9 +9,14 @@ import { Alert, AlertDescription } from '../../ui';
 import SettingsSearch from '../../components/settings/components/SettingsSearch';
 import useTranslation from '../../hooks/useTranslation';
 
+interface Message {
+  type: 'success' | 'error' | 'info';
+  text: string;
+}
+
 interface SettingsHeaderProps {
   isSaving: boolean;
-  saveMessage: string | null;
+  saveMessage: Message | null;
   searchQuery: string;
   onSearch: (query: string) => void;
   onSave?: () => void;
@@ -33,9 +38,7 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
           <h1 className="text-3xl font-bold tracking-tight">
             {tSettings('title')}
           </h1>
-          <p className="text-muted-foreground">
-            {tSettings('subtitle')}
-          </p>
+          <p className="text-muted-foreground">{tSettings('subtitle')}</p>
         </div>
 
         {onSave && (
@@ -61,8 +64,12 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
       </div>
 
       {saveMessage && (
-        <Alert className={saveMessage.includes('error') ? 'border-red-500' : 'border-green-500'}>
-          <AlertDescription>{saveMessage}</AlertDescription>
+        <Alert
+          className={
+            saveMessage.type === 'error' ? 'border-red-500' : 'border-green-500'
+          }
+        >
+          <AlertDescription>{saveMessage.text}</AlertDescription>
         </Alert>
       )}
     </div>

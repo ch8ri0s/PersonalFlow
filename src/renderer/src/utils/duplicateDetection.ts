@@ -1,4 +1,8 @@
-import { DuplicateCheckResult, DuplicateContact, UnifiedContactFormData } from '../types/UnifiedContactModal';
+import {
+  DuplicateCheckResult,
+  DuplicateContact,
+  UnifiedContactFormData,
+} from '../types/UnifiedContactModal';
 import { logger } from './logger';
 
 /**
@@ -8,10 +12,12 @@ import { logger } from './logger';
 /**
  * Check for duplicate contacts using LLM-based detection
  */
-export async function checkForDuplicates(formData: UnifiedContactFormData): Promise<DuplicateCheckResult> {
+// eslint-disable-next-line complexity
+export async function checkForDuplicates(
+  formData: UnifiedContactFormData
+): Promise<DuplicateCheckResult> {
   try {
-    const api = (window as any).api;
-    if (!api) {
+    if (!window.kg) {
       throw new Error('API not available');
     }
 
@@ -19,58 +25,76 @@ export async function checkForDuplicates(formData: UnifiedContactFormData): Prom
     const contactData = {
       firstName: formData.firstName?.trim() || '',
       lastName: formData.lastName?.trim() || '',
-      emails: formData.emails?.filter(e => e.value?.trim()).map(e => e.value.trim()) || [],
-      phones: formData.phones?.filter(p => p.value?.trim()).map(p => p.value.trim()) || [],
+      emails:
+        formData.emails
+          ?.filter((e) => e.value?.trim())
+          .map((e) => e.value.trim()) || [],
+      phones:
+        formData.phones
+          ?.filter((p) => p.value?.trim())
+          .map((p) => p.value.trim()) || [],
       company: formData.company?.trim() || '',
-      jobTitle: formData.jobTitle?.trim() || ''
+      jobTitle: formData.jobTitle?.trim() || '',
     };
-    
+
     // Debug the email/phone processing
     logger.debug('🔍 DUPLICATE DETECTION: Email/phone processing details:', {
       rawEmails: formData.emails,
-      filteredEmails: formData.emails?.filter(e => e.value?.trim()),
-      mappedEmails: formData.emails?.filter(e => e.value?.trim()).map(e => e.value.trim()),
+      filteredEmails: formData.emails?.filter((e) => e.value?.trim()),
+      mappedEmails: formData.emails
+        ?.filter((e) => e.value?.trim())
+        .map((e) => e.value.trim()),
       finalEmails: contactData.emails,
       rawPhones: formData.phones,
-      filteredPhones: formData.phones?.filter(p => p.value?.trim()),
-      mappedPhones: formData.phones?.filter(p => p.value?.trim()).map(p => p.value.trim()),
-      finalPhones: contactData.phones
+      filteredPhones: formData.phones?.filter((p) => p.value?.trim()),
+      mappedPhones: formData.phones
+        ?.filter((p) => p.value?.trim())
+        .map((p) => p.value.trim()),
+      finalPhones: contactData.phones,
     });
-    
+
     logger.debug('🔍 DUPLICATE DETECTION: Raw form data structure:', {
       emails: formData.emails,
       phones: formData.phones,
       emailsLength: formData.emails?.length,
       phonesLength: formData.phones?.length,
       firstEmail: formData.emails?.[0],
-      firstPhone: formData.phones?.[0]
+      firstPhone: formData.phones?.[0],
     });
-    
-    logger.debug('🔍 DUPLICATE DETECTION: Prepared contact data for backend:', contactData);
+
+    logger.debug(
+      '🔍 DUPLICATE DETECTION: Prepared contact data for backend:',
+      contactData
+    );
 
     logger.info('Checking for duplicate contacts', { contactData });
 
-    const response = await api.invoke('contact:checkDuplicates', contactData);
-    
+    const response = await window.kg.invoke(
+      'contact:checkDuplicates',
+      contactData
+    );
+
     // Handle the ServiceResult structure from IPC
-    const result = response.success ? response.data : {
-      hasDuplicates: false,
-      confidence: 0,
-      possibleDuplicates: [],
-      reasoning: response.error || 'Duplicate check failed'
-    };
-    
-    logger.info('Duplicate check completed', { 
+    const result = response.success
+      ? response.data
+      : {
+          hasDuplicates: false,
+          confidence: 0,
+          possibleDuplicates: [],
+          reasoning: response.error || 'Duplicate check failed',
+        };
+
+    logger.info('Duplicate check completed', {
       hasDuplicates: result.hasDuplicates,
       confidence: result.confidence,
-      duplicatesFound: result.possibleDuplicates?.length || 0
+      duplicatesFound: result.possibleDuplicates?.length || 0,
     });
 
     return result;
   } catch (error) {
     logger.error('Failed to check for duplicates', {
       error: error instanceof Error ? error.message : 'Unknown error',
-      formData
+      formData,
     });
 
     // Return empty result on error - don't block contact creation
@@ -78,7 +102,7 @@ export async function checkForDuplicates(formData: UnifiedContactFormData): Prom
       hasDuplicates: false,
       confidence: 0,
       possibleDuplicates: [],
-      reasoning: 'Duplicate check failed - proceeding with contact creation'
+      reasoning: 'Duplicate check failed - proceeding with contact creation',
     };
   }
 }
@@ -86,9 +110,11 @@ export async function checkForDuplicates(formData: UnifiedContactFormData): Prom
 /**
  * Get the highest confidence duplicate from a list
  */
-export function getHighestConfidenceDuplicate(duplicates: DuplicateContact[]): DuplicateContact | null {
+export function getHighestConfidenceDuplicate(
+  duplicates: DuplicateContact[]
+): DuplicateContact | null {
   if (!duplicates.length) return null;
-  
+
   return duplicates.reduce((highest, current) =>
     current.confidence > highest.confidence ? current : highest
   );
@@ -114,19 +140,26 @@ export function getConfidenceColor(confidence: number): string {
 /**
  * Determine if duplicates should trigger merge dialog
  */
-export function shouldShowMergeDialog(duplicateCheck: DuplicateCheckResult | null): boolean {
+export function shouldShowMergeDialog(
+  duplicateCheck: DuplicateCheckResult | null
+): boolean {
   if (!duplicateCheck?.hasDuplicates) return false;
-  
+
   // Show merge dialog for medium to high confidence matches
-  return duplicateCheck.confidence >= 50 && duplicateCheck.possibleDuplicates.length > 0;
+  return (
+    duplicateCheck.confidence >= 50 &&
+    duplicateCheck.possibleDuplicates.length > 0
+  );
 }
 
 /**
  * Determine if duplicates should block contact creation
  */
-export function shouldBlockCreation(duplicateCheck: DuplicateCheckResult | null): boolean {
+export function shouldBlockCreation(
+  duplicateCheck: DuplicateCheckResult | null
+): boolean {
   if (!duplicateCheck?.hasDuplicates) return false;
-  
+
   // Block creation for very high confidence matches (likely exact duplicates)
   return duplicateCheck.confidence >= 95;
 }
@@ -134,7 +167,9 @@ export function shouldBlockCreation(duplicateCheck: DuplicateCheckResult | null)
 /**
  * Get user-friendly duplicate detection summary
  */
-export function getDuplicateSummary(duplicateCheck: DuplicateCheckResult): string {
+export function getDuplicateSummary(
+  duplicateCheck: DuplicateCheckResult
+): string {
   if (!duplicateCheck.hasDuplicates) {
     return 'No duplicates found';
   }
@@ -155,10 +190,10 @@ export function getDuplicateSummary(duplicateCheck: DuplicateCheckResult): strin
 export function getMatchingSummary(duplicate: DuplicateContact): string {
   const fields = duplicate.matchingFields;
   if (fields.length === 0) return 'Similar contact';
-  
+
   if (fields.length === 1) return `Matching ${fields[0]}`;
   if (fields.length === 2) return `Matching ${fields.join(' and ')}`;
-  
+
   return `Matching ${fields.slice(0, -1).join(', ')}, and ${fields.slice(-1)}`;
 }
 
@@ -166,12 +201,14 @@ export function getMatchingSummary(duplicate: DuplicateContact): string {
  * Debounced duplicate check to avoid excessive API calls
  */
 export class DuplicateChecker {
-  private timeoutId: NodeJS.Timeout | null = null;
+  private timeoutId: ReturnType<typeof setTimeout> | null = null;
   private lastCheck: Promise<DuplicateCheckResult> | null = null;
-  
+
   constructor(private debounceMs: number = 500) {}
 
-  async checkDebounced(formData: UnifiedContactFormData): Promise<DuplicateCheckResult> {
+  async checkDebounced(
+    formData: UnifiedContactFormData
+  ): Promise<DuplicateCheckResult> {
     return new Promise((resolve, reject) => {
       // Clear existing timeout
       if (this.timeoutId) {

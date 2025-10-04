@@ -15,10 +15,8 @@ import {
   Globe,
   Mail,
   CheckCircle2,
-  XCircle,
   Loader2,
   AlertCircle,
-  ArrowRight,
   User,
 } from 'lucide-react';
 import { logger } from '../../utils/logger';
@@ -87,7 +85,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
       setIsExtracting(true);
       logger.info('Starting company extraction for review...');
 
-      const response = (await (window as any).api.invoke(
+      const response = (await window.kg.invoke(
         'company:extractCompaniesForReview'
       )) as any;
 
@@ -168,7 +166,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
         count: companiesToCreate.length,
       });
 
-      const response = (await (window as any).api.invoke(
+      const response = (await window.kg.invoke(
         'company:batchCreateCompanies',
         companiesToCreate
       )) as any;

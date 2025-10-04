@@ -1,11 +1,6 @@
+/* eslint-disable max-lines, max-lines-per-function, complexity, react/jsx-max-depth */
 import React, { FC, useState, useEffect } from 'react';
-import {
-  Shield,
-  Info,
-  Trash2,
-  Activity,
-  AlertTriangle,
-} from 'lucide-react';
+import { Shield, Info, Trash2, Activity, AlertTriangle } from 'lucide-react';
 import {
   Button,
   Switch,
@@ -67,10 +62,9 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
   const loadAnalyticsStatus = async () => {
     try {
-      const api = (window as any).api;
-      if (!api) return;
+      if (!window.kg) return;
 
-      const response = await api.invoke('analytics:getStatus');
+      const response = await window.kg.invoke('analytics:getStatus');
       if (response?.success) {
         setAnalyticsStatus(response.data);
       }
@@ -85,21 +79,20 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
     // Save settings and update consent
     try {
-      const api = (window as any).api;
-      if (api) {
+      if (window.kg) {
         // Update consent first
         const analyticsConsent = {
           analyticsEnabled: checked, // When debug traces are enabled, we might enable basic analytics
           allowErrorReporting: checked,
-          allowUsageMetrics: false // Keep usage metrics separate from debug traces
+          allowUsageMetrics: false, // Keep usage metrics separate from debug traces
         };
-        await api.invoke('analytics:requestConsent', analyticsConsent);
-        
-        // Save the debugTraces setting separately 
-        await api.saveSettings({ debugTraces: checked });
-        
+        await window.kg.invoke('analytics:requestConsent', analyticsConsent);
+
+        // Save the debugTraces setting separately
+        await window.kg.saveSettings({ debugTraces: checked });
+
         // Wait a moment for the service to process the consent change
-        await new Promise(resolve => window.setTimeout(resolve, 200));
+        await new Promise((resolve) => window.setTimeout(resolve, 200));
         await loadAnalyticsStatus();
       }
     } catch {
@@ -179,13 +172,15 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 Enable LLM Observability (Opik)
               </Label>
               <p className="text-sm text-muted-foreground">
-                Send local LLM performance metrics to Opik for debugging and monitoring.
-                Requires OPIK_API_KEY environment variable.
+                Send local LLM performance metrics to Opik for debugging and
+                monitoring. Requires OPIK_API_KEY environment variable.
               </p>
             </div>
             <Switch
               checked={settings.opikEnabled || false}
-              onCheckedChange={(checked) => onSettingsChange({ opikEnabled: checked })}
+              onCheckedChange={(checked) =>
+                onSettingsChange({ opikEnabled: checked })
+              }
             />
           </div>
 
@@ -217,15 +212,11 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                     <div className="space-y-2 text-sm">
                       <div className="flex items-center justify-between">
                         <span>Events (24h):</span>
-                        <span>
-                          {analyticsStatus.localEventsCount} pending
-                        </span>
+                        <span>{analyticsStatus.localEventsCount} pending</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>Data Retention:</span>
-                        <span>
-                          {analyticsStatus.dataRetentionDays} days
-                        </span>
+                        <span>{analyticsStatus.dataRetentionDays} days</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>Consent Given:</span>
@@ -335,7 +326,6 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           )}
         </DialogContent>
       </Dialog>
-
     </>
   );
 };

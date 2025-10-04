@@ -1,5 +1,8 @@
 import { logger } from './logger';
-import type { CompanyOption, CompanySearchResult } from '../../../types/company.types';
+import type {
+  CompanyOption,
+  CompanySearchResult,
+} from '../../../types/company.types';
 
 /**
  * Utility functions for company autocomplete functionality
@@ -8,10 +11,12 @@ import type { CompanyOption, CompanySearchResult } from '../../../types/company.
 /**
  * Search for companies with autocomplete
  */
-export async function searchCompanies(query: string, limit: number = 10): Promise<CompanySearchResult> {
+export async function searchCompanies(
+  query: string,
+  limit: number = 10
+): Promise<CompanySearchResult> {
   try {
-    const api = (window as any).api;
-    if (!api) {
+    if (!window.kg) {
       throw new Error('API not available');
     }
 
@@ -19,31 +24,31 @@ export async function searchCompanies(query: string, limit: number = 10): Promis
       return {
         companies: [],
         hasMore: false,
-        totalCount: 0
+        totalCount: 0,
       };
     }
 
     logger.debug('Searching companies', { query, limit });
 
-    const result = await api.invoke('company:search', { query, limit });
-    
-    logger.debug('Company search completed', { 
+    const result = await window.kg.invoke('company:search', { query, limit });
+
+    logger.debug('Company search completed', {
       query,
       resultCount: result.companies.length,
-      hasMore: result.hasMore
+      hasMore: result.hasMore,
     });
 
     return result;
   } catch (error) {
     logger.error('Failed to search companies', {
       error: error instanceof Error ? error.message : 'Unknown error',
-      query
+      query,
     });
 
     return {
       companies: [],
       hasMore: false,
-      totalCount: 0
+      totalCount: 0,
     };
   }
 }
@@ -54,34 +59,46 @@ export async function searchCompanies(query: string, limit: number = 10): Promis
 export function extractCompanyFromDomain(email: string): string {
   try {
     if (!email || !email.includes('@')) return '';
-    
+
     const domain = email.split('@')[1].toLowerCase();
-    
+
     // Skip common email providers
     const commonProviders = [
-      'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com',
-      'icloud.com', 'aol.com', 'live.com', 'msn.com',
-      'comcast.net', 'verizon.net', 'att.net'
+      'gmail.com',
+      'yahoo.com',
+      'hotmail.com',
+      'outlook.com',
+      'icloud.com',
+      'aol.com',
+      'live.com',
+      'msn.com',
+      'comcast.net',
+      'verizon.net',
+      'att.net',
     ];
-    
+
     if (commonProviders.includes(domain)) {
       return '';
     }
-    
+
     // Remove common TLDs and convert to title case
     const companyName = domain
       .replace(/\.(com|org|net|edu|gov|co\.uk|co|io|ai|ly)$/, '')
       .split('.')
-      .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(' ');
-    
-    logger.debug('Extracted company from domain', { email, domain, companyName });
-    
+
+    logger.debug('Extracted company from domain', {
+      email,
+      domain,
+      companyName,
+    });
+
     return companyName;
   } catch (error) {
     logger.error('Failed to extract company from domain', {
       error: error instanceof Error ? error.message : 'Unknown error',
-      email
+      email,
     });
     return '';
   }
@@ -92,14 +109,14 @@ export function extractCompanyFromDomain(email: string): string {
  */
 export function getCompanySuggestionsFromEmails(emails: string[]): string[] {
   const suggestions = new Set<string>();
-  
-  emails.forEach(email => {
+
+  emails.forEach((email) => {
     const company = extractCompanyFromDomain(email);
     if (company) {
       suggestions.add(company);
     }
   });
-  
+
   return Array.from(suggestions);
 }
 
@@ -108,13 +125,13 @@ export function getCompanySuggestionsFromEmails(emails: string[]): string[] {
  */
 export function formatCompanyOption(company: CompanyOption): string {
   let display = company.name;
-  
+
   const details: string[] = [];
-  
+
   if (company.domain) {
     details.push(company.domain);
   }
-  
+
   if (company.employeeCount) {
     if (company.employeeCount === 1) {
       details.push('1 employee');
@@ -122,11 +139,11 @@ export function formatCompanyOption(company: CompanyOption): string {
       details.push(`${company.employeeCount.toLocaleString()} employees`);
     }
   }
-  
+
   if (details.length > 0) {
     display += ` • ${details.join(' • ')}`;
   }
-  
+
   return display;
 }
 
@@ -137,34 +154,46 @@ export function createNewCompanyOption(name: string): CompanyOption {
   return {
     id: `new-${Date.now()}`,
     name: name.trim(),
-    isNew: true
+    isNew: true,
   };
 }
 
 /**
  * Validate company name
  */
-export function validateCompanyName(name: string): { isValid: boolean; error?: string } {
+export function validateCompanyName(name: string): {
+  isValid: boolean;
+  error?: string;
+} {
   const trimmed = name.trim();
-  
+
   if (!trimmed) {
     return { isValid: false, error: 'Company name is required' };
   }
-  
+
   if (trimmed.length < 2) {
-    return { isValid: false, error: 'Company name must be at least 2 characters' };
+    return {
+      isValid: false,
+      error: 'Company name must be at least 2 characters',
+    };
   }
-  
+
   if (trimmed.length > 100) {
-    return { isValid: false, error: 'Company name must be less than 100 characters' };
+    return {
+      isValid: false,
+      error: 'Company name must be less than 100 characters',
+    };
   }
-  
+
   // Check for invalid characters
   const invalidChars = /[<>{}[\]\\]/;
   if (invalidChars.test(trimmed)) {
-    return { isValid: false, error: 'Company name contains invalid characters' };
+    return {
+      isValid: false,
+      error: 'Company name contains invalid characters',
+    };
   }
-  
+
   return { isValid: true };
 }
 
@@ -172,12 +201,15 @@ export function validateCompanyName(name: string): { isValid: boolean; error?: s
  * Debounced company search to avoid excessive API calls
  */
 export class CompanySearcher {
-  private timeoutId: NodeJS.Timeout | null = null;
+  private timeoutId: ReturnType<typeof setTimeout> | null = null;
   private lastSearch: Promise<CompanySearchResult> | null = null;
-  
+
   constructor(private debounceMs: number = 300) {}
 
-  async searchDebounced(query: string, limit?: number): Promise<CompanySearchResult> {
+  async searchDebounced(
+    query: string,
+    limit?: number
+  ): Promise<CompanySearchResult> {
     return new Promise((resolve, reject) => {
       // Clear existing timeout
       if (this.timeoutId) {

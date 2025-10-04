@@ -61,6 +61,7 @@ export interface Services {
   kgSearchService: any | null;        // SearchService - unified search
   kgIntelligenceService: any | null;  // IntelligenceService - AI/ML features
   kgWorkflowService: any | null;      // WorkflowService - business workflows
+  kgEntityMergeService: any | null;   // EntityMergeService - entity merging workflows
   kgSettingsService: any | null;      // SettingsService - settings as KG entities
   kgUserService: any | null;          // UserService - user management as KG entities
 }

@@ -97,21 +97,21 @@ export const InformationStep: React.FC<InformationStepProps> = ({
       newErrors.lastName = 'Last name is required';
     }
 
-    // Email validation (optional)
+    // Email validation (optional) - RFC 5322 compliant
     const validEmails = formData.emails?.filter((email: any) => email.value?.trim()) || [];
     if (validEmails.length > 0) {
-      const invalidEmails = validEmails.filter((email: any) => 
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)
+      const invalidEmails = validEmails.filter((email: any) =>
+        !/^[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(email.value)
       );
       if (invalidEmails.length > 0) {
         newErrors.emails = 'Please enter valid email addresses';
       }
     }
 
-    // Phone validation (if provided)
+    // Phone validation (if provided) - More permissive for international formats
     const validPhones = formData.phones?.filter((phone: any) => phone.value?.trim()) || [];
-    const invalidPhones = validPhones.filter((phone: any) => 
-      !/^[\+]?[1-9][\d]{0,15}$/.test(phone.value.replace(/[\s\-\(\)]/g, ''))
+    const invalidPhones = validPhones.filter((phone: any) =>
+      !/^[\+]?[\d\s\-\(\)]{7,20}$/.test(phone.value)
     );
     if (invalidPhones.length > 0) {
       newErrors.phones = 'Please enter valid phone numbers';
@@ -183,9 +183,12 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                   onChange={(e) => updateField('firstName', e.target.value)}
                   className={errors.firstName ? 'border-red-500' : ''}
                   placeholder="Enter first name"
+                  aria-required="true"
+                  aria-invalid={!!errors.firstName}
+                  aria-describedby={errors.firstName ? 'firstName-error' : undefined}
                 />
                 {errors.firstName && (
-                  <p className="text-sm text-red-600 mt-1">{errors.firstName}</p>
+                  <p id="firstName-error" role="alert" className="text-sm text-red-600 mt-1">{errors.firstName}</p>
                 )}
               </div>
 
@@ -197,9 +200,12 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                   onChange={(e) => updateField('lastName', e.target.value)}
                   className={errors.lastName ? 'border-red-500' : ''}
                   placeholder="Enter last name"
+                  aria-required="true"
+                  aria-invalid={!!errors.lastName}
+                  aria-describedby={errors.lastName ? 'lastName-error' : undefined}
                 />
                 {errors.lastName && (
-                  <p className="text-sm text-red-600 mt-1">{errors.lastName}</p>
+                  <p id="lastName-error" role="alert" className="text-sm text-red-600 mt-1">{errors.lastName}</p>
                 )}
               </div>
             </div>

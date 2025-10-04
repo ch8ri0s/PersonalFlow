@@ -11,9 +11,9 @@ import type { Contact } from '../../types/contacts';
 const prepareContactData = (contact: Contact) => ({
   firstName: contact.first_name,
   lastName: contact.last_name,
-  jobTitle: contact.job_title,
-  company: contact.company,
-  notes: contact.notes,
+  jobTitle: contact.job_title ?? undefined,
+  company: contact.company ?? undefined,
+  notes: contact.notes ?? undefined,
   emails: contact.emails?.map((e: any) => ({
     value: e.email,
     isPrimary: e.is_primary,
@@ -22,7 +22,7 @@ const prepareContactData = (contact: Contact) => ({
     value: p.phone,
     isPrimary: p.is_primary,
   })),
-  linkedinUrl: contact.linkedin,
+  linkedinUrl: contact.linkedin ?? undefined,
 });
 
 interface ContactDetailModalsProps {
@@ -64,7 +64,10 @@ export const ContactDetailModals: React.FC<ContactDetailModalsProps> = ({
     )}
 
     <ContactDeleteModal
-      deleteModal={deleteModal}
+      isOpen={deleteModal.isOpen}
+      contactName={deleteModal.contactName}
+      isDeleting={deleteModal.isDeleting}
+      hasRelatedData={deleteModal.hasRelatedData}
       onClose={closeDeleteModal}
       onConfirm={confirmDelete}
     />

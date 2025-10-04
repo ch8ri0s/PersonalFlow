@@ -153,7 +153,8 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => removeEmail(index)}
-                  className="h-8 w-8 p-0 text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                  className="h-11 w-11 p-0 text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                  aria-label={`Remove email ${email.value}`}
                 >
                   <X className="w-4 h-4" />
                 </Button>
@@ -221,7 +222,8 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => removePhone(index)}
-                  className="h-8 w-8 p-0 text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                  className="h-11 w-11 p-0 text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                  aria-label={`Remove phone ${phone.value}`}
                 >
                   <X className="w-4 h-4" />
                 </Button>

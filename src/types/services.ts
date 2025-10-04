@@ -684,6 +684,7 @@ export interface Services {
   kgSearchService: any | null; // SearchService
   kgIntelligenceService: any | null; // IntelligenceService
   kgWorkflowService: any | null; // WorkflowService
+  kgEntityMergeService: any | null; // EntityMergeService (workflow-specific)
   kgSettingsService: any | null; // KG SettingsService
   kgUserService: any | null; // KG UserService
 }

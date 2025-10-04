@@ -1,13 +1,13 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Building2, ChevronDown, Loader2 } from 'lucide-react';
-import { 
-  searchCompanies, 
-  extractCompanyFromDomain, 
+import { Building2, ChevronDown, Loader2, AlertCircle } from 'lucide-react';
+import {
+  searchCompanies,
+  extractCompanyFromDomain,
   getCompanySuggestionsFromEmails,
   validateCompanyName,
-  CompanySearcher,
-  CompanyOption
+  CompanySearcher
 } from '../utils/companyAutocomplete';
+import type { CompanyOption } from '../../../types/company.types';
 import { logger } from '../utils/logger';
 
 interface CompanyAutocompleteProps {
@@ -28,7 +28,8 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = ({
   const [options, setOptions] = useState<CompanyOption[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  
+  const [error, setError] = useState<string | null>(null);
+
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searcherRef = useRef(new CompanySearcher(300));
@@ -38,13 +39,21 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = ({
     if (query.trim().length < 2) {
       setOptions([]);
       setShowDropdown(false);
+      setError(null);
       return;
     }
 
     setIsLoading(true);
+    setError(null);
     try {
       const result = await searcherRef.current.searchDebounced(query, 10);
-      
+
+      // Check for errors from backend
+      if (result.error) {
+        setError(result.error);
+        logger.warn('Company search returned error', { error: result.error, query });
+      }
+
       // Add domain-based suggestions from emails
       const domainSuggestions = getCompanySuggestionsFromEmails(emails);
       const domainOptions: CompanyOption[] = domainSuggestions
@@ -68,14 +77,13 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = ({
       ];
 
       setOptions(allOptions);
-      setShowDropdown(allOptions.length > 0);
+      setShowDropdown(allOptions.length > 0 || !!result.error);
     } catch (error) {
-      logger.error('Company search failed', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        query
-      });
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+      setError(errorMsg);
+      logger.error('Company search failed', { error: errorMsg, query });
       setOptions([]);
-      setShowDropdown(false);
+      setShowDropdown(true); // Show dropdown to display error
     } finally {
       setIsLoading(false);
     }
@@ -170,11 +178,17 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = ({
       </div>
 
       {/* Dropdown */}
-      {showDropdown && options.length > 0 && (
+      {showDropdown && (options.length > 0 || error) && (
         <div
           ref={dropdownRef}
           className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg max-h-60 overflow-y-auto"
         >
+          {error && (
+            <div className="px-3 py-2 text-sm text-red-600 dark:text-red-400 flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-700">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
           {options.map((option, index) => (
             <button
               key={option.id || index}
@@ -190,8 +204,8 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = ({
                     <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                       {option.domain && `${option.domain} • `}
                       {option.employeeCount && (
-                        option.employeeCount === 1 
-                          ? '1 employee' 
+                        option.employeeCount === 1
+                          ? '1 employee'
                           : `${option.employeeCount.toLocaleString()} employees`
                       )}
                     </div>

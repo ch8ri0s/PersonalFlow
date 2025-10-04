@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -13,6 +13,7 @@ import { InformationStep } from './steps/InformationStep';
 import { DeduplicationStep } from './steps/DeduplicationStep';
 import { CompanyStep } from './steps/CompanyStep';
 import { logger } from '../../utils/logger';
+import { sanitizeText } from '../../utils/sanitizer';
 
 export interface ContactModalProps {
   mode: 'create' | 'update';
@@ -196,6 +197,36 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     }
   }, [isFirstStep, currentStepIndex, currentStep, availableSteps]);
 
+  // Sanitize all text inputs before submission
+  const sanitizeContactData = useCallback((data: any) => {
+    const sanitized = { ...data };
+
+    // Sanitize text fields
+    if (sanitized.firstName) sanitized.firstName = sanitizeText(sanitized.firstName);
+    if (sanitized.lastName) sanitized.lastName = sanitizeText(sanitized.lastName);
+    if (sanitized.jobTitle) sanitized.jobTitle = sanitizeText(sanitized.jobTitle);
+    if (sanitized.notes) sanitized.notes = sanitizeText(sanitized.notes);
+    if (sanitized.companyName) sanitized.companyName = sanitizeText(sanitized.companyName);
+
+    // Sanitize email addresses (allow @ and .)
+    if (sanitized.emails && Array.isArray(sanitized.emails)) {
+      sanitized.emails = sanitized.emails.map((email: any) => ({
+        ...email,
+        value: sanitizeText(email.value)
+      }));
+    }
+
+    // Sanitize phone numbers (allow +, -, (, ), spaces)
+    if (sanitized.phones && Array.isArray(sanitized.phones)) {
+      sanitized.phones = sanitized.phones.map((phone: any) => ({
+        ...phone,
+        value: sanitizeText(phone.value)
+      }));
+    }
+
+    return sanitized;
+  }, []);
+
   const handleSubmit = useCallback(async (finalData?: any) => {
     // Ensure we have the information step data
     const informationData = workflowData.information || {
@@ -208,16 +239,20 @@ export const ContactModal: React.FC<ContactModalProps> = ({
       meetingIds: contactData.meetingIds || []
     };
 
+    // Sanitize all data before submission
+    const sanitizedInformation = sanitizeContactData(informationData);
+    const sanitizedFinalData = finalData ? sanitizeContactData(finalData) : undefined;
+
     const submissionData = {
       workflowData: {
-        information: informationData,
+        information: sanitizedInformation,
         ...workflowData,
-        ...(finalData && { company: finalData })
+        ...(sanitizedFinalData && { company: sanitizedFinalData })
       }
     };
 
-    logger.debug('ContactModal: Submitting contact', { 
-      mode, 
+    logger.debug('ContactModal: Submitting contact', {
+      mode,
       submissionData,
       originalContactData: contactData,
       originalWorkflowData: workflowData,
@@ -234,7 +269,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     } finally {
       setIsSubmitting(false);
     }
-  }, [contactData, workflowData, mode, onSubmit, onOpenChange]);
+  }, [contactData, workflowData, mode, onSubmit, onOpenChange, sanitizeContactData]);
 
   const handleClose = useCallback(() => {
     if (!isSubmitting) {

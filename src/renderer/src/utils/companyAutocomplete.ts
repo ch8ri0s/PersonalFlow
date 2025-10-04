@@ -1,18 +1,5 @@
 import { logger } from './logger';
-
-export interface CompanyOption {
-  id: string;
-  name: string;
-  domain?: string;
-  employeeCount?: number;
-  isNew?: boolean;
-}
-
-export interface CompanySearchResult {
-  companies: CompanyOption[];
-  hasMore: boolean;
-  totalCount: number;
-}
+import type { CompanyOption, CompanySearchResult } from '../../../types/company.types';
 
 /**
  * Utility functions for company autocomplete functionality

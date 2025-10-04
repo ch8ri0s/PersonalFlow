@@ -36,10 +36,26 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
     {showEditModal && editingContact && (
       <StreamlinedContactModal
         open={showEditModal}
-        contact={editingContact}
-        onClose={onCloseModals}
-        onSubmit={(data) => onUpdateContact(editingContact.id, data)}
-        isSubmitting={submitting}
+        onOpenChange={(open) => !open && onCloseModals()}
+        contactId={editingContact.id}
+        isEditMode={true}
+        initialData={{
+          firstName: editingContact.first_name,
+          lastName: editingContact.last_name,
+          jobTitle: editingContact.job_title ?? undefined,
+          company: editingContact.company ?? undefined,
+          notes: editingContact.notes ?? undefined,
+          emails: editingContact.emails?.map((e: any) => ({
+            value: e.email,
+            isPrimary: e.is_primary,
+          })),
+          phones: editingContact.phones?.map((p: any) => ({
+            value: p.phone,
+            isPrimary: p.is_primary,
+          })),
+          linkedinUrl: editingContact.linkedin ?? undefined,
+        }}
+        onSuccess={() => onCloseModals()}
       />
     )}
   </>

@@ -1,0 +1,155 @@
+/**
+ * OAuth Callback Server
+ * Lightweight HTTP server on port 8080 to handle OAuth redirects
+ * Forwards callbacks to the main Electron window
+ */
+
+import { createServer, IncomingMessage, ServerResponse } from 'http';
+import { URL } from 'url';
+import { BrowserWindow } from 'electron';
+import { logger } from '../utils/logger';
+
+let server: ReturnType<typeof createServer> | null = null;
+let mainWindow: BrowserWindow | null = null;
+
+/**
+ * Start OAuth callback server on port 8080
+ */
+export function startOAuthCallbackServer(window: BrowserWindow): void {
+  mainWindow = window;
+
+  if (server) {
+    logger.warn('OAuth callback server already running');
+    return;
+  }
+
+  server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url || '', 'http://localhost:8080');
+
+    // Handle both /oauth/callback and /auth/google/callback paths
+    if (url.pathname === '/oauth/callback' || url.pathname === '/auth/google/callback') {
+      handleOAuthCallback(url, res);
+    } else {
+      // Return 404 for other paths
+      res.writeHead(404, { 'Content-Type': 'text/html' });
+      res.end('<html><body><h1>404 Not Found</h1></body></html>');
+    }
+  });
+
+  server.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EADDRINUSE') {
+      logger.error('Port 8080 is already in use - OAuth callbacks may not work');
+    } else {
+      logger.error('OAuth callback server error:', error);
+    }
+  });
+
+  server.listen(8080, () => {
+    logger.info('OAuth callback server listening on http://localhost:8080');
+  });
+}
+
+/**
+ * Handle OAuth callback and redirect to Electron app
+ */
+function handleOAuthCallback(url: URL, res: ServerResponse): void {
+  try {
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    const error = url.searchParams.get('error');
+
+    logger.info('OAuth callback received', {
+      hasCode: !!code,
+      hasState: !!state,
+      error: error || undefined
+    });
+
+    // Send success response to browser
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>Authorization Complete</title>
+          <style>
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              min-height: 100vh;
+              margin: 0;
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            }
+            .container {
+              background: white;
+              padding: 40px;
+              border-radius: 10px;
+              box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+              text-align: center;
+              max-width: 400px;
+            }
+            h1 {
+              color: #333;
+              margin-bottom: 10px;
+            }
+            p {
+              color: #666;
+              margin-bottom: 20px;
+            }
+            .success-icon {
+              font-size: 48px;
+              margin-bottom: 20px;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="success-icon">✓</div>
+            <h1>Authorization Complete</h1>
+            <p>You can close this window and return to the app.</p>
+            <script>
+              // Auto-close after 3 seconds
+              setTimeout(() => window.close(), 3000);
+            </script>
+          </div>
+        </body>
+      </html>
+    `);
+
+    // Forward to Electron window
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      // Build the URL for the renderer
+      const currentUrl = mainWindow.webContents.getURL();
+      const baseUrl = currentUrl.split('#')[0];
+      const queryString = url.searchParams.toString();
+      const rendererUrl = `${baseUrl}#/oauth/callback?${queryString}`;
+
+      logger.info('Redirecting Electron window to:', { rendererUrl });
+      mainWindow.loadURL(rendererUrl).catch((error) => {
+        logger.error('Failed to load OAuth callback URL:', error);
+      });
+      mainWindow.focus();
+    } else {
+      logger.error('Main window not available for OAuth redirect');
+    }
+  } catch (error) {
+    logger.error('Error handling OAuth callback:', error as Error);
+    res.writeHead(500, { 'Content-Type': 'text/html' });
+    res.end('<html><body><h1>500 Internal Server Error</h1></body></html>');
+  }
+}
+
+/**
+ * Stop OAuth callback server
+ */
+export function stopOAuthCallbackServer(): void {
+  if (server) {
+    server.close(() => {
+      logger.info('OAuth callback server stopped');
+    });
+    server = null;
+  }
+  mainWindow = null;
+}

@@ -4,17 +4,9 @@
  */
 
 import React, { FC } from 'react';
-import { TabsContent } from '../../ui';
 import { SettingsHeader } from './SettingsHeader';
 import { SettingsTabs } from './SettingsTabs';
 import { useSettingsLogic } from './useSettingsLogic';
-
-// Import existing panels (already modularized)
-import IntegrationsPanel from '../../components/settings/panels/IntegrationsPanel';
-import AISettingsPanel from '../../components/settings/panels/AISettingsPanel';
-import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettingsPanel';
-import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
-import SyncSettingsPanel from '../../components/settings/panels/SyncSettingsPanel';
 import PromptManagementModal from '../../components/settings/modals/PromptManagementModal';
 import { ServiceStatusDebug } from '../../components/ServiceStatusDebug';
 
@@ -73,51 +65,18 @@ export const SettingsPage: FC<SettingsPageProps> = ({
         onSearch={handleSearch}
       />
 
-      <SettingsTabs activeTab={activeTab} onTabChange={setActiveTab} />
-
-      <div className="mt-6">
-        <TabsContent value="general">
-          <GeneralSettingsPanel
-            settings={settings}
-            themeMode={themeMode}
-            onSettingChange={updateSetting}
-            onThemeModeChange={setThemeMode}
-            showMessage={showMessage}
-          />
-        </TabsContent>
-
-        <TabsContent value="privacy">
-          <PrivacySettingsPanel
-            settings={settings}
-            onSettingChange={updateSetting}
-            showMessage={showMessage}
-          />
-        </TabsContent>
-
-        <TabsContent value="integrations">
-          <IntegrationsPanel
-            services={integrationServices}
-            actions={integrationActions}
-            onShowMessage={showMessage}
-          />
-        </TabsContent>
-
-        <TabsContent value="ai">
-          <AISettingsPanel
-            settings={settings}
-            onSettingsChange={(changes) => {
-              Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(key, value);
-              });
-            }}
-            onPromptManagement={() => setShowPromptModal(true)}
-          />
-        </TabsContent>
-
-        <TabsContent value="sync">
-          <SyncSettingsPanel />
-        </TabsContent>
-      </div>
+      <SettingsTabs
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        settings={settings}
+        themeMode={themeMode}
+        updateSetting={updateSetting}
+        setThemeMode={setThemeMode}
+        showMessage={showMessage}
+        setShowPromptModal={setShowPromptModal}
+        integrationServices={integrationServices}
+        integrationActions={integrationActions}
+      />
 
       {showPromptModal && (
         <PromptManagementModal

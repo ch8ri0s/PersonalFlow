@@ -19,12 +19,28 @@ export interface ContactCreationWorkflowOptions {
   contact_data: {
     first_name: string;
     last_name: string;
+    // Email fields - accept both formats
     email?: string;
+    emails?: Array<{ address: string; type?: string; is_primary?: boolean; is_verified?: boolean }>;
+    // Phone fields - accept both formats
     phone?: string;
+    phones?: Array<{ number: string; type?: string; is_primary?: boolean; country_code?: string }>;
+    // Company field
     company?: string;
+    company_id?: string;
+    // Title fields - accept both job_title and title
     title?: string;
+    job_title?: string;
+    // LinkedIn
     linkedin_url?: string;
+    // Additional fields
+    notes?: string;
+    tags?: string[];
+    meetingIds?: string[];
+    meeting_ids?: string[];
+    // Any other properties passed from frontend
     properties?: Record<string, any>;
+    [key: string]: any; // Accept any additional fields
   };
   auto_deduplicate?: boolean;
   skip_deduplication?: boolean;
@@ -215,18 +231,31 @@ export class ContactWorkflowService extends BaseService {
             'create_entity'
           );
 
+          // Normalize field names - accept data as-is from frontend
+          const contactProperties = {
+            first_name: contact_data.first_name,
+            last_name: contact_data.last_name,
+            // Accept both email formats (backward compatibility)
+            email: contact_data.email,
+            emails: contact_data.emails,
+            phone: contact_data.phone,
+            phones: contact_data.phones,
+            // Accept job_title OR title (frontend uses job_title, some legacy code uses title)
+            title: contact_data.title || contact_data.job_title,
+            job_title: contact_data.job_title || contact_data.title,
+            company: contact_data.company,
+            linkedin_url: contact_data.linkedin_url,
+            // Pass through any additional fields from frontend
+            notes: contact_data.notes,
+            tags: contact_data.tags,
+            meetingIds: contact_data.meetingIds || contact_data.meeting_ids,
+            // Spread any other properties
+            ...contact_data.properties,
+          };
+
           const contactResult = await this.entityService.createEntity(
             'Contact',
-            {
-              first_name: contact_data.first_name,
-              last_name: contact_data.last_name,
-              email: contact_data.email,
-              phone: contact_data.phone,
-              company: contact_data.company,
-              title: contact_data.title,
-              linkedin_url: contact_data.linkedin_url,
-              ...contact_data.properties,
-            },
+            contactProperties,
             { userId: user_id } as CreateEntityOptions
           );
 

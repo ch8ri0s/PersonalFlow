@@ -9,6 +9,7 @@ const Settings = lazy(() => import('../pages/Settings'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 const ContactDetail = lazy(() => import('../pages/ContactDetail'));
 const Network = lazy(() => import('../pages/Network'));
+const OAuthCallback = lazy(() => import('../pages/OAuthCallback'));
 
 // Layout
 import { AppLayout } from './AppLayout';
@@ -102,6 +103,14 @@ export const AppRoutes: React.FC = () => {
               <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
             </Suspense>
           </AppLayout>
+        }
+      />
+      <Route
+        path="/oauth/callback"
+        element={
+          <Suspense fallback={<PageLoading />}>
+            <OAuthCallback />
+          </Suspense>
         }
       />
       <Route

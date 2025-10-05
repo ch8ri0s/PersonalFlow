@@ -10,6 +10,7 @@ import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
 import type { EntityService, Entity } from '../EntityService';
 import type { SettingsService } from '../SettingsService';
+import keychain from '../../../utils/keychain';
 
 export interface OAuthConfig {
   provider: 'gmail';
@@ -146,8 +147,8 @@ export class GmailService {
         stateData.code_verifier
       );
 
-      // Store tokens as encrypted Setting entity
-      const tokenEntity = await this.storeTokens(
+      // Store tokens securely in system keychain
+      await this.storeTokens(
         stateData.integration_id,
         tokens
       );
@@ -155,14 +156,14 @@ export class GmailService {
       // Get user info
       const userInfo = await this.getUserInfo(tokens.access_token);
 
-      // Update Integration entity
+      // Update Integration entity with metadata only (no tokens!)
       await this.entityService.updateEntity({
         id: stateData.integration_id,
         data: {
           status: 'connected',
           user_email: userInfo.email,
           user_id: userInfo.id,
-          token_entity_id: tokenEntity.id,
+          user_name: userInfo.name,
           authorized_at: new Date()
         }
       });
@@ -200,15 +201,12 @@ export class GmailService {
         throw new Error('Integration not found');
       }
 
-      // Get current tokens
-      const tokenEntity = await this.entityService.getEntity(
-        integration.data.properties.token_entity_id
-      );
-      if (!tokenEntity.success || !tokenEntity.data) {
-        throw new Error('Token entity not found');
+      // Get current tokens from keychain
+      const currentTokens = await this.getTokensFromKeychain(integration_id);
+      if (!currentTokens) {
+        throw new Error('No tokens found in keychain');
       }
 
-      const currentTokens = await this.decryptTokens(tokenEntity.data);
       if (!currentTokens.refresh_token) {
         throw new Error('No refresh token available');
       }
@@ -221,8 +219,8 @@ export class GmailService {
         config
       );
 
-      // Update token entity
-      await this.updateTokenEntity(tokenEntity.data.id, newTokens);
+      // Update tokens in keychain
+      await this.updateTokensInKeychain(integration_id, newTokens);
 
       return {
         success: true,
@@ -234,6 +232,38 @@ export class GmailService {
         success: false,
         error: error instanceof Error ? error.message : 'Token refresh failed'
       };
+    }
+  }
+
+  /**
+   * Check if user is authenticated with valid tokens
+   */
+  async isAuthenticated(integration_id: string): Promise<boolean> {
+    try {
+      // Get tokens from keychain
+      const tokens = await this.getTokensFromKeychain(integration_id);
+      if (!tokens) {
+        return false;
+      }
+
+      // Check if tokens exist and are not expired
+      if (!tokens.access_token) {
+        return false;
+      }
+
+      if (tokens.expires_at) {
+        const expiresAt = new Date(tokens.expires_at);
+        const now = new Date();
+
+        // Token is expired if it expires within the next 5 minutes
+        return expiresAt.getTime() > (now.getTime() + 5 * 60 * 1000);
+      }
+
+      // If no expiration date, assume valid
+      return true;
+    } catch (error) {
+      logger.error('Token authentication check error:', error as Error);
+      return false;
     }
   }
 
@@ -337,6 +367,14 @@ export class GmailService {
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
+      // Delete tokens from keychain
+      const service = 'personalflow-gmail-oauth';
+      const account = integration_id;
+      await keychain.deletePassword(service, account);
+      logger.info('OAuth tokens deleted from keychain', {
+        integration_id: integration_id.substring(0, 8) + '...'
+      });
+
       // Update integration status
       await this.entityService.updateEntity({
         id: integration_id,
@@ -362,11 +400,14 @@ export class GmailService {
   // Private helper methods
 
   private getOAuthConfig(): OAuthConfig {
+    // Use environment variable or default to /auth/google/callback (matches Google Cloud Console)
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:8080/auth/google/callback';
+
     return {
       provider: 'gmail',
       client_id: process.env.GOOGLE_CLIENT_ID || '',
       client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
-      redirect_uri: 'http://localhost:3000/oauth/callback',
+      redirect_uri: redirectUri,
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/contacts.readonly',
@@ -407,15 +448,35 @@ export class GmailService {
   private async retrieveOAuthState(state: string): Promise<OAuthState | null> {
     const result = await this.settingsService.getSetting(`oauth_state_${state}`);
     if (!result.success || !result.data) {
+      logger.warn('OAuth state not found in settings', { state: state.substring(0, 10) + '...' });
       return null;
     }
 
     const stateData = result.data as OAuthState;
-    if (new Date() > new Date(stateData.expires_at)) {
+
+    // Convert date strings to Date objects if needed
+    const expiresAt = typeof stateData.expires_at === 'string'
+      ? new Date(stateData.expires_at)
+      : stateData.expires_at;
+
+    const initiatedAt = typeof stateData.initiated_at === 'string'
+      ? new Date(stateData.initiated_at)
+      : stateData.initiated_at;
+
+    if (new Date() > expiresAt) {
+      logger.warn('OAuth state expired', {
+        state: state.substring(0, 10) + '...',
+        expiresAt,
+        now: new Date()
+      });
       return null;
     }
 
-    return stateData;
+    return {
+      ...stateData,
+      expires_at: expiresAt,
+      initiated_at: initiatedAt
+    };
   }
 
   private async deleteOAuthState(state: string): Promise<void> {
@@ -519,39 +580,45 @@ export class GmailService {
     };
   }
 
-  private async storeTokens(integration_id: string, tokens: OAuthTokens): Promise<Entity> {
-    const result = await this.entityService.createEntity({
-      type: 'Setting',
-      data: {
-        key: `oauth_tokens_${integration_id}`,
-        category: 'integration_tokens',
-        is_sensitive: true,
-        value: tokens,
-        integration_id
-      }
-    });
+  private async storeTokens(integration_id: string, tokens: OAuthTokens): Promise<void> {
+    // Store tokens in system keychain (macOS Keychain, Windows Credential Vault, etc.)
+    // This is more secure than SQLite as it uses OS-level encryption
+    const service = 'personalflow-gmail-oauth';
+    const account = integration_id;
+    const tokenData = JSON.stringify(tokens);
 
-    if (!result.success || !result.data) {
-      throw new Error('Failed to store tokens');
+    await keychain.setPassword(service, account, tokenData);
+    logger.info('OAuth tokens stored securely in system keychain', {
+      integration_id: integration_id.substring(0, 8) + '...'
+    });
+  }
+
+  private async getTokensFromKeychain(integration_id: string): Promise<OAuthTokens | null> {
+    const service = 'personalflow-gmail-oauth';
+    const account = integration_id;
+
+    const tokenData = await keychain.getPassword(service, account);
+    if (!tokenData) {
+      return null;
     }
 
-    return result.data;
+    try {
+      return JSON.parse(tokenData) as OAuthTokens;
+    } catch (error) {
+      logger.error('Failed to parse tokens from keychain:', error as Error);
+      return null;
+    }
   }
 
-  private async updateTokenEntity(token_id: string, tokens: OAuthTokens): Promise<void> {
-    await this.entityService.updateEntity({
-      id: token_id,
-      data: {
-        value: tokens,
-        updated_at: new Date()
-      }
+  private async updateTokensInKeychain(integration_id: string, tokens: OAuthTokens): Promise<void> {
+    const service = 'personalflow-gmail-oauth';
+    const account = integration_id;
+    const tokenData = JSON.stringify(tokens);
+
+    await keychain.setPassword(service, account, tokenData);
+    logger.info('OAuth tokens updated in system keychain', {
+      integration_id: integration_id.substring(0, 8) + '...'
     });
-  }
-
-  private async decryptTokens(tokenEntity: Entity): Promise<OAuthTokens> {
-    // In production, implement proper decryption
-    // For now, return the value directly
-    return tokenEntity.properties.value as OAuthTokens;
   }
 
   private async performTokenRefresh(
@@ -633,15 +700,11 @@ export class GmailService {
         throw new Error('Integration not found');
       }
 
-      // Get tokens
-      const tokenEntity = await this.entityService.getEntity(
-        integration.data.properties.token_entity_id
-      );
-      if (!tokenEntity.success || !tokenEntity.data) {
-        throw new Error('Token entity not found');
+      // Get tokens from keychain
+      const tokens = await this.getTokensFromKeychain(integration_id);
+      if (!tokens) {
+        throw new Error('No tokens found in keychain');
       }
-
-      const tokens = await this.decryptTokens(tokenEntity.data);
 
       // Check if token is expired
       if (tokens.expires_at && new Date() > new Date(tokens.expires_at)) {

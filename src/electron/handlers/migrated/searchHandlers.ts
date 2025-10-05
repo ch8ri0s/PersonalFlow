@@ -7,7 +7,7 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-export function registerSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerCoreSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
   // Search by Name
   factory.register({
     channel: 'kg:search:by-name',
@@ -45,6 +45,26 @@ export function registerSearchHandlers(factory: IPCHandlerFactory, services: Ser
     }
   });
 
+  // Search by Phone
+  factory.register({
+    channel: 'kg:search:byPhone',
+    schema: schemas.search.byPhone,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Searching by phone', params);
+      const result = await services.kgSearchService?.findByPhone(
+        params.phone,
+        params.include_related
+      );
+      if (!result) {
+        throw new Error('Search service not available');
+      }
+      return result;
+    }
+  });
+}
+
+function registerAdvancedSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
   // Semantic Search
   factory.register({
     channel: 'kg:search:semantic',
@@ -57,6 +77,25 @@ export function registerSearchHandlers(factory: IPCHandlerFactory, services: Ser
         params.entity_types as any,
         params.limit,
         params.threshold
+      );
+      if (!result) {
+        throw new Error('Search service not available');
+      }
+      return result;
+    }
+  });
+
+  // Full-text Search
+  factory.register({
+    channel: 'kg:search:fullText',
+    schema: schemas.search.fullText,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Full-text search', params);
+      const result = await services.kgSearchService?.searchByName(
+        params.query,
+        params.entityTypes as any,
+        params.limit
       );
       if (!result) {
         throw new Error('Search service not available');
@@ -101,6 +140,10 @@ export function registerSearchHandlers(factory: IPCHandlerFactory, services: Ser
       return result;
     }
   });
+}
 
+export function registerSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
+  registerCoreSearchHandlers(factory, services);
+  registerAdvancedSearchHandlers(factory, services);
   logger.info('Search handlers registered with factory');
 }

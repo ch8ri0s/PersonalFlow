@@ -30,6 +30,7 @@ import { registerHandlersWithFactory, shutdownHandlers } from '../electron/handl
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
+import { startOAuthCallbackServer, stopOAuthCallbackServer } from '../electron/oauthCallbackServer';
 
 const isDev =
   process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
@@ -215,6 +216,8 @@ app.whenReady().then(async () => {
     // Set up development dock icon if needed
     setupDevelopmentDockIcon();
 
+    // OAuth callback server will start on-demand when Gmail OAuth flow begins
+
     // Register handlers IMMEDIATELY so frontend doesn't get "handler not registered" errors
     // These handlers will be available even before services are initialized
     logger.info('Registering IPC handlers immediately...');
@@ -312,6 +315,7 @@ app.on('window-all-closed', () => {
  */
 app.on('before-quit', async (_event) => {
   logger.info('Application shutting down...');
+  stopOAuthCallbackServer();
   await shutdownHandlers();
   await shutdownServices();
 });

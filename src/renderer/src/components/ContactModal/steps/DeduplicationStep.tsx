@@ -227,10 +227,12 @@ export const DeduplicationStep: React.FC<DeduplicationStepProps> = ({
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 90) return 'text-red-700 bg-red-50 border-red-200';
-    if (confidence >= 70) return 'text-amber-700 bg-amber-50 border-amber-200';
-    if (confidence >= 50) return 'text-orange-700 bg-orange-50 border-orange-200';
-    return 'text-slate-700 bg-slate-50 border-slate-200';
+    // High confidence = green (we're very certain)
+    // Low confidence = red (we're uncertain)
+    if (confidence >= 90) return 'text-green-700 bg-green-50 border-green-200';
+    if (confidence >= 70) return 'text-blue-700 bg-blue-50 border-blue-200';
+    if (confidence >= 50) return 'text-amber-700 bg-amber-50 border-amber-200';
+    return 'text-red-700 bg-red-50 border-red-200';
   };
 
   const getConfidenceLabel = (confidence: number) => {

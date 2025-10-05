@@ -470,14 +470,17 @@ export const MeetingEntitySchema = z.object({
  * Company Entity Schema
  */
 export const CompanyEntitySchema = z.object({
-  name: z.string().min(1, 'Company name is required').max(200),
-  company_name: z.string().min(1).max(200),
+  name: z.string().min(1, 'Company name is required').max(200).optional(),
+  company_name: z.string().min(1, 'Company name is required').max(200).optional(),
   domain: z.string().optional(),
   website: z.string().optional(),
   industry: z.string().optional(),
   size: z.number().optional(),
   founded: z.number().optional(),
   description: z.string().optional(),
+}).refine((data) => data.name || data.company_name, {
+  message: 'Either name or company_name is required',
+  path: ['name'],
 });
 
 // ============================================================================

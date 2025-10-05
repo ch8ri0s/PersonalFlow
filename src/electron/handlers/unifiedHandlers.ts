@@ -273,10 +273,12 @@ function registerRelationshipHandlers(): void {
     async (_, params: { entityId: string; options?: any }) => {
       try {
         const services = getCurrentServices();
-        return await services.kgRelationshipService?.traverseRelations(
+        // Use getEntityRelations to get all relations for an entity
+        const result = await services.kgRelationshipService?.getEntityRelations(
           params.entityId,
-          params.options
+          params.options?.direction || 'both'
         );
+        return result;
       } catch (error) {
         logger.error('Relation traverse error:', error as any);
         return {
@@ -968,12 +970,25 @@ function registerUserHandlers(): void {
       const validationResult = validateContactFormData(params.streamlinedData);
       if (!validationResult.success) {
         logger.error('Contact data validation failed', {
+          streamlinedData: params.streamlinedData,
           fieldErrors: validationResult.fieldErrors,
           generalErrors: validationResult.generalErrors,
         });
+
+        // Build detailed error message
+        const errorMessages: string[] = [];
+        if (validationResult.generalErrors && validationResult.generalErrors.length > 0) {
+          errorMessages.push(...validationResult.generalErrors);
+        }
+        if (validationResult.fieldErrors) {
+          Object.entries(validationResult.fieldErrors).forEach(([field, messages]) => {
+            errorMessages.push(...messages);
+          });
+        }
+
         return {
           success: false,
-          error: 'Validation failed',
+          error: errorMessages.length > 0 ? errorMessages.join(', ') : 'Validation failed',
           fieldErrors: validationResult.fieldErrors,
           generalErrors: validationResult.generalErrors,
         };
@@ -992,18 +1007,9 @@ function registerUserHandlers(): void {
         };
       }
 
-      // Transform validated data (already in snake_case) to workflow options
+      // Pass validated data as-is to workflow - no transformation
       const workflowOptions: any = {
-        contact_data: {
-          first_name: contactData.first_name,
-          last_name: contactData.last_name,
-          emails: contactData.emails || [],
-          phones: contactData.phones || [],
-          company: contactData.company,
-          job_title: contactData.job_title,
-          linkedin_url: contactData.linkedin_url,
-          notes: contactData.notes,
-        },
+        contact_data: contactData, // Pass entire validated object
         auto_deduplicate: !params.workflowOptions.skipDuplicateCheck,
         skip_deduplication: params.workflowOptions.skipDuplicateCheck,
         create_relations: true,
@@ -1099,6 +1105,46 @@ function registerUserHandlers(): void {
       }
     }
   );
+
+  // Get deduplication configuration
+  ipcMain.handle('contact:getDeduplicationConfig', async () => {
+    try {
+      const services = getCurrentServices();
+
+      // Try to get custom deduplication prompt from settings
+      if (services.kgSettingsService) {
+        const settingResult = await services.kgSettingsService.getSetting(
+          'deduplication_prompt',
+          'system'
+        );
+
+        if (settingResult.success && settingResult.data?.value) {
+          return {
+            success: true,
+            data: {
+              prompt: settingResult.data.value,
+              threshold: 0.7,
+            },
+          };
+        }
+      }
+
+      // Return default config if no custom prompt
+      return {
+        success: true,
+        data: {
+          prompt: null,
+          threshold: 0.7,
+        },
+      };
+    } catch (error) {
+      logger.error('Failed to get deduplication config:', error as Error);
+      return {
+        success: false,
+        error: 'Failed to get deduplication configuration',
+      };
+    }
+  });
 
   // Contact duplicate detection handler
   ipcMain.handle('contact:checkDuplicates', async (_, params: any) => {
@@ -1512,7 +1558,7 @@ async function registerSystemHandlers(): Promise<void> {
  * Orchestrates all domain-specific handler registration functions
  */
 export async function registerAllHandlers(
-  _services: Services,
+  services: Services,
   window: BrowserWindow
 ): Promise<void> {
   mainWindow = window;
@@ -1530,11 +1576,22 @@ export async function registerAllHandlers(
   registerUserHandlers();
   await registerSystemHandlers();
 
+  // Register integration handlers
+  const { registerGmailHandlers } = await import('./gmailHandlers');
+  const { registerLinkedInHandlers } = await import('./linkedinHandlers');
+  const { registerMacContactHandlers } = await import('./macContactHandlers');
+  const { registerAnalyticsHandlers } = await import('./analyticsHandlers');
+
+  await registerGmailHandlers(services);
+  await registerLinkedInHandlers(services);
+  await registerMacContactHandlers();
+  await registerAnalyticsHandlers(services);
+
   const endTime = Date.now();
   logger.info(
     `Knowledge Graph unified handlers registered in ${endTime - startTime}ms`
   );
-  logger.info('TRUE KG-first architecture now active - 7 core services only');
+  logger.info('TRUE KG-first architecture now active - 7 core services + integrations');
 }
 
 /**

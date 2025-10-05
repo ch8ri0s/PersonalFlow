@@ -126,6 +126,8 @@
   "settings": {
     "title": "Settings",
     "description": "Manage your preferences and integrations",
+    "subtitle": "Configure your application settings and preferences",
+    "searchPlaceholder": "Search settings...",
     "general": "General",
     "appearance": "Appearance",
     "sync": "Synchronization",
@@ -155,7 +157,14 @@
     "apiKey": "API Key",
     "apiKeyDescription": "Your API key is stored locally and never shared",
     "clearModelCache": "Clear Model Cache",
-    "availableModels": "Available Models"
+    "availableModels": "Available Models",
+    "tabs": {
+      "general": "General",
+      "privacy": "Privacy",
+      "integrations": "Integrations",
+      "ai": "AI & Automation",
+      "sync": "Synchronization"
+    }
   },
   "forms": {
     "required": "Required",

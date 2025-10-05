@@ -1,5 +1,5 @@
 /**
- * SettingsTabs - Tab navigation component for Settings page
+ * SettingsTabs - Tab navigation and content component for Settings page
  */
 
 import React from 'react';
@@ -14,17 +14,41 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  TabsContent,
 } from '../../ui';
 import useTranslation from '../../hooks/useTranslation';
+
+// Import panels
+import IntegrationsPanel from '../../components/settings/panels/IntegrationsPanel';
+import AISettingsPanel from '../../components/settings/panels/AISettingsPanel';
+import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettingsPanel';
+import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
+import SyncSettingsPanel from '../../components/settings/panels/SyncSettingsPanel';
 
 interface SettingsTabsProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
+  settings: any;
+  themeMode: 'light' | 'dark' | 'system';
+  updateSetting: (key: string, value: any) => void;
+  setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
+  showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
+  setShowPromptModal: (show: boolean) => void;
+  integrationServices: any[];
+  integrationActions: any;
 }
 
 export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   activeTab,
   onTabChange,
+  settings,
+  themeMode,
+  updateSetting,
+  setThemeMode,
+  showMessage,
+  setShowPromptModal,
+  integrationServices,
+  integrationActions,
 }) => {
   const { tSettings } = useTranslation();
 
@@ -50,6 +74,50 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           </TabsTrigger>
         ))}
       </TabsList>
+
+      <div className="mt-6">
+        <TabsContent value="general">
+          <GeneralSettingsPanel
+            settings={settings}
+            themeMode={themeMode}
+            onSettingChange={updateSetting}
+            onThemeModeChange={setThemeMode}
+            showMessage={showMessage}
+          />
+        </TabsContent>
+
+        <TabsContent value="privacy">
+          <PrivacySettingsPanel
+            settings={settings}
+            onSettingChange={updateSetting}
+            showMessage={showMessage}
+          />
+        </TabsContent>
+
+        <TabsContent value="integrations">
+          <IntegrationsPanel
+            services={integrationServices}
+            actions={integrationActions}
+            onShowMessage={showMessage}
+          />
+        </TabsContent>
+
+        <TabsContent value="ai">
+          <AISettingsPanel
+            settings={settings}
+            onSettingsChange={(changes) => {
+              Object.entries(changes).forEach(([key, value]) => {
+                updateSetting(key, value);
+              });
+            }}
+            onPromptManagement={() => setShowPromptModal(true)}
+          />
+        </TabsContent>
+
+        <TabsContent value="sync">
+          <SyncSettingsPanel />
+        </TabsContent>
+      </div>
     </Tabs>
   );
 };

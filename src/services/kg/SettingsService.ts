@@ -92,9 +92,15 @@ export class SettingsService extends BaseService {
   async getSetting(key: string, userId?: string): Promise<ServiceResult<any>> {
     return safeExecute(
       async () => {
+        // Build properties filter - only include user_id if provided
+        const properties: Record<string, any> = { key };
+        if (userId) {
+          properties.user_id = userId;
+        }
+
         const searchResult = await this.entityService.queryEntities({
           type: 'Setting',
-          properties: { key, user_id: userId },
+          properties,
           limit: 1,
         });
 

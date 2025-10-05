@@ -243,11 +243,30 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     const sanitizedInformation = sanitizeContactData(informationData);
     const sanitizedFinalData = finalData ? sanitizeContactData(finalData) : undefined;
 
+    // Transform to backend format - convert camelCase to snake_case
+    // Filter out empty emails and phones
+    const validEmails = (sanitizedInformation.emails || []).filter((e: any) => e.value && e.value.trim());
+    const validPhones = (sanitizedInformation.phones || []).filter((p: any) => p.value && p.value.trim());
+
+    const transformedContactData = {
+      first_name: sanitizedInformation.firstName,
+      last_name: sanitizedInformation.lastName,
+      job_title: sanitizedInformation.jobTitle,
+      notes: sanitizedInformation.notes,
+      emails: validEmails,
+      phones: validPhones,
+      meeting_ids: sanitizedInformation.meetingIds || [],
+      linkedin_url: sanitizedInformation.linkedinUrl,
+      company: sanitizedFinalData?.companyName || sanitizedInformation.companyName || sanitizedInformation.company,
+      company_id: sanitizedFinalData?.companyId || sanitizedInformation.companyId
+    };
+
     const submissionData = {
-      workflowData: {
-        information: sanitizedInformation,
-        ...workflowData,
-        ...(sanitizedFinalData && { company: sanitizedFinalData })
+      streamlinedData: transformedContactData,
+      workflowOptions: {
+        skipDuplicateCheck: workflowData.deduplication?.skipDuplicateCheck || false,
+        skipCompanyExtraction: workflowData.company?.skipCompanyExtraction || false,
+        backgroundMode: false
       }
     };
 
@@ -256,8 +275,8 @@ export const ContactModal: React.FC<ContactModalProps> = ({
       submissionData,
       originalContactData: contactData,
       originalWorkflowData: workflowData,
-      hasInformationData: !!submissionData.workflowData.information,
-      informationDataKeys: submissionData.workflowData.information ? Object.keys(submissionData.workflowData.information) : []
+      hasStreamlinedData: !!submissionData.streamlinedData,
+      streamlinedDataKeys: Object.keys(submissionData.streamlinedData)
     });
 
     setIsSubmitting(true);

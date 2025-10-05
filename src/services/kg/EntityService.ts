@@ -601,10 +601,18 @@ export class EntityService extends BaseService {
           params.push(offset);
         }
 
-        const stmt = this.prepare(query);
-        const rows = stmt.all(...params) as any[];
+        try {
+          const stmt = this.prepare(query);
+          const rows = stmt.all(...params) as any[];
 
-        return rows.map((row) => this.rowToEntity(row));
+          return rows.map((row) => this.rowToEntity(row));
+        } catch (error) {
+          // Enhanced error logging for parameter binding issues
+          const errorMsg = error instanceof Error ? error.message : String(error);
+          throw new Error(
+            `Query execution failed: ${errorMsg}\nQuery: ${query}\nParams count: ${params.length}\nParams: ${JSON.stringify(params)}`
+          );
+        }
       },
       {
         service: this.serviceName,

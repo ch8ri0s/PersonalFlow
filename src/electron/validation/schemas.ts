@@ -121,6 +121,17 @@ export const searchDuplicatesSchema = z.object({
   threshold: z.number().min(0).max(1).optional().default(0.8)
 });
 
+export const searchByPhoneSchema = z.object({
+  phone: z.string().min(1),
+  include_related: z.boolean().optional().default(true)
+});
+
+export const searchFullTextSchema = z.object({
+  query: z.string().min(1),
+  entityTypes: z.array(entityTypeSchema).optional(),
+  limit: z.number().int().positive().max(100).optional().default(10)
+});
+
 // ===== WORKFLOW OPERATION SCHEMAS =====
 export const workflowCreateContactSchema = z.object({
   first_name: z.string().min(1),
@@ -288,8 +299,10 @@ export const schemas = {
   search: {
     byName: searchByNameSchema,
     byEmail: searchByEmailSchema,
+    byPhone: searchByPhoneSchema,
     semantic: searchSemanticSchema,
-    duplicates: searchDuplicatesSchema
+    duplicates: searchDuplicatesSchema,
+    fullText: searchFullTextSchema
   },
   workflow: {
     createContact: workflowCreateContactSchema,

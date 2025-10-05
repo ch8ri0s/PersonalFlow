@@ -6,6 +6,9 @@
 import { ipcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import type { Services } from '../../types/serviceManager';
+import { getServices } from '../serviceManager';
+import { startOAuthCallbackServer, stopOAuthCallbackServer } from '../oauthCallbackServer';
+import { getMainWindow } from '../windowManager';
 
 /**
  * Register Gmail integration IPC handlers
@@ -16,6 +19,18 @@ export function registerGmailHandlers(services: Services): void {
   // ===== GMAIL STATUS =====
   ipcMain.handle('gmail:getStatus', async () => {
     try {
+      const services = getServices();
+      if (!services) {
+        return {
+          success: true,
+          data: {
+            connected: false,
+            authenticated: false,
+            reason: 'Services not initialized'
+          }
+        };
+      }
+
       const gmailService = services.gmailService;
 
       if (!gmailService) {
@@ -30,8 +45,9 @@ export function registerGmailHandlers(services: Services): void {
       }
 
       // Check if Gmail integration entity exists in KG
-      const integrationResult = await services.kgEntityService?.searchByType('Integration', {
-        provider: 'gmail'
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail' }
       });
 
       const hasIntegration = integrationResult?.success && integrationResult.data?.length > 0;
@@ -47,9 +63,9 @@ export function registerGmailHandlers(services: Services): void {
         };
       }
 
-      // Check OAuth tokens validity
+      // Check OAuth tokens validity from keychain
       const integration = integrationResult.data[0];
-      const isAuthenticated = await checkTokenValidity(services, integration.id);
+      const isAuthenticated = await gmailService.isAuthenticated(integration.id);
 
       return {
         success: true,
@@ -72,6 +88,14 @@ export function registerGmailHandlers(services: Services): void {
   // ===== START OAUTH FLOW =====
   ipcMain.handle('gmail:startOAuth', async () => {
     try {
+      const services = getServices();
+      if (!services) {
+        return {
+          success: false,
+          error: 'Services not initialized'
+        };
+      }
+
       const gmailService = services.gmailService;
 
       if (!gmailService || !gmailService.startOAuthFlow) {
@@ -79,6 +103,15 @@ export function registerGmailHandlers(services: Services): void {
           success: false,
           error: 'Gmail service not available'
         };
+      }
+
+      // Start OAuth callback server on port 8080
+      const mainWindow = getMainWindow();
+      if (mainWindow) {
+        startOAuthCallbackServer(mainWindow);
+        logger.info('OAuth callback server started on port 8080');
+      } else {
+        logger.warn('Main window not available, OAuth callback server not started');
       }
 
       // Start OAuth flow through Gmail service
@@ -99,12 +132,17 @@ export function registerGmailHandlers(services: Services): void {
         };
       }
 
+      // If OAuth start failed, stop the callback server
+      stopOAuthCallbackServer();
+
       return {
         success: false,
         error: oauthResult.error || 'Failed to start OAuth flow'
       };
     } catch (error) {
       logger.error('Gmail OAuth start error:', error as Error);
+      // Stop callback server on error
+      stopOAuthCallbackServer();
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -118,9 +156,21 @@ export function registerGmailHandlers(services: Services): void {
     state: string;
   }) => {
     try {
+      const services = getServices();
+      if (!services) {
+        // Stop OAuth callback server even on error
+        stopOAuthCallbackServer();
+        return {
+          success: false,
+          error: 'Services not initialized'
+        };
+      }
+
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.completeOAuthFlow) {
+      if (!gmailService || !gmailService.handleCallback) {
+        // Stop OAuth callback server even on error
+        stopOAuthCallbackServer();
         return {
           success: false,
           error: 'Gmail service not available'
@@ -128,7 +178,11 @@ export function registerGmailHandlers(services: Services): void {
       }
 
       // Complete OAuth flow through Gmail service
-      const result = await gmailService.completeOAuthFlow(params.code, params.state);
+      const result = await gmailService.handleCallback(params.code, params.state);
+
+      // Stop OAuth callback server after completion (success or failure)
+      stopOAuthCallbackServer();
+      logger.info('OAuth callback server stopped');
 
       if (result.success) {
         logger.info('Gmail OAuth completed successfully', {
@@ -151,6 +205,8 @@ export function registerGmailHandlers(services: Services): void {
       };
     } catch (error) {
       logger.error('Gmail OAuth complete error:', error as Error);
+      // Stop OAuth callback server on error
+      stopOAuthCallbackServer();
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -161,9 +217,18 @@ export function registerGmailHandlers(services: Services): void {
   // ===== DISCONNECT GMAIL =====
   ipcMain.handle('gmail:disconnect', async () => {
     try {
+      const services = getServices();
+      if (!services) {
+        return {
+          success: false,
+          error: 'Services not initialized'
+        };
+      }
+
       // Find Gmail integration entity
-      const integrationResult = await services.kgEntityService?.searchByType('Integration', {
-        provider: 'gmail'
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail' }
       });
 
       if (!integrationResult?.success || !integrationResult.data?.length) {
@@ -176,9 +241,12 @@ export function registerGmailHandlers(services: Services): void {
       const integration = integrationResult.data[0];
 
       // Remove OAuth tokens (Setting entities)
-      const tokenSettings = await services.kgEntityService?.searchByType('Setting', {
-        integration_id: integration.id,
-        category: 'oauth'
+      const tokenSettings = await services.kgEntityService?.queryEntities({
+        type: 'Setting',
+        properties: {
+          integration_id: integration.id,
+          category: 'oauth'
+        }
       });
 
       if (tokenSettings?.success && tokenSettings.data?.length) {
@@ -213,28 +281,37 @@ export function registerGmailHandlers(services: Services): void {
   // ===== GET USER PROFILE =====
   ipcMain.handle('gmail:getUserProfile', async () => {
     try {
-      const gmailService = services.gmailService;
-
-      if (!gmailService || !gmailService.getUserProfile) {
+      const services = getServices();
+      if (!services) {
         return {
           success: false,
-          error: 'Gmail service not available'
+          error: 'Services not initialized'
         };
       }
 
-      // Get user profile through Gmail service
-      const profileResult = await gmailService.getUserProfile();
+      // Find Gmail integration entity which contains user info
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail' }
+      });
 
-      if (profileResult.success) {
+      if (!integrationResult?.success || !integrationResult.data?.length) {
         return {
-          success: true,
-          data: profileResult.data
+          success: false,
+          error: 'No Gmail integration found'
         };
       }
+
+      const integration = integrationResult.data[0];
 
       return {
-        success: false,
-        error: profileResult.error || 'Failed to get user profile'
+        success: true,
+        data: {
+          email: integration.properties.user_email,
+          id: integration.properties.user_id,
+          name: integration.properties.user_name,
+          integration_id: integration.id
+        }
       };
     } catch (error) {
       logger.error('Gmail user profile error:', error as Error);
@@ -248,17 +325,38 @@ export function registerGmailHandlers(services: Services): void {
   // ===== REFRESH TOKEN =====
   ipcMain.handle('gmail:refreshToken', async () => {
     try {
+      const services = getServices();
+      if (!services) {
+        return {
+          success: false,
+          error: 'Services not initialized'
+        };
+      }
+
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.refreshAccessToken) {
+      if (!gmailService || !gmailService.refreshTokens) {
         return {
           success: false,
           error: 'Gmail service not available'
         };
       }
 
+      // Get integration ID from settings
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail' }
+      });
+
+      if (!integrationResult?.success || !integrationResult.data?.length) {
+        return {
+          success: false,
+          error: 'No Gmail integration found'
+        };
+      }
+
       // Refresh token through Gmail service
-      const refreshResult = await gmailService.refreshAccessToken();
+      const refreshResult = await gmailService.refreshTokens(integrationResult.data[0].id);
 
       if (refreshResult.success) {
         logger.info('Gmail token refreshed successfully');
@@ -283,45 +381,6 @@ export function registerGmailHandlers(services: Services): void {
   });
 
   logger.info('Gmail handlers registered');
-}
-
-/**
- * Check if OAuth tokens are valid
- */
-async function checkTokenValidity(services: Services, integrationId: string): Promise<boolean> {
-  try {
-    // Find OAuth token settings
-    const tokenResult = await services.kgEntityService?.searchByType('Setting', {
-      integration_id: integrationId,
-      key: 'oauth_tokens'
-    });
-
-    if (!tokenResult?.success || !tokenResult.data?.length) {
-      return false;
-    }
-
-    const tokenSetting = tokenResult.data[0];
-    const tokens = tokenSetting.properties.value;
-
-    // Check if tokens exist and are not expired
-    if (!tokens?.access_token) {
-      return false;
-    }
-
-    if (tokens.expires_at) {
-      const expiresAt = new Date(tokens.expires_at);
-      const now = new Date();
-
-      // Token is expired if it expires within the next 5 minutes
-      return expiresAt.getTime() > (now.getTime() + 5 * 60 * 1000);
-    }
-
-    // If no expiration date, assume valid
-    return true;
-  } catch (error) {
-    logger.error('Token validity check error:', error as Error);
-    return false;
-  }
 }
 
 /**

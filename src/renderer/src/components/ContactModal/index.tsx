@@ -74,8 +74,8 @@ export const ContactModal: React.FC<ContactModalProps> = ({
   const [contactData, setContactData] = useState(initialData);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [workflowData, setWorkflowData] = useState<any>({});
-  const [stepStates, setStepStates] = useState<any>({}); // Store step internal states
-  
+  const [_stepStates, _setStepStates] = useState<any>({}); // Store step internal states
+
   // Track previous values to prevent unnecessary resets
   const prevOpenRef = useRef(open);
   const prevInitialDataRef = useRef(initialData);

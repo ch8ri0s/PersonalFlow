@@ -36,7 +36,7 @@ export function startOAuthCallbackServer(window: BrowserWindow): void {
     }
   });
 
-  server.on('error', (error: NodeJS.ErrnoException) => {
+  server.on('error', (error: Error & { code?: string }) => {
     if (error.code === 'EADDRINUSE') {
       logger.error('Port 8080 is already in use - OAuth callbacks may not work');
     } else {

@@ -13,7 +13,7 @@ import { getMainWindow } from '../windowManager';
 /**
  * Register Gmail integration IPC handlers
  */
-export function registerGmailHandlers(services: Services): void {
+export function registerGmailHandlers(_services: Services): void {
   logger.info('Registering Gmail handlers...');
 
   // ===== GMAIL STATUS =====

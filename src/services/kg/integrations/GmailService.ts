@@ -279,6 +279,7 @@ export class GmailService {
       }
 
       // Query Gmail API
+      // eslint-disable-next-line no-undef
       const response = await fetch(
         `https://gmail.googleapis.com/gmail/v1/users/me/messages?${query ? `q=${encodeURIComponent(query)}` : ''}`,
         {
@@ -318,6 +319,7 @@ export class GmailService {
       }
 
       // Query People API
+      // eslint-disable-next-line no-undef
       const response = await fetch(
         'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,organizations',
         {
@@ -530,6 +532,7 @@ export class GmailService {
       params.append('code_verifier', codeVerifier);
     }
 
+    // eslint-disable-next-line no-undef
     const response = await fetch(config.token_url, {
       method: 'POST',
       headers: {
@@ -562,6 +565,7 @@ export class GmailService {
     id: string;
     name?: string;
   }> {
+    // eslint-disable-next-line no-undef
     const response = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
       headers: {
         Authorization: `Bearer ${accessToken}`
@@ -632,6 +636,7 @@ export class GmailService {
       grant_type: 'refresh_token'
     });
 
+    // eslint-disable-next-line no-undef
     const response = await fetch(config.token_url, {
       method: 'POST',
       headers: {

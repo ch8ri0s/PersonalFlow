@@ -26,11 +26,11 @@ import {
   getServices,
 } from '../electron/serviceManager';
 import { registerAllHandlers } from '../electron/handlers/unifiedHandlers';
-import { registerHandlersWithFactory, shutdownHandlers } from '../electron/handlers/registerHandlers';
+import { shutdownHandlers } from '../electron/handlers/registerHandlers';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
-import { startOAuthCallbackServer, stopOAuthCallbackServer } from '../electron/oauthCallbackServer';
+import { stopOAuthCallbackServer } from '../electron/oauthCallbackServer';
 
 const isDev =
   process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';

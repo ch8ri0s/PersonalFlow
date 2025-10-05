@@ -25,7 +25,7 @@ const PageLoading = () => (
 );
 
 export const AppRoutes: React.FC = () => {
-  const [selectedData, setSelectedData] = useState<any>(null);
+  const [_selectedData, setSelectedData] = useState<any>(null);
   const { themeMode, setThemeMode } = useTheme();
 
   return (

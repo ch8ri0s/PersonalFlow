@@ -981,7 +981,7 @@ function registerUserHandlers(): void {
           errorMessages.push(...validationResult.generalErrors);
         }
         if (validationResult.fieldErrors) {
-          Object.entries(validationResult.fieldErrors).forEach(([field, messages]) => {
+          Object.entries(validationResult.fieldErrors).forEach(([_field, messages]) => {
             errorMessages.push(...messages);
           });
         }

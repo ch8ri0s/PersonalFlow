@@ -637,6 +637,13 @@ export const gmailSyncSchema = z.object({
 });
 
 // ===== MAC CONTACTS OPERATION SCHEMAS =====
+
+// SECURITY: Strict validation for Apple identifiers to prevent injection
+const appleIdentifierSchema = z.string()
+  .min(1)
+  .max(255)
+  .regex(/^[a-zA-Z0-9:\-_]+$/, 'Invalid Apple identifier format');
+
 export const macContactsGetStatusSchema = z.object({});
 
 export const macContactsGetPermissionStatusSchema = z.object({});
@@ -645,10 +652,33 @@ export const macContactsRequestPermissionSchema = z.object({});
 
 export const macContactsImportSchema = z.object({
   merge_duplicates: z.boolean().optional().default(true),
-  selected_contacts: z.array(z.string()).optional(),
-});
+  selected_contacts: z.array(appleIdentifierSchema).optional(),
+  batch_size: z.number().min(1).max(500).optional().default(50),
+  conflict_resolution: z.enum(['prefer_local', 'prefer_apple', 'manual', 'newest']).optional(),
+  auto_deduplicate: z.boolean().optional().default(true),
+  create_missing: z.boolean().optional().default(true)
+}).strict();
 
-export const macContactsSyncSchema = z.object({});
+export const macContactsSyncSchema = z.object({
+  direction: z.enum(['to_apple', 'from_apple', 'bidirectional']).optional().default('bidirectional'),
+  conflict_resolution: z.enum(['prefer_local', 'prefer_apple', 'manual', 'newest']).optional().default('manual'),
+  batch_size: z.number().min(1).max(500).optional().default(50),
+  auto_deduplicate: z.boolean().optional().default(true),
+  create_missing: z.boolean().optional().default(true)
+}).strict();
+
+export const macContactsSyncContactToAppleSchema = z.object({
+  contactId: uuidSchema
+}).strict();
+
+export const macContactsGetSyncStatesSchema = z.object({
+  status: z.enum(['pending', 'synced', 'conflict', 'error']).optional(),
+  direction: z.enum(['to_apple', 'from_apple', 'bidirectional']).optional()
+}).strict();
+
+export const macContactsDeleteSyncStateSchema = z.object({
+  syncStateId: uuidSchema
+}).strict();
 
 // ===== AI OPERATION SCHEMAS =====
 export const aiGetLocalModelInfoSchema = z.object({});
@@ -805,6 +835,9 @@ export const schemas = {
     requestPermission: macContactsRequestPermissionSchema,
     import: macContactsImportSchema,
     sync: macContactsSyncSchema,
+    syncContactToApple: macContactsSyncContactToAppleSchema,
+    getSyncStates: macContactsGetSyncStatesSchema,
+    deleteSyncState: macContactsDeleteSyncStateSchema
   },
   ai: {
     getLocalModelInfo: aiGetLocalModelInfoSchema,

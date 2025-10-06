@@ -2,6 +2,9 @@
  * Apple Contacts Sync Service for Knowledge Graph
  * Handles bidirectional sync with macOS Contacts app
  * Follows privacy-first, agent-driven architecture
+ *
+ * SECURITY: All user input is validated with Zod schemas
+ * SECURITY: Platform detection uses injectable interface for testing
  */
 
 import { BaseService } from '../../BaseService';
@@ -12,6 +15,55 @@ import type { RelationshipService } from '../RelationshipService';
 import type { SearchService } from '../SearchService';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
+import { z } from 'zod';
+import type { IPlatformChecker } from '../../../utils/PlatformChecker';
+import { PlatformChecker } from '../../../utils/PlatformChecker';
+
+/**
+ * Zod validation schemas for secure data handling
+ * SECURITY: Prevents SQL injection and validates all user-controlled data
+ */
+
+// Apple identifier validation - strict format to prevent injection
+const AppleIdentifierSchema = z.string()
+  .min(1)
+  .max(255)
+  .regex(/^[a-zA-Z0-9:\-_]+$/, 'Invalid Apple identifier format');
+
+// Conflict data validation schema
+const ConflictDataSchema = z.object({
+  local_value: z.any(),
+  apple_value: z.any(),
+  field_name: z.string(),
+  resolution_strategy: z.enum(['prefer_local', 'prefer_apple', 'newest', 'manual']).optional()
+}).strict();
+
+// Sync metadata validation schema
+const SyncMetadataSchema = z.object({
+  sync_started_at: z.string().datetime().optional(),
+  sync_completed_at: z.string().datetime().optional(),
+  error_count: z.number().optional(),
+  last_error: z.string().max(1000).optional(), // Limit error message length
+  retry_count: z.number().optional(),
+  last_retry: z.date().optional(),
+  source: z.string().optional()
+}).strict();
+
+// Complete sync state validation schema
+const SyncStateSchema = z.object({
+  id: z.string().uuid(),
+  contact_id: z.string().uuid().optional(),
+  apple_identifier: AppleIdentifierSchema,
+  change_token: z.string().nullable().optional(),
+  last_synced: z.date(),
+  sync_status: z.enum(['pending', 'synced', 'conflict', 'error']),
+  sync_direction: z.enum(['to_apple', 'from_apple', 'bidirectional']),
+  conflict_data: ConflictDataSchema.nullable().optional(),
+  metadata: SyncMetadataSchema
+});
+
+// Type for validated sync state
+type ValidatedSyncState = z.infer<typeof SyncStateSchema>;
 
 // Apple Contacts Sync Types
 export interface AppleContact {
@@ -94,20 +146,25 @@ export class AppleContactsSyncService extends BaseService {
   private relationshipService: RelationshipService;
   private searchService: SearchService;
   private transactionManager: TransactionManager;
-  private initialized: boolean = false;
+  private platformChecker: IPlatformChecker;
+  protected initialized: boolean = false;
 
   constructor(
     db: DatabaseService,
     entityService: EntityService,
     relationshipService: RelationshipService,
     searchService: SearchService,
-    transactionManager: TransactionManager
+    transactionManager: TransactionManager,
+    platformChecker?: IPlatformChecker  // Optional for dependency injection
   ) {
     super('AppleContactsSyncService', db);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
     this.searchService = searchService;
     this.transactionManager = transactionManager;
+    // SECURITY: Use injected platform checker for testability
+    // Default to real platform checker in production
+    this.platformChecker = platformChecker || new PlatformChecker();
   }
 
   protected async initializeService(): Promise<void> {
@@ -119,9 +176,10 @@ export class AppleContactsSyncService extends BaseService {
 
   /**
    * Check if running on macOS
+   * SECURITY: Uses injected platform checker for secure testing
    */
   private isMacOS(): boolean {
-    return process.platform === 'darwin';
+    return this.platformChecker.isDarwin();
   }
 
   /**
@@ -148,7 +206,8 @@ export class AppleContactsSyncService extends BaseService {
       CREATE INDEX IF NOT EXISTS idx_apple_sync_identifier ON apple_sync_state(apple_identifier);
     `;
 
-    this.executeStatement(sql, []);
+    // This is a protected method from BaseService
+    super.executeStatement(sql, []);
   }
 
   /**
@@ -282,9 +341,9 @@ export class AppleContactsSyncService extends BaseService {
 
         if (existingState && existingState.contact_id) {
           // Update existing contact
-          const updateResult = await this.entityService.updateEntity(
-            existingState.contact_id,
-            {
+          const updateResult = await this.entityService.updateEntity({
+            id: existingState.contact_id,
+            data: {
               first_name: appleContact.givenName,
               middle_name: appleContact.middleName,
               last_name: appleContact.familyName,
@@ -299,7 +358,7 @@ export class AppleContactsSyncService extends BaseService {
                 apple_modification_date: appleContact.modificationDate
               }
             }
-          );
+          });
 
           if (!updateResult.success || !updateResult.data) {
             throw new Error('Failed to update contact');
@@ -308,20 +367,23 @@ export class AppleContactsSyncService extends BaseService {
           contact = updateResult.data;
         } else {
           // Create new contact
-          const createResult = await this.entityService.createEntity('Contact', {
-            first_name: appleContact.givenName,
-            middle_name: appleContact.middleName,
-            last_name: appleContact.familyName,
-            company: appleContact.organizationName,
-            title: appleContact.jobTitle,
-            department: appleContact.departmentName,
-            notes: appleContact.note,
-            birthday: appleContact.birthday,
-            properties: {
-              apple_identifier: appleContact.identifier,
-              last_apple_sync: new Date(),
-              apple_creation_date: appleContact.creationDate,
-              apple_modification_date: appleContact.modificationDate
+          const createResult = await this.entityService.createEntity({
+            type: 'Contact',
+            data: {
+              first_name: appleContact.givenName,
+              middle_name: appleContact.middleName,
+              last_name: appleContact.familyName,
+              company: appleContact.organizationName,
+              title: appleContact.jobTitle,
+              department: appleContact.departmentName,
+              notes: appleContact.note,
+              birthday: appleContact.birthday,
+              properties: {
+                apple_identifier: appleContact.identifier,
+                last_apple_sync: new Date(),
+                apple_creation_date: appleContact.creationDate,
+                apple_modification_date: appleContact.modificationDate
+              }
             }
           });
 
@@ -348,7 +410,10 @@ export class AppleContactsSyncService extends BaseService {
 
         await this.saveSyncState(syncState);
 
-        return contact;
+        return {
+          success: true,
+          data: contact
+        };
       });
     } catch (error) {
       logger.error('Map Apple contact error:', error as Error);
@@ -376,10 +441,13 @@ export class AppleContactsSyncService extends BaseService {
         if (emailResult.success && emailResult.data && emailResult.data.length > 0) {
           emailEntity = emailResult.data[0];
         } else {
-          const createResult = await this.entityService.createEntity('Email', {
-            address: emailData.value,
-            type: this.mapAppleLabelToType(emailData.label),
-            source: 'apple_contacts'
+          const createResult = await this.entityService.createEntity({
+            type: 'Email',
+            data: {
+              address: emailData.value,
+              type: this.mapAppleLabelToType(emailData.label),
+              source: 'apple_contacts'
+            }
           });
 
           if (!createResult.success || !createResult.data) {
@@ -389,44 +457,47 @@ export class AppleContactsSyncService extends BaseService {
         }
 
         // Create or update relationship
-        await this.relationshipService.createRelation(
-          contactId,
-          emailEntity.id,
-          'has_email',
-          {
+        await this.relationshipService.createRelation({
+          from: contactId,
+          to: emailEntity.id,
+          type: 'has_email',
+          properties: {
             type: this.mapAppleLabelToType(emailData.label),
             is_primary: emailData.label.toLowerCase().includes('main') ||
                         emailData.label.toLowerCase().includes('primary'),
             source: 'apple_contacts'
           }
-        );
+        });
       }
     }
 
     // Sync phone numbers
     if (appleContact.phoneNumbers && appleContact.phoneNumbers.length > 0) {
       for (const phoneData of appleContact.phoneNumbers) {
-        const createResult = await this.entityService.createEntity('Phone', {
-          number: phoneData.value,
-          type: this.mapAppleLabelToType(phoneData.label),
-          source: 'apple_contacts'
+        const createResult = await this.entityService.createEntity({
+          type: 'Phone',
+          data: {
+            number: phoneData.value,
+            type: this.mapAppleLabelToType(phoneData.label),
+            source: 'apple_contacts'
+          }
         });
 
         if (!createResult.success || !createResult.data) {
           continue;
         }
 
-        await this.relationshipService.createRelation(
-          contactId,
-          createResult.data.id,
-          'has_phone',
-          {
+        await this.relationshipService.createRelation({
+          from: contactId,
+          to: createResult.data.id,
+          type: 'has_phone',
+          properties: {
             type: this.mapAppleLabelToType(phoneData.label),
             is_primary: phoneData.label.toLowerCase().includes('main') ||
                         phoneData.label.toLowerCase().includes('primary'),
             source: 'apple_contacts'
           }
-        );
+        });
       }
     }
   }
@@ -467,19 +538,41 @@ export class AppleContactsSyncService extends BaseService {
     contactId: string
   ): Promise<ServiceResult<{ emails: Entity[]; phones: Entity[] }>> {
     try {
-      const relationsResult = await this.relationshipService.getRelatedEntities(
-        contactId
-      );
+      // Get emails and phones separately using SQL queries
+      const emailsSql = `
+        SELECT e.* FROM entities e
+        JOIN relations r ON r.to_entity_id = e.id
+        WHERE r.from_entity_id = ? AND r.relation_type = 'has_email'
+      `;
+      const emailRows = super.executeQuery<any>(emailsSql, [contactId]);
 
-      if (!relationsResult.success || !relationsResult.data) {
-        return {
-          success: false,
-          error: 'Failed to get contact methods'
-        };
-      }
+      const phonesSql = `
+        SELECT e.* FROM entities e
+        JOIN relations r ON r.to_entity_id = e.id
+        WHERE r.from_entity_id = ? AND r.relation_type = 'has_phone'
+      `;
+      const phoneRows = super.executeQuery<any>(phonesSql, [contactId]);
 
-      const emails = relationsResult.data.filter(e => e.type === 'Email');
-      const phones = relationsResult.data.filter(e => e.type === 'Phone');
+      // Convert to Entity objects
+      const emails: Entity[] = emailRows.map(row => ({
+        id: row.id,
+        type: row.type,
+        name: row.name,
+        properties: row.properties ? JSON.parse(row.properties) : {},
+        confidence: row.confidence || 1.0,
+        created_at: new Date(row.created_at),
+        updated_at: row.updated_at ? new Date(row.updated_at) : undefined
+      }));
+
+      const phones: Entity[] = phoneRows.map(row => ({
+        id: row.id,
+        type: row.type,
+        name: row.name,
+        properties: row.properties ? JSON.parse(row.properties) : {},
+        confidence: row.confidence || 1.0,
+        created_at: new Date(row.created_at),
+        updated_at: row.updated_at ? new Date(row.updated_at) : undefined
+      }));
 
       return {
         success: true,
@@ -507,12 +600,16 @@ export class AppleContactsSyncService extends BaseService {
 
   /**
    * Get sync state by Apple identifier
+   * SECURITY: Validates Apple identifier format to prevent injection
    */
   private async getSyncStateByAppleId(appleId: string): Promise<SyncState | null> {
     try {
-      const row = this.executeQuerySingle<any>(
+      // SECURITY: Validate Apple identifier format
+      const validatedId = AppleIdentifierSchema.parse(appleId);
+
+      const row = super.executeQuerySingle<any>(
         'SELECT * FROM apple_sync_state WHERE apple_identifier = ?',
-        [appleId]
+        [validatedId]
       );
 
       if (!row) return null;
@@ -535,26 +632,73 @@ export class AppleContactsSyncService extends BaseService {
   }
 
   /**
-   * Save sync state
+   * Save sync state with secure validation
+   * SECURITY: All data is validated with Zod before serialization to prevent SQL injection
    */
   private async saveSyncState(state: SyncState): Promise<void> {
-    const sql = `
-      INSERT OR REPLACE INTO apple_sync_state
-      (id, contact_id, apple_identifier, change_token, last_synced, sync_status, sync_direction, conflict_data, metadata, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    `;
+    try {
+      // SECURITY: Validate entire sync state structure to prevent injection
+      const validatedState = SyncStateSchema.parse(state);
 
-    this.executeStatement(sql, [
-      state.id,
-      state.contact_id,
-      state.apple_identifier,
-      state.change_token,
-      state.last_synced.toISOString(),
-      state.sync_status,
-      state.sync_direction,
-      state.conflict_data ? JSON.stringify(state.conflict_data) : null,
-      JSON.stringify(state.metadata)
-    ]);
+      // SECURITY: Validate and serialize conflict_data if present
+      let safeConflictData: string | null = null;
+      if (validatedState.conflict_data) {
+        const validatedConflict = ConflictDataSchema.parse(validatedState.conflict_data);
+        safeConflictData = JSON.stringify(validatedConflict);
+
+        logger.debug('Validated conflict data for sync state', {
+          syncStateId: validatedState.id,
+          hasConflict: true
+        });
+      }
+
+      // SECURITY: Validate and serialize metadata
+      const validatedMetadata = SyncMetadataSchema.parse(validatedState.metadata);
+      const safeMetadata = JSON.stringify(validatedMetadata);
+
+      const sql = `
+        INSERT OR REPLACE INTO apple_sync_state
+        (id, contact_id, apple_identifier, change_token, last_synced, sync_status, sync_direction, conflict_data, metadata, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      `;
+
+      // SECURITY: Now safe to execute with validated data
+      super.executeStatement(sql, [
+        validatedState.id,
+        validatedState.contact_id || null,
+        validatedState.apple_identifier,
+        validatedState.change_token || null,
+        validatedState.last_synced.toISOString(),
+        validatedState.sync_status,
+        validatedState.sync_direction,
+        safeConflictData,
+        safeMetadata
+      ]);
+
+      logger.info('Sync state saved securely', {
+        syncStateId: validatedState.id,
+        contactId: validatedState.contact_id,
+        status: validatedState.sync_status,
+        direction: validatedState.sync_direction
+      });
+
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        // SECURITY: Log validation errors for security monitoring
+        logger.error('SECURITY: Invalid sync state data structure detected', {
+          errors: error.issues,
+          syncStateId: state.id,
+          timestamp: new Date().toISOString()
+        });
+        throw new Error(`Sync state validation failed: ${error.issues[0].message}`);
+      }
+
+      logger.error('Failed to save sync state', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        syncStateId: state.id
+      });
+      throw error;
+    }
   }
 
   /**
@@ -579,7 +723,7 @@ export class AppleContactsSyncService extends BaseService {
 
       sql += ' ORDER BY last_synced DESC';
 
-      const rows = this.executeQuery<any>(sql, params);
+      const rows = super.executeQuery<any>(sql, params);
 
       const states: SyncState[] = rows.map(row => ({
         id: row.id,
@@ -611,7 +755,7 @@ export class AppleContactsSyncService extends BaseService {
    */
   async deleteSyncState(syncStateId: string): Promise<ServiceResult<void>> {
     try {
-      this.executeStatement(
+      super.executeStatement(
         'DELETE FROM apple_sync_state WHERE id = ?',
         [syncStateId]
       );

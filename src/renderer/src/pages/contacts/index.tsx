@@ -33,7 +33,6 @@ export const ContactsPage: React.FC = () => {
     handleDeleteContact,
     handleExport,
     handleImport,
-    refetch,
   } = contactsLogic;
 
   if (loading && (!contacts || !contacts.length)) {
@@ -47,7 +46,7 @@ export const ContactsPage: React.FC = () => {
   if (error) {
     return (
       <div className="flex h-full items-center justify-center">
-        <ErrorMessage message={error.message} onRetry={refetch} />
+        <ErrorMessage message={error.message} />
       </div>
     );
   }
@@ -56,7 +55,7 @@ export const ContactsPage: React.FC = () => {
     <div className="flex h-full flex-col">
       <PageHeader
         title={tContacts('title')}
-        subtitle={tContacts('subtitle')}
+        description={tContacts('subtitle')}
         actions={
           <ContactActions
             onAddContact={handleAddContact}
@@ -70,9 +69,9 @@ export const ContactsPage: React.FC = () => {
         <TableCard title={`${tContacts('allContacts')} (${contacts.length})`}>
           <VirtualizedContactTable
             contacts={contacts}
-            onEdit={handleEditContact}
-            onDelete={handleDeleteContact}
-            loading={loading}
+            onEditContact={handleEditContact}
+            onDeleteContact={handleDeleteContact}
+            isLoading={loading}
             error={localError}
           />
         </TableCard>

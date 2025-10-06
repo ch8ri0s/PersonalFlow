@@ -1,4 +1,10 @@
-import type { Contact as DBContact, ContactEmail, ContactPhone, ContactMeetingId, ContactAddress } from '../../../types/database';
+import type {
+  Contact as DBContact,
+  ContactEmail,
+  ContactPhone,
+  ContactMeetingId,
+  ContactAddress,
+} from '../../../types/database';
 
 export interface Contact {
   id: string;
@@ -14,7 +20,7 @@ export interface Contact {
   website?: string | null;
   description?: string | null;
   avatar_url?: string | null;
-  user_id?: string; // Make optional for UI compatibility 
+  user_id?: string; // Make optional for UI compatibility
   org_id?: string;
   created_at: string;
   updated_at: string;
@@ -29,18 +35,24 @@ export interface Contact {
 }
 
 // Type-safe conversion functions
-export function convertStringArrayToContactEmails(emails: string[], contactId: string): ContactEmail[] {
+export function convertStringArrayToContactEmails(
+  emails: string[],
+  contactId: string
+): ContactEmail[] {
   return emails.map((email, index) => ({
     id: `temp_${index}`,
     contact_id: contactId,
     email: email,
     type: 'work',
     is_primary: index === 0,
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   }));
 }
 
-export function convertStringArrayToContactPhones(phones: string[], contactId: string): ContactPhone[] {
+export function convertStringArrayToContactPhones(
+  phones: string[],
+  contactId: string
+): ContactPhone[] {
   return phones.map((phone, index) => ({
     id: `temp_${index}`,
     contact_id: contactId,
@@ -48,21 +60,25 @@ export function convertStringArrayToContactPhones(phones: string[], contactId: s
     type: 'work',
     is_whatsapp: false,
     is_primary: index === 0,
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   }));
 }
 
-export function convertMeetingIDsToContactMeetingIds(meetingIds: any[], contactId: string): ContactMeetingId[] {
+export function convertMeetingIDsToContactMeetingIds(
+  meetingIds: any[],
+  contactId: string
+): ContactMeetingId[] {
   return meetingIds.map((meeting, index) => ({
     id: `temp_${index}`,
     contact_id: contactId,
     platform: meeting.platform || 'zoom',
     meeting_id: meeting.meeting_id || meeting,
     is_primary: index === 0,
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   }));
 }
 
+// eslint-disable-next-line complexity
 export function mapDBContactToUIContact(dbContact: DBContact): Contact {
   return {
     ...dbContact,
@@ -119,6 +135,14 @@ export interface EnhancementResult {
   confidence: number;
 }
 
+// Import LinkedIn enhancement type
+import type { LinkedInEnhancementResult } from '../services/LinkedInEnhancementService';
+
+// Union type for all enhancement result types
+export type AnyEnhancementResult =
+  | EnhancementResult
+  | LinkedInEnhancementResult;
+
 export interface Relationship {
   id: string;
   type: string;
@@ -129,4 +153,4 @@ export interface Relationship {
     company?: string;
   };
   confidence: number;
-} 
+}

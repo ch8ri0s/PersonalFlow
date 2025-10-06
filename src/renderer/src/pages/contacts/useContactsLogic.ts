@@ -26,7 +26,7 @@ export interface UseContactsLogicReturn {
   // Handlers
   handleAddContact: () => void;
   handleEditContact: (contact: Contact) => void;
-  handleDeleteContact: (contactId: string) => void;
+  handleDeleteContact: (contactId: string) => Promise<void>;
   handleCreateContact: (contactData: Partial<Contact>) => Promise<void>;
   handleUpdateContact: (
     contactId: string,
@@ -116,7 +116,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
       trackFeatureUsage('contacts_exported');
       await exportContacts();
     } catch (err) {
-      logger.error('Export error:', err);
+      logger.error('Export error:', err as Record<string, any>);
     }
   }, [trackFeatureUsage]);
 
@@ -128,7 +128,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
         trackFeatureUsage('contacts_imported', { count });
         await refetch();
       } catch (err) {
-        logger.error('Import error:', err);
+        logger.error('Import error:', err as Record<string, any>);
       }
     },
     [refetch, trackFeatureUsage]

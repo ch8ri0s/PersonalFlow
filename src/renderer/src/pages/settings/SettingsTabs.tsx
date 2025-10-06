@@ -10,12 +10,7 @@ import {
   Bot,
   Cloud,
 } from 'lucide-react';
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from '../../ui';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
 import useTranslation from '../../hooks/useTranslation';
 
 // Import panels
@@ -38,13 +33,14 @@ interface SettingsTabsProps {
   integrationActions: any;
 }
 
+// eslint-disable-next-line max-lines-per-function
 export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   activeTab,
   onTabChange,
   settings,
-  themeMode,
+  themeMode: _themeMode,
   updateSetting,
-  setThemeMode,
+  setThemeMode: _setThemeMode,
   showMessage,
   setShowPromptModal,
   integrationServices,
@@ -64,11 +60,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
     <Tabs value={activeTab} onValueChange={onTabChange} className="w-full">
       <TabsList className="grid w-full grid-cols-5">
         {tabs.map(({ id, label, icon: Icon }) => (
-          <TabsTrigger
-            key={id}
-            value={id}
-            className="flex items-center gap-2"
-          >
+          <TabsTrigger key={id} value={id} className="flex items-center gap-2">
             <Icon className="h-4 w-4" />
             <span className="hidden sm:inline">{label}</span>
           </TabsTrigger>
@@ -79,18 +71,42 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
         <TabsContent value="general">
           <GeneralSettingsPanel
             settings={settings}
-            themeMode={themeMode}
-            onSettingChange={updateSetting}
-            onThemeModeChange={setThemeMode}
-            showMessage={showMessage}
+            onSettingsChange={(changes) => {
+              Object.entries(changes).forEach(([key, value]) => {
+                updateSetting(key, value);
+              });
+            }}
           />
         </TabsContent>
 
         <TabsContent value="privacy">
           <PrivacySettingsPanel
             settings={settings}
-            onSettingChange={updateSetting}
-            showMessage={showMessage}
+            onSettingsChange={(changes) => {
+              Object.entries(changes).forEach(([key, value]) => {
+                updateSetting(key, value);
+              });
+            }}
+            onDeleteAllData={async () => {
+              // Confirmation handled by PrivacySettingsPanel component
+              try {
+                const result = await window.kg.invoke('data:deleteAll');
+
+                if (result.success) {
+                  showMessage(
+                    'success',
+                    'All data deleted successfully. Please restart the application.'
+                  );
+                } else {
+                  showMessage('error', result.error || 'Failed to delete data');
+                }
+              } catch {
+                showMessage(
+                  'error',
+                  'An unexpected error occurred while deleting data'
+                );
+              }
+            }}
           />
         </TabsContent>
 
@@ -110,7 +126,8 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
                 updateSetting(key, value);
               });
             }}
-            onPromptManagement={() => setShowPromptModal(true)}
+            onShowMessage={showMessage}
+            onManagePrompts={() => setShowPromptModal(true)}
           />
         </TabsContent>
 

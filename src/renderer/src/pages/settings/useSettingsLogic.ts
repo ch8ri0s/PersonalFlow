@@ -13,6 +13,7 @@ import type {
   IntegrationService,
   IntegrationActions,
 } from '../../components/settings/types';
+import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
 
 export interface SettingsTab {
   id: string;
@@ -20,6 +21,50 @@ export interface SettingsTab {
   icon: string;
   searchTerms: string[];
 }
+
+// Default AI prompts configuration
+const DEFAULT_PROMPTS: PromptCategory[] = [
+  {
+    name: 'Contact Enhancement',
+    description: 'Prompts for enriching contact information',
+    prompts: {
+      linkedin_profile: {
+        name: 'LinkedIn Profile Analysis',
+        description: 'Extract structured data from LinkedIn profiles',
+        version: '1.0.0',
+        template:
+          'Analyze the following LinkedIn profile and extract: name, job title, company, location, skills, and summary. Format the output as JSON.',
+      },
+      company_research: {
+        name: 'Company Research',
+        description: 'Research company information',
+        version: '1.0.0',
+        template:
+          'Research the following company and provide: industry, size, founded year, headquarters, and key products/services. Format as JSON.',
+      },
+    },
+  },
+  {
+    name: 'Communication',
+    description: 'Prompts for drafting communications',
+    prompts: {
+      email_draft: {
+        name: 'Email Draft',
+        description: 'Generate professional email drafts',
+        version: '1.0.0',
+        template:
+          'Draft a professional email with the following details: [Purpose], [Tone], [Key Points]. Keep it concise and action-oriented.',
+      },
+      follow_up: {
+        name: 'Follow-up Message',
+        description: 'Generate follow-up messages',
+        version: '1.0.0',
+        template:
+          'Create a follow-up message referencing: [Previous Interaction], [Next Steps]. Keep it friendly and professional.',
+      },
+    },
+  },
+];
 
 // Helper function to create integration services
 const createIntegrationServices = (
@@ -34,10 +79,6 @@ const createIntegrationServices = (
       icon: Mail,
       description: 'Sync contacts and emails',
       status: gmailStatus || { connected: false },
-      actions: {
-        connect: () => Promise.resolve(),
-        disconnect: () => Promise.resolve(),
-      },
     },
     {
       id: 'linkedin',
@@ -45,10 +86,6 @@ const createIntegrationServices = (
       icon: Linkedin,
       description: 'Import LinkedIn connections',
       status: linkedinStatus || { connected: false },
-      actions: {
-        connect: () => Promise.resolve(),
-        disconnect: () => Promise.resolve(),
-      },
     },
   ];
 
@@ -59,10 +96,6 @@ const createIntegrationServices = (
       icon: User,
       description: 'Sync with macOS Contacts app',
       status: macContactsStatus || { connected: false },
-      actions: {
-        connect: () => Promise.resolve(),
-        disconnect: () => Promise.resolve(),
-      },
     });
   }
 
@@ -107,8 +140,18 @@ export interface UseSettingsLogicReturn {
   // Integration services
   integrationServices: IntegrationService[];
   integrationActions: IntegrationActions;
+
+  // Prompt management
+  availablePrompts: PromptCategory[];
+  handleSavePrompt: (
+    category: string,
+    key: string,
+    template: string
+  ) => Promise<void>;
+  handleResetPrompts: () => Promise<void>;
 }
 
+// eslint-disable-next-line max-lines-per-function
 export function useSettingsLogic(
   themeMode: 'light' | 'dark' | 'system',
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void
@@ -136,6 +179,8 @@ export function useSettingsLogic(
   const [selectedPromptCategory, setSelectedPromptCategory] = useState<
     string | null
   >(null);
+  const [availablePrompts, setAvailablePrompts] =
+    useState<PromptCategory[]>(DEFAULT_PROMPTS);
 
   // Track tab changes
   useEffect(() => {
@@ -146,7 +191,7 @@ export function useSettingsLogic(
 
   // Handle search navigation
   useEffect(() => {
-    if (searchResults.length > 0 && searchResults[0]?.section) {
+    if (searchResults.length > 0 && (searchResults[0] as any)?.section) {
       const tabMapping: Record<string, string> = {
         General: 'general',
         Privacy: 'privacy',
@@ -154,7 +199,7 @@ export function useSettingsLogic(
         'AI Assistant': 'ai',
         Sync: 'sync',
       };
-      const targetTab = tabMapping[searchResults[0].section];
+      const targetTab = tabMapping[(searchResults[0] as any).section];
       if (targetTab && targetTab !== activeTab) {
         setActiveTab(targetTab);
       }
@@ -176,7 +221,7 @@ export function useSettingsLogic(
       await disconnectIntegration(serviceId);
     },
     onRefresh: async (serviceId: string) => {
-      logger.info('Refreshing integration:', serviceId);
+      logger.info('Refreshing integration:', { serviceId });
     },
   };
 
@@ -190,7 +235,7 @@ export function useSettingsLogic(
 
   const handleUpdateSetting = useCallback(
     (key: string, value: any) => {
-      logger.info('Updating setting', { key, value });
+      logger.info('Updating setting', { key, value } as Record<string, any>);
       updateSetting(key as keyof typeof settings, value);
       trackEvent('setting_changed', { setting: key, value });
     },
@@ -204,6 +249,70 @@ export function useSettingsLogic(
     },
     [setThemeMode, trackEvent]
   );
+
+  // Prompt management functions
+  const handleSavePrompt = useCallback(
+    async (category: string, key: string, template: string) => {
+      try {
+        // Save to settings via IPC
+        const result = await window.kg.invoke('settings:update', {
+          [`ai_prompts_${category}_${key}`]: template,
+        });
+
+        if (result.success) {
+          // Update local state
+          setAvailablePrompts((prev) => {
+            // eslint-disable-next-line max-nested-callbacks
+            return prev.map((cat) => {
+              if (cat.name === category) {
+                return {
+                  ...cat,
+                  prompts: {
+                    ...cat.prompts,
+                    [key]: {
+                      ...cat.prompts[key],
+                      template,
+                    },
+                  },
+                };
+              }
+              return cat;
+            });
+          });
+
+          trackEvent('prompt_saved', { category, key });
+        } else {
+          throw new Error(result.error || 'Failed to save prompt');
+        }
+      } catch (error) {
+        logger.error('Failed to save prompt:', error as Record<string, any>);
+        throw error;
+      }
+    },
+    [trackEvent]
+  );
+
+  const handleResetPrompts = useCallback(async () => {
+    try {
+      // Reset to defaults via IPC (delete custom prompt settings)
+      const result = await window.kg.invoke('settings:update', {
+        ai_prompts_reset: true,
+      });
+
+      if (result.success) {
+        // Reset local state to defaults
+        setAvailablePrompts(DEFAULT_PROMPTS);
+        trackEvent('prompts_reset');
+        showMessage('success', 'Prompts reset to defaults successfully');
+      } else {
+        throw new Error(result.error || 'Failed to reset prompts');
+      }
+    } catch (error) {
+      logger.error('Failed to reset prompts:', error as Record<string, any>);
+      showMessage('error', 'Failed to reset prompts');
+      throw error;
+    }
+  }, [trackEvent, showMessage]);
 
   return {
     // State
@@ -243,5 +352,10 @@ export function useSettingsLogic(
     // Integration services
     integrationServices,
     integrationActions,
+
+    // Prompt management
+    availablePrompts,
+    handleSavePrompt,
+    handleResetPrompts,
   };
 }

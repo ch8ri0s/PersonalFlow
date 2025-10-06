@@ -113,7 +113,8 @@ export function createMigrator(db: Database) {
   }
 
   // Register ts-node if not already registered (for loading .ts migrations)
-  if (!process[Symbol.for('ts-node.register.instance')]) {
+  const tsNodeSymbol = Symbol.for('ts-node.register.instance');
+  if (!(process as any)[tsNodeSymbol]) {
     try {
       require('ts-node').register({
         transpileOnly: true,

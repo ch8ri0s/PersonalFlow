@@ -50,6 +50,9 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     handleSearch,
     integrationServices,
     integrationActions,
+    availablePrompts,
+    handleSavePrompt,
+    handleResetPrompts,
   } = useSettingsLogic(themeMode, setThemeMode);
 
   if (isLoading) {
@@ -85,6 +88,10 @@ export const SettingsPage: FC<SettingsPageProps> = ({
             setShowPromptModal(false);
             setSelectedPromptCategory(null);
           }}
+          availablePrompts={availablePrompts}
+          onSavePrompt={handleSavePrompt}
+          onResetPrompts={handleResetPrompts}
+          onShowMessage={showMessage}
         />
       )}
 

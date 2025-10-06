@@ -10,7 +10,7 @@ import { toast } from 'react-hot-toast';
 import type {
   Contact,
   Note,
-  EnhancementResult,
+  AnyEnhancementResult,
   Relationship,
 } from '../../types/contacts';
 import {
@@ -38,7 +38,7 @@ export interface UseContactDetailLogicReturn {
   error: any;
   notes: Note[];
   relationships: Relationship[];
-  enhancementResults: EnhancementResult[];
+  enhancementResults: AnyEnhancementResult[];
 
   // Navigation
   currentContactIndex: number;
@@ -95,7 +95,7 @@ export function useContactDetailLogic(
   const [loadingEnhancement, setLoadingEnhancement] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>('details');
   const [enhancementResults, setEnhancementResults] = useState<
-    EnhancementResult[]
+    AnyEnhancementResult[]
   >([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [showInlineEnhancement, setShowInlineEnhancement] = useState(false);
@@ -110,7 +110,7 @@ export function useContactDetailLogic(
   // Update current contact index when contacts change
   useEffect(() => {
     if (contact && allContacts.length > 0) {
-      const index = allContacts.findIndex((c) => c.id === contact.id);
+      const index = allContacts.findIndex((c: Contact) => c.id === contact.id);
       setCurrentContactIndex(index);
     }
   }, [contact, allContacts]);

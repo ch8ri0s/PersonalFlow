@@ -299,7 +299,7 @@ class UnifiedDataService {
       }
 
       // Execute standard entity operation
-      const result = await this.executeEntityOperation<T>(query);
+      const result = await this.executeEntityOperation(query);
 
       // Transform and cache result
       return this.processQueryResult<T>(query, result);

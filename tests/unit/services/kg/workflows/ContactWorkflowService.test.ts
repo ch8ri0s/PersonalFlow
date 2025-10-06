@@ -10,7 +10,15 @@
  * passed to EntityService.createEntity() in ContactWorkflowService.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from 'vitest';
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../../../../src/services/kg/workflows/ContactWorkflowService';
 import { EntityService } from '../../../../../src/services/kg/EntityService';
@@ -21,7 +29,7 @@ import { TransactionManager } from '../../../../../src/services/kg/TransactionMa
 import { KG_SCHEMA } from '../../../../setup/testSchema';
 import type { DatabaseService } from '../../../../../src/types/services';
 
-describe('ContactWorkflowService - Contact Creation Tests', () => {
+describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let entityService: EntityService;
@@ -32,12 +40,20 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
   let workflowService: ContactWorkflowService;
   let mockOpikService: any;
 
-  beforeAll(async () => {
-    // Create in-memory SQLite database
+  // Helper to initialize a fresh database and services
+  async function setupDatabase() {
+    // Create NEW in-memory database for each test
     db = new Database(':memory:');
+
+    // Set pragmas
     db.pragma('foreign_keys = ON');
+    db.pragma('journal_mode = DELETE');
+    db.pragma('synchronous = OFF');
+
+    // Create schema
     db.exec(KG_SCHEMA);
 
+    // Create database service wrapper
     dbService = {
       db,
       isConnected: () => true,
@@ -45,7 +61,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       shutdown: async () => {},
     } as DatabaseService;
 
-    // Initialize all real services
+    // Initialize services
     entityService = new EntityService(dbService);
     await entityService.initialize();
 
@@ -56,10 +72,8 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
     await searchService.initialize();
 
     validationService = new ValidationService();
-
     transactionManager = new TransactionManager(dbService);
 
-    // Mock OpikService to avoid external dependencies
     mockOpikService = {
       startTrace: vi.fn().mockResolvedValue('trace-123'),
       endTrace: vi.fn().mockResolvedValue(undefined),
@@ -78,41 +92,92 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
     );
 
     await workflowService.initialize();
+  }
+
+  async function cleanupDatabase() {
+    if (entityService) await entityService.shutdown();
+    if (relationshipService) await relationshipService.shutdown();
+    if (searchService) await searchService.shutdown();
+    if (workflowService) await workflowService.shutdown();
+    if (db) db.close();
+  }
+
+  /**
+   * Helper to query entities by type
+   * Uses DIRECT database query and manual JavaScript filtering (workaround for better-sqlite3-multiple-ciphers bug)
+   */
+  function getEntitiesByType(type: string): any[] {
+    // Query all entities directly from database
+    const allEntities = db
+      .prepare('SELECT * FROM entities WHERE is_current = 1')
+      .all() as any[];
+
+    // Manual JavaScript filter (workaround for WHERE type = ? bug)
+    const filteredEntities = allEntities.filter(
+      (row: any) => row.type === type
+    );
+
+    // Parse properties JSON
+    return filteredEntities.map((row: any) => ({
+      ...row,
+      properties: JSON.parse(row.properties || '{}'),
+    }));
+  }
+
+  // Setup fresh database before EACH test for perfect isolation
+  beforeEach(async () => {
+    await setupDatabase();
   });
 
-  afterAll(async () => {
-    await entityService.shutdown();
-    await relationshipService.shutdown();
-    await searchService.shutdown();
-    await workflowService.shutdown();
-    db.close();
+  // Cleanup after EACH test
+  afterEach(async () => {
+    await cleanupDatabase();
   });
 
-  beforeEach(() => {
-    // Clean database before each test
-    db.prepare('DELETE FROM entities').run();
-    db.prepare('DELETE FROM relations').run();
-    db.prepare('DELETE FROM observations').run();
-    vi.clearAllMocks();
-  });
-
-  describe('Email Array Storage (Bug Fix Verification)', () => {
+  describe.sequential('Email Array Storage (Bug Fix Verification)', () => {
     it('should create Contact with emails array and save Email entities', async () => {
       const result = await workflowService.createContact({
         contact_data: {
           first_name: 'Alice',
           last_name: 'Johnson',
           emails: [
-            { value: 'alice.work@example.com', isPrimary: true, label: 'work' },
-            { value: 'alice.personal@gmail.com', isPrimary: false, label: 'personal' },
+            {
+              address: 'alice.work@example.com',
+              is_primary: true,
+              type: 'work',
+            },
+            {
+              address: 'alice.personal@gmail.com',
+              is_primary: false,
+              type: 'personal',
+            },
           ],
         },
         skip_deduplication: true,
         create_relations: true,
       });
 
+      console.log('=== TEST: Immediately after createContact call ===');
+      console.log('TEST: result object:', result);
+      console.log('TEST: result.success:', result.success);
+      console.log('TEST: result.data exists:', !!result.data);
+      console.log(
+        'TEST: result.data.created_relations exists:',
+        !!(result.data && result.data.created_relations)
+      );
+      console.log(
+        'TEST: result.data.created_relations length:',
+        result.data?.created_relations?.length
+      );
+      console.log(
+        'TEST: result.data.created_relations:',
+        JSON.stringify(result.data?.created_relations, null, 2)
+      );
+
       if (!result.success) {
-        console.error('Validation error:', result.error);
+        console.error('=== FULL ERROR DETAILS ===');
+        console.error('Error:', result.error);
+        console.error('Data:', JSON.stringify(result.data, null, 2));
       }
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -122,23 +187,53 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.contact.properties.emails).toHaveLength(2);
 
       // Verify Email entities were created in database
-      const emailRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Email') as any[];
+      console.log('=== TEST: About to call getEntitiesByType ===');
+      const allEntitiesRaw = db
+        .prepare('SELECT id, type, name FROM entities')
+        .all();
+      console.log(
+        'TEST: Direct query found',
+        allEntitiesRaw.length,
+        'entities'
+      );
+      console.log(
+        'TEST: Entity types:',
+        allEntitiesRaw.map((e: any) => e.type)
+      );
+
+      const emailRows = getEntitiesByType('Email');
+      console.log(
+        'TEST: getEntitiesByType returned',
+        emailRows.length,
+        'Email entities'
+      );
+
       expect(emailRows.length).toBe(2);
 
       // Verify email addresses
       const addresses = emailRows
-        .map((row: any) => JSON.parse(row.properties).address)
+        .map((entity: any) => entity.properties.address)
         .sort();
-      expect(addresses).toEqual(['alice.personal@gmail.com', 'alice.work@example.com']);
+      expect(addresses).toEqual([
+        'alice.personal@gmail.com',
+        'alice.work@example.com',
+      ]);
 
       // Verify has_email relations were created
+      console.log(
+        'TEST: result.data.created_relations:',
+        result.data!.created_relations
+      );
       const emailRelations = result.data!.created_relations.filter(
         (r) => r.relation_type === 'has_email'
       );
+      console.log('TEST: emailRelations found:', emailRelations.length);
       expect(emailRelations.length).toBe(2);
 
       // Verify primary email relation
-      const primaryRelation = emailRelations.find((r) => r.properties.is_primary === true);
+      const primaryRelation = emailRelations.find(
+        (r) => r.properties.is_primary === true
+      );
       expect(primaryRelation).toBeDefined();
     });
 
@@ -147,7 +242,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Bob',
           last_name: 'Smith',
-          emails: [{ value: 'bob@example.com', isPrimary: true }],
+          emails: [{ address: 'bob@example.com', is_primary: true }],
         },
         skip_deduplication: true,
         create_relations: true,
@@ -155,9 +250,9 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
 
       expect(result.success).toBe(true);
 
-      const emailRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Email') as any[];
+      const emailRows = getEntitiesByType('Email');
       expect(emailRows.length).toBe(1);
-      expect(JSON.parse(emailRows[0].properties).address).toBe('bob@example.com');
+      expect(emailRows[0].properties.address).toBe('bob@example.com');
 
       const emailRelations = result.data!.created_relations.filter(
         (r) => r.relation_type === 'has_email'
@@ -178,7 +273,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
 
       expect(result.success).toBe(true);
 
-      const emailRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Email') as any[];
+      const emailRows = getEntitiesByType('Email');
       expect(emailRows.length).toBe(0);
 
       const emailRelations = result.data!.created_relations.filter(
@@ -201,7 +296,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Dave',
           last_name: 'Wilson',
-          emails: [{ value: 'shared@company.com', isPrimary: true }],
+          emails: [{ address: 'shared@company.com', is_primary: true }],
         },
         skip_deduplication: true,
         create_relations: true,
@@ -210,7 +305,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.success).toBe(true);
 
       // Verify only one Email entity exists
-      const emailRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Email') as any[];
+      const emailRows = getEntitiesByType('Email');
       expect(emailRows.length).toBe(1);
 
       // Verify relation was created to existing email
@@ -222,15 +317,15 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe('Phone Array Storage (Bug Fix Verification)', () => {
+  describe.sequential('Phone Array Storage (Bug Fix Verification)', () => {
     it('should create Contact with phones array and save Phone entities', async () => {
       const result = await workflowService.createContact({
         contact_data: {
           first_name: 'Eve',
           last_name: 'Davis',
           phones: [
-            { value: '+1-555-100-2000', isPrimary: true, label: 'mobile' },
-            { value: '+1-555-100-2001', isPrimary: false, label: 'work' },
+            { number: '+1-555-100-2000', is_primary: true, type: 'mobile' },
+            { number: '+1-555-100-2001', is_primary: false, type: 'work' },
           ],
         },
         skip_deduplication: true,
@@ -245,7 +340,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.contact.properties.phones).toHaveLength(2);
 
       // Verify Phone entities were created in database
-      const phoneRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Phone') as any[];
+      const phoneRows = getEntitiesByType('Phone');
       expect(phoneRows.length).toBe(2);
 
       // Verify has_phone relations
@@ -255,7 +350,9 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(phoneRelations.length).toBe(2);
 
       // Verify primary phone relation
-      const primaryRelation = phoneRelations.find((r) => r.properties.is_primary === true);
+      const primaryRelation = phoneRelations.find(
+        (r) => r.properties.is_primary === true
+      );
       expect(primaryRelation).toBeDefined();
     });
 
@@ -272,19 +369,19 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
 
       expect(result.success).toBe(true);
 
-      const phoneRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Phone') as any[];
+      const phoneRows = getEntitiesByType('Phone');
       expect(phoneRows.length).toBe(0);
     });
   });
 
-  describe('Combined Emails and Phones', () => {
+  describe.sequential('Combined Emails and Phones', () => {
     it('should create Contact with both emails and phones arrays', async () => {
       const result = await workflowService.createContact({
         contact_data: {
           first_name: 'Grace',
           last_name: 'Lee',
-          emails: [{ value: 'grace@example.com', isPrimary: true }],
-          phones: [{ value: '+1-555-200-3000', isPrimary: true }],
+          emails: [{ address: 'grace@example.com', is_primary: true }],
+          phones: [{ number: '+1-555-200-3000', is_primary: true }],
         },
         skip_deduplication: true,
         create_relations: true,
@@ -293,8 +390,8 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.success).toBe(true);
 
       // Verify both Email and Phone entities created
-      const emailRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Email') as any[];
-      const phoneRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Phone') as any[];
+      const emailRows = getEntitiesByType('Email');
+      const phoneRows = getEntitiesByType('Phone');
 
       expect(emailRows.length).toBe(1);
       expect(phoneRows.length).toBe(1);
@@ -306,14 +403,14 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe('Database Verification', () => {
+  describe.sequential('Database Verification', () => {
     it('should verify entities are persisted correctly in database', async () => {
       const result = await workflowService.createContact({
         contact_data: {
           first_name: 'Henry',
           last_name: 'Ford',
-          emails: [{ value: 'henry@ford.com', isPrimary: true }],
-          phones: [{ value: '+1-555-300-4000', isPrimary: true }],
+          emails: [{ address: 'henry@ford.com', is_primary: true }],
+          phones: [{ number: '+1-555-300-4000', is_primary: true }],
           company: 'Ford Motor Company',
           job_title: 'Founder',
         },
@@ -346,7 +443,9 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
 
       // Verify foreign key constraints work
       for (const relation of relationRows) {
-        const toEntity = db.prepare('SELECT * FROM entities WHERE id = ?').get(relation.to_entity_id);
+        const toEntity = db
+          .prepare('SELECT * FROM entities WHERE id = ?')
+          .get(relation.to_entity_id);
         expect(toEntity).toBeDefined(); // All relations point to valid entities
       }
     });
@@ -356,7 +455,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Ivan',
           last_name: 'Petrov',
-          emails: [{ value: 'ivan@example.com', isPrimary: true }],
+          emails: [{ address: 'ivan@example.com', is_primary: true }],
         },
         skip_deduplication: true,
         create_relations: true,
@@ -368,7 +467,9 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
 
       // Verify relations exist before delete
       const beforeDelete = db
-        .prepare('SELECT COUNT(*) as count FROM relations WHERE from_entity_id = ?')
+        .prepare(
+          'SELECT COUNT(*) as count FROM relations WHERE from_entity_id = ?'
+        )
         .get(contactId) as any;
       expect(beforeDelete.count).toBeGreaterThan(0);
 
@@ -377,19 +478,21 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
 
       // Verify relations were cascade deleted
       const afterDelete = db
-        .prepare('SELECT COUNT(*) as count FROM relations WHERE from_entity_id = ?')
+        .prepare(
+          'SELECT COUNT(*) as count FROM relations WHERE from_entity_id = ?'
+        )
         .get(contactId) as any;
       expect(afterDelete.count).toBe(0);
     });
   });
 
-  describe('Tag and Company Relations', () => {
+  describe.sequential('Tag and Company Relations', () => {
     it('should create Tag entities and tagged_with relations', async () => {
       const result = await workflowService.createContact({
         contact_data: {
           first_name: 'Julia',
           last_name: 'Roberts',
-          emails: [{ value: 'julia@example.com', isPrimary: true }],
+          emails: [{ address: 'julia@example.com', is_primary: true }],
           tags: ['actor', 'hollywood'],
         },
         skip_deduplication: true,
@@ -399,10 +502,12 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.success).toBe(true);
 
       // Verify Tag entities created
-      const tagRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Tag') as any[];
+      const tagRows = getEntitiesByType('Tag');
       expect(tagRows.length).toBe(2);
 
-      const tagNames = tagRows.map((row: any) => JSON.parse(row.properties).name).sort();
+      const tagNames = tagRows
+        .map((entity: any) => entity.properties.name)
+        .sort();
       expect(tagNames).toEqual(['actor', 'hollywood']);
 
       // Verify tagged_with relations
@@ -417,7 +522,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Kevin',
           last_name: 'Brown',
-          emails: [{ value: 'kevin@startup.com', isPrimary: true }],
+          emails: [{ address: 'kevin@startup.com', is_primary: true }],
           company: 'StartupCo',
           job_title: 'CTO',
         },
@@ -428,11 +533,9 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.success).toBe(true);
 
       // Verify Company entity created
-      const companyRows = db
-        .prepare('SELECT * FROM entities WHERE type = ?')
-        .all('Company') as any[];
+      const companyRows = getEntitiesByType('Company');
       expect(companyRows.length).toBe(1);
-      expect(JSON.parse(companyRows[0].properties).name).toBe('StartupCo');
+      expect(companyRows[0].properties.name).toBe('StartupCo');
 
       // Verify works_at relation
       const companyRelation = result.data!.created_relations.find(
@@ -456,7 +559,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Laura',
           last_name: 'Green',
-          emails: [{ value: 'laura@example.com', isPrimary: true }],
+          emails: [{ address: 'laura@example.com', is_primary: true }],
           tags: ['important'],
         },
         skip_deduplication: true,
@@ -466,7 +569,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.success).toBe(true);
 
       // Verify only one Tag entity exists
-      const tagRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Tag') as any[];
+      const tagRows = getEntitiesByType('Tag');
       expect(tagRows.length).toBe(1);
 
       // Verify relation points to existing tag
@@ -478,14 +581,14 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe('Deduplication and Auto-Merge', () => {
+  describe.sequential('Deduplication and Auto-Merge', () => {
     it('should detect duplicates and warn without merging', async () => {
       // Create original contact
       await workflowService.createContact({
         contact_data: {
           first_name: 'Mike',
           last_name: 'Taylor',
-          emails: [{ value: 'mike@example.com', isPrimary: true }],
+          emails: [{ address: 'mike@example.com', is_primary: true }],
         },
         skip_deduplication: true,
       });
@@ -495,7 +598,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Mike',
           last_name: 'Taylor',
-          emails: [{ value: 'mike@example.com', isPrimary: true }],
+          emails: [{ address: 'mike@example.com', is_primary: true }],
         },
         auto_deduplicate: true,
         skip_deduplication: false,
@@ -507,9 +610,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.warnings.length).toBeGreaterThan(0);
 
       // Verify two contacts exist (no merge)
-      const contactRows = db
-        .prepare('SELECT * FROM entities WHERE type = ?')
-        .all('Contact') as any[];
+      const contactRows = getEntitiesByType('Contact');
       expect(contactRows.length).toBe(2);
     });
 
@@ -519,7 +620,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Nancy',
           last_name: 'White',
-          emails: [{ value: 'nancy@example.com', isPrimary: true }],
+          emails: [{ address: 'nancy@example.com', is_primary: true }],
           job_title: 'Engineer',
         },
         skip_deduplication: true,
@@ -533,7 +634,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Nancy',
           last_name: 'White',
-          emails: [{ value: 'nancy@example.com', isPrimary: true }],
+          emails: [{ address: 'nancy@example.com', is_primary: true }],
           company: 'TechCorp', // Additional field
         },
         auto_deduplicate: true,
@@ -548,9 +649,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.contact.properties.company).toBe('TechCorp');
 
       // Verify only one contact exists
-      const contactRows = db
-        .prepare('SELECT * FROM entities WHERE type = ?')
-        .all('Contact') as any[];
+      const contactRows = getEntitiesByType('Contact');
       expect(contactRows.length).toBe(1);
     });
 
@@ -560,7 +659,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Oscar',
           last_name: 'Black',
-          emails: [{ value: 'oscar@example.com', isPrimary: true }],
+          emails: [{ address: 'oscar@example.com', is_primary: true }],
         },
         skip_deduplication: true,
       });
@@ -570,7 +669,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: 'Oscar',
           last_name: 'Black',
-          emails: [{ value: 'oscar@example.com', isPrimary: true }],
+          emails: [{ address: 'oscar@example.com', is_primary: true }],
         },
         skip_deduplication: true,
       });
@@ -579,21 +678,19 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.duplicates_found.length).toBe(0);
 
       // Verify two contacts exist
-      const contactRows = db
-        .prepare('SELECT * FROM entities WHERE type = ?')
-        .all('Contact') as any[];
+      const contactRows = getEntitiesByType('Contact');
       expect(contactRows.length).toBe(2);
     });
   });
 
-  describe('Relation Creation Control', () => {
+  describe.sequential('Relation Creation Control', () => {
     it('should skip relation creation when create_relations is false', async () => {
       const result = await workflowService.createContact({
         contact_data: {
           first_name: 'Paula',
           last_name: 'Clark',
-          emails: [{ value: 'paula@example.com', isPrimary: true }],
-          phones: [{ value: '+1-555-400-5000', isPrimary: true }],
+          emails: [{ address: 'paula@example.com', is_primary: true }],
+          phones: [{ number: '+1-555-400-5000', is_primary: true }],
         },
         skip_deduplication: true,
         create_relations: false,
@@ -603,26 +700,24 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.created_relations.length).toBe(0);
 
       // Contact created but no Email/Phone entities
-      const contactRows = db
-        .prepare('SELECT * FROM entities WHERE type = ?')
-        .all('Contact') as any[];
+      const contactRows = getEntitiesByType('Contact');
       expect(contactRows.length).toBe(1);
 
-      const emailRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Email') as any[];
+      const emailRows = getEntitiesByType('Email');
       expect(emailRows.length).toBe(0);
 
-      const phoneRows = db.prepare('SELECT * FROM entities WHERE type = ?').all('Phone') as any[];
+      const phoneRows = getEntitiesByType('Phone');
       expect(phoneRows.length).toBe(0);
     });
   });
 
-  describe('Validation Failures', () => {
+  describe.sequential('Validation Failures', () => {
     it('should fail validation with invalid email format', async () => {
       const result = await workflowService.createContact({
         contact_data: {
           first_name: 'Quinn',
           last_name: 'Smith',
-          emails: [{ value: 'invalid-email', isPrimary: true }],
+          emails: [{ address: 'invalid-email', is_primary: true }],
         },
         skip_deduplication: true,
       });
@@ -636,7 +731,7 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
         contact_data: {
           first_name: '',
           last_name: '',
-          emails: [{ value: 'test@example.com', isPrimary: true }],
+          emails: [{ address: 'test@example.com', is_primary: true }],
         },
         skip_deduplication: true,
       });
@@ -646,13 +741,13 @@ describe('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe('OpikService Integration', () => {
+  describe.sequential('OpikService Integration', () => {
     it('should call OpikService trace methods during workflow', async () => {
       await workflowService.createContact({
         contact_data: {
           first_name: 'Rachel',
           last_name: 'Adams',
-          emails: [{ value: 'rachel@example.com', isPrimary: true }],
+          emails: [{ address: 'rachel@example.com', is_primary: true }],
         },
         skip_deduplication: true,
       });

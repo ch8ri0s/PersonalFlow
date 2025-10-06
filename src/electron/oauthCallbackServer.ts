@@ -1,7 +1,11 @@
 /**
  * OAuth Callback Server
- * Lightweight HTTP server on port 8080 to handle OAuth redirects
+ * Lightweight HTTP server to handle OAuth redirects
  * Forwards callbacks to the main Electron window
+ *
+ * SECURITY NOTE: OAuth requires fixed, pre-registered redirect URIs
+ * We use port 8080 by default (configurable via environment)
+ * Falls back to port 8081, 8082 if 8080 is occupied
  */
 
 import { createServer, IncomingMessage, ServerResponse } from 'http';
@@ -11,42 +15,110 @@ import { logger } from '../utils/logger';
 
 let server: ReturnType<typeof createServer> | null = null;
 let mainWindow: BrowserWindow | null = null;
+let assignedPort: number = 0;
+
+// OAuth ports to try (in order)
+const OAUTH_PORTS = [
+  parseInt(process.env.OAUTH_CALLBACK_PORT || '8080'),
+  8081,
+  8082,
+];
 
 /**
- * Start OAuth callback server on port 8080
+ * Start OAuth callback server on a fixed port (required for OAuth)
+ * @param window - Main Electron window
+ * @returns Promise<number> - The assigned port number
  */
-export function startOAuthCallbackServer(window: BrowserWindow): void {
-  mainWindow = window;
+export function startOAuthCallbackServer(
+  window: BrowserWindow
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    mainWindow = window;
 
-  if (server) {
-    logger.warn('OAuth callback server already running');
+    if (server && assignedPort > 0) {
+      logger.warn('OAuth callback server already running', {
+        port: assignedPort,
+      });
+      resolve(assignedPort);
+      return;
+    }
+
+    server = createServer((req: IncomingMessage, res: ServerResponse) => {
+      const url = new URL(req.url || '', `http://localhost:${assignedPort}`);
+
+      // Handle both /oauth/callback and /auth/google/callback paths
+      if (
+        url.pathname === '/oauth/callback' ||
+        url.pathname === '/auth/google/callback'
+      ) {
+        handleOAuthCallback(url, res);
+      } else {
+        // Return 404 for other paths
+        res.writeHead(404, { 'Content-Type': 'text/html' });
+        res.end('<html><body><h1>404 Not Found</h1></body></html>');
+      }
+    });
+
+    // Try ports in sequence
+    tryPorts(OAUTH_PORTS, 0, resolve, reject);
+  });
+}
+
+/**
+ * Try to bind to ports in sequence
+ */
+function tryPorts(
+  ports: number[],
+  index: number,
+  resolve: (port: number) => void,
+  reject: (error: Error) => void
+): void {
+  if (index >= ports.length) {
+    reject(
+      new Error(
+        `Failed to bind OAuth callback server - all ports occupied (${ports.join(', ')})`
+      )
+    );
     return;
   }
 
-  server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url || '', 'http://localhost:8080');
+  const port = ports[index];
 
-    // Handle both /oauth/callback and /auth/google/callback paths
-    if (url.pathname === '/oauth/callback' || url.pathname === '/auth/google/callback') {
-      handleOAuthCallback(url, res);
-    } else {
-      // Return 404 for other paths
-      res.writeHead(404, { 'Content-Type': 'text/html' });
-      res.end('<html><body><h1>404 Not Found</h1></body></html>');
-    }
-  });
-
-  server.on('error', (error: Error & { code?: string }) => {
+  server!.once('error', (error: Error & { code?: string }) => {
     if (error.code === 'EADDRINUSE') {
-      logger.error('Port 8080 is already in use - OAuth callbacks may not work');
+      logger.warn(`Port ${port} is in use, trying next port...`);
+      tryPorts(ports, index + 1, resolve, reject);
     } else {
       logger.error('OAuth callback server error:', error);
+      reject(error);
     }
   });
 
-  server.listen(8080, () => {
-    logger.info('OAuth callback server listening on http://localhost:8080');
+  server!.listen(port, '127.0.0.1', () => {
+    assignedPort = port;
+    logger.info(
+      `OAuth callback server listening on http://127.0.0.1:${assignedPort}`
+    );
+
+    if (port !== OAUTH_PORTS[0]) {
+      logger.warn(
+        `⚠️  OAuth server using port ${port} instead of ${OAUTH_PORTS[0]}`
+      );
+      logger.warn(
+        `⚠️  Make sure your OAuth redirect URI is configured for this port`
+      );
+    }
+
+    resolve(assignedPort);
   });
+}
+
+/**
+ * Get the currently assigned port
+ * @returns The assigned port number, or 0 if server is not running
+ */
+export function getOAuthCallbackPort(): number {
+  return assignedPort;
 }
 
 /**
@@ -61,7 +133,7 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
     logger.info('OAuth callback received', {
       hasCode: !!code,
       hasState: !!state,
-      error: error || undefined
+      error: error || undefined,
     });
 
     // Send success response to browser
@@ -147,9 +219,10 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
 export function stopOAuthCallbackServer(): void {
   if (server) {
     server.close(() => {
-      logger.info('OAuth callback server stopped');
+      logger.info('OAuth callback server stopped', { port: assignedPort });
     });
     server = null;
+    assignedPort = 0;
   }
   mainWindow = null;
 }

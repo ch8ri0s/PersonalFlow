@@ -26,17 +26,30 @@ export class SecureConfigService extends BaseService {
   }
 
   protected async initializeService(): Promise<void> {
-    // Ensure safe storage is available
+    // SECURITY: Encryption is REQUIRED for PersonalFlow
     if (!safeStorage.isEncryptionAvailable()) {
-      logger.warn('Encryption is not available on this system - credentials will be stored in plaintext');
+      const error =
+        'System encryption is not available. PersonalFlow requires encryption for storing sensitive data. Please ensure your system supports encryption.';
+      logger.error(error);
+      throw new Error(error);
     }
+    logger.info('System encryption verified as available');
+  }
+
+  /**
+   * Check if system encryption is available
+   */
+  isEncryptionAvailable(): boolean {
+    return safeStorage.isEncryptionAvailable();
   }
 
   /**
    * Get OAuth configuration securely
    * Falls back to environment variables if not in secure storage
    */
-  async getOAuthConfig(provider: 'google' | 'linkedin'): Promise<ServiceResult<OAuthConfig>> {
+  async getOAuthConfig(
+    provider: 'google' | 'linkedin'
+  ): Promise<ServiceResult<OAuthConfig>> {
     try {
       const cacheKey = `oauth_${provider}`;
 
@@ -54,10 +67,16 @@ export class SecureConfigService extends BaseService {
       const row = stmt.get(`oauth_${provider}`) as any;
 
       if (row && row.encrypted_value) {
-        const decrypted = safeStorage.isEncryptionAvailable()
-          ? safeStorage.decryptString(Buffer.from(row.encrypted_value))
-          : row.encrypted_value.toString();
+        // SECURITY: Always require encryption for decryption
+        if (!safeStorage.isEncryptionAvailable()) {
+          throw new Error(
+            'Encryption not available - cannot decrypt stored credentials'
+          );
+        }
 
+        const decrypted = safeStorage.decryptString(
+          Buffer.from(row.encrypted_value)
+        );
         const config = JSON.parse(decrypted) as OAuthConfig;
         this.cache.set(cacheKey, config);
         return { success: true, data: config };
@@ -67,7 +86,9 @@ export class SecureConfigService extends BaseService {
       const config = this.getOAuthFromEnv(provider);
 
       if (!config.client_id || !config.client_secret) {
-        throw new Error(`OAuth credentials not configured for ${provider}. Please set environment variables.`);
+        throw new Error(
+          `OAuth credentials not configured for ${provider}. Please set environment variables.`
+        );
       }
 
       // Cache the config
@@ -78,10 +99,14 @@ export class SecureConfigService extends BaseService {
 
       return { success: true, data: config };
     } catch (error) {
-      logger.error(`Failed to get OAuth config for ${provider}:`, error as Error);
+      logger.error(
+        `Failed to get OAuth config for ${provider}:`,
+        error as Error
+      );
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to get OAuth config'
+        error:
+          error instanceof Error ? error.message : 'Failed to get OAuth config',
       };
     }
   }
@@ -89,14 +114,22 @@ export class SecureConfigService extends BaseService {
   /**
    * Store OAuth configuration securely
    */
-  async storeOAuthConfig(provider: string, config: OAuthConfig): Promise<ServiceResult<void>> {
+  async storeOAuthConfig(
+    provider: string,
+    config: OAuthConfig
+  ): Promise<ServiceResult<void>> {
     try {
       const key = `oauth_${provider}`;
       const value = JSON.stringify(config);
 
-      const encrypted = safeStorage.isEncryptionAvailable()
-        ? safeStorage.encryptString(value)
-        : Buffer.from(value);
+      // SECURITY: Always require encryption
+      if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error(
+          'Encryption not available - cannot store credentials securely'
+        );
+      }
+
+      const encrypted = safeStorage.encryptString(value);
 
       // Create table if it doesn't exist
       (this.db as any).db.exec(`
@@ -130,10 +163,16 @@ export class SecureConfigService extends BaseService {
 
       return { success: true };
     } catch (error) {
-      logger.error(`Failed to store OAuth config for ${provider}:`, error as Error);
+      logger.error(
+        `Failed to store OAuth config for ${provider}:`,
+        error as Error
+      );
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to store OAuth config'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to store OAuth config',
       };
     }
   }
@@ -149,13 +188,15 @@ export class SecureConfigService extends BaseService {
           provider: 'google',
           client_id: process.env.GOOGLE_CLIENT_ID || '',
           client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
-          redirect_uri: process.env.GOOGLE_REDIRECT_URI || 'http://localhost:3003/auth/google/callback',
+          redirect_uri:
+            process.env.GOOGLE_REDIRECT_URI ||
+            'http://localhost:3003/auth/google/callback',
           scopes: [
             'https://www.googleapis.com/auth/gmail.readonly',
             'https://www.googleapis.com/auth/gmail.modify',
             'https://www.googleapis.com/auth/userinfo.email',
-            'https://www.googleapis.com/auth/userinfo.profile'
-          ]
+            'https://www.googleapis.com/auth/userinfo.profile',
+          ],
         };
 
       case 'linkedin':
@@ -163,8 +204,10 @@ export class SecureConfigService extends BaseService {
           provider: 'linkedin',
           client_id: process.env.LINKEDIN_CLIENT_ID || '',
           client_secret: process.env.LINKEDIN_CLIENT_SECRET || '',
-          redirect_uri: process.env.LINKEDIN_REDIRECT_URI || 'http://localhost:3003/auth/linkedin/callback',
-          scopes: ['openid', 'profile', 'email']
+          redirect_uri:
+            process.env.LINKEDIN_REDIRECT_URI ||
+            'http://localhost:3003/auth/linkedin/callback',
+          scopes: ['openid', 'profile', 'email'],
         };
 
       default:
@@ -175,6 +218,7 @@ export class SecureConfigService extends BaseService {
   /**
    * Get OAuth credential by key (for backward compatibility)
    */
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
   async getOAuthCredential(
     provider: string,
     key: 'client_id' | 'client_secret' | 'api_key' | 'endpoint' | 'host'
@@ -185,7 +229,7 @@ export class SecureConfigService extends BaseService {
         const config = await this.getOAuthConfig(provider);
         if (config.success && config.data) {
           const value = config.data[key as keyof OAuthConfig];
-          return Array.isArray(value) ? value.join(',') : (value || null);
+          return Array.isArray(value) ? value.join(',') : value || null;
         }
         return null;
       }
@@ -203,7 +247,53 @@ export class SecureConfigService extends BaseService {
 
       return null;
     } catch (error) {
-      logger.error(`Failed to get OAuth credential ${key} for ${provider}:`, error as Error);
+      logger.error(
+        `Failed to get OAuth credential ${key} for ${provider}:`,
+        error as Error
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Get integration credentials (OAuth tokens) from secure storage
+   * Used by InitializationManager to validate tokens
+   */
+  async getIntegrationCredentials(integrationId: string): Promise<{
+    access_token?: string;
+    refresh_token?: string;
+    expires_at?: string;
+    scope?: string;
+  } | null> {
+    try {
+      // Check secure_config table for stored tokens
+      const stmt = (this.db as any).db.prepare(`
+        SELECT * FROM secure_config
+        WHERE key = ? AND is_current = 1
+      `);
+
+      const row = stmt.get(`integration_tokens_${integrationId}`) as any;
+
+      if (!row || !row.encrypted_value) {
+        return null;
+      }
+
+      // SECURITY: Always require encryption for decryption
+      if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error(
+          'Encryption not available - cannot decrypt stored credentials'
+        );
+      }
+
+      const decrypted = safeStorage.decryptString(
+        Buffer.from(row.encrypted_value)
+      );
+      return JSON.parse(decrypted);
+    } catch (error) {
+      logger.error(
+        `Failed to get integration credentials for ${integrationId}:`,
+        error as Error
+      );
       return null;
     }
   }
@@ -231,10 +321,16 @@ export class SecureConfigService extends BaseService {
 
       return { success: true };
     } catch (error) {
-      logger.error(`Failed to delete OAuth config for ${provider}:`, error as Error);
+      logger.error(
+        `Failed to delete OAuth config for ${provider}:`,
+        error as Error
+      );
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete OAuth config'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to delete OAuth config',
       };
     }
   }

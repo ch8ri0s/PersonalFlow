@@ -9,7 +9,7 @@ import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 
 export class MainDatabaseService {
-  private db: Database.Database | null = null;
+  private _db: Database.Database | null = null;
   private dbPath: string;
 
   constructor(dbPath?: string) {
@@ -17,11 +17,22 @@ export class MainDatabaseService {
     this.dbPath = dbPath || paths.dbPath;
   }
 
+  /**
+   * Expose database instance as 'db' property for compatibility with DatabaseService interface
+   * Required by services that access (this.db as any).db.prepare()
+   */
+  get db(): Database.Database {
+    if (!this._db) {
+      throw new Error('Database not initialized');
+    }
+    return this._db;
+  }
+
   async initialize(): Promise<void> {
     try {
-      this.db = new Database(this.dbPath);
-      this.db.pragma('journal_mode = WAL');
-      this.db.pragma('foreign_keys = ON');
+      this._db = new Database(this.dbPath);
+      this._db.pragma('journal_mode = WAL');
+      this._db.pragma('foreign_keys = ON');
 
       logger.info('Database initialized successfully', { path: this.dbPath });
 
@@ -34,13 +45,13 @@ export class MainDatabaseService {
   }
 
   private async runMigrations(): Promise<void> {
-    if (!this.db) {
+    if (!this._db) {
       throw new Error('Database not initialized');
     }
 
     try {
       logger.info('Running database migrations...');
-      const migrator = createMigrator(this.db);
+      const migrator = createMigrator(this._db);
 
       // Get pending migrations
       const pending = await migrator.pending();
@@ -65,20 +76,20 @@ export class MainDatabaseService {
   }
 
   async close(): Promise<void> {
-    if (this.db) {
-      this.db.close();
-      this.db = null;
+    if (this._db) {
+      this._db.close();
+      this._db = null;
       logger.info('Database closed');
     }
   }
 
   isConnected(): boolean {
-    return this.db !== null && this.db.open;
+    return this._db !== null && this._db.open;
   }
 
   // Simplified query methods for Knowledge Graph operations
   async query(sql: string, params?: any[]): Promise<any> {
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this._db) throw new Error('Database not initialized');
 
     try {
       const stmt = this.db.prepare(sql);
@@ -94,10 +105,10 @@ export class MainDatabaseService {
   }
 
   async get(sql: string, params?: any[]): Promise<any> {
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this._db) throw new Error('Database not initialized');
 
     try {
-      const stmt = this.db.prepare(sql);
+      const stmt = this._db.prepare(sql);
       return params ? stmt.get(...params) : stmt.get();
     } catch (error) {
       logger.error('Database get error', error as Error);
@@ -106,10 +117,10 @@ export class MainDatabaseService {
   }
 
   async run(sql: string, params?: any[]): Promise<Database.RunResult> {
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this._db) throw new Error('Database not initialized');
 
     try {
-      const stmt = this.db.prepare(sql);
+      const stmt = this._db.prepare(sql);
       return params ? stmt.run(...params) : stmt.run();
     } catch (error) {
       logger.error('Database run error', error as Error);
@@ -118,10 +129,10 @@ export class MainDatabaseService {
   }
 
   async all(sql: string, params?: any[]): Promise<any[]> {
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this._db) throw new Error('Database not initialized');
 
     try {
-      const stmt = this.db.prepare(sql);
+      const stmt = this._db.prepare(sql);
       return params ? stmt.all(...params) : stmt.all();
     } catch (error) {
       logger.error('Database all error', error as Error);
@@ -131,14 +142,20 @@ export class MainDatabaseService {
 
   // Transaction support
   transaction(fn: () => void): void {
-    if (!this.db) throw new Error('Database not initialized');
-    const transaction = this.db.transaction(fn);
+    if (!this._db) throw new Error('Database not initialized');
+    const transaction = this._db.transaction(fn);
     transaction();
+  }
+
+  // Prepare statement for reuse
+  prepare(sql: string): any {
+    if (!this._db) throw new Error('Database not initialized');
+    return this._db.prepare(sql);
   }
 
   // Check if database is initialized
   isInitialized(): boolean {
-    return this.db !== null;
+    return this._db !== null;
   }
 }
 

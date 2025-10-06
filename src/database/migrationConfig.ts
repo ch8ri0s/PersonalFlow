@@ -7,10 +7,14 @@ type Database = BetterSqlite3.Database;
 
 // Simple logger to avoid circular dependencies
 const simpleLogger = {
-  info: (message: string, ...args: any[]) => logger.info(`[INFO] ${message}`, ...args),
-  warn: (message: string, ...args: any[]) => logger.warn(`[WARN] ${message}`, ...args),
-  error: (message: string, ...args: any[]) => logger.error(`[ERROR] ${message}`, ...args),
-  debug: (message: string, ...args: any[]) => logger.debug(`[DEBUG] ${message}`, ...args),
+  info: (message: string, ...args: any[]) =>
+    logger.info(`[INFO] ${message}`, ...args),
+  warn: (message: string, ...args: any[]) =>
+    logger.warn(`[WARN] ${message}`, ...args),
+  error: (message: string, ...args: any[]) =>
+    logger.error(`[ERROR] ${message}`, ...args),
+  debug: (message: string, ...args: any[]) =>
+    logger.debug(`[DEBUG] ${message}`, ...args),
 };
 
 /**
@@ -44,7 +48,8 @@ class BetterSqliteStorage {
       stmt.run(name, new Date().toISOString());
       simpleLogger.info(`Migration logged: ${name}`);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       simpleLogger.error(`Failed to log migration: ${name}`, errorMessage);
       throw error;
     }
@@ -59,7 +64,8 @@ class BetterSqliteStorage {
       stmt.run(name);
       simpleLogger.info(`Migration unlogged: ${name}`);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       simpleLogger.error(`Failed to unlog migration: ${name}`, errorMessage);
       throw error;
     }
@@ -74,7 +80,8 @@ class BetterSqliteStorage {
       const rows = stmt.all() as { name: string }[];
       return rows.map((row) => row.name);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       simpleLogger.error('Failed to get executed migrations', errorMessage);
       throw error;
     }
@@ -105,6 +112,23 @@ export function createMigrator(db: Database) {
     fs.mkdirSync(migrationsDir, { recursive: true });
   }
 
+  // Register ts-node if not already registered (for loading .ts migrations)
+  if (!process[Symbol.for('ts-node.register.instance')]) {
+    try {
+      require('ts-node').register({
+        transpileOnly: true,
+        compilerOptions: {
+          module: 'commonjs',
+        },
+      });
+      simpleLogger.info('ts-node registered for migrations');
+    } catch {
+      simpleLogger.warn(
+        'ts-node not available, migrations must be pre-compiled'
+      );
+    }
+  }
+
   return new Umzug({
     migrations: {
       glob: ['*.ts', { cwd: migrationsDir }],
@@ -118,19 +142,25 @@ export function createMigrator(db: Database) {
               const migrationPath = path.join(migrationsDir, params.name);
               delete require.cache[require.resolve(migrationPath)];
               const migration = require(migrationPath);
-              
+
               if (typeof migration.up === 'function') {
                 return migration.up(db);
               }
               if (typeof migration.default?.up === 'function') {
                 return migration.default.up(db);
               }
-              const error = new Error(`Migration ${params.name} does not have an up function`);
+              const error = new Error(
+                `Migration ${params.name} does not have an up function`
+              );
               simpleLogger.error('Migration validation failed:', error.message);
               throw error;
             } catch (error) {
-              const errorMessage = error instanceof Error ? error.message : String(error);
-              simpleLogger.error(`Failed to load migration ${params.name}:`, errorMessage);
+              const errorMessage =
+                error instanceof Error ? error.message : String(error);
+              simpleLogger.error(
+                `Failed to load migration ${params.name}:`,
+                errorMessage
+              );
               throw error;
             }
           },
@@ -141,19 +171,25 @@ export function createMigrator(db: Database) {
               const migrationPath = path.join(migrationsDir, params.name);
               delete require.cache[require.resolve(migrationPath)];
               const migration = require(migrationPath);
-              
+
               if (typeof migration.down === 'function') {
                 return migration.down(db);
               }
               if (typeof migration.default?.down === 'function') {
                 return migration.default.down(db);
               }
-              const error = new Error(`Migration ${params.name} does not have a down function`);
+              const error = new Error(
+                `Migration ${params.name} does not have a down function`
+              );
               simpleLogger.error('Migration validation failed:', error.message);
               throw error;
             } catch (error) {
-              const errorMessage = error instanceof Error ? error.message : String(error);
-              simpleLogger.error(`Failed to load migration ${params.name}:`, errorMessage);
+              const errorMessage =
+                error instanceof Error ? error.message : String(error);
+              simpleLogger.error(
+                `Failed to load migration ${params.name}:`,
+                errorMessage
+              );
               throw error;
             }
           },
@@ -194,7 +230,9 @@ export function generateMigrationName(name: string): string {
 export function createMigrationFile(name: string): string {
   // Validate migration name
   if (!name || typeof name !== 'string' || name.trim().length === 0) {
-    const error = new Error('Migration name is required and must be a non-empty string');
+    const error = new Error(
+      'Migration name is required and must be a non-empty string'
+    );
     simpleLogger.error('Migration creation failed:', error.message);
     throw error;
   }
@@ -202,7 +240,9 @@ export function createMigrationFile(name: string): string {
   // Sanitize migration name
   const sanitizedName = name.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
   if (sanitizedName !== name.trim()) {
-    simpleLogger.warn(`Migration name sanitized from '${name}' to '${sanitizedName}'`);
+    simpleLogger.warn(
+      `Migration name sanitized from '${name}' to '${sanitizedName}'`
+    );
   }
 
   const migrationsDir = getMigrationsDirectory();

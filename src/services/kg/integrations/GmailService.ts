@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 /**
  * Gmail Integration Service for Knowledge Graph
  * Handles OAuth2 authentication and Gmail API interactions
@@ -5,7 +6,7 @@
  */
 
 import * as crypto from 'crypto';
-import { shell } from 'electron';
+import { shell, safeStorage } from 'electron';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
 import type { EntityService, Entity } from '../EntityService';
@@ -44,8 +45,10 @@ export class GmailService {
   private initialized: boolean = false;
 
   constructor(entityService: EntityService, settingsService: SettingsService) {
-    if (!entityService) throw new Error('EntityService is required for GmailService');
-    if (!settingsService) throw new Error('SettingsService is required for GmailService');
+    if (!entityService)
+      throw new Error('EntityService is required for GmailService');
+    if (!settingsService)
+      throw new Error('SettingsService is required for GmailService');
 
     this.entityService = entityService;
     this.settingsService = settingsService;
@@ -69,11 +72,13 @@ export class GmailService {
   /**
    * Start OAuth flow for Gmail
    */
-  async startOAuthFlow(): Promise<ServiceResult<{
-    auth_url: string;
-    state: string;
-    integration_id: string;
-  }>> {
+  async startOAuthFlow(): Promise<
+    ServiceResult<{
+      auth_url: string;
+      state: string;
+      integration_id: string;
+    }>
+  > {
     try {
       // Get OAuth config for Gmail
       const config = this.getOAuthConfig();
@@ -91,7 +96,7 @@ export class GmailService {
         integration_id: integration.id,
         code_verifier: codeVerifier,
         initiated_at: new Date(),
-        expires_at: new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
+        expires_at: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
       });
 
       // Build OAuth URL
@@ -106,14 +111,17 @@ export class GmailService {
         data: {
           auth_url: authUrl,
           state,
-          integration_id: integration.id
-        }
+          integration_id: integration.id,
+        },
       };
     } catch (error) {
       logger.error('Gmail OAuth flow start error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to start Gmail OAuth flow'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to start Gmail OAuth flow',
       };
     }
   }
@@ -121,10 +129,15 @@ export class GmailService {
   /**
    * Handle OAuth callback
    */
-  async handleCallback(code: string, state: string): Promise<ServiceResult<{
-    email: string;
-    integration_id: string;
-  }>> {
+  async handleCallback(
+    code: string,
+    state: string
+  ): Promise<
+    ServiceResult<{
+      email: string;
+      integration_id: string;
+    }>
+  > {
     try {
       // Validate and retrieve state
       const stateData = await this.retrieveOAuthState(state);
@@ -133,7 +146,9 @@ export class GmailService {
       }
 
       // Get integration entity
-      const integration = await this.entityService.getEntity(stateData.integration_id);
+      const integration = await this.entityService.getEntity(
+        stateData.integration_id
+      );
       if (!integration.success || !integration.data) {
         throw new Error('Integration not found');
       }
@@ -148,10 +163,7 @@ export class GmailService {
       );
 
       // Store tokens securely in system keychain
-      await this.storeTokens(
-        stateData.integration_id,
-        tokens
-      );
+      await this.storeTokens(stateData.integration_id, tokens);
 
       // Get user info
       const userInfo = await this.getUserInfo(tokens.access_token);
@@ -164,8 +176,8 @@ export class GmailService {
           user_email: userInfo.email,
           user_id: userInfo.id,
           user_name: userInfo.name,
-          authorized_at: new Date()
-        }
+          authorized_at: new Date(),
+        },
       });
 
       // Create consent record
@@ -178,14 +190,14 @@ export class GmailService {
         success: true,
         data: {
           email: userInfo.email,
-          integration_id: stateData.integration_id
-        }
+          integration_id: stateData.integration_id,
+        },
       };
     } catch (error) {
       logger.error('Gmail OAuth callback error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'OAuth callback failed'
+        error: error instanceof Error ? error.message : 'OAuth callback failed',
       };
     }
   }
@@ -193,7 +205,9 @@ export class GmailService {
   /**
    * Refresh OAuth tokens
    */
-  async refreshTokens(integration_id: string): Promise<ServiceResult<OAuthTokens>> {
+  async refreshTokens(
+    integration_id: string
+  ): Promise<ServiceResult<OAuthTokens>> {
     try {
       // Get integration
       const integration = await this.entityService.getEntity(integration_id);
@@ -224,13 +238,13 @@ export class GmailService {
 
       return {
         success: true,
-        data: newTokens
+        data: newTokens,
       };
     } catch (error) {
       logger.error('Token refresh error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Token refresh failed'
+        error: error instanceof Error ? error.message : 'Token refresh failed',
       };
     }
   }
@@ -256,7 +270,7 @@ export class GmailService {
         const now = new Date();
 
         // Token is expired if it expires within the next 5 minutes
-        return expiresAt.getTime() > (now.getTime() + 5 * 60 * 1000);
+        return expiresAt.getTime() > now.getTime() + 5 * 60 * 1000;
       }
 
       // If no expiration date, assume valid
@@ -270,7 +284,10 @@ export class GmailService {
   /**
    * Get Gmail messages
    */
-  async getMessages(integration_id: string, query?: string): Promise<ServiceResult<any[]>> {
+  async getMessages(
+    integration_id: string,
+    query?: string
+  ): Promise<ServiceResult<any[]>> {
     try {
       // Get valid access token
       const tokenResult = await this.getValidAccessToken(integration_id);
@@ -284,8 +301,8 @@ export class GmailService {
         `https://gmail.googleapis.com/gmail/v1/users/me/messages?${query ? `q=${encodeURIComponent(query)}` : ''}`,
         {
           headers: {
-            Authorization: `Bearer ${tokenResult.data}`
-          }
+            Authorization: `Bearer ${tokenResult.data}`,
+          },
         }
       );
 
@@ -296,13 +313,14 @@ export class GmailService {
       const data = await response.json();
       return {
         success: true,
-        data: data.messages || []
+        data: data.messages || [],
       };
     } catch (error) {
       logger.error('Gmail get messages error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to get messages'
+        error:
+          error instanceof Error ? error.message : 'Failed to get messages',
       };
     }
   }
@@ -324,8 +342,8 @@ export class GmailService {
         'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,organizations',
         {
           headers: {
-            Authorization: `Bearer ${tokenResult.data}`
-          }
+            Authorization: `Bearer ${tokenResult.data}`,
+          },
         }
       );
 
@@ -336,13 +354,14 @@ export class GmailService {
       const data = await response.json();
       return {
         success: true,
-        data: data.connections || []
+        data: data.connections || [],
       };
     } catch (error) {
       logger.error('Gmail get contacts error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to get contacts'
+        error:
+          error instanceof Error ? error.message : 'Failed to get contacts',
       };
     }
   }
@@ -354,10 +373,14 @@ export class GmailService {
     try {
       const integrations = await this.entityService.queryEntities({
         type: 'Integration',
-        properties: { provider: 'gmail', status: 'connected' }
+        properties: { provider: 'gmail', status: 'connected' },
       });
 
-      return !!(integrations.success && integrations.data && integrations.data.length > 0);
+      return !!(
+        integrations.success &&
+        integrations.data &&
+        integrations.data.length > 0
+      );
     } catch (error) {
       logger.error('Gmail connection check error:', error as any);
       return false;
@@ -374,7 +397,7 @@ export class GmailService {
       const account = integration_id;
       await keychain.deletePassword(service, account);
       logger.info('OAuth tokens deleted from keychain', {
-        integration_id: integration_id.substring(0, 8) + '...'
+        integration_id: integration_id.substring(0, 8) + '...',
       });
 
       // Update integration status
@@ -382,8 +405,8 @@ export class GmailService {
         id: integration_id,
         data: {
           status: 'disconnected',
-          disconnected_at: new Date()
-        }
+          disconnected_at: new Date(),
+        },
       });
 
       // Revoke consent
@@ -394,7 +417,8 @@ export class GmailService {
       logger.error('Gmail disconnect error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to disconnect Gmail'
+        error:
+          error instanceof Error ? error.message : 'Failed to disconnect Gmail',
       };
     }
   }
@@ -403,7 +427,9 @@ export class GmailService {
 
   private getOAuthConfig(): OAuthConfig {
     // Use environment variable or default to /auth/google/callback (matches Google Cloud Console)
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:8080/auth/google/callback';
+    const redirectUri =
+      process.env.GOOGLE_REDIRECT_URI ||
+      'http://localhost:8080/auth/google/callback';
 
     return {
       provider: 'gmail',
@@ -413,10 +439,10 @@ export class GmailService {
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/contacts.readonly',
-        'https://www.googleapis.com/auth/userinfo.email'
+        'https://www.googleapis.com/auth/userinfo.email',
       ],
       auth_url: 'https://accounts.google.com/o/oauth2/v2/auth',
-      token_url: 'https://oauth2.googleapis.com/token'
+      token_url: 'https://oauth2.googleapis.com/token',
     };
   }
 
@@ -429,8 +455,8 @@ export class GmailService {
         redirect_uri: config.redirect_uri,
         scopes: config.scopes,
         status: 'pending',
-        provider: 'gmail'
-      }
+        provider: 'gmail',
+      },
     });
 
     if (!result.success || !result.data) {
@@ -440,44 +466,83 @@ export class GmailService {
     return result.data;
   }
 
-  private async storeOAuthState(state: string, data: OAuthState): Promise<void> {
+  private async storeOAuthState(
+    state: string,
+    data: OAuthState
+  ): Promise<void> {
+    // SECURITY: Encrypt PKCE code_verifier before storing
+    const dataToStore = { ...data };
+
+    if (data.code_verifier) {
+      if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error(
+          'Encryption not available - cannot securely store PKCE code verifier'
+        );
+      }
+
+      // Encrypt the code_verifier
+      const encrypted = safeStorage.encryptString(data.code_verifier);
+      dataToStore.code_verifier = `encrypted:${encrypted.toString('base64')}`;
+    }
+
     await this.settingsService.setSetting({
       key: `oauth_state_${state}`,
-      value: data
+      value: dataToStore,
     });
   }
 
   private async retrieveOAuthState(state: string): Promise<OAuthState | null> {
-    const result = await this.settingsService.getSetting(`oauth_state_${state}`);
+    const result = await this.settingsService.getSetting(
+      `oauth_state_${state}`
+    );
     if (!result.success || !result.data) {
-      logger.warn('OAuth state not found in settings', { state: state.substring(0, 10) + '...' });
+      logger.warn('OAuth state not found in settings', {
+        state: state.substring(0, 10) + '...',
+      });
       return null;
     }
 
     const stateData = result.data as OAuthState;
 
     // Convert date strings to Date objects if needed
-    const expiresAt = typeof stateData.expires_at === 'string'
-      ? new Date(stateData.expires_at)
-      : stateData.expires_at;
+    const expiresAt =
+      typeof stateData.expires_at === 'string'
+        ? new Date(stateData.expires_at)
+        : stateData.expires_at;
 
-    const initiatedAt = typeof stateData.initiated_at === 'string'
-      ? new Date(stateData.initiated_at)
-      : stateData.initiated_at;
+    const initiatedAt =
+      typeof stateData.initiated_at === 'string'
+        ? new Date(stateData.initiated_at)
+        : stateData.initiated_at;
 
     if (new Date() > expiresAt) {
       logger.warn('OAuth state expired', {
         state: state.substring(0, 10) + '...',
         expiresAt,
-        now: new Date()
+        now: new Date(),
       });
       return null;
     }
 
+    // SECURITY: Decrypt PKCE code_verifier if encrypted
+    let codeVerifier = stateData.code_verifier;
+    if (codeVerifier && codeVerifier.startsWith('encrypted:')) {
+      if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error(
+          'Encryption not available - cannot decrypt PKCE code verifier'
+        );
+      }
+
+      const encryptedData = codeVerifier.substring('encrypted:'.length);
+      const buffer = Buffer.from(encryptedData, 'base64');
+      codeVerifier = safeStorage.decryptString(buffer);
+    }
+
     return {
       ...stateData,
+      code_verifier: codeVerifier,
       expires_at: expiresAt,
-      initiated_at: initiatedAt
+      initiated_at: initiatedAt,
     };
   }
 
@@ -499,7 +564,11 @@ export class GmailService {
     return hash.digest('base64url');
   }
 
-  private buildAuthUrl(config: OAuthConfig, state: string, codeChallenge: string): string {
+  private buildAuthUrl(
+    config: OAuthConfig,
+    state: string,
+    codeChallenge: string
+  ): string {
     const params = new URLSearchParams({
       client_id: config.client_id,
       redirect_uri: config.redirect_uri,
@@ -509,7 +578,7 @@ export class GmailService {
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
       access_type: 'offline',
-      prompt: 'consent'
+      prompt: 'consent',
     });
 
     return `${config.auth_url}?${params.toString()}`;
@@ -525,7 +594,7 @@ export class GmailService {
       client_id: config.client_id,
       client_secret: config.client_secret,
       redirect_uri: config.redirect_uri,
-      grant_type: 'authorization_code'
+      grant_type: 'authorization_code',
     });
 
     if (codeVerifier) {
@@ -536,9 +605,9 @@ export class GmailService {
     const response = await fetch(config.token_url, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: params.toString()
+      body: params.toString(),
     });
 
     if (!response.ok) {
@@ -556,7 +625,7 @@ export class GmailService {
       expires_at: tokens.expires_in
         ? new Date(Date.now() + tokens.expires_in * 1000)
         : undefined,
-      scope: tokens.scope
+      scope: tokens.scope,
     };
   }
 
@@ -566,11 +635,14 @@ export class GmailService {
     name?: string;
   }> {
     // eslint-disable-next-line no-undef
-    const response = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-      headers: {
-        Authorization: `Bearer ${accessToken}`
+    const response = await fetch(
+      'https://www.googleapis.com/oauth2/v2/userinfo',
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
       }
-    });
+    );
 
     if (!response.ok) {
       throw new Error('Failed to get user info');
@@ -580,11 +652,14 @@ export class GmailService {
     return {
       email: data.email,
       id: data.id,
-      name: data.name
+      name: data.name,
     };
   }
 
-  private async storeTokens(integration_id: string, tokens: OAuthTokens): Promise<void> {
+  private async storeTokens(
+    integration_id: string,
+    tokens: OAuthTokens
+  ): Promise<void> {
     // Store tokens in system keychain (macOS Keychain, Windows Credential Vault, etc.)
     // This is more secure than SQLite as it uses OS-level encryption
     const service = 'personalflow-gmail-oauth';
@@ -593,11 +668,13 @@ export class GmailService {
 
     await keychain.setPassword(service, account, tokenData);
     logger.info('OAuth tokens stored securely in system keychain', {
-      integration_id: integration_id.substring(0, 8) + '...'
+      integration_id: integration_id.substring(0, 8) + '...',
     });
   }
 
-  private async getTokensFromKeychain(integration_id: string): Promise<OAuthTokens | null> {
+  private async getTokensFromKeychain(
+    integration_id: string
+  ): Promise<OAuthTokens | null> {
     const service = 'personalflow-gmail-oauth';
     const account = integration_id;
 
@@ -614,14 +691,17 @@ export class GmailService {
     }
   }
 
-  private async updateTokensInKeychain(integration_id: string, tokens: OAuthTokens): Promise<void> {
+  private async updateTokensInKeychain(
+    integration_id: string,
+    tokens: OAuthTokens
+  ): Promise<void> {
     const service = 'personalflow-gmail-oauth';
     const account = integration_id;
     const tokenData = JSON.stringify(tokens);
 
     await keychain.setPassword(service, account, tokenData);
     logger.info('OAuth tokens updated in system keychain', {
-      integration_id: integration_id.substring(0, 8) + '...'
+      integration_id: integration_id.substring(0, 8) + '...',
     });
   }
 
@@ -633,16 +713,16 @@ export class GmailService {
       refresh_token,
       client_id: config.client_id,
       client_secret: config.client_secret,
-      grant_type: 'refresh_token'
+      grant_type: 'refresh_token',
     });
 
     // eslint-disable-next-line no-undef
     const response = await fetch(config.token_url, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: params.toString()
+      body: params.toString(),
     });
 
     if (!response.ok) {
@@ -660,7 +740,7 @@ export class GmailService {
       expires_at: tokens.expires_in
         ? new Date(Date.now() + tokens.expires_in * 1000)
         : undefined,
-      scope: tokens.scope
+      scope: tokens.scope,
     };
   }
 
@@ -673,15 +753,15 @@ export class GmailService {
         purpose: 'Access Gmail data for contact intelligence',
         granted_scopes: scopes,
         granted_at: new Date(),
-        revocable: true
-      }
+        revocable: true,
+      },
     });
   }
 
   private async revokeConsent(): Promise<void> {
     const consents = await this.entityService.queryEntities({
       type: 'Consent',
-      properties: { consent_type: 'gmail_integration', granted: true }
+      properties: { consent_type: 'gmail_integration', granted: true },
     });
 
     if (consents.success && consents.data && consents.data.length > 0) {
@@ -690,14 +770,16 @@ export class GmailService {
           id: consent.id,
           data: {
             granted: false,
-            revoked_at: new Date()
-          }
+            revoked_at: new Date(),
+          },
         });
       }
     }
   }
 
-  private async getValidAccessToken(integration_id: string): Promise<ServiceResult<string>> {
+  private async getValidAccessToken(
+    integration_id: string
+  ): Promise<ServiceResult<string>> {
     try {
       // Get integration
       const integration = await this.entityService.getEntity(integration_id);
@@ -720,19 +802,20 @@ export class GmailService {
         }
         return {
           success: true,
-          data: refreshResult.data.access_token
+          data: refreshResult.data.access_token,
         };
       }
 
       return {
         success: true,
-        data: tokens.access_token
+        data: tokens.access_token,
       };
     } catch (error) {
       logger.error('Get valid access token error:', error as any);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to get access token'
+        error:
+          error instanceof Error ? error.message : 'Failed to get access token',
       };
     }
   }

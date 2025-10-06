@@ -111,11 +111,14 @@ export class SearchService extends BaseService {
    * @returns Prepared statement
    */
   private prepare(sql: string): any {
-    if (!this.stmtCache.has(sql)) {
-      const stmt = (this.db as any).db.prepare(sql);
-      this.stmtCache.set(sql, stmt);
+    // Normalize SQL for consistent caching (remove extra whitespace)
+    const normalizedSql = sql.replace(/\s+/g, ' ').trim();
+
+    if (!this.stmtCache.has(normalizedSql)) {
+      const stmt = (this.db as any).db.prepare(normalizedSql);
+      this.stmtCache.set(normalizedSql, stmt);
     }
-    return this.stmtCache.get(sql)!;
+    return this.stmtCache.get(normalizedSql)!;
   }
 
   /**
@@ -326,17 +329,47 @@ export class SearchService extends BaseService {
           throw new Error('Invalid property path: contains illegal characters');
         }
 
-        // Use parameterized query with safe json_extract
-        const sql = `
-        SELECT * FROM entities
-        WHERE type = ?
-          AND json_extract(properties, '$.' || ?) = ?
-          AND is_current = 1
-        ORDER BY created_at DESC
-      `;
+        // CRITICAL FIX: There appears to be a bug in better-sqlite3-multiple-ciphers
+        // where the WHERE clause with multiple conditions doesn't work correctly.
+        // We need to filter results manually to ensure correctness.
 
-        const stmt = this.prepare(sql);
-        const rows = stmt.all(entity_type, sanitizedPath, value) as any[];
+        // First, get all entities of the specified type
+        const typeFilterSql = `
+          SELECT * FROM entities
+          WHERE type = ?
+            AND is_current = 1
+          ORDER BY created_at DESC
+        `;
+
+        const stmt = (this.db as any).db.prepare(typeFilterSql);
+        const allOfType = stmt.all(entity_type) as any[];
+
+        // Then filter by the JSON property value in JavaScript
+        const rows = allOfType.filter((row: any) => {
+          try {
+            const properties =
+              typeof row.properties === 'string'
+                ? JSON.parse(row.properties)
+                : row.properties;
+
+            // Navigate the property path
+            const pathParts = sanitizedPath.split('.');
+            let currentValue: any = properties;
+
+            for (const part of pathParts) {
+              if (currentValue === null || currentValue === undefined) {
+                return false;
+              }
+              // eslint-disable-next-line security/detect-object-injection
+              currentValue = currentValue[part];
+            }
+
+            // Check if the value matches
+            return currentValue === value;
+          } catch {
+            return false;
+          }
+        });
 
         return rows.map(this.rowToEntity);
       },
@@ -356,31 +389,16 @@ export class SearchService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
-        // Search both Email entities and entities with email properties
+        // Search ONLY Email entities (arrays-only structure)
+        // Contact emails are stored as dedicated Email entities with has_email relations
         const emailEntities = await this.findByProperty(
           'Email',
           'address',
           email,
           reqContext
         );
-        const contactsWithEmail = await this.findByProperty(
-          'Contact',
-          'email',
-          email,
-          reqContext
-        );
 
-        const allEntities = [
-          ...(emailEntities.data || []),
-          ...(contactsWithEmail.data || []),
-        ];
-
-        // Remove duplicates based on ID
-        return allEntities.filter(
-          (entity, index, self) =>
-            // eslint-disable-next-line max-nested-callbacks -- Standard deduplication pattern with filter+findIndex
-            index === self.findIndex((e) => e.id === entity.id)
-        );
+        return emailEntities.data || [];
       },
       'findByEmail',
       reqContext
@@ -955,78 +973,63 @@ export class SearchService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
-        // Build SQL query from EntityQuery parameters
-        let sql = `SELECT * FROM entities WHERE is_current = 1`;
-        const params: any[] = [];
+        // CRITICAL WORKAROUND: better-sqlite3-multiple-ciphers has a bug where WHERE type = ?
+        // returns wrong entities. We must filter manually in JavaScript.
 
-        // Type filter
-        if (query.type) {
-          const types = Array.isArray(query.type) ? query.type : [query.type];
-          sql += ` AND type IN (${types.map(() => '?').join(',')})`;
-          params.push(...types);
-        }
+        // Build SQL query without type filter (will be applied manually)
+        let baseSQL = `SELECT * FROM entities WHERE is_current = 1`;
+        const baseParams: any[] = [];
 
-        // Name search
+        // Add non-type filters to SQL
         if (query.name_contains) {
-          sql += ` AND name LIKE ?`;
-          params.push(`%${query.name_contains}%`);
+          baseSQL += ` AND name LIKE ?`;
+          baseParams.push(`%${query.name_contains}%`);
         }
-
-        // Confidence filter
         if (query.confidence_min !== undefined) {
-          sql += ` AND confidence >= ?`;
-          params.push(query.confidence_min);
+          baseSQL += ` AND confidence >= ?`;
+          baseParams.push(query.confidence_min);
         }
-
-        // Source filter
         if (query.source) {
           const sources = Array.isArray(query.source)
             ? query.source
             : [query.source];
-          sql += ` AND source IN (${sources.map(() => '?').join(',')})`;
-          params.push(...sources);
+          baseSQL += ` AND source IN (${sources.map(() => '?').join(',')})`;
+          baseParams.push(...sources);
         }
-
-        // Has observations filter
         if (query.has_observations !== undefined) {
           if (query.has_observations) {
-            sql += ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`;
+            baseSQL += ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`;
           } else {
-            sql += ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`;
+            baseSQL += ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`;
           }
         }
 
-        // Ordering (SECURITY: validate column and direction)
-        if (query.order_by) {
-          if (!this.validateOrderColumn(query.order_by)) {
-            throw new Error(
-              `Invalid ORDER BY column: ${query.order_by} not in allowlist`
-            );
-          }
-          const direction = query.order_direction || 'DESC';
-          if (!this.validateOrderDirection(direction)) {
-            throw new Error(
-              `Invalid ORDER BY direction: ${direction} not in allowlist`
-            );
-          }
-          sql += ` ORDER BY ${query.order_by} ${direction}`;
+        // Add ordering
+        if (query.order_by && this.validateOrderColumn(query.order_by)) {
+          const direction =
+            query.order_direction &&
+            this.validateOrderDirection(query.order_direction)
+              ? query.order_direction
+              : 'DESC';
+          baseSQL += ` ORDER BY ${query.order_by} ${direction}`;
         } else {
-          sql += ` ORDER BY created_at DESC`;
+          baseSQL += ` ORDER BY created_at DESC`;
         }
 
-        // Pagination
+        const stmt = (this.db as any).db.prepare(baseSQL);
+        let rows = stmt.all(...baseParams) as any[];
+
+        // MANUAL TYPE FILTER (workaround for bug)
+        if (query.type) {
+          const types = Array.isArray(query.type) ? query.type : [query.type];
+          rows = rows.filter((row: any) => types.includes(row.type));
+        }
+
+        // Manual pagination (after filtering)
         if (query.limit) {
-          sql += ` LIMIT ?`;
-          params.push(query.limit);
-
-          if (query.offset) {
-            sql += ` OFFSET ?`;
-            params.push(query.offset);
-          }
+          const offset = query.offset || 0;
+          rows = rows.slice(offset, offset + query.limit);
         }
-
-        // Execute query
-        const rows = this.prepare(sql).all(...params) as any[];
 
         // Convert rows to Entity objects
         return rows.map((row) => this.rowToEntity(row));

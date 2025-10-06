@@ -31,6 +31,7 @@ import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
 import { stopOAuthCallbackServer } from '../electron/oauthCallbackServer';
+import InitializationManager from './initialization/InitializationManager';
 
 const isDev =
   process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
@@ -44,6 +45,14 @@ export const testExports = {
   initializeServices,
   shutdownServices,
 };
+
+// Helper function to format service health status
+function formatServiceHealthStatus([_, status]: [string, any]) {
+  return {
+    ...status,
+    error: status.error?.message, // Don't send full error object
+  };
+}
 
 // Set up error handlers for better debugging and stability
 process.on('uncaughtException', (error: Error) => {
@@ -124,6 +133,27 @@ async function initializeServicesAndHandlers(
   mainWindow: BrowserWindow
 ): Promise<boolean> {
   try {
+    // NEW: Use InitializationManager for robust phased initialization
+    logger.info(
+      '🔐 Running phased initialization with InitializationManager...'
+    );
+    const initManager = InitializationManager.getInstance();
+    const initResult = await initManager.initialize();
+
+    if (!initResult.success) {
+      logger.error(
+        'InitializationManager failed - critical services unavailable'
+      );
+      // Critical failure already handled by InitializationManager (shows dialog, exits app)
+      return false;
+    }
+
+    // Log warnings about degraded services
+    if (initResult.warnings.length > 0) {
+      initResult.warnings.forEach((warning) => logger.warn(warning));
+    }
+
+    // Continue with existing service manager for backward compatibility
     const servicesInitialized = await initializeServices();
     if (!servicesInitialized) {
       logger.warn('initializeServices returned false.');
@@ -162,7 +192,9 @@ async function initializeServicesAndHandlers(
 
     // Register analytics handlers now that services are available
     try {
-      const { registerAnalyticsHandlers } = await import('../electron/handlers/analyticsHandlers');
+      const { registerAnalyticsHandlers } = await import(
+        '../electron/handlers/analyticsHandlers'
+      );
       registerAnalyticsHandlers(services as any);
       logger.info('Analytics handlers registered after service initialization');
     } catch (error) {
@@ -265,7 +297,6 @@ app.whenReady().then(async () => {
     // Version checking handled by SimpleVersionCheckService through IPC handlers
     // See src/electron/handlers/simpleUpdateHandlers.ts
 
-
     // System info handler
     ipcMain.handle('system:getAppInfo', () => {
       return {
@@ -274,6 +305,28 @@ app.whenReady().then(async () => {
         platform: process.platform,
         electronVersion: process.versions.electron,
         nodeVersion: process.versions.node,
+      };
+    });
+
+    // Service health handlers for InitializationManager
+    ipcMain.handle('system:getServiceHealth', async () => {
+      const initManager = InitializationManager.getInstance();
+      const health = initManager.getAllServiceHealth();
+      const healthArray = Array.from(health.entries()).map(
+        formatServiceHealthStatus
+      );
+
+      return {
+        success: true,
+        data: healthArray,
+      };
+    });
+
+    ipcMain.handle('system:isServiceReady', async (_, serviceName: string) => {
+      const initManager = InitializationManager.getInstance();
+      return {
+        success: true,
+        data: initManager.isServiceReady(serviceName),
       };
     });
 

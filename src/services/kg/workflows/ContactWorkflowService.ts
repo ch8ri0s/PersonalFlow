@@ -21,10 +21,20 @@ export interface ContactCreationWorkflowOptions {
     last_name: string;
     // Email fields - accept both formats
     email?: string;
-    emails?: Array<{ address: string; type?: string; is_primary?: boolean; is_verified?: boolean }>;
+    emails?: Array<{
+      address: string;
+      type?: string;
+      is_primary?: boolean;
+      is_verified?: boolean;
+    }>;
     // Phone fields - accept both formats
     phone?: string;
-    phones?: Array<{ number: string; type?: string; is_primary?: boolean; country_code?: string }>;
+    phones?: Array<{
+      number: string;
+      type?: string;
+      is_primary?: boolean;
+      country_code?: string;
+    }>;
     // Company field
     company?: string;
     company_id?: string;
@@ -253,11 +263,11 @@ export class ContactWorkflowService extends BaseService {
             ...contact_data.properties,
           };
 
-          const contactResult = await this.entityService.createEntity(
-            'Contact',
-            contactProperties,
-            { userId: user_id } as CreateEntityOptions
-          );
+          const contactResult = await this.entityService.createEntity({
+            type: 'Contact',
+            data: contactProperties,
+            userId: user_id,
+          });
 
           await this.opikService?.endSpan(createSpan!);
 
@@ -323,15 +333,15 @@ export class ContactWorkflowService extends BaseService {
         if (existingEmailResult.data && existingEmailResult.data.length > 0) {
           emailEntity = existingEmailResult.data[0];
         } else {
-          const emailResult = await this.entityService.createEntity(
-            'Email',
-            {
+          const emailResult = await this.entityService.createEntity({
+            type: 'Email',
+            data: {
               address: emailData.address,
               type: emailData.type || 'work',
               is_verified: emailData.is_verified || false,
             },
-            { userId } as CreateEntityOptions
-          );
+            userId,
+          });
 
           if (emailResult.data) {
             emailEntity = emailResult.data;
@@ -341,16 +351,16 @@ export class ContactWorkflowService extends BaseService {
         }
 
         // Create relationship
-        const relationResult = await this.relationshipService.createRelation(
-          contact.id,
-          emailEntity.id,
-          'has_email',
-          {
+        const relationResult = await this.relationshipService.createRelation({
+          from: contact.id,
+          to: emailEntity.id,
+          type: 'has_email',
+          properties: {
             is_primary: emailData.is_primary || false,
             type: emailData.type || 'work',
           },
-          { userId } as CreateRelationOptions
-        );
+          userId,
+        });
 
         if (relationResult.data) {
           createdRelations.push(relationResult.data);
@@ -371,15 +381,15 @@ export class ContactWorkflowService extends BaseService {
       if (existingEmailResult.data && existingEmailResult.data.length > 0) {
         emailEntity = existingEmailResult.data[0];
       } else {
-        const emailResult = await this.entityService.createEntity(
-          'Email',
-          {
+        const emailResult = await this.entityService.createEntity({
+          type: 'Email',
+          data: {
             address: contact.properties.email,
             type: 'work',
             is_verified: false,
           },
-          { userId } as CreateEntityOptions
-        );
+          userId,
+        });
 
         if (emailResult.data) {
           emailEntity = emailResult.data;
@@ -388,13 +398,13 @@ export class ContactWorkflowService extends BaseService {
         }
       }
 
-      const relationResult = await this.relationshipService.createRelation(
-        contact.id,
-        emailEntity.id,
-        'has_email',
-        { is_primary: true, type: 'work' },
-        { userId } as CreateRelationOptions
-      );
+      const relationResult = await this.relationshipService.createRelation({
+        from: contact.id,
+        to: emailEntity.id,
+        type: 'has_email',
+        properties: { is_primary: true, type: 'work' },
+        userId,
+      });
 
       if (relationResult.data) {
         createdRelations.push(relationResult.data);
@@ -404,27 +414,27 @@ export class ContactWorkflowService extends BaseService {
     // Phone relationships
     if (contact.properties.phones && Array.isArray(contact.properties.phones)) {
       for (const phoneData of contact.properties.phones) {
-        const phoneResult = await this.entityService.createEntity(
-          'Phone',
-          {
+        const phoneResult = await this.entityService.createEntity({
+          type: 'Phone',
+          data: {
             number: phoneData.number,
             type: phoneData.type || 'work',
             country_code: phoneData.country_code,
           },
-          { userId } as CreateEntityOptions
-        );
+          userId,
+        });
 
         if (phoneResult.data) {
-          const relationResult = await this.relationshipService.createRelation(
-            contact.id,
-            phoneResult.data.id,
-            'has_phone',
-            {
+          const relationResult = await this.relationshipService.createRelation({
+            from: contact.id,
+            to: phoneResult.data.id,
+            type: 'has_phone',
+            properties: {
               is_primary: phoneData.is_primary || false,
               type: phoneData.type || 'work',
             },
-            { userId } as CreateRelationOptions
-          );
+            userId,
+          });
 
           if (relationResult.data) {
             createdRelations.push(relationResult.data);
@@ -438,23 +448,23 @@ export class ContactWorkflowService extends BaseService {
       contact.properties.phone &&
       typeof contact.properties.phone === 'string'
     ) {
-      const phoneResult = await this.entityService.createEntity(
-        'Phone',
-        {
+      const phoneResult = await this.entityService.createEntity({
+        type: 'Phone',
+        data: {
           number: contact.properties.phone,
           type: 'work',
         },
-        { userId } as CreateEntityOptions
-      );
+        userId,
+      });
 
       if (phoneResult.data) {
-        const relationResult = await this.relationshipService.createRelation(
-          contact.id,
-          phoneResult.data.id,
-          'has_phone',
-          { is_primary: true, type: 'work' },
-          { userId } as CreateRelationOptions
-        );
+        const relationResult = await this.relationshipService.createRelation({
+          from: contact.id,
+          to: phoneResult.data.id,
+          type: 'has_phone',
+          properties: { is_primary: true, type: 'work' },
+          userId,
+        });
 
         if (relationResult.data) {
           createdRelations.push(relationResult.data);
@@ -485,14 +495,14 @@ export class ContactWorkflowService extends BaseService {
           tagEntity = tagSearch.data[0];
         } else {
           // Create new tag
-          const tagResult = await this.entityService.createEntity(
-            'Tag',
-            {
+          const tagResult = await this.entityService.createEntity({
+            type: 'Tag',
+            data: {
               name: tagName,
               color: this.generateTagColor(tagName),
             },
-            { userId } as CreateEntityOptions
-          );
+            userId,
+          });
 
           if (tagResult.data) {
             tagEntity = tagResult.data;
@@ -502,13 +512,13 @@ export class ContactWorkflowService extends BaseService {
         }
 
         // Create tag relationship
-        const relationResult = await this.relationshipService.createRelation(
-          contact.id,
-          tagEntity.id,
-          'tagged_with',
-          {},
-          { userId } as CreateRelationOptions
-        );
+        const relationResult = await this.relationshipService.createRelation({
+          from: contact.id,
+          to: tagEntity.id,
+          type: 'tagged_with',
+          properties: {},
+          userId,
+        });
 
         if (relationResult.data) {
           createdRelations.push(relationResult.data);
@@ -567,14 +577,14 @@ export class ContactWorkflowService extends BaseService {
         companyEntity = companySearch.data[0];
       } else {
         // Create new company
-        const companyResult = await this.entityService.createEntity(
-          'Company',
-          {
+        const companyResult = await this.entityService.createEntity({
+          type: 'Company',
+          data: {
             name: contact.properties.company,
             industry: contact.properties.industry || '',
           },
-          { userId } as CreateEntityOptions
-        );
+          userId,
+        });
 
         if (companyResult.data) {
           companyEntity = companyResult.data;
@@ -584,16 +594,16 @@ export class ContactWorkflowService extends BaseService {
       }
 
       // Create works_at relationship
-      const relationResult = await this.relationshipService.createRelation(
-        contact.id,
-        companyEntity.id,
-        'works_at',
-        {
-          title: contact.properties.title || '',
+      const relationResult = await this.relationshipService.createRelation({
+        from: contact.id,
+        to: companyEntity.id,
+        type: 'works_at',
+        properties: {
+          title: contact.properties.job_title || '',
           start_date: contact.properties.start_date || new Date().toISOString(),
         },
-        { userId } as CreateRelationOptions
-      );
+        userId,
+      });
 
       if (relationResult.data) {
         createdRelations.push(relationResult.data);

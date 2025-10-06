@@ -181,36 +181,29 @@ export function validateMeetingId(id: string, platform: string): boolean {
 // ============================================================================
 
 /**
- * Multi-value field (emails, phones)
+ * Email field with snake_case validation
  */
-export const MultiValueFieldSchema = z.object({
+export const EmailFieldSchema = z.object({
   id: z.string().uuid().optional(),
-  value: z.string().min(1, 'Value is required'),
-  isPrimary: z.boolean().optional().default(false),
-  label: z.string().optional(),
-});
-
-export type MultiValueField = z.infer<typeof MultiValueFieldSchema>;
-
-/**
- * Email field with validation
- */
-export const EmailFieldSchema = MultiValueFieldSchema.extend({
-  value: z
+  address: z
     .string()
     .min(1, 'Email is required')
     .refine(isValidEmail, {
       message: 'Invalid email format. Must be in format: user@domain.com',
     })
     .transform((val) => val.toLowerCase().trim()), // Normalize to lowercase
+  is_primary: z.boolean().optional().default(false),
+  type: z.string().optional(),
+  is_verified: z.boolean().optional(),
 });
 
 /**
- * Phone field with regional validation
+ * Phone field with regional validation and snake_case
  */
 export function createPhoneFieldSchema(region: RegionalFormat = 'AUTO') {
-  return MultiValueFieldSchema.extend({
-    value: z
+  return z.object({
+    id: z.string().uuid().optional(),
+    number: z
       .string()
       .min(1, 'Phone number is required')
       .refine((val) => isValidPhone(val, region).isValid, {
@@ -225,22 +218,29 @@ export function createPhoneFieldSchema(region: RegionalFormat = 'AUTO') {
         const result = isValidPhone(val, region);
         return result.formatted || val;
       }),
+    is_primary: z.boolean().optional().default(false),
+    type: z.string().optional(),
+    country_code: z.string().optional(),
   });
 }
 
 /**
- * Meeting ID with platform
+ * Meeting ID with platform and snake_case
  */
-export const MeetingIdSchema = MultiValueFieldSchema.extend({
-  platform: z.enum(['zoom', 'google-meet', 'teams', 'webex', 'other'], {
-    message:
-      'Invalid platform. Must be: zoom, google-meet, teams, webex, or other',
-  }),
-  value: z.string().min(1, 'Meeting ID is required'),
-}).refine((data) => validateMeetingId(data.value, data.platform), {
-  message: 'Invalid meeting ID format for selected platform',
-  path: ['value'],
-});
+export const MeetingIdSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    platform: z.enum(['zoom', 'google-meet', 'teams', 'webex', 'other'], {
+      message:
+        'Invalid platform. Must be: zoom, google-meet, teams, webex, or other',
+    }),
+    meeting_id: z.string().min(1, 'Meeting ID is required'),
+    is_primary: z.boolean().optional().default(false),
+  })
+  .refine((data) => validateMeetingId(data.meeting_id, data.platform), {
+    message: 'Invalid meeting ID format for selected platform',
+    path: ['meeting_id'],
+  });
 
 export type MeetingId = z.infer<typeof MeetingIdSchema>;
 
@@ -278,94 +278,85 @@ export const TagSchema = z
 export function createContactFormSchema(context: ValidationContext = {}) {
   const { region = 'AUTO', allowPartialData = false } = context;
 
-  return z
-    .object({
-      // Required fields - snake_case
-      first_name: allowPartialData
-        ? z.string().optional()
-        : z
-            .string()
-            .min(1, 'First name is required')
-            .max(100, 'First name too long'),
+  return z.object({
+    // Required fields - snake_case
+    first_name: allowPartialData
+      ? z.string().optional()
+      : z
+          .string()
+          .min(1, 'First name is required')
+          .max(100, 'First name too long'),
 
-      last_name: allowPartialData
-        ? z.string().optional()
-        : z
-            .string()
-            .min(1, 'Last name is required')
-            .max(100, 'Last name too long'),
+    last_name: allowPartialData
+      ? z.string().optional()
+      : z
+          .string()
+          .min(1, 'Last name is required')
+          .max(100, 'Last name too long'),
 
-      // Contact methods (arrays)
-      emails: z
-        .array(EmailFieldSchema)
-        .max(5, 'Maximum 5 email addresses allowed')
-        .optional()
-        .default([])
-        .refine(
-          (emails) => {
-            // At most one primary email
-            const primaryCount = emails.filter((e) => e.isPrimary).length;
-            return primaryCount <= 1;
-          },
-          { message: 'Only one email can be marked as primary' }
-        ),
+    // Contact methods (arrays)
+    emails: z
+      .array(EmailFieldSchema)
+      .max(5, 'Maximum 5 email addresses allowed')
+      .optional()
+      .default([])
+      .refine(
+        (emails) => {
+          // At most one primary email
+          const primaryCount = emails.filter((e) => e.is_primary).length;
+          return primaryCount <= 1;
+        },
+        { message: 'Only one email can be marked as primary' }
+      ),
 
-      phones: z
-        .array(createPhoneFieldSchema(region))
-        .max(5, 'Maximum 5 phone numbers allowed')
-        .optional()
-        .default([])
-        .refine(
-          (phones) => {
-            // At most one primary phone
-            const primaryCount = phones.filter((p) => p.isPrimary).length;
-            return primaryCount <= 1;
-          },
-          { message: 'Only one phone can be marked as primary' }
-        ),
+    phones: z
+      .array(createPhoneFieldSchema(region))
+      .max(5, 'Maximum 5 phone numbers allowed')
+      .optional()
+      .default([])
+      .refine(
+        (phones) => {
+          // At most one primary phone
+          const primaryCount = phones.filter((p) => p.is_primary).length;
+          return primaryCount <= 1;
+        },
+        { message: 'Only one phone can be marked as primary' }
+      ),
 
-      // Professional information - snake_case
-      company: z.string().max(200, 'Company name too long').optional(),
-      company_id: z.string().uuid('Invalid company ID').optional(),
-      job_title: z.string().max(200, 'Job title too long').optional(),
-      linkedin_url: LinkedInUrlSchema,
+    // Professional information - snake_case
+    company: z.string().max(200, 'Company name too long').optional(),
+    company_id: z.string().uuid('Invalid company ID').optional(),
+    job_title: z.string().max(200, 'Job title too long').optional(),
+    linkedin_url: LinkedInUrlSchema,
 
-      // Communication - snake_case
-      meeting_ids: z
-        .array(MeetingIdSchema)
-        .max(10, 'Maximum 10 meeting IDs allowed')
-        .optional()
-        .default([]),
+    // Communication - snake_case
+    meeting_ids: z
+      .array(MeetingIdSchema)
+      .max(10, 'Maximum 10 meeting IDs allowed')
+      .optional()
+      .default([]),
 
-      notes: z
-        .string()
-        .max(10000, 'Notes too long (max 10,000 characters)')
-        .optional()
-        .transform((val) => val?.trim()), // Trim whitespace
+    notes: z
+      .string()
+      .max(10000, 'Notes too long (max 10,000 characters)')
+      .optional()
+      .transform((val) => val?.trim()), // Trim whitespace
 
-      // Metadata
-      source: z
-        .enum(['manual', 'gmail', 'linkedin', 'import'])
-        .optional()
-        .default('manual'),
-      source_id: z.string().optional(),
-      tags: z
-        .array(TagSchema)
-        .max(20, 'Maximum 20 tags allowed')
-        .optional()
-        .default([]),
-    })
-    .refine(
-      (data) => {
-        // At least one contact method if not partial data
-        if (allowPartialData) return true;
-        return data.emails.length > 0 || data.phones.length > 0;
-      },
-      {
-        message: 'At least one email or phone number is required',
-        path: ['emails'],
-      }
-    );
+    // Metadata
+    source: z
+      .enum(['manual', 'gmail', 'linkedin', 'import'])
+      .optional()
+      .default('manual'),
+    source_id: z.string().optional(),
+    tags: z
+      .array(TagSchema)
+      .max(20, 'Maximum 20 tags allowed')
+      .optional()
+      .default([]),
+  });
+  // Note: Removed requirement for at least one contact method
+  // CRM systems should allow creating contacts with just a name,
+  // contact methods can be added later
 }
 
 export type ContactFormData = z.infer<
@@ -402,21 +393,29 @@ export function createContactCreationRequestSchema(
 
 /**
  * Contact Entity Schema (for database storage)
+ * Permissive schema that allows arrays and additional properties
  */
-export const ContactEntitySchema = z.object({
-  first_name: z.string().min(1).max(100),
-  last_name: z.string().min(1).max(100),
-  full_name: z.string().optional(), // Auto-generated
-  company: z.string().optional(),
-  job_title: z.string().optional(),
-  linkedin_url: z.string().optional(),
-  notes: z.string().optional(),
-  source: z.string().optional(),
-  source_id: z.string().optional(),
-  bio: z.string().optional(),
-  location: z.string().optional(),
-  avatar_url: z.string().optional(),
-});
+export const ContactEntitySchema = z
+  .object({
+    first_name: z.string().min(1).max(100),
+    last_name: z.string().min(1).max(100),
+    full_name: z.string().optional(), // Auto-generated
+    company: z.string().optional(),
+    job_title: z.string().optional(),
+    linkedin_url: z.string().optional(),
+    notes: z.string().optional(),
+    source: z.string().optional(),
+    source_id: z.string().optional(),
+    bio: z.string().optional(),
+    location: z.string().optional(),
+    avatar_url: z.string().optional(),
+    // Arrays for contact methods (stored in Contact entity properties)
+    emails: z.array(z.any()).optional(), // Permissive array validation
+    phones: z.array(z.any()).optional(), // Permissive array validation
+    tags: z.array(z.string()).optional(),
+    meeting_ids: z.array(z.string()).optional(),
+  })
+  .passthrough(); // Allow all additional properties
 
 /**
  * Email Entity Schema
@@ -428,8 +427,8 @@ export const EmailEntitySchema = z.object({
     .refine(isValidEmail, 'Invalid email format')
     .transform((val) => val.toLowerCase().trim()),
   is_primary: z.boolean().optional().default(false),
-  label: z.string().optional(),
-  verified: z.boolean().optional().default(false),
+  type: z.string().optional(),
+  is_verified: z.boolean().optional().default(false),
 });
 
 /**
@@ -449,8 +448,8 @@ export function createPhoneEntitySchema(region: RegionalFormat = 'AUTO') {
         return result.formatted || val;
       }),
     is_primary: z.boolean().optional().default(false),
-    label: z.string().optional(),
     type: z.enum(['mobile', 'work', 'home', 'other']).optional(),
+    country_code: z.string().optional(),
   });
 }
 
@@ -469,19 +468,25 @@ export const MeetingEntitySchema = z.object({
 /**
  * Company Entity Schema
  */
-export const CompanyEntitySchema = z.object({
-  name: z.string().min(1, 'Company name is required').max(200).optional(),
-  company_name: z.string().min(1, 'Company name is required').max(200).optional(),
-  domain: z.string().optional(),
-  website: z.string().optional(),
-  industry: z.string().optional(),
-  size: z.number().optional(),
-  founded: z.number().optional(),
-  description: z.string().optional(),
-}).refine((data) => data.name || data.company_name, {
-  message: 'Either name or company_name is required',
-  path: ['name'],
-});
+export const CompanyEntitySchema = z
+  .object({
+    name: z.string().min(1, 'Company name is required').max(200).optional(),
+    company_name: z
+      .string()
+      .min(1, 'Company name is required')
+      .max(200)
+      .optional(),
+    domain: z.string().optional(),
+    website: z.string().optional(),
+    industry: z.string().optional(),
+    size: z.number().optional(),
+    founded: z.number().optional(),
+    description: z.string().optional(),
+  })
+  .refine((data) => data.name || data.company_name, {
+    message: 'Either name or company_name is required',
+    path: ['name'],
+  });
 
 // ============================================================================
 // Validation Error Formatting

@@ -218,34 +218,18 @@ export class SecureConfigService extends BaseService {
   /**
    * Get OAuth credential by key (for backward compatibility)
    */
-  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
   async getOAuthCredential(
     provider: string,
     key: 'client_id' | 'client_secret' | 'api_key' | 'endpoint' | 'host'
   ): Promise<string | null> {
     try {
-      // Handle standard OAuth providers
+      // Handle standard OAuth providers (google, linkedin)
       if (provider === 'google' || provider === 'linkedin') {
-        const config = await this.getOAuthConfig(provider);
-        if (config.success && config.data) {
-          const value = config.data[key as keyof OAuthConfig];
-          return Array.isArray(value) ? value.join(',') : value || null;
-        }
-        return null;
+        return this.getStandardOAuthCredential(provider, key);
       }
 
-      // Handle special service providers
-      if (provider === 'opik' && (key === 'api_key' || key === 'endpoint')) {
-        const envKey = key === 'api_key' ? 'OPIK_API_KEY' : 'OPIK_ENDPOINT';
-        return process.env[envKey] || null;
-      }
-
-      if (provider === 'posthog' && (key === 'api_key' || key === 'host')) {
-        const envKey = key === 'api_key' ? 'POSTHOG_API_KEY' : 'POSTHOG_HOST';
-        return process.env[envKey] || null;
-      }
-
-      return null;
+      // Handle special service providers (opik, posthog)
+      return this.getServiceProviderCredential(provider, key);
     } catch (error) {
       logger.error(
         `Failed to get OAuth credential ${key} for ${provider}:`,
@@ -253,6 +237,66 @@ export class SecureConfigService extends BaseService {
       );
       return null;
     }
+  }
+
+  /**
+   * Get credential from standard OAuth providers (google, linkedin)
+   */
+  private async getStandardOAuthCredential(
+    provider: 'google' | 'linkedin',
+    key: string
+  ): Promise<string | null> {
+    const config = await this.getOAuthConfig(provider);
+    if (!config.success || !config.data) {
+      return null;
+    }
+
+    const value = config.data[key as keyof OAuthConfig];
+    return Array.isArray(value) ? value.join(',') : value || null;
+  }
+
+  /**
+   * Get credential from service providers (opik, posthog)
+   */
+  private getServiceProviderCredential(
+    provider: string,
+    key: string
+  ): string | null {
+    if (provider === 'opik') {
+      return this.getOpikCredential(key);
+    }
+
+    if (provider === 'posthog') {
+      return this.getPostHogCredential(key);
+    }
+
+    return null;
+  }
+
+  /**
+   * Get Opik service credential from environment
+   */
+  private getOpikCredential(key: string): string | null {
+    if (key === 'api_key') {
+      return process.env.OPIK_API_KEY || null;
+    }
+    if (key === 'endpoint') {
+      return process.env.OPIK_ENDPOINT || null;
+    }
+    return null;
+  }
+
+  /**
+   * Get PostHog service credential from environment
+   */
+  private getPostHogCredential(key: string): string | null {
+    if (key === 'api_key') {
+      return process.env.POSTHOG_API_KEY || null;
+    }
+    if (key === 'host') {
+      return process.env.POSTHOG_HOST || null;
+    }
+    return null;
   }
 
   /**

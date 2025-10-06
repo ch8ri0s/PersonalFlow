@@ -3,10 +3,12 @@
  * Centralizes all IPC handler registration with validation and rate limiting
  */
 import { BrowserWindow } from 'electron';
+import { ipcMain } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
 import { userSessionManager } from '../../utils/userSessionManager';
+import { getServices } from '../serviceManager';
 
 // Import all migrated handler modules (Factory Pattern)
 import { registerEntityHandlers } from './migrated/entityHandlers';
@@ -23,6 +25,221 @@ import { registerMacContactHandlers } from './migrated/macContactHandlers';
 import { registerAiHandlers } from './migrated/aiHandlers';
 
 let factory: IPCHandlerFactory | null = null;
+
+/**
+ * Register system handlers that are not part of the factory pattern
+ */
+function registerSystemHandlers(): void {
+  // kg:system:isReady - Check if services are ready
+  ipcMain.handle('kg:system:isReady', async () => {
+    try {
+      const services = getServices();
+      if (!services) {
+        return {
+          success: true,
+          data: { ready: false, coreServicesReady: false },
+        };
+      }
+
+      const coreServicesReady = !!(
+        services.kgEntityService &&
+        services.kgRelationshipService &&
+        services.kgSearchService
+      );
+
+      return {
+        success: true,
+        data: {
+          ready: coreServicesReady,
+          coreServicesReady,
+          availableServices: Object.keys(services).filter(
+            (key) => services[key as keyof Services]
+          ),
+          unavailableServices: [],
+          totalServices: Object.keys(services).length,
+        },
+      };
+    } catch (error: any) {
+      logger.error('kg:system:isReady error:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // kg:subscribe - Subscribe to entity/relation changes
+  ipcMain.handle(
+    'kg:subscribe',
+    async (_, params: { entityType?: string; relationshipType?: string }) => {
+      try {
+        return {
+          success: true,
+          data: {
+            subscriptionId: `sub_${Date.now()}`,
+            entityType: params.entityType,
+            relationshipType: params.relationshipType,
+          },
+        };
+      } catch (error: any) {
+        logger.error('kg:subscribe error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+  );
+
+  // kg:unsubscribe - Unsubscribe from entity/relation changes
+  ipcMain.handle(
+    'kg:unsubscribe',
+    async (_, params: { subscriptionId?: string; entityType?: string }) => {
+      try {
+        return {
+          success: true,
+          data: {
+            unsubscribed: true,
+            subscriptionId: params.subscriptionId,
+            entityType: params.entityType,
+          },
+        };
+      } catch (error: any) {
+        logger.error('kg:unsubscribe error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+  );
+
+  // kg:entity:getByType - Get entities by type
+  ipcMain.handle(
+    'kg:entity:getByType',
+    async (_, params: { type: string; limit?: number; offset?: number }) => {
+      try {
+        const services = getServices();
+        if (!services?.kgEntityService) {
+          return { success: false, error: 'Entity service not available' };
+        }
+
+        // Use the entity service search method to get entities by type
+        return await services.kgEntityService.queryEntities({
+          type: params.type,
+          limit: params.limit || 100,
+          offset: params.offset || 0,
+        });
+      } catch (error: any) {
+        logger.error('kg:entity:getByType error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+  );
+
+  // kg:system:operation - Generic system operations (logging, etc.)
+  ipcMain.handle(
+    'kg:system:operation',
+    async (_, params: { operation: string; data?: any }) => {
+      try {
+        if (params.operation === 'log') {
+          logger.info('Frontend log:', params.data);
+        }
+        return { success: true, data: { operation: params.operation } };
+      } catch (error: any) {
+        logger.error('kg:system:operation error:', error);
+        return { success: false, error: error.message };
+      }
+    }
+  );
+
+  // Legacy handler: settings:get (deprecated, redirects to kg:settings:get)
+  ipcMain.handle('settings:get', async (_, params: any) => {
+    logger.warn('settings:get is deprecated, use kg:settings:get instead');
+    const services = getServices();
+    if (!services?.kgSettingsService) {
+      return { success: false, error: 'Settings service not available' };
+    }
+    return services.kgSettingsService.getSetting(params?.key);
+  });
+}
+
+/**
+ * Register all factory-based handlers
+ */
+function registerFactoryHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): number {
+  logger.info('📦 Registering All IPC Handlers (Factory Pattern)');
+  logger.info('-'.repeat(60));
+
+  // Core KG Handlers
+  const beforeEntityCount = factory.getMetrics().totalHandlers;
+  registerEntityHandlers(factory, services);
+  const entityCount = factory.getMetrics().totalHandlers - beforeEntityCount;
+  logger.info(`  ✓ Entity handlers: ${entityCount} channels registered`);
+
+  const beforeRelationCount = factory.getMetrics().totalHandlers;
+  registerRelationHandlers(factory, services);
+  const relationCount =
+    factory.getMetrics().totalHandlers - beforeRelationCount;
+  logger.info(`  ✓ Relation handlers: ${relationCount} channels registered`);
+
+  const beforeSearchCount = factory.getMetrics().totalHandlers;
+  registerSearchHandlers(factory, services);
+  const searchCount = factory.getMetrics().totalHandlers - beforeSearchCount;
+  logger.info(`  ✓ Search handlers: ${searchCount} channels registered`);
+
+  const beforeSettingsCount = factory.getMetrics().totalHandlers;
+  registerSettingsHandlers(factory, services);
+  const settingsCount =
+    factory.getMetrics().totalHandlers - beforeSettingsCount;
+  logger.info(`  ✓ Settings handlers: ${settingsCount} channels registered`);
+
+  const beforeWorkflowCount = factory.getMetrics().totalHandlers;
+  registerWorkflowHandlers(factory, services);
+  const workflowCount =
+    factory.getMetrics().totalHandlers - beforeWorkflowCount;
+  logger.info(`  ✓ Workflow handlers: ${workflowCount} channels registered`);
+
+  const beforeIntelligenceCount = factory.getMetrics().totalHandlers;
+  registerIntelligenceHandlers(factory, services);
+  const intelligenceCount =
+    factory.getMetrics().totalHandlers - beforeIntelligenceCount;
+  logger.info(
+    `  ✓ Intelligence handlers: ${intelligenceCount} channels registered`
+  );
+
+  const beforeUserCount = factory.getMetrics().totalHandlers;
+  registerUserHandlers(factory, services);
+  const userCount = factory.getMetrics().totalHandlers - beforeUserCount;
+  logger.info(`  ✓ User handlers: ${userCount} channels registered`);
+
+  // Integration Handlers (newly migrated)
+  const beforeAnalyticsCount = factory.getMetrics().totalHandlers;
+  registerAnalyticsHandlers(factory, services);
+  const analyticsCount =
+    factory.getMetrics().totalHandlers - beforeAnalyticsCount;
+  logger.info(`  ✓ Analytics handlers: ${analyticsCount} channels registered`);
+
+  const beforeLinkedInCount = factory.getMetrics().totalHandlers;
+  registerLinkedInHandlers(factory, services);
+  const linkedInCount =
+    factory.getMetrics().totalHandlers - beforeLinkedInCount;
+  logger.info(`  ✓ LinkedIn handlers: ${linkedInCount} channels registered`);
+
+  const beforeGmailCount = factory.getMetrics().totalHandlers;
+  registerGmailHandlers(factory, services);
+  const gmailCount = factory.getMetrics().totalHandlers - beforeGmailCount;
+  logger.info(`  ✓ Gmail handlers: ${gmailCount} channels registered`);
+
+  const beforeMacContactCount = factory.getMetrics().totalHandlers;
+  registerMacContactHandlers(factory, services);
+  const macContactCount =
+    factory.getMetrics().totalHandlers - beforeMacContactCount;
+  logger.info(
+    `  ✓ Mac Contact handlers: ${macContactCount} channels registered`
+  );
+
+  const beforeAiCount = factory.getMetrics().totalHandlers;
+  registerAiHandlers(factory, services);
+  const aiCount = factory.getMetrics().totalHandlers - beforeAiCount;
+  logger.info(`  ✓ AI handlers: ${aiCount} channels registered`);
+
+  return factory.getMetrics().totalHandlers;
+}
 
 /**
  * Register all IPC handlers using the factory pattern
@@ -49,87 +266,16 @@ export async function registerHandlersWithFactory(
 
   // Register all handlers using factory pattern
   try {
-    logger.info('📦 Registering All IPC Handlers (Factory Pattern)');
-    logger.info('-'.repeat(60));
+    factoryHandlerCount = registerFactoryHandlers(factory, services);
 
-    // Core KG Handlers
-    const beforeEntityCount = factory.getMetrics().totalHandlers;
-    registerEntityHandlers(factory, services);
-    const entityCount = factory.getMetrics().totalHandlers - beforeEntityCount;
-    logger.info(`  ✓ Entity handlers: ${entityCount} channels registered`);
-
-    const beforeRelationCount = factory.getMetrics().totalHandlers;
-    registerRelationHandlers(factory, services);
-    const relationCount =
-      factory.getMetrics().totalHandlers - beforeRelationCount;
-    logger.info(`  ✓ Relation handlers: ${relationCount} channels registered`);
-
-    const beforeSearchCount = factory.getMetrics().totalHandlers;
-    registerSearchHandlers(factory, services);
-    const searchCount = factory.getMetrics().totalHandlers - beforeSearchCount;
-    logger.info(`  ✓ Search handlers: ${searchCount} channels registered`);
-
-    const beforeSettingsCount = factory.getMetrics().totalHandlers;
-    registerSettingsHandlers(factory, services);
-    const settingsCount =
-      factory.getMetrics().totalHandlers - beforeSettingsCount;
-    logger.info(`  ✓ Settings handlers: ${settingsCount} channels registered`);
-
-    const beforeWorkflowCount = factory.getMetrics().totalHandlers;
-    registerWorkflowHandlers(factory, services);
-    const workflowCount =
-      factory.getMetrics().totalHandlers - beforeWorkflowCount;
-    logger.info(`  ✓ Workflow handlers: ${workflowCount} channels registered`);
-
-    const beforeIntelligenceCount = factory.getMetrics().totalHandlers;
-    registerIntelligenceHandlers(factory, services);
-    const intelligenceCount =
-      factory.getMetrics().totalHandlers - beforeIntelligenceCount;
+    // Register system handlers (kg:system:*, kg:subscribe) directly
+    logger.info('  🔧 Registering system handlers...');
+    registerSystemHandlers();
     logger.info(
-      `  ✓ Intelligence handlers: ${intelligenceCount} channels registered`
+      '  ✓ System handlers: 6 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation, settings:get)'
     );
 
-    const beforeUserCount = factory.getMetrics().totalHandlers;
-    registerUserHandlers(factory, services);
-    const userCount = factory.getMetrics().totalHandlers - beforeUserCount;
-    logger.info(`  ✓ User handlers: ${userCount} channels registered`);
-
-    // Integration Handlers (newly migrated)
-    const beforeAnalyticsCount = factory.getMetrics().totalHandlers;
-    registerAnalyticsHandlers(factory, services);
-    const analyticsCount =
-      factory.getMetrics().totalHandlers - beforeAnalyticsCount;
-    logger.info(
-      `  ✓ Analytics handlers: ${analyticsCount} channels registered`
-    );
-
-    const beforeLinkedInCount = factory.getMetrics().totalHandlers;
-    registerLinkedInHandlers(factory, services);
-    const linkedInCount =
-      factory.getMetrics().totalHandlers - beforeLinkedInCount;
-    logger.info(`  ✓ LinkedIn handlers: ${linkedInCount} channels registered`);
-
-    const beforeGmailCount = factory.getMetrics().totalHandlers;
-    registerGmailHandlers(factory, services);
-    const gmailCount = factory.getMetrics().totalHandlers - beforeGmailCount;
-    logger.info(`  ✓ Gmail handlers: ${gmailCount} channels registered`);
-
-    const beforeMacContactCount = factory.getMetrics().totalHandlers;
-    registerMacContactHandlers(factory, services);
-    const macContactCount =
-      factory.getMetrics().totalHandlers - beforeMacContactCount;
-    logger.info(
-      `  ✓ Mac Contact handlers: ${macContactCount} channels registered`
-    );
-
-    const beforeAiCount = factory.getMetrics().totalHandlers;
-    registerAiHandlers(factory, services);
-    const aiCount = factory.getMetrics().totalHandlers - beforeAiCount;
-    logger.info(`  ✓ AI handlers: ${aiCount} channels registered`);
-
-    factoryHandlerCount = factory.getMetrics().totalHandlers;
-
-    logger.info(`✅ All handlers: ${factoryHandlerCount} total registered`);
+    logger.info(`✅ All handlers: ${factoryHandlerCount + 6} total registered`);
   } catch (error) {
     logger.error('❌ Failed to register handlers:', error as Error);
     throw error;

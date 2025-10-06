@@ -38,13 +38,14 @@ function loadConfig() {
   }
 
   // Default configuration
+  // Note: sharp is excluded as it's a nested dependency of @xenova/transformers
+  // and not directly used by PersonalFlow
   return {
     modules: [
       'better-sqlite3-multiple-ciphers',
       'better-sqlite3',
       'bcrypt',
-      'keytar',
-      'sharp'
+      'keytar'
     ],
     force: false
   };

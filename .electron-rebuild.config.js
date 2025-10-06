@@ -7,22 +7,26 @@
 
 module.exports = {
   // Modules that always need rebuilding for Electron
+  // Note: sharp is excluded as it's a nested dependency of @xenova/transformers
+  // and not directly used by PersonalFlow (Transformers.js uses ONNX Runtime)
   modules: [
     'better-sqlite3-multiple-ciphers',
     'better-sqlite3',
     'bcrypt',
-    'keytar',
-    'sharp'
+    'keytar'
   ],
 
   // Force rebuild even if cached versions exist
-  force: true,
+  // Set to false to use caching and avoid rebuilding every time
+  force: false,
 
   // Use prebuild binaries when available (speeds up builds)
-  usePrebuiltWhenPossible: false, // Set to false to always rebuild from source
+  // Set to true to use prebuilt binaries and avoid slow rebuilds
+  usePrebuiltWhenPossible: true,
 
   // Build from source for better compatibility
-  buildFromSource: true,
+  // Set to false to prioritize prebuild binaries
+  buildFromSource: false,
 
   // Additional build options
   buildOptions: {
@@ -57,22 +61,27 @@ module.exports = {
   moduleConfigs: {
     'better-sqlite3-multiple-ciphers': {
       // Special handling for SQLite with encryption
-      prebuild: false,
-      buildFromSource: true,
+      // Try prebuilds first, only build from source if needed
+      prebuild: true,
+      buildFromSource: false,
       env: {
         BETTER_SQLITE3_USE_ENCRYPTION: '1'
       }
     },
+    'better-sqlite3': {
+      // Use prebuilds when available
+      prebuild: true,
+      buildFromSource: false
+    },
+    'bcrypt': {
+      // Bcrypt has good prebuild support
+      prebuild: true,
+      buildFromSource: false
+    },
     'keytar': {
       // Keytar needs special handling on some platforms
-      prebuild: true
-    },
-    'sharp': {
-      // Sharp can use prebuilds for faster installation
       prebuild: true,
-      downloadOptions: {
-        timeout: 30000
-      }
+      buildFromSource: false
     }
   }
 };

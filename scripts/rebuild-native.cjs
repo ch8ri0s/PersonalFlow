@@ -5,12 +5,13 @@ const path = require('path');
 const fs = require('fs');
 
 // List of native modules that need rebuilding
+// Note: sharp is excluded as it's a nested dependency of @xenova/transformers
+// and not directly used by PersonalFlow
 const NATIVE_MODULES = [
   'better-sqlite3-multiple-ciphers',
   'better-sqlite3',
   'bcrypt',
-  'keytar',
-  'sharp'
+  'keytar'
 ];
 
 function log(message) {

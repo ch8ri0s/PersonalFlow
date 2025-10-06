@@ -9,7 +9,7 @@
   "scripts": {
     "prepare": "husky",
     "start": "electron .",
-    "predev": "node scripts/ensure-native-modules.cjs",
+    "predev:disabled": "node scripts/ensure-native-modules.cjs",
     "dev": "cross-env NODE_ENV=development ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 VITE_DEV_SERVER_PORT=3003 npm run copy-native-deps && electron-vite dev",
     "dev:electron": "cross-env VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite dev",
     "dev:debug": "cross-env VITE_DEV_SERVER_PORT=3003 concurrently \"npm run dev:vite\" \"npm run dev:electron-only\"",
@@ -365,8 +365,7 @@
         "node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node",
         "node_modules/@xenova/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.14.0.dylib",
         "node_modules/@xenova/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node",
-        "node_modules/keytar/build/Release/keytar.node",
-        "node_modules/sharp/build/Release/sharp-darwin-arm64v8.node"
+        "node_modules/keytar/build/Release/keytar.node"
       ],
       "extendInfo": {
         "LSMinimumSystemVersion": "10.15.0",

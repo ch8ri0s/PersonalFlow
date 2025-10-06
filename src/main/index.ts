@@ -25,8 +25,10 @@ import {
   shutdownServices,
   getServices,
 } from '../electron/serviceManager';
-import { registerAllHandlers } from '../electron/handlers/unifiedHandlers';
-import { shutdownHandlers } from '../electron/handlers/registerHandlers';
+import {
+  registerHandlersWithFactory,
+  shutdownHandlers,
+} from '../electron/handlers/registerHandlers';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
@@ -257,9 +259,9 @@ app.whenReady().then(async () => {
       // Get services (may be null/undefined initially)
       const services = getServices() || {};
 
-      // Register unified KG handlers (includes all system handlers)
+      // Register unified KG handlers using factory pattern (includes all system handlers)
       // This includes kg:system:isReady, kg:subscribe, kg:system:operation
-      await registerAllHandlers(services as any, mainWindow);
+      await registerHandlersWithFactory(services as any, mainWindow);
 
       logger.info('IPC handlers registered successfully');
     } catch (error) {

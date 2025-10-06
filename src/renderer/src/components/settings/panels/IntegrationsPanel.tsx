@@ -1,5 +1,5 @@
 import React, { FC } from 'react';
-import { Mail, Loader2, Check, AlertCircle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import {
   Button,
   Card,
@@ -9,9 +9,9 @@ import {
   CardTitle,
   Badge,
 } from '../../../ui';
-import { cn } from '../../../utils/cn';
 import { IntegrationsPanelProps, IntegrationService } from '../types';
 
+/* eslint-disable max-lines-per-function, complexity */
 const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
@@ -64,12 +64,16 @@ const IntegrationCard: FC<{
       ? `Error: ${status.error}`
       : `Not connected to ${name}`;
 
-  const lastSyncLine = status.connected && status.lastSync
-    ? `Last sync: ${status.lastSync.toLocaleString()}`
-    : null;
+  const lastSyncLine =
+    status.connected && status.lastSync
+      ? `Last sync: ${status.lastSync.toLocaleString()}`
+      : null;
 
   return (
-    <div className="flex items-center justify-between p-3 border rounded-lg">
+    <div
+      className="flex items-center justify-between p-3 border rounded-lg"
+      data-testid={`${id}-integration-card`}
+    >
       <div className="flex items-center gap-3">
         <Icon className="h-8 w-8 text-foreground" />
         <div>
@@ -91,6 +95,7 @@ const IntegrationCard: FC<{
               disabled={isLoading}
               className="text-muted-foreground hover:text-foreground"
               aria-label={`Refresh ${name} connection`}
+              data-testid={`${id}-refresh-button`}
             >
               {isLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -105,6 +110,7 @@ const IntegrationCard: FC<{
               disabled={isLoading}
               className="text-destructive border-destructive hover:bg-destructive/10"
               aria-label={`Disconnect from ${name}`}
+              data-testid={`${id}-disconnect-button`}
             >
               {isLoading ? (
                 <>
@@ -115,7 +121,9 @@ const IntegrationCard: FC<{
                 'Disconnect'
               )}
             </Button>
-            <Badge className="btn-blue">Connected</Badge>
+            <Badge className="btn-blue" data-testid={`${id}-status-badge`}>
+              Connected
+            </Badge>
           </>
         ) : (
           <Button
@@ -125,6 +133,7 @@ const IntegrationCard: FC<{
             disabled={isLoading}
             className="border-blue text-blue hover:bg-blue-accent"
             aria-label={`Connect to ${name}`}
+            data-testid={`${id}-connect-button`}
           >
             {isLoading ? (
               <>
@@ -149,7 +158,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   const handleConnect = async (serviceId: string) => {
     try {
       await actions.onConnect(serviceId);
-    } catch (error) {
+    } catch {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
@@ -161,7 +170,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   const handleDisconnect = async (serviceId: string) => {
     try {
       await actions.onDisconnect(serviceId);
-    } catch (error) {
+    } catch {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
@@ -178,7 +187,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         'success',
         `${service?.name || 'Service'} connection refreshed`
       );
-    } catch (error) {
+    } catch {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
@@ -188,7 +197,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   };
 
   return (
-    <Card>
+    <Card data-testid="integrations-panel">
       <CardHeader>
         <CardTitle className="text-foreground">Connected Services</CardTitle>
         <CardDescription>Manage your third-party integrations</CardDescription>

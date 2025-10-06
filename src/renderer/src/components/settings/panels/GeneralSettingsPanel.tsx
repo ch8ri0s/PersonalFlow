@@ -37,17 +37,19 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
 
   const handleItemsPerPageChange = (value: string) => {
     const itemsPerPage = parseInt(value) as 5 | 10 | 20 | 50 | 100;
-    onSettingsChange({ 
+    onSettingsChange({
       contactsPerPage: itemsPerPage,
-      companiesPerPage: itemsPerPage 
+      companiesPerPage: itemsPerPage,
     });
   };
 
   return (
-    <Card>
+    <Card data-testid="general-panel">
       <CardHeader>
         <CardTitle className="text-foreground">Application Settings</CardTitle>
-        <CardDescription>Customize your application preferences</CardDescription>
+        <CardDescription>
+          Customize your application preferences
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <SettingsRow
@@ -64,9 +66,9 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
             data-testid="language-select"
           />
         </SettingsRow>
-        
+
         <Separator />
-        
+
         <SettingsRow
           label="Table Pagination"
           description="Number of items per page in tables"

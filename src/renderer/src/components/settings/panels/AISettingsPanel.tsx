@@ -1,5 +1,13 @@
 import React, { FC, useEffect, useState } from 'react';
-import { Eye, EyeOff, Loader2, Key, Cpu, FileText, Settings } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Loader2,
+  Key,
+  Cpu,
+  FileText,
+  Settings,
+} from 'lucide-react';
 import {
   Button,
   Input,
@@ -31,6 +39,7 @@ export interface AISettingsPanelProps {
   onManagePrompts: () => void;
 }
 
+/* eslint-disable max-lines-per-function, complexity, react/jsx-max-depth */
 const AISettingsPanel: FC<AISettingsPanelProps> = ({
   settings,
   onSettingsChange,
@@ -49,7 +58,9 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
   );
 
   // Local model information (display exact installed model)
-  const [localModelId, setLocalModelId] = useState<string>('Xenova/LaMini-Flan-T5-248M');
+  const [localModelId, setLocalModelId] = useState<string>(
+    'Xenova/LaMini-Flan-T5-248M'
+  );
 
   useEffect(() => {
     // Attempt to fetch local model info if handler exists; ignore failures
@@ -60,7 +71,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
         if (info && info.success && info.data?.modelId) {
           setLocalModelId(info.data.modelId);
         }
-      } catch (_) {
+      } catch {
         // No-op: fallback to default shown value
       }
     })();
@@ -93,7 +104,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
 
       // Persist settings only after a successful test
       onSettingsChange({ aiModel: 'openai', openaiApiKey: pendingApiKey });
-    } catch (error) {
+    } catch {
       onShowMessage('error', 'Connection failed');
     } finally {
       setIsTestingConnection(false);
@@ -101,11 +112,15 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-testid="ai-panel">
       <Card>
         <CardHeader>
-          <CardTitle className="text-foreground">AI Model Configuration</CardTitle>
-          <CardDescription>Choose which AI model to use for all AI-powered features</CardDescription>
+          <CardTitle className="text-foreground">
+            AI Model Configuration
+          </CardTitle>
+          <CardDescription>
+            Choose which AI model to use for all AI-powered features
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Local model status */}
@@ -123,41 +138,33 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
           <div className="space-y-4">
             <div className="space-y-2">
               <Label className="text-foreground">AI Model</Label>
-              <Select
-                value={pendingModel}
-                onValueChange={handleAiModelChange}
-              >
+              <Select value={pendingModel} onValueChange={handleAiModelChange}>
                 <SelectTrigger>
                   <SelectValue>
-                    {pendingModel === 'embedded' ? 'Enhanced Local Model' :
-                     pendingModel === 'openai' ? 'OpenAI (API)' : 'Select model'}
+                    {pendingModel === 'embedded'
+                      ? 'Enhanced Local Model'
+                      : pendingModel === 'openai'
+                        ? 'OpenAI (API)'
+                        : 'Select model'}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="embedded">
                     <div className="flex items-center gap-2">
                       <span>Enhanced Local Model</span>
-                      <Badge 
-                        variant="default"
-                      >
-                        embedded
-                      </Badge>
+                      <Badge variant="default">embedded</Badge>
                     </div>
                   </SelectItem>
                   <SelectItem value="openai">
                     <div className="flex items-center gap-2">
                       <span>OpenAI (API)</span>
-                      <Badge 
-                        variant="secondary"
-                      >
-                        external
-                      </Badge>
+                      <Badge variant="secondary">external</Badge>
                     </div>
                   </SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-sm text-muted-foreground">
-                {pendingModel === 'embedded' 
+                {pendingModel === 'embedded'
                   ? 'Built-in local model for AI tasks'
                   : 'Use your own OpenAI API key (settings will be saved after a successful test)'}
               </p>
@@ -192,12 +199,13 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Required for external models. Your API key is stored securely and encrypted.
+                  Required for external models. Your API key is stored securely
+                  and encrypted.
                 </p>
                 <div className="flex justify-end pt-2">
-                  <Button 
-                    variant="outline" 
-                    onClick={testOpenAIConnection} 
+                  <Button
+                    variant="outline"
+                    onClick={testOpenAIConnection}
                     disabled={isTestingConnection}
                   >
                     {isTestingConnection ? (
@@ -224,7 +232,8 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
             Prompt Management
           </CardTitle>
           <CardDescription>
-            Customize AI prompts for different features like contact analysis, email classification, and more
+            Customize AI prompts for different features like contact analysis,
+            email classification, and more
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -234,24 +243,28 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                 Customize how AI processes your data
               </p>
               <p className="text-xs text-muted-foreground">
-                Modify prompts for contact analysis, email classification, and other AI features
+                Modify prompts for contact analysis, email classification, and
+                other AI features
               </p>
             </div>
-            <Button 
+            <Button
               onClick={onManagePrompts}
               variant="outline"
               className="flex items-center gap-2"
+              data-testid="manage-prompts-button"
             >
               <Settings className="h-4 w-4" />
               Manage Prompts
             </Button>
           </div>
-          
+
           <Separator />
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div className="space-y-2">
-              <h4 className="font-medium text-foreground">Available Prompt Categories</h4>
+              <h4 className="font-medium text-foreground">
+                Available Prompt Categories
+              </h4>
               <ul className="space-y-1 text-muted-foreground">
                 <li>• Contact Analysis & Enrichment</li>
                 <li>• Email Classification</li>
@@ -261,7 +274,9 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
               </ul>
             </div>
             <div className="space-y-2">
-              <h4 className="font-medium text-foreground">Customization Options</h4>
+              <h4 className="font-medium text-foreground">
+                Customization Options
+              </h4>
               <ul className="space-y-1 text-muted-foreground">
                 <li>• Edit prompt templates</li>
                 <li>• Adjust AI behavior</li>

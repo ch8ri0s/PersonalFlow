@@ -60,7 +60,10 @@ export const SettingsPage: FC<SettingsPageProps> = ({
   }
 
   return (
-    <div className="container mx-auto py-6 space-y-6">
+    <div
+      className="container mx-auto py-6 space-y-6"
+      data-testid="settings-page"
+    >
       <SettingsHeader
         isSaving={isSaving}
         saveMessage={saveMessage}

@@ -27,26 +27,26 @@ export const entityTypeSchema = z.enum([
   'Consent',
   'Integration',
   'VideoConferencePlatform',
-  'EmailProvider'
+  'EmailProvider',
 ]);
 
 // ===== ENTITY OPERATION SCHEMAS =====
 export const entityCreateSchema = z.object({
   type: entityTypeSchema,
-  data: z.record(z.string(), z.any()) // Will be validated based on entity type
+  data: z.record(z.string(), z.any()), // Will be validated based on entity type
 });
 
 export const entityGetSchema = z.object({
-  id: uuidSchema
+  id: uuidSchema,
 });
 
 export const entityUpdateSchema = z.object({
   id: uuidSchema,
-  data: z.record(z.string(), z.any())
+  data: z.record(z.string(), z.any()),
 });
 
 export const entityDeleteSchema = z.object({
-  id: uuidSchema
+  id: uuidSchema,
 });
 
 export const entitySearchSchema = z.object({
@@ -54,7 +54,7 @@ export const entitySearchSchema = z.object({
   query: z.string().optional(),
   properties: z.record(z.string(), z.any()).optional(),
   limit: z.number().int().positive().max(1000).optional().default(100),
-  offset: z.number().int().nonnegative().optional().default(0)
+  offset: z.number().int().nonnegative().optional().default(0),
 });
 
 // ===== RELATIONSHIP OPERATION SCHEMAS =====
@@ -69,111 +69,139 @@ export const relationTypeSchema = z.enum([
   'has_setting',
   'has_preference',
   'has_consent',
-  'has_integration'
+  'has_integration',
 ]);
 
 export const relationCreateSchema = z.object({
   from_entity_id: uuidSchema,
   to_entity_id: uuidSchema,
   type: relationTypeSchema,
-  properties: z.record(z.string(), z.any()).optional()
+  properties: z.record(z.string(), z.any()).optional(),
 });
 
 export const relationGetSchema = z.object({
   from_entity_id: uuidSchema.optional(),
   to_entity_id: uuidSchema.optional(),
-  type: relationTypeSchema.optional()
+  type: relationTypeSchema.optional(),
 });
 
 export const relationDeleteSchema = z.object({
-  id: uuidSchema
+  id: uuidSchema,
 });
 
 export const relationTraverseSchema = z.object({
   entity_id: uuidSchema,
   relation_type: relationTypeSchema.optional(),
   depth: z.number().int().min(1).max(5).optional().default(1),
-  direction: z.enum(['outgoing', 'incoming', 'both']).optional().default('both')
+  direction: z
+    .enum(['outgoing', 'incoming', 'both'])
+    .optional()
+    .default('both'),
 });
 
 // ===== SEARCH OPERATION SCHEMAS =====
 export const searchByNameSchema = z.object({
   name: z.string().min(1),
   entity_type: entityTypeSchema.optional(),
-  limit: z.number().int().positive().max(100).optional().default(10)
+  limit: z.number().int().positive().max(100).optional().default(10),
 });
 
 export const searchByEmailSchema = z.object({
   email: emailSchema,
-  include_related: z.boolean().optional().default(true)
+  include_related: z.boolean().optional().default(true),
 });
 
 export const searchSemanticSchema = z.object({
   query: z.string().min(1),
   entity_types: z.array(entityTypeSchema).optional(),
   limit: z.number().int().positive().max(100).optional().default(10),
-  threshold: z.number().min(0).max(1).optional().default(0.7)
+  threshold: z.number().min(0).max(1).optional().default(0.7),
 });
 
 export const searchDuplicatesSchema = z.object({
   entity_type: entityTypeSchema,
   properties: z.record(z.string(), z.any()),
-  threshold: z.number().min(0).max(1).optional().default(0.8)
+  threshold: z.number().min(0).max(1).optional().default(0.8),
 });
 
 export const searchByPhoneSchema = z.object({
   phone: z.string().min(1),
-  include_related: z.boolean().optional().default(true)
+  include_related: z.boolean().optional().default(true),
 });
 
 export const searchFullTextSchema = z.object({
   query: z.string().min(1),
   entityTypes: z.array(entityTypeSchema).optional(),
-  limit: z.number().int().positive().max(100).optional().default(10)
+  limit: z.number().int().positive().max(100).optional().default(10),
 });
 
 // ===== WORKFLOW OPERATION SCHEMAS =====
 export const workflowCreateContactSchema = z.object({
-  first_name: z.string().min(1),
-  last_name: z.string().min(1),
-  email: emailSchema.optional(),
-  phone: z.string().optional(),
-  company_name: z.string().optional(),
-  tags: z.array(z.string()).optional()
+  contact_data: z.record(z.string(), z.any()), // Contact data payload
+  create_relations: z.boolean().optional().default(true),
 });
 
-export const workflowImportContactsSchema = z.object({
-  source: z.enum(['csv', 'vcard', 'linkedin', 'gmail']),
-  data: z.union([
-    z.string(), // CSV or vCard text
-    z.array(z.record(z.string(), z.any())) // Parsed data
-  ]),
-  merge_duplicates: z.boolean().optional().default(true)
+export const workflowMergeEntitiesSchema = z.object({
+  primary_entity_id: z.string().min(1, 'Primary entity ID is required'),
+  duplicate_entity_ids: z
+    .array(z.string())
+    .min(1, 'At least one duplicate ID required'),
+  merge_strategy: z
+    .enum(['properties', 'confidence', 'manual'])
+    .default('properties'),
+  merge_relations: z.boolean().optional(),
+  custom_properties: z.record(z.string(), z.any()).optional(),
+  user_id: z.string().optional(),
 });
 
-export const workflowMergeContactsSchema = z.object({
-  primary_id: uuidSchema,
-  duplicate_ids: z.array(uuidSchema).min(1)
+export const workflowPreviewMergeSchema = z.object({
+  primary_entity_id: z.string().min(1, 'Primary entity ID is required'),
+  duplicate_entity_ids: z
+    .array(z.string())
+    .min(1, 'At least one duplicate ID required'),
+  merge_strategy: z
+    .enum(['properties', 'confidence', 'manual'])
+    .optional()
+    .default('properties'),
+});
+
+export const workflowFindMergeCandidatesSchema = z.object({
+  entityId: z.string().min(1, 'Entity ID is required'),
+  threshold: z.number().min(0).max(1).optional().default(0.8),
+});
+
+export const workflowImportSchema = z.object({
+  data: z.any(), // Data to import (flexible format)
+  format: z.string().min(1), // Format type (csv, json, etc)
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const workflowDeduplicateAllSchema = z.object({
+  entity_type: entityTypeSchema.optional(),
+  threshold: z.number().min(0).max(1).optional().default(0.8),
+  auto_merge: z.boolean().optional().default(false),
 });
 
 // ===== SETTINGS OPERATION SCHEMAS =====
 export const settingsGetSchema = z.object({
   key: z.string().min(1),
-  user_id: uuidSchema.optional()
+  user_id: uuidSchema.optional(),
 });
 
 export const settingsUpdateSchema = z.object({
   key: z.string().min(1),
   value: z.any(),
-  user_id: uuidSchema.optional()
+  user_id: uuidSchema.optional(),
 });
 
 export const settingsBatchUpdateSchema = z.object({
-  settings: z.array(z.object({
-    key: z.string().min(1),
-    value: z.any()
-  })),
-  user_id: uuidSchema.optional()
+  settings: z.array(
+    z.object({
+      key: z.string().min(1),
+      value: z.any(),
+    })
+  ),
+  user_id: uuidSchema.optional(),
 });
 
 // ===== USER OPERATION SCHEMAS =====
@@ -181,101 +209,222 @@ export const userCreateSchema = z.object({
   email: emailSchema,
   name: z.string().min(1),
   password: z.string().min(8).optional(), // Optional for OAuth users
-  auth_provider: z.enum(['local', 'google', 'linkedin']).optional().default('local')
+  auth_provider: z
+    .enum(['local', 'google', 'linkedin'])
+    .optional()
+    .default('local'),
 });
 
 export const userAuthenticateSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1)
+  password: z.string().min(1),
+});
+
+export const userGetCurrentSchema = z
+  .object({
+    // No parameters needed
+  })
+  .optional();
+
+export const userUpdateSchema = z.object({
+  data: z.record(z.string(), z.any()),
+});
+
+export const userGetPreferencesSchema = z
+  .object({
+    // No parameters needed
+  })
+  .optional();
+
+export const userSetPreferenceSchema = z.object({
+  key: z.string().min(1),
+  value: z.any(),
 });
 
 export const userUpdatePreferencesSchema = z.object({
   user_id: uuidSchema,
-  preferences: z.record(z.string(), z.any())
+  preferences: z.record(z.string(), z.any()),
 });
 
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
+export const intelligenceGenerateTextSchema = z.object({
+  prompt: z.string().min(1),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const intelligenceEnrichEntitySchema = z.object({
+  entityId: z.string().min(1),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
 export const intelligenceExtractEntitiesSchema = z.object({
   text: z.string().optional(),
   html: z.string().optional(),
   url: z.string().url().optional(),
   parse_html: z.boolean().optional().default(false),
   use_llm: z.boolean().optional().default(true),
-  entity_types: z.array(entityTypeSchema).optional()
+  entity_types: z.array(entityTypeSchema).optional(),
+  options: z.record(z.string(), z.any()).optional(),
 });
 
 export const intelligenceGenerateEmbeddingSchema = z.object({
   text: z.string().min(1),
-  model: z.enum(['all-MiniLM-L6-v2', 'sentence-transformers']).optional().default('all-MiniLM-L6-v2')
+  model: z
+    .enum(['all-MiniLM-L6-v2', 'sentence-transformers'])
+    .optional()
+    .default('all-MiniLM-L6-v2'),
 });
 
 export const intelligenceAnalyzeDuplicatesSchema = z.object({
   entity1: z.record(z.string(), z.any()),
   entity2: z.record(z.string(), z.any()),
-  use_llm: z.boolean().optional().default(true)
+  use_llm: z.boolean().optional().default(true),
 });
 
 // ===== ANALYTICS OPERATION SCHEMAS =====
+export const analyticsGetStatusSchema = z.object({});
+
 export const analyticsPageSchema = z.object({
   page: z.string().min(1),
-  properties: z.record(z.string(), z.any()).optional()
+  properties: z.record(z.string(), z.any()).optional(),
 });
 
 export const analyticsTrackSchema = z.object({
   event: z.string().min(1),
-  properties: z.record(z.string(), z.any()).optional()
+  properties: z.record(z.string(), z.any()).optional(),
 });
 
 export const analyticsIdentifySchema = z.object({
   userId: z.string().min(1),
-  traits: z.record(z.string(), z.any()).optional()
+  traits: z.record(z.string(), z.any()).optional(),
 });
+
+export const analyticsRequestConsentSchema = z.object({
+  analyticsEnabled: z.boolean(),
+  allowErrorReporting: z.boolean(),
+  allowUsageMetrics: z.boolean(),
+});
+
+export const analyticsSetConsentSchema = z.object({
+  consent: z.boolean(),
+});
+
+export const analyticsFlushSchema = z.object({});
 
 // ===== LINKEDIN OPERATION SCHEMAS =====
+export const linkedInGetStatusSchema = z.object({});
+
+export const linkedInStartOAuthSchema = z.object({});
+
 export const linkedInCallbackSchema = z.object({
   code: z.string().min(1),
-  state: z.string().min(1)
+  state: z.string().min(1),
 });
+
+export const linkedInDisconnectSchema = z.object({});
+
+export const linkedInGetUserProfileSchema = z.object({});
 
 export const linkedInGetConnectionsSchema = z.object({
-  integration_id: uuidSchema,
-  limit: z.number().int().positive().max(100).optional().default(50)
+  integration_id: uuidSchema.optional(),
+  limit: z.number().int().positive().max(100).optional().default(50),
 });
 
+export const linkedInRefreshConnectionSchema = z.object({});
+
 // ===== GMAIL OPERATION SCHEMAS =====
+export const gmailGetStatusSchema = z.object({});
+
+export const gmailStartOAuthSchema = z.object({});
+
 export const gmailCallbackSchema = z.object({
   code: z.string().min(1),
-  state: z.string().min(1)
+  state: z.string().min(1),
 });
+
+export const gmailDisconnectSchema = z.object({});
+
+export const gmailGetUserProfileSchema = z.object({});
+
+export const gmailRefreshTokenSchema = z.object({});
+
+export const gmailForceReloadCredentialsSchema = z.object({});
 
 export const gmailSyncSchema = z.object({
   integration_id: uuidSchema,
-  full_sync: z.boolean().optional().default(false)
+  full_sync: z.boolean().optional().default(false),
 });
 
 // ===== MAC CONTACTS OPERATION SCHEMAS =====
+export const macContactsGetStatusSchema = z.object({});
+
+export const macContactsGetPermissionStatusSchema = z.object({});
+
+export const macContactsRequestPermissionSchema = z.object({});
+
 export const macContactsImportSchema = z.object({
   merge_duplicates: z.boolean().optional().default(true),
-  selected_contacts: z.array(z.string()).optional()
+  selected_contacts: z.array(z.string()).optional(),
 });
+
+export const macContactsSyncSchema = z.object({});
+
+// ===== AI OPERATION SCHEMAS =====
+export const aiGetLocalModelInfoSchema = z.object({});
+
+export const aiGetStatusSchema = z.object({});
+
+export const aiGenerateEmbeddingSchema = z.object({
+  text: z.string().min(1),
+});
+
+export const aiExtractEntitiesSchema = z.object({
+  text: z.string().optional(),
+  html: z.string().optional(),
+  entityTypes: z.array(entityTypeSchema).optional(),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const aiGenerateTextSchema = z.object({
+  prompt: z.string().min(1),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+export const aiAnalyzeDuplicatesSchema = z.object({
+  entity1: z.record(z.string(), z.any()),
+  entity2: z.record(z.string(), z.any()),
+  entityType: entityTypeSchema.optional(),
+});
+
+export const aiEnrichEntitySchema = z.object({
+  entityId: z.string().min(1),
+  enrichmentType: z.string().optional(),
+});
+
+export const aiParseHtmlSchema = z.object({
+  html: z.string().min(1),
+  url: z.string().url().optional(),
+  parseType: z.string().optional(),
+});
+
+export const aiGetStatsSchema = z.object({});
 
 // ===== UPDATE OPERATION SCHEMAS =====
 export const updateCheckSchema = z.object({
-  force: z.boolean().optional().default(false)
+  force: z.boolean().optional().default(false),
 });
 
 export const updateDownloadSchema = z.object({
-  version: z.string().regex(/^\d+\.\d+\.\d+$/)
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),
 });
 
 // ===== VALIDATION HELPER =====
-export function validateInput<T>(
-  schema: z.ZodSchema<T>,
-  input: unknown
-): T {
+export function validateInput<T>(schema: z.ZodSchema<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success) {
-    const errors = result.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(', ');
+    const errors = result.error.issues
+      .map((i) => `${i.path.join('.')}: ${i.message}`)
+      .join(', ');
     throw new Error(`Validation failed: ${errors}`);
   }
   return result.data;
@@ -288,13 +437,13 @@ export const schemas = {
     get: entityGetSchema,
     update: entityUpdateSchema,
     delete: entityDeleteSchema,
-    search: entitySearchSchema
+    search: entitySearchSchema,
   },
   relation: {
     create: relationCreateSchema,
     get: relationGetSchema,
     delete: relationDeleteSchema,
-    traverse: relationTraverseSchema
+    traverse: relationTraverseSchema,
   },
   search: {
     byName: searchByNameSchema,
@@ -302,46 +451,85 @@ export const schemas = {
     byPhone: searchByPhoneSchema,
     semantic: searchSemanticSchema,
     duplicates: searchDuplicatesSchema,
-    fullText: searchFullTextSchema
+    fullText: searchFullTextSchema,
   },
   workflow: {
     createContact: workflowCreateContactSchema,
-    importContacts: workflowImportContactsSchema,
-    mergeContacts: workflowMergeContactsSchema
+    mergeEntities: workflowMergeEntitiesSchema,
+    previewMerge: workflowPreviewMergeSchema,
+    findMergeCandidates: workflowFindMergeCandidatesSchema,
+    import: workflowImportSchema,
+    deduplicateAll: workflowDeduplicateAllSchema,
   },
   settings: {
     get: settingsGetSchema,
     update: settingsUpdateSchema,
-    batchUpdate: settingsBatchUpdateSchema
+    batchUpdate: settingsBatchUpdateSchema,
   },
   user: {
     create: userCreateSchema,
     authenticate: userAuthenticateSchema,
-    updatePreferences: userUpdatePreferencesSchema
+    getCurrent: userGetCurrentSchema,
+    update: userUpdateSchema,
+    getPreferences: userGetPreferencesSchema,
+    setPreference: userSetPreferenceSchema,
+    updatePreferences: userUpdatePreferencesSchema,
   },
   intelligence: {
+    generateText: intelligenceGenerateTextSchema,
+    enrichEntity: intelligenceEnrichEntitySchema,
     extractEntities: intelligenceExtractEntitiesSchema,
     generateEmbedding: intelligenceGenerateEmbeddingSchema,
-    analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema
+    analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,
   },
   analytics: {
+    getStatus: analyticsGetStatusSchema,
     page: analyticsPageSchema,
     track: analyticsTrackSchema,
-    identify: analyticsIdentifySchema
+    identify: analyticsIdentifySchema,
+    requestConsent: analyticsRequestConsentSchema,
+    setConsent: analyticsSetConsentSchema,
+    flush: analyticsFlushSchema,
   },
   linkedIn: {
+    getStatus: linkedInGetStatusSchema,
+    startOAuth: linkedInStartOAuthSchema,
     callback: linkedInCallbackSchema,
-    getConnections: linkedInGetConnectionsSchema
+    disconnect: linkedInDisconnectSchema,
+    getUserProfile: linkedInGetUserProfileSchema,
+    getConnections: linkedInGetConnectionsSchema,
+    refreshConnection: linkedInRefreshConnectionSchema,
   },
   gmail: {
+    getStatus: gmailGetStatusSchema,
+    startOAuth: gmailStartOAuthSchema,
     callback: gmailCallbackSchema,
-    sync: gmailSyncSchema
+    disconnect: gmailDisconnectSchema,
+    getUserProfile: gmailGetUserProfileSchema,
+    refreshToken: gmailRefreshTokenSchema,
+    forceReloadCredentials: gmailForceReloadCredentialsSchema,
+    sync: gmailSyncSchema,
   },
   macContacts: {
-    import: macContactsImportSchema
+    getStatus: macContactsGetStatusSchema,
+    getPermissionStatus: macContactsGetPermissionStatusSchema,
+    requestPermission: macContactsRequestPermissionSchema,
+    import: macContactsImportSchema,
+    sync: macContactsSyncSchema,
+  },
+  ai: {
+    getLocalModelInfo: aiGetLocalModelInfoSchema,
+    getStatus: aiGetStatusSchema,
+    generateEmbedding: aiGenerateEmbeddingSchema,
+    extractEntities: aiExtractEntitiesSchema,
+    generateText: aiGenerateTextSchema,
+    analyzeDuplicates: aiAnalyzeDuplicatesSchema,
+    enrichEntity: aiEnrichEntitySchema,
+    parseHtml: aiParseHtmlSchema,
+    getStats: aiGetStatsSchema,
   },
   update: {
     check: updateCheckSchema,
-    download: updateDownloadSchema
-  }
+    download: updateDownloadSchema,
+  },
 };

@@ -45,6 +45,7 @@ export interface PromptManagementModalProps {
   onShowMessage: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
+/* eslint-disable max-lines-per-function */
 const PromptManagementModal: FC<PromptManagementModalProps> = ({
   isOpen,
   onClose,
@@ -85,7 +86,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
       onShowMessage('success', 'Prompt saved successfully');
       setSelectedPrompt(null);
       setEditedPromptText('');
-    } catch (error) {
+    } catch {
       onShowMessage('error', 'Failed to save prompt');
     }
   };
@@ -101,7 +102,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
         onShowMessage('success', 'All prompts have been reset to defaults');
         setSelectedPrompt(null);
         setEditedPromptText('');
-      } catch (error) {
+      } catch {
         onShowMessage('error', 'Failed to reset prompts');
       }
     }
@@ -113,11 +114,15 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
         if (!o) handleClose();
       }}
     >
-      <DialogContent className="max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-w-4xl w-full max-h-[90vh] overflow-y-auto"
+        data-testid="prompt-management-modal"
+      >
         <DialogHeader>
           <DialogTitle>AI Prompt Management</DialogTitle>
           <DialogDescription>
-            View and edit prompt templates per category with rich text formatting
+            View and edit prompt templates per category with rich text
+            formatting
           </DialogDescription>
         </DialogHeader>
 
@@ -128,7 +133,12 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
               <p className="text-sm text-muted-foreground">
                 Select a prompt to edit. Changes will be saved automatically.
               </p>
-              <Button onClick={handleResetPrompts} variant="outline" size="sm">
+              <Button
+                onClick={handleResetPrompts}
+                variant="outline"
+                size="sm"
+                data-testid="reset-prompts-button"
+              >
                 <RotateCcw className="h-4 w-4 mr-2" />
                 Reset to Defaults
               </Button>
@@ -149,6 +159,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
                     <div
                       key={key}
                       className="flex items-center justify-between p-2 border border-border rounded-sm hover:bg-muted/50 transition-colors"
+                      data-testid="prompt-list-item"
                     >
                       <div>
                         <p className="font-medium text-sm">{template.name}</p>
@@ -162,6 +173,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
                         }
                         variant="outline"
                         size="sm"
+                        data-testid="edit-prompt-button"
                       >
                         <Edit className="h-4 w-4 mr-2" />
                         Edit
@@ -174,7 +186,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
           </div>
         ) : (
           // Prompt Edit View
-          <div className="space-y-4">
+          <div className="space-y-4" data-testid="prompt-editor">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-medium">{selectedPrompt.template.name}</h3>
@@ -186,6 +198,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
                 onClick={() => setSelectedPrompt(null)}
                 variant="outline"
                 size="sm"
+                data-testid="back-to-list-button"
               >
                 ← Back to List
               </Button>
@@ -199,6 +212,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
                   onChange={setEditedPromptText}
                   placeholder="Enter your prompt template with rich formatting..."
                   className="min-h-[16rem]"
+                  data-testid="prompt-template-textarea"
                 />
                 <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-background px-2 py-1 rounded border border-border">
                   Rich Text Editor
@@ -214,10 +228,15 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
                 }}
                 variant="outline"
                 size="sm"
+                data-testid="cancel-edit-button"
               >
                 Cancel
               </Button>
-              <Button onClick={handleSavePrompt} size="sm">
+              <Button
+                onClick={handleSavePrompt}
+                size="sm"
+                data-testid="save-prompt-button"
+              >
                 Save Changes
               </Button>
             </DialogFooter>

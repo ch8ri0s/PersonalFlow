@@ -274,11 +274,10 @@ function registerRelationshipHandlers(): void {
       try {
         const services = getCurrentServices();
         // Use getEntityRelations to get all relations for an entity
-        const result = await services.kgRelationshipService?.getEntityRelations(
+        return await services.kgRelationshipService?.getEntityRelations(
           params.entityId,
           params.options?.direction || 'both'
         );
-        return result;
       } catch (error) {
         logger.error('Relation traverse error:', error as any);
         return {
@@ -768,6 +767,15 @@ function registerSettingsHandlers(): void {
   ipcMain.handle(
     'kg:settings:set',
     async (_, params: { key: string; value: any }) => {
+      // DEPRECATED: Use kg:settings:update instead for consistency
+      logger.warn(
+        '⚠️  DEPRECATED: kg:settings:set is deprecated. Use kg:settings:update instead.',
+        {
+          key: params.key,
+          migration: 'Use kg:settings:update with {key, value, user_id} schema',
+        }
+      );
+
       try {
         const services = getCurrentServices();
         return await services.kgSettingsService?.setSetting(
@@ -812,6 +820,12 @@ function registerSettingsHandlers(): void {
 
   // ===== LEGACY SETTINGS HANDLER FOR COMPATIBILITY =====
   ipcMain.handle('settings:get', async (_, key: string) => {
+    // DEPRECATED: Use kg:settings:get instead
+    logger.warn(
+      '⚠️  DEPRECATED: settings:get is deprecated. Use kg:settings:get instead.',
+      { key, migration: 'Use kg:settings:get for Knowledge Graph consistency' }
+    );
+
     try {
       const services = getCurrentServices();
       return await services.kgSettingsService?.getSetting(key);
@@ -977,18 +991,26 @@ function registerUserHandlers(): void {
 
         // Build detailed error message
         const errorMessages: string[] = [];
-        if (validationResult.generalErrors && validationResult.generalErrors.length > 0) {
+        if (
+          validationResult.generalErrors &&
+          validationResult.generalErrors.length > 0
+        ) {
           errorMessages.push(...validationResult.generalErrors);
         }
         if (validationResult.fieldErrors) {
-          Object.entries(validationResult.fieldErrors).forEach(([_field, messages]) => {
-            errorMessages.push(...messages);
-          });
+          Object.entries(validationResult.fieldErrors).forEach(
+            ([_field, messages]) => {
+              errorMessages.push(...messages);
+            }
+          );
         }
 
         return {
           success: false,
-          error: errorMessages.length > 0 ? errorMessages.join(', ') : 'Validation failed',
+          error:
+            errorMessages.length > 0
+              ? errorMessages.join(', ')
+              : 'Validation failed',
           fieldErrors: validationResult.fieldErrors,
           generalErrors: validationResult.generalErrors,
         };
@@ -1449,6 +1471,7 @@ async function registerSystemHandlers(): Promise<void> {
         if (action === 'log') {
           // Handle frontend logging
           const { level = 'info', message, ...metadata } = data || {};
+          // eslint-disable-next-line security/detect-object-injection
           const logMethod = (logger as any)[level];
           if (typeof logMethod !== 'function') {
             return { success: false, error: `Unknown log level: ${level}` };
@@ -1501,6 +1524,72 @@ async function registerSystemHandlers(): Promise<void> {
     } catch (error) {
       logger.error('Open external error:', error as any);
       return false;
+    }
+  });
+
+  // ===== DELETE ALL DATA (Privacy Feature) =====
+  ipcMain.handle('data:deleteAll', async () => {
+    try {
+      const services = getCurrentServices();
+
+      logger.warn(
+        'DATA DELETION REQUESTED - This will delete ALL user data from Knowledge Graph'
+      );
+
+      if (!services.db) {
+        return {
+          success: false,
+          error: 'Database service not available',
+        };
+      }
+
+      // Execute deletion in a transaction for atomicity
+      // Delete all entities (relations and observations will cascade via FK constraints)
+      await services.db.beginTransaction();
+
+      try {
+        // Delete in correct order to respect foreign key constraints
+        const observationsResult = await services.db.dbRun(
+          'DELETE FROM observations'
+        );
+        const relationsResult = await services.db.dbRun(
+          'DELETE FROM relations'
+        );
+        const entitiesResult = await services.db.dbRun('DELETE FROM entities');
+
+        await services.db.commitTransaction();
+
+        logger.warn('ALL USER DATA DELETED', {
+          entitiesDeleted: entitiesResult.changes,
+          relationsDeleted: relationsResult.changes,
+          observationsDeleted: observationsResult.changes,
+          timestamp: new Date().toISOString(),
+        });
+
+        return {
+          success: true,
+          data: {
+            deleted: true,
+            entitiesDeleted: entitiesResult.changes,
+            relationsDeleted: relationsResult.changes,
+            observationsDeleted: observationsResult.changes,
+            message:
+              'All data deleted successfully. Please restart the application.',
+          },
+        };
+      } catch (deleteError) {
+        await services.db.rollbackTransaction();
+        throw deleteError;
+      }
+    } catch (error) {
+      logger.error('Data deletion error:', error as Error);
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unknown error occurred during data deletion',
+      };
     }
   });
 
@@ -1591,7 +1680,9 @@ export async function registerAllHandlers(
   logger.info(
     `Knowledge Graph unified handlers registered in ${endTime - startTime}ms`
   );
-  logger.info('TRUE KG-first architecture now active - 7 core services + integrations');
+  logger.info(
+    'TRUE KG-first architecture now active - 7 core services + integrations'
+  );
 }
 
 /**
@@ -1682,6 +1773,7 @@ export async function cleanupHandlers(): Promise<void> {
     'kg:system:operation',
     'getAvailablePrompts',
     'system:open-external',
+    'data:deleteAll',
     'contact:streamlined:create',
     'contact:streamlined:companyConfirmation',
     'company:search',

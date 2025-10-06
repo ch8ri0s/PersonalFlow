@@ -1,4 +1,4 @@
-/* eslint-disable max-lines, max-lines-per-function, complexity, react/jsx-max-depth */
+/* eslint-disable max-lines-per-function, complexity, react/jsx-max-depth, max-lines */
 import React, { FC, useState, useEffect } from 'react';
 import { Shield, Info, Trash2, Activity, AlertTriangle } from 'lucide-react';
 import {
@@ -137,7 +137,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
   return (
     <>
-      <Card>
+      <Card data-testid="privacy-panel">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5" />
@@ -248,6 +248,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 onClick={handleDeleteAllData}
                 variant="destructive"
                 size="sm"
+                data-testid="delete-all-data-button"
               >
                 Delete All Data
               </Button>
@@ -269,7 +270,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={showDeleteDialog} onOpenChange={closeDeleteDialog}>
-        <DialogContent>
+        <DialogContent data-testid="confirm-dialog">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive" />
@@ -294,6 +295,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               variant="outline"
               onClick={closeDeleteDialog}
               disabled={isDeleting}
+              data-testid="cancel-delete-button"
             >
               Cancel
             </Button>
@@ -301,6 +303,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               variant="destructive"
               onClick={confirmDelete}
               disabled={isDeleting}
+              data-testid="confirm-delete-button"
             >
               {isDeleting ? 'Deleting...' : 'Delete All Data'}
             </Button>
@@ -308,14 +311,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           {deleteResult && (
             <div className="mt-4">
               {deleteResult.success ? (
-                <Alert>
+                <Alert data-testid="success-message">
                   <Info className="h-4 w-4" />
                   <AlertDescription>
                     {deleteResult.message || 'Data deleted successfully.'}
                   </AlertDescription>
                 </Alert>
               ) : (
-                <Alert>
+                <Alert data-testid="error-message">
                   <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
                     Error: {deleteResult.error}

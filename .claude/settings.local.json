@@ -32,7 +32,8 @@
       "WebSearch",
       "mcp__context7__resolve-library-id",
       "mcp__context7__get-library-docs",
-      "Bash(npx playwright test:*)"
+      "Bash(npx playwright test:*)",
+      "Bash(tee:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

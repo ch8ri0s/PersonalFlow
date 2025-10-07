@@ -100,6 +100,7 @@ export default defineConfig({
           include: [
             'tests/unit/services/**/*.{test,spec}.{js,ts}',
             'tests/unit/utils/**/*.{test,spec}.{js,ts}',
+            'tests/unit/repositories/**/*.{test,spec}.{js,ts}',
             'tests/integration/**/*.{test,spec}.{js,ts}',
             'src/services/**/*.{test,spec}.{js,ts}',
             'src/utils/**/*.{test,spec}.{js,ts}',

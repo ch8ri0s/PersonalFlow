@@ -23,13 +23,22 @@ import { registerLinkedInHandlers } from './migrated/linkedinHandlers';
 import { registerGmailHandlers } from './migrated/gmailHandlers';
 import { registerMacContactHandlers } from './migrated/macContactHandlers';
 import { registerAiHandlers } from './migrated/aiHandlers';
+import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
 
 let factory: IPCHandlerFactory | null = null;
+let systemHandlersRegistered = false;
 
 /**
  * Register system handlers that are not part of the factory pattern
+ * These handlers can be registered before services are initialized
  */
 function registerSystemHandlers(): void {
+  // Skip if already registered (to avoid duplicate handler errors)
+  if (systemHandlersRegistered) {
+    logger.debug('System handlers already registered, skipping...');
+    return;
+  }
+
   // kg:system:isReady - Check if services are ready
   ipcMain.handle('kg:system:isReady', async () => {
     try {
@@ -144,15 +153,9 @@ function registerSystemHandlers(): void {
     }
   );
 
-  // Legacy handler: settings:get (deprecated, redirects to kg:settings:get)
-  ipcMain.handle('settings:get', async (_, params: any) => {
-    logger.warn('settings:get is deprecated, use kg:settings:get instead');
-    const services = getServices();
-    if (!services?.kgSettingsService) {
-      return { success: false, error: 'Settings service not available' };
-    }
-    return services.kgSettingsService.getSetting(params?.key);
-  });
+  // Mark as registered
+  systemHandlersRegistered = true;
+  logger.debug('System handlers registered successfully');
 }
 
 /**
@@ -238,6 +241,11 @@ function registerFactoryHandlers(
   const aiCount = factory.getMetrics().totalHandlers - beforeAiCount;
   logger.info(`  ✓ AI handlers: ${aiCount} channels registered`);
 
+  const beforeSystemCount = factory.getMetrics().totalHandlers;
+  registerSystemHandlersFactory(factory, services);
+  const systemCount = factory.getMetrics().totalHandlers - beforeSystemCount;
+  logger.info(`  ✓ System handlers: ${systemCount} channels registered`);
+
   return factory.getMetrics().totalHandlers;
 }
 
@@ -272,12 +280,16 @@ export async function registerHandlersWithFactory(
     logger.info('  🔧 Registering system handlers...');
     registerSystemHandlers();
     logger.info(
-      '  ✓ System handlers: 6 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation, settings:get)'
+      '  ✓ System handlers: 5 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation)'
     );
 
-    logger.info(`✅ All handlers: ${factoryHandlerCount + 6} total registered`);
+    logger.info(`✅ All handlers: ${factoryHandlerCount + 5} total registered`);
   } catch (error) {
-    logger.error('❌ Failed to register handlers:', error as Error);
+    logger.error('❌ Failed to register handlers:', {
+      message: (error as Error).message,
+      stack: (error as Error).stack,
+      error: error
+    });
     throw error;
   }
 
@@ -350,3 +362,9 @@ export function getHandlerMetrics(): any {
 
 // Export factory for testing
 export { factory };
+
+/**
+ * Export system handlers registration separately
+ * Allows registering system handlers before services are initialized
+ */
+export { registerSystemHandlers as registerSystemHandlersOnly };

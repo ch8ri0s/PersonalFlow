@@ -67,6 +67,76 @@ export interface ContactCreationResult {
   warnings: string[];
 }
 
+export interface ContactUpdateOptions {
+  contact_data?: {
+    first_name?: string;
+    last_name?: string;
+    title?: string;
+    job_title?: string;
+    notes?: string;
+    linkedin_url?: string;
+    [key: string]: any;
+  };
+
+  // Email operations
+  add_emails?: Array<{
+    address: string;
+    type?: string;
+    is_primary?: boolean;
+    is_verified?: boolean;
+  }>;
+  remove_emails?: string[]; // Entity IDs to remove
+  update_emails?: Array<{
+    id: string;
+    type?: string;
+    is_primary?: boolean;
+  }>;
+
+  // Phone operations
+  add_phones?: Array<{
+    number: string;
+    type?: string;
+    is_primary?: boolean;
+    country_code?: string;
+  }>;
+  remove_phones?: string[]; // Entity IDs to remove
+  update_phones?: Array<{
+    id: string;
+    type?: string;
+    is_primary?: boolean;
+  }>;
+
+  // Video account operations
+  add_video_accounts?: Array<{
+    platform: 'zoom' | 'teams' | 'google_meet' | 'webex' | 'other';
+    account_id: string;
+    personal_link?: string;
+    display_name?: string;
+    is_primary?: boolean;
+    type?: 'personal' | 'work';
+  }>;
+  remove_video_accounts?: string[]; // Entity IDs to remove
+  update_video_accounts?: Array<{
+    id: string;
+    personal_link?: string;
+    display_name?: string;
+    is_primary?: boolean;
+    type?: 'personal' | 'work';
+  }>;
+
+  user_id?: string;
+}
+
+export interface ContactUpdateResult {
+  contact: Entity;
+  entities_added: Entity[];
+  entities_removed: string[];
+  entities_updated: string[];
+  relations_added: Relation[];
+  relations_removed: string[];
+  warnings: string[];
+}
+
 export class ContactWorkflowService extends BaseService {
   private entityService: any;
   private relationshipService: any;
@@ -195,7 +265,7 @@ export class ContactWorkflowService extends BaseService {
               if (auto_merge) {
                 // Auto-merge with highest confidence duplicate
                 const bestMatch = duplicateSearch.data.reduce(
-                  (best, current) =>
+                  (best: any, current: any) =>
                     (current.confidence || 0) > (best.confidence || 0)
                       ? current
                       : best
@@ -611,6 +681,410 @@ export class ContactWorkflowService extends BaseService {
     }
 
     return createdRelations;
+  }
+
+  /**
+   * Update contact with emails, phones, and video accounts atomically
+   */
+  async updateContact(
+    contactId: string,
+    options: ContactUpdateOptions
+  ): Promise<ServiceResult<ContactUpdateResult>> {
+    const traceId = await this.opikService?.startTrace('contact_update_workflow', {
+      contactId,
+      hasContactUpdates: !!options.contact_data,
+      addEmailsCount: options.add_emails?.length || 0,
+      removeEmailsCount: options.remove_emails?.length || 0,
+      addPhonesCount: options.add_phones?.length || 0,
+      removePhonesCount: options.remove_phones?.length || 0,
+      addVideoAccountsCount: options.add_video_accounts?.length || 0,
+      removeVideoAccountsCount: options.remove_video_accounts?.length || 0,
+    });
+
+    try {
+      // Use TransactionManager for atomic updates
+      const result = await this.transactionManager.executeWithRetry(async () => {
+        const updateResult: ContactUpdateResult = {
+          contact: null as any,
+          entities_added: [],
+          entities_removed: [],
+          entities_updated: [],
+          relations_added: [],
+          relations_removed: [],
+          warnings: [],
+        };
+
+        // 1. Update contact entity properties if provided
+        if (options.contact_data) {
+          const updateSpan = await this.opikService?.startSpan(
+            traceId!,
+            'update_contact_entity'
+          );
+
+          const contactUpdate = await this.entityService.updateEntity({
+            id: contactId,
+            data: options.contact_data,
+            userId: options.user_id,
+          });
+
+          await this.opikService?.endSpan(updateSpan!);
+
+          if (!contactUpdate.success) {
+            throw new Error(`Failed to update contact: ${contactUpdate.error}`);
+          }
+
+          updateResult.contact = contactUpdate.data!;
+        } else {
+          // Fetch current contact
+          const contactResult = await this.entityService.getEntity(contactId);
+          if (!contactResult.success || !contactResult.data) {
+            throw new Error(`Contact ${contactId} not found`);
+          }
+          updateResult.contact = contactResult.data;
+        }
+
+        // 2. Handle email operations
+        const emailSpan = await this.opikService?.startSpan(traceId!, 'email_operations');
+
+        // Add new emails
+        if (options.add_emails) {
+          for (const emailData of options.add_emails) {
+            const emailEntity = await this.createEmailEntity(emailData, options.user_id);
+            updateResult.entities_added.push(emailEntity);
+
+            const relation = await this.createContactRelation(
+              contactId,
+              emailEntity.id,
+              'has_email',
+              { is_primary: emailData.is_primary || false, type: emailData.type || 'work' },
+              options.user_id
+            );
+            updateResult.relations_added.push(relation);
+          }
+        }
+
+        // Remove emails
+        if (options.remove_emails) {
+          for (const emailId of options.remove_emails) {
+            await this.removeContactRelation(contactId, emailId, 'has_email');
+            updateResult.relations_removed.push(emailId);
+
+            // Check if email is orphaned (no other relationships)
+            const isOrphaned = await this.isEntityOrphaned(emailId);
+            if (isOrphaned) {
+              await this.entityService.deleteEntity({ id: emailId, userId: options.user_id });
+              updateResult.entities_removed.push(emailId);
+            }
+          }
+        }
+
+        // Update email properties
+        if (options.update_emails) {
+          for (const emailUpdate of options.update_emails) {
+            await this.updateContactRelationProperties(
+              contactId,
+              emailUpdate.id,
+              'has_email',
+              { is_primary: emailUpdate.is_primary, type: emailUpdate.type }
+            );
+            updateResult.entities_updated.push(emailUpdate.id);
+          }
+        }
+
+        await this.opikService?.endSpan(emailSpan!);
+
+        // 3. Handle phone operations
+        const phoneSpan = await this.opikService?.startSpan(traceId!, 'phone_operations');
+
+        // Add new phones
+        if (options.add_phones) {
+          for (const phoneData of options.add_phones) {
+            const phoneEntity = await this.createPhoneEntity(phoneData, options.user_id);
+            updateResult.entities_added.push(phoneEntity);
+
+            const relation = await this.createContactRelation(
+              contactId,
+              phoneEntity.id,
+              'has_phone',
+              { is_primary: phoneData.is_primary || false, type: phoneData.type || 'work' },
+              options.user_id
+            );
+            updateResult.relations_added.push(relation);
+          }
+        }
+
+        // Remove phones
+        if (options.remove_phones) {
+          for (const phoneId of options.remove_phones) {
+            await this.removeContactRelation(contactId, phoneId, 'has_phone');
+            updateResult.relations_removed.push(phoneId);
+
+            const isOrphaned = await this.isEntityOrphaned(phoneId);
+            if (isOrphaned) {
+              await this.entityService.deleteEntity({ id: phoneId, userId: options.user_id });
+              updateResult.entities_removed.push(phoneId);
+            }
+          }
+        }
+
+        // Update phone properties
+        if (options.update_phones) {
+          for (const phoneUpdate of options.update_phones) {
+            await this.updateContactRelationProperties(
+              contactId,
+              phoneUpdate.id,
+              'has_phone',
+              { is_primary: phoneUpdate.is_primary, type: phoneUpdate.type }
+            );
+            updateResult.entities_updated.push(phoneUpdate.id);
+          }
+        }
+
+        await this.opikService?.endSpan(phoneSpan!);
+
+        // 4. Handle video account operations
+        const videoSpan = await this.opikService?.startSpan(traceId!, 'video_account_operations');
+
+        // Add new video accounts
+        if (options.add_video_accounts) {
+          for (const videoData of options.add_video_accounts) {
+            const videoEntity = await this.createVideoAccountEntity(videoData, options.user_id);
+            updateResult.entities_added.push(videoEntity);
+
+            const relation = await this.createContactRelation(
+              contactId,
+              videoEntity.id,
+              'has_video_account',
+              { is_primary: videoData.is_primary || false, type: videoData.type || 'work' },
+              options.user_id
+            );
+            updateResult.relations_added.push(relation);
+          }
+        }
+
+        // Remove video accounts
+        if (options.remove_video_accounts) {
+          for (const videoId of options.remove_video_accounts) {
+            await this.removeContactRelation(contactId, videoId, 'has_video_account');
+            updateResult.relations_removed.push(videoId);
+
+            const isOrphaned = await this.isEntityOrphaned(videoId);
+            if (isOrphaned) {
+              await this.entityService.deleteEntity({ id: videoId, userId: options.user_id });
+              updateResult.entities_removed.push(videoId);
+            }
+          }
+        }
+
+        // Update video account properties
+        if (options.update_video_accounts) {
+          for (const videoUpdate of options.update_video_accounts) {
+            // Update entity properties
+            await this.entityService.updateEntity({
+              id: videoUpdate.id,
+              data: {
+                personal_link: videoUpdate.personal_link,
+                display_name: videoUpdate.display_name,
+              },
+              userId: options.user_id,
+            });
+
+            // Update relation properties
+            await this.updateContactRelationProperties(
+              contactId,
+              videoUpdate.id,
+              'has_video_account',
+              { is_primary: videoUpdate.is_primary, type: videoUpdate.type }
+            );
+            updateResult.entities_updated.push(videoUpdate.id);
+          }
+        }
+
+        await this.opikService?.endSpan(videoSpan!);
+
+        return updateResult;
+      });
+
+      await this.opikService?.endTrace(traceId!, result);
+
+      return { success: true, data: result };
+    } catch (error) {
+      await this.opikService?.endTrace(traceId!, undefined, (error as Error).message);
+      logger.error('Contact update workflow failed:', error as Error);
+      return {
+        success: false,
+        error: (error as Error).message,
+        data: undefined,
+      };
+    }
+  }
+
+  /**
+   * Helper: Create email entity
+   */
+  private async createEmailEntity(emailData: any, userId?: string): Promise<Entity> {
+    const result = await this.entityService.createEntity({
+      type: 'Email',
+      name: emailData.address,
+      data: {
+        address: emailData.address,
+        type: emailData.type || 'work',
+        is_verified: emailData.is_verified || false,
+      },
+      userId,
+    });
+
+    if (!result.success) {
+      throw new Error(`Failed to create email: ${result.error}`);
+    }
+
+    return result.data!;
+  }
+
+  /**
+   * Helper: Create phone entity
+   */
+  private async createPhoneEntity(phoneData: any, userId?: string): Promise<Entity> {
+    const result = await this.entityService.createEntity({
+      type: 'Phone',
+      name: phoneData.number,
+      data: {
+        number: phoneData.number,
+        type: phoneData.type || 'work',
+        country_code: phoneData.country_code,
+      },
+      userId,
+    });
+
+    if (!result.success) {
+      throw new Error(`Failed to create phone: ${result.error}`);
+    }
+
+    return result.data!;
+  }
+
+  /**
+   * Helper: Create video account entity
+   */
+  private async createVideoAccountEntity(videoData: any, userId?: string): Promise<Entity> {
+    const result = await this.entityService.createEntity({
+      type: 'VideoConferenceAccount',
+      name: `${videoData.platform}: ${videoData.account_id}`,
+      data: {
+        platform: videoData.platform,
+        account_id: videoData.account_id,
+        personal_link: videoData.personal_link,
+        display_name: videoData.display_name,
+        type: videoData.type || 'work',
+        is_active: true,
+      },
+      userId,
+    });
+
+    if (!result.success) {
+      throw new Error(`Failed to create video account: ${result.error}`);
+    }
+
+    return result.data!;
+  }
+
+  /**
+   * Helper: Create contact relation
+   */
+  private async createContactRelation(
+    fromId: string,
+    toId: string,
+    type: string,
+    properties: any,
+    userId?: string
+  ): Promise<Relation> {
+    const result = await this.relationshipService.createRelation({
+      from: fromId,
+      to: toId,
+      type,
+      properties,
+      userId,
+    });
+
+    if (!result.success) {
+      throw new Error(`Failed to create relation: ${result.error}`);
+    }
+
+    return result.data!;
+  }
+
+  /**
+   * Helper: Remove contact relation
+   */
+  private async removeContactRelation(
+    fromId: string,
+    toId: string,
+    type: string
+  ): Promise<void> {
+    const relationsResult = await this.relationshipService.getRelations(fromId);
+
+    if (!relationsResult.success || !relationsResult.data) {
+      throw new Error(`Failed to get relations: ${relationsResult.error}`);
+    }
+
+    const relation = relationsResult.data.find(
+      (r: any) => r.to_entity_id === toId && r.relation_type === type
+    );
+
+    if (relation) {
+      const result = await this.relationshipService.deleteRelation({ id: relation.id });
+      if (!result.success) {
+        throw new Error(`Failed to delete relation: ${result.error}`);
+      }
+    }
+  }
+
+  /**
+   * Helper: Check if entity is orphaned (has no relationships)
+   */
+  private async isEntityOrphaned(entityId: string): Promise<boolean> {
+    const relationsResult = await this.relationshipService.getRelationsByEntity(entityId);
+
+    if (!relationsResult.success) {
+      throw new Error(`Failed to check orphan status: ${relationsResult.error}`);
+    }
+
+    return relationsResult.data?.length === 0;
+  }
+
+  /**
+   * Helper: Update contact relation properties
+   */
+  private async updateContactRelationProperties(
+    fromId: string,
+    toId: string,
+    type: string,
+    properties: any
+  ): Promise<Relation> {
+    const relationsResult = await this.relationshipService.getRelations(fromId);
+
+    if (!relationsResult.success || !relationsResult.data) {
+      throw new Error(`Failed to get relations: ${relationsResult.error}`);
+    }
+
+    const relation = relationsResult.data.find(
+      (r: any) => r.to_entity_id === toId && r.relation_type === type
+    );
+
+    if (!relation) {
+      throw new Error(`Relation not found: ${fromId} -> ${toId} (${type})`);
+    }
+
+    const result = await this.relationshipService.updateRelation({
+      id: relation.id,
+      properties: { ...relation.properties, ...properties },
+    });
+
+    if (!result.success) {
+      throw new Error(`Failed to update relation: ${result.error}`);
+    }
+
+    return result.data!;
   }
 
   /**

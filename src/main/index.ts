@@ -192,17 +192,6 @@ async function initializeServicesAndHandlers(
     // Just log that services are now available
     logger.info('Services are now available to IPC handlers');
 
-    // Register analytics handlers now that services are available
-    try {
-      const { registerAnalyticsHandlers } = await import(
-        '../electron/handlers/analyticsHandlers'
-      );
-      registerAnalyticsHandlers(services as any);
-      logger.info('Analytics handlers registered after service initialization');
-    } catch (error) {
-      logger.warn('Failed to register analytics handlers:', error as Error);
-    }
-
     // Notify renderer that services are ready
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('services-ready');
@@ -252,32 +241,47 @@ app.whenReady().then(async () => {
 
     // OAuth callback server will start on-demand when Gmail OAuth flow begins
 
-    // Register handlers IMMEDIATELY so frontend doesn't get "handler not registered" errors
-    // These handlers will be available even before services are initialized
-    logger.info('Registering IPC handlers immediately...');
-    try {
-      // Get services (may be null/undefined initially)
-      const services = getServices() || {};
+    // Register system handlers IMMEDIATELY before service initialization
+    // This allows frontend to check readiness and send logs
+    logger.info('Registering system IPC handlers (non-blocking)...');
+    const { registerSystemHandlersOnly } = await import(
+      '../electron/handlers/registerHandlers'
+    );
+    registerSystemHandlersOnly();
+    logger.info('System handlers registered - frontend can now check readiness');
 
-      // Register unified KG handlers using factory pattern (includes all system handlers)
-      // This includes kg:system:isReady, kg:subscribe, kg:system:operation
+    // Initialize services in background
+    logger.info('Starting service initialization...');
+    const servicesInitialized = await initializeServicesAndHandlers(mainWindow!);
+
+    if (!servicesInitialized) {
+      logger.error('Failed to initialize services - some features may not work');
+    }
+
+    // NOW register service-dependent handlers with fully initialized services
+    logger.info('Registering service-dependent IPC handlers...');
+    try {
+      // Get initialized services
+      const services = getServices();
+
+      if (!services) {
+        throw new Error('Services not available after initialization');
+      }
+
+      // Register unified KG handlers using factory pattern
       await registerHandlersWithFactory(services as any, mainWindow);
 
-      logger.info('IPC handlers registered successfully');
+      logger.info('All IPC handlers registered successfully');
     } catch (error) {
-      logger.error('Failed to register IPC handlers:', error as Error);
+      logger.error('Failed to register service handlers:', {
+        message: (error as Error).message,
+        stack: (error as Error).stack,
+        error: error
+      });
       // Don't throw - continue with initialization
     }
 
-    // Initialize services in parallel while UI loads
-    logger.info('Starting service initialization in parallel with UI...');
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Service init runs in background, promise intentionally not awaited
-    const serviceInitPromise = initializeServicesAndHandlers(mainWindow!);
-
-    // Don't await the service initialization - let it happen in background
-    logger.info(
-      'Main window created successfully - services initializing in background'
-    );
+    logger.info('Main window and services initialization complete');
 
     // Defer embeddings backfill until after UI is loaded to prevent startup delay
     // Only run embeddings in production or when explicitly enabled

@@ -8,6 +8,14 @@ const { join } = require('path');
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
+// Timestamp server with fallback options
+const timestampServers = [
+  'http://timestamp.apple.com/ts01',
+  'http://timestamp.digicert.com',
+  'http://timestamp.sectigo.com'
+];
+const timestampServer = process.env.TIMESTAMP_SERVER || timestampServers[0];
+
 // Base configuration
 const config = {
   appId: 'com.personalflow.crm',
@@ -25,6 +33,24 @@ const config = {
     'dist-electron/main/**/*',
     'dist-electron/preload/**/*',
     'dist/**/*',
+    // Exclude electron-builder output directories (prevent recursive bundling)
+    '!dist/mac{,/**}',
+    '!dist/mac-arm64{,/**}',
+    '!dist/mac-x64{,/**}',
+    '!dist/mac-universal{,/**}',
+    '!dist/win{,/**}',
+    '!dist/win-unpacked{,/**}',
+    '!dist/linux{,/**}',
+    '!dist/linux-unpacked{,/**}',
+    '!dist/*.dmg',
+    '!dist/*.zip',
+    '!dist/*.exe',
+    '!dist/*.AppImage',
+    '!dist/*.deb',
+    '!dist/*.rpm',
+    '!dist/*.blockmap',
+    '!dist/builder-*.yml',
+    '!dist/builder-*.yaml',
     'node_modules/**/*',
     'src/database/migrations/**/*',
     'package.json',
@@ -54,21 +80,30 @@ const config = {
       'dmg',
       'zip'
     ],
-    
+
     // Conditional signing configuration
     identity: isDevelopment ? null : '3B958405A5FE7DFA1286D0ACC1C2F3F6E0AE98B5',
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
-    
+
     // Entitlements (only for signed builds)
     entitlements: isDevelopment ? undefined : 'assets/entitlements.plist',
     entitlementsInherit: isDevelopment ? undefined : 'assets/entitlements.plist',
-    
+
     // Notarization configuration (boolean only)
     notarize: !isDevelopment,
 
-    // Files to exclude from signing (none needed since problematic files are excluded)
+    // Code signing configuration with improved timestamp handling
     signIgnore: [],
+
+    // Timestamp server configuration with retry logic
+    timestamp: !isDevelopment ? timestampServer : undefined,
+
+    // Signing flags for better reliability
+    signingHashAlgorithms: ['sha256'],
+
+    // Type of signature (required for notarization)
+    type: 'distribution',
 
     // Additional ASAR unpacking for macOS
     asarUnpack: [

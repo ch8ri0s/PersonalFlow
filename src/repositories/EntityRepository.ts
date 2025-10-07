@@ -248,7 +248,9 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     // Add JSON property conditions
     Object.entries(properties).forEach(([key, value]) => {
       whereConditions.push('JSON_EXTRACT(properties, ?) = ?');
-      params.push(`$.${key}`, value);
+      // Convert boolean to number for SQLite JSON comparison
+      const sqlValue = typeof value === 'boolean' ? (value ? 1 : 0) : value;
+      params.push(`$.${key}`, sqlValue);
     });
 
     if (type) {
@@ -389,20 +391,29 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
   async validateEntity(data: EntityCreateData | EntityUpdateData): Promise<{ valid: boolean; errors: string[] }> {
     const errors: string[] = [];
 
-    // Type validation (only for create)
+    // Determine if this is create data (has type and name as requirements)
+    const isCreateData = 'type' in data || 'name' in data;
+
+    // Type validation (required for create, optional for update)
     if ('type' in data) {
       if (!data.type || typeof data.type !== 'string') {
         errors.push('Entity type is required and must be a string');
       }
+    } else if (isCreateData && !('type' in data)) {
+      // If it looks like create data but missing type
+      errors.push('Entity type is required and must be a string');
     }
 
-    // Name validation
+    // Name validation (required for create, optional for update)
     if ('name' in data) {
       if (!data.name || typeof data.name !== 'string') {
         errors.push('Entity name is required and must be a string');
       } else if (data.name.length > 255) {
         errors.push('Entity name must be 255 characters or less');
       }
+    } else if (isCreateData && !('name' in data)) {
+      // If it looks like create data but missing name
+      errors.push('Entity name is required and must be a string');
     }
 
     // Properties validation

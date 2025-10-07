@@ -138,7 +138,7 @@ export const VirtualizedDataTable = <TData, TValue>({
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const response = await window.kg.invoke('settings:get');
+        const response = await window.kg.invoke('kg:settings:get-all');
         if (response?.success && response.data) {
           const savedSettings = response.data;
           setCurrentPageSize(savedSettings.contactsPerPage || defaultPageSize);

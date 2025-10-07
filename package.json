@@ -36,6 +36,8 @@
     "test:icons": "node scripts/test-icon-generation.js",
     "build": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && electron-builder",
     "build:signed": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && electron-builder --publish=never",
+    "build:signed:retry": "cross-env NODE_ENV=production TIMESTAMP_SERVER=http://timestamp.digicert.com npm run build:signed",
+    "build:signed:sectigo": "cross-env NODE_ENV=production TIMESTAMP_SERVER=http://timestamp.sectigo.com npm run build:signed",
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
     "build:publish": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && electron-builder --publish=always",

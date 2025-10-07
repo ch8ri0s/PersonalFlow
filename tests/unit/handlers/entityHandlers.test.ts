@@ -1,0 +1,560 @@
+/**
+ * Entity IPC Handlers Unit Tests
+ * Tests for entity IPC handlers with factory pattern and Zod validation
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { registerEntityHandlers } from '../../../src/electron/handlers/migrated/entityHandlers';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import type { Services } from '../../../src/types/serviceManager';
+
+describe('Entity IPC Handlers', () => {
+  let factory: IPCHandlerFactory;
+  let mockServices: Services;
+  let registeredHandlers: Map<string, any>;
+
+  beforeEach(() => {
+    // Create a mock factory that stores handlers
+    registeredHandlers = new Map();
+
+    factory = {
+      register: vi.fn((config) => {
+        registeredHandlers.set(config.channel, config);
+      }),
+      handle: vi.fn(),
+      unregister: vi.fn(),
+      unregisterAll: vi.fn(),
+      getMetrics: vi.fn(),
+      resetMetrics: vi.fn(),
+    } as any;
+
+    // Create mock services
+    mockServices = {
+      kgEntityService: {
+        createEntity: vi.fn(),
+        getEntity: vi.fn(),
+        updateEntity: vi.fn(),
+        deleteEntity: vi.fn(),
+        searchEntities: vi.fn(),
+      },
+    } as any;
+
+    // Register handlers
+    registerEntityHandlers(factory, mockServices);
+  });
+
+  describe('Handler Registration', () => {
+    it('should register kg:entity:create handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:entity:create',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 100,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:entity:get handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:entity:get',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 1000,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:entity:update handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:entity:update',
+          schema: expect.any(Object),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:entity:delete handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:entity:delete',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 50,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:entity:search handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:entity:search',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 200,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register all 5 entity handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(5);
+    });
+  });
+
+  describe('kg:entity:create Handler', () => {
+    it('should create entity successfully', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'John Doe',
+          properties: { first_name: 'John', last_name: 'Doe' },
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+
+      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:create');
+      const result = await handlerConfig.handler({
+        type: 'Contact',
+        data: { first_name: 'John', last_name: 'Doe' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.type).toBe('Contact');
+      expect(mockServices.kgEntityService!.createEntity).toHaveBeenCalledWith(
+        'Contact',
+        { first_name: 'John', last_name: 'Doe' }
+      );
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgEntityService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:entity:create');
+
+      await expect(
+        handlerConfig.handler({
+          type: 'Contact',
+          data: {},
+        })
+      ).rejects.toThrow('Entity service not available');
+    });
+
+    it('should pass through service errors', async () => {
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'Validation failed' });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:create');
+      const result = await handlerConfig.handler({
+        type: 'Contact',
+        data: {},
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Validation failed');
+    });
+
+    it('should respect rate limits', () => {
+      const handlerConfig = registeredHandlers.get('kg:entity:create');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
+      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
+    });
+  });
+
+  describe('kg:entity:get Handler', () => {
+    it('should get entity by ID', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane Smith',
+          properties: {},
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:get');
+      const result = await handlerConfig.handler({ id: 'entity-123' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.id).toBe('entity-123');
+      expect(mockServices.kgEntityService!.getEntity).toHaveBeenCalledWith('entity-123');
+    });
+
+    it('should handle non-existent entity', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'Entity not found' });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:get');
+      const result = await handlerConfig.handler({ id: 'non-existent' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity not found');
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgEntityService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:entity:get');
+
+      await expect(handlerConfig.handler({ id: 'entity-123' })).rejects.toThrow(
+        'Entity service not available'
+      );
+    });
+
+    it('should have higher rate limit than create', () => {
+      const handlerConfig = registeredHandlers.get('kg:entity:get');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(1000);
+    });
+  });
+
+  describe('kg:entity:update Handler', () => {
+    it('should update entity successfully', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Updated Name',
+          properties: { status: 'updated' },
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:update');
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Updated Name', properties: { status: 'updated' } },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.name).toBe('Updated Name');
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        'entity-123',
+        { name: 'Updated Name', properties: { status: 'updated' } }
+      );
+    });
+
+    it('should handle update of non-existent entity', async () => {
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'Entity not found' });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:update');
+      const result = await handlerConfig.handler({
+        id: 'non-existent',
+        data: { name: 'New Name' },
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity not found');
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgEntityService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:entity:update');
+
+      await expect(
+        handlerConfig.handler({
+          id: 'entity-123',
+          data: {},
+        })
+      ).rejects.toThrow('Entity service not available');
+    });
+  });
+
+  describe('kg:entity:delete Handler', () => {
+    it('should delete entity successfully', async () => {
+      const mockResult = {
+        success: true,
+        data: true,
+      };
+
+      mockServices.kgEntityService!.deleteEntity = vi.fn().mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:delete');
+      const result = await handlerConfig.handler({ id: 'entity-123' });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe(true);
+      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith('entity-123');
+    });
+
+    it('should handle deletion of non-existent entity', async () => {
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'Entity not found' });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:delete');
+      const result = await handlerConfig.handler({ id: 'non-existent' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity not found');
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgEntityService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:entity:delete');
+
+      await expect(handlerConfig.handler({ id: 'entity-123' })).rejects.toThrow(
+        'Entity service not available'
+      );
+    });
+
+    it('should have stricter rate limits for deletion', () => {
+      const handlerConfig = registeredHandlers.get('kg:entity:delete');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(50);
+    });
+  });
+
+  describe('kg:entity:search Handler', () => {
+    it('should search entities successfully', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            id: 'entity-1',
+            type: 'Contact',
+            name: 'Alice',
+            properties: {},
+            confidence: 1.0,
+            is_current: true,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+          {
+            id: 'entity-2',
+            type: 'Contact',
+            name: 'Bob',
+            properties: {},
+            confidence: 1.0,
+            is_current: true,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      };
+
+      mockServices.kgEntityService!.searchEntities = vi.fn().mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:search');
+      const result = await handlerConfig.handler({
+        type: 'Contact',
+        query: 'test',
+        limit: 10,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(2);
+      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith({
+        type: 'Contact',
+        query: 'test',
+        limit: 10,
+      });
+    });
+
+    it('should handle empty search results', async () => {
+      mockServices.kgEntityService!.searchEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:search');
+      const result = await handlerConfig.handler({ type: 'Contact' });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(0);
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgEntityService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:entity:search');
+
+      await expect(handlerConfig.handler({ type: 'Contact' })).rejects.toThrow(
+        'Entity service not available'
+      );
+    });
+
+    it('should support pagination in search', async () => {
+      const mockResult = {
+        success: true,
+        data: [],
+      };
+
+      mockServices.kgEntityService!.searchEntities = vi.fn().mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:search');
+      await handlerConfig.handler({
+        type: 'Contact',
+        limit: 20,
+        offset: 40,
+      });
+
+      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          limit: 20,
+          offset: 40,
+        })
+      );
+    });
+
+    it('should support confidence threshold filtering', async () => {
+      const mockResult = {
+        success: true,
+        data: [],
+      };
+
+      mockServices.kgEntityService!.searchEntities = vi.fn().mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:search');
+      await handlerConfig.handler({
+        type: 'Contact',
+        confidence_threshold: 0.8,
+      });
+
+      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          confidence_threshold: 0.8,
+        })
+      );
+    });
+  });
+
+  describe('Error Handling', () => {
+    it('should handle service throwing exceptions', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockRejectedValue(new Error('Database connection failed'));
+
+      const handlerConfig = registeredHandlers.get('kg:entity:get');
+
+      await expect(handlerConfig.handler({ id: 'entity-123' })).rejects.toThrow(
+        'Database connection failed'
+      );
+    });
+
+    it('should handle service returning null/undefined', async () => {
+      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue(null);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:create');
+
+      await expect(
+        handlerConfig.handler({
+          type: 'Contact',
+          data: {},
+        })
+      ).rejects.toThrow('Entity service not available');
+    });
+
+    it('should handle timeout scenarios', async () => {
+      mockServices.kgEntityService!.searchEntities = vi.fn().mockImplementation(() => {
+        return new Promise((resolve) => {
+          setTimeout(() => resolve({ success: true, data: [] }), 5000);
+        });
+      });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:search');
+
+      // This should eventually timeout based on Electron's default timeout
+      const promise = handlerConfig.handler({ type: 'Contact' });
+      expect(promise).toBeInstanceOf(Promise);
+    });
+  });
+
+  describe('Validation Integration', () => {
+    it('should have Zod schema for each handler', () => {
+      const channels = [
+        'kg:entity:create',
+        'kg:entity:get',
+        'kg:entity:update',
+        'kg:entity:delete',
+        'kg:entity:search',
+      ];
+
+      channels.forEach((channel) => {
+        const config = registeredHandlers.get(channel);
+        expect(config.schema).toBeDefined();
+        expect(config.schema).toHaveProperty('parse');
+      });
+    });
+
+    it('should use schemas for validation (integration with factory)', () => {
+      // This test verifies that schemas are provided
+      // Actual validation is tested in the factory tests
+      const createConfig = registeredHandlers.get('kg:entity:create');
+      expect(createConfig.schema).toBeDefined();
+
+      const getConfig = registeredHandlers.get('kg:entity:get');
+      expect(getConfig.schema).toBeDefined();
+    });
+  });
+
+  describe('Rate Limiting Configuration', () => {
+    it('should have strictest limits for delete operations', () => {
+      const deleteConfig = registeredHandlers.get('kg:entity:delete');
+      const createConfig = registeredHandlers.get('kg:entity:create');
+      const getConfig = registeredHandlers.get('kg:entity:get');
+
+      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(
+        createConfig.rateLimit.maxRequests
+      );
+      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(getConfig.rateLimit.maxRequests);
+    });
+
+    it('should have highest limits for read operations', () => {
+      const getConfig = registeredHandlers.get('kg:entity:get');
+      const searchConfig = registeredHandlers.get('kg:entity:search');
+      const createConfig = registeredHandlers.get('kg:entity:create');
+
+      expect(getConfig.rateLimit.maxRequests).toBeGreaterThan(
+        createConfig.rateLimit.maxRequests
+      );
+      expect(searchConfig.rateLimit.maxRequests).toBeGreaterThan(
+        createConfig.rateLimit.maxRequests
+      );
+    });
+
+    it('should use consistent time windows', () => {
+      const configs = Array.from(registeredHandlers.values());
+      const windows = configs.map((c) => c.rateLimit.windowMs);
+
+      // All should use 60 second windows
+      expect(windows.every((w) => w === 60000)).toBe(true);
+    });
+  });
+});

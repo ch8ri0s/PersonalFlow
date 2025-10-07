@@ -23,6 +23,7 @@ import { UserService } from '../services/kg/UserService';
 
 // Workflow-specific services (SOLID principle)
 import { EntityMergeService } from '../services/kg/workflows/EntityMergeService';
+import { ContactWorkflowService } from '../services/kg/workflows/ContactWorkflowService';
 
 // Integration services (KG-compatible)
 import { GmailService } from '../services/kg/integrations/GmailService';
@@ -148,7 +149,11 @@ export async function initializeServices(): Promise<Services> {
     await kgEntityMergeService.initialize();
     logger.info('EntityMergeService initialized');
 
-    const kgSettingsService = new SettingsService(db as any, kgEntityService);
+    const kgSettingsService = new SettingsService(
+      db as any,
+      kgEntityService,
+      transactionManager
+    );
     await kgSettingsService.initialize();
     logger.info('SettingsService initialized');
 
@@ -172,6 +177,20 @@ export async function initializeServices(): Promise<Services> {
     const opikService = new OpikService(kgEntityService, kgSettingsService);
     await opikService.initialize();
     logger.info('OpikService initialized (KG-compatible)');
+
+    // Initialize ContactWorkflowService (workflow-specific service following SOLID)
+    // Must be initialized after OpikService since it depends on it
+    const kgContactWorkflowService = new ContactWorkflowService(
+      db as any,
+      kgEntityService,
+      kgRelationshipService,
+      kgSearchService,
+      validationService,
+      transactionManager,
+      opikService
+    );
+    await kgContactWorkflowService.initialize();
+    logger.info('ContactWorkflowService initialized');
 
     const postHogService = new PostHogService(kgEntityService, kgSettingsService);
     await postHogService.initialize();
@@ -225,6 +244,7 @@ export async function initializeServices(): Promise<Services> {
       kgIntelligenceService,
       kgWorkflowService,
       kgEntityMergeService,
+      kgContactWorkflowService,
       kgSettingsService,
       kgUserService,
     } as Services;

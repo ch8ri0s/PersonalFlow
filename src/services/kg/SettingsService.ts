@@ -74,11 +74,15 @@ export interface ConsentEntity extends Entity {
 }
 
 export class SettingsService extends BaseService {
+  private transactionManager?: any;
+
   constructor(
     db: DatabaseService,
-    private entityService: any // Will be injected
+    private entityService: any, // Will be injected
+    transactionManager?: any // Optional for now to maintain backward compatibility
   ) {
     super('SettingsService', db);
+    this.transactionManager = transactionManager;
   }
 
   protected async initializeService(): Promise<void> {
@@ -261,6 +265,66 @@ export class SettingsService extends BaseService {
       {
         service: 'SettingsService',
         operation: 'getAllSettings',
+      }
+    );
+  }
+
+  /**
+   * Update multiple settings at once (bulk update)
+   * Uses Unit of Work pattern for atomicity if TransactionManager is available
+   */
+  async updateSettings(
+    settings: Record<string, any>,
+    userId?: string
+  ): Promise<ServiceResult<Record<string, any>>> {
+    return safeExecute(
+      async () => {
+        const results: Record<string, any> = {};
+
+        // If TransactionManager is available, use it for atomic updates
+        if (this.transactionManager) {
+          return await this.transactionManager.executeWithRetry(async () => {
+            // All updates happen within a single transaction
+            for (const [key, value] of Object.entries(settings)) {
+              const result = await this.setSetting({
+                key,
+                value,
+                user_id: userId,
+              });
+
+              if (result.success) {
+                results[key] = value;
+              } else {
+                // Transaction will automatically rollback on error
+                throw new Error(
+                  `Failed to update setting ${key}: ${result.error}`
+                );
+              }
+            }
+            return results;
+          });
+        }
+
+        // Fallback: Update each setting individually (non-atomic, for backward compatibility)
+        for (const [key, value] of Object.entries(settings)) {
+          const result = await this.setSetting({
+            key,
+            value,
+            user_id: userId,
+          });
+
+          if (result.success) {
+            results[key] = value;
+          } else {
+            throw new Error(`Failed to update setting ${key}: ${result.error}`);
+          }
+        }
+
+        return results;
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateSettings',
       }
     );
   }

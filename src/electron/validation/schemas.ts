@@ -137,8 +137,78 @@ export const searchFullTextSchema = z.object({
 
 // ===== WORKFLOW OPERATION SCHEMAS =====
 export const workflowCreateContactSchema = z.object({
-  contact_data: z.record(z.string(), z.any()), // Contact data payload
+  contact_data: z.record(z.string(), z.any()).default({}), // Contact data payload
   create_relations: z.boolean().optional().default(true),
+});
+
+export const workflowUpdateContactSchema = z.object({
+  contactId: z.string().min(1, 'Contact ID is required'),
+  contact_data: z.record(z.string(), z.any()).optional().default({}),
+  add_emails: z
+    .array(
+      z.object({
+        address: z.string().email(),
+        type: z.string().optional().default(''),
+        is_primary: z.boolean().optional().default(false),
+        is_verified: z.boolean().optional().default(false),
+      })
+    )
+    .optional().default([]),
+  remove_emails: z.array(z.string()).optional().default([]),
+  update_emails: z
+    .array(
+      z.object({
+        id: z.string(),
+        type: z.string().optional().default(''),
+        is_primary: z.boolean().optional().default(false),
+      })
+    )
+    .optional().default([]),
+  add_phones: z
+    .array(
+      z.object({
+        number: z.string(),
+        type: z.string().optional().default(''),
+        is_primary: z.boolean().optional().default(false),
+        country_code: z.string().optional().default(''),
+      })
+    )
+    .optional().default([]),
+  remove_phones: z.array(z.string()).optional().default([]),
+  update_phones: z
+    .array(
+      z.object({
+        id: z.string(),
+        type: z.string().optional().default(''),
+        is_primary: z.boolean().optional().default(false),
+      })
+    )
+    .optional().default([]),
+  add_video_accounts: z
+    .array(
+      z.object({
+        platform: z.enum(['zoom', 'teams', 'google_meet', 'webex', 'other']),
+        account_id: z.string(),
+        personal_link: z.string().optional().default(''),
+        display_name: z.string().optional().default(''),
+        is_primary: z.boolean().optional().default(false),
+        type: z.enum(['personal', 'work']).optional(),
+      })
+    )
+    .optional().default([]),
+  remove_video_accounts: z.array(z.string()).optional().default([]),
+  update_video_accounts: z
+    .array(
+      z.object({
+        id: z.string(),
+        personal_link: z.string().optional().default(''),
+        display_name: z.string().optional().default(''),
+        is_primary: z.boolean().optional().default(false),
+        type: z.enum(['personal', 'work']).optional(),
+      })
+    )
+    .optional().default([]),
+  user_id: z.string().optional(),
 });
 
 export const workflowMergeEntitiesSchema = z.object({
@@ -180,6 +250,80 @@ export const workflowDeduplicateAllSchema = z.object({
   entity_type: entityTypeSchema.optional(),
   threshold: z.number().min(0).max(1).optional().default(0.8),
   auto_merge: z.boolean().optional().default(false),
+});
+
+export const workflowCheckDuplicatesSchema = z.object({
+  firstName: z.string().optional().default(''),
+  lastName: z.string().optional().default(''),
+  emails: z.array(z.string()).optional().default([]),
+  phones: z.array(z.string()).optional().default([]),
+  jobTitle: z.string().optional().default(''),
+  company: z.string().optional().default(''),
+});
+
+// Contact streamlined creation schema
+export const workflowStreamlinedCreateSchema = z.object({
+  streamlinedData: z.object({
+    firstName: z.string().min(1, 'First name is required'),
+    lastName: z.string().min(1, 'Last name is required'),
+    jobTitle: z.string().optional().default(''),
+    company: z.string().optional().default(''),
+    notes: z.string().optional().default(''),
+    emails: z.array(z.object({
+      value: z.string().email(),
+      isPrimary: z.boolean().optional().default(false),
+    })).optional().default([]),
+    phones: z.array(z.object({
+      value: z.string(),
+      isPrimary: z.boolean().optional().default(false),
+      type: z.string().optional().default(''),
+    })).optional().default([]),
+    linkedinUrl: z.string().optional().default(''),
+  }),
+  workflowOptions: z.object({
+    backgroundMode: z.boolean().optional().default(false),
+    skipDuplicateCheck: z.boolean().optional().default(false),
+    skipCompanyExtraction: z.boolean().optional().default(false),
+    showConfirmation: z.boolean().optional().default(false),
+    duplicateThreshold: z.number().optional().default(0.7),
+    autoMergeThreshold: z.number().optional().default(0.9),
+    createMissingCompanies: z.boolean().optional().default(true),
+  }).default({
+    backgroundMode: false,
+    skipDuplicateCheck: false,
+    skipCompanyExtraction: false,
+    showConfirmation: false,
+    duplicateThreshold: 0.7,
+    autoMergeThreshold: 0.9,
+    createMissingCompanies: true,
+  }),
+  userId: z.string().optional(),
+});
+
+// Contact notes operations
+export const workflowAddNoteSchema = z.object({
+  contactId: z.string().min(1, 'Contact ID is required'),
+  content: z.string().min(1, 'Note content is required'),
+  title: z.string().optional(),
+  userId: z.string().optional(),
+});
+
+export const workflowGetNotesSchema = z.object({
+  contactId: z.string().min(1, 'Contact ID is required'),
+});
+
+export const workflowDeleteNoteSchema = z.object({
+  noteId: z.string().min(1, 'Note ID is required'),
+});
+
+// Contact relationships
+export const workflowGetRelationshipsSchema = z.object({
+  contactId: z.string().min(1, 'Contact ID is required'),
+});
+
+// ===== SYSTEM OPERATION SCHEMAS =====
+export const systemOpenExternalSchema = z.object({
+  url: z.string().url('Invalid URL provided'),
 });
 
 // ===== SETTINGS OPERATION SCHEMAS =====
@@ -462,6 +606,13 @@ export const schemas = {
   },
   workflow: {
     createContact: workflowCreateContactSchema,
+    updateContact: workflowUpdateContactSchema,
+    checkDuplicates: workflowCheckDuplicatesSchema,
+    streamlinedCreate: workflowStreamlinedCreateSchema,
+    addNote: workflowAddNoteSchema,
+    getNotes: workflowGetNotesSchema,
+    deleteNote: workflowDeleteNoteSchema,
+    getRelationships: workflowGetRelationshipsSchema,
     mergeEntities: workflowMergeEntitiesSchema,
     previewMerge: workflowPreviewMergeSchema,
     findMergeCandidates: workflowFindMergeCandidatesSchema,
@@ -534,6 +685,9 @@ export const schemas = {
     enrichEntity: aiEnrichEntitySchema,
     parseHtml: aiParseHtmlSchema,
     getStats: aiGetStatsSchema,
+  },
+  system: {
+    openExternal: systemOpenExternalSchema,
   },
   update: {
     check: updateCheckSchema,

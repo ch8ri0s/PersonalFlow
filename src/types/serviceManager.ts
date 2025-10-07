@@ -1,69 +1,38 @@
 import {
   DatabaseService,
-  SettingsService,
-  ContactService,
-  AIService,
-  SyncService,
-  UserService,
   OpikService,
 } from './services';
 
 /**
  * Interface defining all available services in the application
- * TRUE Knowledge Graph first architecture - Legacy services are null, only KG services matter
+ * Knowledge Graph-first architecture with 7 core KG services
  */
 export interface Services {
+  // Core Infrastructure
   db: DatabaseService | null;
+  opikService: OpikService | null; // Observability/monitoring integration
 
-  // LEGACY SERVICES - ALL NULL (kept for backward compatibility only)
-  settingsService: SettingsService | null;
-  contactService: ContactService | null;
-  aiService: AIService | null;
-  syncService: SyncService | null;
-  linkedInService: any | null;
-  linkedInScraperService: any | null;
-  publicLinkedInScraperService: any | null;
-  linkedInCredentialsService: any | null;
-  paymentService: any | null;
-  reportingService: any | null;
-  userService: UserService | null;
-  transformersService: any | null;
-  agentManager: any | null;
-  contactEnhancementService: any | null;
-  contactIntelligenceService: any | null;
-  knowledgeGraphService: any | null;
-  analyticsService: any | null;
-  gmailService: any | null;
-  biometricAuthenticationService: any | null;
-  relationshipIntelligenceService: any | null;
-  opikService: OpikService | null;
-  promptManager: any | null;
-  postHogAnalyticsService: any | null;
-  companyService: any | null;
-  performanceMonitoringService: any | null;
-  contactCreationMonitoringService: any | null;
-  embeddingsService: any | null;
-  vectorStoreService: any | null;
-  contactVectorDeduplicationService: any | null;
-  contactDeduplicationService: any | null;
-  contactWorkflowOrchestrator: any | null;
-  secureStorageService: any | null;
-  reminderService: any | null;
-  companyExtractionService: any | null;
-  companyDeduplicationService: any | null;
-  taggingService: any | null;
-  companyIntelligenceService: any | null;
-  relationshipService: any | null;
-
-  // THE 7 CORE KNOWLEDGE GRAPH SERVICES - THE ONLY SERVICES THAT MATTER
+  // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null;        // EntityService - handles all entity CRUD
   kgRelationshipService: any | null;  // RelationshipService - handles all relationships
   kgSearchService: any | null;        // SearchService - unified search
   kgIntelligenceService: any | null;  // IntelligenceService - AI/ML features
   kgWorkflowService: any | null;      // WorkflowService - business workflows
   kgEntityMergeService: any | null;   // EntityMergeService - entity merging workflows
+  kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
   kgSettingsService: any | null;      // SettingsService - settings as KG entities
   kgUserService: any | null;          // UserService - user management as KG entities
+
+  // Integration Services (still in use)
+  postHogAnalyticsService: any | null; // PostHog analytics integration
+  gmailService: any | null;            // Gmail integration
+  linkedInService: any | null;         // LinkedIn integration
+  analyticsService: any | null;        // Analytics service
+
+  // Legacy Services (still referenced in code - TODO: migrate to KG services)
+  contactService: any | null;          // Legacy contact service
+  settingsService: any | null;         // Legacy settings service (use kgSettingsService)
+  userService: any | null;             // Legacy user service (use kgUserService)
 }
 
 /**

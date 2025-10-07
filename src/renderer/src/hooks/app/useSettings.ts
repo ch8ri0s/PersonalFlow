@@ -76,7 +76,7 @@ export const useSettings = (
   const loadSettings = async () => {
     try {
       setIsLoading(true);
-      const result = await window.kg.invoke('settings:get');
+      const result = await window.kg.invoke('kg:settings:get-all');
 
       if (result.success && result.data) {
         setSettings((prevSettings) => ({

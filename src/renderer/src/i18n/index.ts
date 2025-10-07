@@ -96,7 +96,7 @@ export const getCurrentLanguage = (): SupportedLanguage => {
 export const initializeLanguageFromSettings = async () => {
   try {
     if (typeof window !== 'undefined' && window.kg) {
-      const settings = await window.kg.query('settings:get', {});
+      const settings = await window.kg.query('kg:settings:get-all', {});
       if (settings?.language && Object.keys(SUPPORTED_LANGUAGES).includes(settings.language)) {
         await i18n.changeLanguage(settings.language);
       }

@@ -31,11 +31,14 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
    * Get cached prepared statement
    */
   protected prepare(sql: string): any {
-    if (!this.stmtCache.has(sql)) {
-      const stmt = (this.db as any).db.prepare(sql);
-      this.stmtCache.set(sql, stmt);
+    // Normalize SQL by trimming whitespace and replacing multiple spaces with single space
+    const normalizedSql = sql.trim().replace(/\s+/g, ' ');
+
+    if (!this.stmtCache.has(normalizedSql)) {
+      const stmt = (this.db as any).db.prepare(normalizedSql);
+      this.stmtCache.set(normalizedSql, stmt);
     }
-    return this.stmtCache.get(sql)!;
+    return this.stmtCache.get(normalizedSql)!;
   }
 
   /**
@@ -109,7 +112,8 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
         params.push(...value);
       } else {
         conditions.push(`${key} = ?`);
-        params.push(value);
+        // Convert boolean to number for SQLite (0/1)
+        params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
       }
     });
 
@@ -293,7 +297,20 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
   }
 
   async transaction<R>(callback: () => Promise<R>): Promise<R> {
-    return (this.db as any).db.transaction(callback)();
+    const db = (this.db as any).db;
+
+    // Use manual transaction control for async operations
+    // better-sqlite3's transaction() only works with synchronous functions
+    db.prepare('BEGIN').run();
+
+    try {
+      const result = await callback();
+      db.prepare('COMMIT').run();
+      return result;
+    } catch (error) {
+      db.prepare('ROLLBACK').run();
+      throw error;
+    }
   }
 
   /**

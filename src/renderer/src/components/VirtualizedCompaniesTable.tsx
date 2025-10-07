@@ -162,7 +162,7 @@ export const VirtualizedCompaniesTable = forwardRef<
     useEffect(() => {
       const loadSettings = async () => {
         try {
-          const response = await window.kg.invoke('settings:get');
+          const response = await window.kg.invoke('kg:settings:get-all');
           if (response?.success && response.data?.companiesPerPage) {
             setPageSize(response.data.companiesPerPage);
           }

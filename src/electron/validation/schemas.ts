@@ -189,6 +189,7 @@ export const settingsGetSchema = z.object({
 });
 
 // Settings update schema - supports both single key-value and bulk updates
+// Uses passthrough() to allow any additional properties for bulk updates
 export const settingsUpdateSchema = z.union([
   // Single key-value update
   z.object({
@@ -196,8 +197,8 @@ export const settingsUpdateSchema = z.union([
     value: z.any(),
     user_id: uuidSchema.optional(),
   }),
-  // Bulk update - any object with string keys (backward compatibility)
-  z.record(z.string(), z.any()),
+  // Bulk update - any object (backward compatibility)
+  z.object({}).passthrough(),
 ]);
 
 export const settingsBatchUpdateSchema = z.object({

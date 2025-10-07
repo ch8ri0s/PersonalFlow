@@ -188,11 +188,17 @@ export const settingsGetSchema = z.object({
   user_id: uuidSchema.optional(),
 });
 
-export const settingsUpdateSchema = z.object({
-  key: z.string().min(1),
-  value: z.any(),
-  user_id: uuidSchema.optional(),
-});
+// Settings update schema - supports both single key-value and bulk updates
+export const settingsUpdateSchema = z.union([
+  // Single key-value update
+  z.object({
+    key: z.string().min(1),
+    value: z.any(),
+    user_id: uuidSchema.optional(),
+  }),
+  // Bulk update - any object with string keys (backward compatibility)
+  z.record(z.string(), z.any()),
+]);
 
 export const settingsBatchUpdateSchema = z.object({
   settings: z.array(

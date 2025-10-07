@@ -7,7 +7,10 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-export function registerSettingsHandlers(factory: IPCHandlerFactory, services: Services): void {
+export function registerSettingsHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   // Get Setting
   factory.register({
     channel: 'kg:settings:get',
@@ -23,26 +26,38 @@ export function registerSettingsHandlers(factory: IPCHandlerFactory, services: S
         throw new Error('Settings service not available');
       }
       return result;
-    }
+    },
   });
 
-  // Update Setting
+  // Update Setting (supports both single key-value and bulk updates)
   factory.register({
     channel: 'kg:settings:update',
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Updating setting', params);
-      const result = await services.kgSettingsService?.setSetting({
-        key: params.key,
-        value: params.value,
-        userId: params.user_id
-      });
-      if (!result) {
-        throw new Error('Settings service not available');
+      logger.debug('Updating setting(s)', params);
+
+      // Check if it's a single key-value update or bulk update
+      if ('key' in params && 'value' in params) {
+        // Single key-value update
+        const result = await services.kgSettingsService?.setSetting({
+          key: params.key,
+          value: params.value,
+          userId: params.user_id,
+        });
+        if (!result) {
+          throw new Error('Settings service not available');
+        }
+        return result;
+      } else {
+        // Bulk update - params is an object with multiple settings
+        const result = await services.kgSettingsService?.updateSettings(params);
+        if (!result) {
+          throw new Error('Settings service not available');
+        }
+        return result;
       }
-      return result;
-    }
+    },
   });
 
   // Batch Update Settings
@@ -51,21 +66,23 @@ export function registerSettingsHandlers(factory: IPCHandlerFactory, services: S
     schema: schemas.settings.batchUpdate,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Batch updating settings', { count: params.settings.length });
+      logger.debug('Batch updating settings', {
+        count: params.settings.length,
+      });
       const results = await Promise.all(
-        params.settings.map(setting =>
+        params.settings.map((setting) =>
           services.kgSettingsService?.setSetting({
             key: setting.key,
             value: setting.value,
-            userId: params.user_id
+            userId: params.user_id,
           })
         )
       );
       return {
-        success: results.every(r => r?.success),
-        data: results
+        success: results.every((r) => r?.success),
+        data: results,
       };
-    }
+    },
   });
 
   // Delete Setting
@@ -83,7 +100,7 @@ export function registerSettingsHandlers(factory: IPCHandlerFactory, services: S
         throw new Error('Settings service not available');
       }
       return result;
-    }
+    },
   });
 
   // Get All Settings
@@ -100,7 +117,7 @@ export function registerSettingsHandlers(factory: IPCHandlerFactory, services: S
         throw new Error('Settings service not available');
       }
       return result;
-    }
+    },
   });
 
   logger.info('Settings handlers registered with factory');

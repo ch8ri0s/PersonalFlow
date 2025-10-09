@@ -6,6 +6,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { Mail, Linkedin, User } from 'lucide-react';
 import { useSettings, Message } from '../../hooks/app/useSettings';
+import { useIntegrationStatus } from '../../hooks/app/useIntegrationStatus';
 import { useSettingsSearch } from '../../hooks/useSettingsSearch';
 import { usePostHogAnalytics } from '../../hooks/usePostHogAnalytics';
 import { logger } from '../../utils/logger';
@@ -161,14 +162,18 @@ export function useSettingsLogic(
     isLoading,
     isSaving,
     saveMessage,
+    updateSetting,
+    showMessage,
+  } = useSettings();
+
+  const {
     gmailStatus,
     linkedinStatus,
     macContactsStatus,
-    updateSetting,
-    showMessage,
     connectIntegration,
     disconnectIntegration,
-  } = useSettings();
+    loadAllStatuses,
+  } = useIntegrationStatus();
 
   const { searchQuery, searchResults, handleSearch } = useSettingsSearch();
   const { trackEvent } = usePostHogAnalytics();
@@ -181,6 +186,11 @@ export function useSettingsLogic(
   >(null);
   const [availablePrompts, setAvailablePrompts] =
     useState<PromptCategory[]>(DEFAULT_PROMPTS);
+
+  // Load integration statuses on mount
+  useEffect(() => {
+    loadAllStatuses();
+  }, [loadAllStatuses]);
 
   // Track tab changes
   useEffect(() => {

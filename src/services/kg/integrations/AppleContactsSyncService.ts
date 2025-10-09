@@ -168,8 +168,7 @@ export class AppleContactsSyncService extends BaseService {
   }
 
   protected async initializeService(): Promise<void> {
-    // Ensure sync_state table exists
-    await this.ensureSyncStateTable();
+    // Service initialized - sync state stored as Knowledge Graph entities
     this.initialized = true;
     logger.info('AppleContactsSyncService initialized');
   }
@@ -180,34 +179,6 @@ export class AppleContactsSyncService extends BaseService {
    */
   private isMacOS(): boolean {
     return this.platformChecker.isDarwin();
-  }
-
-  /**
-   * Ensure sync_state table exists
-   */
-  private async ensureSyncStateTable(): Promise<void> {
-    const sql = `
-      CREATE TABLE IF NOT EXISTS apple_sync_state (
-        id TEXT PRIMARY KEY,
-        contact_id TEXT REFERENCES entities(id) ON DELETE CASCADE,
-        apple_identifier TEXT UNIQUE NOT NULL,
-        change_token TEXT,
-        last_synced DATETIME NOT NULL,
-        sync_status TEXT NOT NULL CHECK(sync_status IN ('pending', 'synced', 'conflict', 'error')),
-        sync_direction TEXT NOT NULL CHECK(sync_direction IN ('to_apple', 'from_apple', 'bidirectional')),
-        conflict_data JSON,
-        metadata JSON,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_apple_sync_contact ON apple_sync_state(contact_id);
-      CREATE INDEX IF NOT EXISTS idx_apple_sync_status ON apple_sync_state(sync_status);
-      CREATE INDEX IF NOT EXISTS idx_apple_sync_identifier ON apple_sync_state(apple_identifier);
-    `;
-
-    // This is a protected method from BaseService
-    super.executeStatement(sql, []);
   }
 
   /**

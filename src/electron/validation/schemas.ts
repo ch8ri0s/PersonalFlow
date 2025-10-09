@@ -29,6 +29,8 @@ export const entityTypeSchema = z.enum([
   'Integration',
   'VideoConferencePlatform',
   'EmailProvider',
+  'SyncState', // Apple Contacts sync state tracking
+  'SyncConfig', // Integration sync configuration
 ]);
 
 // ===== ENTITY OPERATION SCHEMAS =====

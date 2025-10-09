@@ -1,4 +1,4 @@
-/* eslint-disable max-params, max-lines-per-function, complexity, sonarjs/cognitive-complexity */
+/* eslint-disable max-params, max-lines-per-function, max-lines, complexity, sonarjs/cognitive-complexity */
 /**
  * Contact Workflow Service
  * Handles contact-specific workflow operations including creation, deduplication, and relation management
@@ -13,6 +13,7 @@ import { TransactionManager } from '../TransactionManager';
 import { ValidationService } from '../ValidationService';
 import type { OpikService } from '../integrations/OpikService';
 import { logger } from '../../../utils/logger';
+import { DatabaseError, ValidationError } from '../../../utils/errors';
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {
@@ -220,8 +221,8 @@ export class ContactWorkflowService extends BaseService {
         };
       }
 
-      const result = await this.transactionManager.executeWithRetry(
-        async () => {
+      const result = await this.transactionManager.withTransaction(
+        async (tx) => {
           const {
             contact_data,
             auto_deduplicate = true,
@@ -342,7 +343,19 @@ export class ContactWorkflowService extends BaseService {
           await this.opikService?.endSpan(createSpan!);
 
           if (!contactResult.data) {
-            throw new Error('Failed to create contact entity');
+            logger.error('Failed to create contact entity', {
+              contactData: contact_data,
+              operation: 'createContact',
+              error: contactResult.error,
+            });
+            throw new DatabaseError('Failed to create contact entity', {
+              contactData: {
+                firstName: contact_data.first_name,
+                lastName: contact_data.last_name,
+              },
+              operation: 'createContact',
+              error: contactResult.error,
+            });
           }
 
           result.contact = contactResult.data;
@@ -416,7 +429,24 @@ export class ContactWorkflowService extends BaseService {
           if (emailResult.data) {
             emailEntity = emailResult.data;
           } else {
-            continue;
+            logger.error(
+              'Failed to create email entity during contact creation',
+              {
+                contactId: contact.id,
+                emailAddress: emailData.address,
+                emailType: emailData.type,
+                operation: 'createContactRelations',
+                error: emailResult.error,
+              }
+            );
+            throw new DatabaseError(
+              `Failed to create email entity: ${emailResult.error || 'Unknown error'}`,
+              {
+                contactId: contact.id,
+                emailAddress: emailData.address,
+                operation: 'createContactRelations',
+              }
+            );
           }
         }
 
@@ -434,6 +464,25 @@ export class ContactWorkflowService extends BaseService {
 
         if (relationResult.data) {
           createdRelations.push(relationResult.data);
+        } else {
+          logger.error(
+            'Failed to create email relationship during contact creation',
+            {
+              contactId: contact.id,
+              emailEntityId: emailEntity.id,
+              emailAddress: emailData.address,
+              operation: 'createContactRelations',
+              error: relationResult.error,
+            }
+          );
+          throw new DatabaseError(
+            `Failed to create email relationship: ${relationResult.error || 'Unknown error'}`,
+            {
+              contactId: contact.id,
+              emailEntityId: emailEntity.id,
+              operation: 'createContactRelations',
+            }
+          );
         }
       }
     }
@@ -464,7 +513,23 @@ export class ContactWorkflowService extends BaseService {
         if (emailResult.data) {
           emailEntity = emailResult.data;
         } else {
-          return createdRelations;
+          logger.error(
+            'Failed to create email entity for single email during contact creation',
+            {
+              contactId: contact.id,
+              emailAddress: contact.properties.email,
+              operation: 'createContactRelations',
+              error: emailResult.error,
+            }
+          );
+          throw new DatabaseError(
+            `Failed to create email entity for single email: ${emailResult.error || 'Unknown error'}`,
+            {
+              contactId: contact.id,
+              emailAddress: contact.properties.email,
+              operation: 'createContactRelations',
+            }
+          );
         }
       }
 
@@ -478,6 +543,25 @@ export class ContactWorkflowService extends BaseService {
 
       if (relationResult.data) {
         createdRelations.push(relationResult.data);
+      } else {
+        logger.error(
+          'Failed to create single email relationship during contact creation',
+          {
+            contactId: contact.id,
+            emailEntityId: emailEntity.id,
+            emailAddress: contact.properties.email,
+            operation: 'createContactRelations',
+            error: relationResult.error,
+          }
+        );
+        throw new DatabaseError(
+          `Failed to create single email relationship: ${relationResult.error || 'Unknown error'}`,
+          {
+            contactId: contact.id,
+            emailEntityId: emailEntity.id,
+            operation: 'createContactRelations',
+          }
+        );
       }
     }
 
@@ -508,7 +592,45 @@ export class ContactWorkflowService extends BaseService {
 
           if (relationResult.data) {
             createdRelations.push(relationResult.data);
+          } else {
+            logger.error(
+              'Failed to create phone relationship during contact creation',
+              {
+                contactId: contact.id,
+                phoneEntityId: phoneResult.data.id,
+                phoneNumber: phoneData.number,
+                operation: 'createContactRelations',
+                error: relationResult.error,
+              }
+            );
+            throw new DatabaseError(
+              `Failed to create phone relationship: ${relationResult.error || 'Unknown error'}`,
+              {
+                contactId: contact.id,
+                phoneEntityId: phoneResult.data.id,
+                operation: 'createContactRelations',
+              }
+            );
           }
+        } else {
+          logger.error(
+            'Failed to create phone entity during contact creation',
+            {
+              contactId: contact.id,
+              phoneNumber: phoneData.number,
+              phoneType: phoneData.type,
+              operation: 'createContactRelations',
+              error: phoneResult.error,
+            }
+          );
+          throw new DatabaseError(
+            `Failed to create phone entity: ${phoneResult.error || 'Unknown error'}`,
+            {
+              contactId: contact.id,
+              phoneNumber: phoneData.number,
+              operation: 'createContactRelations',
+            }
+          );
         }
       }
     }
@@ -538,7 +660,44 @@ export class ContactWorkflowService extends BaseService {
 
         if (relationResult.data) {
           createdRelations.push(relationResult.data);
+        } else {
+          logger.error(
+            'Failed to create single phone relationship during contact creation',
+            {
+              contactId: contact.id,
+              phoneEntityId: phoneResult.data.id,
+              phoneNumber: contact.properties.phone,
+              operation: 'createContactRelations',
+              error: relationResult.error,
+            }
+          );
+          throw new DatabaseError(
+            `Failed to create single phone relationship: ${relationResult.error || 'Unknown error'}`,
+            {
+              contactId: contact.id,
+              phoneEntityId: phoneResult.data.id,
+              operation: 'createContactRelations',
+            }
+          );
         }
+      } else {
+        logger.error(
+          'Failed to create single phone entity during contact creation',
+          {
+            contactId: contact.id,
+            phoneNumber: contact.properties.phone,
+            operation: 'createContactRelations',
+            error: phoneResult.error,
+          }
+        );
+        throw new DatabaseError(
+          `Failed to create single phone entity: ${phoneResult.error || 'Unknown error'}`,
+          {
+            contactId: contact.id,
+            phoneNumber: contact.properties.phone,
+            operation: 'createContactRelations',
+          }
+        );
       }
     }
 
@@ -690,226 +849,294 @@ export class ContactWorkflowService extends BaseService {
     contactId: string,
     options: ContactUpdateOptions
   ): Promise<ServiceResult<ContactUpdateResult>> {
-    const traceId = await this.opikService?.startTrace('contact_update_workflow', {
-      contactId,
-      hasContactUpdates: !!options.contact_data,
-      addEmailsCount: options.add_emails?.length || 0,
-      removeEmailsCount: options.remove_emails?.length || 0,
-      addPhonesCount: options.add_phones?.length || 0,
-      removePhonesCount: options.remove_phones?.length || 0,
-      addVideoAccountsCount: options.add_video_accounts?.length || 0,
-      removeVideoAccountsCount: options.remove_video_accounts?.length || 0,
-    });
+    const traceId = await this.opikService?.startTrace(
+      'contact_update_workflow',
+      {
+        contactId,
+        hasContactUpdates: !!options.contact_data,
+        addEmailsCount: options.add_emails?.length || 0,
+        removeEmailsCount: options.remove_emails?.length || 0,
+        addPhonesCount: options.add_phones?.length || 0,
+        removePhonesCount: options.remove_phones?.length || 0,
+        addVideoAccountsCount: options.add_video_accounts?.length || 0,
+        removeVideoAccountsCount: options.remove_video_accounts?.length || 0,
+      }
+    );
 
     try {
       // Use TransactionManager for atomic updates
-      const result = await this.transactionManager.executeWithRetry(async () => {
-        const updateResult: ContactUpdateResult = {
-          contact: null as any,
-          entities_added: [],
-          entities_removed: [],
-          entities_updated: [],
-          relations_added: [],
-          relations_removed: [],
-          warnings: [],
-        };
+      const result = await this.transactionManager.withTransaction(
+        async (tx) => {
+          const updateResult: ContactUpdateResult = {
+            contact: null as any,
+            entities_added: [],
+            entities_removed: [],
+            entities_updated: [],
+            relations_added: [],
+            relations_removed: [],
+            warnings: [],
+          };
 
-        // 1. Update contact entity properties if provided
-        if (options.contact_data) {
-          const updateSpan = await this.opikService?.startSpan(
-            traceId!,
-            'update_contact_entity'
-          );
-
-          const contactUpdate = await this.entityService.updateEntity({
-            id: contactId,
-            data: options.contact_data,
-            userId: options.user_id,
-          });
-
-          await this.opikService?.endSpan(updateSpan!);
-
-          if (!contactUpdate.success) {
-            throw new Error(`Failed to update contact: ${contactUpdate.error}`);
-          }
-
-          updateResult.contact = contactUpdate.data!;
-        } else {
-          // Fetch current contact
-          const contactResult = await this.entityService.getEntity(contactId);
-          if (!contactResult.success || !contactResult.data) {
-            throw new Error(`Contact ${contactId} not found`);
-          }
-          updateResult.contact = contactResult.data;
-        }
-
-        // 2. Handle email operations
-        const emailSpan = await this.opikService?.startSpan(traceId!, 'email_operations');
-
-        // Add new emails
-        if (options.add_emails) {
-          for (const emailData of options.add_emails) {
-            const emailEntity = await this.createEmailEntity(emailData, options.user_id);
-            updateResult.entities_added.push(emailEntity);
-
-            const relation = await this.createContactRelation(
-              contactId,
-              emailEntity.id,
-              'has_email',
-              { is_primary: emailData.is_primary || false, type: emailData.type || 'work' },
-              options.user_id
+          // 1. Update contact entity properties if provided
+          if (options.contact_data) {
+            const updateSpan = await this.opikService?.startSpan(
+              traceId!,
+              'update_contact_entity'
             );
-            updateResult.relations_added.push(relation);
-          }
-        }
 
-        // Remove emails
-        if (options.remove_emails) {
-          for (const emailId of options.remove_emails) {
-            await this.removeContactRelation(contactId, emailId, 'has_email');
-            updateResult.relations_removed.push(emailId);
-
-            // Check if email is orphaned (no other relationships)
-            const isOrphaned = await this.isEntityOrphaned(emailId);
-            if (isOrphaned) {
-              await this.entityService.deleteEntity({ id: emailId, userId: options.user_id });
-              updateResult.entities_removed.push(emailId);
-            }
-          }
-        }
-
-        // Update email properties
-        if (options.update_emails) {
-          for (const emailUpdate of options.update_emails) {
-            await this.updateContactRelationProperties(
-              contactId,
-              emailUpdate.id,
-              'has_email',
-              { is_primary: emailUpdate.is_primary, type: emailUpdate.type }
-            );
-            updateResult.entities_updated.push(emailUpdate.id);
-          }
-        }
-
-        await this.opikService?.endSpan(emailSpan!);
-
-        // 3. Handle phone operations
-        const phoneSpan = await this.opikService?.startSpan(traceId!, 'phone_operations');
-
-        // Add new phones
-        if (options.add_phones) {
-          for (const phoneData of options.add_phones) {
-            const phoneEntity = await this.createPhoneEntity(phoneData, options.user_id);
-            updateResult.entities_added.push(phoneEntity);
-
-            const relation = await this.createContactRelation(
-              contactId,
-              phoneEntity.id,
-              'has_phone',
-              { is_primary: phoneData.is_primary || false, type: phoneData.type || 'work' },
-              options.user_id
-            );
-            updateResult.relations_added.push(relation);
-          }
-        }
-
-        // Remove phones
-        if (options.remove_phones) {
-          for (const phoneId of options.remove_phones) {
-            await this.removeContactRelation(contactId, phoneId, 'has_phone');
-            updateResult.relations_removed.push(phoneId);
-
-            const isOrphaned = await this.isEntityOrphaned(phoneId);
-            if (isOrphaned) {
-              await this.entityService.deleteEntity({ id: phoneId, userId: options.user_id });
-              updateResult.entities_removed.push(phoneId);
-            }
-          }
-        }
-
-        // Update phone properties
-        if (options.update_phones) {
-          for (const phoneUpdate of options.update_phones) {
-            await this.updateContactRelationProperties(
-              contactId,
-              phoneUpdate.id,
-              'has_phone',
-              { is_primary: phoneUpdate.is_primary, type: phoneUpdate.type }
-            );
-            updateResult.entities_updated.push(phoneUpdate.id);
-          }
-        }
-
-        await this.opikService?.endSpan(phoneSpan!);
-
-        // 4. Handle video account operations
-        const videoSpan = await this.opikService?.startSpan(traceId!, 'video_account_operations');
-
-        // Add new video accounts
-        if (options.add_video_accounts) {
-          for (const videoData of options.add_video_accounts) {
-            const videoEntity = await this.createVideoAccountEntity(videoData, options.user_id);
-            updateResult.entities_added.push(videoEntity);
-
-            const relation = await this.createContactRelation(
-              contactId,
-              videoEntity.id,
-              'has_video_account',
-              { is_primary: videoData.is_primary || false, type: videoData.type || 'work' },
-              options.user_id
-            );
-            updateResult.relations_added.push(relation);
-          }
-        }
-
-        // Remove video accounts
-        if (options.remove_video_accounts) {
-          for (const videoId of options.remove_video_accounts) {
-            await this.removeContactRelation(contactId, videoId, 'has_video_account');
-            updateResult.relations_removed.push(videoId);
-
-            const isOrphaned = await this.isEntityOrphaned(videoId);
-            if (isOrphaned) {
-              await this.entityService.deleteEntity({ id: videoId, userId: options.user_id });
-              updateResult.entities_removed.push(videoId);
-            }
-          }
-        }
-
-        // Update video account properties
-        if (options.update_video_accounts) {
-          for (const videoUpdate of options.update_video_accounts) {
-            // Update entity properties
-            await this.entityService.updateEntity({
-              id: videoUpdate.id,
-              data: {
-                personal_link: videoUpdate.personal_link,
-                display_name: videoUpdate.display_name,
-              },
+            const contactUpdate = await this.entityService.updateEntity({
+              id: contactId,
+              data: options.contact_data,
               userId: options.user_id,
             });
 
-            // Update relation properties
-            await this.updateContactRelationProperties(
-              contactId,
-              videoUpdate.id,
-              'has_video_account',
-              { is_primary: videoUpdate.is_primary, type: videoUpdate.type }
-            );
-            updateResult.entities_updated.push(videoUpdate.id);
+            await this.opikService?.endSpan(updateSpan!);
+
+            if (!contactUpdate.success) {
+              logger.error('Failed to update contact entity', {
+                contactId,
+                operation: 'updateContact',
+                error: contactUpdate.error,
+              });
+              throw new DatabaseError(
+                `Failed to update contact: ${contactUpdate.error}`,
+                {
+                  contactId,
+                  operation: 'updateContact',
+                  error: contactUpdate.error,
+                }
+              );
+            }
+
+            updateResult.contact = contactUpdate.data!;
+          } else {
+            // Fetch current contact
+            const contactResult = await this.entityService.getEntity(contactId);
+            if (!contactResult.success || !contactResult.data) {
+              logger.error('Contact not found during update operation', {
+                contactId,
+                operation: 'updateContact',
+              });
+              throw new ValidationError(`Contact ${contactId} not found`, {
+                contactId,
+                operation: 'updateContact',
+              });
+            }
+            updateResult.contact = contactResult.data;
           }
+
+          // 2. Handle email operations
+          const emailSpan = await this.opikService?.startSpan(
+            traceId!,
+            'email_operations'
+          );
+
+          // Add new emails
+          if (options.add_emails) {
+            for (const emailData of options.add_emails) {
+              const emailEntity = await this.createEmailEntity(
+                emailData,
+                options.user_id
+              );
+              updateResult.entities_added.push(emailEntity);
+
+              const relation = await this.createContactRelation(
+                contactId,
+                emailEntity.id,
+                'has_email',
+                {
+                  is_primary: emailData.is_primary || false,
+                  type: emailData.type || 'work',
+                },
+                options.user_id
+              );
+              updateResult.relations_added.push(relation);
+            }
+          }
+
+          // Remove emails
+          if (options.remove_emails) {
+            for (const emailId of options.remove_emails) {
+              await this.removeContactRelation(contactId, emailId, 'has_email');
+              updateResult.relations_removed.push(emailId);
+
+              // Check if email is orphaned (no other relationships)
+              const isOrphaned = await this.isEntityOrphaned(emailId);
+              if (isOrphaned) {
+                await this.entityService.deleteEntity({
+                  id: emailId,
+                  userId: options.user_id,
+                });
+                updateResult.entities_removed.push(emailId);
+              }
+            }
+          }
+
+          // Update email properties
+          if (options.update_emails) {
+            for (const emailUpdate of options.update_emails) {
+              await this.updateContactRelationProperties(
+                contactId,
+                emailUpdate.id,
+                'has_email',
+                { is_primary: emailUpdate.is_primary, type: emailUpdate.type }
+              );
+              updateResult.entities_updated.push(emailUpdate.id);
+            }
+          }
+
+          await this.opikService?.endSpan(emailSpan!);
+
+          // 3. Handle phone operations
+          const phoneSpan = await this.opikService?.startSpan(
+            traceId!,
+            'phone_operations'
+          );
+
+          // Add new phones
+          if (options.add_phones) {
+            for (const phoneData of options.add_phones) {
+              const phoneEntity = await this.createPhoneEntity(
+                phoneData,
+                options.user_id
+              );
+              updateResult.entities_added.push(phoneEntity);
+
+              const relation = await this.createContactRelation(
+                contactId,
+                phoneEntity.id,
+                'has_phone',
+                {
+                  is_primary: phoneData.is_primary || false,
+                  type: phoneData.type || 'work',
+                },
+                options.user_id
+              );
+              updateResult.relations_added.push(relation);
+            }
+          }
+
+          // Remove phones
+          if (options.remove_phones) {
+            for (const phoneId of options.remove_phones) {
+              await this.removeContactRelation(contactId, phoneId, 'has_phone');
+              updateResult.relations_removed.push(phoneId);
+
+              const isOrphaned = await this.isEntityOrphaned(phoneId);
+              if (isOrphaned) {
+                await this.entityService.deleteEntity({
+                  id: phoneId,
+                  userId: options.user_id,
+                });
+                updateResult.entities_removed.push(phoneId);
+              }
+            }
+          }
+
+          // Update phone properties
+          if (options.update_phones) {
+            for (const phoneUpdate of options.update_phones) {
+              await this.updateContactRelationProperties(
+                contactId,
+                phoneUpdate.id,
+                'has_phone',
+                { is_primary: phoneUpdate.is_primary, type: phoneUpdate.type }
+              );
+              updateResult.entities_updated.push(phoneUpdate.id);
+            }
+          }
+
+          await this.opikService?.endSpan(phoneSpan!);
+
+          // 4. Handle video account operations
+          const videoSpan = await this.opikService?.startSpan(
+            traceId!,
+            'video_account_operations'
+          );
+
+          // Add new video accounts
+          if (options.add_video_accounts) {
+            for (const videoData of options.add_video_accounts) {
+              const videoEntity = await this.createVideoAccountEntity(
+                videoData,
+                options.user_id
+              );
+              updateResult.entities_added.push(videoEntity);
+
+              const relation = await this.createContactRelation(
+                contactId,
+                videoEntity.id,
+                'has_video_account',
+                {
+                  is_primary: videoData.is_primary || false,
+                  type: videoData.type || 'work',
+                },
+                options.user_id
+              );
+              updateResult.relations_added.push(relation);
+            }
+          }
+
+          // Remove video accounts
+          if (options.remove_video_accounts) {
+            for (const videoId of options.remove_video_accounts) {
+              await this.removeContactRelation(
+                contactId,
+                videoId,
+                'has_video_account'
+              );
+              updateResult.relations_removed.push(videoId);
+
+              const isOrphaned = await this.isEntityOrphaned(videoId);
+              if (isOrphaned) {
+                await this.entityService.deleteEntity({
+                  id: videoId,
+                  userId: options.user_id,
+                });
+                updateResult.entities_removed.push(videoId);
+              }
+            }
+          }
+
+          // Update video account properties
+          if (options.update_video_accounts) {
+            for (const videoUpdate of options.update_video_accounts) {
+              // Update entity properties
+              await this.entityService.updateEntity({
+                id: videoUpdate.id,
+                data: {
+                  personal_link: videoUpdate.personal_link,
+                  display_name: videoUpdate.display_name,
+                },
+                userId: options.user_id,
+              });
+
+              // Update relation properties
+              await this.updateContactRelationProperties(
+                contactId,
+                videoUpdate.id,
+                'has_video_account',
+                { is_primary: videoUpdate.is_primary, type: videoUpdate.type }
+              );
+              updateResult.entities_updated.push(videoUpdate.id);
+            }
+          }
+
+          await this.opikService?.endSpan(videoSpan!);
+
+          return updateResult;
         }
-
-        await this.opikService?.endSpan(videoSpan!);
-
-        return updateResult;
-      });
+      );
 
       await this.opikService?.endTrace(traceId!, result);
 
       return { success: true, data: result };
     } catch (error) {
-      await this.opikService?.endTrace(traceId!, undefined, (error as Error).message);
+      await this.opikService?.endTrace(
+        traceId!,
+        undefined,
+        (error as Error).message
+      );
       logger.error('Contact update workflow failed:', error as Error);
       return {
         success: false,
@@ -922,7 +1149,10 @@ export class ContactWorkflowService extends BaseService {
   /**
    * Helper: Create email entity
    */
-  private async createEmailEntity(emailData: any, userId?: string): Promise<Entity> {
+  private async createEmailEntity(
+    emailData: any,
+    userId?: string
+  ): Promise<Entity> {
     const result = await this.entityService.createEntity({
       type: 'Email',
       name: emailData.address,
@@ -935,7 +1165,16 @@ export class ContactWorkflowService extends BaseService {
     });
 
     if (!result.success) {
-      throw new Error(`Failed to create email: ${result.error}`);
+      logger.error('Failed to create email entity in helper method', {
+        emailAddress: emailData.address,
+        operation: 'createEmailEntity',
+        error: result.error,
+      });
+      throw new DatabaseError(`Failed to create email: ${result.error}`, {
+        emailAddress: emailData.address,
+        operation: 'createEmailEntity',
+        error: result.error,
+      });
     }
 
     return result.data!;
@@ -944,7 +1183,10 @@ export class ContactWorkflowService extends BaseService {
   /**
    * Helper: Create phone entity
    */
-  private async createPhoneEntity(phoneData: any, userId?: string): Promise<Entity> {
+  private async createPhoneEntity(
+    phoneData: any,
+    userId?: string
+  ): Promise<Entity> {
     const result = await this.entityService.createEntity({
       type: 'Phone',
       name: phoneData.number,
@@ -957,7 +1199,16 @@ export class ContactWorkflowService extends BaseService {
     });
 
     if (!result.success) {
-      throw new Error(`Failed to create phone: ${result.error}`);
+      logger.error('Failed to create phone entity in helper method', {
+        phoneNumber: phoneData.number,
+        operation: 'createPhoneEntity',
+        error: result.error,
+      });
+      throw new DatabaseError(`Failed to create phone: ${result.error}`, {
+        phoneNumber: phoneData.number,
+        operation: 'createPhoneEntity',
+        error: result.error,
+      });
     }
 
     return result.data!;
@@ -966,7 +1217,10 @@ export class ContactWorkflowService extends BaseService {
   /**
    * Helper: Create video account entity
    */
-  private async createVideoAccountEntity(videoData: any, userId?: string): Promise<Entity> {
+  private async createVideoAccountEntity(
+    videoData: any,
+    userId?: string
+  ): Promise<Entity> {
     const result = await this.entityService.createEntity({
       type: 'VideoConferenceAccount',
       name: `${videoData.platform}: ${videoData.account_id}`,
@@ -982,7 +1236,21 @@ export class ContactWorkflowService extends BaseService {
     });
 
     if (!result.success) {
-      throw new Error(`Failed to create video account: ${result.error}`);
+      logger.error('Failed to create video account entity in helper method', {
+        platform: videoData.platform,
+        accountId: videoData.account_id,
+        operation: 'createVideoAccountEntity',
+        error: result.error,
+      });
+      throw new DatabaseError(
+        `Failed to create video account: ${result.error}`,
+        {
+          platform: videoData.platform,
+          accountId: videoData.account_id,
+          operation: 'createVideoAccountEntity',
+          error: result.error,
+        }
+      );
     }
 
     return result.data!;
@@ -1007,7 +1275,20 @@ export class ContactWorkflowService extends BaseService {
     });
 
     if (!result.success) {
-      throw new Error(`Failed to create relation: ${result.error}`);
+      logger.error('Failed to create relation in helper method', {
+        fromId,
+        toId,
+        relationType: type,
+        operation: 'createContactRelation',
+        error: result.error,
+      });
+      throw new DatabaseError(`Failed to create relation: ${result.error}`, {
+        fromId,
+        toId,
+        relationType: type,
+        operation: 'createContactRelation',
+        error: result.error,
+      });
     }
 
     return result.data!;
@@ -1024,7 +1305,23 @@ export class ContactWorkflowService extends BaseService {
     const relationsResult = await this.relationshipService.getRelations(fromId);
 
     if (!relationsResult.success || !relationsResult.data) {
-      throw new Error(`Failed to get relations: ${relationsResult.error}`);
+      logger.error('Failed to get relations when removing contact relation', {
+        fromId,
+        toId,
+        relationType: type,
+        operation: 'removeContactRelation',
+        error: relationsResult.error,
+      });
+      throw new DatabaseError(
+        `Failed to get relations: ${relationsResult.error}`,
+        {
+          fromId,
+          toId,
+          relationType: type,
+          operation: 'removeContactRelation',
+          error: relationsResult.error,
+        }
+      );
     }
 
     const relation = relationsResult.data.find(
@@ -1032,9 +1329,29 @@ export class ContactWorkflowService extends BaseService {
     );
 
     if (relation) {
-      const result = await this.relationshipService.deleteRelation({ id: relation.id });
+      const result = await this.relationshipService.deleteRelation({
+        id: relation.id,
+      });
       if (!result.success) {
-        throw new Error(`Failed to delete relation: ${result.error}`);
+        logger.error(
+          'Failed to delete relation when removing contact relation',
+          {
+            relationId: relation.id,
+            fromId,
+            toId,
+            relationType: type,
+            operation: 'removeContactRelation',
+            error: result.error,
+          }
+        );
+        throw new DatabaseError(`Failed to delete relation: ${result.error}`, {
+          relationId: relation.id,
+          fromId,
+          toId,
+          relationType: type,
+          operation: 'removeContactRelation',
+          error: result.error,
+        });
       }
     }
   }
@@ -1043,10 +1360,23 @@ export class ContactWorkflowService extends BaseService {
    * Helper: Check if entity is orphaned (has no relationships)
    */
   private async isEntityOrphaned(entityId: string): Promise<boolean> {
-    const relationsResult = await this.relationshipService.getRelationsByEntity(entityId);
+    const relationsResult =
+      await this.relationshipService.getRelationsByEntity(entityId);
 
     if (!relationsResult.success) {
-      throw new Error(`Failed to check orphan status: ${relationsResult.error}`);
+      logger.error('Failed to check orphan status for entity', {
+        entityId,
+        operation: 'isEntityOrphaned',
+        error: relationsResult.error,
+      });
+      throw new DatabaseError(
+        `Failed to check orphan status: ${relationsResult.error}`,
+        {
+          entityId,
+          operation: 'isEntityOrphaned',
+          error: relationsResult.error,
+        }
+      );
     }
 
     return relationsResult.data?.length === 0;
@@ -1064,7 +1394,26 @@ export class ContactWorkflowService extends BaseService {
     const relationsResult = await this.relationshipService.getRelations(fromId);
 
     if (!relationsResult.success || !relationsResult.data) {
-      throw new Error(`Failed to get relations: ${relationsResult.error}`);
+      logger.error(
+        'Failed to get relations when updating contact relation properties',
+        {
+          fromId,
+          toId,
+          relationType: type,
+          operation: 'updateContactRelationProperties',
+          error: relationsResult.error,
+        }
+      );
+      throw new DatabaseError(
+        `Failed to get relations: ${relationsResult.error}`,
+        {
+          fromId,
+          toId,
+          relationType: type,
+          operation: 'updateContactRelationProperties',
+          error: relationsResult.error,
+        }
+      );
     }
 
     const relation = relationsResult.data.find(
@@ -1072,7 +1421,24 @@ export class ContactWorkflowService extends BaseService {
     );
 
     if (!relation) {
-      throw new Error(`Relation not found: ${fromId} -> ${toId} (${type})`);
+      logger.error(
+        'Relation not found when updating contact relation properties',
+        {
+          fromId,
+          toId,
+          relationType: type,
+          operation: 'updateContactRelationProperties',
+        }
+      );
+      throw new ValidationError(
+        `Relation not found: ${fromId} -> ${toId} (${type})`,
+        {
+          fromId,
+          toId,
+          relationType: type,
+          operation: 'updateContactRelationProperties',
+        }
+      );
     }
 
     const result = await this.relationshipService.updateRelation({
@@ -1081,7 +1447,22 @@ export class ContactWorkflowService extends BaseService {
     });
 
     if (!result.success) {
-      throw new Error(`Failed to update relation: ${result.error}`);
+      logger.error('Failed to update relation properties', {
+        relationId: relation.id,
+        fromId,
+        toId,
+        relationType: type,
+        operation: 'updateContactRelationProperties',
+        error: result.error,
+      });
+      throw new DatabaseError(`Failed to update relation: ${result.error}`, {
+        relationId: relation.id,
+        fromId,
+        toId,
+        relationType: type,
+        operation: 'updateContactRelationProperties',
+        error: result.error,
+      });
     }
 
     return result.data!;

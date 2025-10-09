@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function, max-depth, complexity, sonarjs/cognitive-complexity */
 /**
  * Entity Merge Service
  * Handles entity merging operations with different strategies and relation management
@@ -11,6 +12,7 @@ import type { Entity, CreateEntityOptions } from '../EntityService';
 import type { Relation, CreateRelationOptions } from '../RelationshipService';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
+import { DatabaseError, ValidationError } from '../../../utils/errors';
 
 // Entity merge types
 export interface EntityMergeOptions {
@@ -62,7 +64,7 @@ export class EntityMergeService extends BaseService {
   ): Promise<ServiceResult<EntityMergeResult>> {
     return safeExecute(
       async () => {
-        return await this.transactionManager.executeWithRetry(async () => {
+        return await this.transactionManager.withTransaction(async (tx) => {
           const {
             primary_entity_id,
             duplicate_entity_ids,
@@ -73,9 +75,20 @@ export class EntityMergeService extends BaseService {
           } = options;
 
           // Get all entities to merge
-          const primaryResult = await this.entityService.getEntity(primary_entity_id);
+          const primaryResult =
+            await this.entityService.getEntity(primary_entity_id);
           if (!primaryResult.data) {
-            throw new Error(`Primary entity ${primary_entity_id} not found`);
+            logger.error('Primary entity not found during merge operation', {
+              primaryEntityId: primary_entity_id,
+              operation: 'mergeEntities',
+            });
+            throw new ValidationError(
+              `Primary entity ${primary_entity_id} not found`,
+              {
+                primaryEntityId: primary_entity_id,
+                operation: 'mergeEntities',
+              }
+            );
           }
 
           const primary = primaryResult.data;
@@ -89,7 +102,16 @@ export class EntityMergeService extends BaseService {
           }
 
           if (duplicates.length === 0) {
-            throw new Error('No duplicate entities found to merge');
+            logger.error('No duplicate entities found to merge', {
+              primaryEntityId: primary_entity_id,
+              duplicateEntityIds: duplicate_entity_ids,
+              operation: 'mergeEntities',
+            });
+            throw new ValidationError('No duplicate entities found to merge', {
+              primaryEntityId: primary_entity_id,
+              duplicateEntityIds: duplicate_entity_ids,
+              operation: 'mergeEntities',
+            });
           }
 
           // Merge properties based on strategy
@@ -108,7 +130,24 @@ export class EntityMergeService extends BaseService {
           );
 
           if (!updateResult.data) {
-            throw new Error('Failed to update primary entity with merged properties');
+            logger.error(
+              'Failed to update primary entity with merged properties',
+              {
+                primaryEntityId: primary_entity_id,
+                duplicateEntityIds: duplicate_entity_ids,
+                operation: 'mergeEntities',
+                error: updateResult.error,
+              }
+            );
+            throw new DatabaseError(
+              'Failed to update primary entity with merged properties',
+              {
+                primaryEntityId: primary_entity_id,
+                duplicateEntityIds: duplicate_entity_ids,
+                operation: 'mergeEntities',
+                error: updateResult.error,
+              }
+            );
           }
 
           const result: EntityMergeResult = {
@@ -133,11 +172,15 @@ export class EntityMergeService extends BaseService {
 
           // Soft delete duplicate entities
           for (const duplicate of duplicates) {
-            const deleteResult = await this.entityService.deleteEntity(duplicate.id);
+            const deleteResult = await this.entityService.deleteEntity(
+              duplicate.id
+            );
             if (deleteResult.success) {
               result.deleted_entities.push(duplicate.id);
             } else {
-              result.warnings.push(`Failed to delete entity ${duplicate.id}: ${deleteResult.error}`);
+              result.warnings.push(
+                `Failed to delete entity ${duplicate.id}: ${deleteResult.error}`
+              );
             }
           }
 
@@ -199,8 +242,10 @@ export class EntityMergeService extends BaseService {
 
     try {
       // Get all relations where source entity is involved
-      const outgoingRelations = await this.relationshipService.getRelationsFromEntity(sourceEntityId);
-      const incomingRelations = await this.relationshipService.getRelationsToEntity(sourceEntityId);
+      const outgoingRelations =
+        await this.relationshipService.getRelationsFromEntity(sourceEntityId);
+      const incomingRelations =
+        await this.relationshipService.getRelationsToEntity(sourceEntityId);
 
       // Transfer outgoing relations
       if (outgoingRelations.data) {
@@ -214,13 +259,14 @@ export class EntityMergeService extends BaseService {
 
           if (!existsResult.data) {
             // Create new relation with target as source
-            const newRelationResult = await this.relationshipService.createRelation(
-              targetEntityId,
-              relation.to_entity_id,
-              relation.type,
-              relation.properties,
-              { userId } as CreateRelationOptions
-            );
+            const newRelationResult =
+              await this.relationshipService.createRelation(
+                targetEntityId,
+                relation.to_entity_id,
+                relation.type,
+                relation.properties,
+                { userId } as CreateRelationOptions
+              );
 
             if (newRelationResult.data) {
               transferCount++;
@@ -244,13 +290,14 @@ export class EntityMergeService extends BaseService {
 
           if (!existsResult.data) {
             // Create new relation with target as destination
-            const newRelationResult = await this.relationshipService.createRelation(
-              relation.from_entity_id,
-              targetEntityId,
-              relation.type,
-              relation.properties,
-              { userId } as CreateRelationOptions
-            );
+            const newRelationResult =
+              await this.relationshipService.createRelation(
+                relation.from_entity_id,
+                targetEntityId,
+                relation.type,
+                relation.properties,
+                { userId } as CreateRelationOptions
+              );
 
             if (newRelationResult.data) {
               transferCount++;
@@ -262,7 +309,10 @@ export class EntityMergeService extends BaseService {
         }
       }
     } catch (error) {
-      logger.error(`Error transferring relations from ${sourceEntityId} to ${targetEntityId}:`, error as Error);
+      logger.error(
+        `Error transferring relations from ${sourceEntityId} to ${targetEntityId}:`,
+        error as Error
+      );
     }
 
     return transferCount;
@@ -279,7 +329,14 @@ export class EntityMergeService extends BaseService {
       async () => {
         const entityResult = await this.entityService.getEntity(entityId);
         if (!entityResult.data) {
-          throw new Error(`Entity ${entityId} not found`);
+          logger.error('Entity not found when searching for merge candidates', {
+            entityId,
+            operation: 'findMergeCandidates',
+          });
+          throw new ValidationError(`Entity ${entityId} not found`, {
+            entityId,
+            operation: 'findMergeCandidates',
+          });
         }
 
         const entity = entityResult.data;
@@ -289,11 +346,29 @@ export class EntityMergeService extends BaseService {
           entity_type: entity.type,
           properties: entity.properties,
           similarity_threshold: threshold,
-          max_results: 10
+          max_results: 10,
         });
 
         if (!duplicatesResult.success) {
-          throw new Error(`Failed to find duplicates: ${duplicatesResult.error}`);
+          logger.error(
+            'Failed to find duplicates when searching for merge candidates',
+            {
+              entityId,
+              entityType: entity.type,
+              threshold,
+              operation: 'findMergeCandidates',
+              error: duplicatesResult.error,
+            }
+          );
+          throw new DatabaseError(
+            `Failed to find duplicates: ${duplicatesResult.error}`,
+            {
+              entityId,
+              entityType: entity.type,
+              operation: 'findMergeCandidates',
+              error: duplicatesResult.error,
+            }
+          );
         }
 
         // Extract entities from search results and filter out the original entity
@@ -313,15 +388,36 @@ export class EntityMergeService extends BaseService {
    */
   async previewMerge(
     options: EntityMergeOptions
-  ): Promise<ServiceResult<{ merged_properties: Record<string, any>; relation_count: number }>> {
+  ): Promise<
+    ServiceResult<{
+      merged_properties: Record<string, any>;
+      relation_count: number;
+    }>
+  > {
     return safeExecute(
       async () => {
-        const { primary_entity_id, duplicate_entity_ids, merge_strategy, custom_properties } = options;
+        const {
+          primary_entity_id,
+          duplicate_entity_ids,
+          merge_strategy,
+          custom_properties,
+        } = options;
 
         // Get all entities
-        const primaryResult = await this.entityService.getEntity(primary_entity_id);
+        const primaryResult =
+          await this.entityService.getEntity(primary_entity_id);
         if (!primaryResult.data) {
-          throw new Error(`Primary entity ${primary_entity_id} not found`);
+          logger.error('Primary entity not found during merge preview', {
+            primaryEntityId: primary_entity_id,
+            operation: 'previewMerge',
+          });
+          throw new ValidationError(
+            `Primary entity ${primary_entity_id} not found`,
+            {
+              primaryEntityId: primary_entity_id,
+              operation: 'previewMerge',
+            }
+          );
         }
 
         const primary = primaryResult.data;
@@ -345,8 +441,10 @@ export class EntityMergeService extends BaseService {
         // Count relations that would be transferred
         let relation_count = 0;
         for (const duplicate of duplicates) {
-          const outgoingResult = await this.relationshipService.getRelationsFromEntity(duplicate.id);
-          const incomingResult = await this.relationshipService.getRelationsToEntity(duplicate.id);
+          const outgoingResult =
+            await this.relationshipService.getRelationsFromEntity(duplicate.id);
+          const incomingResult =
+            await this.relationshipService.getRelationsToEntity(duplicate.id);
 
           if (outgoingResult.data) relation_count += outgoingResult.data.length;
           if (incomingResult.data) relation_count += incomingResult.data.length;

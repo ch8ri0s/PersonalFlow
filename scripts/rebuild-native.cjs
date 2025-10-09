@@ -4,12 +4,19 @@ const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
-// List of native modules that need rebuilding
+// List of native modules that need rebuilding for Electron runtime
 // Note: sharp is excluded as it's a nested dependency of @xenova/transformers
-// and not directly used by PersonalFlow
+// Note: better-sqlite3 is only used in tests (devDependency), not runtime
 const NATIVE_MODULES = [
   'better-sqlite3-multiple-ciphers',
+  'bcrypt',
+  'keytar'
+];
+
+// Modules needed for testing with Node.js
+const TEST_MODULES = [
   'better-sqlite3',
+  'better-sqlite3-multiple-ciphers',
   'bcrypt',
   'keytar'
 ];
@@ -50,6 +57,29 @@ function getInstalledModules() {
   return installedModules;
 }
 
+function getElectronABI() {
+  try {
+    // Electron ABI version mapping
+    const electronABIMap = {
+      '38': '139',
+      '37': '137',
+      '36': '135',
+      '35': '133',
+      '34': '131',
+      '33': '129',
+      '32': '127',
+    };
+
+    const electronVersion = checkElectronVersion();
+    if (!electronVersion) return null;
+
+    const majorVersion = electronVersion.split('.')[0];
+    return electronABIMap[majorVersion] || null;
+  } catch (error) {
+    return null;
+  }
+}
+
 function rebuildForElectron() {
   log('Rebuilding native modules for Electron...');
   const installedModules = getInstalledModules();
@@ -60,43 +90,81 @@ function rebuildForElectron() {
     return false;
   }
 
-  log(`Electron version: ${electronVersion}`);
+  const electronABI = getElectronABI();
+  log(`Electron version: ${electronVersion} (ABI: ${electronABI || 'unknown'})`);
+  log(`Node.js version: ${process.version} (ABI: ${process.versions.modules})`);
   log(`Native modules to rebuild: ${installedModules.join(', ')}`);
 
   let allSuccess = true;
 
+  // Clean existing builds first to avoid conflicts
   for (const module of installedModules) {
-    log(`Rebuilding ${module}...`);
+    const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
+    if (fs.existsSync(buildPath)) {
+      try {
+        log(`Cleaning existing build for ${module}...`);
+        fs.rmSync(buildPath, { recursive: true, force: true });
+      } catch (error) {
+        log(`Warning: Could not clean ${module} build directory`);
+      }
+    }
+  }
+
+  for (const module of installedModules) {
+    log(`Rebuilding ${module} for Electron ${electronVersion} (ABI ${electronABI})...`);
     try {
-      // Use electron-rebuild with specific module
-      execSync(`npx electron-rebuild -f -w ${module} --verbose`, {
+      // Use electron-rebuild with force flag and explicit version
+      const rebuildCmd = `npx electron-rebuild -f -w ${module} --version ${electronVersion}`;
+      execSync(rebuildCmd, {
         stdio: 'inherit',
         cwd: path.join(__dirname, '..'),
         env: {
           ...process.env,
-          // Ensure proper environment for rebuild
+          // Force rebuild for Electron with correct ABI
           npm_config_runtime: 'electron',
           npm_config_target: electronVersion,
           npm_config_arch: process.arch,
           npm_config_disturl: 'https://electronjs.org/headers',
-          npm_config_build_from_source: 'true'
+          npm_config_build_from_source: 'true',
+          // Disable prebuild downloads to force compilation
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1',
+          npm_config_force: 'true'
         }
       });
-      log(`✓ Successfully rebuilt ${module} for Electron`);
+      log(`✓ Successfully rebuilt ${module} for Electron (ABI ${electronABI})`);
     } catch (error) {
       logError(`Failed to rebuild ${module} for Electron`, error.message);
 
       // Try fallback method with @electron/rebuild
       try {
         log(`Attempting fallback rebuild for ${module}...`);
-        execSync(`npx --package=@electron/rebuild electron-rebuild -f -w ${module}`, {
+        execSync(`npx @electron/rebuild -f -w ${module} -v ${electronVersion}`, {
           stdio: 'inherit',
-          cwd: path.join(__dirname, '..')
+          cwd: path.join(__dirname, '..'),
+          env: {
+            ...process.env,
+            npm_config_runtime: 'electron',
+            npm_config_target: electronVersion,
+            npm_config_build_from_source: 'true'
+          }
         });
         log(`✓ Successfully rebuilt ${module} using fallback method`);
       } catch (fallbackError) {
         logError(`Fallback rebuild also failed for ${module}`, fallbackError.message);
-        allSuccess = false;
+
+        // Last resort: try node-gyp directly
+        try {
+          log(`Last resort: Using node-gyp directly for ${module}...`);
+          const modulePath = path.join(__dirname, '..', 'node_modules', module);
+          execSync(`npx node-gyp rebuild --target=${electronVersion} --arch=${process.arch} --dist-url=https://electronjs.org/headers`, {
+            stdio: 'inherit',
+            cwd: modulePath
+          });
+          log(`✓ Successfully rebuilt ${module} using node-gyp`);
+        } catch (finalError) {
+          logError(`All rebuild methods failed for ${module}`, finalError.message);
+          allSuccess = false;
+        }
       }
     }
   }
@@ -105,10 +173,18 @@ function rebuildForElectron() {
 }
 
 function rebuildForNode() {
-  log('Rebuilding native modules for Node.js...');
-  const installedModules = getInstalledModules();
+  log('Rebuilding native modules for Node.js (testing)...');
+  const installedModules = [];
 
-  log(`Native modules to rebuild: ${installedModules.join(', ')}`);
+  // Only rebuild test modules for Node.js
+  for (const module of TEST_MODULES) {
+    const modulePath = path.join(__dirname, '..', 'node_modules', module);
+    if (fs.existsSync(modulePath)) {
+      installedModules.push(module);
+    }
+  }
+
+  log(`Native modules to rebuild for tests: ${installedModules.join(', ')}`);
 
   let allSuccess = true;
 
@@ -157,28 +233,55 @@ function checkNativeModules() {
 function verifyModuleVersions() {
   log('Verifying native module versions...');
   const electronVersion = checkElectronVersion();
+  const electronABI = getElectronABI();
 
   if (!electronVersion) {
     log('⚠ Could not determine Electron version for verification');
-    return;
+    return false;
   }
 
   try {
     // Get Electron's NODE_MODULE_VERSION
     const electronInfo = execSync(`npx electron --version`, { encoding: 'utf8' }).trim();
-    log(`Electron version: ${electronInfo}`);
+    log(`Electron version: ${electronInfo} (requires ABI ${electronABI})`);
+    log(`Node.js version: ${process.version} (ABI ${process.versions.modules})`);
 
     // Check each native module
     const moduleStatuses = checkNativeModules();
+    let allValid = true;
+
     for (const [module, hasBinding] of Object.entries(moduleStatuses)) {
       if (hasBinding) {
-        log(`✓ ${module}: Native binding found`);
+        // Try to verify the ABI version of the .node file
+        const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build', 'Release');
+        if (fs.existsSync(buildPath)) {
+          const nodeFiles = fs.readdirSync(buildPath).filter(f => f.endsWith('.node'));
+          if (nodeFiles.length > 0) {
+            log(`✓ ${module}: Native binding found (${nodeFiles[0]})`);
+          }
+        } else {
+          log(`✓ ${module}: Native binding found`);
+        }
       } else if (getInstalledModules().includes(module)) {
-        log(`⚠ ${module}: Installed but no native binding found`);
+        log(`✗ ${module}: Installed but no native binding found - rebuild required!`);
+        allValid = false;
       }
     }
+
+    if (!allValid) {
+      log('');
+      log('⚠️  Some native modules are missing bindings.');
+      log(`   Run: npm run postinstall`);
+      log('   Or:  node scripts/rebuild-native.cjs electron');
+      return false;
+    }
+
+    log('');
+    log('✅ All native modules verified successfully');
+    return true;
   } catch (error) {
     logError('Could not verify module versions', error.message);
+    return false;
   }
 }
 

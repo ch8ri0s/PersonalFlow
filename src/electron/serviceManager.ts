@@ -30,6 +30,7 @@ import { GmailService } from '../services/kg/integrations/GmailService';
 import { LinkedInService } from '../services/kg/integrations/LinkedInService';
 import { OpikService } from '../services/kg/integrations/OpikService';
 import { PostHogService } from '../services/kg/integrations/PostHogService';
+import { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
 
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
@@ -37,6 +38,7 @@ import { ValidationService } from '../services/kg/ValidationService';
 import { TransformersService } from '../services/kg/TransformersService';
 import { HTMLParserService } from '../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
+import { PlatformChecker } from '../utils/PlatformChecker';
 
 import path from 'path';
 import { initializeAIConfig } from '../config/ai.config';
@@ -196,6 +198,18 @@ export async function initializeServices(): Promise<Services> {
     await postHogService.initialize();
     logger.info('PostHogService initialized (KG-compatible)');
 
+    // Initialize Apple Contacts Sync Service (KG-compatible)
+    const appleSyncService = new AppleContactsSyncService(
+      db as any,
+      kgEntityService,
+      kgRelationshipService,
+      kgSearchService,
+      transactionManager,
+      new PlatformChecker()
+    );
+    await appleSyncService.initialize();
+    logger.info('AppleContactsSyncService initialized (KG-compatible)');
+
     // Create the services object with ONLY KG services
     services = {
       db: db as any,
@@ -247,6 +261,9 @@ export async function initializeServices(): Promise<Services> {
       kgContactWorkflowService,
       kgSettingsService,
       kgUserService,
+
+      // Integration service
+      appleSyncService: appleSyncService as any,
     } as Services;
 
     initializationComplete = true;

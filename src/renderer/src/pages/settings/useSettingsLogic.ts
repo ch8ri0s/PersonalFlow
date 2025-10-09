@@ -92,10 +92,10 @@ const createIntegrationServices = (
 
   if ((window as any).electron?.platform === 'darwin') {
     services.push({
-      id: 'mac-contacts',
-      name: 'macOS Contacts',
+      id: 'macContacts',
+      name: 'Apple Contacts',
       icon: User,
-      description: 'Sync with macOS Contacts app',
+      description: 'Sync with Apple Contacts app',
       status: macContactsStatus || { connected: false },
     });
   }
@@ -172,6 +172,7 @@ export function useSettingsLogic(
     macContactsStatus,
     connectIntegration,
     disconnectIntegration,
+    refreshIntegration,
     loadAllStatuses,
   } = useIntegrationStatus();
 
@@ -232,6 +233,7 @@ export function useSettingsLogic(
     },
     onRefresh: async (serviceId: string) => {
       logger.info('Refreshing integration:', { serviceId });
+      await refreshIntegration(serviceId);
     },
   };
 

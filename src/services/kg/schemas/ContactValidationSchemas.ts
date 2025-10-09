@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import { parsePhoneNumber } from 'libphonenumber-js';
 
 // ============================================================================
 // Regional Configuration
@@ -432,20 +433,36 @@ export const EmailEntitySchema = z.object({
 });
 
 /**
- * Phone Entity Schema
+ * Phone Entity Schema - Uses libphonenumber-js for validation
  */
-export function createPhoneEntitySchema(region: RegionalFormat = 'AUTO') {
+export function createPhoneEntitySchema(region: RegionalFormat = 'EU') {
+  // Determine default country code for parsing
+  const defaultCountry = region === 'US' ? 'US' : undefined;
+
   return z.object({
     number: z
       .string()
       .min(1, 'Phone number is required')
       .refine(
-        (val) => isValidPhone(val, region).isValid,
-        'Invalid phone format'
+        (val) => {
+          try {
+            // Use libphonenumber-js for validation
+            const phoneNumber = parsePhoneNumber(val, defaultCountry);
+            return phoneNumber?.isValid() || false;
+          } catch {
+            return false;
+          }
+        },
+        { message: `Invalid phone format for ${region} region` }
       )
       .transform((val) => {
-        const result = isValidPhone(val, region);
-        return result.formatted || val;
+        try {
+          // Format using libphonenumber-js
+          const phoneNumber = parsePhoneNumber(val, defaultCountry);
+          return phoneNumber ? phoneNumber.formatInternational() : val;
+        } catch {
+          return val;
+        }
       }),
     is_primary: z.boolean().optional().default(false),
     type: z.enum(['mobile', 'work', 'home', 'other']).optional(),
@@ -463,6 +480,19 @@ export const MeetingEntitySchema = z.object({
   description: z.string().optional(),
   location: z.string().optional(),
   meeting_ids: z.array(MeetingIdSchema).optional(),
+});
+
+/**
+ * Video Conference Platform Entity Schema
+ */
+export const VideoConferencePlatformEntitySchema = z.object({
+  platform: z.enum(['zoom', 'teams', 'google_meet', 'webex', 'other']),
+  account_id: z.string().min(1, 'Account ID required').max(200),
+  personal_link: z.string().url().optional(),
+  display_name: z.string().max(200).optional(),
+  is_primary: z.boolean().optional().default(false),
+  type: z.enum(['personal', 'work']).optional(),
+  is_active: z.boolean().optional().default(true),
 });
 
 /**

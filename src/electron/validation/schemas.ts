@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Validation schemas for all IPC handlers require comprehensive definitions */
 /**
  * Zod Validation Schemas for IPC Handlers
  * Provides type-safe validation for all handler inputs
@@ -153,7 +154,8 @@ export const workflowUpdateContactSchema = z.object({
         is_verified: z.boolean().optional().default(false),
       })
     )
-    .optional().default([]),
+    .optional()
+    .default([]),
   remove_emails: z.array(z.string()).optional().default([]),
   update_emails: z
     .array(
@@ -163,7 +165,8 @@ export const workflowUpdateContactSchema = z.object({
         is_primary: z.boolean().optional().default(false),
       })
     )
-    .optional().default([]),
+    .optional()
+    .default([]),
   add_phones: z
     .array(
       z.object({
@@ -173,7 +176,8 @@ export const workflowUpdateContactSchema = z.object({
         country_code: z.string().optional().default(''),
       })
     )
-    .optional().default([]),
+    .optional()
+    .default([]),
   remove_phones: z.array(z.string()).optional().default([]),
   update_phones: z
     .array(
@@ -183,7 +187,8 @@ export const workflowUpdateContactSchema = z.object({
         is_primary: z.boolean().optional().default(false),
       })
     )
-    .optional().default([]),
+    .optional()
+    .default([]),
   add_video_accounts: z
     .array(
       z.object({
@@ -195,7 +200,8 @@ export const workflowUpdateContactSchema = z.object({
         type: z.enum(['personal', 'work']).optional(),
       })
     )
-    .optional().default([]),
+    .optional()
+    .default([]),
   remove_video_accounts: z.array(z.string()).optional().default([]),
   update_video_accounts: z
     .array(
@@ -207,7 +213,8 @@ export const workflowUpdateContactSchema = z.object({
         type: z.enum(['personal', 'work']).optional(),
       })
     )
-    .optional().default([]),
+    .optional()
+    .default([]),
   user_id: z.string().optional(),
 });
 
@@ -255,50 +262,138 @@ export const workflowDeduplicateAllSchema = z.object({
 export const workflowCheckDuplicatesSchema = z.object({
   firstName: z.string().optional().default(''),
   lastName: z.string().optional().default(''),
-  emails: z.array(z.string()).optional().default([]),
-  phones: z.array(z.string()).optional().default([]),
+  emails: z
+    .array(
+      z.object({
+        value: z.string(),
+        isPrimary: z.boolean().optional(),
+      })
+    )
+    .optional()
+    .default([]),
+  phones: z
+    .array(
+      z.object({
+        value: z.string(),
+        isPrimary: z.boolean().optional(),
+      })
+    )
+    .optional()
+    .default([]),
   jobTitle: z.string().optional().default(''),
   company: z.string().optional().default(''),
 });
 
-// Contact streamlined creation schema
-export const workflowStreamlinedCreateSchema = z.object({
-  streamlinedData: z.object({
-    firstName: z.string().min(1, 'First name is required'),
-    lastName: z.string().min(1, 'Last name is required'),
-    jobTitle: z.string().optional().default(''),
-    company: z.string().optional().default(''),
-    notes: z.string().optional().default(''),
-    emails: z.array(z.object({
-      value: z.string().email(),
-      isPrimary: z.boolean().optional().default(false),
-    })).optional().default([]),
-    phones: z.array(z.object({
-      value: z.string(),
-      isPrimary: z.boolean().optional().default(false),
-      type: z.string().optional().default(''),
-    })).optional().default([]),
-    linkedinUrl: z.string().optional().default(''),
-  }),
-  workflowOptions: z.object({
-    backgroundMode: z.boolean().optional().default(false),
-    skipDuplicateCheck: z.boolean().optional().default(false),
-    skipCompanyExtraction: z.boolean().optional().default(false),
-    showConfirmation: z.boolean().optional().default(false),
-    duplicateThreshold: z.number().optional().default(0.7),
-    autoMergeThreshold: z.number().optional().default(0.9),
-    createMissingCompanies: z.boolean().optional().default(true),
-  }).default({
-    backgroundMode: false,
-    skipDuplicateCheck: false,
-    skipCompanyExtraction: false,
-    showConfirmation: false,
-    duplicateThreshold: 0.7,
-    autoMergeThreshold: 0.9,
-    createMissingCompanies: true,
-  }),
-  userId: z.string().optional(),
+// Video platform schema for meeting IDs
+export const videoPlatformSchema = z.object({
+  platform: z.enum(['zoom', 'teams', 'google_meet', 'webex', 'other']),
+  account_id: z.string().min(1, 'Account ID required'),
+  personal_link: z.string().url().optional(),
+  display_name: z.string().optional(),
+  is_primary: z.boolean().optional().default(false),
+  type: z.enum(['personal', 'work']).optional(),
 });
+
+// Contact streamlined creation schema (accepts snake_case for backend compatibility)
+export const workflowStreamlinedCreateSchema = z
+  .object({
+    streamlinedData: z.object({
+      first_name: z.string().min(1, 'First name is required'),
+      last_name: z.string().min(1, 'Last name is required'),
+      job_title: z.string().optional().default(''),
+      company: z.string().optional().default(''),
+      notes: z.string().optional().default(''),
+      linkedin_url: z.string().optional(),
+      meeting_ids: z
+        .array(
+          z.union([
+            z.string(), // Legacy support for string IDs
+            videoPlatformSchema, // New structured video platform data
+          ])
+        )
+        .optional()
+        .default([]),
+      company_id: z.string().optional(),
+      emails: z
+        .array(
+          z.object({
+            value: z.string().email(),
+            isPrimary: z.boolean().optional().default(false),
+          })
+        )
+        .optional()
+        .default([]),
+      phones: z
+        .array(
+          z.object({
+            value: z.string(),
+            isPrimary: z.boolean().optional().default(false),
+            type: z.string().optional().default(''),
+          })
+        )
+        .optional()
+        .default([]),
+      linkedinUrl: z.string().optional().default(''),
+    }),
+    workflowOptions: z
+      .object({
+        backgroundMode: z.boolean().optional().default(false),
+        skipDuplicateCheck: z.boolean().optional().default(false),
+        skipCompanyExtraction: z.boolean().optional().default(false),
+        showConfirmation: z.boolean().optional().default(false),
+        duplicateThreshold: z.number().optional().default(0.7),
+        autoMergeThreshold: z.number().optional().default(0.9),
+        createMissingCompanies: z.boolean().optional().default(true),
+      })
+      .default({
+        backgroundMode: false,
+        skipDuplicateCheck: false,
+        skipCompanyExtraction: false,
+        showConfirmation: false,
+        duplicateThreshold: 0.7,
+        autoMergeThreshold: 0.9,
+        createMissingCompanies: true,
+      }),
+    userId: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    // Combined primary conflict validation for better performance
+    const emails = data.streamlinedData.emails || [];
+    const phones = data.streamlinedData.phones || [];
+    const videos = data.streamlinedData.meeting_ids || [];
+
+    // Check email primary conflicts
+    const emailPrimaryCount = emails.filter((e) => e.isPrimary).length;
+    if (emailPrimaryCount > 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Only one email can be marked as primary',
+        path: ['streamlinedData', 'emails'],
+      });
+    }
+
+    // Check phone primary conflicts
+    const phonePrimaryCount = phones.filter((p) => p.isPrimary).length;
+    if (phonePrimaryCount > 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Only one phone can be marked as primary',
+        path: ['streamlinedData', 'phones'],
+      });
+    }
+
+    // Check video platform primary conflicts
+    const videoPrimaryCount = videos.filter(
+      (v) => typeof v === 'object' && 'is_primary' in v && v.is_primary
+    ).length;
+    if (videoPrimaryCount > 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Only one video platform can be marked as primary',
+        path: ['streamlinedData', 'meeting_ids'],
+      });
+    }
+  });
 
 // Contact notes operations
 export const workflowAddNoteSchema = z.object({
@@ -331,6 +426,13 @@ export const settingsGetSchema = z.object({
   key: z.string().min(1),
   user_id: uuidSchema.optional(),
 });
+
+export const settingsGetAllSchema = z
+  .object({
+    user_id: uuidSchema.optional(),
+  })
+  .optional()
+  .default({});
 
 // Settings update schema - supports both single key-value and bulk updates
 // Uses passthrough() to allow any additional properties for bulk updates
@@ -621,6 +723,7 @@ export const schemas = {
   },
   settings: {
     get: settingsGetSchema,
+    getAll: settingsGetAllSchema,
     update: settingsUpdateSchema,
     batchUpdate: settingsBatchUpdateSchema,
   },

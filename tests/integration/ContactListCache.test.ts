@@ -218,7 +218,7 @@ async function applyContactListCacheMigration(
 ): Promise<void> {
   // Import and apply the migration
   const migration = await import(
-    '../../src/database/migrations/20250927-contact-list-cache'
+    '../../src/database/migrations/20251008000000-add-contact-list-cache'
   );
   await migration.up(database);
 }
@@ -238,7 +238,7 @@ async function createTestContact(contactData: {
     INSERT INTO entities (id, type, name, properties, confidence, is_current, created_at)
     VALUES (?, 'Contact', ?, ?, 1.0, 1, datetime('now'))
   `
-  ).run(id, name, JSON.stringify(contactData), 1.0);
+  ).run(id, name, JSON.stringify(contactData));
 
   return id;
 }
@@ -2369,7 +2369,7 @@ describe('Final Integration Tests', () => {
   test('101. Migration rollback works correctly', async () => {
     // Test that the down migration works
     const { down } = await import(
-      '../../src/database/migrations/20250927-contact-list-cache'
+      '../../src/database/migrations/20251008000000-add-contact-list-cache'
     );
 
     // Store current cache count

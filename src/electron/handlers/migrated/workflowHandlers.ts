@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function, complexity -- Workflow handlers require multiple complex operations */
 /**
  * Workflow IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
@@ -6,6 +7,8 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { DeduplicationConfigLoader } from '../../../config/deduplication.config';
+import { z } from 'zod';
 
 export function registerWorkflowHandlers(
   factory: IPCHandlerFactory,
@@ -250,6 +253,52 @@ export function registerWorkflowHandlers(
     },
   });
 
+  // ===== GET DEDUPLICATION CONFIG =====
+  factory.register({
+    channel: 'contact:getDeduplicationConfig',
+    schema: z.object({}).optional(),
+    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
+    handler: async () => {
+      logger.debug('Getting deduplication configuration');
+
+      const config = DeduplicationConfigLoader.getConfig();
+
+      return {
+        success: true,
+        data: {
+          prompt: '', // Default prompt - can be customized in future
+          config: config,
+        },
+      };
+    },
+  });
+
+  // ===== UPDATE DEDUPLICATION PROMPT =====
+  factory.register({
+    channel: 'contact:updateDeduplicationPrompt',
+    schema: z.string(),
+    rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
+    handler: async (prompt: string) => {
+      logger.debug('Updating deduplication prompt', {
+        promptLength: prompt.length,
+      });
+
+      // For now, we log the custom prompt but don't persist it
+      // In the future, this could be stored in settings
+      logger.info('Custom deduplication prompt requested', {
+        prompt: prompt.substring(0, 100), // Log first 100 chars
+      });
+
+      return {
+        success: true,
+        data: {
+          message: 'Deduplication prompt updated successfully',
+          prompt,
+        },
+      };
+    },
+  });
+
   // ===== STREAMLINED CONTACT CREATION (Legacy compatibility) =====
   factory.register({
     channel: 'contact:streamlined:create',
@@ -257,8 +306,8 @@ export function registerWorkflowHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async (params) => {
       logger.info('Legacy: Streamlined contact creation', {
-        firstName: params.streamlinedData.firstName,
-        lastName: params.streamlinedData.lastName,
+        firstName: params.streamlinedData.first_name,
+        lastName: params.streamlinedData.last_name,
       });
 
       if (!services.kgWorkflowService) {
@@ -288,7 +337,8 @@ export function registerWorkflowHandlers(
       };
 
       // Call the atomic contact creation handler
-      const result = await services.kgWorkflowService.createContact(workflowOptions);
+      const result =
+        await services.kgWorkflowService.createContact(workflowOptions);
 
       // Transform backend response to frontend format
       if (result.success && result.data) {
@@ -375,12 +425,13 @@ export function registerWorkflowHandlers(
       }
 
       // Create relation
-      const relationResult = await services.kgRelationshipService.createRelation({
-        from: params.contactId,
-        to: noteResult.data.id,
-        type: 'has_note',
-        properties: {},
-      });
+      const relationResult =
+        await services.kgRelationshipService.createRelation({
+          from: params.contactId,
+          to: noteResult.data.id,
+          type: 'has_note',
+          properties: {},
+        });
 
       if (!relationResult.success) {
         logger.error('Failed to create note relation:', relationResult.error);

@@ -9,6 +9,7 @@ import {
   MeetingEntitySchema,
   CompanyEntitySchema,
   ContactEntitySchema,
+  VideoConferencePlatformEntitySchema,
   validateContactFormData,
   formatZodErrors,
   isValidEmail,
@@ -16,6 +17,8 @@ import {
   type RegionalFormat,
 } from './schemas/ContactValidationSchemas';
 import { z } from 'zod';
+import { parsePhoneNumber, validatePhoneNumberLength } from 'libphonenumber-js';
+import { logger } from '../../utils/logger';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -36,7 +39,7 @@ export interface ValidationWarning {
 }
 
 export class ValidationService {
-  private region: RegionalFormat = 'AUTO';
+  private region: RegionalFormat = 'EU'; // Default to EU
 
   /**
    * Set regional format for phone number validation
@@ -46,14 +49,15 @@ export class ValidationService {
   }
 
   /**
-   * Get current regional setting (from system if AUTO)
+   * Get current regional setting (defaults to EU if AUTO)
    */
+  // eslint-disable-next-line complexity -- Regional detection requires checking multiple locale patterns
   getRegion(): RegionalFormat {
     if (this.region !== 'AUTO') {
       return this.region;
     }
 
-    // Attempt to detect region from system locale
+    // Attempt to detect region from system locale, default to EU
     try {
       const locale = Intl.DateTimeFormat().resolvedOptions().locale;
       if (locale.startsWith('en-US') || locale.startsWith('en_US')) {
@@ -61,15 +65,18 @@ export class ValidationService {
       } else if (
         locale.startsWith('en-GB') ||
         locale.startsWith('de') ||
-        locale.startsWith('fr')
+        locale.startsWith('fr') ||
+        locale.startsWith('it') ||
+        locale.startsWith('es') ||
+        locale.startsWith('ch') // Switzerland
       ) {
         return 'EU';
       }
     } catch {
-      // Fall through to AUTO
+      // Fall through to EU default
     }
 
-    return 'AUTO';
+    return 'EU'; // Default to EU
   }
   /**
    * Validate pagination parameters
@@ -139,6 +146,12 @@ export class ValidationService {
 
         case 'Meeting':
           return this.validateWithZod(MeetingEntitySchema, data);
+
+        case 'VideoConferencePlatform':
+          return this.validateWithZod(
+            VideoConferencePlatformEntitySchema,
+            data
+          );
 
         case 'Tag':
           this.validateTag(data, errors, warnings);
@@ -336,6 +349,7 @@ export class ValidationService {
     }
   }
 
+  // eslint-disable-next-line complexity -- Phone validation requires checking multiple format patterns
   private validatePhone(
     data: any,
     errors: ValidationError[],
@@ -348,14 +362,81 @@ export class ValidationService {
         message: 'Phone number is required',
         code: 'MISSING_NUMBER',
       });
-    } else {
-      // Basic phone validation (digits only after cleaning)
-      const cleaned = data.number.replace(/\D/g, '');
-      if (cleaned.length < 7 || cleaned.length > 15) {
+      return;
+    }
+
+    // Get region (defaults to EU)
+    const region = this.getRegion();
+    const countryCode =
+      data.country_code || (region === 'US' ? 'US' : undefined);
+
+    try {
+      // Parse with libphonenumber-js
+      const phoneNumber = parsePhoneNumber(data.number, countryCode);
+
+      if (!phoneNumber) {
+        errors.push({
+          field: 'number',
+          message: `Could not parse phone number for ${region} region`,
+          code: 'PARSE_FAILED',
+        });
+        return;
+      }
+
+      // Validate phone number
+      if (!phoneNumber.isValid()) {
+        // Provide helpful error with possible countries
+        const possibleCountries = phoneNumber.getPossibleCountries();
+        const message =
+          possibleCountries.length > 0
+            ? `Invalid phone number. Expected format for ${possibleCountries.join(', ')}`
+            : 'Invalid phone number format';
+
+        errors.push({
+          field: 'number',
+          message,
+          code: 'INVALID_NUMBER',
+        });
+        return;
+      }
+
+      // Check length using E.164 format
+      const e164 = phoneNumber.number;
+      if (e164.length < 7) {
         warnings.push({
           field: 'number',
-          message: 'Phone number length seems unusual',
-          code: 'UNUSUAL_LENGTH',
+          message: 'Phone number may be too short',
+          code: 'TOO_SHORT',
+        });
+      }
+    } catch (error) {
+      // Only catch libphonenumber-js specific errors
+      const errorMessage = (error as Error).message;
+
+      if (errorMessage.includes('Invalid country')) {
+        errors.push({
+          field: 'country_code',
+          message: `Invalid country code: ${countryCode}`,
+          code: 'INVALID_COUNTRY',
+        });
+        return;
+      }
+
+      // Fallback validation for length
+      const lengthResult = validatePhoneNumberLength(data.number, countryCode);
+      if (lengthResult) {
+        errors.push({
+          field: 'number',
+          message: `Phone validation failed: ${lengthResult}`,
+          code: lengthResult,
+        });
+      } else {
+        // Unexpected error - log and re-throw
+        logger.error('Phone validation unexpected error:', error as Error);
+        errors.push({
+          field: 'number',
+          message: 'Unable to validate phone number',
+          code: 'VALIDATION_ERROR',
         });
       }
     }

@@ -48,6 +48,7 @@ export class IPCHandlerFactory {
   /**
    * Register a type-safe IPC handler with automatic error handling
    */
+  // eslint-disable-next-line max-lines-per-function -- Handler registration requires comprehensive error handling and validation
   register<TParams, TResult>(config: IPCHandlerConfig<TParams, TResult>): void {
     const { channel, schema, requireAuth, rateLimit, handler } = config;
 
@@ -67,6 +68,7 @@ export class IPCHandlerFactory {
 
     ipcMain.handle(
       channel,
+      // eslint-disable-next-line complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
       async (event: IpcMainInvokeEvent, params: unknown) => {
         const startTime = Date.now();
 
@@ -116,16 +118,20 @@ export class IPCHandlerFactory {
           if (schema) {
             const validation = schema.safeParse(params);
             if (!validation.success) {
+              const validationDetails = this.formatValidationErrors(
+                validation.error.issues
+              );
               logger.warn(`Invalid parameters for ${channel}`, {
                 requestId: requestContext.requestId,
                 correlationId: requestContext.correlationId,
                 errors: validation.error.issues,
+                params: params, // Log the actual parameters for debugging
               });
               return {
                 success: false,
-                error: 'Invalid request parameters',
+                error: `Invalid request parameters: ${validationDetails.join(', ')}`,
                 code: 'VALIDATION_ERROR',
-                details: this.formatValidationErrors(validation.error.issues),
+                details: validationDetails,
                 correlationId: requestContext.correlationId,
                 requestId: requestContext.requestId,
               };

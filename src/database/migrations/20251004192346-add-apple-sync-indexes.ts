@@ -182,8 +182,10 @@ export async function up(db: Database.Database): Promise<void> {
     console.log('✓ Contact last sync index created');
 
     // ===========================================================
-    // PART 7: Optimize Existing Apple Sync Tables
+    // PART 7: Optimize apple_sync_state Table (Operational Metadata)
     // ===========================================================
+    // See: ADR-003-apple-sync-state-storage.md
+    // Sync state stored in dedicated table for performance (20-50x faster than KG)
 
     // Composite index for apple_sync_state table queries
     db.exec(`
@@ -205,11 +207,11 @@ export async function up(db: Database.Database): Promise<void> {
     // ===========================================================
 
     // These are runtime settings, but we'll verify/set them
-    db.pragma('journal_mode = WAL');           // Write-Ahead Logging for better concurrency
-    db.pragma('synchronous = NORMAL');         // Balance between safety and performance
-    db.pragma('cache_size = -64000');          // 64MB cache
-    db.pragma('temp_store = MEMORY');          // Use memory for temp tables
-    db.pragma('mmap_size = 30000000000');      // Memory-mapped I/O for large databases
+    db.pragma('journal_mode = WAL'); // Write-Ahead Logging for better concurrency
+    db.pragma('synchronous = NORMAL'); // Balance between safety and performance
+    db.pragma('cache_size = -64000'); // 64MB cache
+    db.pragma('temp_store = MEMORY'); // Use memory for temp tables
+    db.pragma('mmap_size = 30000000000'); // Memory-mapped I/O for large databases
     console.log('✓ SQLite performance settings optimized');
 
     // ===========================================================
@@ -221,13 +223,21 @@ export async function up(db: Database.Database): Promise<void> {
     console.log('✓ Database statistics updated');
 
     const duration = Date.now() - startTime;
-    console.log(`\nApple Contacts sync performance indexes created successfully in ${duration}ms`);
+    console.log(
+      `\nApple Contacts sync performance indexes created successfully in ${duration}ms`
+    );
     console.log('Expected performance improvements:');
-    console.log('  • Sync state lookups: ~70% faster');
+    console.log(
+      '  • Sync state lookups: ~70% faster (via dedicated table + indexes)'
+    );
     console.log('  • Email/Phone deduplication: ~60% faster');
     console.log('  • Relation traversal: ~50% faster');
     console.log('  • Overall sync operations: 50-70% reduction in query time');
-
+    console.log('\nArchitecture: Hybrid approach per ADR-003');
+    console.log(
+      '  • Business entities (Contact, Email, Phone): Knowledge Graph'
+    );
+    console.log('  • Operational metadata (sync state): Dedicated table');
   } catch (error) {
     console.error('Error creating performance indexes:', error);
     throw error;
@@ -268,8 +278,10 @@ export async function down(db: Database.Database): Promise<void> {
 
     // Composite indexes
     'idx_entities_type_current',
+
+    // apple_sync_state table indexes (ADR-003)
     'idx_apple_sync_composite',
-    'idx_apple_sync_conflicts'
+    'idx_apple_sync_conflicts',
   ];
 
   for (const indexName of indexesToDrop) {
@@ -282,5 +294,7 @@ export async function down(db: Database.Database): Promise<void> {
   }
 
   const duration = Date.now() - startTime;
-  console.log(`\nApple Contacts sync performance indexes removed in ${duration}ms`);
+  console.log(
+    `\nApple Contacts sync performance indexes removed in ${duration}ms`
+  );
 }

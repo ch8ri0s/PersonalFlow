@@ -1,10 +1,13 @@
-import React, { useState, useEffect, createContext } from 'react';
+import React, { useEffect, createContext } from 'react';
 import { ConfirmationModalProvider } from './contexts/ConfirmationModalContext';
 import { useStartupOptimization } from './hooks/app/useStartupOptimization';
 
 // i18n setup
 import './i18n';
 import { initializeLanguageFromSettings } from './i18n';
+
+// Toast styles
+import './styles/toast.css';
 
 // Layout
 import { AppRoutes } from './layout/AppRoutes';

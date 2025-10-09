@@ -40,7 +40,6 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     settings,
     isLoading,
     isSaving,
-    saveMessage,
     setActiveTab,
     setShowPromptModal,
     setSelectedPromptCategory,
@@ -66,7 +65,6 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     >
       <SettingsHeader
         isSaving={isSaving}
-        saveMessage={saveMessage}
         searchQuery={searchQuery}
         onSearch={handleSearch}
       />

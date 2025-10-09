@@ -14,6 +14,7 @@ import { DeduplicationStep } from './steps/DeduplicationStep';
 import { CompanyStep } from './steps/CompanyStep';
 import { logger } from '../../utils/logger';
 import { sanitizeText } from '../../utils/sanitizer';
+import { useToast, truncate } from '../../hooks/useToast';
 
 export interface ContactModalProps {
   mode: 'create' | 'update';
@@ -74,11 +75,13 @@ export const ContactModal: React.FC<ContactModalProps> = ({
   const [contactData, setContactData] = useState(initialData);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [workflowData, setWorkflowData] = useState<any>({});
-  const [_stepStates, _setStepStates] = useState<any>({}); // Store step internal states
 
   // Track previous values to prevent unnecessary resets
   const prevOpenRef = useRef(open);
   const prevInitialDataRef = useRef(initialData);
+
+  // Toast notifications
+  const toast = useToast();
 
   // Reset when modal opens or when initialData genuinely changes
   useEffect(() => {
@@ -248,6 +251,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     const validEmails = (sanitizedInformation.emails || []).filter((e: any) => e.value && e.value.trim());
     const validPhones = (sanitizedInformation.phones || []).filter((p: any) => p.value && p.value.trim());
 
+    // Transform to snake_case for backend compatibility
     const transformedContactData = {
       first_name: sanitizedInformation.firstName,
       last_name: sanitizedInformation.lastName,
@@ -282,13 +286,36 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     setIsSubmitting(true);
     try {
       await onSubmit(submissionData);
+
+      // Show success toast with sanitized contact name
+      const rawContactName = `${transformedContactData.first_name || ''} ${transformedContactData.last_name || ''}`.trim();
+      const contactName = rawContactName ? truncate(sanitizeText(rawContactName), 50) : 'Contact';
+
+      toast.success(
+        mode === 'create' ? 'Contact created successfully' : 'Contact updated successfully',
+        {
+          description: mode === 'create'
+            ? `${contactName} has been added to your contacts`
+            : `${contactName}'s information has been updated`
+        }
+      );
+
       onOpenChange(false);
     } catch (error) {
       logger.error('ContactModal: Submission failed', { error });
+
+      // Show error toast with sanitized error message
+      const errorMessage = error instanceof Error ? sanitizeText(error.message) : 'An unexpected error occurred. Please try again.';
+      toast.error(
+        mode === 'create' ? 'Failed to create contact' : 'Failed to update contact',
+        {
+          description: errorMessage
+        }
+      );
     } finally {
       setIsSubmitting(false);
     }
-  }, [contactData, workflowData, mode, onSubmit, onOpenChange, sanitizeContactData]);
+  }, [contactData, workflowData, mode, onSubmit, onOpenChange, sanitizeContactData, toast]);
 
   const handleClose = useCallback(() => {
     if (!isSubmitting) {

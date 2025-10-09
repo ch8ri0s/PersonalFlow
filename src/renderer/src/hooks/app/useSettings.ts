@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { useToast } from '../useToast';
 // Removed: import { useSafeApiCall } from './useServiceReadiness';
 
 export interface Settings {
@@ -25,6 +26,27 @@ export interface Settings {
   gmailConnected: boolean;
   gmailEmail?: string;
 }
+
+// Map UI setting keys to backend setting keys (dotted notation)
+const SETTING_KEY_MAP: Record<keyof Settings, string> = {
+  language: 'app.language',
+  theme: 'app.theme',
+  contactsPerPage: 'app.contactsPerPage',
+  companiesPerPage: 'app.companiesPerPage',
+  showColumnStats: 'app.showColumnStats',
+  aiModel: 'ai.model',
+  openaiApiKey: 'ai.openaiApiKey',
+  customPrompts: 'ai.customPrompts',
+  debugTraces: 'privacy.debugTraces',
+  opikEnabled: 'privacy.opikEnabled',
+  gmailConnected: 'integrations.gmailConnected',
+  gmailEmail: 'integrations.gmailEmail',
+};
+
+// Reverse map for loading: backend key -> UI key
+const BACKEND_TO_UI_KEY_MAP: Record<string, keyof Settings> = Object.fromEntries(
+  Object.entries(SETTING_KEY_MAP).map(([uiKey, backendKey]) => [backendKey, uiKey as keyof Settings])
+) as Record<string, keyof Settings>;
 
 export interface Message {
   type: 'success' | 'error' | 'info';
@@ -63,6 +85,10 @@ export const useSettings = (
     useState<IntegrationStatus | null>(null);
   const [macContactsStatus, setMacContactsStatus] =
     useState<IntegrationStatus | null>(null);
+
+  // Toast notifications
+  const toast = useToast();
+
   // Don't use safeCall for settings - settings should always be available
   // const { safeCall } = useSafeApiCall();
 
@@ -79,9 +105,18 @@ export const useSettings = (
       const result = await window.kg.invoke('kg:settings:get-all');
 
       if (result.success && result.data) {
+        // Map backend keys to UI keys
+        const mappedSettings: Partial<Settings> = {};
+        for (const [backendKey, value] of Object.entries(result.data)) {
+          const uiKey = BACKEND_TO_UI_KEY_MAP[backendKey];
+          if (uiKey) {
+            (mappedSettings as any)[uiKey] = value;
+          }
+        }
+
         setSettings((prevSettings) => ({
           ...prevSettings,
-          ...result.data,
+          ...mappedSettings,
         }));
       }
 
@@ -147,8 +182,17 @@ export const useSettings = (
       try {
         setIsSaving(true);
 
+        // Map UI keys to backend keys before saving
+        const backendSettings: Record<string, any> = {};
+        for (const [uiKey, value] of Object.entries(settingsToSave)) {
+          const backendKey = SETTING_KEY_MAP[uiKey as keyof Settings];
+          if (backendKey) {
+            backendSettings[backendKey] = value;
+          }
+        }
+
         // Only send the partial settings to avoid schema validation issues
-        const result = await window.kg.settings.update(settingsToSave);
+        const result = await window.kg.settings.update(backendSettings);
 
         // Handle ServiceResult format
         const isSuccess =
@@ -161,7 +205,11 @@ export const useSettings = (
           // Update local state with merged settings
           const updatedSettings = { ...settings, ...settingsToSave };
           setSettings(updatedSettings);
-          showMessage('success', 'Settings saved');
+
+          // Show toast notification instead of inline message
+          toast.success('Settings saved', {
+            description: 'Your preferences have been updated successfully'
+          });
         } else {
           const errorMessage =
             result &&
@@ -174,13 +222,17 @@ export const useSettings = (
         }
       } catch (error) {
         logger.error('Failed to save settings:', error as any);
-        showMessage('error', 'Failed to save settings');
+
+        // Show error toast
+        toast.error('Failed to save settings', {
+          description: error instanceof Error ? error.message : 'An unexpected error occurred'
+        });
         throw error;
       } finally {
         setIsSaving(false);
       }
     },
-    [settings]
+    [settings, toast]
   );
 
   const saveSettings = async (newSettings: Partial<Settings>) => {
@@ -191,8 +243,17 @@ export const useSettings = (
     try {
       setIsSaving(true);
 
+      // Map UI keys to backend keys before saving
+      const backendSettings: Record<string, any> = {};
+      for (const [uiKey, value] of Object.entries(newSettings)) {
+        const backendKey = SETTING_KEY_MAP[uiKey as keyof Settings];
+        if (backendKey) {
+          backendSettings[backendKey] = value;
+        }
+      }
+
       // Only send the partial settings to avoid schema validation issues
-      const result = await window.kg.settings.update(newSettings);
+      const result = await window.kg.settings.update(backendSettings);
 
       // Handle ServiceResult format
       const isSuccess =
@@ -205,7 +266,11 @@ export const useSettings = (
         // Update local state with merged settings
         const updatedSettings = { ...settings, ...newSettings };
         setSettings(updatedSettings);
-        showMessage('success', 'Settings saved successfully');
+
+        // Show toast notification
+        toast.success('Settings saved', {
+          description: 'Your preferences have been updated successfully'
+        });
       } else {
         const errorMessage =
           result &&
@@ -218,7 +283,11 @@ export const useSettings = (
       }
     } catch (error) {
       logger.error('Failed to save settings:', error as any);
-      showMessage('error', 'Failed to save settings');
+
+      // Show error toast
+      toast.error('Failed to save settings', {
+        description: error instanceof Error ? error.message : 'An unexpected error occurred'
+      });
     } finally {
       setIsSaving(false);
     }
@@ -306,13 +375,21 @@ export const useSettings = (
         } else if (serviceId === 'macContacts') {
           await loadMacContactsStatus();
         }
-        showMessage('success', `${serviceId} connected successfully`);
+
+        // Show success toast
+        toast.success(`${serviceId} connected`, {
+          description: 'Your integration has been set up successfully'
+        });
       } else {
         throw new Error(result.error || 'Connection failed');
       }
     } catch (error) {
       logger.error(`Failed to connect ${serviceId}:`, error as any);
-      showMessage('error', `Failed to connect ${serviceId}`);
+
+      // Show error toast
+      toast.error(`Failed to connect ${serviceId}`, {
+        description: error instanceof Error ? error.message : 'Please check your credentials and try again'
+      });
       throw error;
     }
   };
@@ -328,13 +405,21 @@ export const useSettings = (
         } else if (serviceId === 'macContacts') {
           setMacContactsStatus({ connected: false });
         }
-        showMessage('success', `${serviceId} disconnected successfully`);
+
+        // Show success toast
+        toast.success(`${serviceId} disconnected`, {
+          description: 'Your integration has been removed'
+        });
       } else {
         throw new Error(result.error || 'Disconnection failed');
       }
     } catch (error) {
       logger.error(`Failed to disconnect ${serviceId}:`, error as any);
-      showMessage('error', `Failed to disconnect ${serviceId}`);
+
+      // Show error toast
+      toast.error(`Failed to disconnect ${serviceId}`, {
+        description: error instanceof Error ? error.message : 'An unexpected error occurred'
+      });
       throw error;
     }
   };
@@ -360,13 +445,21 @@ export const useSettings = (
         } else if (serviceId === 'macContacts') {
           await loadMacContactsStatus();
         }
-        showMessage('success', `${serviceId} refreshed successfully`);
+
+        // Show success toast
+        toast.success(`${serviceId} refreshed`, {
+          description: 'Integration status has been updated'
+        });
       } else {
         throw new Error(result.error || 'Refresh failed');
       }
     } catch (error) {
       logger.error(`Failed to refresh ${serviceId}:`, error as any);
-      showMessage('error', `Failed to refresh ${serviceId}`);
+
+      // Show error toast
+      toast.error(`Failed to refresh ${serviceId}`, {
+        description: error instanceof Error ? error.message : 'An unexpected error occurred'
+      });
       throw error;
     }
   };

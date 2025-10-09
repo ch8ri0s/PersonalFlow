@@ -1,22 +1,16 @@
 /**
  * SettingsHeader - Header component for Settings page
+ * Updated to use toast notifications instead of inline alerts
  */
 
 import React from 'react';
 import { Save } from 'lucide-react';
 import { Button } from '../../ui';
-import { Alert, AlertDescription } from '../../ui';
 import SettingsSearch from '../../components/settings/components/SettingsSearch';
 import useTranslation from '../../hooks/useTranslation';
 
-interface Message {
-  type: 'success' | 'error' | 'info';
-  text: string;
-}
-
 interface SettingsHeaderProps {
   isSaving: boolean;
-  saveMessage: Message | null;
   searchQuery: string;
   onSearch: (query: string) => void;
   onSave?: () => void;
@@ -24,7 +18,6 @@ interface SettingsHeaderProps {
 
 export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
   isSaving,
-  saveMessage,
   searchQuery,
   onSearch,
   onSave,
@@ -62,16 +55,6 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
           />
         </div>
       </div>
-
-      {saveMessage && (
-        <Alert
-          className={
-            saveMessage.type === 'error' ? 'border-red-500' : 'border-green-500'
-          }
-        >
-          <AlertDescription>{saveMessage.text}</AlertDescription>
-        </Alert>
-      )}
     </div>
   );
 };

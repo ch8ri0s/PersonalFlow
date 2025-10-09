@@ -23,7 +23,8 @@ export interface Services {
   kgSettingsService: any | null;      // SettingsService - settings as KG entities
   kgUserService: any | null;          // UserService - user management as KG entities
 
-  // Integration Services (still in use)
+  // INTEGRATION SERVICES
+  appleSyncService: any | null;       // AppleContactsSyncService - Apple Contacts sync
   postHogAnalyticsService: any | null; // PostHog analytics integration
   gmailService: any | null;            // Gmail integration
   linkedInService: any | null;         // LinkedIn integration

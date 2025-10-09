@@ -43,13 +43,9 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
 };
 
 // Reverse map for loading: backend key -> UI key
-const BACKEND_TO_UI_KEY_MAP: Record<string, keyof Settings> =
-  Object.fromEntries(
-    Object.entries(SETTING_KEY_MAP).map(([uiKey, backendKey]) => [
-      backendKey,
-      uiKey as keyof Settings,
-    ])
-  ) as Record<string, keyof Settings>;
+const BACKEND_TO_UI_KEY_MAP: Record<string, keyof Settings> = Object.fromEntries(
+  Object.entries(SETTING_KEY_MAP).map(([uiKey, backendKey]) => [backendKey, uiKey as keyof Settings])
+) as Record<string, keyof Settings>;
 
 export interface Message {
   type: 'success' | 'error' | 'info';
@@ -85,44 +81,33 @@ export const useSettings = (
   /**
    * Map backend settings to UI settings format
    */
-  const mapBackendToUI = useCallback(
-    (backendSettings: Record<string, any>): Partial<Settings> => {
-      const mapped: Partial<Settings> = {};
-      for (const [backendKey, value] of Object.entries(backendSettings)) {
-        const uiKey = BACKEND_TO_UI_KEY_MAP[backendKey];
-        if (uiKey) {
-          (mapped as any)[uiKey] = value;
-          logger.info(
-            `[USE-SETTINGS] Mapped ${backendKey} -> ${uiKey} =`,
-            value
-          );
-        } else {
-          logger.warn(
-            `[USE-SETTINGS] No UI key mapping for backend key: ${backendKey}`
-          );
-        }
+  const mapBackendToUI = useCallback((backendSettings: Record<string, any>): Partial<Settings> => {
+    const mapped: Partial<Settings> = {};
+    for (const [backendKey, value] of Object.entries(backendSettings)) {
+      const uiKey = BACKEND_TO_UI_KEY_MAP[backendKey];
+      if (uiKey) {
+        (mapped as any)[uiKey] = value;
+        logger.info(`[USE-SETTINGS] Mapped ${backendKey} -> ${uiKey} =`, value);
+      } else {
+        logger.warn(`[USE-SETTINGS] No UI key mapping for backend key: ${backendKey}`);
       }
-      return mapped;
-    },
-    []
-  );
+    }
+    return mapped;
+  }, []);
 
   /**
    * Map UI settings to backend settings format
    */
-  const mapUIToBackend = useCallback(
-    (uiSettings: Partial<Settings>): Record<string, any> => {
-      const mapped: Record<string, any> = {};
-      for (const [uiKey, value] of Object.entries(uiSettings)) {
-        const backendKey = SETTING_KEY_MAP[uiKey as keyof Settings];
-        if (backendKey) {
-          mapped[backendKey] = value;
-        }
+  const mapUIToBackend = useCallback((uiSettings: Partial<Settings>): Record<string, any> => {
+    const mapped: Record<string, any> = {};
+    for (const [uiKey, value] of Object.entries(uiSettings)) {
+      const backendKey = SETTING_KEY_MAP[uiKey as keyof Settings];
+      if (backendKey) {
+        mapped[backendKey] = value;
       }
-      return mapped;
-    },
-    []
-  );
+    }
+    return mapped;
+  }, []);
 
   /**
    * Show a message to the user
@@ -158,10 +143,7 @@ export const useSettings = (
 
       if (result.success && result.data) {
         const mappedSettings = mapBackendToUI(result.data);
-        logger.info(
-          '[USE-SETTINGS] Setting state with mapped settings:',
-          mappedSettings
-        );
+        logger.info('[USE-SETTINGS] Setting state with mapped settings:', mappedSettings);
         setSettings((prev) => ({ ...prev, ...mappedSettings }));
       }
     } catch (error) {
@@ -223,10 +205,7 @@ export const useSettings = (
 
         if (showToast) {
           toast.error('Failed to save settings', {
-            description:
-              error instanceof Error
-                ? error.message
-                : 'An unexpected error occurred',
+            description: error instanceof Error ? error.message : 'An unexpected error occurred',
           });
         }
         throw error;

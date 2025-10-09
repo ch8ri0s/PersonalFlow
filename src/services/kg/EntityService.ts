@@ -27,6 +27,9 @@ export type EntityType =
   | 'Preference'
   | 'Consent'
   | 'Integration'
+  // Sync state entities
+  | 'SyncState'
+  | 'SyncConfig'
   // Platform entities
   | 'VideoConferencePlatform'
   | 'EmailProvider';

@@ -8,27 +8,27 @@ import Sidebar from '../components/sidebar';
 import { Toolbar } from '../components/Toolbar/Toolbar';
 
 // Heavy components (lazy loaded for optimal performance)
-const ContextualDrawer = lazy(() => 
+const ContextualDrawer = lazy(() =>
   import('../components/Drawer').then(m => ({ default: m.ContextualDrawer }))
 );
 
-const FeedbackWidget = lazy(() => 
+const FeedbackWidget = lazy(() =>
   import('../components/FeedbackWidget')
 );
 
-const StreamlinedContactModal = lazy(() => 
+const StreamlinedContactModal = lazy(() =>
   import('../components/contact/StreamlinedContactModal').then(m => ({ default: m.StreamlinedContactModal }))
 );
 
-const AIAssistantPanel = lazy(() => 
+const AIAssistantPanel = lazy(() =>
   import('../components/AIAssistant').then(m => ({ default: m.AIAssistantPanel }))
 );
 
-const CompanyIntelligencePanel = lazy(() => 
+const CompanyIntelligencePanel = lazy(() =>
   import('../components/AIAssistant').then(m => ({ default: m.CompanyIntelligencePanel }))
 );
 
-const UpdateNotification = lazy(() => 
+const UpdateNotification = lazy(() =>
   import('../components/UpdateNotification').then(m => ({ default: m.UpdateNotification }))
 );
 
@@ -42,15 +42,25 @@ import { SidebarContext } from '../App';
 
 // Utils
 import { logger } from '../utils/logger';
+import {
+  isContactDetailPage,
+  isCompaniesPage,
+  getSidebarVariant,
+  getCurrentPage,
+  getPageMetadata,
+} from '../utils/routeMetadata';
+import { getToastConfig } from '../config/toastConfig';
 
 interface AppLayoutProps {
   children: React.ReactNode;
 }
 
-// eslint-disable-next-line complexity, max-lines-per-function
-export const AppLayout: React.FC<AppLayoutProps> = ({
-  children,
-}) => {
+/**
+ * AppLayout Component
+ * Main application layout with sidebar, toolbar, and content area
+ */
+// eslint-disable-next-line max-lines-per-function -- Layout orchestrator requires coordination of multiple components
+export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const location = useLocation();
   const { tNavigation, tTooltips } = useTranslation();
 
@@ -69,29 +79,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     setShowGlobalAddModal,
   } = useAppState();
 
-  // Check if current page is contact details page
-  const isContactDetailPage =
-    location.pathname.startsWith('/contacts/') &&
-    !location.pathname.includes('/edit') &&
-    !location.pathname.includes('/new');
+  // Route-based flags
+  const isContactDetail = isContactDetailPage(location.pathname);
+  const isCompanies = isCompaniesPage(location.pathname);
 
-  // Check if current page is companies page
-  const isCompaniesPage =
-    location.pathname.startsWith('/companies') ||
-    location.pathname.startsWith('/organizations');
+  // Page metadata
+  const { title, tooltip: infoTooltip } = getPageMetadata(
+    location.pathname,
+    tNavigation,
+    tTooltips
+  );
 
-  // Get current page for AI Assistant context
-  const getCurrentPage = () => {
-    const path = location.pathname;
-    if (path === '/') return 'dashboard';
-    if (path === '/contacts') return 'contacts';
-    if (isContactDetailPage) return 'contact-detail';
-    if (path.startsWith('/contacts')) return 'contacts';
-    if (isCompaniesPage) return 'companies';
-    if (path.startsWith('/network')) return 'network';
-    if (path.startsWith('/settings')) return 'settings';
-    return 'dashboard';
+  // Sidebar context value
+  const sidebarContextValue = {
+    detailsSidebarOpen: appState.detailsSidebarOpen,
+    enhancementSidebarOpen: appState.enhancementSidebarOpen,
+    aiSidebarOpen: appState.aiSidebarOpen,
+    aiAssistantOpen: appState.aiAssistantOpen,
+    setDetailsSidebarOpen,
+    setEnhancementSidebarOpen,
+    setAiSidebarOpen,
+    setAiAssistantOpen,
   };
+
+  // Toast configuration
+  const toastConfig = getToastConfig(isDarkMode);
 
   // Update CSS variable when AI assistant width changes
   useEffect(() => {
@@ -107,7 +119,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
-    if (isContactDetailPage) {
+    if (isContactDetail) {
       document.body.classList.add('contact-details-page');
       document.body.classList.toggle(
         'enhancement-sidebar-open',
@@ -126,45 +138,28 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         'enhancement-sidebar-open'
       );
     };
-  }, [isContactDetailPage, appState.enhancementSidebarOpen]);
+  }, [isContactDetail, appState.enhancementSidebarOpen]);
 
-
-  // Determine page title and infoTooltip based on route
-  let title = '';
-  let infoTooltip = '';
-  if (location.pathname.startsWith('/dashboard')) {
-    title = tNavigation('dashboard');
-    infoTooltip = tTooltips('dashboard');
-  } else if (location.pathname.startsWith('/contacts')) {
-    title = tNavigation('contacts');
-    infoTooltip = tTooltips('contacts');
-  } else if (location.pathname.startsWith('/organizations')) {
-    title = tNavigation('companies');
-    infoTooltip = tTooltips('companies');
-  } else if (location.pathname.startsWith('/settings')) {
-    title = tNavigation('settings');
-    infoTooltip = tTooltips('settings');
-  }
-
-  // Sidebar context value
-  const sidebarContextValue = {
-    detailsSidebarOpen: appState.detailsSidebarOpen,
-    enhancementSidebarOpen: appState.enhancementSidebarOpen,
-    aiSidebarOpen: appState.aiSidebarOpen,
-    aiAssistantOpen: appState.aiAssistantOpen,
-    setDetailsSidebarOpen,
-    setEnhancementSidebarOpen,
-    setAiSidebarOpen,
-    setAiAssistantOpen,
+  /**
+   * Handle global contact creation success
+   */
+  const handleContactCreated = (result: any) => {
+    logger.info('Global contact created successfully', { result });
+    setShowGlobalAddModal(false);
+    // Clear cache to refresh data
+    import('../services/UnifiedDataService').then(({ dataService }) => {
+      dataService.clearCache('contact');
+      logger.debug('Cleared contact cache after global contact creation');
+    });
   };
 
   return (
     <SidebarContext.Provider value={sidebarContextValue}>
       <div
         className={`flex h-screen w-screen bg-background ${
-          isContactDetailPage && appState.enhancementSidebarOpen
+          isContactDetail && appState.enhancementSidebarOpen
             ? 'contact-details-page enhancement-sidebar-open'
-            : isContactDetailPage
+            : isContactDetail
               ? 'contact-details-page'
               : ''
         } ${appState.aiAssistantOpen ? 'ai-assistant-open' : ''}`}
@@ -173,17 +168,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           collapsed={sidebarCollapsed}
           currentPath={location.pathname}
           onCollapse={toggleSidebar}
-          contextVariant={
-            isCompaniesPage
-              ? 'companies'
-              : location.pathname.startsWith('/contacts')
-                ? 'contacts'
-                : location.pathname.startsWith('/network')
-                  ? 'network'
-                  : location.pathname.startsWith('/settings')
-                    ? 'settings'
-                    : 'default'
-          }
+          contextVariant={getSidebarVariant(location.pathname, isCompanies)}
           density={sidebarDensity}
         />
 
@@ -222,7 +207,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
 
         {/* AI Assistant Panel or Company Intelligence Panel */}
-        {isCompaniesPage ? (
+        {isCompanies ? (
           <Suspense fallback={<div />}>
             <CompanyIntelligencePanel
               isOpen={appState.aiAssistantOpen}
@@ -235,7 +220,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             <AIAssistantPanel
               isOpen={appState.aiAssistantOpen}
               onClose={() => setAiAssistantOpen(false)}
-              currentPage={getCurrentPage()}
+              currentPage={getCurrentPage(location.pathname, isContactDetail, isCompanies)}
               selectedData={null}
               onWidthChange={setAiAssistantWidth}
             />
@@ -252,15 +237,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <StreamlinedContactModal
             open={appState.showGlobalAddModal}
             onOpenChange={setShowGlobalAddModal}
-            onSuccess={(result) => {
-              logger.info('Global contact created successfully', { result });
-              setShowGlobalAddModal(false);
-              // Trigger data refresh for all pages by clearing cache
-              import('../services/UnifiedDataService').then(({ dataService }) => {
-                dataService.clearCache('contact');
-                logger.debug('Cleared contact cache after global contact creation');
-              });
-            }}
+            onSuccess={handleContactCreated}
             mode="simple"
           />
         </Suspense>
@@ -271,53 +248,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         </Suspense>
 
         {/* Toast Notifications */}
-        <Toaster
-          position="top-right"
-          toastOptions={{
-            // Base duration for all toasts
-            duration: 4000,
-            // Custom styles with theme support
-            className: '',
-            style: {
-              marginTop: '80px', // Offset to clear navbar
-              borderRadius: '8px',
-              background: isDarkMode ? '#1f2937' : '#ffffff',
-              color: isDarkMode ? '#f3f4f6' : '#111827',
-              border: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
-            },
-            // Success toast styling
-            success: {
-              duration: 4000,
-              iconTheme: {
-                primary: '#10b981',
-                secondary: '#ffffff',
-              },
-            },
-            // Error toast styling
-            error: {
-              duration: 6000, // Longer duration for errors
-              iconTheme: {
-                primary: '#ef4444',
-                secondary: '#ffffff',
-              },
-            },
-            // Loading toast styling
-            loading: {
-              iconTheme: {
-                primary: '#64748b',
-                secondary: '#ffffff',
-              },
-            },
-          }}
-          // Container configuration
-          containerStyle={{
-            top: 20,
-            right: 20,
-          }}
-          containerClassName="toast-container"
-          reverseOrder={false}
-          gutter={8}
-        />
+        <Toaster {...toastConfig} />
       </div>
     </SidebarContext.Provider>
   );

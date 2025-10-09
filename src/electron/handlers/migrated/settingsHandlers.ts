@@ -36,10 +36,9 @@ export function registerSettingsHandlers(
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.info(
-        '[SETTINGS-UPDATE-HANDLER] Received params:',
-        JSON.stringify(params, null, 2)
-      );
+      logger.info('[SETTINGS-UPDATE-HANDLER] Received params:', {
+        params: JSON.stringify(params, null, 2),
+      });
 
       // Check if it's a single key-value update or bulk update
       if ('key' in params && 'value' in params) {
@@ -55,10 +54,9 @@ export function registerSettingsHandlers(
         if (!result) {
           throw new Error('Settings service not available');
         }
-        logger.info(
-          '[SETTINGS-UPDATE-HANDLER] Single update result:',
-          JSON.stringify(result, null, 2)
-        );
+        logger.info('[SETTINGS-UPDATE-HANDLER] Single update result:', {
+          result: JSON.stringify(result, null, 2),
+        });
         return result;
       } else {
         // Bulk update - params is an object with multiple settings
@@ -70,10 +68,9 @@ export function registerSettingsHandlers(
         if (!result) {
           throw new Error('Settings service not available');
         }
-        logger.info(
-          '[SETTINGS-UPDATE-HANDLER] Bulk update result:',
-          JSON.stringify(result, null, 2)
-        );
+        logger.info('[SETTINGS-UPDATE-HANDLER] Bulk update result:', {
+          result: JSON.stringify(result, null, 2),
+        });
         return result;
       }
     },

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
 import useTranslation from '../../hooks/useTranslation';
+import { changeLanguage } from '../../i18n';
 
 // Import panels
 import IntegrationsPanel from '../../components/settings/panels/IntegrationsPanel';
@@ -75,6 +76,10 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
               Object.entries(changes).forEach(([key, value]) => {
                 updateSetting(key, value);
               });
+            }}
+            onLanguageChange={async (language) => {
+              // Change the i18n language immediately for UI update
+              await changeLanguage(language);
             }}
           />
         </TabsContent>

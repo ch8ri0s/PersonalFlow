@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Settings service requires comprehensive settings, preferences, and consent management */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
@@ -154,10 +155,16 @@ export class SettingsService extends BaseService {
         } = options;
 
         // Check if setting already exists
+        // IMPORTANT: For global settings (no user_id), we need to filter properly
+        const searchProperties: Record<string, any> = { key };
+        if (user_id !== undefined) {
+          searchProperties.user_id = user_id;
+        }
+
         const existingResult = await this.entityService.queryEntities(
           {
             type: 'Setting',
-            properties: { key, user_id },
+            properties: searchProperties,
             limit: 1,
           },
           {
@@ -800,6 +807,7 @@ export class SettingsService extends BaseService {
 
   // Private helper methods
 
+  // eslint-disable-next-line max-lines-per-function -- Default settings initialization requires comprehensive configuration
   private async initializeDefaultSettings(): Promise<void> {
     const defaultSettings = [
       {
@@ -817,6 +825,27 @@ export class SettingsService extends BaseService {
         is_user_configurable: true,
       },
       {
+        key: 'app.contactsPerPage',
+        value: 20,
+        category: 'ui',
+        description: 'Number of contacts per page',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.companiesPerPage',
+        value: 20,
+        category: 'ui',
+        description: 'Number of companies per page',
+        is_user_configurable: true,
+      },
+      {
+        key: 'app.showColumnStats',
+        value: true,
+        category: 'ui',
+        description: 'Show column statistics in tables',
+        is_user_configurable: true,
+      },
+      {
         key: 'privacy.analytics_enabled',
         value: false,
         category: 'privacy',
@@ -829,6 +858,22 @@ export class SettingsService extends BaseService {
         value: true,
         category: 'privacy',
         description: 'Enable crash reporting',
+        is_user_configurable: true,
+        is_sensitive: true,
+      },
+      {
+        key: 'privacy.debugTraces',
+        value: false,
+        category: 'privacy',
+        description: 'Enable debug traces',
+        is_user_configurable: true,
+        is_sensitive: true,
+      },
+      {
+        key: 'privacy.opikEnabled',
+        value: false,
+        category: 'privacy',
+        description: 'Enable Opik tracing',
         is_user_configurable: true,
         is_sensitive: true,
       },
@@ -854,11 +899,25 @@ export class SettingsService extends BaseService {
         is_user_configurable: true,
       },
       {
+        key: 'ai.model',
+        value: 'embedded',
+        category: 'ai',
+        description: 'AI model to use (embedded or openai)',
+        is_user_configurable: true,
+      },
+      {
         key: 'sync.auto_backup',
         value: true,
         category: 'sync',
         description: 'Enable automatic data backup',
         is_user_configurable: true,
+      },
+      {
+        key: 'integrations.gmailConnected',
+        value: false,
+        category: 'integrations',
+        description: 'Gmail integration status',
+        is_user_configurable: false,
       },
     ];
 

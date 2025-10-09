@@ -7,6 +7,7 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
+// eslint-disable-next-line max-lines-per-function -- Settings handlers registration requires multiple factory.register calls
 export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -35,11 +36,17 @@ export function registerSettingsHandlers(
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.debug('Updating setting(s)', params);
+      logger.info(
+        '[SETTINGS-UPDATE-HANDLER] Received params:',
+        JSON.stringify(params, null, 2)
+      );
 
       // Check if it's a single key-value update or bulk update
       if ('key' in params && 'value' in params) {
         // Single key-value update
+        logger.info(
+          '[SETTINGS-UPDATE-HANDLER] Single key-value update detected'
+        );
         const result = await services.kgSettingsService?.setSetting({
           key: params.key,
           value: params.value,
@@ -48,13 +55,25 @@ export function registerSettingsHandlers(
         if (!result) {
           throw new Error('Settings service not available');
         }
+        logger.info(
+          '[SETTINGS-UPDATE-HANDLER] Single update result:',
+          JSON.stringify(result, null, 2)
+        );
         return result;
       } else {
         // Bulk update - params is an object with multiple settings
+        logger.info(
+          '[SETTINGS-UPDATE-HANDLER] Bulk update detected with keys:',
+          Object.keys(params)
+        );
         const result = await services.kgSettingsService?.updateSettings(params);
         if (!result) {
           throw new Error('Settings service not available');
         }
+        logger.info(
+          '[SETTINGS-UPDATE-HANDLER] Bulk update result:',
+          JSON.stringify(result, null, 2)
+        );
         return result;
       }
     },
@@ -106,12 +125,12 @@ export function registerSettingsHandlers(
   // Get All Settings
   factory.register({
     channel: 'kg:settings:get-all',
-    schema: schemas.settings.get.partial(), // Only user_id optional
+    schema: schemas.settings.getAll,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Getting all settings', params);
       const result = await services.kgSettingsService?.getAllSettings(
-        params.user_id
+        params?.user_id
       );
       if (!result) {
         throw new Error('Settings service not available');

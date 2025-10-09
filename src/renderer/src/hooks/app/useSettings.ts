@@ -44,9 +44,13 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
 };
 
 // Reverse map for loading: backend key -> UI key
-const BACKEND_TO_UI_KEY_MAP: Record<string, keyof Settings> = Object.fromEntries(
-  Object.entries(SETTING_KEY_MAP).map(([uiKey, backendKey]) => [backendKey, uiKey as keyof Settings])
-) as Record<string, keyof Settings>;
+const BACKEND_TO_UI_KEY_MAP: Record<string, keyof Settings> =
+  Object.fromEntries(
+    Object.entries(SETTING_KEY_MAP).map(([uiKey, backendKey]) => [
+      backendKey,
+      uiKey as keyof Settings,
+    ])
+  ) as Record<string, keyof Settings>;
 
 export interface Message {
   type: 'success' | 'error' | 'info';
@@ -98,11 +102,18 @@ export const useSettings = (
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Only load on mount
   }, []);
 
-  // eslint-disable-next-line complexity -- Settings loading requires multiple conditional checks
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- Settings loading requires multiple conditional checks
   const loadSettings = async () => {
     try {
       setIsLoading(true);
+      logger.info('[USE-SETTINGS] Loading settings from backend...');
       const result = await window.kg.invoke('kg:settings:get-all');
+
+      logger.info('[USE-SETTINGS] Received settings result:', {
+        success: result.success,
+        dataKeys: result.data ? Object.keys(result.data) : [],
+        data: result.data,
+      });
 
       if (result.success && result.data) {
         // Map backend keys to UI keys
@@ -111,8 +122,21 @@ export const useSettings = (
           const uiKey = BACKEND_TO_UI_KEY_MAP[backendKey];
           if (uiKey) {
             (mappedSettings as any)[uiKey] = value;
+            logger.info(
+              `[USE-SETTINGS] Mapped ${backendKey} -> ${uiKey} =`,
+              value
+            );
+          } else {
+            logger.warn(
+              `[USE-SETTINGS] No UI key mapping for backend key: ${backendKey}`
+            );
           }
         }
+
+        logger.info(
+          '[USE-SETTINGS] Setting state with mapped settings:',
+          mappedSettings
+        );
 
         setSettings((prevSettings) => ({
           ...prevSettings,
@@ -178,6 +202,7 @@ export const useSettings = (
 
   // Auto-save functionality
   const handleSave = useCallback(
+    // eslint-disable-next-line complexity -- Settings saving requires multiple validation checks
     async (settingsToSave: Partial<Settings>) => {
       try {
         setIsSaving(true);
@@ -191,8 +216,16 @@ export const useSettings = (
           }
         }
 
+        logger.info('[USE-SETTINGS] Sending settings update to backend:', {
+          uiKeys: Object.keys(settingsToSave),
+          backendKeys: Object.keys(backendSettings),
+          backendSettings,
+        });
+
         // Only send the partial settings to avoid schema validation issues
         const result = await window.kg.settings.update(backendSettings);
+
+        logger.info('[USE-SETTINGS] Received result from backend:', result);
 
         // Handle ServiceResult format
         const isSuccess =
@@ -208,7 +241,7 @@ export const useSettings = (
 
           // Show toast notification instead of inline message
           toast.success('Settings saved', {
-            description: 'Your preferences have been updated successfully'
+            description: 'Your preferences have been updated successfully',
           });
         } else {
           const errorMessage =
@@ -225,7 +258,10 @@ export const useSettings = (
 
         // Show error toast
         toast.error('Failed to save settings', {
-          description: error instanceof Error ? error.message : 'An unexpected error occurred'
+          description:
+            error instanceof Error
+              ? error.message
+              : 'An unexpected error occurred',
         });
         throw error;
       } finally {
@@ -239,6 +275,7 @@ export const useSettings = (
     await handleSave(newSettings);
   };
 
+  // eslint-disable-next-line complexity -- Settings saving requires multiple validation checks
   const saveSettingsImmediate = async (newSettings: Partial<Settings>) => {
     try {
       setIsSaving(true);
@@ -269,7 +306,7 @@ export const useSettings = (
 
         // Show toast notification
         toast.success('Settings saved', {
-          description: 'Your preferences have been updated successfully'
+          description: 'Your preferences have been updated successfully',
         });
       } else {
         const errorMessage =
@@ -286,7 +323,10 @@ export const useSettings = (
 
       // Show error toast
       toast.error('Failed to save settings', {
-        description: error instanceof Error ? error.message : 'An unexpected error occurred'
+        description:
+          error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred',
       });
     } finally {
       setIsSaving(false);
@@ -378,7 +418,7 @@ export const useSettings = (
 
         // Show success toast
         toast.success(`${serviceId} connected`, {
-          description: 'Your integration has been set up successfully'
+          description: 'Your integration has been set up successfully',
         });
       } else {
         throw new Error(result.error || 'Connection failed');
@@ -388,7 +428,10 @@ export const useSettings = (
 
       // Show error toast
       toast.error(`Failed to connect ${serviceId}`, {
-        description: error instanceof Error ? error.message : 'Please check your credentials and try again'
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Please check your credentials and try again',
       });
       throw error;
     }
@@ -408,7 +451,7 @@ export const useSettings = (
 
         // Show success toast
         toast.success(`${serviceId} disconnected`, {
-          description: 'Your integration has been removed'
+          description: 'Your integration has been removed',
         });
       } else {
         throw new Error(result.error || 'Disconnection failed');
@@ -418,7 +461,10 @@ export const useSettings = (
 
       // Show error toast
       toast.error(`Failed to disconnect ${serviceId}`, {
-        description: error instanceof Error ? error.message : 'An unexpected error occurred'
+        description:
+          error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred',
       });
       throw error;
     }
@@ -448,7 +494,7 @@ export const useSettings = (
 
         // Show success toast
         toast.success(`${serviceId} refreshed`, {
-          description: 'Integration status has been updated'
+          description: 'Integration status has been updated',
         });
       } else {
         throw new Error(result.error || 'Refresh failed');
@@ -458,7 +504,10 @@ export const useSettings = (
 
       // Show error toast
       toast.error(`Failed to refresh ${serviceId}`, {
-        description: error instanceof Error ? error.message : 'An unexpected error occurred'
+        description:
+          error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred',
       });
       throw error;
     }

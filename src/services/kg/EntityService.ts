@@ -196,6 +196,10 @@ export class EntityService extends BaseService {
     'user_id',
     'consent_type',
     'service',
+    // Integration properties (used for OAuth integrations)
+    'provider',
+    'integration_type',
+    'user_email',
     // User properties (used during initialization)
     'username',
     'role',

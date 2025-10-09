@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Dialog,
@@ -6,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  Button
+  Button,
 } from '../ui';
 import { StepIndicator } from './components/StepIndicator';
 import { InformationStep } from './steps/InformationStep';
@@ -39,35 +45,36 @@ const WORKFLOW_STEPS: WorkflowStep[] = [
     title: 'Contact Information',
     description: 'Basic details and contact methods',
     component: InformationStep,
-    showInMode: ['create', 'update']
+    showInMode: ['create', 'update'],
   },
   {
-    id: 'deduplication', 
+    id: 'deduplication',
     title: 'Duplicate Check',
     description: 'Check for existing contacts',
     component: DeduplicationStep,
-    showInMode: ['create']
+    showInMode: ['create'],
   },
   {
     id: 'company',
     title: 'Company & Employment',
     description: 'Work details and relationships',
     component: CompanyStep,
-    showInMode: ['create']
-  }
+    showInMode: ['create'],
+  },
 ];
 
+/* eslint-disable max-lines-per-function, complexity, max-lines -- ContactModal requires comprehensive workflow management and validation */
 export const ContactModal: React.FC<ContactModalProps> = ({
   mode,
   open,
   onOpenChange,
   onSubmit,
   initialData = {},
-  initialStep = 1
+  initialStep = 1,
 }) => {
   // Filter steps based on mode (memoized to prevent recalculation)
-  const availableSteps = useMemo(() => 
-    WORKFLOW_STEPS.filter(step => step.showInMode.includes(mode)),
+  const availableSteps = useMemo(
+    () => WORKFLOW_STEPS.filter((step) => step.showInMode.includes(mode)),
     [mode]
   );
 
@@ -86,28 +93,33 @@ export const ContactModal: React.FC<ContactModalProps> = ({
   // Reset when modal opens or when initialData genuinely changes
   useEffect(() => {
     const openChanged = open !== prevOpenRef.current;
-    const dataChanged = JSON.stringify(initialData) !== JSON.stringify(prevInitialDataRef.current);
-    
+    const dataChanged =
+      JSON.stringify(initialData) !==
+      JSON.stringify(prevInitialDataRef.current);
+
     if (open && (openChanged || dataChanged)) {
       // Always start at step 0 for create mode, regardless of initialStep
-      const stepIndex = mode === 'create' ? 0 : Math.max(0, Math.min(initialStep - 1, availableSteps.length - 1));
-      
+      const stepIndex =
+        mode === 'create'
+          ? 0
+          : Math.max(0, Math.min(initialStep - 1, availableSteps.length - 1));
+
       logger.debug('ContactModal: Initializing modal', {
         mode,
         initialStep,
         stepIndex,
         availableStepsCount: availableSteps.length,
-        availableStepIds: availableSteps.map(s => s.id),
+        availableStepIds: availableSteps.map((s) => s.id),
         openChanged,
-        dataChanged
+        dataChanged,
       });
-      
+
       setCurrentStepIndex(stepIndex);
       setContactData(initialData);
       setWorkflowData({});
       setIsSubmitting(false);
     }
-    
+
     prevOpenRef.current = open;
     prevInitialDataRef.current = initialData;
   }, [open, initialStep, initialData, availableSteps.length, mode]);
@@ -116,87 +128,94 @@ export const ContactModal: React.FC<ContactModalProps> = ({
   const isLastStep = currentStepIndex === availableSteps.length - 1;
   const isFirstStep = currentStepIndex === 0;
 
-  const handleNext = useCallback((stepData?: any) => {
-    logger.debug('ContactModal: Moving to next step', { 
-      currentStep: currentStep.id, 
-      stepData,
-      currentContactData: contactData
-    });
-
-    // If no stepData provided, extract from current contactData based on step
-    let dataToSave = stepData;
-    if (!stepData) {
-      if (currentStep.id === 'information') {
-        dataToSave = {
-          firstName: contactData.firstName,
-          lastName: contactData.lastName,
-          jobTitle: contactData.jobTitle,
-          notes: contactData.notes,
-          emails: contactData.emails || [],
-          phones: contactData.phones || [],
-          meetingIds: contactData.meetingIds || []
-        };
-      } else if (currentStep.id === 'deduplication') {
-        // For deduplication, use existing workflow data or create from step state
-        dataToSave = workflowData.deduplication || { 
-          skipDuplicateCheck: true,
-          duplicateCheckResult: { hasDuplicates: false, confidence: 0, possibleDuplicates: [] }
-        };
-      } else if (currentStep.id === 'company') {
-        // For company, extract company name
-        dataToSave = {
-          company: { name: contactData.companyName || '' },
-          companyName: contactData.companyName || ''
-        };
-      }
-    }
-
-    // Update workflow data with step results
-    if (dataToSave) {
-      setWorkflowData((prev: any) => ({
-        ...prev,
-        [currentStep.id]: dataToSave
-      }));
-    }
-
-    // Update contact data
-    setContactData((prev: any) => {
-      const newContactData = {
-        ...prev,
-        ...dataToSave
-      };
-      
-      logger.debug('ContactModal: Updating contact data', {
-        step: currentStep.id,
-        previousData: prev,
-        dataToSave,
-        newContactData,
-        hasFirstName: !!newContactData.firstName,
-        hasLastName: !!newContactData.lastName,
-        hasEmails: !!newContactData.emails?.length
+  const handleNext = useCallback(
+    (stepData?: any) => {
+      logger.debug('ContactModal: Moving to next step', {
+        currentStep: currentStep.id,
+        stepData,
+        currentContactData: contactData,
       });
-      
-      return newContactData;
-    });
 
-    if (isLastStep || dataToSave?.skipRemainingSteps) {
-      // Submit the final form
-      handleSubmit(dataToSave);
-    } else {
-      // Move to next step
-      setCurrentStepIndex(prev => prev + 1);
-    }
-  }, [currentStep, isLastStep, contactData]);
+      // If no stepData provided, extract from current contactData based on step
+      let dataToSave = stepData;
+      if (!stepData) {
+        if (currentStep.id === 'information') {
+          dataToSave = {
+            firstName: contactData.firstName,
+            lastName: contactData.lastName,
+            jobTitle: contactData.jobTitle,
+            notes: contactData.notes,
+            emails: contactData.emails || [],
+            phones: contactData.phones || [],
+            meetingIds: contactData.meetingIds || [],
+          };
+        } else if (currentStep.id === 'deduplication') {
+          // For deduplication, use existing workflow data or create from step state
+          dataToSave = workflowData.deduplication || {
+            skipDuplicateCheck: true,
+            duplicateCheckResult: {
+              hasDuplicates: false,
+              confidence: 0,
+              possibleDuplicates: [],
+            },
+          };
+        } else if (currentStep.id === 'company') {
+          // For company, extract company name
+          dataToSave = {
+            company: { name: contactData.companyName || '' },
+            companyName: contactData.companyName || '',
+          };
+        }
+      }
+
+      // Update workflow data with step results
+      if (dataToSave) {
+        setWorkflowData((prev: any) => ({
+          ...prev,
+          [currentStep.id]: dataToSave,
+        }));
+      }
+
+      // Update contact data
+      setContactData((prev: any) => {
+        const newContactData = {
+          ...prev,
+          ...dataToSave,
+        };
+
+        logger.debug('ContactModal: Updating contact data', {
+          step: currentStep.id,
+          previousData: prev,
+          dataToSave,
+          newContactData,
+          hasFirstName: !!newContactData.firstName,
+          hasLastName: !!newContactData.lastName,
+          hasEmails: !!newContactData.emails?.length,
+        });
+
+        return newContactData;
+      });
+
+      if (isLastStep || dataToSave?.skipRemainingSteps) {
+        // Submit the final form
+        handleSubmit(dataToSave);
+      } else {
+        // Move to next step
+        setCurrentStepIndex((prev) => prev + 1);
+      }
+    },
+    [currentStep, isLastStep, contactData]
+  );
 
   const handleBack = useCallback(() => {
     if (!isFirstStep) {
-      logger.debug('ContactModal: Going back', { 
-        currentStepIndex, 
+      logger.debug('ContactModal: Going back', {
+        currentStepIndex,
         currentStepId: currentStep.id,
         newStepIndex: currentStepIndex - 1,
-        newStepId: availableSteps[currentStepIndex - 1]?.id
+        newStepId: availableSteps[currentStepIndex - 1]?.id,
       });
-      setCurrentStepIndex(prev => prev - 1);
+      setCurrentStepIndex((prev) => prev - 1);
     }
   }, [isFirstStep, currentStepIndex, currentStep, availableSteps]);
 
@@ -205,17 +224,21 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     const sanitized = { ...data };
 
     // Sanitize text fields
-    if (sanitized.firstName) sanitized.firstName = sanitizeText(sanitized.firstName);
-    if (sanitized.lastName) sanitized.lastName = sanitizeText(sanitized.lastName);
-    if (sanitized.jobTitle) sanitized.jobTitle = sanitizeText(sanitized.jobTitle);
+    if (sanitized.firstName)
+      sanitized.firstName = sanitizeText(sanitized.firstName);
+    if (sanitized.lastName)
+      sanitized.lastName = sanitizeText(sanitized.lastName);
+    if (sanitized.jobTitle)
+      sanitized.jobTitle = sanitizeText(sanitized.jobTitle);
     if (sanitized.notes) sanitized.notes = sanitizeText(sanitized.notes);
-    if (sanitized.companyName) sanitized.companyName = sanitizeText(sanitized.companyName);
+    if (sanitized.companyName)
+      sanitized.companyName = sanitizeText(sanitized.companyName);
 
     // Sanitize email addresses (allow @ and .)
     if (sanitized.emails && Array.isArray(sanitized.emails)) {
       sanitized.emails = sanitized.emails.map((email: any) => ({
         ...email,
-        value: sanitizeText(email.value)
+        value: sanitizeText(email.value),
       }));
     }
 
@@ -223,99 +246,146 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     if (sanitized.phones && Array.isArray(sanitized.phones)) {
       sanitized.phones = sanitized.phones.map((phone: any) => ({
         ...phone,
-        value: sanitizeText(phone.value)
+        value: sanitizeText(phone.value),
       }));
     }
 
     return sanitized;
   }, []);
 
-  const handleSubmit = useCallback(async (finalData?: any) => {
-    // Ensure we have the information step data
-    const informationData = workflowData.information || {
-      firstName: contactData.firstName || contactData.first_name,
-      lastName: contactData.lastName || contactData.last_name,
-      jobTitle: contactData.jobTitle || contactData.job_title,
-      notes: contactData.notes,
-      emails: contactData.emails || [],
-      phones: contactData.phones || [],
-      meetingIds: contactData.meetingIds || []
-    };
+  const handleSubmit = useCallback(
+    async (finalData?: any) => {
+      // Ensure we have the information step data
+      const informationData = workflowData.information || {
+        firstName: contactData.firstName || contactData.first_name,
+        lastName: contactData.lastName || contactData.last_name,
+        jobTitle: contactData.jobTitle || contactData.job_title,
+        notes: contactData.notes,
+        emails: contactData.emails || [],
+        phones: contactData.phones || [],
+        meetingIds: contactData.meetingIds || [],
+      };
 
-    // Sanitize all data before submission
-    const sanitizedInformation = sanitizeContactData(informationData);
-    const sanitizedFinalData = finalData ? sanitizeContactData(finalData) : undefined;
+      // Sanitize all data before submission
+      const sanitizedInformation = sanitizeContactData(informationData);
+      const sanitizedFinalData = finalData
+        ? sanitizeContactData(finalData)
+        : undefined;
 
-    // Transform to backend format - convert camelCase to snake_case
-    // Filter out empty emails and phones
-    const validEmails = (sanitizedInformation.emails || []).filter((e: any) => e.value && e.value.trim());
-    const validPhones = (sanitizedInformation.phones || []).filter((p: any) => p.value && p.value.trim());
+      // Transform to backend format - convert camelCase to snake_case
+      // Filter out empty emails and phones
+      const validEmails = (sanitizedInformation.emails || []).filter(
+        (e: any) => e.value && e.value.trim()
+      );
+      const validPhones = (sanitizedInformation.phones || []).filter(
+        (p: any) => p.value && p.value.trim()
+      );
 
-    // Transform to snake_case for backend compatibility
-    const transformedContactData = {
-      first_name: sanitizedInformation.firstName,
-      last_name: sanitizedInformation.lastName,
-      job_title: sanitizedInformation.jobTitle,
-      notes: sanitizedInformation.notes,
-      emails: validEmails,
-      phones: validPhones,
-      meeting_ids: sanitizedInformation.meetingIds || [],
-      linkedin_url: sanitizedInformation.linkedinUrl,
-      company: sanitizedFinalData?.companyName || sanitizedInformation.companyName || sanitizedInformation.company,
-      company_id: sanitizedFinalData?.companyId || sanitizedInformation.companyId
-    };
+      // Transform to snake_case for backend compatibility
+      // Only include defined values to avoid IPC serialization issues with undefined
+      const transformedContactData: Record<string, any> = {
+        first_name: sanitizedInformation.firstName,
+        last_name: sanitizedInformation.lastName,
+        job_title: sanitizedInformation.jobTitle || '',
+        notes: sanitizedInformation.notes || '',
+        emails: validEmails,
+        phones: validPhones,
+        meeting_ids: sanitizedInformation.meetingIds || [],
+      };
 
-    const submissionData = {
-      streamlinedData: transformedContactData,
-      workflowOptions: {
-        skipDuplicateCheck: workflowData.deduplication?.skipDuplicateCheck || false,
-        skipCompanyExtraction: workflowData.company?.skipCompanyExtraction || false,
-        backgroundMode: false
+      // Only add optional fields if they have values
+      if (sanitizedInformation.linkedinUrl) {
+        transformedContactData.linkedin_url = sanitizedInformation.linkedinUrl;
       }
-    };
 
-    logger.debug('ContactModal: Submitting contact', {
+      const companyName =
+        sanitizedFinalData?.companyName ||
+        sanitizedInformation.companyName ||
+        sanitizedInformation.company;
+      if (companyName) {
+        transformedContactData.company = companyName;
+      }
+
+      const companyId =
+        sanitizedFinalData?.companyId || sanitizedInformation.companyId;
+      if (companyId) {
+        transformedContactData.company_id = companyId;
+      }
+
+      const submissionData = {
+        streamlinedData: transformedContactData,
+        workflowOptions: {
+          skipDuplicateCheck:
+            workflowData.deduplication?.skipDuplicateCheck || false,
+          skipCompanyExtraction:
+            workflowData.company?.skipCompanyExtraction || false,
+          backgroundMode: false,
+        },
+      };
+
+      logger.debug('ContactModal: Submitting contact', {
+        mode,
+        submissionData,
+        originalContactData: contactData,
+        originalWorkflowData: workflowData,
+        hasStreamlinedData: !!submissionData.streamlinedData,
+        streamlinedDataKeys: Object.keys(submissionData.streamlinedData),
+      });
+
+      setIsSubmitting(true);
+      try {
+        await onSubmit(submissionData);
+
+        // Show success toast with sanitized contact name
+        const rawContactName =
+          `${transformedContactData.first_name || ''} ${transformedContactData.last_name || ''}`.trim();
+        const contactName = rawContactName
+          ? truncate(sanitizeText(rawContactName), 50)
+          : 'Contact';
+
+        toast.success(
+          mode === 'create'
+            ? 'Contact created successfully'
+            : 'Contact updated successfully',
+          {
+            description:
+              mode === 'create'
+                ? `${contactName} has been added to your contacts`
+                : `${contactName}'s information has been updated`,
+          }
+        );
+
+        onOpenChange(false);
+      } catch (error) {
+        logger.error('ContactModal: Submission failed', { error });
+
+        // Show error toast with sanitized error message
+        const errorMessage =
+          error instanceof Error
+            ? sanitizeText(error.message)
+            : 'An unexpected error occurred. Please try again.';
+        toast.error(
+          mode === 'create'
+            ? 'Failed to create contact'
+            : 'Failed to update contact',
+          {
+            description: errorMessage,
+          }
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [
+      contactData,
+      workflowData,
       mode,
-      submissionData,
-      originalContactData: contactData,
-      originalWorkflowData: workflowData,
-      hasStreamlinedData: !!submissionData.streamlinedData,
-      streamlinedDataKeys: Object.keys(submissionData.streamlinedData)
-    });
-
-    setIsSubmitting(true);
-    try {
-      await onSubmit(submissionData);
-
-      // Show success toast with sanitized contact name
-      const rawContactName = `${transformedContactData.first_name || ''} ${transformedContactData.last_name || ''}`.trim();
-      const contactName = rawContactName ? truncate(sanitizeText(rawContactName), 50) : 'Contact';
-
-      toast.success(
-        mode === 'create' ? 'Contact created successfully' : 'Contact updated successfully',
-        {
-          description: mode === 'create'
-            ? `${contactName} has been added to your contacts`
-            : `${contactName}'s information has been updated`
-        }
-      );
-
-      onOpenChange(false);
-    } catch (error) {
-      logger.error('ContactModal: Submission failed', { error });
-
-      // Show error toast with sanitized error message
-      const errorMessage = error instanceof Error ? sanitizeText(error.message) : 'An unexpected error occurred. Please try again.';
-      toast.error(
-        mode === 'create' ? 'Failed to create contact' : 'Failed to update contact',
-        {
-          description: errorMessage
-        }
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, [contactData, workflowData, mode, onSubmit, onOpenChange, sanitizeContactData, toast]);
+      onSubmit,
+      onOpenChange,
+      sanitizeContactData,
+      toast,
+    ]
+  );
 
   const handleClose = useCallback(() => {
     if (!isSubmitting) {
@@ -332,19 +402,18 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         <DialogHeader className="px-4 pt-4 pb-2 border-b bg-background">
           <DialogTitle>{modalTitle}</DialogTitle>
           <DialogDescription>
-            {mode === 'create' 
+            {mode === 'create'
               ? 'Add a new contact to your network with detailed information.'
-              : 'Update the contact information and save your changes.'
-            }
+              : 'Update the contact information and save your changes.'}
           </DialogDescription>
-          
+
           {/* Step indicator for create mode */}
           {mode === 'create' && (
             <StepIndicator
-              steps={availableSteps.map(step => ({
+              steps={availableSteps.map((step) => ({
                 id: step.id,
                 title: step.title,
-                description: step.description
+                description: step.description,
               }))}
               currentStep={currentStepIndex}
             />
@@ -377,7 +446,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
                     if (data.duplicateCheckResult) {
                       setWorkflowData((prev: any) => ({
                         ...prev,
-                        deduplication: data
+                        deduplication: data,
                       }));
                     }
                   }}
@@ -396,12 +465,12 @@ export const ContactModal: React.FC<ContactModalProps> = ({
               </Button>
             )}
           </div>
-          
+
           <div className="flex space-x-2">
             <Button variant="outline" onClick={handleClose}>
               Cancel
             </Button>
-            <Button 
+            <Button
               onClick={() => {
                 if (mode === 'update' || isLastStep) {
                   handleSubmit();
@@ -414,14 +483,13 @@ export const ContactModal: React.FC<ContactModalProps> = ({
               disabled={isSubmitting}
               className="min-w-[200px]"
             >
-              {isSubmitting 
-                ? 'Saving...' 
-                : mode === 'update' 
+              {isSubmitting
+                ? 'Saving...'
+                : mode === 'update'
                   ? 'Save Changes'
-                  : isLastStep 
+                  : isLastStep
                     ? 'Create Contact'
-                    : 'Next: Check for Duplicates'
-              }
+                    : 'Next: Check for Duplicates'}
             </Button>
           </div>
         </div>

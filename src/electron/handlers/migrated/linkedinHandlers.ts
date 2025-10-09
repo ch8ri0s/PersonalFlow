@@ -32,12 +32,10 @@ export function registerLinkedInHandlers(
       }
 
       // Check if LinkedIn integration entity exists in KG
-      const integrationResult = await services.kgEntityService?.searchByType(
-        'Integration',
-        {
-          provider: 'linkedin',
-        }
-      );
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'linkedin' },
+      });
 
       const hasIntegration =
         integrationResult?.success && integrationResult.data?.length > 0;
@@ -67,7 +65,7 @@ export function registerLinkedInHandlers(
           authenticated: isAuthenticated,
           integration_id: integration.id,
           configured_at: integration.created_at,
-          user_email: integration.properties?.user_email,
+          email: integration.properties?.user_email,
         },
       };
     },
@@ -163,12 +161,10 @@ export function registerLinkedInHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (): Promise<any> => {
       // Find LinkedIn integration entity
-      const integrationResult = await services.kgEntityService?.searchByType(
-        'Integration',
-        {
-          provider: 'linkedin',
-        }
-      );
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'linkedin' },
+      });
 
       if (!integrationResult?.success || !integrationResult.data?.length) {
         return {
@@ -180,13 +176,13 @@ export function registerLinkedInHandlers(
       const integration = integrationResult.data[0];
 
       // Remove OAuth tokens (Setting entities)
-      const tokenSettings = await services.kgEntityService?.searchByType(
-        'Setting',
-        {
+      const tokenSettings = await services.kgEntityService?.queryEntities({
+        type: 'Setting',
+        properties: {
           integration_id: integration.id,
           category: 'integration_tokens',
-        }
-      );
+        },
+      });
 
       if (tokenSettings?.success && tokenSettings.data?.length) {
         for (const setting of tokenSettings.data) {
@@ -227,13 +223,13 @@ export function registerLinkedInHandlers(
       }
 
       // Find active LinkedIn integration
-      const integrationResult = await services.kgEntityService?.searchByType(
-        'Integration',
-        {
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: {
           provider: 'linkedin',
           status: 'connected',
-        }
-      );
+        },
+      });
 
       if (!integrationResult?.success || !integrationResult.data?.length) {
         return {
@@ -280,11 +276,13 @@ export function registerLinkedInHandlers(
       let integrationId = params.integration_id;
 
       if (!integrationId) {
-        const integrationResult = await services.kgEntityService?.searchByType(
-          'Integration',
+        const integrationResult = await services.kgEntityService?.queryEntities(
           {
-            provider: 'linkedin',
-            status: 'connected',
+            type: 'Integration',
+            properties: {
+              provider: 'linkedin',
+              status: 'connected',
+            },
           }
         );
 
@@ -332,13 +330,13 @@ export function registerLinkedInHandlers(
       }
 
       // Find active LinkedIn integration
-      const integrationResult = await services.kgEntityService?.searchByType(
-        'Integration',
-        {
+      const integrationResult = await services.kgEntityService?.queryEntities({
+        type: 'Integration',
+        properties: {
           provider: 'linkedin',
           status: 'connected',
-        }
-      );
+        },
+      });
 
       if (!integrationResult?.success || !integrationResult.data?.length) {
         return {
@@ -380,13 +378,13 @@ async function checkTokenValidity(
 ): Promise<boolean> {
   try {
     // Find OAuth token settings
-    const tokenResult = await services.kgEntityService?.searchByType(
-      'Setting',
-      {
+    const tokenResult = await services.kgEntityService?.queryEntities({
+      type: 'Setting',
+      properties: {
         integration_id: integrationId,
         key: `oauth_tokens_${integrationId}`,
-      }
-    );
+      },
+    });
 
     if (!tokenResult?.success || !tokenResult.data?.length) {
       return false;

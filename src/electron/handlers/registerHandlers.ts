@@ -24,6 +24,7 @@ import { registerGmailHandlers } from './migrated/gmailHandlers';
 import { registerMacContactHandlers } from './migrated/macContactHandlers';
 import { registerAiHandlers } from './migrated/aiHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
+import { registerSimpleUpdateHandlers } from './simpleUpdateHandlers';
 
 let factory: IPCHandlerFactory | null = null;
 let systemHandlersRegistered = false;
@@ -32,6 +33,7 @@ let systemHandlersRegistered = false;
  * Register system handlers that are not part of the factory pattern
  * These handlers can be registered before services are initialized
  */
+// eslint-disable-next-line max-lines-per-function -- System handlers require multiple IPC registrations
 function registerSystemHandlers(): void {
   // Skip if already registered (to avoid duplicate handler errors)
   if (systemHandlersRegistered) {
@@ -283,12 +285,21 @@ export async function registerHandlersWithFactory(
       '  ✓ System handlers: 5 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation)'
     );
 
-    logger.info(`✅ All handlers: ${factoryHandlerCount + 5} total registered`);
+    // Register version/update handlers
+    logger.info('  🔧 Registering version handlers...');
+    await registerSimpleUpdateHandlers();
+    logger.info(
+      '  ✓ Version handlers: 6 channels registered (version:check, version:getInfo, version:download, version:install, version:openReleases, version:getStatus)'
+    );
+
+    logger.info(
+      `✅ All handlers: ${factoryHandlerCount + 11} total registered`
+    );
   } catch (error) {
     logger.error('❌ Failed to register handlers:', {
       message: (error as Error).message,
       stack: (error as Error).stack,
-      error: error
+      error: error,
     });
     throw error;
   }

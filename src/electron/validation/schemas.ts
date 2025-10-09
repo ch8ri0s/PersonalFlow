@@ -295,45 +295,73 @@ export const videoPlatformSchema = z.object({
 });
 
 // Contact streamlined creation schema (accepts snake_case for backend compatibility)
+// Uses preprocess to handle undefined values from frontend
 export const workflowStreamlinedCreateSchema = z
   .object({
     streamlinedData: z.object({
       first_name: z.string().min(1, 'First name is required'),
       last_name: z.string().min(1, 'Last name is required'),
-      job_title: z.string().optional().default(''),
-      company: z.string().optional().default(''),
-      notes: z.string().optional().default(''),
-      linkedin_url: z.string().optional(),
-      meeting_ids: z
-        .array(
-          z.union([
-            z.string(), // Legacy support for string IDs
-            videoPlatformSchema, // New structured video platform data
-          ])
-        )
-        .optional()
-        .default([]),
-      company_id: z.string().optional(),
-      emails: z
-        .array(
-          z.object({
-            value: z.string().email(),
-            isPrimary: z.boolean().optional().default(false),
-          })
-        )
-        .optional()
-        .default([]),
-      phones: z
-        .array(
-          z.object({
-            value: z.string(),
-            isPrimary: z.boolean().optional().default(false),
-            type: z.string().optional().default(''),
-          })
-        )
-        .optional()
-        .default([]),
-      linkedinUrl: z.string().optional().default(''),
+      job_title: z.preprocess(
+        (val) => (val === undefined ? '' : val),
+        z.string().optional().default('')
+      ),
+      company: z.preprocess(
+        (val) => (val === undefined ? '' : val),
+        z.string().optional().default('')
+      ),
+      notes: z.preprocess(
+        (val) => (val === undefined ? '' : val),
+        z.string().optional().default('')
+      ),
+      linkedin_url: z.preprocess(
+        (val) => (val === undefined ? undefined : val),
+        z.string().optional()
+      ),
+      meeting_ids: z.preprocess(
+        (val) => (val === undefined ? [] : val),
+        z
+          .array(
+            z.union([
+              z.string(), // Legacy support for string IDs
+              videoPlatformSchema, // New structured video platform data
+            ])
+          )
+          .optional()
+          .default([])
+      ),
+      company_id: z.preprocess(
+        (val) => (val === undefined ? undefined : val),
+        z.string().optional()
+      ),
+      emails: z.preprocess(
+        (val) => (val === undefined ? [] : val),
+        z
+          .array(
+            z.object({
+              value: z.string().email(),
+              isPrimary: z.boolean().optional().default(false),
+            })
+          )
+          .optional()
+          .default([])
+      ),
+      phones: z.preprocess(
+        (val) => (val === undefined ? [] : val),
+        z
+          .array(
+            z.object({
+              value: z.string(),
+              isPrimary: z.boolean().optional().default(false),
+              type: z.string().optional().default(''),
+            })
+          )
+          .optional()
+          .default([])
+      ),
+      linkedinUrl: z.preprocess(
+        (val) => (val === undefined ? '' : val),
+        z.string().optional().default('')
+      ),
     }),
     workflowOptions: z
       .object({

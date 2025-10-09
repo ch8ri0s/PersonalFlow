@@ -241,6 +241,7 @@ export class SettingsService extends BaseService {
 
   /**
    * Get all settings as a key-value map
+   * Filters out internal OAuth state keys
    */
   async getAllSettings(
     userId?: string
@@ -263,7 +264,14 @@ export class SettingsService extends BaseService {
         if (searchResult.data) {
           for (const entity of searchResult.data) {
             const setting = entity as SettingEntity;
-            settings[setting.properties.key] = setting.properties.value;
+            const key = setting.properties.key;
+
+            // Filter out internal OAuth state keys - these should never be exposed to the UI
+            if (key.startsWith('oauth_state_')) {
+              continue;
+            }
+
+            settings[key] = setting.properties.value;
           }
         }
 

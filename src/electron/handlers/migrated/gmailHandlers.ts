@@ -69,6 +69,7 @@ export function registerGmailHandlers(
           authenticated: isAuthenticated,
           integration_id: integration.id,
           configured_at: integration.created_at,
+          email: integration.properties?.user_email,
         },
       };
     },

@@ -18,6 +18,7 @@ import { logger } from '../../../utils/logger';
 import { z } from 'zod';
 import type { IPlatformChecker } from '../../../utils/PlatformChecker';
 import { PlatformChecker } from '../../../utils/PlatformChecker';
+import { AppleSyncStateRepository } from '../../../repositories/AppleSyncStateRepository';
 
 /**
  * Zod validation schemas for secure data handling
@@ -147,6 +148,7 @@ export class AppleContactsSyncService extends BaseService {
   private searchService: SearchService;
   private transactionManager: TransactionManager;
   private platformChecker: IPlatformChecker;
+  private syncStateRepo: AppleSyncStateRepository;
   protected initialized: boolean = false;
 
   constructor(
@@ -165,6 +167,9 @@ export class AppleContactsSyncService extends BaseService {
     // SECURITY: Use injected platform checker for testability
     // Default to real platform checker in production
     this.platformChecker = platformChecker || new PlatformChecker();
+    // ARCHITECTURE: Sync state repository for operational metadata
+    // See: /docs/architecture-decisions/ADR-003-apple-sync-state-storage.md
+    this.syncStateRepo = new AppleSyncStateRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -813,32 +818,12 @@ export class AppleContactsSyncService extends BaseService {
   }
 
   /**
-   * Get sync state by Apple identifier
-   * SECURITY: Validates Apple identifier format to prevent injection
+   * Get sync state by Apple identifier using repository
+   * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
    */
   private async getSyncStateByAppleId(appleId: string): Promise<SyncState | null> {
     try {
-      // SECURITY: Validate Apple identifier format
-      const validatedId = AppleIdentifierSchema.parse(appleId);
-
-      const row = super.executeQuerySingle<any>(
-        'SELECT * FROM apple_sync_state WHERE apple_identifier = ?',
-        [validatedId]
-      );
-
-      if (!row) return null;
-
-      return {
-        id: row.id,
-        contact_id: row.contact_id,
-        apple_identifier: row.apple_identifier,
-        change_token: row.change_token,
-        last_synced: new Date(row.last_synced),
-        sync_status: row.sync_status,
-        sync_direction: row.sync_direction,
-        conflict_data: row.conflict_data ? JSON.parse(row.conflict_data) : undefined,
-        metadata: row.metadata ? JSON.parse(row.metadata) : {}
-      };
+      return await this.syncStateRepo.findByAppleId(appleId);
     } catch (error) {
       logger.error('Get sync state error:', error as Error);
       return null;
@@ -846,110 +831,28 @@ export class AppleContactsSyncService extends BaseService {
   }
 
   /**
-   * Save sync state with secure validation
-   * SECURITY: All data is validated with Zod before serialization to prevent SQL injection
+   * Save sync state using repository
+   * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
+   * See: /docs/architecture-decisions/ADR-003-apple-sync-state-storage.md
    */
   private async saveSyncState(state: SyncState): Promise<void> {
-    try {
-      // SECURITY: Validate entire sync state structure to prevent injection
-      const validatedState = SyncStateSchema.parse(state);
-
-      // SECURITY: Validate and serialize conflict_data if present
-      let safeConflictData: string | null = null;
-      if (validatedState.conflict_data) {
-        const validatedConflict = ConflictDataSchema.parse(validatedState.conflict_data);
-        safeConflictData = JSON.stringify(validatedConflict);
-
-        logger.debug('Validated conflict data for sync state', {
-          syncStateId: validatedState.id,
-          hasConflict: true
-        });
-      }
-
-      // SECURITY: Validate and serialize metadata
-      const validatedMetadata = SyncMetadataSchema.parse(validatedState.metadata);
-      const safeMetadata = JSON.stringify(validatedMetadata);
-
-      const sql = `
-        INSERT OR REPLACE INTO apple_sync_state
-        (id, contact_id, apple_identifier, change_token, last_synced, sync_status, sync_direction, conflict_data, metadata, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-      `;
-
-      // SECURITY: Now safe to execute with validated data
-      super.executeStatement(sql, [
-        validatedState.id,
-        validatedState.contact_id || null,
-        validatedState.apple_identifier,
-        validatedState.change_token || null,
-        validatedState.last_synced.toISOString(),
-        validatedState.sync_status,
-        validatedState.sync_direction,
-        safeConflictData,
-        safeMetadata
-      ]);
-
-      logger.info('Sync state saved securely', {
-        syncStateId: validatedState.id,
-        contactId: validatedState.contact_id,
-        status: validatedState.sync_status,
-        direction: validatedState.sync_direction
-      });
-
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        // SECURITY: Log validation errors for security monitoring
-        logger.error('SECURITY: Invalid sync state data structure detected', {
-          errors: error.issues,
-          syncStateId: state.id,
-          timestamp: new Date().toISOString()
-        });
-        throw new Error(`Sync state validation failed: ${error.issues[0].message}`);
-      }
-
-      logger.error('Failed to save sync state', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        syncStateId: state.id
-      });
-      throw error;
-    }
+    await this.syncStateRepo.save(state);
   }
 
   /**
-   * Get all sync states
+   * Get all sync states using repository
+   * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
    */
   async getSyncStates(
     filter?: { status?: string; direction?: string }
   ): Promise<ServiceResult<SyncState[]>> {
     try {
-      let sql = 'SELECT * FROM apple_sync_state WHERE 1=1';
-      const params: any[] = [];
+      const filterTyped = filter as {
+        status?: 'pending' | 'synced' | 'conflict' | 'error';
+        direction?: 'to_apple' | 'from_apple' | 'bidirectional';
+      };
 
-      if (filter?.status) {
-        sql += ' AND sync_status = ?';
-        params.push(filter.status);
-      }
-
-      if (filter?.direction) {
-        sql += ' AND sync_direction = ?';
-        params.push(filter.direction);
-      }
-
-      sql += ' ORDER BY last_synced DESC';
-
-      const rows = super.executeQuery<any>(sql, params);
-
-      const states: SyncState[] = rows.map(row => ({
-        id: row.id,
-        contact_id: row.contact_id,
-        apple_identifier: row.apple_identifier,
-        change_token: row.change_token,
-        last_synced: new Date(row.last_synced),
-        sync_status: row.sync_status,
-        sync_direction: row.sync_direction,
-        conflict_data: row.conflict_data ? JSON.parse(row.conflict_data) : undefined,
-        metadata: row.metadata ? JSON.parse(row.metadata) : {}
-      }));
+      const states = await this.syncStateRepo.findAll(filterTyped);
 
       return {
         success: true,
@@ -965,14 +868,12 @@ export class AppleContactsSyncService extends BaseService {
   }
 
   /**
-   * Delete sync state
+   * Delete sync state using repository
+   * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
    */
   async deleteSyncState(syncStateId: string): Promise<ServiceResult<void>> {
     try {
-      super.executeStatement(
-        'DELETE FROM apple_sync_state WHERE id = ?',
-        [syncStateId]
-      );
+      await this.syncStateRepo.delete(syncStateId);
 
       return { success: true };
     } catch (error) {

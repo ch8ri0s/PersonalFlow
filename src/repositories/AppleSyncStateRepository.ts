@@ -17,79 +17,20 @@
 import { z } from 'zod';
 import type { DatabaseService } from '../types/services';
 import { logger } from '../utils/logger';
+import type { SyncState, ConflictData, SyncMetadata } from '../types/sync';
+import {
+  AppleIdentifierSchema,
+  ConflictDataSchema,
+  SyncMetadataSchema,
+  SyncStateSchema,
+  CreateSyncStateSchema,
+  UpdateSyncStateSchema
+} from '../validation/sync-schemas';
 
 /**
- * Zod validation schemas for secure data handling
- * SECURITY: Prevents SQL injection and validates all user-controlled data
+ * All Zod validation schemas are now centralized in /src/validation/sync-schemas.ts
+ * All types are centralized in /src/types/sync.ts
  */
-
-// Apple identifier validation - strict format to prevent injection
-const AppleIdentifierSchema = z.string()
-  .min(1)
-  .max(255)
-  .regex(/^[a-zA-Z0-9:\-_]+$/, 'Invalid Apple identifier format');
-
-// Conflict data validation schema
-const ConflictDataSchema = z.object({
-  local_value: z.any(),
-  apple_value: z.any(),
-  field_name: z.string(),
-  resolution_strategy: z.enum(['prefer_local', 'prefer_apple', 'newest', 'manual']).optional()
-}).strict();
-
-// Sync metadata validation schema
-const SyncMetadataSchema = z.object({
-  sync_started_at: z.string().datetime().optional(),
-  sync_completed_at: z.string().datetime().optional(),
-  error_count: z.number().optional(),
-  last_error: z.string().max(1000).optional(),
-  retry_count: z.number().optional(),
-  last_retry: z.string().datetime().optional(),
-  source: z.string().optional()
-}).strict();
-
-// Complete sync state validation schema
-const SyncStateSchema = z.object({
-  id: z.string().uuid(),
-  contact_id: z.string().uuid().optional().nullable(),
-  apple_identifier: AppleIdentifierSchema,
-  change_token: z.string().nullable().optional(),
-  last_synced: z.string().datetime(),
-  sync_status: z.enum(['pending', 'synced', 'conflict', 'error']),
-  sync_direction: z.enum(['to_apple', 'from_apple', 'bidirectional']),
-  conflict_data: ConflictDataSchema.nullable().optional(),
-  metadata: SyncMetadataSchema
-});
-
-/**
- * Sync State Interface
- */
-export interface SyncState {
-  id: string;
-  contact_id?: string | null;
-  apple_identifier: string;
-  change_token?: string | null;
-  last_synced: Date;
-  sync_status: 'pending' | 'synced' | 'conflict' | 'error';
-  sync_direction: 'to_apple' | 'from_apple' | 'bidirectional';
-  conflict_data?: {
-    local_value: any;
-    apple_value: any;
-    field_name: string;
-    resolution_strategy?: 'prefer_local' | 'prefer_apple' | 'newest' | 'manual';
-  } | null;
-  metadata: {
-    sync_started_at?: string;
-    sync_completed_at?: string;
-    error_count?: number;
-    last_error?: string;
-    retry_count?: number;
-    last_retry?: string;
-    source?: string;
-  };
-  created_at?: Date;
-  updated_at?: Date;
-}
 
 /**
  * Apple Sync State Repository

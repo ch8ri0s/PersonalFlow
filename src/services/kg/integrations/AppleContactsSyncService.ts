@@ -19,52 +19,18 @@ import { z } from 'zod';
 import type { IPlatformChecker } from '../../../utils/PlatformChecker';
 import { PlatformChecker } from '../../../utils/PlatformChecker';
 import { AppleSyncStateRepository } from '../../../repositories/AppleSyncStateRepository';
+import type { SyncState, SyncOptions, SyncResult, ConflictData, SyncMetadata } from '../../../types/sync';
+import {
+  AppleIdentifierSchema,
+  ContactDataSchema,
+  SyncOptionsSchema,
+  ConflictResolutionSchema
+} from '../../../validation/sync-schemas';
 
 /**
- * Zod validation schemas for secure data handling
- * SECURITY: Prevents SQL injection and validates all user-controlled data
+ * All Zod validation schemas are now centralized in /src/validation/sync-schemas.ts
+ * All types are centralized in /src/types/sync.ts
  */
-
-// Apple identifier validation - strict format to prevent injection
-const AppleIdentifierSchema = z.string()
-  .min(1)
-  .max(255)
-  .regex(/^[a-zA-Z0-9:\-_]+$/, 'Invalid Apple identifier format');
-
-// Conflict data validation schema
-const ConflictDataSchema = z.object({
-  local_value: z.any(),
-  apple_value: z.any(),
-  field_name: z.string(),
-  resolution_strategy: z.enum(['prefer_local', 'prefer_apple', 'newest', 'manual']).optional()
-}).strict();
-
-// Sync metadata validation schema
-const SyncMetadataSchema = z.object({
-  sync_started_at: z.string().datetime().optional(),
-  sync_completed_at: z.string().datetime().optional(),
-  error_count: z.number().optional(),
-  last_error: z.string().max(1000).optional(), // Limit error message length
-  retry_count: z.number().optional(),
-  last_retry: z.date().optional(),
-  source: z.string().optional()
-}).strict();
-
-// Complete sync state validation schema
-const SyncStateSchema = z.object({
-  id: z.string().uuid(),
-  contact_id: z.string().uuid().optional(),
-  apple_identifier: AppleIdentifierSchema,
-  change_token: z.string().nullable().optional(),
-  last_synced: z.date(),
-  sync_status: z.enum(['pending', 'synced', 'conflict', 'error']),
-  sync_direction: z.enum(['to_apple', 'from_apple', 'bidirectional']),
-  conflict_data: ConflictDataSchema.nullable().optional(),
-  metadata: SyncMetadataSchema
-});
-
-// Type for validated sync state
-type ValidatedSyncState = z.infer<typeof SyncStateSchema>;
 
 // Apple Contacts Sync Types
 export interface AppleContact {
@@ -102,39 +68,14 @@ export interface AppleContact {
   modificationDate?: Date;
 }
 
-export interface SyncState {
-  id: string;
-  contact_id?: string;
-  apple_identifier: string;
-  change_token?: string;
-  last_synced: Date;
-  sync_status: 'pending' | 'synced' | 'conflict' | 'error';
-  sync_direction: 'to_apple' | 'from_apple' | 'bidirectional';
-  conflict_data?: any;
-  metadata: {
-    last_error?: string;
-    retry_count?: number;
-    last_retry?: Date;
-  };
-}
-
-export interface SyncOptions {
-  direction?: 'to_apple' | 'from_apple' | 'bidirectional';
-  conflict_resolution?: 'prefer_local' | 'prefer_apple' | 'manual' | 'newest';
-  batch_size?: number;
-  auto_deduplicate?: boolean;
-  create_missing?: boolean;
-}
-
-export interface SyncResult {
-  total_processed: number;
-  created: number;
-  updated: number;
-  conflicts: number;
-  errors: number;
-  sync_states: SyncState[];
-  processing_time_ms: number;
-}
+/**
+ * Types are now imported from /src/types/sync.ts
+ * - SyncState
+ * - SyncOptions
+ * - SyncResult
+ * - ConflictData
+ * - SyncMetadata
+ */
 
 export interface ConflictResolution {
   sync_state_id: string;

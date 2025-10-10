@@ -383,5 +383,45 @@ export function registerGmailHandlers(
     },
   });
 
+  // Gmail: Get Contact Suggestions (stub - not yet implemented)
+  factory.register({
+    channel: 'gmail:getContactSuggestions',
+    schema: schemas.gmail.getContactSuggestions,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Gmail contact suggestions requested', {
+        limit: params.limit,
+        offset: params.offset,
+      });
+
+      // TODO: Implement actual Gmail contact suggestions feature
+      // For now, return empty array to prevent UI errors
+      return {
+        success: true,
+        data: [],
+      };
+    },
+  });
+
+  // Gmail: Reject Suggestion (stub - not yet implemented)
+  factory.register({
+    channel: 'gmail:rejectSuggestion',
+    schema: schemas.gmail.rejectSuggestion,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Gmail suggestion rejected', {
+        suggestionId: params.suggestionId,
+        reason: params.reason,
+      });
+
+      // TODO: Implement actual suggestion rejection tracking
+      // For now, return success to prevent UI errors
+      return {
+        success: true,
+        data: { rejected: true },
+      };
+    },
+  });
+
   logger.info('Gmail handlers registered with factory');
 }

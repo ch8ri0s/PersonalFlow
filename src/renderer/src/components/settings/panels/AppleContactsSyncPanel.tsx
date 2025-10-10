@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { logger } from '../../../utils/logger';
 
 interface SyncStatus {
   connected: boolean;
@@ -23,6 +24,7 @@ interface SyncState {
   metadata: any;
 }
 
+/* eslint-disable max-lines-per-function, complexity, no-undef */
 export const AppleContactsSyncPanel: React.FC = () => {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -36,9 +38,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadStatus = async () => {
     try {
-      const result = await window.electron.ipcRenderer.invoke(
-        'macContacts:getStatus'
-      );
+      const result = await window.kg.invoke('macContacts:getStatus');
 
       if (result.success) {
         setStatus(result.data);
@@ -52,23 +52,19 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
   const loadSyncStates = async () => {
     try {
-      const result = await window.electron.ipcRenderer.invoke(
-        'macContacts:getSyncStates'
-      );
+      const result = await window.kg.invoke('macContacts:getSyncStates');
 
       if (result.success) {
         setSyncStates(result.data || []);
       }
     } catch (err) {
-      console.error('Failed to load sync states:', err);
+      logger.error('Failed to load sync states:', { error: err });
     }
   };
 
   const requestPermission = async () => {
     try {
-      const result = await window.electron.ipcRenderer.invoke(
-        'macContacts:requestPermission'
-      );
+      const result = await window.kg.invoke('macContacts:requestPermission');
 
       if (result.success) {
         await loadStatus();
@@ -85,14 +81,11 @@ export const AppleContactsSyncPanel: React.FC = () => {
     setError(null);
 
     try {
-      const result = await window.electron.ipcRenderer.invoke(
-        'macContacts:sync',
-        {
-          direction: 'bidirectional',
-          conflict_resolution: 'manual',
-          auto_deduplicate: true,
-        }
-      );
+      const result = await window.kg.invoke('macContacts:sync', {
+        direction: 'bidirectional',
+        conflict_resolution: 'manual',
+        auto_deduplicate: true,
+      });
 
       if (result.success) {
         await loadSyncStates();
@@ -114,13 +107,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
     setError(null);
 
     try {
-      const result = await window.electron.ipcRenderer.invoke(
-        'macContacts:import',
-        {
-          direction: 'from_apple',
-          auto_deduplicate: true,
-        }
-      );
+      const result = await window.kg.invoke('macContacts:import', {
+        direction: 'from_apple',
+        auto_deduplicate: true,
+      });
 
       if (result.success) {
         await loadSyncStates();
@@ -195,7 +185,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
     <div className="p-6 space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-bold text-gray-900">Apple Contacts Sync</h2>
+        <h2 className="text-2xl font-bold text-gray-900">
+          Apple Contacts Sync
+        </h2>
         <p className="mt-1 text-sm text-gray-600">
           Sync your contacts with macOS Contacts app
         </p>
@@ -278,8 +270,8 @@ export const AppleContactsSyncPanel: React.FC = () => {
           </div>
 
           <p className="mt-4 text-xs text-gray-500">
-            Sync will automatically detect duplicates and conflicts. Manual review
-            may be required for conflicts.
+            Sync will automatically detect duplicates and conflicts. Manual
+            review may be required for conflicts.
           </p>
         </div>
       )}

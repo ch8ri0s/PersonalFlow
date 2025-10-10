@@ -78,7 +78,9 @@ export class MacContactsBridge {
       logger.info('MacContactsBridge initialized');
     } catch (error) {
       logger.error('Failed to initialize MacContactsBridge:', error as Error);
-      throw new Error('Failed to initialize macOS Contacts bridge. Ensure native module is installed.');
+      throw new Error(
+        'Failed to initialize macOS Contacts bridge. Ensure native module is installed.'
+      );
     }
   }
 
@@ -89,7 +91,7 @@ export class MacContactsBridge {
     if (process.platform !== 'darwin') {
       return {
         status: 'denied',
-        canRequest: false
+        canRequest: false,
       };
     }
 
@@ -100,13 +102,14 @@ export class MacContactsBridge {
       // This would use CNContactStore.authorizationStatus(for:)
       return {
         status: 'notDetermined',
-        canRequest: true
+        canRequest: true,
       };
+      // eslint-disable-next-line no-unreachable
     } catch (error) {
       logger.error('Failed to check contacts permission:', error as Error);
       return {
         status: 'denied',
-        canRequest: false
+        canRequest: false,
       };
     }
   }
@@ -167,7 +170,7 @@ export class MacContactsBridge {
       // TODO: Implement contact fetch by ID
       // This would use CNContactStore.unifiedContact(withIdentifier:)
 
-      logger.info('Fetching contact by ID:', identifier);
+      logger.info('Fetching contact by ID:', { identifier });
 
       return null;
     } catch (error) {
@@ -201,7 +204,10 @@ export class MacContactsBridge {
   /**
    * Update existing contact in macOS Contacts
    */
-  async updateContact(identifier: string, updates: Partial<MacContact>): Promise<MacContact> {
+  async updateContact(
+    identifier: string,
+    updates: Partial<MacContact>
+  ): Promise<MacContact> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -210,7 +216,10 @@ export class MacContactsBridge {
       // TODO: Implement contact update
       // This would use CNSaveRequest.update(_:)
 
-      logger.info('Updating contact in macOS Contacts:', { identifier, updates });
+      logger.info('Updating contact in macOS Contacts:', {
+        identifier,
+        updates,
+      });
 
       // Placeholder
       throw new Error('Not implemented');
@@ -232,7 +241,7 @@ export class MacContactsBridge {
       // TODO: Implement contact deletion
       // This would use CNSaveRequest.delete(_:)
 
-      logger.info('Deleting contact from macOS Contacts:', identifier);
+      logger.info('Deleting contact from macOS Contacts:', { identifier });
 
       // Placeholder
       throw new Error('Not implemented');
@@ -254,7 +263,9 @@ export class MacContactsBridge {
       // TODO: Implement delta sync
       // This would use CNChangeHistoryFetchRequest
 
-      logger.info('Fetching contacts modified since:', date);
+      logger.info('Fetching contacts modified since:', {
+        date: date.toISOString(),
+      });
 
       return [];
     } catch (error) {
@@ -275,7 +286,7 @@ export class MacContactsBridge {
       // TODO: Implement contact search
       // This would use CNContactFetchRequest with predicate
 
-      logger.info('Searching contacts:', query);
+      logger.info('Searching contacts:', { query });
 
       return [];
     } catch (error) {
@@ -296,7 +307,7 @@ export class MacContactsBridge {
       // TODO: Implement image fetch
       // This would use CNContact.imageData
 
-      logger.info('Fetching contact image:', identifier);
+      logger.info('Fetching contact image:', { identifier });
 
       return null;
     } catch (error) {
@@ -308,7 +319,7 @@ export class MacContactsBridge {
   /**
    * Set contact image
    */
-  async setContactImage(identifier: string, imageData: Buffer): Promise<void> {
+  async setContactImage(identifier: string, _imageData: Buffer): Promise<void> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -317,7 +328,7 @@ export class MacContactsBridge {
       // TODO: Implement image update
       // This would use CNMutableContact.imageData
 
-      logger.info('Setting contact image:', identifier);
+      logger.info('Setting contact image:', { identifier });
 
       throw new Error('Not implemented');
     } catch (error) {

@@ -9,27 +9,33 @@ import { Toolbar } from '../components/Toolbar/Toolbar';
 
 // Heavy components (lazy loaded for optimal performance)
 const ContextualDrawer = lazy(() =>
-  import('../components/Drawer').then(m => ({ default: m.ContextualDrawer }))
+  import('../components/Drawer').then((m) => ({ default: m.ContextualDrawer }))
 );
 
-const FeedbackWidget = lazy(() =>
-  import('../components/FeedbackWidget')
-);
+const FeedbackWidget = lazy(() => import('../components/FeedbackWidget'));
 
-const StreamlinedContactModal = lazy(() =>
-  import('../components/contact/StreamlinedContactModal').then(m => ({ default: m.StreamlinedContactModal }))
+const ContactModal = lazy(() =>
+  import('../components/ContactModal').then((m) => ({
+    default: m.ContactModal,
+  }))
 );
 
 const AIAssistantPanel = lazy(() =>
-  import('../components/AIAssistant').then(m => ({ default: m.AIAssistantPanel }))
+  import('../components/AIAssistant').then((m) => ({
+    default: m.AIAssistantPanel,
+  }))
 );
 
 const CompanyIntelligencePanel = lazy(() =>
-  import('../components/AIAssistant').then(m => ({ default: m.CompanyIntelligencePanel }))
+  import('../components/AIAssistant').then((m) => ({
+    default: m.CompanyIntelligencePanel,
+  }))
 );
 
 const UpdateNotification = lazy(() =>
-  import('../components/UpdateNotification').then(m => ({ default: m.UpdateNotification }))
+  import('../components/UpdateNotification').then((m) => ({
+    default: m.UpdateNotification,
+  }))
 );
 
 // Hooks
@@ -141,11 +147,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   }, [isContactDetail, appState.enhancementSidebarOpen]);
 
   /**
-   * Handle global contact creation success
+   * Handle global contact creation
    */
-  const handleContactCreated = (result: any) => {
-    logger.info('Global contact created successfully', { result });
+  const handleContactCreated = async (data: any) => {
+    logger.info('Creating contact from topbar', { data });
+    // ContactModal will handle the creation via its internal logic
+    // Once complete, close modal and clear cache
     setShowGlobalAddModal(false);
+
     // Clear cache to refresh data
     import('../services/UnifiedDataService').then(({ dataService }) => {
       dataService.clearCache('contact');
@@ -220,7 +229,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             <AIAssistantPanel
               isOpen={appState.aiAssistantOpen}
               onClose={() => setAiAssistantOpen(false)}
-              currentPage={getCurrentPage(location.pathname, isContactDetail, isCompanies)}
+              currentPage={getCurrentPage(
+                location.pathname,
+                isContactDetail,
+                isCompanies
+              )}
               selectedData={null}
               onWidthChange={setAiAssistantWidth}
             />
@@ -234,11 +247,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
         {/* Global Add Contact Modal */}
         <Suspense fallback={<div />}>
-          <StreamlinedContactModal
+          <ContactModal
+            mode="create"
             open={appState.showGlobalAddModal}
-            onOpenChange={setShowGlobalAddModal}
-            onSuccess={handleContactCreated}
-            mode="simple"
+            onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
+            onSubmit={handleContactCreated}
+            initialData={{}}
+            initialStep={1}
           />
         </Suspense>
 

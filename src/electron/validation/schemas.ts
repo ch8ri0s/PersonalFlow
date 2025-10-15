@@ -340,8 +340,10 @@ export const workflowStreamlinedCreateSchema = z
         z
           .array(
             z.object({
-              value: z.string().email(),
-              isPrimary: z.boolean().optional().default(false),
+              address: z.string().email(),
+              is_primary: z.boolean().optional().default(false),
+              type: z.string().optional().default('work'),
+              is_verified: z.boolean().optional().default(false),
             })
           )
           .optional()
@@ -352,9 +354,10 @@ export const workflowStreamlinedCreateSchema = z
         z
           .array(
             z.object({
-              value: z.string(),
-              isPrimary: z.boolean().optional().default(false),
-              type: z.string().optional().default(''),
+              number: z.string(),
+              is_primary: z.boolean().optional().default(false),
+              type: z.string().optional().default('mobile'),
+              country_code: z.string().optional().default(''),
             })
           )
           .optional()

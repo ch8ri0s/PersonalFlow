@@ -148,18 +148,60 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   /**
    * Handle global contact creation
+   * Uses UnifiedDataService for consistency with Contacts page workflow
    */
+  // eslint-disable-next-line complexity -- Contact creation handler requires error handling and validation logic
   const handleContactCreated = async (data: any) => {
-    logger.info('Creating contact from topbar', { data });
-    // ContactModal will handle the creation via its internal logic
-    // Once complete, close modal and clear cache
-    setShowGlobalAddModal(false);
-
-    // Clear cache to refresh data
-    import('../services/UnifiedDataService').then(({ dataService }) => {
-      dataService.clearCache('contact');
-      logger.debug('Cleared contact cache after global contact creation');
+    logger.info('Creating contact from topbar', {
+      data,
+      hasStreamlinedData: !!data?.streamlinedData,
+      hasWorkflowOptions: !!data?.workflowOptions,
     });
+
+    try {
+      // Use UnifiedDataService for consistency (same as Contacts page)
+      const { dataService } = await import('../services/UnifiedDataService');
+
+      logger.debug('Routing through UnifiedDataService', {
+        streamlinedData: data.streamlinedData,
+        workflowOptions: data.workflowOptions,
+        phones: data.streamlinedData?.phones,
+        company: data.streamlinedData?.company,
+        emails: data.streamlinedData?.emails,
+      });
+
+      const result = await dataService.query({
+        entityType: 'contact',
+        operation: 'create',
+        data: data, // Already in streamlinedData format from ContactModal
+      });
+
+      logger.info('Contact creation result', {
+        success: result.success,
+        contactId: result.data?.contactId,
+        error: result.error,
+      });
+
+      if (!result.success) {
+        logger.error('Failed to create contact', { error: result.error });
+        throw new Error(result.error || 'Failed to create contact');
+      }
+
+      // Success - close modal (cache already cleared by UnifiedDataService)
+      setShowGlobalAddModal(false);
+
+      logger.info('Contact created successfully from topbar', {
+        contactId: result.data?.contactId,
+      });
+    } catch (error) {
+      logger.error('Error creating contact from topbar', {
+        error,
+        errorMessage: error instanceof Error ? error.message : 'Unknown error',
+        data,
+      });
+      // Re-throw to let ContactModal handle the error display
+      throw error;
+    }
   };
 
   return (

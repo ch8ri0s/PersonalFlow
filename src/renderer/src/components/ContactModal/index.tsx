@@ -144,6 +144,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             firstName: contactData.firstName,
             lastName: contactData.lastName,
             jobTitle: contactData.jobTitle,
+            companyName: contactData.companyName,
             notes: contactData.notes,
             emails: contactData.emails || [],
             phones: contactData.phones || [],
@@ -170,6 +171,13 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
       // Update workflow data with step results
       if (dataToSave) {
+        logger.debug('ContactModal: Saving step data to workflow', {
+          step: currentStep.id,
+          dataToSave,
+          hasCompanyName: !!dataToSave.companyName,
+          companyName: dataToSave.companyName,
+        });
+
         setWorkflowData((prev: any) => ({
           ...prev,
           [currentStep.id]: dataToSave,
@@ -261,6 +269,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         lastName: contactData.lastName || contactData.last_name,
         jobTitle: contactData.jobTitle || contactData.job_title,
         notes: contactData.notes,
+        companyName: contactData.companyName || contactData.company,
         emails: contactData.emails || [],
         phones: contactData.phones || [],
         meetingIds: contactData.meetingIds || [],
@@ -273,13 +282,24 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         : undefined;
 
       // Transform to backend format - convert camelCase to snake_case
-      // Filter out empty emails and phones
-      const validEmails = (sanitizedInformation.emails || []).filter(
-        (e: any) => e.value && e.value.trim()
-      );
-      const validPhones = (sanitizedInformation.phones || []).filter(
-        (p: any) => p.value && p.value.trim()
-      );
+      // Filter out empty emails and phones, then transform to KG format
+      const validEmails = (sanitizedInformation.emails || [])
+        .filter((e: any) => e.value && e.value.trim())
+        .map((e: any) => ({
+          address: e.value,
+          type: e.type || 'work',
+          is_primary: e.isPrimary || false,
+          is_verified: e.isVerified || false,
+        }));
+
+      const validPhones = (sanitizedInformation.phones || [])
+        .filter((p: any) => p.value && p.value.trim())
+        .map((p: any) => ({
+          number: p.value,
+          type: p.type || 'mobile',
+          is_primary: p.isPrimary || false,
+          country_code: p.countryCode || '',
+        }));
 
       // Transform to snake_case for backend compatibility
       // Only include defined values to avoid IPC serialization issues with undefined
@@ -302,6 +322,14 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         sanitizedFinalData?.companyName ||
         sanitizedInformation.companyName ||
         sanitizedInformation.company;
+
+      logger.debug('ContactModal: Processing company data', {
+        sanitizedFinalDataCompanyName: sanitizedFinalData?.companyName,
+        sanitizedInformationCompanyName: sanitizedInformation.companyName,
+        sanitizedInformationCompany: sanitizedInformation.company,
+        resolvedCompanyName: companyName,
+      });
+
       if (companyName) {
         transformedContactData.company = companyName;
       }

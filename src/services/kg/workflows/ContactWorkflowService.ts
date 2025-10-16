@@ -15,6 +15,11 @@ import type { OpikService } from '../integrations/OpikService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 
+/**
+ * Configuration constants for ContactWorkflowService
+ */
+const COMPANY_MATCH_CONFIDENCE_THRESHOLD = 0.9;
+
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {
   contact_data: {
@@ -251,12 +256,17 @@ export class ContactWorkflowService extends BaseService {
               first_name: contact_data.first_name,
               last_name: contact_data.last_name,
               email: contact_data.email,
+              emails: contact_data.emails,
+              phone: contact_data.phone,
+              phones: contact_data.phones,
             };
 
-            const duplicateSearch =
-              await this.searchService.findDuplicateContacts(
-                duplicateSearchData
-              );
+            const duplicateSearch = await this.searchService.findDuplicates({
+              entity_type: 'Contact',
+              properties: duplicateSearchData,
+              similarity_threshold: 0.7,
+              max_results: 10,
+            });
 
             await this.opikService?.endSpan(dedupSpan!);
 
@@ -264,10 +274,10 @@ export class ContactWorkflowService extends BaseService {
               result.duplicates_found = duplicateSearch.data;
 
               if (auto_merge) {
-                // Auto-merge with highest confidence duplicate
+                // Auto-merge with highest similarity duplicate
                 const bestMatch = duplicateSearch.data.reduce(
                   (best: any, current: any) =>
-                    (current.confidence || 0) > (best.confidence || 0)
+                    (current.similarity || 0) > (best.similarity || 0)
                       ? current
                       : best
                 );
@@ -277,17 +287,14 @@ export class ContactWorkflowService extends BaseService {
                   'auto_merge'
                 );
 
-                const mergeResult = await this.entityService.updateEntity(
-                  bestMatch.id,
-                  {
+                const mergeResult = await this.entityService.updateEntity({
+                  id: bestMatch.entity.id,
+                  data: {
                     ...contact_data,
-                    properties: {
-                      ...bestMatch.properties,
-                      ...contact_data.properties,
-                    },
+                    ...bestMatch.entity.properties,
                   },
-                  { userId: user_id }
-                );
+                  userId: user_id,
+                });
 
                 await this.opikService?.endSpan(mergeSpan!);
 
@@ -325,6 +332,7 @@ export class ContactWorkflowService extends BaseService {
             title: contact_data.title || contact_data.job_title,
             job_title: contact_data.job_title || contact_data.title,
             company: contact_data.company,
+            company_id: contact_data.company_id,
             linkedin_url: contact_data.linkedin_url,
             // Pass through any additional fields from frontend
             notes: contact_data.notes,
@@ -793,53 +801,194 @@ export class ContactWorkflowService extends BaseService {
       }
     }
 
-    // Company relationship
-    if (contact.properties.company) {
-      // Search for existing company
-      const companySearch = await this.searchService.searchByName(
-        contact.properties.company,
-        'Company'
-      );
+    // Company relationship (ALWAYS RUNS AS LAST STEP)
+    // Priority: company_id > company name > skip
+    // TODO: Consider refactoring this entire file (1,548 lines) - see CONTACTWORKFLOWSERVICE_DECOMPOSITION_ANALYSIS.md
+    const companyRelation = await this.createCompanyRelation(
+      contact,
+      {
+        company_id: contact.properties.company_id,
+        company: contact.properties.company,
+        job_title: contact.properties.job_title,
+        industry: contact.properties.industry,
+        start_date: contact.properties.start_date,
+      },
+      userId
+    );
 
-      let companyEntity: Entity;
-      if (companySearch.data && companySearch.data.length > 0) {
-        companyEntity = companySearch.data[0];
-      } else {
-        // Create new company
-        const companyResult = await this.entityService.createEntity({
-          type: 'Company',
-          data: {
-            name: contact.properties.company,
-            industry: contact.properties.industry || '',
-          },
-          userId,
-        });
-
-        if (companyResult.data) {
-          companyEntity = companyResult.data;
-        } else {
-          return createdRelations;
-        }
-      }
-
-      // Create works_at relationship
-      const relationResult = await this.relationshipService.createRelation({
-        from: contact.id,
-        to: companyEntity.id,
-        type: 'works_at',
-        properties: {
-          title: contact.properties.job_title || '',
-          start_date: contact.properties.start_date || new Date().toISOString(),
-        },
-        userId,
-      });
-
-      if (relationResult.data) {
-        createdRelations.push(relationResult.data);
-      }
+    if (companyRelation) {
+      createdRelations.push(companyRelation);
     }
 
     return createdRelations;
+  }
+
+  /**
+   * Create company relationship for a contact
+   * Priority: company_id > company name search > skip
+   */
+  private async createCompanyRelation(
+    contact: Entity,
+    companyData: {
+      company_id?: string;
+      company?: string;
+      job_title?: string;
+      industry?: string;
+      start_date?: string;
+    },
+    userId?: string
+  ): Promise<Relation | null> {
+    // Priority 1: Use company_id if provided (user selected existing company)
+    if (companyData.company_id) {
+      const companyResult = await this.entityService.getEntity(
+        companyData.company_id
+      );
+      if (companyResult.data?.type === 'Company') {
+        logger.info('Using company selected by user', {
+          contactId: contact.id,
+          companyId: companyData.company_id,
+          companyName: companyResult.data.name,
+        });
+        return this.createWorksAtRelation(
+          contact,
+          companyResult.data,
+          companyData.job_title,
+          companyData.start_date,
+          userId
+        );
+      }
+      logger.warn('Company ID provided but company not found', {
+        contactId: contact.id,
+        companyId: companyData.company_id,
+      });
+    }
+
+    // Priority 2: Search by name with confidence threshold
+    if (companyData.company?.trim()) {
+      const company = await this.findOrCreateCompany(
+        companyData.company,
+        companyData.industry,
+        userId
+      );
+      if (company) {
+        return this.createWorksAtRelation(
+          contact,
+          company,
+          companyData.job_title,
+          companyData.start_date,
+          userId
+        );
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Find existing company or create new one with confidence threshold
+   */
+  private async findOrCreateCompany(
+    companyName: string,
+    industry?: string,
+    userId?: string
+  ): Promise<Entity | null> {
+    const searchResult = await this.searchService.searchByName(
+      companyName,
+      'Company'
+    );
+
+    if (searchResult.data?.length > 0) {
+      // Use confidence threshold to avoid false matches
+      const highConfidenceMatches = searchResult.data.filter(
+        (c: any) => (c.similarity || 0) > COMPANY_MATCH_CONFIDENCE_THRESHOLD
+      );
+
+      if (highConfidenceMatches.length === 1) {
+        logger.info('Found high-confidence company match', {
+          companyName,
+          companyId:
+            highConfidenceMatches[0].entity?.id || highConfidenceMatches[0].id,
+          confidence: highConfidenceMatches[0].similarity,
+        });
+        return highConfidenceMatches[0].entity || highConfidenceMatches[0];
+      }
+
+      if (highConfidenceMatches.length > 1) {
+        logger.warn('Multiple high-confidence company matches, using first', {
+          companyName,
+          matchCount: highConfidenceMatches.length,
+        });
+        return highConfidenceMatches[0].entity || highConfidenceMatches[0];
+      }
+
+      logger.info('No high-confidence company match, creating new', {
+        companyName,
+        lowConfidenceMatches: searchResult.data.length,
+      });
+    }
+
+    // Create new company if no high-confidence match
+    const result = await this.entityService.createEntity({
+      type: 'Company',
+      data: {
+        name: companyName,
+        industry: industry || '',
+      },
+      userId,
+    });
+
+    if (result.data) {
+      logger.info('Created new company', {
+        companyName,
+        companyId: result.data.id,
+      });
+      return result.data;
+    }
+
+    logger.error('Failed to create company', {
+      companyName,
+      error: result.error,
+    });
+    return null;
+  }
+
+  /**
+   * Create works_at relationship between contact and company
+   */
+  private async createWorksAtRelation(
+    contact: Entity,
+    company: Entity,
+    jobTitle?: string,
+    startDate?: string,
+    userId?: string
+  ): Promise<Relation | null> {
+    const result = await this.relationshipService.createRelation({
+      from: contact.id,
+      to: company.id,
+      type: 'works_at',
+      properties: {
+        title: jobTitle || '',
+        start_date: startDate || new Date().toISOString(),
+      },
+      userId,
+    });
+
+    if (result.data) {
+      logger.info('Created works_at relationship', {
+        contactId: contact.id,
+        companyId: company.id,
+        relationId: result.data.id,
+        jobTitle: jobTitle || 'N/A',
+      });
+      return result.data;
+    }
+
+    logger.error('Failed to create works_at relationship', {
+      contactId: contact.id,
+      companyId: company.id,
+      error: result.error,
+    });
+    return null;
   }
 
   /**

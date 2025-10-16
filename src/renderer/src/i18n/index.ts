@@ -67,7 +67,7 @@ i18n
 // Function to change language and persist to settings
 export const changeLanguage = async (language: SupportedLanguage) => {
   try {
-    logger.info('[i18n] Changing language to:', language);
+    logger.info('[i18n] Changing language to:', { language });
 
     // Change i18n language
     await i18n.changeLanguage(language);
@@ -77,7 +77,7 @@ export const changeLanguage = async (language: SupportedLanguage) => {
       window.localStorage.setItem('personalflow-language', language);
     }
 
-    logger.info('[i18n] Language changed successfully to:', language);
+    logger.info('[i18n] Language changed successfully to:', { language });
     return true;
   } catch (error) {
     logger.error('Error changing language:', { error });
@@ -131,10 +131,9 @@ export const initializeLanguageFromSettings = async () => {
       localStorageLang &&
       Object.keys(SUPPORTED_LANGUAGES).includes(localStorageLang)
     ) {
-      logger.info(
-        '[i18n] Initializing language from localStorage:',
-        localStorageLang
-      );
+      logger.info('[i18n] Initializing language from localStorage:', {
+        language: localStorageLang,
+      });
       await i18n.changeLanguage(localStorageLang);
     }
   } catch (error) {

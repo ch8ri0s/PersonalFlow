@@ -15,6 +15,7 @@ PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 ## 📚 Knowledge Graph Architecture
 
 ### System Architecture
+
 - **Knowledge Graph-first**: Everything is an entity (contacts, companies, emails, phones, meetings, settings)
 - **3 core tables only**: entities, relations, observations
 - **Core services**: EntityService, RelationshipService, SearchService, IntelligenceService, SettingsService, UserService
@@ -27,6 +28,7 @@ PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 → **Data Architecture**: See [`/docs/04-specification/02-data-architecture.md`](/docs/04-specification/02-data-architecture.md)
 
 ### Entity Types in Knowledge Graph
+
 ```typescript
 // Core Entities
 type CoreEntity = 'User' | 'Contact' | 'Company' | 'Tag';
@@ -45,10 +47,37 @@ type PlatformEntity = 'VideoConferencePlatform' | 'EmailProvider';
 ```
 
 # important-instruction-reminders
+
 Do what has been asked; nothing more, nothing less.
 NEVER create files unless they're absolutely necessary for achieving your goal.
 ALWAYS prefer editing an existing file to creating a new one.
-NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.
+NEVER proactively create documentation files (\*.md) or README files. Only create documentation files if explicitly requested by the User.
+
+## 📋 Temporary Planning Documents
+
+**Location**: `/.scratch/` (git-ignored)
+
+**Purpose**: Short-lived working documents for active development tasks
+
+**Lifecycle Process**:
+
+1. **Create** planning/analysis documents in `.scratch/` during feature development
+   - Implementation plans (`*_PLAN.md`)
+   - Technical analysis (`*_ANALYSIS.md`)
+   - Test reports and summaries (`*_REPORT.md`, `*_SUMMARY.md`)
+2. **Implement** the feature following the plan
+3. **Document** the completed work in official documentation:
+   - `/docs/04-specification/` for technical specifications
+   - `/docs/05-implementation/` for implementation details
+4. **DELETE** the planning document from `.scratch/` once implementation is documented
+
+**Source of Truth**:
+
+- ✅ `/docs/04-specification/` - Technical specifications and architecture
+- ✅ `/docs/05-implementation/` - Implementation documentation
+- ❌ `.scratch/` - Temporary only, should be deleted after completion
+
+**Important**: `.scratch/` files are git-ignored and should never be committed. They exist only during active development.
 
 ## 🏗️ Recent Architectural Improvements
 
@@ -60,21 +89,35 @@ PersonalFlow now implements the Repository pattern for improved database abstrac
 // Base repository with common CRUD operations
 export abstract class BaseRepository<T, TCreateData, TUpdateData> {
   protected executeQuery<R>(sql: string, params?: any[]): R[];
-  protected executeStatement(sql: string, params?: any[]): { changes: number; lastInsertRowid: number };
-  protected buildWhereClause(criteria: Record<string, any>): { clause: string; params: any[] };
+  protected executeStatement(
+    sql: string,
+    params?: any[]
+  ): { changes: number; lastInsertRowid: number };
+  protected buildWhereClause(criteria: Record<string, any>): {
+    clause: string;
+    params: any[];
+  };
   // ... other common methods
 }
 
 // Entity-specific repository
-export class EntityRepository extends BaseRepository<Entity, EntityCreateData, EntityUpdateData> {
+export class EntityRepository extends BaseRepository<
+  Entity,
+  EntityCreateData,
+  EntityUpdateData
+> {
   async findByType(type: string): Promise<Entity[]>;
-  async findSimilar(embedding: Buffer, threshold?: number): Promise<Array<Entity & { similarity: number }>>;
+  async findSimilar(
+    embedding: Buffer,
+    threshold?: number
+  ): Promise<Array<Entity & { similarity: number }>>;
   async updateEmbedding(id: string, embedding: Buffer): Promise<boolean>;
   // ... Knowledge Graph specific methods
 }
 ```
 
 **Benefits:**
+
 - **Database abstraction**: Services no longer directly access SQLite
 - **Improved testability**: Easy to mock repositories for unit tests
 - **Performance optimization**: Built-in prepared statement caching and query optimization
@@ -86,45 +129,58 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
 The monolithic WorkflowService has been split into focused, single-responsibility services:
 
 #### 1. ContactWorkflowService
+
 ```typescript
 // Handles contact-specific workflows
 export class ContactWorkflowService extends BaseService {
-  async createContact(options: ContactCreationWorkflowOptions): Promise<ServiceResult<ContactCreationResult>>;
+  async createContact(
+    options: ContactCreationWorkflowOptions
+  ): Promise<ServiceResult<ContactCreationResult>>;
   private async createContactRelations(contact: Entity): Promise<Relation[]>;
 }
 ```
 
 #### 2. EntityMergeService
+
 ```typescript
 // Handles entity merging and deduplication
 export class EntityMergeService extends BaseService {
-  async mergeEntities(options: EntityMergeOptions): Promise<ServiceResult<EntityMergeResult>>;
+  async mergeEntities(
+    options: EntityMergeOptions
+  ): Promise<ServiceResult<EntityMergeResult>>;
   async findMergeCandidates(entityId: string): Promise<ServiceResult<Entity[]>>;
   async previewMerge(options: EntityMergeOptions): Promise<ServiceResult<{}>>;
 }
 ```
 
 #### 3. BulkImportService
+
 ```typescript
 // Handles large-scale data import operations
 export class BulkImportService extends BaseService {
-  async bulkImport(options: BulkImportOptions): Promise<ServiceResult<BulkImportResult>>;
+  async bulkImport(
+    options: BulkImportOptions
+  ): Promise<ServiceResult<BulkImportResult>>;
   onProgress(callback: (progress: BulkImportProgress) => void): void;
   async validateImportData(data: BulkImportItem[]): Promise<ServiceResult<{}>>;
 }
 ```
 
 #### 4. WorkflowExecutionService
+
 ```typescript
 // Handles generic workflow execution
 export class WorkflowExecutionService extends BaseService {
-  async executeWorkflow(workflow: WorkflowOptions): Promise<ServiceResult<WorkflowExecutionResult>>;
+  async executeWorkflow(
+    workflow: WorkflowOptions
+  ): Promise<ServiceResult<WorkflowExecutionResult>>;
   async cancelWorkflow(executionId: string): Promise<ServiceResult<boolean>>;
   getRunningWorkflows(): WorkflowExecution[];
 }
 ```
 
 **Benefits:**
+
 - **Single Responsibility**: Each service has one clear purpose
 - **Easier testing**: Smaller, focused services are easier to test
 - **Better maintainability**: Changes to one workflow type don't affect others
@@ -138,7 +194,7 @@ export class WorkflowExecutionService extends BaseService {
 export class ModernEntityService extends BaseService {
   constructor(
     db: DatabaseService,
-    repositoryManager: RepositoryManager  // New repository integration
+    repositoryManager: RepositoryManager // New repository integration
   ) {
     super('ModernEntityService', db, repositoryManager);
   }
@@ -160,14 +216,17 @@ export class ModernEntityService extends BaseService {
 ## Code Quality Rules
 
 ### **MANDATORY: TypeScript and Lint Validation**
+
 **All new file modifications MUST pass TypeScript checking and linting before being committed.**
 
 The pre-commit hook automatically enforces:
+
 - `npm run typecheck:main` - TypeScript checking for main process
 - `npm run typecheck:renderer` - TypeScript checking for renderer
 - ESLint with auto-fix and validation
 
 **Before creating or modifying any TypeScript files:**
+
 1. Run `npm run typecheck` to verify TypeScript compliance
 2. Run `npm run lint` to check and fix linting issues
 3. Fix all errors before proceeding with the commit
@@ -175,6 +234,7 @@ The pre-commit hook automatically enforces:
 ## Development Commands
 
 ### Core Development
+
 ```bash
 npm run dev                    # Start Electron development with hot reload
 npm run dev:debug              # Debug mode with separate processes
@@ -182,6 +242,7 @@ npm run dev:build-run          # Build then run (for testing production builds)
 ```
 
 ### Testing
+
 ```bash
 npm test                       # Run all tests
 npm run test:unit              # Unit tests only (services, utils)
@@ -191,6 +252,7 @@ npm run test:coverage          # Generate coverage report
 ```
 
 ### Code Quality
+
 ```bash
 npm run typecheck              # TypeScript type checking
 npm run lint                   # ESLint with --max-warnings=0
@@ -198,6 +260,7 @@ npm run format                 # Prettier formatting
 ```
 
 ### Database Operations (KG Migrations)
+
 ```bash
 npm run migration:create <name>   # Create new database migration
 npm run migration:up              # Run pending migrations
@@ -231,11 +294,11 @@ Use `getCacheStats()` API to verify caching:
 ```typescript
 const stats = entityService.getCacheStats();
 console.log({
-  size: stats.size,        // Current cache size
-  hits: stats.hits,        // Cache hits
-  misses: stats.misses,    // Cache misses
-  hitRate: stats.hitRate,  // Hit rate percentage
-  max: 1000               // Max cache size (LRU eviction)
+  size: stats.size, // Current cache size
+  hits: stats.hits, // Cache hits
+  misses: stats.misses, // Cache misses
+  hitRate: stats.hitRate, // Hit rate percentage
+  max: 1000, // Max cache size (LRU eviction)
 });
 ```
 
@@ -293,34 +356,41 @@ afterEach(() => {
 ## 🤖 AI/LLM System Architecture
 
 ### Models & Configuration
+
 PersonalFlow uses **local-first AI** with Transformers.js for privacy:
+
 - **Text Generation**: `Xenova/flan-t5-base` (580M params) - Enhanced from LaMini-T5
 - **Embeddings**: `Xenova/all-MiniLM-L6-v2` (384 dimensions) - Excellent for similarity
 - **Storage**: Embeddings stored directly in SQLite `entities` table as BLOBs
 
 ### HTML Processing Pipeline
+
 ```typescript
 // Extract entities from web content
 const result = await intelligenceService.extractEntities({
   html: linkedInHTML,
   url: 'https://linkedin.com/in/johndoe',
-  parse_html: true,  // Use HTML parser
-  use_llm: true      // Use Flan-T5 for extraction
+  parse_html: true, // Use HTML parser
+  use_llm: true, // Use Flan-T5 for extraction
 });
 // Returns validated Contact entity with structured data
 ```
 
 ### Entity Extraction with LLM
+
 ```typescript
 // Use TransformersService for structured extraction
-const entities = await transformersService.extractEntitiesWithLLM(
-  cleanText,
-  ['Contact', 'Company', 'Email', 'Phone']
-);
+const entities = await transformersService.extractEntitiesWithLLM(cleanText, [
+  'Contact',
+  'Company',
+  'Email',
+  'Phone',
+]);
 // All outputs are validated with Zod schemas automatically
 ```
 
 ### Deduplication with AI
+
 ```typescript
 // Advanced duplicate detection with confidence scoring
 const analysis = await transformersService.analyzeForDuplication(
@@ -331,6 +401,7 @@ const analysis = await transformersService.analyzeForDuplication(
 ```
 
 ### Services Stack
+
 - **TransformersService**: Core LLM operations (embeddings, generation, extraction)
 - **HTMLParserService**: HTML cleaning, LinkedIn/company parsing, content extraction
 - **StructuredOutputValidator**: Zod schemas for all entity types, JSON parsing
@@ -339,28 +410,27 @@ const analysis = await transformersService.analyzeForDuplication(
 ## ⚡ Knowledge Graph Development Patterns
 
 ### Entity Creation Pattern
+
 ```typescript
 // All entities follow the same pattern
 const contact = await entityService.createEntity('Contact', {
   first_name: 'John',
   last_name: 'Doe',
-  bio: 'Software engineer'
+  bio: 'Software engineer',
 });
 
 const email = await entityService.createEntity('Email', {
-  address: 'john@example.com'
+  address: 'john@example.com',
 });
 
 // Link entities with relationships
-await relationshipService.createRelation(
-  contact.id,
-  email.id,
-  'has_email',
-  { is_primary: true }
-);
+await relationshipService.createRelation(contact.id, email.id, 'has_email', {
+  is_primary: true,
+});
 ```
 
 ### IPC Handler Pattern (Unified)
+
 ```typescript
 // Only 7 handler files for entire application
 // entityHandlers.ts
@@ -373,16 +443,23 @@ ipcMain.handle('entity:get', async (event, { id }) => {
 });
 
 // relationHandlers.ts
-ipcMain.handle('relation:create', async (event, { from, to, type, properties }) => {
-  return relationshipService.createRelation(from, to, type, properties);
-});
+ipcMain.handle(
+  'relation:create',
+  async (event, { from, to, type, properties }) => {
+    return relationshipService.createRelation(from, to, type, properties);
+  }
+);
 ```
 
 ### Service Pattern (7 Services Total)
+
 ```typescript
 // EntityService handles ALL entity types
 export class EntityService extends BaseService {
-  async createEntity(type: EntityType, data: any): Promise<ServiceResult<Entity>> {
+  async createEntity(
+    type: EntityType,
+    data: any
+  ): Promise<ServiceResult<Entity>> {
     // Validate based on type
     const validated = await this.validateEntity(type, data);
 
@@ -393,7 +470,7 @@ export class EntityService extends BaseService {
       name: this.extractName(type, data),
       properties: data,
       confidence: 1.0,
-      created_at: new Date()
+      created_at: new Date(),
     };
 
     return this.db.insert('entities', entity);
@@ -402,6 +479,7 @@ export class EntityService extends BaseService {
 ```
 
 ### Search Pattern (Unified Search)
+
 ```typescript
 // SearchService provides all search capabilities
 const searchService = new SearchService();
@@ -409,17 +487,28 @@ const searchService = new SearchService();
 // Find by any criteria
 const contacts = await searchService.searchByName('John');
 const byEmail = await searchService.findByEmail('john@example.com');
-const similar = await searchService.semanticSearch('software engineers at Google');
+const similar = await searchService.semanticSearch(
+  'software engineers at Google'
+);
 const duplicates = await searchService.findDuplicateContacts(contactData);
 ```
 
 ### Relationship Patterns
+
 ```typescript
 // Contact has Email
-await relationshipService.addEmailToContact(contactId, 'john@example.com', 'work');
+await relationshipService.addEmailToContact(
+  contactId,
+  'john@example.com',
+  'work'
+);
 
 // Contact works at Company
-await relationshipService.linkContactToCompany(contactId, companyId, 'Software Engineer');
+await relationshipService.linkContactToCompany(
+  contactId,
+  companyId,
+  'Software Engineer'
+);
 
 // Contact participated in Meeting
 await relationshipService.addParticipantToMeeting(meetingId, contactId);
@@ -429,13 +518,14 @@ await relationshipService.tagEntity(entityId, tagId);
 ```
 
 ### Settings as Entities
+
 ```typescript
 // Settings are entities in the Knowledge Graph
 const setting = await entityService.createEntity('Setting', {
   user_id: userId,
   key: 'theme',
   value: 'dark',
-  category: 'ui'
+  category: 'ui',
 });
 
 // User preferences as entities
@@ -444,8 +534,8 @@ const preference = await entityService.createEntity('Preference', {
   category: 'communication',
   preferences: {
     email_frequency: 'weekly',
-    notification_enabled: true
-  }
+    notification_enabled: true,
+  },
 });
 ```
 
@@ -454,12 +544,14 @@ const preference = await entityService.createEntity('Preference', {
 PersonalFlow now features an upgraded LLM system with advanced capabilities:
 
 ### Core Improvements
+
 - **Model Upgrade**: Flan-T5-base (580M parameters) vs previous LaMini-Flan-T5-248M
 - **HTML Processing**: Intelligent content extraction from web pages and documents
 - **Structured Output**: Zod-validated entity extraction with type safety
 - **Enhanced Accuracy**: Improved entity recognition and deduplication
 
 ### HTML Parser Service
+
 ```typescript
 // Parse LinkedIn profiles
 const profile = await htmlParserService.parseLinkedInProfile(html);
@@ -475,14 +567,15 @@ const cleanText = await htmlParserService.cleanForLLM(html);
 ```
 
 ### Structured Entity Extraction
+
 ```typescript
 // Extract entities with validation
 const result = await intelligenceService.extractEntities({
-  text: "John Doe (john@example.com) works at Acme Corp",
+  text: 'John Doe (john@example.com) works at Acme Corp',
   html: linkedInHTML,
   parse_html: true,
   use_llm: true,
-  entity_types: ['Contact', 'Company', 'Email']
+  entity_types: ['Contact', 'Company', 'Email'],
 });
 
 // Auto-validated results:
@@ -492,6 +585,7 @@ const result = await intelligenceService.extractEntities({
 ```
 
 ### Validation & Type Safety
+
 ```typescript
 // All LLM outputs are validated with Zod schemas
 const validator = new StructuredOutputValidator();
@@ -504,46 +598,55 @@ const entities = await validator.parseAndValidateJSON(llmOutput, 'entities');
 ```
 
 ### Enhanced Deduplication
+
 ```typescript
 // Advanced duplicate detection using embeddings + LLM analysis
 const duplicates = await intelligenceService.findDuplicateGroups({
   entity_type: 'Contact',
   similarity_threshold: 0.8,
-  auto_merge: true // Uses LLM for merge decisions
+  auto_merge: true, // Uses LLM for merge decisions
 });
 ```
 
 ## 🚀 Key Knowledge Graph Workflows
 
 ### Contact Creation with Methods
+
 ```typescript
 // Create contact entity
 const contact = await entityService.createEntity('Contact', contactData);
 
 // Create or find email entity
-const email = await entityService.createEntity('Email', { address: emailAddress });
+const email = await entityService.createEntity('Email', {
+  address: emailAddress,
+});
 
 // Link them
 await relationshipService.createRelation(contact.id, email.id, 'has_email');
 
 // Create or find phone entity
-const phone = await entityService.createEntity('Phone', { number: phoneNumber });
+const phone = await entityService.createEntity('Phone', {
+  number: phoneNumber,
+});
 
 // Link them
 await relationshipService.createRelation(contact.id, phone.id, 'has_phone');
 ```
 
 ### Meeting with Video Platform
+
 ```typescript
 // Create meeting entity with platform details
 const meeting = await entityService.createEntity('Meeting', {
   title: 'Q4 Planning',
   start_time: '2024-01-15T14:00:00Z',
-  video_platforms: [{
-    platform: 'zoom',
-    meeting_id: '123-456-7890',
-    join_url: 'https://zoom.us/j/1234567890'
-  }]
+  video_platforms: [
+    {
+      platform: 'zoom',
+      meeting_id: '123-456-7890',
+      join_url: 'https://zoom.us/j/1234567890',
+    },
+  ],
 });
 
 // Add participants
@@ -552,23 +655,28 @@ await relationshipService.addParticipantToMeeting(meeting.id, contact2.id);
 ```
 
 ### Deduplication via Search
+
 ```typescript
 // Find potential duplicates
 const duplicates = await searchService.findDuplicateContacts({
   first_name: 'John',
   last_name: 'Doe',
-  email: 'john@example.com'
+  email: 'john@example.com',
 });
 
 // Merge if needed
 if (duplicates.confidence > 0.9) {
-  await workflowService.mergeContacts(primaryId, duplicates.map(d => d.id));
+  await workflowService.mergeContacts(
+    primaryId,
+    duplicates.map((d) => d.id)
+  );
 }
 ```
 
 ## 🔧 Migration to Knowledge Graph
 
 ### Data Migration Pattern
+
 ```sql
 -- Migrate contacts to entities
 INSERT INTO entities (id, type, name, properties)
@@ -599,6 +707,7 @@ SELECT contact_id, email_entity_id, 'has_email' FROM ...;
 ## 🗂️ Project Structure (KG-Aligned)
 
 ### Core Services
+
 ```
 /src/services/kg/
 ├── EntityService.ts          # All entity CRUD
@@ -610,6 +719,7 @@ SELECT contact_id, email_entity_id, 'has_email' FROM ...;
 ```
 
 ### Workflow Services (SOLID Principle)
+
 ```
 /src/services/kg/workflows/
 ├── ContactWorkflowService.ts     # Contact creation workflows
@@ -620,6 +730,7 @@ SELECT contact_id, email_entity_id, 'has_email' FROM ...;
 ```
 
 ### Repository Layer
+
 ```
 /src/repositories/
 ├── interfaces/
@@ -633,6 +744,7 @@ SELECT contact_id, email_entity_id, 'has_email' FROM ...;
 ```
 
 ### IPC Handlers (Factory Pattern)
+
 ```
 /src/electron/handlers/
 ├── migrated/
@@ -647,6 +759,7 @@ SELECT contact_id, email_entity_id, 'has_email' FROM ...;
 ```
 
 ### Database (3 Tables + Repository Support)
+
 ```
 /src/database/
 ├── migrations/
@@ -667,7 +780,8 @@ SELECT contact_id, email_entity_id, 'has_email' FROM ...;
 **For comprehensive documentation, reference `/docs/` directory. This file provides immediate KG patterns and guidance for development.**
 
 # important-instruction-reminders
+
 Do what has been asked; nothing more, nothing less.
 NEVER create files unless they're absolutely necessary for achieving your goal.
 ALWAYS prefer editing an existing file to creating a new one.
-NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.
+NEVER proactively create documentation files (\*.md) or README files. Only create documentation files if explicitly requested by the User.

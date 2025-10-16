@@ -122,5 +122,8 @@ tests/e2e-results/
 *_SUMMARY.md
 debug-*.png
 
+# Temporary planning/analysis documents
+.scratch/
+
 # Migration backups
 src/database/migrations-backup/

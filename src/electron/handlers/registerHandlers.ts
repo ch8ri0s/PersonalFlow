@@ -15,7 +15,9 @@ import { registerEntityHandlers } from './migrated/entityHandlers';
 import { registerRelationHandlers } from './migrated/relationHandlers';
 import { registerSearchHandlers } from './migrated/searchHandlers';
 import { registerSettingsHandlers } from './migrated/settingsHandlers';
-import { registerWorkflowHandlers } from './migrated/workflowHandlers';
+import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
+import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers';
+import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
 import { registerIntelligenceHandlers } from './migrated/intelligenceHandlers';
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
@@ -193,11 +195,29 @@ function registerFactoryHandlers(
     factory.getMetrics().totalHandlers - beforeSettingsCount;
   logger.info(`  ✓ Settings handlers: ${settingsCount} channels registered`);
 
-  const beforeWorkflowCount = factory.getMetrics().totalHandlers;
-  registerWorkflowHandlers(factory, services);
-  const workflowCount =
-    factory.getMetrics().totalHandlers - beforeWorkflowCount;
-  logger.info(`  ✓ Workflow handlers: ${workflowCount} channels registered`);
+  const beforeContactWorkflowCount = factory.getMetrics().totalHandlers;
+  registerContactWorkflowHandlers(factory, services);
+  const contactWorkflowCount =
+    factory.getMetrics().totalHandlers - beforeContactWorkflowCount;
+  logger.info(
+    `  ✓ Contact workflow handlers: ${contactWorkflowCount} channels registered`
+  );
+
+  const beforeMergeWorkflowCount = factory.getMetrics().totalHandlers;
+  registerMergeWorkflowHandlers(factory, services);
+  const mergeWorkflowCount =
+    factory.getMetrics().totalHandlers - beforeMergeWorkflowCount;
+  logger.info(
+    `  ✓ Merge workflow handlers: ${mergeWorkflowCount} channels registered`
+  );
+
+  const beforeImportWorkflowCount = factory.getMetrics().totalHandlers;
+  registerImportWorkflowHandlers(factory, services);
+  const importWorkflowCount =
+    factory.getMetrics().totalHandlers - beforeImportWorkflowCount;
+  logger.info(
+    `  ✓ Import workflow handlers: ${importWorkflowCount} channels registered`
+  );
 
   const beforeIntelligenceCount = factory.getMetrics().totalHandlers;
   registerIntelligenceHandlers(factory, services);

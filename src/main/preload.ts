@@ -8,22 +8,28 @@ import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 const log = {
   error: (msg: string, args?: any) => {
     if (args) {
+      // eslint-disable-next-line no-console
       console.error(`[PRELOAD-ERROR] ${msg}`, args);
     } else {
+      // eslint-disable-next-line no-console
       console.error(`[PRELOAD-ERROR] ${msg}`);
     }
   },
   warn: (msg: string, args?: any) => {
     if (args) {
+      // eslint-disable-next-line no-console
       console.warn(`[PRELOAD-WARN] ${msg}`, args);
     } else {
+      // eslint-disable-next-line no-console
       console.warn(`[PRELOAD-WARN] ${msg}`);
     }
   },
   info: (msg: string, args?: any) => {
     if (args) {
+      // eslint-disable-next-line no-console
       console.info(`[PRELOAD-INFO] ${msg}`, args);
     } else {
+      // eslint-disable-next-line no-console
       console.info(`[PRELOAD-INFO] ${msg}`);
     }
   }
@@ -44,8 +50,8 @@ const relationAPI = {
     ipcRenderer.invoke('kg:relation:create', { fromId, toId, type, properties }),
   get: (id: string) => ipcRenderer.invoke('kg:relation:get', { id }),
   delete: (id: string) => ipcRenderer.invoke('kg:relation:delete', { id }),
-  traverse: (entityId: string, options?: any) => ipcRenderer.invoke('kg:relation:traverse', { entityId, options }),
-  network: (entityId: string, degrees?: number) => ipcRenderer.invoke('kg:relation:network', { entityId, degrees })
+  traverse: (entityId: string, options?: any) => ipcRenderer.invoke('kg:relation:traverse', { entity_id: entityId, ...options }),
+  network: (entityId: string, degrees?: number) => ipcRenderer.invoke('kg:relation:network', { entity_id: entityId, depth: degrees })
 };
 
 const searchAPI = {
@@ -204,6 +210,11 @@ contextBridge.exposeInMainWorld('kg', {
   on: eventAPI.on,
   off: eventAPI.off,
   removeAllListeners: eventAPI.removeAllListeners
+});
+
+// Expose electron platform information for conditional feature rendering
+contextBridge.exposeInMainWorld('electron', {
+  platform: process.platform
 });
 
 log.info('Knowledge Graph preload API loaded');

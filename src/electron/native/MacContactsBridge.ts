@@ -1,10 +1,17 @@
 /**
  * macOS Contacts Bridge
  * Native bridge for interacting with macOS Contacts app
- * Uses ContactsKit/Contacts Framework via node-mac-contacts
+ * Uses AppleScript for macOS Contacts access
  */
 
 import { logger } from '../../utils/logger';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import { writeFile, unlink } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+const execFileAsync = promisify(execFile);
 
 export interface MacContact {
   identifier: string;
@@ -85,7 +92,39 @@ export class MacContactsBridge {
   }
 
   /**
+   * Execute AppleScript securely using temporary file
+   * Prevents command injection by avoiding shell interpolation
+   */
+  private async executeAppleScript(
+    script: string,
+    options?: { timeout?: number; maxBuffer?: number }
+  ): Promise<{ stdout: string; stderr: string }> {
+    const tmpFile = join(tmpdir(), `personalflow-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.scpt`);
+
+    try {
+      // Write script to temporary file
+      await writeFile(tmpFile, script, 'utf-8');
+
+      // Execute using execFile (no shell interpolation - secure)
+      const { stdout, stderr } = await execFileAsync('osascript', [tmpFile], {
+        timeout: options?.timeout || 30000, // 30 second default timeout
+        maxBuffer: options?.maxBuffer || 10 * 1024 * 1024, // 10MB default
+      });
+
+      return { stdout, stderr };
+    } finally {
+      // Always cleanup temp file
+      try {
+        await unlink(tmpFile);
+      } catch (err) {
+        logger.debug('Failed to cleanup temp AppleScript file:', { tmpFile, error: err });
+      }
+    }
+  }
+
+  /**
    * Check permission status for Contacts access
+   * Uses AppleScript to test if we can access Contacts
    */
   async getPermissionStatus(): Promise<ContactsPermission> {
     if (process.platform !== 'darwin') {
@@ -96,48 +135,137 @@ export class MacContactsBridge {
     }
 
     try {
-      // TODO: Implement actual permission check using native module
-      // For now, return placeholder
+      // Try to access Contacts silently (no UI prompt)
+      // If we can count contacts, we have permission
+      const script = `
+        tell application "Contacts"
+          try
+            set contactCount to count of people
+            return "authorized"
+          on error errMsg
+            if errMsg contains "not allowed" or errMsg contains "permission" then
+              return "denied"
+            else if errMsg contains "not running" then
+              return "notDetermined"
+            else
+              return "notDetermined"
+            end if
+          end try
+        end tell
+      `;
 
-      // This would use CNContactStore.authorizationStatus(for:)
-      return {
-        status: 'notDetermined',
-        canRequest: true,
-      };
-      // eslint-disable-next-line no-unreachable
+      const { stdout } = await this.executeAppleScript(script);
+      const result = stdout.trim();
+
+      logger.debug('Permission status check result:', { result });
+
+      if (result === 'authorized') {
+        return {
+          status: 'authorized',
+          canRequest: false, // Already authorized
+        };
+      } else if (result === 'denied') {
+        return {
+          status: 'denied',
+          canRequest: true, // Can request again
+        };
+      } else {
+        return {
+          status: 'notDetermined',
+          canRequest: true,
+        };
+      }
     } catch (error) {
       logger.error('Failed to check contacts permission:', error as Error);
       return {
-        status: 'denied',
-        canRequest: false,
+        status: 'notDetermined',
+        canRequest: true,
       };
     }
   }
 
   /**
    * Request permission to access Contacts
+   * Uses AppleScript to trigger macOS Contacts access which prompts for permission
    */
+  // eslint-disable-next-line complexity
   async requestPermission(): Promise<boolean> {
     if (process.platform !== 'darwin') {
       return false;
     }
 
     try {
-      // TODO: Implement actual permission request
-      // This would use CNContactStore.requestAccess(for:)
+      logger.info('Requesting contacts permission via AppleScript...');
 
-      logger.info('Requesting contacts permission...');
+      // AppleScript to access Contacts app and trigger permission prompt
+      // Simply trying to count contacts will trigger the permission dialog
+      const script = `
+        tell application "Contacts"
+          try
+            set contactCount to count of people
+            return "authorized:" & contactCount
+          on error errMsg number errNum
+            return "error:" & errMsg & ":" & errNum
+          end try
+        end tell
+      `;
 
-      // Placeholder - would return actual permission grant status
-      return false;
-    } catch (error) {
-      logger.error('Failed to request contacts permission:', error as Error);
+      logger.debug('Executing AppleScript for permission request');
+
+      const { stdout, stderr } = await this.executeAppleScript(script);
+
+      logger.info('AppleScript execution complete', {
+        stdout: stdout.trim(),
+        stderr: stderr || 'none',
+        hasStdout: !!stdout,
+        hasStderr: !!stderr
+      });
+
+      if (stderr) {
+        logger.warn('AppleScript stderr:', { stderr });
+      }
+
+      const result = stdout.trim();
+      logger.info('Permission request raw result:', { result, length: result.length });
+
+      // Check if we got authorization (result starts with "authorized:")
+      if (result.startsWith('authorized:')) {
+        const contactCount = result.split(':')[1];
+        logger.info('Contacts access granted', { contactCount });
+        return true;
+      } else if (result.startsWith('error:')) {
+        const errorDetails = result.substring(6); // Remove "error:" prefix
+        logger.error('AppleScript error details:', { errorDetails });
+
+        // Check if it's a permission denial
+        if (errorDetails.includes('not allowed') ||
+            errorDetails.includes('permission') ||
+            errorDetails.includes('-1743') || // errAEEventNotPermitted
+            errorDetails.includes('-600')) {    // procNotFound
+          logger.warn('User denied Contacts permission or app not authorized');
+          return false;
+        }
+
+        logger.error('Unexpected AppleScript error:', { errorDetails });
+        return false;
+      } else {
+        logger.error('Unexpected permission result format:', { result, stderr });
+        return false;
+      }
+    } catch (error: any) {
+      logger.error('Failed to request contacts permission:', {
+        error: error.message,
+        stderr: error.stderr,
+        stdout: error.stdout,
+        code: error.code
+      });
       return false;
     }
   }
 
   /**
    * Get all contacts from macOS Contacts app
+   * Uses AppleScript to fetch contact data in JSON format for easier parsing
    */
   async getAllContacts(): Promise<MacContact[]> {
     if (!this.initialized) {
@@ -145,16 +273,188 @@ export class MacContactsBridge {
     }
 
     try {
-      // TODO: Implement actual contacts fetching
-      // This would use CNContactStore.enumerateContacts(with:)
+      logger.info('Fetching all contacts from macOS Contacts via AppleScript...');
 
-      logger.info('Fetching all contacts from macOS Contacts...');
+      // AppleScript to get contacts and output as delimited format
+      // Using pipe delimiter (|) which is unlikely to appear in contact data
+      const script = `
+        tell application "Contacts"
+          set allPeople to every person
+          set output to ""
 
-      // Placeholder - would return actual contacts
-      return [];
+          repeat with aPerson in allPeople
+            set contactLine to ""
+
+            -- Add ID (required)
+            set contactLine to contactLine & id of aPerson & "|"
+
+            -- Add names (handle missing values)
+            if first name of aPerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & first name of aPerson & "|"
+            end if
+
+            if last name of aPerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & last name of aPerson & "|"
+            end if
+
+            if middle name of aPerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & middle name of aPerson & "|"
+            end if
+
+            -- Add organization details
+            if organization of aPerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & organization of aPerson & "|"
+            end if
+
+            if job title of aPerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & job title of aPerson & "|"
+            end if
+
+            if department of aPerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & department of aPerson & "|"
+            end if
+
+            -- Add note
+            if note of aPerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & note of aPerson & "|"
+            end if
+
+            -- Add emails (comma-separated)
+            set emailStr to ""
+            repeat with anEmail in emails of aPerson
+              if emailStr is not "" then set emailStr to emailStr & ","
+              set emailStr to emailStr & (label of anEmail & ":" & value of anEmail)
+            end repeat
+            set contactLine to contactLine & emailStr & "|"
+
+            -- Add phones (comma-separated)
+            set phoneStr to ""
+            repeat with aPhone in phones of aPerson
+              if phoneStr is not "" then set phoneStr to phoneStr & ","
+              set phoneStr to phoneStr & (label of aPhone & ":" & value of aPhone)
+            end repeat
+            set contactLine to contactLine & phoneStr
+
+            -- Add to output with newline
+            if output is not "" then set output to output & "\\n"
+            set output to output & contactLine
+          end repeat
+
+          return output
+        end tell
+      `;
+
+      const { stdout, stderr } = await this.executeAppleScript(script, {
+        timeout: 60000, // 60 second timeout for large contact lists
+        maxBuffer: 10 * 1024 * 1024 // 10MB buffer
+      });
+
+      if (stderr) {
+        logger.warn('AppleScript stderr while fetching contacts:', { stderr });
+      }
+
+      // Parse the AppleScript output
+      const contacts = this.parseAppleScriptContacts(stdout);
+
+      logger.info(`Fetched ${contacts.length} contacts from macOS Contacts`);
+
+      return contacts;
     } catch (error) {
       logger.error('Failed to get contacts:', error as Error);
       throw error;
+    }
+  }
+
+  /**
+   * Parse AppleScript contact output into MacContact objects
+   * Format: id|firstName|lastName|middleName|org|title|dept|note|emails|phones
+   * Each field separated by |, emails/phones are comma-separated label:value pairs
+   */
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+  private parseAppleScriptContacts(output: string): MacContact[] {
+    try {
+      if (!output || output.trim() === '') {
+        logger.debug('No contact data to parse');
+        return [];
+      }
+
+      const contacts: MacContact[] = [];
+      const lines = output.split('\\n').filter(line => line.trim() !== '');
+
+      logger.debug(`Parsing ${lines.length} contact lines`);
+
+      for (const line of lines) {
+        try {
+          const parts = line.split('|');
+
+          if (parts.length < 10) {
+            logger.warn('Invalid contact line format (expected 10 fields):', { line, parts: parts.length });
+            continue;
+          }
+
+          // Parse emails
+          const emailAddresses: Array<{ label: string; value: string }> = [];
+          if (parts[8]) {
+            const emailPairs = parts[8].split(',');
+            // eslint-disable-next-line max-depth
+            for (const pair of emailPairs) {
+              const [label, value] = pair.split(':');
+              if (label && value) {
+                emailAddresses.push({ label: label.trim(), value: value.trim() });
+              }
+            }
+          }
+
+          // Parse phones
+          const phoneNumbers: Array<{ label: string; value: string }> = [];
+          if (parts[9]) {
+            const phonePairs = parts[9].split(',');
+            for (const pair of phonePairs) {
+              const [label, value] = pair.split(':');
+              if (label && value) {
+                phoneNumbers.push({ label: label.trim(), value: value.trim() });
+              }
+            }
+          }
+
+          const contact: MacContact = {
+            identifier: parts[0],
+            givenName: parts[1] || undefined,
+            familyName: parts[2] || undefined,
+            middleName: parts[3] || undefined,
+            organizationName: parts[4] || undefined,
+            jobTitle: parts[5] || undefined,
+            departmentName: parts[6] || undefined,
+            note: parts[7] || undefined,
+            emailAddresses: emailAddresses.length > 0 ? emailAddresses : undefined,
+            phoneNumbers: phoneNumbers.length > 0 ? phoneNumbers : undefined,
+          };
+
+          contacts.push(contact);
+        } catch (lineError) {
+          logger.warn('Failed to parse contact line:', { line, error: lineError });
+          // Continue processing other contacts
+        }
+      }
+
+      return contacts;
+    } catch (error) {
+      logger.error('Failed to parse AppleScript contacts:', error as Error);
+      return [];
     }
   }
 

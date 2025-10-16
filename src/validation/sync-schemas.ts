@@ -158,7 +158,7 @@ export const SyncConfigSchema = z
       'from_integration',
       'bidirectional',
     ]),
-    field_mappings: z.record(z.string()).optional(),
+    field_mappings: z.record(z.string(), z.string()).optional(),
     conflict_resolution_strategy: z.enum([
       'prefer_local',
       'prefer_integration',

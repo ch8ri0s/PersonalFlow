@@ -135,9 +135,16 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           }
         } else if (serviceId === 'macContacts') {
           // Apple Contacts uses permission-based access, not OAuth
-          logger.info('Requesting Apple Contacts permission...');
+          logger.info('[Frontend] Requesting Apple Contacts permission...');
           result = await window.kg.invoke('macContacts:requestPermission', {});
-          logger.info('Apple Contacts permission result:', result);
+          logger.info('[Frontend] Apple Contacts permission result received:', {
+            hasResult: !!result,
+            success: result?.success,
+            hasData: !!(result?.data),
+            data: result?.data,
+            error: result?.error,
+            fullResult: JSON.stringify(result)
+          });
         } else {
           result = await window.kg.invoke(`${serviceId}:connect`, {});
         }

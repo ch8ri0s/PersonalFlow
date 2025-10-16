@@ -247,7 +247,10 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * Required by IPC handlers for permission flow
    */
   async requestPermission(): Promise<ServiceResult<{ granted: boolean }>> {
+    logger.info('[Service] requestPermission called');
+
     if (!this.isMacOS()) {
+      logger.error('[Service] Not running on macOS, platform:', process.platform);
       return {
         success: false,
         error: 'Not running on macOS'
@@ -255,20 +258,39 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     try {
-      logger.info('Permission request initiated for Apple Contacts');
+      logger.info('[Service] Initializing MacContactsBridge...');
 
       // Use MacContactsBridge to request OS-level permission
       const bridge = getMacContactsBridge();
+      logger.info('[Service] Bridge initialized, calling bridge.requestPermission()...');
+
       const granted = await bridge.requestPermission();
 
-      logger.info('Apple Contacts permission result:', { granted });
+      logger.info('[Service] Bridge returned permission result:', {
+        granted,
+        type: typeof granted,
+        isBoolean: typeof granted === 'boolean'
+      });
 
-      return {
+      const result = {
         success: true,
         data: { granted }
       };
+
+      logger.info('[Service] Returning ServiceResult:', {
+        success: result.success,
+        hasData: !!result.data,
+        grantedValue: result.data.granted,
+        fullResult: JSON.stringify(result)
+      });
+
+      return result;
     } catch (error) {
-      logger.error('Failed to request permission:', { error: error as Error });
+      logger.error('[Service] Failed to request permission:', {
+        error: error as Error,
+        message: (error as Error).message,
+        stack: (error as Error).stack
+      });
       return {
         success: false,
         error: (error as Error).message

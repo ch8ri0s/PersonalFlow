@@ -88,12 +88,27 @@ function registerPermissionHandlers(factory: IPCHandlerFactory, services: Servic
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async () => {
       try {
+        logger.info('[IPC Handler] macContacts:requestPermission called');
+
         if (!services || !services.appleSyncService) {
+          logger.error('[IPC Handler] AppleContactsSyncService not initialized');
           return { success: false, error: 'AppleContactsSyncService not initialized' };
         }
-        return await services.appleSyncService.requestPermission();
+
+        logger.info('[IPC Handler] Calling appleSyncService.requestPermission()...');
+        const result = await services.appleSyncService.requestPermission();
+
+        logger.info('[IPC Handler] Raw result from service:', {
+          success: result.success,
+          hasData: !!result.data,
+          data: result.data,
+          error: result.error,
+          fullResult: JSON.stringify(result)
+        });
+
+        return result;
       } catch (error: any) {
-        logger.error('macContacts:requestPermission error:', error);
+        logger.error('[IPC Handler] macContacts:requestPermission error:', error);
         return { success: false, error: error.message };
       }
     },

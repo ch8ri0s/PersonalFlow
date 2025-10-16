@@ -106,7 +106,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     ]);
   }, [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus]);
 
-  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- Service-specific OAuth flows require conditionals
+  // Service-specific OAuth flows require conditionals
+  /* eslint-disable complexity, sonarjs/cognitive-complexity */
   const connectIntegration = useCallback(
     async (serviceId: string) => {
       try {
@@ -133,12 +134,15 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             logger.error('LinkedIn OAuth failed:', result);
           }
         } else if (serviceId === 'macContacts') {
-          result = await window.kg.invoke(`${serviceId}:connect`);
+          // Apple Contacts uses permission-based access, not OAuth
+          logger.info('Requesting Apple Contacts permission...');
+          result = await window.kg.invoke('macContacts:requestPermission', {});
+          logger.info('Apple Contacts permission result:', result);
         } else {
-          result = await window.kg.invoke(`${serviceId}:connect`);
+          result = await window.kg.invoke(`${serviceId}:connect`, {});
         }
 
-        if (result.success) {
+        if (result && result.success) {
           if (serviceId === 'gmail') {
             await loadGmailStatus();
           } else if (serviceId === 'linkedin') {
@@ -166,6 +170,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     },
     [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast]
   );
+  /* eslint-enable complexity, sonarjs/cognitive-complexity */
 
   const disconnectIntegration = useCallback(
     async (serviceId: string) => {

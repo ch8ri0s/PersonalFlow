@@ -46,6 +46,7 @@
     "title": "Tableau de bord",
     "description": "Votre vue d'ensemble et statistiques rapides",
     "totalContacts": "Total des contacts",
+    "totalCompanies": "Total des entreprises",
     "recentActivity": "Activité récente",
     "loadingData": "Chargement des données du tableau de bord..."
   },
@@ -96,6 +97,8 @@
   "settings": {
     "title": "Paramètres",
     "description": "Gérez vos préférences et intégrations",
+    "subtitle": "Configurez vos paramètres et préférences d'application",
+    "searchPlaceholder": "Rechercher dans les paramètres...",
     "general": "Général",
     "appearance": "Apparence",
     "sync": "Synchronisation",
@@ -125,7 +128,14 @@
     "apiKey": "Clé API",
     "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
     "clearModelCache": "Vider le cache du modèle",
-    "availableModels": "Modèles disponibles"
+    "availableModels": "Modèles disponibles",
+    "tabs": {
+      "general": "Général",
+      "privacy": "Confidentialité",
+      "integrations": "Intégrations",
+      "ai": "IA et automatisation",
+      "sync": "Synchronisation"
+    }
   },
   "forms": {
     "required": "Requis",

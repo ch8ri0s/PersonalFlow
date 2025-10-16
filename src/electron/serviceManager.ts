@@ -8,7 +8,7 @@
 import { app } from 'electron';
 import { logger, logError } from '../utils/logger';
 import { showErrorDialog } from './windowManager';
-import { Services } from '../types/services';
+import { Services } from '../types/serviceManager';
 import { MainDatabaseService } from '../main/db/MainDatabaseService';
 import { paths } from './appSetup';
 

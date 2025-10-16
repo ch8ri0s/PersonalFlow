@@ -192,6 +192,28 @@ async function initializeServicesAndHandlers(
     // Just log that services are now available
     logger.info('Services are now available to IPC handlers');
 
+    // Log Apple Contacts status at startup (macOS only)
+    if (process.platform === 'darwin' && services.appleSyncService) {
+      try {
+        const appleStatus = await services.appleSyncService.getStatus();
+        if (appleStatus.success && appleStatus.data) {
+          logger.info('Apple Contacts integration status:', {
+            connected: appleStatus.data.connected,
+            available: appleStatus.data.available,
+            permission: appleStatus.data.permission,
+            lastSync: appleStatus.data.lastSync,
+            reason: appleStatus.data.reason
+          });
+        } else {
+          logger.warn('Failed to get Apple Contacts status:', appleStatus.error);
+        }
+      } catch (error) {
+        logger.warn('Error checking Apple Contacts status:', {
+          error: error as Error
+        });
+      }
+    }
+
     // Notify renderer that services are ready
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('services-ready');

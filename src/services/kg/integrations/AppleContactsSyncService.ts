@@ -122,6 +122,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   /**
+   * Get MacContactsBridge instance (for debug operations)
+   * Only exposed for development/debug purposes
+   */
+  getMacContactsBridge() {
+    if (!this.isMacOS()) {
+      return null;
+    }
+    return getMacContactsBridge();
+  }
+
+  /**
    * Get Apple Contacts integration status
    * Required by IPC handlers for UI status display
    */

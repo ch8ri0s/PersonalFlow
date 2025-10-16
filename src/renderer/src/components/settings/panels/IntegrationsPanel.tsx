@@ -17,7 +17,8 @@ const IntegrationCard: FC<{
   onConnect: (serviceId: string) => void;
   onDisconnect: (serviceId: string) => void;
   onRefresh: (serviceId: string) => void;
-}> = ({ service, onConnect, onDisconnect, onRefresh }) => {
+  onViewContacts?: (serviceId: string) => void;
+}> = ({ service, onConnect, onDisconnect, onRefresh, onViewContacts }) => {
   const {
     id,
     name,
@@ -69,6 +70,11 @@ const IntegrationCard: FC<{
       ? `Last sync: ${status.lastSync.toLocaleString()}`
       : null;
 
+  const consentLine =
+    status.connected && status.lastSync && id === 'macContacts'
+      ? `Access granted: ${status.lastSync.toLocaleString()}`
+      : null;
+
   return (
     <div
       className="flex items-center justify-between p-3 border rounded-lg"
@@ -80,14 +86,30 @@ const IntegrationCard: FC<{
           <h4 className="text-foreground font-medium">{name}</h4>
           <p className="text-sm text-muted-foreground">{description}</p>
           <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
-          {lastSyncLine && (
+          {lastSyncLine && id !== 'macContacts' && (
             <p className="text-xs text-muted-foreground">{lastSyncLine}</p>
+          )}
+          {consentLine && (
+            <p className="text-xs text-muted-foreground">{consentLine}</p>
           )}
         </div>
       </div>
       <div className="flex items-center gap-2">
         {status.connected ? (
           <>
+            {process.env.NODE_ENV === 'development' && id === 'macContacts' && onViewContacts && (
+              <Button
+                onClick={() => onViewContacts(id)}
+                variant="ghost"
+                size="sm"
+                disabled={isLoading}
+                className="text-muted-foreground hover:text-foreground"
+                aria-label={`View ${name} contacts (Debug)`}
+                data-testid={`${id}-view-contacts-button`}
+              >
+                View Contacts
+              </Button>
+            )}
             <Button
               onClick={() => onRefresh(id)}
               variant="ghost"
@@ -109,16 +131,16 @@ const IntegrationCard: FC<{
               size="sm"
               disabled={isLoading}
               className="text-destructive border-destructive hover:bg-destructive/10"
-              aria-label={`Disconnect from ${name}`}
-              data-testid={`${id}-disconnect-button`}
+              aria-label={`Remove ${name} connection`}
+              data-testid={`${id}-remove-button`}
             >
               {isLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Disconnecting...
+                  Removing...
                 </>
               ) : (
-                'Disconnect'
+                'Remove'
               )}
             </Button>
             <Badge className="btn-blue" data-testid={`${id}-status-badge`}>
@@ -196,6 +218,27 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     }
   };
 
+  const handleViewContacts = async (serviceId: string) => {
+    try {
+      const result = await window.kg.invoke('macContacts:viewContacts', {});
+      if (result.success) {
+        console.log('Apple Contacts:', result.data);
+        onShowMessage(
+          'success',
+          `Found ${result.data.contacts.length} contacts (see console)`
+        );
+      } else {
+        throw new Error(result.error || 'Failed to view contacts');
+      }
+    } catch (error) {
+      const service = services.find((s) => s.id === serviceId);
+      onShowMessage(
+        'error',
+        `Failed to view ${service?.name || 'service'} contacts`
+      );
+    }
+  };
+
   return (
     <Card data-testid="integrations-panel">
       <CardHeader>
@@ -210,6 +253,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
             onConnect={handleConnect}
             onDisconnect={handleDisconnect}
             onRefresh={handleRefresh}
+            onViewContacts={handleViewContacts}
           />
         ))}
       </CardContent>

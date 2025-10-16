@@ -42,6 +42,42 @@ function registerStatusHandlers(factory: IPCHandlerFactory, services: Services):
       }
     },
   });
+
+  // Debug handler for viewing contacts (DEV only)
+  factory.register({
+    channel: 'macContacts:viewContacts',
+    schema: schemas.macContacts.getStatus, // Reuse empty schema
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      try {
+        if (!services || !services.appleSyncService) {
+          return { success: false, error: 'AppleContactsSyncService not initialized' };
+        }
+
+        // Only allow in development mode
+        if (process.env.NODE_ENV !== 'development') {
+          return { success: false, error: 'Debug feature only available in development' };
+        }
+
+        const bridge = (services.appleSyncService as any).getMacContactsBridge();
+        if (!bridge) {
+          return { success: false, error: 'MacContactsBridge not available' };
+        }
+
+        const contacts = await bridge.getAllContacts();
+        return {
+          success: true,
+          data: {
+            contacts,
+            count: contacts.length
+          }
+        };
+      } catch (error: any) {
+        logger.error('macContacts:viewContacts error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
 }
 
 // Helper function for permission handlers

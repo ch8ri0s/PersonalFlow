@@ -243,7 +243,7 @@ describe('IntegrationsPanel', () => {
       expect(screen.getByText(/Last sync:/)).toBeInTheDocument();
     });
 
-    it('should show Disconnect and Refresh buttons when connected', () => {
+    it('should show Remove and Refresh buttons when connected', () => {
       render(
         <IntegrationsPanel
           services={[connectedGmailService]}
@@ -252,11 +252,11 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.getByText('Disconnect')).toBeInTheDocument();
+      expect(screen.getByText('Remove')).toBeInTheDocument();
       expect(screen.getByText('Refresh')).toBeInTheDocument();
     });
 
-    it('should call onDisconnect when Disconnect button is clicked', () => {
+    it('should call onDisconnect when Remove button is clicked', () => {
       render(
         <IntegrationsPanel
           services={[connectedGmailService]}
@@ -265,7 +265,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Disconnect'));
+      fireEvent.click(screen.getByText('Remove'));
 
       expect(mockActions.onDisconnect).toHaveBeenCalledWith('gmail');
     });
@@ -486,7 +486,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Disconnect'));
+      fireEvent.click(screen.getByText('Remove'));
       expect(mockActions.onDisconnect).toHaveBeenCalledWith('gmail');
 
       fireEvent.click(screen.getByText('Refresh'));
@@ -549,6 +549,161 @@ describe('IntegrationsPanel', () => {
       );
 
       expect(screen.getByText('Connect')).toBeInTheDocument();
+    });
+  });
+
+  describe('Apple Contacts Integration', () => {
+    const mockMacContactsService: IntegrationService = {
+      id: 'macContacts',
+      name: 'Apple Contacts',
+      description: 'Sync with Apple Contacts app',
+      icon: Mail,
+      status: {
+        connected: false,
+      },
+      isLoading: false,
+    };
+
+    const connectedMacContactsService: IntegrationService = {
+      ...mockMacContactsService,
+      status: {
+        connected: true,
+        lastSync: new Date('2024-01-15T14:30:00Z'),
+      },
+    };
+
+    it('should show consent date for connected Apple Contacts', () => {
+      render(
+        <IntegrationsPanel
+          services={[connectedMacContactsService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      expect(screen.getByText(/Access granted:/)).toBeInTheDocument();
+    });
+
+    it('should not show lastSync for Apple Contacts (shows consent date instead)', () => {
+      render(
+        <IntegrationsPanel
+          services={[connectedMacContactsService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      // Should NOT show "Last sync:" for macContacts
+      expect(screen.queryByText(/Last sync:/)).not.toBeInTheDocument();
+      // Should show "Access granted:" instead
+      expect(screen.getByText(/Access granted:/)).toBeInTheDocument();
+    });
+
+    it('should show View Contacts button in development mode for connected macContacts', () => {
+      // Mock NODE_ENV for this test
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+
+      render(
+        <IntegrationsPanel
+          services={[connectedMacContactsService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      expect(screen.getByText('View Contacts')).toBeInTheDocument();
+
+      // Restore original env
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('should NOT show View Contacts button in production mode', () => {
+      // Mock NODE_ENV for this test
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+
+      render(
+        <IntegrationsPanel
+          services={[connectedMacContactsService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      expect(screen.queryByText('View Contacts')).not.toBeInTheDocument();
+
+      // Restore original env
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('should NOT show View Contacts button for disconnected macContacts', () => {
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+
+      render(
+        <IntegrationsPanel
+          services={[mockMacContactsService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      expect(screen.queryByText('View Contacts')).not.toBeInTheDocument();
+
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('should NOT show View Contacts button for non-macContacts services', () => {
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+
+      const connectedGmail = {
+        ...mockGmailService,
+        status: { connected: true, email: 'test@gmail.com' },
+      };
+
+      render(
+        <IntegrationsPanel
+          services={[connectedGmail]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      // View Contacts button should only appear for macContacts
+      expect(screen.queryByText('View Contacts')).not.toBeInTheDocument();
+
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('should call IPC handler when View Contacts button is clicked', async () => {
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'development';
+
+      // Mock window.kg.invoke
+      const mockInvoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], count: 0 }
+      });
+      (window as any).kg = { invoke: mockInvoke };
+
+      render(
+        <IntegrationsPanel
+          services={[connectedMacContactsService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      const viewButton = screen.getByText('View Contacts');
+      fireEvent.click(viewButton);
+
+      await waitFor(() => {
+        expect(mockInvoke).toHaveBeenCalledWith('macContacts:viewContacts', {});
+      });
+
+      process.env.NODE_ENV = originalEnv;
     });
   });
 });

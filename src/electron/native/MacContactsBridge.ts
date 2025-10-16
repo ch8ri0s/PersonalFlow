@@ -384,7 +384,7 @@ export class MacContactsBridge {
    * Format: id|firstName|lastName|middleName|org|title|dept|note|emails|phones
    * Each field separated by |, emails/phones are comma-separated label:value pairs
    */
-  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity, max-depth
   private parseAppleScriptContacts(output: string): MacContact[] {
     try {
       if (!output || output.trim() === '') {
@@ -397,6 +397,7 @@ export class MacContactsBridge {
 
       logger.debug(`Parsing ${lines.length} contact lines`);
 
+      // eslint-disable max-depth
       for (const line of lines) {
         try {
           const parts = line.split('|');
@@ -410,7 +411,6 @@ export class MacContactsBridge {
           const emailAddresses: Array<{ label: string; value: string }> = [];
           if (parts[8]) {
             const emailPairs = parts[8].split(',');
-            // eslint-disable-next-line max-depth
             for (const pair of emailPairs) {
               const [label, value] = pair.split(':');
               if (label && value) {
@@ -450,6 +450,7 @@ export class MacContactsBridge {
           // Continue processing other contacts
         }
       }
+      // eslint-enable max-depth
 
       return contacts;
     } catch (error) {

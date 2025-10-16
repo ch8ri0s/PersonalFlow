@@ -7,7 +7,7 @@
  * SECURITY: Platform detection uses injectable interface for testing
  */
 
-import { BaseService } from '../../BaseService';
+import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity, EntityService } from '../EntityService';
@@ -15,17 +15,11 @@ import type { RelationshipService } from '../RelationshipService';
 import type { SearchService } from '../SearchService';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
-import { z } from 'zod';
 import type { IPlatformChecker } from '../../../utils/PlatformChecker';
 import { PlatformChecker } from '../../../utils/PlatformChecker';
 import { AppleSyncStateRepository } from '../../../repositories/AppleSyncStateRepository';
-import type { SyncState, SyncOptions, SyncResult, ConflictData, SyncMetadata } from '../../../types/sync';
-import {
-  AppleIdentifierSchema,
-  ContactDataSchema,
-  SyncOptionsSchema,
-  ConflictResolutionSchema
-} from '../../../validation/sync-schemas';
+import type { SyncState, SyncOptions, SyncResult } from '../../../types/sync';
+import { getMacContactsBridge } from '../../../electron/native/MacContactsBridge';
 
 /**
  * All Zod validation schemas are now centralized in /src/validation/sync-schemas.ts
@@ -83,7 +77,7 @@ export interface ConflictResolution {
   merged_data?: any;
 }
 
-export class AppleContactsSyncService extends BaseService {
+export class AppleContactsSyncService extends BaseServiceDB {
   private entityService: EntityService;
   private relationshipService: RelationshipService;
   private searchService: SearchService;
@@ -125,6 +119,172 @@ export class AppleContactsSyncService extends BaseService {
    */
   private isMacOS(): boolean {
     return this.platformChecker.isDarwin();
+  }
+
+  /**
+   * Get Apple Contacts integration status
+   * Required by IPC handlers for UI status display
+   */
+  async getStatus(): Promise<ServiceResult<{
+    connected: boolean;
+    available: boolean;
+    permission?: 'notDetermined' | 'restricted' | 'denied' | 'authorized';
+    canRequest?: boolean;
+    lastSync?: string;
+    reason?: string;
+  }>> {
+    if (!this.isMacOS()) {
+      return {
+        success: true,
+        data: {
+          connected: false,
+          available: false,
+          reason: 'Not running on macOS'
+        }
+      };
+    }
+
+    try {
+      // Check actual permission status using bridge
+      const bridge = getMacContactsBridge();
+      const permissionStatus = await bridge.getPermissionStatus();
+
+      const isAuthorized = permissionStatus.status === 'authorized';
+
+      // Get the most recent sync state to determine lastSync timestamp
+      let lastSync: string | undefined;
+      if (isAuthorized) {
+        const syncStatesResult = await this.getSyncStates();
+        if (syncStatesResult.success && syncStatesResult.data && syncStatesResult.data.length > 0) {
+          // Find the most recent sync
+          const mostRecent = syncStatesResult.data.reduce((latest, current) => {
+            const currentDate = current.last_synced ? new Date(current.last_synced) : new Date(0);
+            const latestDate = latest.last_synced ? new Date(latest.last_synced) : new Date(0);
+            return currentDate > latestDate ? current : latest;
+          });
+
+          if (mostRecent.last_synced) {
+            lastSync = new Date(mostRecent.last_synced).toISOString();
+          }
+        }
+
+        // If no sync states exist yet, use current time as connection time
+        if (!lastSync) {
+          lastSync = new Date().toISOString();
+        }
+      }
+
+      return {
+        success: true,
+        data: {
+          connected: isAuthorized,
+          available: true,
+          permission: permissionStatus.status,
+          canRequest: permissionStatus.canRequest,
+          lastSync
+        }
+      };
+    } catch (error) {
+      logger.error('Failed to get Apple Contacts status:', { error: error as Error });
+      return {
+        success: false,
+        error: (error as Error).message
+      };
+    }
+  }
+
+  /**
+   * Get permission status from macOS
+   * Required by IPC handlers for permission management
+   */
+  async getPermissionStatus(): Promise<ServiceResult<{
+    status: 'authorized' | 'denied' | 'notDetermined' | 'restricted';
+    canRequest: boolean;
+  }>> {
+    if (!this.isMacOS()) {
+      return {
+        success: false,
+        error: 'Not running on macOS'
+      };
+    }
+
+    try {
+      // Use MacContactsBridge to get actual permission status
+      const bridge = getMacContactsBridge();
+      const permissionStatus = await bridge.getPermissionStatus();
+
+      logger.debug('Apple Contacts permission status:', permissionStatus);
+
+      return {
+        success: true,
+        data: {
+          status: permissionStatus.status,
+          canRequest: permissionStatus.canRequest
+        }
+      };
+    } catch (error) {
+      logger.error('Failed to get permission status:', { error: error as Error });
+      return {
+        success: false,
+        error: (error as Error).message
+      };
+    }
+  }
+
+  /**
+   * Request permission to access macOS Contacts
+   * Required by IPC handlers for permission flow
+   */
+  async requestPermission(): Promise<ServiceResult<{ granted: boolean }>> {
+    if (!this.isMacOS()) {
+      return {
+        success: false,
+        error: 'Not running on macOS'
+      };
+    }
+
+    try {
+      logger.info('Permission request initiated for Apple Contacts');
+
+      // Use MacContactsBridge to request OS-level permission
+      const bridge = getMacContactsBridge();
+      const granted = await bridge.requestPermission();
+
+      logger.info('Apple Contacts permission result:', { granted });
+
+      return {
+        success: true,
+        data: { granted }
+      };
+    } catch (error) {
+      logger.error('Failed to request permission:', { error: error as Error });
+      return {
+        success: false,
+        error: (error as Error).message
+      };
+    }
+  }
+
+  /**
+   * Import contacts from Apple Contacts
+   * Wrapper around syncFromApple for IPC handler consistency
+   */
+  async importContacts(params: SyncOptions): Promise<ServiceResult<SyncResult>> {
+    logger.info('Importing contacts from Apple Contacts', { params });
+    return this.syncFromApple({
+      ...params,
+      direction: 'from_apple',
+      create_missing: true
+    });
+  }
+
+  /**
+   * Sync contacts with Apple Contacts
+   * Wrapper around syncFromApple for IPC handler consistency
+   */
+  async syncContacts(params: SyncOptions): Promise<ServiceResult<SyncResult>> {
+    logger.info('Syncing contacts with Apple Contacts', { params });
+    return this.syncFromApple(params);
   }
 
   /**
@@ -1077,7 +1237,14 @@ export class AppleContactsSyncService extends BaseService {
     try {
       logger.info('Starting Apple sync performance analysis...');
 
-      const benchmarks = [];
+      const benchmarks: Array<{
+        queryName: string;
+        avgTime: number;
+        minTime: number;
+        maxTime: number;
+        stdDev: number;
+        resultCount: number;
+      }> = [];
 
       // Benchmark 1: Find sync state by Apple ID
       const appleIdBenchmark = await this.benchmarkQuery(
@@ -1086,7 +1253,7 @@ export class AppleContactsSyncService extends BaseService {
         ['test-apple-id'],
         5
       );
-      if (appleIdBenchmark.success) {
+      if (appleIdBenchmark.success && appleIdBenchmark.data) {
         benchmarks.push(appleIdBenchmark.data);
       }
 
@@ -1100,7 +1267,7 @@ export class AppleContactsSyncService extends BaseService {
         ['test-contact-id'],
         5
       );
-      if (contactMethodsBenchmark.success) {
+      if (contactMethodsBenchmark.success && contactMethodsBenchmark.data) {
         benchmarks.push(contactMethodsBenchmark.data);
       }
 
@@ -1113,7 +1280,7 @@ export class AppleContactsSyncService extends BaseService {
         ['test@example.com'],
         5
       );
-      if (emailLookupBenchmark.success) {
+      if (emailLookupBenchmark.success && emailLookupBenchmark.data) {
         benchmarks.push(emailLookupBenchmark.data);
       }
 

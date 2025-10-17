@@ -190,6 +190,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
       }
        
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, startConfirmationTimer defined below
     [createContactMutationHook.mutate]
   );
 
@@ -239,6 +240,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
         setIsSubmitting(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable
     [updateContactMutationHook.mutate]
   );
 
@@ -286,8 +288,9 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
       } finally {
         setIsSubmitting(false);
       }
-       
+
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, stopConfirmationTimer and resetWorkflow defined below
     [createContactMutationHook.mutate]
   );
 
@@ -339,8 +342,9 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
       } finally {
         setIsSubmitting(false);
       }
-       
+
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, resetWorkflow defined below
     [createContactMutationHook.mutate]
   );
 
@@ -386,8 +390,9 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
       } finally {
         setIsSubmitting(false);
       }
-       
+
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, resetWorkflow defined below
     [createContactMutationHook.mutate]
   );
 
@@ -441,8 +446,9 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
       } finally {
         setIsSubmitting(false);
       }
-       
+
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, resetWorkflow defined below
     [companyConfirmationMutationHook.mutate]
   );
 
@@ -463,6 +469,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     }, 1000);
 
     setTimerRef(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stopConfirmationTimer defined below
   }, []);
 
   const stopConfirmationTimer = useCallback(() => {

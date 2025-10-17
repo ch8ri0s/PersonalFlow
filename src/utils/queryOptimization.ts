@@ -10,6 +10,7 @@
  * - Search queries: 85-95% faster
  */
 
+import { performance } from 'perf_hooks';
 import { DatabaseService } from '../types/services';
 
 export interface QueryOptimizationResult<T> {

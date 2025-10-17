@@ -39,6 +39,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     firstName: '',
     lastName: '',
     jobTitle: '',
+    companyName: '',
     notes: '',
     emails: [{ value: '', isPrimary: true }],
     phones: [{ value: '', isPrimary: true }],
@@ -217,6 +218,16 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                 value={formData.jobTitle}
                 onChange={(e) => updateField('jobTitle', e.target.value)}
                 placeholder="Enter job title"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="companyName">Company</Label>
+              <Input
+                id="companyName"
+                value={formData.companyName}
+                onChange={(e) => updateField('companyName', e.target.value)}
+                placeholder="Enter company name"
               />
             </div>
           </CardContent>

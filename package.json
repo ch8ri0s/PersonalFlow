@@ -371,7 +371,10 @@
         "node_modules/keytar/build/Release/keytar.node"
       ],
       "extendInfo": {
+        "CFBundleName": "PersonalFlow",
+        "CFBundleDisplayName": "PersonalFlow CRM",
         "LSMinimumSystemVersion": "10.15.0",
+        "NSContactsUsageDescription": "PersonalFlow needs access to your Contacts to sync and manage your personal relationships. Your data remains local and private on your device.",
         "NSCameraUsageDescription": "This app does not use the camera.",
         "NSMicrophoneUsageDescription": "This app does not use the microphone.",
         "NSLocationUsageDescription": "This app does not use location services."

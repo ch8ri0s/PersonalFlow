@@ -49,6 +49,7 @@ export const useTheme = () => {
     return () => {
       mediaQuery.removeEventListener('change', handleChange);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- applyTheme accesses themeMode from closure
   }, [themeMode]);
 
   return {

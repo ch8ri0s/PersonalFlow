@@ -741,36 +741,91 @@ export class SearchService extends BaseService {
   ): Promise<SearchResult[]> {
     const duplicates: SearchResult[] = [];
 
-    // Search by exact email match first
-    if (contactData.email) {
-      const emailMatches = await this.findByEmail(contactData.email);
+    // Search by exact email match - handle both singular and array formats
+    // Array format: emails: [{ address: 'john@example.com', is_primary: true }]
+    // Singular format: email: 'john@example.com'
+    const emailsToSearch: string[] = [];
+    if (contactData.emails && Array.isArray(contactData.emails)) {
+      // Extract email addresses from array of objects
+      emailsToSearch.push(...contactData.emails.map((e: any) => e.address).filter(Boolean));
+    } else if (contactData.email) {
+      emailsToSearch.push(contactData.email);
+    }
+
+    for (const email of emailsToSearch) {
+      logger.debug('[findDuplicateContacts] Searching for email:', { email });
+      const emailMatches = await this.findByEmail(email);
+      logger.debug('[findDuplicateContacts] Found email entities:', { count: emailMatches.data?.length || 0 });
+
       if (emailMatches.data) {
-        for (const match of emailMatches.data) {
-          if (match.type === 'Contact') {
-            duplicates.push({
-              entity: match,
-              similarity: 1.0,
-              highlights: ['email'],
-            });
+        for (const emailEntity of emailMatches.data) {
+          logger.debug('[findDuplicateContacts] Email entity:', { id: emailEntity.id, type: emailEntity.type });
+
+          // Email entities found - now find the Contact entities that have these emails
+          // Search for has_email relations pointing to this Email entity
+          const relationSql = `
+            SELECT * FROM relations
+            WHERE to_entity_id = ?
+              AND relation_type = 'has_email'
+              AND is_current = 1
+          `;
+          const relations = (this.db as any).db.prepare(relationSql).all(emailEntity.id) as any[];
+          logger.debug('[findDuplicateContacts] Found has_email relations:', { count: relations.length });
+
+          // For each relation, get the Contact entity
+          for (const relation of relations) {
+            logger.debug('[findDuplicateContacts] Relation from_entity_id:', { from_entity_id: relation.from_entity_id });
+            const contactEntity = await this.getEntityById(relation.from_entity_id);
+            logger.debug('[findDuplicateContacts] Contact entity:', { entity: contactEntity ? { id: contactEntity.id, type: contactEntity.type } : 'null' });
+
+            if (contactEntity && contactEntity.type === 'Contact' && !duplicates.find((d) => d.entity.id === contactEntity.id)) {
+              logger.debug('[findDuplicateContacts] Adding contact as duplicate');
+              duplicates.push({
+                entity: contactEntity,
+                similarity: 1.0,
+                highlights: ['email'],
+              });
+            }
           }
         }
       }
     }
 
-    // Search by exact phone match
-    if (contactData.phone) {
-      const phoneMatches = await this.findByPhone(contactData.phone);
+    // Search by exact phone match - handle both singular and array formats
+    // Array format: phones: [{ number: '+44 20 7946 0958', is_primary: true }]
+    // Singular format: phone: '+44 20 7946 0958'
+    const phonesToSearch: string[] = [];
+    if (contactData.phones && Array.isArray(contactData.phones)) {
+      // Extract phone numbers from array of objects
+      phonesToSearch.push(...contactData.phones.map((p: any) => p.number).filter(Boolean));
+    } else if (contactData.phone) {
+      phonesToSearch.push(contactData.phone);
+    }
+
+    for (const phone of phonesToSearch) {
+      const phoneMatches = await this.findByPhone(phone);
       if (phoneMatches.data) {
-        for (const match of phoneMatches.data) {
-          if (
-            match.type === 'Contact' &&
-            !duplicates.find((d) => d.entity.id === match.id)
-          ) {
-            duplicates.push({
-              entity: match,
-              similarity: 1.0,
-              highlights: ['phone'],
-            });
+        for (const phoneEntity of phoneMatches.data) {
+          // Phone entities found - now find the Contact entities that have these phones
+          // Search for has_phone relations pointing to this Phone entity
+          const relationSql = `
+            SELECT * FROM relations
+            WHERE to_entity_id = ?
+              AND relation_type = 'has_phone'
+              AND is_current = 1
+          `;
+          const relations = (this.db as any).db.prepare(relationSql).all(phoneEntity.id) as any[];
+
+          // For each relation, get the Contact entity
+          for (const relation of relations) {
+            const contactEntity = await this.getEntityById(relation.from_entity_id);
+            if (contactEntity && contactEntity.type === 'Contact' && !duplicates.find((d) => d.entity.id === contactEntity.id)) {
+              duplicates.push({
+                entity: contactEntity,
+                similarity: 1.0,
+                highlights: ['phone'],
+              });
+            }
           }
         }
       }

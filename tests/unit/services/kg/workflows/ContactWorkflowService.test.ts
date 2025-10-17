@@ -61,6 +61,16 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       shutdown: async () => {},
     } as DatabaseService;
 
+    // Create async wrapper for TransactionManager (better-sqlite3 is synchronous)
+    const transactionDb = {
+      run: async (sql: string) => {
+        db.exec(sql);
+      },
+      get: (sql: string) => db.prepare(sql).get(),
+      all: (sql: string) => db.prepare(sql).all(),
+      prepare: (sql: string) => db.prepare(sql),
+    };
+
     // Initialize services
     entityService = new EntityService(dbService);
     await entityService.initialize();
@@ -72,7 +82,8 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     await searchService.initialize();
 
     validationService = new ValidationService();
-    transactionManager = new TransactionManager(dbService);
+    validationService.setRegion('US'); // Set to US for test phone numbers
+    transactionManager = new TransactionManager(transactionDb);
 
     mockOpikService = {
       startTrace: vi.fn().mockResolvedValue('trace-123'),
@@ -324,13 +335,19 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
           first_name: 'Eve',
           last_name: 'Davis',
           phones: [
-            { number: '+1-555-100-2000', is_primary: true, type: 'mobile' },
-            { number: '+1-555-100-2001', is_primary: false, type: 'work' },
+            { number: '+44 20 7946 0958', is_primary: true, type: 'mobile' }, // UK number
+            { number: '+33 1 42 86 82 00', is_primary: false, type: 'work' }, // French number
           ],
         },
         skip_deduplication: true,
         create_relations: true,
       });
+
+      if (!result.success) {
+        console.error('Phone test failed:');
+        console.error('Error:', result.error);
+        console.error('Data:', JSON.stringify(result.data, null, 2));
+      }
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -381,7 +398,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
           first_name: 'Grace',
           last_name: 'Lee',
           emails: [{ address: 'grace@example.com', is_primary: true }],
-          phones: [{ number: '+1-555-200-3000', is_primary: true }],
+          phones: [{ number: '+44 20 7123 4567', is_primary: true }], // UK number
         },
         skip_deduplication: true,
         create_relations: true,
@@ -410,7 +427,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
           first_name: 'Henry',
           last_name: 'Ford',
           emails: [{ address: 'henry@ford.com', is_primary: true }],
-          phones: [{ number: '+1-555-300-4000', is_primary: true }],
+          phones: [{ number: '+44 20 7946 0123', is_primary: true }],
           company: 'Ford Motor Company',
           job_title: 'Founder',
         },
@@ -690,7 +707,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
           first_name: 'Paula',
           last_name: 'Clark',
           emails: [{ address: 'paula@example.com', is_primary: true }],
-          phones: [{ number: '+1-555-400-5000', is_primary: true }],
+          phones: [{ number: '+44 20 7946 0789', is_primary: true }],
         },
         skip_deduplication: true,
         create_relations: false,

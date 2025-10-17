@@ -821,6 +821,114 @@ export class RelationshipService extends BaseService {
     );
   }
 
+  /**
+   * Get relationships for multiple entities in a single query (batch operation)
+   * Eliminates N+1 query problem by fetching all relationships at once
+   *
+   * @param entityIds - Array of entity IDs to fetch relationships for
+   * @param relationTypes - Optional filter for specific relation types
+   * @returns Record mapping entity IDs to their relationships
+   *
+   * @example
+   * // Fetch emails and phones for 100 contacts in 1 query instead of 200
+   * const relations = await relationshipService.getBatchRelationships(
+   *   contactIds,
+   *   ['has_email', 'has_phone']
+   * );
+   * // Returns: { contactId1: [Relation, ...], contactId2: [...] }
+   */
+  async getBatchRelationships(
+    entityIds: string[],
+    relationTypes?: string[]
+  ): Promise<ServiceResult<Record<string, Relation[]>>> {
+    return safeExecute(
+      async () => {
+        // Handle empty input
+        if (!entityIds || entityIds.length === 0) {
+          return {};
+        }
+
+        // Chunk large requests to prevent SQLite query planning issues
+        // SQLite optimizes best with < 500 parameters
+        const CHUNK_SIZE = 500;
+        const results: Record<string, Relation[]> = {};
+
+        // Initialize results for all entity IDs
+        for (const entityId of entityIds) {
+          results[entityId] = [];
+        }
+
+        // Process in chunks
+        for (let i = 0; i < entityIds.length; i += CHUNK_SIZE) {
+          const chunk = entityIds.slice(i, i + CHUNK_SIZE);
+          const chunkResults = await this.fetchRelationChunk(
+            chunk,
+            relationTypes
+          );
+
+          // Merge chunk results
+          for (const [entityId, relations] of Object.entries(chunkResults)) {
+            results[entityId] = relations;
+          }
+        }
+
+        return results;
+      },
+      {
+        service: this.serviceName,
+        operation: 'getBatchRelationships',
+      }
+    );
+  }
+
+  /**
+   * Fetch a chunk of relationships (internal helper)
+   */
+  private async fetchRelationChunk(
+    entityIds: string[],
+    relationTypes?: string[]
+  ): Promise<Record<string, Relation[]>> {
+    // Build SQL query with IN clause
+    const placeholders = entityIds.map(() => '?').join(',');
+    let query = `
+      SELECT * FROM relations
+      WHERE from_entity_id IN (${placeholders})
+        AND is_current = 1
+    `;
+
+    const params: any[] = [...entityIds];
+
+    // Add relation type filter if provided
+    if (relationTypes && relationTypes.length > 0) {
+      const typePlaceholders = relationTypes.map(() => '?').join(',');
+      query += ` AND relation_type IN (${typePlaceholders})`;
+      params.push(...relationTypes);
+    }
+
+    query += ' ORDER BY from_entity_id, created_at DESC';
+
+    // Execute query with prepared statement caching
+    const stmt = this.prepare(query);
+    const rows = stmt.all(...params) as any[];
+
+    // Group results by entity ID
+    const grouped: Record<string, Relation[]> = {};
+
+    for (const entityId of entityIds) {
+      grouped[entityId] = [];
+    }
+
+    for (const row of rows) {
+      const relation = this.rowToRelation(row);
+      if (!grouped[relation.from_entity_id]) {
+        grouped[relation.from_entity_id] = [];
+      }
+      grouped[relation.from_entity_id].push(relation);
+    }
+
+    return grouped;
+  }
+
   // Helper methods for getEntityNetwork
 
   private async validateAndGetRootEntity(

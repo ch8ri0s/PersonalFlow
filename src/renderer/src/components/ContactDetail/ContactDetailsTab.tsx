@@ -35,56 +35,10 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
   onEnhance,
   loadingEnhancement,
 }) => {
-  // Use the new unified methods array exclusively
-  const methodsRaw: Array<{
-    id?: string;
-    method_type: 'email' | 'phone' | 'meeting' | 'address' | 'social';
-    subtype?: string | null;
-    value: string;
-    is_primary?: boolean;
-    metadata?: any;
-  }> = Array.isArray((contact as any).methods) ? (contact as any).methods : [];
-
-  const formatContactMethods = (
-    methods: typeof methodsRaw,
-    methodType: 'email' | 'phone' | 'meeting' | 'address' | 'social',
-    icon: React.ReactNode
-  ) => {
-    const relevantMethods = methods.filter((m) => m.method_type === methodType);
-    if (relevantMethods.length === 0) return null;
-
-    return (
-      <div className="mb-3">
-        <div className="flex items-center text-foreground mb-2">
-          {icon}
-          <span className="ml-2 font-medium capitalize">{methodType}</span>
-        </div>
-        <div className="ml-6">
-          {relevantMethods.map((m, index) => (
-            <div key={m.id || index} className="mb-1">
-              <span className="text-foreground">
-                {m.value}
-              </span>
-              {m.subtype && (
-                <span className="text-xs text-muted-foreground ml-2">
-                  ({m.subtype})
-                </span>
-              )}
-              {m.is_primary && (
-                <span className="text-xs text-muted-foreground ml-2">
-                  Primary
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  // Derive email and phone entries from methods
-  const emailEntries = methodsRaw.filter((m) => m.method_type === 'email');
-  const phoneEntries = methodsRaw.filter((m) => m.method_type === 'phone');
+  // Get emails, phones, and video platforms from contact data
+  const emailEntries = Array.isArray((contact as any).emails) ? (contact as any).emails : [];
+  const phoneEntries = Array.isArray((contact as any).phones) ? (contact as any).phones : [];
+  const videoPlatforms = Array.isArray((contact as any).meeting_ids) ? (contact as any).meeting_ids : [];
 
   return (
     <div>
@@ -175,7 +129,7 @@ className="h-8 px-2">
             Contact Methods
           </h3>
 
-          {/* Emails from methods */}
+          {/* Emails */}
           <div className="mb-2">
             <div className="flex items-center text-foreground mb-2">
               <Mail className="h-4 w-4" />
@@ -183,15 +137,20 @@ className="h-8 px-2">
             </div>
             <div className="ml-6">
               {emailEntries.length > 0 ? (
-                emailEntries.map((m, index) => (
-                  <div key={m.id || index} className="mb-1">
+                emailEntries.map((email: any, index: number) => (
+                  <div key={email.id || index} className="mb-1">
                     <a
                       className="text-primary hover:text-primary/80"
-                      href={`mailto:${m.value}`}
+                      href={`mailto:${email.email}`}
                     >
-                      {m.value}
+                      {email.email}
                     </a>
-                    {m.is_primary && (
+                    {email.type && (
+                      <span className="text-xs text-muted-foreground ml-2">
+                        ({email.type})
+                      </span>
+                    )}
+                    {email.is_primary && (
                       <span className="text-xs text-muted-foreground ml-2">
                         Primary
                       </span>
@@ -206,7 +165,7 @@ className="h-8 px-2">
             </div>
           </div>
 
-          {/* Phones from methods */}
+          {/* Phones */}
           <div className="mb-2">
             <div className="flex items-center text-foreground mb-2">
               <Phone className="h-4 w-4" />
@@ -214,20 +173,20 @@ className="h-8 px-2">
             </div>
             <div className="ml-6">
               {phoneEntries.length > 0 ? (
-                phoneEntries.map((m, index) => (
-                  <div key={m.id || index} className="mb-1">
+                phoneEntries.map((phone: any, index: number) => (
+                  <div key={phone.id || index} className="mb-1">
                     <a
                       className="text-foreground hover:text-primary"
-                      href={`tel:${m.value}`}
+                      href={`tel:${phone.phone}`}
                     >
-                      {m.value}
+                      {phone.phone}
                     </a>
-                    {m.subtype && (
+                    {phone.type && (
                       <span className="text-xs text-muted-foreground ml-2">
-                        ({m.subtype})
+                        ({phone.type})
                       </span>
                     )}
-                    {m.is_primary && (
+                    {phone.is_primary && (
                       <span className="text-xs text-muted-foreground ml-2">
                         Primary
                       </span>
@@ -242,19 +201,44 @@ className="h-8 px-2">
             </div>
           </div>
 
-          {/* Optional: other method groups */}
-          {formatContactMethods(
-            methodsRaw,
-            'address',
-            <MapPin className="h-4 w-4" />
-          )}
-          {formatContactMethods(
-            methodsRaw,
-            'social',
-            <Video className="h-4 w-4" />
+          {/* Video Platforms */}
+          {videoPlatforms.length > 0 && (
+            <div className="mb-2">
+              <div className="flex items-center text-foreground mb-2">
+                <Video className="h-4 w-4" />
+                <span className="ml-2 font-medium">Video Platforms</span>
+              </div>
+              <div className="ml-6">
+                {videoPlatforms.map((platform: any, index: number) => (
+                  <div key={platform.id || index} className="mb-1">
+                    <div className="flex items-center gap-2">
+                      <BadgePlatform platform={platform.platform} />
+                      {platform.personal_link && (
+                        <a
+                          className="text-primary hover:text-primary/80 text-sm"
+                          href={platform.personal_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {platform.display_name || platform.account_id || 'Join meeting'}
+                        </a>
+                      )}
+                      {!platform.personal_link && platform.account_id && (
+                        <span className="text-foreground text-sm">{platform.account_id}</span>
+                      )}
+                      {platform.is_primary && (
+                        <span className="text-xs text-muted-foreground">
+                          Primary
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
 
-          {methodsRaw.length === 0 && (
+          {emailEntries.length === 0 && phoneEntries.length === 0 && videoPlatforms.length === 0 && (
             <p className="text-muted-foreground italic">
               No contact methods added yet.
             </p>
@@ -307,30 +291,6 @@ className="h-8 px-2">
         </div>
       )}
 
-      {/* Meetings Section */}
-      {Array.isArray((contact as any).meeting_ids) &&
-        (contact as any).meeting_ids.length > 0 && (
-          <div className="mt-6">
-            <h3 className="text-[13px] font-medium text-foreground mb-3">
-              Meetings
-            </h3>
-            <div className="ml-1">
-              {(contact as any).meeting_ids.map((m: any, idx: number) => (
-                <div key={m.id || idx} className="mb-2 flex items-center gap-2">
-                  <BadgePlatform platform={m.platform} />
-                  <span className="text-foreground">
-                    {m.meeting_id}
-                  </span>
-                  {m.is_primary && (
-                    <span className="text-xs text-muted-foreground ml-2">
-                      Primary
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
     </div>
   );
 };

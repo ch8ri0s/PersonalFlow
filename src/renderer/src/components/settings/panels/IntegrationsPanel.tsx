@@ -11,7 +11,7 @@ import {
 } from '../../../ui';
 import { IntegrationsPanelProps, IntegrationService } from '../types';
 
-/* eslint-disable max-lines-per-function, complexity */
+/* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
@@ -222,6 +222,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     try {
       const result = await window.kg.invoke('macContacts:viewContacts', {});
       if (result.success) {
+        // eslint-disable-next-line no-console
         console.log('Apple Contacts:', result.data);
         onShowMessage(
           'success',
@@ -230,7 +231,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       } else {
         throw new Error(result.error || 'Failed to view contacts');
       }
-    } catch (error) {
+    } catch (_error) {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',

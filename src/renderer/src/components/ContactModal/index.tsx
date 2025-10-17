@@ -150,6 +150,13 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             phones: contactData.phones || [],
             meetingIds: contactData.meetingIds || [],
           };
+
+          logger.debug('ContactModal handleNext: Extracted information step data', {
+            dataToSave,
+            emailsCount: (dataToSave.emails || []).length,
+            emails: dataToSave.emails,
+            contactDataEmails: contactData.emails,
+          });
         } else if (currentStep.id === 'deduplication') {
           // For deduplication, use existing workflow data or create from step state
           dataToSave = workflowData.deduplication || {
@@ -283,6 +290,11 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
       // Transform to backend format - convert camelCase to snake_case
       // Filter out empty emails and phones, then transform to KG format
+      logger.debug('ContactModal: Raw emails before transformation', {
+        rawEmails: sanitizedInformation.emails,
+        emailsCount: (sanitizedInformation.emails || []).length,
+      });
+
       const validEmails = (sanitizedInformation.emails || [])
         .filter((e: any) => e.value && e.value.trim())
         .map((e: any) => ({
@@ -291,6 +303,11 @@ export const ContactModal: React.FC<ContactModalProps> = ({
           is_primary: e.isPrimary || false,
           is_verified: e.isVerified || false,
         }));
+
+      logger.debug('ContactModal: Transformed emails', {
+        validEmails,
+        validEmailsCount: validEmails.length,
+      });
 
       const validPhones = (sanitizedInformation.phones || [])
         .filter((p: any) => p.value && p.value.trim())

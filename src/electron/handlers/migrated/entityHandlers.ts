@@ -89,5 +89,22 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
     }
   });
 
+  // Batch Get Entities - Eliminates N+1 query problem
+  factory.register({
+    channel: 'kg:entity:getBatch',
+    schema: schemas.entity.batchGet,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting batch entities', {
+        count: params.ids.length
+      });
+      const result = await services.kgEntityService?.getEntitiesByIds(params.ids);
+      if (!result) {
+        throw new Error('Entity service not available');
+      }
+      return result;
+    }
+  });
+
   logger.info('Entity handlers registered with factory');
 }

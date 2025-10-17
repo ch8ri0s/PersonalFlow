@@ -58,8 +58,9 @@ export const withAnalytics = (componentName: string) => <P extends object>(
     const { trackFeatureUsage } = useAnalytics();
 
     useEffect(() => {
-      trackFeatureUsage('component_viewed', { component: componentName });
-    }, [trackFeatureUsage]);
+      void trackFeatureUsage('component_viewed', { component: componentName });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- only track on mount
+    }, []);
 
     return React.createElement(WrappedComponent, props);
   };

@@ -100,5 +100,26 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
     }
   });
 
+  // Batch Get Relationships - Eliminates N+1 query problem
+  factory.register({
+    channel: 'kg:relation:getBatch',
+    schema: schemas.relation.batchGet,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting batch relationships', {
+        entityCount: params.entity_ids.length,
+        relationTypes: params.relation_types
+      });
+      const result = await services.kgRelationshipService?.getBatchRelationships(
+        params.entity_ids,
+        params.relation_types
+      );
+      if (!result) {
+        throw new Error('Relationship service not available');
+      }
+      return result;
+    }
+  });
+
   logger.info('Relationship handlers registered with factory');
 }

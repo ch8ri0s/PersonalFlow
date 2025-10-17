@@ -3,8 +3,6 @@
  */
 
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import PageHeader from '../../components/molecules/PageHeader';
 import { ContactDetailHeader } from '../../components/ContactDetail/ContactDetailHeader';
 import { ContactDetailTabs } from '../../components/ContactDetail/ContactDetailTabs';
@@ -55,20 +53,7 @@ export const ContactDetailContent: React.FC<ContactDetailContentProps> = ({
 }) => (
   <>
     <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Contact Details"
-        children={
-          <div className="flex items-center gap-4">
-            <Link
-              to="/contacts"
-              className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Contacts
-            </Link>
-          </div>
-        }
-      />
+      <PageHeader title="Contact Details" />
 
       <div className="flex-1 overflow-y-auto px-6 pb-6">
         <ContactDetailHeader

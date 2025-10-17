@@ -250,7 +250,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     logger.info('[Service] requestPermission called');
 
     if (!this.isMacOS()) {
-      logger.error('[Service] Not running on macOS, platform:', process.platform);
+      logger.error('[Service] Not running on macOS', { platform: process.platform });
       return {
         success: false,
         error: 'Not running on macOS'

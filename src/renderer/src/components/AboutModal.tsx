@@ -183,10 +183,11 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
   useEffect(() => {
     if (open) {
-      loadAppInfo();
-      checkForUpdates();
+      void loadAppInfo();
+      void checkForUpdates();
     }
-  }, [open, checkForUpdates]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- checkForUpdates contains rate limiting logic
+  }, [open]);
 
   const isNewerVersion = (latest: string, current: string): boolean => {
     // Remove 'v' prefix if present

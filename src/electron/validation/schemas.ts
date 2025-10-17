@@ -60,6 +60,10 @@ export const entitySearchSchema = z.object({
   offset: z.number().int().nonnegative().optional().default(0),
 });
 
+export const entityBatchGetSchema = z.object({
+  ids: z.array(uuidSchema).min(1).max(1000),
+});
+
 // ===== RELATIONSHIP OPERATION SCHEMAS =====
 export const relationTypeSchema = z.enum([
   'has_email',
@@ -100,6 +104,11 @@ export const relationTraverseSchema = z.object({
     .enum(['outgoing', 'incoming', 'both'])
     .optional()
     .default('both'),
+});
+
+export const relationBatchGetSchema = z.object({
+  entity_ids: z.array(uuidSchema).min(1).max(1000),
+  relation_types: z.array(relationTypeSchema).max(20).optional(),
 });
 
 // ===== SEARCH OPERATION SCHEMAS =====
@@ -396,7 +405,7 @@ export const workflowStreamlinedCreateSchema = z
     const videos = data.streamlinedData.meeting_ids || [];
 
     // Check email primary conflicts
-    const emailPrimaryCount = emails.filter((e) => e.isPrimary).length;
+    const emailPrimaryCount = emails.filter((e) => e.is_primary).length;
     if (emailPrimaryCount > 1) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -406,7 +415,7 @@ export const workflowStreamlinedCreateSchema = z
     }
 
     // Check phone primary conflicts
-    const phonePrimaryCount = phones.filter((p) => p.isPrimary).length;
+    const phonePrimaryCount = phones.filter((p) => p.is_primary).length;
     if (phonePrimaryCount > 1) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -783,12 +792,14 @@ export const schemas = {
     update: entityUpdateSchema,
     delete: entityDeleteSchema,
     search: entitySearchSchema,
+    batchGet: entityBatchGetSchema,
   },
   relation: {
     create: relationCreateSchema,
     get: relationGetSchema,
     delete: relationDeleteSchema,
     traverse: relationTraverseSchema,
+    batchGet: relationBatchGetSchema,
   },
   search: {
     byName: searchByNameSchema,

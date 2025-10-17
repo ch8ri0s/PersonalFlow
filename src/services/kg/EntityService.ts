@@ -405,6 +405,100 @@ export class EntityService extends BaseService {
   }
 
   /**
+   * Get multiple entities by IDs in a single query (batch operation)
+   * Eliminates N+1 query problem by fetching all entities at once
+   *
+   * @param ids - Array of entity IDs to fetch
+   * @param context - Optional request context
+   * @returns ServiceResult containing array of entities (order preserved, nulls filtered)
+   *
+   * @example
+   * // Fetch email/phone/company entities for 100 contacts in 1 query instead of 300
+   * const entityIds = [...emailIds, ...phoneIds, ...companyIds];
+   * const entities = await entityService.getEntitiesByIds(entityIds);
+   */
+  async getEntitiesByIds(
+    ids: string[],
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>> {
+    const reqContext = context || this.createDefaultContext('getEntitiesByIds');
+
+    return this.withRetryAndContext(
+      async () => {
+        // Handle empty input
+        if (!ids || ids.length === 0) {
+          return [];
+        }
+
+        // Chunk large requests to prevent SQLite query planning issues
+        // SQLite optimizes best with < 500 parameters
+        const CHUNK_SIZE = 500;
+        const allEntities: Entity[] = [];
+
+        // Check cache first for all IDs
+        const cacheMisses: string[] = [];
+        const idSet = new Set(ids); // Deduplicate IDs
+
+        for (const id of idSet) {
+          const cached = this.entityCache.get(id);
+          if (cached) {
+            this.cacheHits++;
+            allEntities.push(cached);
+          } else {
+            this.cacheMisses++;
+            cacheMisses.push(id);
+          }
+        }
+
+        // Process cache misses in chunks
+        for (let i = 0; i < cacheMisses.length; i += CHUNK_SIZE) {
+          const chunk = cacheMisses.slice(i, i + CHUNK_SIZE);
+          const chunkEntities = await this.fetchEntityChunk(chunk);
+          allEntities.push(...chunkEntities);
+        }
+
+        // Sort results to match input order
+        const entityMap = new Map(allEntities.map(e => [e.id, e]));
+        return ids
+          .map(id => entityMap.get(id))
+          .filter((e): e is Entity => e !== undefined);
+      },
+      'getEntitiesByIds',
+      reqContext
+    );
+  }
+
+  /**
+   * Fetch a chunk of entities (internal helper)
+   */
+  private async fetchEntityChunk(ids: string[]): Promise<Entity[]> {
+    // Build SQL query with IN clause
+    const placeholders = ids.map(() => '?').join(',');
+    const query = `
+      SELECT * FROM entities
+      WHERE id IN (${placeholders})
+        AND is_current = 1
+      ORDER BY created_at DESC
+    `;
+
+    // Execute query with prepared statement caching
+    const stmt = this.prepare(query);
+    const rows = stmt.all(...ids) as any[];
+
+    // Convert rows to entities and populate cache
+    const entities: Entity[] = [];
+    for (const row of rows) {
+      const entity = this.rowToEntity(row);
+      entities.push(entity);
+
+      // Populate cache
+      this.entityCache.set(entity.id, entity);
+    }
+
+    return entities;
+  }
+
+  /**
    * Update an existing entity
    */
   async updateEntity(

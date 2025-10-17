@@ -168,6 +168,8 @@ export class IntelligenceService extends BaseService {
 ### **5. WorkflowService**
 High-level business workflows orchestrating multiple services
 
+**Note**: See [Contact Workflow Company Creation](/docs/05-implementation/contact-workflow-company-creation.md) for detailed implementation of company relationship workflows.
+
 ```typescript
 export class WorkflowService extends BaseService {
   // Contact workflows

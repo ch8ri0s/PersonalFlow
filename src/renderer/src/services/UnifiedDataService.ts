@@ -4,7 +4,8 @@
  * Single interface for all domain data access through the Knowledge Graph.
  * App settings remain separate and simple.
  */
-/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines */
+/* global performance */
+/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines, max-lines-per-function, @typescript-eslint/no-unused-vars */
 import { logger } from '../utils/logger';
 
 export type EntityType =

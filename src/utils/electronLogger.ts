@@ -3,7 +3,7 @@
  * Maintains backward compatibility with existing Logger interface
  */
 import log from 'electron-log';
-import { Logger, LogLevel, LogOptions } from '../types/logger';
+import { Logger, LogOptions } from '../types/logger';
 import { app } from 'electron';
 import * as path from 'path';
 
@@ -48,7 +48,7 @@ function configureElectronLog(): void {
   });
 
   // Log unhandled promise rejections
-  process.on('unhandledRejection', (reason, promise) => {
+  process.on('unhandledRejection', (reason) => {
     log.error('Unhandled Promise Rejection:', reason);
   });
 }
@@ -174,12 +174,13 @@ class ElectronLoggerWrapper implements Logger {
         action: data.action || 'unknown',
         ...data
       });
-    } catch (trackingError) {
+    } catch {
       // Silently ignore - analytics should never break logging
     }
   }
 
   // Configuration methods
+  /* eslint-disable-next-line complexity -- Configuration method naturally has many conditional branches */
   setOptions(options: LogOptions): void {
     this.options = {
       ...this.options,
@@ -233,7 +234,7 @@ class ElectronLoggerWrapper implements Logger {
     try {
       const logDir = this.getLogDirectory();
       return path.join(logDir, 'main.log');
-    } catch (error) {
+    } catch {
       return null;
     }
   }

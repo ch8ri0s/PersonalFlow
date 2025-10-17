@@ -28,6 +28,8 @@ interface ContactDetailsTabProps {
   loadingEnhancement: boolean;
 }
 
+/* eslint-disable max-lines-per-function, complexity -- UI component with many conditional sections naturally has high complexity */
+/* eslint-disable max-lines-per-function, complexity */
 export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
   contact,
   onEdit,

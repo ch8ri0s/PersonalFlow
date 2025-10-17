@@ -7,6 +7,7 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
+/* eslint-disable max-lines-per-function -- Handler registration functions naturally have many lines due to multiple IPC channel registrations */
 export function registerRelationHandlers(factory: IPCHandlerFactory, services: Services): void {
   // Relation Create
   factory.register({

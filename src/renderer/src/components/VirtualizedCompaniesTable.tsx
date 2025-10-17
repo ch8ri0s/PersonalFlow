@@ -22,7 +22,7 @@ import { Badge } from '../ui';
 import { SimpleTooltip } from '../ui';
 import { VirtualizedDataTable } from '../ui';
 import ContactsModal from './ContactsModal';
-import CompanyDetailView from './EnhancedCompanyDetailView';
+import { useNavigate } from 'react-router-dom';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +33,6 @@ import {
 } from '../ui';
 
 import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
-import { useCompanyDashboard } from '../hooks/useCompanyDashboard';
 import { logger } from '../utils/logger';
 
 interface Company {
@@ -73,17 +72,12 @@ export const VirtualizedCompaniesTable = forwardRef<
     },
     ref
   ) => {
-    // Use optimized dashboard hook (only when not using prop data)
-    const {
-      companies: fetchedCompanies,
-      loading: fetchedLoading,
-      error: fetchedError,
-      refetch,
-    } = useCompanyDashboard({
-      orderBy: 'contact_count',
-      orderDirection: 'DESC',
-      limit: 1000,
-    });
+    const navigate = useNavigate();
+
+    // Internal state for companies data
+    const [companies, setCompanies] = useState<Company[]>(propCompanies || []);
+    const [loading, setLoading] = useState(propLoading || false);
+    const [error, setError] = useState<string | null>(propError || null);
 
     // Modal state
     const [selectedCompany, setSelectedCompany] = useState<{
@@ -91,27 +85,58 @@ export const VirtualizedCompaniesTable = forwardRef<
       name: string;
     } | null>(null);
     const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
-    const [selectedCompanyForDetail, setSelectedCompanyForDetail] =
-      useState<Company | null>(null);
 
     // Pagination state
     const [pageSize, setPageSize] = useState(20);
 
-    // Use prop data if provided, otherwise use fetched data
-    const companies = propCompanies || fetchedCompanies;
-    const loading = propLoading !== undefined ? propLoading : fetchedLoading;
-    const error = propError !== undefined ? propError : fetchedError;
+    // Fetch companies from database using optimized dashboard query with contact counts
+    const fetchCompanies = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        // Use the typed API with optimized getCompanyDashboard which includes contact_count in a single query
+        const response = await window.kg.search.companyDashboard({
+          orderBy: 'contact_count',
+          orderDirection: 'DESC'
+        });
+        if (response.success && response.data) {
+          setCompanies(response.data as Company[]);
+        } else {
+          throw new Error(response.error || 'Failed to fetch companies');
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Unknown error';
+        setError(errorMsg);
+        logger.error('Failed to fetch companies:', err as any);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    // Fetch on mount if no prop companies provided
+    useEffect(() => {
+      if (!propCompanies) {
+        fetchCompanies();
+      }
+    }, []);
+
+    // Update when prop companies change
+    useEffect(() => {
+      if (propCompanies) {
+        setCompanies(propCompanies);
+      }
+    }, [propCompanies]);
 
     // Expose refresh function via ref
     useImperativeHandle(ref, () => ({
-      refreshData: refetch,
+      refreshData: fetchCompanies,
     }));
 
     // Load initial settings
     useEffect(() => {
       const loadSettings = async () => {
         try {
-          const response = await window.kg.invoke('kg:settings:get-all');
+          const response = await window.kg.settings.getAll();
           if (response?.success && response.data?.companiesPerPage) {
             setPageSize(response.data.companiesPerPage);
           }
@@ -146,7 +171,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             return (
               <div
                 className="flex items-center space-x-3 py-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 rounded-md transition-colors"
-                onClick={() => setSelectedCompanyForDetail(company)}
+                onClick={() => navigate(`/companies/${company.id}`)}
               >
                 <Avatar className="h-8 w-8">
                   <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
@@ -277,7 +302,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   <DropdownMenuContent align="end" className="w-48">
                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuItem
-                      onClick={() => setSelectedCompanyForDetail(company)}
+                      onClick={() => navigate(`/companies/${company.id}`)}
                       className="cursor-pointer"
                     >
                       <Eye className="h-4 w-4 mr-2" />
@@ -360,10 +385,10 @@ export const VirtualizedCompaniesTable = forwardRef<
           persistentSettings={{
             key: 'company-table',
             onSettingsChange: async (settings: any) => {
-              // Save page size changes to settings using IPC
+              // Save page size changes to settings using typed API
               if (settings.pageSize && settings.pageSize !== pageSize) {
                 try {
-                  await window.kg.invoke('settings:update', {
+                  await window.kg.settings.update({
                     companiesPerPage: settings.pageSize,
                   });
                   setPageSize(settings.pageSize);
@@ -388,14 +413,6 @@ export const VirtualizedCompaniesTable = forwardRef<
             }}
             companyId={selectedCompany.id}
             companyName={selectedCompany.name}
-          />
-        )}
-
-        {/* Company Detail View */}
-        {selectedCompanyForDetail && (
-          <CompanyDetailView
-            company={selectedCompanyForDetail}
-            onBack={() => setSelectedCompanyForDetail(null)}
           />
         )}
       </div>

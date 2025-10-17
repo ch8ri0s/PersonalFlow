@@ -122,5 +122,26 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
     }
   });
 
+  // Relation Query - Query relations with filters
+  factory.register({
+    channel: 'kg:relation:query',
+    schema: schemas.relation.query,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Querying relations', params);
+
+      if (!services.kgRelationshipService) {
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
+      }
+
+      const result = await services.kgRelationshipService.queryRelations(params);
+      return result;
+    }
+  });
+
   logger.info('Relationship handlers registered with factory');
 }

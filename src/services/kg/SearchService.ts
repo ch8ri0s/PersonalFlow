@@ -68,6 +68,33 @@ export interface EntityNetwork {
   depth: number;
 }
 
+export interface CompanyDashboardOptions {
+  search?: string;
+  industry?: string;
+  limit?: number;
+  offset?: number;
+  orderBy?: 'name' | 'contact_count' | 'created_at';
+  orderDirection?: 'ASC' | 'DESC';
+}
+
+export interface CompanyDashboardItem {
+  // Core company fields
+  id: string;
+  name: string;
+  domain?: string;
+  industry?: string;
+  sector?: string;
+  website?: string;
+  location?: string;
+
+  // Aggregated metrics
+  contact_count: number;
+
+  // Metadata
+  created_at: string;
+  updated_at: string;
+}
+
 export class SearchService extends BaseService {
   private vectorService?: VectorService;
   private opikService?: OpikService;
@@ -1106,6 +1133,103 @@ export class SearchService extends BaseService {
       type: entityType,
       limit: 100,
     });
+  }
+
+  /**
+   * Get company dashboard data with aggregated metrics
+   * Optimized single-query approach for dashboard display
+   * Uses SQL JOIN and GROUP BY for maximum performance
+   *
+   * @param options - Filtering, pagination, and ordering options
+   * @returns ServiceResult with CompanyDashboardItem array
+   */
+  async getCompanyDashboard(
+    options: CompanyDashboardOptions = {}
+  ): Promise<ServiceResult<CompanyDashboardItem[]>> {
+    return safeExecute(
+      async () => {
+        // Build optimized query with aggregation
+        let sql = `
+          SELECT
+            e.id,
+            e.name,
+            e.properties,
+            e.created_at,
+            e.updated_at,
+            COUNT(DISTINCT CASE
+              WHEN r.relation_type = 'works_at' AND r.is_current = 1
+              THEN r.from_entity_id
+            END) as contact_count
+          FROM entities e
+          LEFT JOIN relations r ON r.to_entity_id = e.id
+          WHERE e.type = 'Company'
+            AND e.is_current = 1
+        `;
+
+        const params: any[] = [];
+
+        // Apply search filter
+        if (options.search) {
+          sql += ` AND e.name LIKE ?`;
+          params.push(`%${options.search}%`);
+        }
+
+        // Apply industry filter
+        if (options.industry) {
+          sql += ` AND json_extract(e.properties, '$.industry') = ?`;
+          params.push(options.industry);
+        }
+
+        // Group by company
+        sql += ` GROUP BY e.id`;
+
+        // Apply ordering
+        const orderBy = options.orderBy || 'name';
+        const orderDirection = options.orderDirection || 'ASC';
+
+        if (orderBy === 'contact_count') {
+          sql += ` ORDER BY contact_count ${orderDirection}`;
+        } else if (this.validateOrderColumn(orderBy)) {
+          sql += ` ORDER BY e.${orderBy} ${orderDirection}`;
+        } else {
+          sql += ` ORDER BY e.name ASC`;
+        }
+
+        // Apply pagination
+        const limit = options.limit || 50;
+        const offset = options.offset || 0;
+        sql += ` LIMIT ? OFFSET ?`;
+        params.push(limit, offset);
+
+        // Execute query with prepared statement
+        const stmt = this.prepare(sql);
+        const rows = stmt.all(...params) as any[];
+
+        // Transform results to typed dashboard items
+        const companies: CompanyDashboardItem[] = rows.map((row) => {
+          const properties = JSON.parse(row.properties || '{}');
+
+          return {
+            id: row.id,
+            name: row.name,
+            domain: properties.domain,
+            industry: properties.industry,
+            sector: properties.sector,
+            website: properties.website,
+            location: properties.location,
+            contact_count: row.contact_count || 0,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+          };
+        });
+
+        return companies;
+      },
+      {
+        service: this.serviceName,
+        operation: 'getCompanyDashboard',
+      }
+    );
   }
 
   // Helper methods

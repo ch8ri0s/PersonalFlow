@@ -47,15 +47,40 @@ interface EntityOperations {
   delete: (params: { id: string }) => Promise<ServiceResult>;
   search: (params: { query: any }) => Promise<ServiceResult>;
   getByType: (params: { type: string; filters?: any }) => Promise<ServiceResult>;
+  query: (params: { type?: string; filters?: any; limit?: number; offset?: number }) => Promise<ServiceResult>;
 }
 
 // Relationship operations
 interface RelationOperations {
-  create: (fromId: string, toId: string, type: string, properties?: any) => Promise<ServiceResult>;
+  create: (params: { from: string; to: string; type: string; properties?: any }) => Promise<ServiceResult>;
   get: (id: string) => Promise<ServiceResult>;
   delete: (id: string) => Promise<ServiceResult>;
   traverse: (entityId: string, options?: any) => Promise<ServiceResult>;
   network: (entityId: string, degrees?: number) => Promise<ServiceResult>;
+  query: (params: { from_entity_id?: string | string[]; to_entity_id?: string | string[]; relation_type?: string; limit?: number; offset?: number }) => Promise<ServiceResult>;
+}
+
+// Company Dashboard types
+interface CompanyDashboardOptions {
+  search?: string;
+  industry?: string;
+  limit?: number;
+  offset?: number;
+  orderBy?: 'name' | 'contact_count' | 'created_at';
+  orderDirection?: 'ASC' | 'DESC';
+}
+
+interface CompanyDashboardItem {
+  id: string;
+  name: string;
+  domain?: string;
+  industry?: string;
+  sector?: string;
+  website?: string;
+  location?: string;
+  contact_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 // Search operations
@@ -65,6 +90,7 @@ interface SearchOperations {
   byPhone: (phone: string) => Promise<ServiceResult>;
   duplicates: (entityId: string) => Promise<ServiceResult>;
   fullText: (query: string, entityTypes?: string[]) => Promise<ServiceResult>;
+  companyDashboard: (params?: CompanyDashboardOptions) => Promise<ServiceResult<CompanyDashboardItem[]>>;
 }
 
 // Workflow operations

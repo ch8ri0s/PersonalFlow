@@ -4,11 +4,10 @@ import { Building2, MoreHorizontal, Pencil, Trash2, Users, Globe, ExternalLink, 
 import { logger } from '../utils/logger';
 import { Avatar, AvatarFallback, Button, Badge, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from '../ui';
 import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '../ui';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router-dom';
 import { TableContainer, Table, TableSearchBar, TablePagination, TableLoadingState, TableErrorState, TableEmptyState, TableColumn, TableFooter } from '../ui';
 import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
 import ContactsModal from './ContactsModal';
-import EnhancedCompanyDetailView from './EnhancedCompanyDetailView';
 import { cn } from '../utils/cn';
 
 // Storage key for persisting column calculations
@@ -88,6 +87,8 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   error: propError,
   onRetry: propOnRetry,
 }, ref) => {
+  const navigate = useNavigate();
+
   // Internal state for data fetching
   const [companies, setCompanies] = useState<Company[]>(Array.isArray(propCompanies) ? propCompanies : []);
   const [isLoading, setIsLoading] = useState(propIsLoading || false);
@@ -165,9 +166,6 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const [contactTooltips, setContactTooltips] = useState<{ [companyId: string]: string[] }>({});
   const [selectedCompany, setSelectedCompany] = useState<{ id: string; name: string } | null>(null);
   const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
-  
-  // New state for detailed company view
-  const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<Company | null>(null);
 
   // Debounce search input
   useEffect(() => {
@@ -275,16 +273,6 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const endIndex = startIndex + itemsPerPage;
   const currentCompanies = filteredAndSortedCompanies.slice(startIndex, endIndex);
 
-  // If a company is selected for detailed view, show the detailed view
-  if (selectedCompanyForDetail) {
-    return (
-      <EnhancedCompanyDetailView
-        company={selectedCompanyForDetail}
-        onBack={() => setSelectedCompanyForDetail(null)}
-      />
-    );
-  }
-
   const handleSort = (field: string) => {
     const newDirection = sortField === field 
       ? (sortDirection === 'asc' ? 'desc' : 'asc')
@@ -380,8 +368,8 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const handleCompanyNameClick = (company: Company) => {
     // Track company view analytics
     analytics.trackCompanyView(company.id);
-    
-    setSelectedCompanyForDetail(company);
+
+    navigate(`/companies/${company.id}`);
   };
 
   // Search handler with analytics

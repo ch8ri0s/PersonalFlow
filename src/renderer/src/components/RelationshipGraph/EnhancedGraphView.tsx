@@ -6,11 +6,31 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { RelationshipGraph, GraphNode, GraphEdge, GraphData, GraphOptions } from './RelationshipGraph';
+import { ReactFlowGraph, GraphData, GraphOptions } from './ReactFlowGraph';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { Entity, EntityRelation } from '../../../../types/knowledgeGraph';
 import { logger } from '../../utils/logger';
+
+// Graph types for compatibility with existing code
+interface GraphNode {
+  id: string;
+  label: string;
+  type: string;
+  subType?: string;
+  size?: number;
+  data?: any;
+}
+
+interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+  type: string;
+  strength?: number;
+  data?: any;
+}
 
 interface GraphLegendProps {
   nodeTypes: { type: string; label: string; color: string }[];
@@ -61,18 +81,20 @@ interface EnhancedGraphViewProps {
   onBack?: () => void;
   showObservations?: boolean;
   filterByRelationType?: string[];
+  showAll?: boolean; // Show all entities (not just connected ones)
 }
 
 export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
   contactId,
-  companyId, 
+  companyId,
   entityId,
   degrees = 2,
   width = 800,
   height = 600,
   onBack,
   showObservations = false,
-  filterByRelationType
+  filterByRelationType,
+  showAll = false
 }) => {
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], edges: [] });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -95,84 +117,151 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
       try {
         let targetEntityId = entityId;
 
-        // If we have contactId or companyId, get the corresponding entity
+        // If we have contactId or companyId, those ARE the entity IDs in KG architecture
         if (!targetEntityId) {
           if (contactId) {
-            const entityResult = await window.kg.getEntityByContactId(contactId);
-            if (entityResult.success && entityResult.data) {
-              targetEntityId = entityResult.data.id;
-            } else {
-              throw new Error('No knowledge graph entity found for this contact');
-            }
+            targetEntityId = contactId;
           } else if (companyId) {
-            const entityResult = await window.kg.getEntityByCompanyId(companyId);
-            if (entityResult.success && entityResult.data) {
-              targetEntityId = entityResult.data.id;
-            } else {
-              throw new Error('No knowledge graph entity found for this company');
-            }
+            targetEntityId = companyId;
           }
         }
 
+        // If showAll is true, fetch all entities + all relationships
+        if (showAll) {
+          logger.info('Fetching all entities for network view');
+
+          // Fetch all contacts and companies
+          const [contactsResult, companiesResult] = await Promise.all([
+            window.kg.entity.getByType({ type: 'Contact' }),
+            window.kg.entity.getByType({ type: 'Company' }),
+          ]);
+
+          const allEntities = [
+            ...(contactsResult.data || []),
+            ...(companiesResult.data || []),
+          ];
+
+          // Fetch all relationships
+          const relationsResult = await window.kg.invoke('kg:relation:query', {});
+          const allRelations = relationsResult.success ? relationsResult.data || [] : [];
+
+          // Transform to network format
+          const network = {
+            nodes: allEntities.map((entity: any) => ({
+              entity,
+              depth: 0,
+              path: [entity.id],
+            })),
+            edges: allRelations.map((rel: any) => ({
+              from: rel.from_entity_id,
+              to: rel.to_entity_id,
+              relationType: rel.relation_type,
+              properties: rel.properties,
+            })),
+          };
+
+          const nodes: GraphNode[] = network.nodes.map((node: any) => ({
+            id: node.entity.id,
+            label: node.entity.name || `${node.entity.type} ${node.entity.id.slice(0, 8)}`,
+            type: node.entity.type,
+            data: {
+              entity: {
+                id: node.entity.id,
+                type: node.entity.type,
+                name: node.entity.name,
+                properties: node.entity.properties || {}
+              },
+              metadata: {
+                isCenter: false,
+                depth: 0,
+                confidence: node.entity.confidence || 1.0
+              }
+            },
+            size: 12
+          }));
+
+          let edges: GraphEdge[] = network.edges.map((edge: any, index: number) => ({
+            id: `edge-${edge.from}-${edge.to}-${index}`,
+            source: edge.from,
+            target: edge.to,
+            label: formatRelationLabel(edge.relationType),
+            type: edge.relationType,
+            data: {
+              relation: {
+                type: edge.relationType,
+                properties: edge.properties || {}
+              }
+            },
+            strength: edge.properties?.strength || 0.5
+          }));
+
+          // Apply relation type filter if specified
+          if (filterByRelationType && filterByRelationType.length > 0) {
+            edges = edges.filter(edge => filterByRelationType.includes(edge.type));
+          }
+
+          setGraphData({ nodes, edges });
+          setGraphOptions({ showLabels: true });
+          return;
+        }
+
+        // Regular mode: center on specific entity
         if (!targetEntityId) {
-          throw new Error('No entity ID provided and could not derive from contact/company');
+          // If no entity selected and not showAll, show empty state
+          setGraphData({ nodes: [], edges: [] });
+          return;
         }
 
         setCenterEntityId(targetEntityId);
 
-        // Get entity network
-        const networkResult = await window.kg.getEntityNetwork(targetEntityId, degrees);
-        
+        // Get entity network using relation.network API
+        const networkResult = await window.kg.relation.network(targetEntityId, degrees);
+
         if (!networkResult.success || !networkResult.data) {
           throw new Error(networkResult.error || 'Failed to load entity network');
         }
 
         const network = networkResult.data;
-        
-        // Convert entities to graph nodes
-        const nodes: GraphNode[] = network.entities.map((entity: Entity) => ({
-          id: entity.id,
-          label: entity.name,
-          type: entity.type,
-          subType: (entity as any).subtype,
+
+        // Transform NetworkGraph format (nodes/edges) to GraphData format (entities/relations)
+        // network.nodes = NetworkNode[] with { entity, depth, path }
+        // network.edges = NetworkEdge[] with { from, to, relationType, properties }
+
+        // Convert network nodes to graph nodes
+        const nodes: GraphNode[] = network.nodes.map((node: any) => ({
+          id: node.entity.id,
+          label: node.entity.name || `${node.entity.type} ${node.entity.id.slice(0, 8)}`,
+          type: node.entity.type,
           data: {
             entity: {
-              id: entity.id,
-              type: entity.type,
-              name: entity.name,
-              properties: (entity as any).metadata || {}
+              id: node.entity.id,
+              type: node.entity.type,
+              name: node.entity.name,
+              properties: node.entity.properties || {}
             },
             metadata: {
-              isCenter: entity.id === targetEntityId,
-              observationCount: (entity as any).observations?.length || 0,
-              confidence: entity.confidence_score
+              isCenter: node.entity.id === targetEntityId,
+              depth: node.depth,
+              confidence: node.entity.confidence || 1.0
             }
           },
-          size: entity.id === targetEntityId ? 25 : (entity.type === 'company' ? 20 : 15)
+          size: node.entity.id === targetEntityId ? 25 : (node.entity.type === 'Company' ? 20 : 15)
         }));
 
-        // Convert relations to graph edges  
-        let edges: GraphEdge[] = network.relations.map((relation: EntityRelation) => ({
-          id: relation.id,
-          source: relation.from_entity_id,
-          target: relation.to_entity_id,
-          label: formatRelationLabel(relation.relation_type),
-          type: relation.relation_type,
+        // Convert network edges to graph edges
+        let edges: GraphEdge[] = network.edges.map((edge: any, index: number) => ({
+          id: `edge-${edge.from}-${edge.to}-${index}`,
+          source: edge.from,
+          target: edge.to,
+          label: formatRelationLabel(edge.relationType),
+          type: edge.relationType,
           data: {
             relation: {
-              type: relation.relation_type,
-              subtype: relation.relation_subtype,
-              strength: relation.strength,
-              confidence_score: relation.confidence_score,
-              start_date: relation.start_date,
-              end_date: relation.end_date
-            },
-            metadata: {
-              strengthLabel: `Strength: ${(relation.strength * 100).toFixed(0)}%`,
-              confidenceLabel: `Confidence: ${(relation.confidence_score * 100).toFixed(0)}%`
+              type: edge.relationType,
+              properties: edge.properties || {}
             }
           },
-          strength: relation.strength
+          strength: edge.properties?.strength || 0.5
         }));
 
         // Apply relation type filter if specified
@@ -217,7 +306,7 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
     };
 
     fetchGraphData();
-  }, [contactId, companyId, entityId, degrees, filterByRelationType]);
+  }, [contactId, companyId, entityId, degrees, filterByRelationType, showAll]);
 
   // Update dimensions on resize
   useEffect(() => {
@@ -355,7 +444,7 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
       style={{ width: '100%', height: '100%' }}
     >
       {/* Graph visualization */}
-      <RelationshipGraph
+      <ReactFlowGraph
         data={graphData}
         options={graphOptions}
         width={dimensions.width}

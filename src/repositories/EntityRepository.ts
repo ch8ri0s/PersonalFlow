@@ -119,21 +119,53 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     return rows.map(row => this.mapRowToEntity(row));
   }
 
+  /**
+   * Update entity with SQL injection protection
+   * SECURITY: Uses allowlist validation for field names
+   */
   async update(id: string, data: EntityUpdateData): Promise<Entity | null> {
     const existing = await this.findById(id);
     if (!existing) return null;
 
-    const updateFields = Object.keys(data).filter(key => data[key as keyof EntityUpdateData] !== undefined);
+    // ✅ SECURITY: Allowlist of updateable fields
+    const ALLOWED_FIELDS = new Set([
+      'name',
+      'properties',
+      'confidence',
+      'source',
+      'source_metadata',
+      'is_encrypted',
+      'encryption_key_id',
+      'encrypted_properties',
+      'embedding',
+    ]);
+
+    const updateFields = Object.keys(data).filter(
+      (key) => data[key as keyof EntityUpdateData] !== undefined
+    );
+
     if (updateFields.length === 0) return existing;
 
-    const setClause = updateFields.map(field => {
-      if (field === 'properties' || field === 'source_metadata') {
-        return `${field} = ?`;
+    // ✅ SECURITY: Validate all fields against allowlist
+    for (const field of updateFields) {
+      if (!ALLOWED_FIELDS.has(field)) {
+        throw new Error(
+          `Invalid field for update: ${field}. Only allowed fields can be updated.`
+        );
       }
-      return `${field} = ?`;
-    }).join(', ');
+    }
 
-    const updateParams = updateFields.map(field => {
+    // Build SET clause with validated field names
+    const setClause = updateFields
+      .map((field) => {
+        if (field === 'properties' || field === 'source_metadata') {
+          return `${field} = ?`;
+        }
+        return `${field} = ?`;
+      })
+      .join(', ');
+
+    const updateParams = updateFields.map((field) => {
       const value = data[field as keyof EntityUpdateData];
       if (field === 'properties' || field === 'source_metadata') {
         return JSON.stringify(value);

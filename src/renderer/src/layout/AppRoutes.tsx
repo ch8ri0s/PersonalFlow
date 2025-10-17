@@ -1,4 +1,7 @@
-import React, { useState, Suspense, lazy } from 'react';
+/* eslint-disable max-lines-per-function */
+/* Route configuration file with necessary length for all app routes */
+
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router';
 
 // Lazy load pages for better HMR performance
@@ -8,6 +11,7 @@ const Companies = lazy(() => import('../pages/Companies'));
 const Settings = lazy(() => import('../pages/Settings'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 const ContactDetail = lazy(() => import('../pages/ContactDetail'));
+const CompanyDetail = lazy(() => import('../pages/CompanyDetail'));
 const Network = lazy(() => import('../pages/Network'));
 const OAuthCallback = lazy(() => import('../pages/OAuthCallback'));
 
@@ -25,7 +29,6 @@ const PageLoading = () => (
 );
 
 export const AppRoutes: React.FC = () => {
-  const [_selectedData, setSelectedData] = useState<any>(null);
   const { themeMode, setThemeMode } = useTheme();
 
   return (
@@ -65,7 +68,7 @@ export const AppRoutes: React.FC = () => {
         element={
           <AppLayout>
             <Suspense fallback={<PageLoading />}>
-              <ContactDetail setSelectedData={setSelectedData} />
+              <ContactDetail />
             </Suspense>
           </AppLayout>
         }
@@ -76,6 +79,16 @@ export const AppRoutes: React.FC = () => {
           <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <Companies />
+            </Suspense>
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/companies/:id"
+        element={
+          <AppLayout>
+            <Suspense fallback={<PageLoading />}>
+              <CompanyDetail />
             </Suspense>
           </AppLayout>
         }

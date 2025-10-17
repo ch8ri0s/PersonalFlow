@@ -42,16 +42,19 @@ const entityAPI = {
   update: (params: { id: string; updates: any }) => ipcRenderer.invoke('kg:entity:update', { id: params.id, data: params.updates }),
   delete: (params: { id: string }) => ipcRenderer.invoke('kg:entity:delete', params),
   search: (params: { query: any }) => ipcRenderer.invoke('kg:entity:search', params.query),
-  getByType: (params: { type: string; filters?: any }) => ipcRenderer.invoke('kg:entity:getByType', params)
+  getByType: (params: { type: string; filters?: any }) => ipcRenderer.invoke('kg:entity:getByType', params),
+  query: (params: { type?: string; filters?: any; limit?: number; offset?: number }) => ipcRenderer.invoke('kg:entity:query', params)
 };
 
 const relationAPI = {
-  create: (fromId: string, toId: string, type: string, properties?: any) =>
-    ipcRenderer.invoke('kg:relation:create', { fromId, toId, type, properties }),
+  create: (params: { from: string; to: string; type: string; properties?: any }) =>
+    ipcRenderer.invoke('kg:relation:create', { fromId: params.from, toId: params.to, type: params.type, properties: params.properties }),
   get: (id: string) => ipcRenderer.invoke('kg:relation:get', { id }),
   delete: (id: string) => ipcRenderer.invoke('kg:relation:delete', { id }),
   traverse: (entityId: string, options?: any) => ipcRenderer.invoke('kg:relation:traverse', { entity_id: entityId, ...options }),
-  network: (entityId: string, degrees?: number) => ipcRenderer.invoke('kg:relation:network', { entity_id: entityId, depth: degrees })
+  network: (entityId: string, degrees?: number) => ipcRenderer.invoke('kg:relation:network', { entity_id: entityId, depth: degrees }),
+  query: (params: { from_entity_id?: string | string[]; to_entity_id?: string | string[]; relation_type?: string; limit?: number; offset?: number }) =>
+    ipcRenderer.invoke('kg:relation:query', params)
 };
 
 const searchAPI = {
@@ -59,7 +62,9 @@ const searchAPI = {
   byEmail: (email: string) => ipcRenderer.invoke('kg:search:byEmail', { email }),
   byPhone: (phone: string) => ipcRenderer.invoke('kg:search:byPhone', { phone }),
   duplicates: (entityId: string) => ipcRenderer.invoke('kg:search:duplicates', { entityId }),
-  fullText: (query: string, entityTypes?: string[]) => ipcRenderer.invoke('kg:search:fullText', { query, entityTypes })
+  fullText: (query: string, entityTypes?: string[]) => ipcRenderer.invoke('kg:search:fullText', { query, entityTypes }),
+  companyDashboard: (params?: { search?: string; industry?: string; limit?: number; offset?: number; orderBy?: string; orderDirection?: string }) =>
+    ipcRenderer.invoke('kg:search:companyDashboard', params || {})
 };
 
 const workflowAPI = {

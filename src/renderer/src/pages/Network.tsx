@@ -60,29 +60,35 @@ const Network: React.FC = () => {
   useEffect(() => {
     const bootstrapCenter = async () => {
       try {
-        if (window.kg?.getEntityStats) {
-          const stats = await window.kg.getEntityStats();
-          if (stats?.success && stats.data) {
-            const primary =
-              (stats.data as any).primaryEntityId ||
-              (stats.data as any).mostConnectedEntityId;
-            const top = Array.isArray((stats.data as any).topEntities)
-              ? (stats.data as any).topEntities[0]?.id
-              : undefined;
-            const chosen = primary || top;
-            if (chosen) {
-              setSelectedEntityId(chosen);
-              return;
-            }
-          }
+        // Try to get any Contact or Company entity to center on
+        const contactsResult = await window.kg.entity.getByType({
+          type: 'Contact',
+          filters: { limit: 1 },
+        });
+
+        if (contactsResult?.success && contactsResult.data?.length > 0) {
+          setSelectedEntityId(contactsResult.data[0].id);
+          logger.info('Bootstrapped graph with first contact', {
+            entityId: contactsResult.data[0].id,
+          });
+          return;
         }
-        if (window.kg?.searchEntities) {
-          const res = await window.kg.searchEntities({ text: '', limit: 1 });
-          if (res?.success && Array.isArray(res.data) && res.data[0]?.id) {
-            setSelectedEntityId(res.data[0].id);
-            return;
-          }
+
+        // Fallback to first company if no contacts
+        const companiesResult = await window.kg.entity.getByType({
+          type: 'Company',
+          filters: { limit: 1 },
+        });
+
+        if (companiesResult?.success && companiesResult.data?.length > 0) {
+          setSelectedEntityId(companiesResult.data[0].id);
+          logger.info('Bootstrapped graph with first company', {
+            entityId: companiesResult.data[0].id,
+          });
+          return;
         }
+
+        logger.info('No entities found to bootstrap graph');
       } catch (err) {
         logger.error('Failed to bootstrap default graph entity', {
           error: err,
@@ -111,15 +117,16 @@ const Network: React.FC = () => {
 
     debounceRef.current = window.setTimeout(async () => {
       try {
-        if (!window.kg?.searchEntities) return;
-        const res = await window.kg.searchEntities({
-          text: searchQuery,
-          limit: 8,
-        });
+        // Use KG search API to find entities
+        const res = await window.kg.search.fullText(searchQuery, [
+          'Contact',
+          'Company',
+        ]);
+
         if (res?.success && Array.isArray(res.data)) {
-          const mapped = res.data.map((e: any) => ({
+          const mapped = res.data.slice(0, 8).map((e: any) => ({
             id: e.id,
-            name: e.name || e.title || tNetwork('untitled'),
+            name: e.name || e.properties?.name || tNetwork('untitled'),
             type: e.type || tNetwork('entity'),
           }));
           setResults(mapped);
@@ -294,27 +301,15 @@ const Network: React.FC = () => {
       {/* Graph: strip styling */}
       <div
         key={refreshKey}
-        className="rounded-lg overflow-hidden"
+        className="rounded-lg overflow-hidden bg-background border"
         style={{ height: '72vh', minHeight: 560 }}
       >
-        {selectedEntityId ? (
-          <EnhancedGraphView
-            entityId={selectedEntityId}
-            degrees={degrees}
-            filterByRelationType={selectedRelations}
-          />
-        ) : (
-          <div className="h-full w-full grid place-items-center text-muted-foreground">
-            <div className="text-center">
-              <div className="text-sm font-medium">
-                {tNetwork('searchToExplore')}
-              </div>
-              <div className="text-xs mt-1">
-                {tNetwork('searchDescription')}
-              </div>
-            </div>
-          </div>
-        )}
+        <EnhancedGraphView
+          entityId={selectedEntityId || undefined}
+          degrees={degrees}
+          filterByRelationType={selectedRelations}
+          showAll={!selectedEntityId} // Show all entities if no center selected
+        />
       </div>
     </div>
   );

@@ -15,13 +15,19 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async (params) => {
       logger.debug('Creating entity', { type: params.type });
-      const result = await services.kgEntityService?.createEntity(
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
+      }
+
+      const result = await services.kgEntityService.createEntity(
         params.type as any,
         params.data
       );
-      if (!result) {
-        throw new Error('Entity service not available');
-      }
       return result;
     }
   });
@@ -33,10 +39,16 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
     rateLimit: { maxRequests: 1000, windowMs: 60000 }, // 1000 per minute
     handler: async (params) => {
       logger.debug('Getting entity', { id: params.id });
-      const result = await services.kgEntityService?.getEntity(params.id);
-      if (!result) {
-        throw new Error('Entity service not available');
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
       }
+
+      const result = await services.kgEntityService.getEntity(params.id);
       return result;
     }
   });
@@ -48,13 +60,19 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Updating entity', { id: params.id });
-      const result = await services.kgEntityService?.updateEntity(
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
+      }
+
+      const result = await services.kgEntityService.updateEntity(
         params.id,
         params.data
       );
-      if (!result) {
-        throw new Error('Entity service not available');
-      }
       return result;
     }
   });
@@ -66,10 +84,16 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
     handler: async (params) => {
       logger.debug('Deleting entity', { id: params.id });
-      const result = await services.kgEntityService?.deleteEntity(params.id);
-      if (!result) {
-        throw new Error('Entity service not available');
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
       }
+
+      const result = await services.kgEntityService.deleteEntity(params.id);
       return result;
     }
   });
@@ -81,10 +105,16 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Searching entities', params);
-      const result = await services.kgEntityService?.searchEntities(params);
-      if (!result) {
-        throw new Error('Entity service not available');
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
       }
+
+      const result = await services.kgEntityService.searchEntities(params);
       return result;
     }
   });
@@ -98,10 +128,37 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
       logger.debug('Getting batch entities', {
         count: params.ids.length
       });
-      const result = await services.kgEntityService?.getEntitiesByIds(params.ids);
-      if (!result) {
-        throw new Error('Entity service not available');
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
       }
+
+      const result = await services.kgEntityService.getEntitiesByIds(params.ids);
+      return result;
+    }
+  });
+
+  // Entity Query - Query entities with filters
+  factory.register({
+    channel: 'kg:entity:query',
+    schema: schemas.entity.query,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Querying entities', params);
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
+      }
+
+      const result = await services.kgEntityService.queryEntities(params);
       return result;
     }
   });

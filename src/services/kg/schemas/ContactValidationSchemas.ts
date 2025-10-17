@@ -433,36 +433,31 @@ export const EmailEntitySchema = z.object({
 });
 
 /**
- * Phone Entity Schema - Uses libphonenumber-js for validation
+ * Phone Entity Schema - Uses custom isValidPhone for validation
+ * Supports US, EU, and international formats with AUTO region detection
  */
-export function createPhoneEntitySchema(region: RegionalFormat = 'EU') {
-  // Determine default country code for parsing
-  const defaultCountry = region === 'US' ? 'US' : undefined;
-
+export function createPhoneEntitySchema(region: RegionalFormat = 'AUTO') {
   return z.object({
     number: z
       .string()
       .min(1, 'Phone number is required')
       .refine(
         (val) => {
-          try {
-            // Use libphonenumber-js for validation
-            const phoneNumber = parsePhoneNumber(val, defaultCountry);
-            return phoneNumber?.isValid() || false;
-          } catch {
-            return false;
-          }
+          const result = isValidPhone(val, region);
+          return result.isValid;
         },
-        { message: `Invalid phone format for ${region} region` }
+        {
+          message:
+            region === 'US'
+              ? 'Invalid US phone format. Use: (XXX) XXX-XXXX or +1-XXX-XXX-XXXX'
+              : region === 'EU'
+                ? 'Invalid EU phone format. Use: +XX XXX XXX XXX'
+                : 'Invalid phone format. Must be 7-15 digits',
+        }
       )
       .transform((val) => {
-        try {
-          // Format using libphonenumber-js
-          const phoneNumber = parsePhoneNumber(val, defaultCountry);
-          return phoneNumber ? phoneNumber.formatInternational() : val;
-        } catch {
-          return val;
-        }
+        const result = isValidPhone(val, region);
+        return result.formatted || val;
       }),
     is_primary: z.boolean().optional().default(false),
     type: z.enum(['mobile', 'work', 'home', 'other']).optional(),

@@ -142,8 +142,32 @@ function registerAdvancedSearchHandlers(factory: IPCHandlerFactory, services: Se
   });
 }
 
+function registerDashboardHandlers(factory: IPCHandlerFactory, services: Services): void {
+  // Company Dashboard - Optimized query for dashboard display
+  factory.register({
+    channel: 'kg:search:companyDashboard',
+    schema: schemas.search.companyDashboard,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Fetching company dashboard', params);
+
+      if (!services.kgSearchService) {
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE'
+        };
+      }
+
+      const result = await services.kgSearchService.getCompanyDashboard(params);
+      return result;
+    }
+  });
+}
+
 export function registerSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
   registerCoreSearchHandlers(factory, services);
   registerAdvancedSearchHandlers(factory, services);
+  registerDashboardHandlers(factory, services);
   logger.info('Search handlers registered with factory');
 }

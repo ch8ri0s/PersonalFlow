@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { HashRouter } from 'react-router';
 import App from './App';
 import './styles/tailwind.css';
+import '@xyflow/react/dist/style.css';
 import { logger } from './utils/logger';
 // You might need to uncomment this if you're using index.css for global styles
 // import './index.css';

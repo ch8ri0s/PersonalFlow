@@ -136,6 +136,10 @@ export default defineConfig({
             // Include React component integration tests
             'tests/integration/**/*.{test,spec}.{js,ts,jsx,tsx}',
           ],
+          exclude: [
+            // Exclude database integration tests from happy-dom (they need node environment)
+            'tests/integration/contact-update-delete.test.ts',
+          ],
         },
       },
     ],

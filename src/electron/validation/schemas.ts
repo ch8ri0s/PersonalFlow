@@ -43,10 +43,104 @@ export const entityGetSchema = z.object({
   id: uuidSchema,
 });
 
-export const entityUpdateSchema = z.object({
-  id: uuidSchema,
-  data: z.record(z.string(), z.any()),
-});
+// ===== TYPE-SPECIFIC UPDATE SCHEMAS (Security Enhancement) =====
+
+// Contact update data schema
+const contactUpdateDataSchema = z
+  .object({
+    first_name: z.string().min(1).max(255).optional(),
+    last_name: z.string().min(1).max(255).optional(),
+    title: z.string().max(255).optional(),
+    job_title: z.string().max(255).optional(),
+    bio: z.string().max(10000).optional(),
+    linkedin_url: z.string().url().optional().or(z.literal('')),
+    company: z.string().max(255).optional(),
+    company_id: uuidSchema.optional(),
+    location: z.string().max(500).optional(),
+    website: z.string().url().optional().or(z.literal('')),
+    notes: z.string().max(10000).optional(),
+  })
+  .passthrough(); // Allow additional fields for flexibility
+
+// Email update data schema
+const emailUpdateDataSchema = z
+  .object({
+    address: emailSchema.optional(),
+    type: z.enum(['work', 'personal', 'other']).optional(),
+    is_verified: z.boolean().optional(),
+    is_primary: z.boolean().optional(),
+  })
+  .passthrough();
+
+// Phone update data schema
+const phoneUpdateDataSchema = z
+  .object({
+    number: z.string().regex(/^\+?[\d\s\-()]+$/).optional(),
+    type: z.enum(['mobile', 'work', 'home', 'fax', 'other']).optional(),
+    country_code: z.string().max(5).optional(),
+    is_primary: z.boolean().optional(),
+  })
+  .passthrough();
+
+// Company update data schema
+const companyUpdateDataSchema = z
+  .object({
+    name: z.string().min(1).max(255).optional(),
+    industry: z.string().max(255).optional(),
+    size: z.string().max(50).optional(),
+    website: z.string().url().optional().or(z.literal('')),
+    description: z.string().max(5000).optional(),
+    location: z.string().max(500).optional(),
+    founded: z.string().max(50).optional(),
+  })
+  .passthrough();
+
+// Generic update schema (fallback for other entity types)
+const genericUpdateDataSchema = z.record(z.string(), z.any());
+
+// Update schema with optional type field for backward compatibility
+// When type is provided, apply type-specific validation
+export const entityUpdateSchema = z
+  .object({
+    id: uuidSchema,
+    type: entityTypeSchema.optional(), // Optional for backward compatibility
+    data: z.record(z.string(), z.any()),
+  })
+  .superRefine((val, ctx) => {
+    // Apply type-specific validation if type is provided
+    if (val.type) {
+      let schema: z.ZodType<any> | null = null;
+      switch (val.type) {
+        case 'Contact':
+          schema = contactUpdateDataSchema;
+          break;
+        case 'Email':
+          schema = emailUpdateDataSchema;
+          break;
+        case 'Phone':
+          schema = phoneUpdateDataSchema;
+          break;
+        case 'Company':
+          schema = companyUpdateDataSchema;
+          break;
+        default:
+          // No specific validation for other types
+          return;
+      }
+
+      if (schema) {
+        const result = schema.safeParse(val.data);
+        if (!result.success) {
+          result.error.issues.forEach((issue) => {
+            ctx.addIssue({
+              ...issue,
+              path: ['data', ...issue.path],
+            });
+          });
+        }
+      }
+    }
+  });
 
 export const entityDeleteSchema = z.object({
   id: uuidSchema,
@@ -62,6 +156,14 @@ export const entitySearchSchema = z.object({
 
 export const entityBatchGetSchema = z.object({
   ids: z.array(uuidSchema).min(1).max(1000),
+});
+
+export const entityQuerySchema = z.object({
+  type: entityTypeSchema.optional(),
+  filters: z.record(z.string(), z.any()).optional(),
+  limit: z.number().int().positive().max(1000).optional().default(100),
+  offset: z.number().int().nonnegative().optional().default(0),
+  orderBy: z.string().optional(),
 });
 
 // ===== RELATIONSHIP OPERATION SCHEMAS =====
@@ -111,6 +213,14 @@ export const relationBatchGetSchema = z.object({
   relation_types: z.array(relationTypeSchema).max(20).optional(),
 });
 
+export const relationQuerySchema = z.object({
+  from_entity_id: z.union([uuidSchema, z.array(uuidSchema)]).optional(),
+  to_entity_id: z.union([uuidSchema, z.array(uuidSchema)]).optional(),
+  relation_type: relationTypeSchema.optional(),
+  limit: z.number().int().positive().max(1000).optional(),
+  offset: z.number().int().nonnegative().optional(),
+});
+
 // ===== SEARCH OPERATION SCHEMAS =====
 export const searchByNameSchema = z.object({
   name: z.string().min(1),
@@ -145,6 +255,15 @@ export const searchFullTextSchema = z.object({
   query: z.string().min(1),
   entityTypes: z.array(entityTypeSchema).optional(),
   limit: z.number().int().positive().max(100).optional().default(10),
+});
+
+export const searchCompanyDashboardSchema = z.object({
+  search: z.string().optional(),
+  industry: z.string().optional(),
+  limit: z.number().int().positive().max(1000).optional().default(50),
+  offset: z.number().int().nonnegative().optional().default(0),
+  orderBy: z.enum(['name', 'contact_count', 'created_at']).optional().default('name'),
+  orderDirection: z.enum(['ASC', 'DESC']).optional().default('ASC'),
 });
 
 // ===== WORKFLOW OPERATION SCHEMAS =====
@@ -793,6 +912,7 @@ export const schemas = {
     delete: entityDeleteSchema,
     search: entitySearchSchema,
     batchGet: entityBatchGetSchema,
+    query: entityQuerySchema,
   },
   relation: {
     create: relationCreateSchema,
@@ -800,6 +920,7 @@ export const schemas = {
     delete: relationDeleteSchema,
     traverse: relationTraverseSchema,
     batchGet: relationBatchGetSchema,
+    query: relationQuerySchema,
   },
   search: {
     byName: searchByNameSchema,
@@ -808,6 +929,7 @@ export const schemas = {
     semantic: searchSemanticSchema,
     duplicates: searchDuplicatesSchema,
     fullText: searchFullTextSchema,
+    companyDashboard: searchCompanyDashboardSchema,
   },
   workflow: {
     createContact: workflowCreateContactSchema,

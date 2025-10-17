@@ -1,0 +1,14 @@
+/**
+ * Data Connector Architecture
+ * Pluggable connector system for external data sources
+ * Inspired by AnythingLLM's connector pattern
+ */
+
+export * from './types';
+export * from './BaseDataConnector';
+export * from './ConnectorRegistry';
+export * from './GmailConnector';
+export * from './LinkedInConnector';
+
+// Re-export singleton instance
+export { connectorRegistry } from './ConnectorRegistry';

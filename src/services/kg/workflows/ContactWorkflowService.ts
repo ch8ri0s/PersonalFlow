@@ -7,18 +7,13 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
-import type { Entity, CreateEntityOptions } from '../EntityService';
-import type { Relation, CreateRelationOptions } from '../RelationshipService';
+import type { Entity } from '../EntityService';
+import type { Relation } from '../RelationshipService';
 import { TransactionManager } from '../TransactionManager';
 import { ValidationService } from '../ValidationService';
 import type { OpikService } from '../integrations/OpikService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
-
-/**
- * Configuration constants for ContactWorkflowService
- */
-const COMPANY_MATCH_CONFIDENCE_THRESHOLD = 0.9;
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {
@@ -227,7 +222,7 @@ export class ContactWorkflowService extends BaseService {
       }
 
       const result = await this.transactionManager.withTransaction(
-        async (tx) => {
+        async (_tx) => {
           const {
             contact_data,
             auto_deduplicate = true,
@@ -892,38 +887,39 @@ export class ContactWorkflowService extends BaseService {
     industry?: string,
     userId?: string
   ): Promise<Entity | null> {
+    // Use exact name matching for companies to prevent duplicates
+    // searchByName returns Entity[] without similarity scores, so we check for exact matches
     const searchResult = await this.searchService.searchByName(
       companyName,
       'Company'
     );
 
     if (searchResult.data?.length > 0) {
-      // Use confidence threshold to avoid false matches
-      const highConfidenceMatches = searchResult.data.filter(
-        (c: any) => (c.similarity || 0) > COMPANY_MATCH_CONFIDENCE_THRESHOLD
+      // Find exact matches (case-insensitive)
+      const exactMatches = searchResult.data.filter(
+        (c: any) =>
+          c.name?.toLowerCase().trim() === companyName.toLowerCase().trim()
       );
 
-      if (highConfidenceMatches.length === 1) {
-        logger.info('Found high-confidence company match', {
+      if (exactMatches.length === 1) {
+        logger.info('Found exact company match', {
           companyName,
-          companyId:
-            highConfidenceMatches[0].entity?.id || highConfidenceMatches[0].id,
-          confidence: highConfidenceMatches[0].similarity,
+          companyId: exactMatches[0].id,
         });
-        return highConfidenceMatches[0].entity || highConfidenceMatches[0];
+        return exactMatches[0];
       }
 
-      if (highConfidenceMatches.length > 1) {
-        logger.warn('Multiple high-confidence company matches, using first', {
+      if (exactMatches.length > 1) {
+        logger.warn('Multiple exact company matches, using first', {
           companyName,
-          matchCount: highConfidenceMatches.length,
+          matchCount: exactMatches.length,
         });
-        return highConfidenceMatches[0].entity || highConfidenceMatches[0];
+        return exactMatches[0];
       }
 
-      logger.info('No high-confidence company match, creating new', {
+      logger.info('No exact company match found, creating new', {
         companyName,
-        lowConfidenceMatches: searchResult.data.length,
+        partialMatches: searchResult.data.length,
       });
     }
 
@@ -1015,7 +1011,7 @@ export class ContactWorkflowService extends BaseService {
     try {
       // Use TransactionManager for atomic updates
       const result = await this.transactionManager.withTransaction(
-        async (tx) => {
+        async (_tx) => {
           const updateResult: ContactUpdateResult = {
             contact: null as any,
             entities_added: [],

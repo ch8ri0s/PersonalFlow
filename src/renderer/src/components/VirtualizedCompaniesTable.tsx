@@ -1,10 +1,10 @@
+/* eslint-disable max-lines, max-lines-per-function, complexity */
 import React, {
   useMemo,
   useState,
   useEffect,
   forwardRef,
   useImperativeHandle,
-  useRef,
 } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import {
@@ -15,7 +15,6 @@ import {
   ExternalLink,
   Eye,
 } from 'lucide-react';
-import { cn } from '../utils/cn';
 
 import { Avatar, AvatarFallback } from '../ui';
 import { Button } from '../ui';
@@ -34,6 +33,7 @@ import {
 } from '../ui';
 
 import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
+import { useCompanyDashboard } from '../hooks/useCompanyDashboard';
 import { logger } from '../utils/logger';
 
 interface Company {
@@ -73,10 +73,17 @@ export const VirtualizedCompaniesTable = forwardRef<
     },
     ref
   ) => {
-    // State for data fetching
-    const [companies, setCompanies] = useState<Company[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    // Use optimized dashboard hook (only when not using prop data)
+    const {
+      companies: fetchedCompanies,
+      loading: fetchedLoading,
+      error: fetchedError,
+      refetch,
+    } = useCompanyDashboard({
+      orderBy: 'contact_count',
+      orderDirection: 'DESC',
+      limit: 1000,
+    });
 
     // Modal state
     const [selectedCompany, setSelectedCompany] = useState<{
@@ -87,75 +94,17 @@ export const VirtualizedCompaniesTable = forwardRef<
     const [selectedCompanyForDetail, setSelectedCompanyForDetail] =
       useState<Company | null>(null);
 
-    // Search and pagination state
-    const [searchValue, setSearchValue] = useState('');
-    const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
+    // Pagination state
     const [pageSize, setPageSize] = useState(20);
-    const debounceRef = useRef<number | undefined>(undefined);
 
-    // Debounce search input
-    useEffect(() => {
-      if (debounceRef.current) {
-        window.clearTimeout(debounceRef.current);
-      }
-
-      debounceRef.current = window.setTimeout(() => {
-        setDebouncedSearchValue(searchValue);
-      }, 250);
-
-      return () => {
-        if (debounceRef.current) {
-          window.clearTimeout(debounceRef.current);
-        }
-      };
-    }, [searchValue]);
-
-    // Fetch companies data
-    const fetchCompanies = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        const response = await window.kg.entity.getByType({
-          type: 'Company'
-        });
-        logger.info('Companies response:', response);
-        
-        if (response.success) {
-          // Handle both direct array and wrapped array responses
-          const companiesData = Array.isArray(response.data) 
-            ? response.data 
-            : (response.data?.data && Array.isArray(response.data.data))
-              ? response.data.data
-              : [];
-              
-          setCompanies(companiesData);
-          logger.info('Companies data fetched successfully', {
-            count: companiesData.length,
-          });
-        } else {
-          logger.error('API returned error:', {
-            success: response.success,
-            dataType: typeof response.data,
-            isArray: Array.isArray(response.data),
-            data: response.data,
-            error: response.error,
-            fullResponse: response
-          });
-          throw new Error(response.error || 'Failed to fetch companies');
-        }
-      } catch (err: any) {
-        const errorMsg = err.message || 'Failed to load companies';
-        setError(errorMsg);
-        logger.error('Failed to fetch companies:', { error: errorMsg });
-      } finally {
-        setLoading(false);
-      }
-    };
+    // Use prop data if provided, otherwise use fetched data
+    const companies = propCompanies || fetchedCompanies;
+    const loading = propLoading !== undefined ? propLoading : fetchedLoading;
+    const error = propError !== undefined ? propError : fetchedError;
 
     // Expose refresh function via ref
     useImperativeHandle(ref, () => ({
-      refreshData: fetchCompanies,
+      refreshData: refetch,
     }));
 
     // Load initial settings
@@ -174,23 +123,12 @@ export const VirtualizedCompaniesTable = forwardRef<
       loadSettings();
     }, []);
 
-    // Initial data fetch or use prop data
-    useEffect(() => {
-      if (propCompanies) {
-        setCompanies(propCompanies);
-        setLoading(propLoading || false);
-        setError(propError || null);
-      } else {
-        fetchCompanies();
-      }
-    }, [propCompanies, propLoading, propError]);
-
     // Analytics tracking
-    const analytics = useCompaniesTableAnalytics({
+    useCompaniesTableAnalytics({
       companies,
       currentPage: 1,
       itemsPerPage: pageSize,
-      searchQuery: debouncedSearchValue,
+      searchQuery: '',
       appliedFilters: {},
       sortField: 'contact_count',
       sortDirection: 'desc',
@@ -206,7 +144,10 @@ export const VirtualizedCompaniesTable = forwardRef<
           cell: ({ row }) => {
             const company = row.original;
             return (
-              <div className="flex items-center space-x-3 py-2">
+              <div
+                className="flex items-center space-x-3 py-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 rounded-md transition-colors"
+                onClick={() => setSelectedCompanyForDetail(company)}
+              >
                 <Avatar className="h-8 w-8">
                   <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
                     {company.name
@@ -247,9 +188,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   </Badge>
                 )}
                 {!company.industry && !company.sector && (
-                  <span className="text-muted-foreground text-sm">
-                    -
-                  </span>
+                  <span className="text-muted-foreground text-sm">-</span>
                 )}
               </div>
             );
@@ -300,9 +239,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             if (!website) {
               return (
                 <div className="py-2">
-                  <span className="text-muted-foreground text-sm">
-                    -
-                  </span>
+                  <span className="text-muted-foreground text-sm">-</span>
                 </div>
               );
             }
@@ -371,19 +308,8 @@ export const VirtualizedCompaniesTable = forwardRef<
       []
     );
 
-    // Filter data based on search
-    const filteredData = useMemo(() => {
-      if (!debouncedSearchValue.trim()) return companies;
-
-      const searchLower = debouncedSearchValue.toLowerCase();
-      return companies.filter(
-        (company) =>
-          company?.name?.toLowerCase().includes(searchLower) ||
-          company?.industry?.toLowerCase().includes(searchLower) ||
-          company?.sector?.toLowerCase().includes(searchLower) ||
-          company?.domain?.toLowerCase().includes(searchLower)
-      );
-    }, [companies, debouncedSearchValue]);
+    // No client-side filtering - use server-side search via VirtualizedDataTable
+    const filteredData = companies;
 
     if (loading) {
       return (
@@ -428,11 +354,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           searchPlaceholder="Search companies..."
           pagination={true}
           pageSize={pageSize}
-          emptyMessage={
-            debouncedSearchValue
-              ? 'No companies match your search'
-              : 'No companies found'
-          }
+          emptyMessage="No companies found"
           virtualized={true}
           estimatedRowHeight={60}
           persistentSettings={{

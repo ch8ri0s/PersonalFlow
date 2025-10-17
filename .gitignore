@@ -127,3 +127,4 @@ debug-*.png
 
 # Migration backups
 src/database/migrations-backup/
+.claude/settings.local.json

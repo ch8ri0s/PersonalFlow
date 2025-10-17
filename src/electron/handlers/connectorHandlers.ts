@@ -7,7 +7,12 @@ import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { logger } from '../../utils/logger';
 import { connectorRegistry } from '../../services/kg/integrations/connectors';
+import { ConnectorAnalyticsService } from '../../services/kg/integrations/connectors/ConnectorAnalyticsService';
 import type { ConnectorConfig, SyncOptions } from '../../services/kg/integrations/connectors/types';
+import type { DatabaseService } from '../../types/services';
+
+// Analytics service instance (will be initialized when handlers are registered)
+let analyticsService: ConnectorAnalyticsService | null = null;
 
 /**
  * Zod schemas for request validation
@@ -29,9 +34,18 @@ const SyncOptionsSchema = z.object({
 
 /**
  * Register connector IPC handlers
+ * @param db Database service for analytics
  */
-export function registerConnectorHandlers(): void {
+export function registerConnectorHandlers(db?: DatabaseService): void {
   logger.info('Registering connector IPC handlers');
+
+  // Initialize analytics service if database provided
+  if (db && !analyticsService) {
+    analyticsService = new ConnectorAnalyticsService(db);
+    analyticsService.initialize().catch(error => {
+      logger.error('Failed to initialize analytics service:', error);
+    });
+  }
 
   /**
    * List all available connectors
@@ -298,5 +312,179 @@ export function registerConnectorHandlers(): void {
     }
   });
 
+  /**
+   * Analytics Handlers
+   */
+
+  /**
+   * Get analytics for a specific connector
+   */
+  ipcMain.handle('connector:get-analytics', async (event, { name }: { name: string }) => {
+    try {
+      if (!analyticsService) {
+        return {
+          success: false,
+          error: 'Analytics service not initialized',
+        };
+      }
+
+      const analytics = await analyticsService.getAnalytics(name);
+      return {
+        success: true,
+        data: analytics,
+      };
+    } catch (error) {
+      logger.error(`Failed to get analytics for ${name}:`, error as Error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get analytics',
+      };
+    }
+  });
+
+  /**
+   * Get analytics for all connectors
+   */
+  ipcMain.handle('connector:get-all-analytics', async () => {
+    try {
+      if (!analyticsService) {
+        return {
+          success: false,
+          error: 'Analytics service not initialized',
+        };
+      }
+
+      const analyticsMap = await analyticsService.getAllAnalytics();
+      return {
+        success: true,
+        data: Object.fromEntries(analyticsMap),
+      };
+    } catch (error) {
+      logger.error('Failed to get all analytics:', error as Error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get analytics',
+      };
+    }
+  });
+
+  /**
+   * Get health status for a connector
+   */
+  ipcMain.handle('connector:get-health', async (event, { name }: { name: string }) => {
+    try {
+      if (!analyticsService) {
+        return {
+          success: false,
+          error: 'Analytics service not initialized',
+        };
+      }
+
+      const health = await analyticsService.getHealth(name);
+      return {
+        success: true,
+        data: health,
+      };
+    } catch (error) {
+      logger.error(`Failed to get health for ${name}:`, error as Error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get health',
+      };
+    }
+  });
+
+  /**
+   * Get health status for all connectors
+   */
+  ipcMain.handle('connector:get-all-health', async () => {
+    try {
+      if (!analyticsService) {
+        return {
+          success: false,
+          error: 'Analytics service not initialized',
+        };
+      }
+
+      const connectors = connectorRegistry.listConnectors();
+      const healthMap = new Map();
+
+      for (const connector of connectors) {
+        const health = await analyticsService.getHealth(connector.name);
+        healthMap.set(connector.name, health);
+      }
+
+      return {
+        success: true,
+        data: Object.fromEntries(healthMap),
+      };
+    } catch (error) {
+      logger.error('Failed to get all health:', error as Error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get health',
+      };
+    }
+  });
+
+  /**
+   * Get recent sync history for a connector
+   */
+  ipcMain.handle('connector:get-recent-syncs', async (event, { name, limit }: { name: string; limit?: number }) => {
+    try {
+      if (!analyticsService) {
+        return {
+          success: false,
+          error: 'Analytics service not initialized',
+        };
+      }
+
+      const syncs = await analyticsService.getRecentSyncs(name, limit);
+      return {
+        success: true,
+        data: syncs,
+      };
+    } catch (error) {
+      logger.error(`Failed to get recent syncs for ${name}:`, error as Error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get syncs',
+      };
+    }
+  });
+
+  /**
+   * Get performance trends for a connector
+   */
+  ipcMain.handle('connector:get-performance-trends', async (event, { name, days }: { name: string; days?: number }) => {
+    try {
+      if (!analyticsService) {
+        return {
+          success: false,
+          error: 'Analytics service not initialized',
+        };
+      }
+
+      const trends = await analyticsService.getPerformanceTrends(name, days);
+      return {
+        success: true,
+        data: trends,
+      };
+    } catch (error) {
+      logger.error(`Failed to get performance trends for ${name}:`, error as Error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get trends',
+      };
+    }
+  });
+
   logger.info('Connector IPC handlers registered');
+}
+
+/**
+ * Export analytics service for recording sync events
+ */
+export function getAnalyticsService(): ConnectorAnalyticsService | null {
+  return analyticsService;
 }

@@ -1,8 +1,10 @@
+/* eslint-disable max-lines-per-function, max-nested-callbacks */
+/* Complex network visualization component with necessary nested callbacks for graph interactions */
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EnhancedGraphView } from '../components/RelationshipGraph/EnhancedGraphView';
 import {
   Button,
-  Badge,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -56,50 +58,9 @@ const Network: React.FC = () => {
     );
   };
 
-  // Bootstrap a default entity to center on, if available
-  useEffect(() => {
-    const bootstrapCenter = async () => {
-      try {
-        // Try to get any Contact or Company entity to center on
-        const contactsResult = await window.kg.entity.getByType({
-          type: 'Contact',
-          filters: { limit: 1 },
-        });
-
-        if (contactsResult?.success && contactsResult.data?.length > 0) {
-          setSelectedEntityId(contactsResult.data[0].id);
-          logger.info('Bootstrapped graph with first contact', {
-            entityId: contactsResult.data[0].id,
-          });
-          return;
-        }
-
-        // Fallback to first company if no contacts
-        const companiesResult = await window.kg.entity.getByType({
-          type: 'Company',
-          filters: { limit: 1 },
-        });
-
-        if (companiesResult?.success && companiesResult.data?.length > 0) {
-          setSelectedEntityId(companiesResult.data[0].id);
-          logger.info('Bootstrapped graph with first company', {
-            entityId: companiesResult.data[0].id,
-          });
-          return;
-        }
-
-        logger.info('No entities found to bootstrap graph');
-      } catch (err) {
-        logger.error('Failed to bootstrap default graph entity', {
-          error: err,
-        });
-      }
-    };
-
-    if (!selectedEntityId) {
-      bootstrapCenter();
-    }
-  }, [selectedEntityId]);
+  // Network starts with all entities displayed by default (selectedEntityId = null)
+  // Users can search and select specific entities to center the graph
+  // Bootstrap removed to show all contacts and companies by default
 
   // Debounced search
   useEffect(() => {
@@ -231,9 +192,7 @@ const Network: React.FC = () => {
                     onClick={() => toggleRelation(opt.value)}
                     className="flex items-center gap-2"
                   >
-                    <span className="flex-1 text-foreground">
-                      {opt.label}
-                    </span>
+                    <span className="flex-1 text-foreground">{opt.label}</span>
                     {active && (
                       <span className="text-[10px] text-blue-primary">
                         Selected

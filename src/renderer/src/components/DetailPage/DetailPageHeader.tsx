@@ -1,0 +1,162 @@
+/**
+ * Shared header component for Contact and Company detail pages
+ * Matches UI spec with back button, entity card, actions, and navigation
+ */
+
+import React from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Button, Badge } from '../ui';
+
+interface DetailPageHeaderAction {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  variant?: 'default' | 'outline' | 'destructive';
+  className?: string;
+}
+
+interface DetailPageHeaderProps {
+  // Back button
+  backLabel: string;
+  onBack: () => void;
+
+  // Actions
+  actions: DetailPageHeaderAction[];
+
+  // Navigation
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasPrevious?: boolean;
+  hasNext?: boolean;
+
+  // Content (passed as children)
+  children: React.ReactNode;
+}
+
+export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
+  backLabel,
+  onBack,
+  actions,
+  onPrevious,
+  onNext,
+  hasPrevious = true,
+  hasNext = true,
+  children,
+}) => {
+  return (
+    <div className="border-b">
+      {/* Top row: Back button, Actions, Navigation */}
+      <div className="flex items-center justify-between px-6 py-3">
+        {/* Left: Back button */}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="text-muted-foreground hover:text-foreground -ml-2"
+        >
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          {backLabel}
+        </Button>
+
+        {/* Right: Actions and Navigation */}
+        <div className="flex items-center gap-2">
+          {/* Action buttons */}
+          {actions.map((action, index) => (
+            <Button
+              key={index}
+              variant={action.variant || 'outline'}
+              size="sm"
+              onClick={action.onClick}
+              className={action.className}
+            >
+              {action.icon}
+              {action.label}
+            </Button>
+          ))}
+
+          {/* Navigation arrows */}
+          {(onPrevious || onNext) && (
+            <>
+              <div className="w-px h-6 bg-border mx-1" />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onPrevious}
+                disabled={!hasPrevious}
+                className="h-8 w-8"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onNext}
+                disabled={!hasNext}
+                className="h-8 w-8"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Content row: Entity card */}
+      <div className="px-6 pb-6">{children}</div>
+    </div>
+  );
+};
+
+interface EntityCardProps {
+  avatar?: React.ReactNode;
+  name: string;
+  status?: string;
+  subtitle?: React.ReactNode;
+  tags?: string[];
+}
+
+export const EntityCard: React.FC<EntityCardProps> = ({
+  avatar,
+  name,
+  status,
+  subtitle,
+  tags,
+}) => {
+  return (
+    <div className="flex items-start gap-4">
+      {/* Avatar */}
+      {avatar && <div className="flex-shrink-0">{avatar}</div>}
+
+      {/* Details */}
+      <div className="flex-1 min-w-0">
+        {/* Name and status */}
+        <div className="flex items-center gap-2 mb-1">
+          <h1 className="text-2xl font-semibold">{name}</h1>
+          {status && (
+            <Badge variant="default" className="bg-black text-white">
+              {status}
+            </Badge>
+          )}
+        </div>
+
+        {/* Subtitle (job title, company info, etc) */}
+        {subtitle && (
+          <p className="text-sm text-muted-foreground mb-2 flex items-center gap-1">
+            {subtitle}
+          </p>
+        )}
+
+        {/* Tags */}
+        {tags && tags.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {tags.map((tag, index) => (
+              <Badge key={index} variant="secondary" className="font-normal">
+                {tag}
+              </Badge>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

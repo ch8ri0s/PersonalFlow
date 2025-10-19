@@ -46,18 +46,41 @@ interface EntityOperations {
   update: (params: { id: string; updates: any }) => Promise<ServiceResult>;
   delete: (params: { id: string }) => Promise<ServiceResult>;
   search: (params: { query: any }) => Promise<ServiceResult>;
-  getByType: (params: { type: string; filters?: any }) => Promise<ServiceResult>;
-  query: (params: { type?: string; filters?: any; limit?: number; offset?: number }) => Promise<ServiceResult>;
+  getByType: (params: {
+    type: string;
+    filters?: any;
+  }) => Promise<ServiceResult>;
+  query: (params: {
+    type?: string;
+    filters?: any;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult>;
 }
 
 // Relationship operations
 interface RelationOperations {
-  create: (params: { from: string; to: string; type: string; properties?: any }) => Promise<ServiceResult>;
+  create: (params: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: any;
+  }) => Promise<ServiceResult>;
   get: (id: string) => Promise<ServiceResult>;
   delete: (id: string) => Promise<ServiceResult>;
+  findRelations: (params: {
+    fromEntityId: string;
+    relationType: string;
+  }) => Promise<ServiceResult>;
   traverse: (entityId: string, options?: any) => Promise<ServiceResult>;
   network: (entityId: string, degrees?: number) => Promise<ServiceResult>;
-  query: (params: { from_entity_id?: string | string[]; to_entity_id?: string | string[]; relation_type?: string; limit?: number; offset?: number }) => Promise<ServiceResult>;
+  query: (params: {
+    from_entity_id?: string | string[];
+    to_entity_id?: string | string[];
+    relation_type?: string;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult>;
 }
 
 // Company Dashboard types
@@ -90,13 +113,18 @@ interface SearchOperations {
   byPhone: (phone: string) => Promise<ServiceResult>;
   duplicates: (entityId: string) => Promise<ServiceResult>;
   fullText: (query: string, entityTypes?: string[]) => Promise<ServiceResult>;
-  companyDashboard: (params?: CompanyDashboardOptions) => Promise<ServiceResult<CompanyDashboardItem[]>>;
+  companyDashboard: (
+    params?: CompanyDashboardOptions
+  ) => Promise<ServiceResult<CompanyDashboardItem[]>>;
 }
 
 // Workflow operations
 interface WorkflowOperations {
   createContact: (params: { data: any }) => Promise<ServiceResult>;
-  mergeEntities: (params: { primaryEntityId: string; duplicateEntityIds: string[] }) => Promise<ServiceResult>;
+  mergeEntities: (params: {
+    primaryEntityId: string;
+    duplicateEntityIds: string[];
+  }) => Promise<ServiceResult>;
   importData: (params: { data: any; format: string }) => Promise<ServiceResult>;
   deduplicateAll: () => Promise<ServiceResult>;
 }

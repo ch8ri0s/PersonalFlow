@@ -160,8 +160,6 @@ export class RelationshipService extends BaseService {
       context || this.createDefaultContext('createRelation', options.userId);
 
     return this.withRetryAndContext(
-       
-
       async () => {
         const id = uuidv4();
         const now = new Date();
@@ -420,7 +418,8 @@ export class RelationshipService extends BaseService {
         const rows = stmt.all(...params) as any[];
 
         // Application-level filtering for is_current
-        const targetIsCurrent = options.is_current !== undefined ? options.is_current : true;
+        const targetIsCurrent =
+          options.is_current !== undefined ? options.is_current : true;
         const filteredRows = rows.filter(
           (row) => row.is_current === (targetIsCurrent ? 1 : 0)
         );
@@ -455,7 +454,8 @@ export class RelationshipService extends BaseService {
           query = 'SELECT * FROM relations WHERE to_entity_id = ?';
           params.push(entityId);
         } else {
-          query = 'SELECT * FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?)';
+          query =
+            'SELECT * FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?)';
           params.push(entityId, entityId);
         }
 
@@ -488,14 +488,17 @@ export class RelationshipService extends BaseService {
    */
   async traverseRelations(
     entityId: string,
-    depth: number = 1,
+    _depth: number = 1,
     relationType?: string,
     direction: 'incoming' | 'outgoing' | 'both' = 'both'
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
         // Get relationships based on direction
-        const relationsResult = await this.getEntityRelations(entityId, direction);
+        const relationsResult = await this.getEntityRelations(
+          entityId,
+          direction
+        );
 
         if (!relationsResult.success || !relationsResult.data) {
           return [];
@@ -534,12 +537,13 @@ export class RelationshipService extends BaseService {
         const db = (this.db as any).db;
 
         for (const id of relatedEntityIds) {
-          const stmt = db.prepare(
-            'SELECT * FROM entities WHERE id = ? AND is_current = 1'
-          );
+          // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
+          // Solution: Query without is_current filter, then filter in application code
+          const stmt = db.prepare('SELECT * FROM entities WHERE id = ?');
           const entityRow = stmt.get(id);
 
-          if (entityRow) {
+          // Application-level filtering for is_current
+          if (entityRow && entityRow.is_current === 1) {
             entities.push(this.rowToEntity(entityRow));
           }
         }

@@ -75,7 +75,10 @@ const emailUpdateDataSchema = z
 // Phone update data schema
 const phoneUpdateDataSchema = z
   .object({
-    number: z.string().regex(/^\+?[\d\s\-()]+$/).optional(),
+    number: z
+      .string()
+      .regex(/^\+?[\d\s\-()]+$/)
+      .optional(),
     type: z.enum(['mobile', 'work', 'home', 'fax', 'other']).optional(),
     country_code: z.string().max(5).optional(),
     is_primary: z.boolean().optional(),
@@ -96,6 +99,7 @@ const companyUpdateDataSchema = z
   .passthrough();
 
 // Generic update schema (fallback for other entity types)
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const genericUpdateDataSchema = z.record(z.string(), z.any());
 
 // Update schema with optional type field for backward compatibility
@@ -171,6 +175,7 @@ export const relationTypeSchema = z.enum([
   'has_email',
   'has_phone',
   'has_social_profile',
+  'has_note',
   'works_at',
   'participated_in',
   'tagged_with',
@@ -262,7 +267,10 @@ export const searchCompanyDashboardSchema = z.object({
   industry: z.string().optional(),
   limit: z.number().int().positive().max(1000).optional().default(50),
   offset: z.number().int().nonnegative().optional().default(0),
-  orderBy: z.enum(['name', 'contact_count', 'created_at']).optional().default('name'),
+  orderBy: z
+    .enum(['name', 'contact_count', 'created_at'])
+    .optional()
+    .default('name'),
   orderDirection: z.enum(['ASC', 'DESC']).optional().default('ASC'),
 });
 

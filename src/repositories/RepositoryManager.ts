@@ -5,6 +5,7 @@
 
 import type { DatabaseService } from '../types/services';
 import { EntityRepository } from './EntityRepository';
+import { RelationRepository } from './RelationRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
 import { logger } from '../utils/logger';
@@ -33,8 +34,7 @@ export class RepositoryManager {
 
       // Initialize repositories
       this.entityRepository = new EntityRepository(this.db);
-      // TODO: Create RelationRepository when needed
-      // this.relationRepository = new RelationRepository(this.db);
+      this.relationRepository = new RelationRepository(this.db);
 
       this.initialized = true;
       logger.info('RepositoryManager initialized successfully');
@@ -61,7 +61,7 @@ export class RepositoryManager {
   getRelationRepository(): IRelationRepository {
     this.ensureInitialized();
     if (!this.relationRepository) {
-      throw new Error('RelationRepository not implemented yet');
+      throw new Error('RelationRepository not initialized');
     }
     return this.relationRepository;
   }

@@ -593,6 +593,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
         properties,
         confidence,
         source,
+        created_at,
+        updated_at,
+        created_by,
+        updated_by,
         path,
         depth
       ) AS (
@@ -605,6 +609,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
           r.properties,
           r.confidence,
           r.source,
+          r.created_at,
+          r.updated_at,
+          r.created_by,
+          r.updated_by,
           json_array(r.from_entity_id, r.to_entity_id) as path,
           1 as depth
         FROM relations r
@@ -632,6 +640,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
           r.properties,
           r.confidence,
           r.source,
+          r.created_at,
+          r.updated_at,
+          r.created_by,
+          r.updated_by,
           json_insert(n.path, '$[#]', r.to_entity_id) as path,
           n.depth + 1
         FROM relations r
@@ -672,10 +684,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
         confidence: row.confidence,
         source: row.source,
         is_current: true,
-        created_at: new Date(),
-        updated_at: new Date(),
-        created_by: '',
-        updated_by: ''
+        created_at: new Date(row.created_at),
+        updated_at: new Date(row.updated_at),
+        created_by: row.created_by || '',
+        updated_by: row.updated_by || ''
       },
       depth: row.depth
     }));

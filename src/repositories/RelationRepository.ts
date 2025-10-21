@@ -32,11 +32,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       id,
       from_entity_id: data.from_entity_id,
       to_entity_id: data.to_entity_id,
-      type: data.type,
+      relation_type: data.relation_type,
       properties: data.properties ?? {},
       confidence: data.confidence ?? 1.0,
       source: data.source ?? 'manual',
-      source_metadata: data.source_metadata ?? {},
       is_current: true,
       created_at: now,
       updated_at: now,
@@ -46,13 +45,13 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     const sql = `
       INSERT INTO relations (
-        id, from_entity_id, to_entity_id, type, properties,
-        confidence, source, source_metadata,
-        is_current, created_at, updated_at, created_by, updated_by
+        id, from_entity_id, to_entity_id, relation_type, properties,
+        confidence, source, is_current,
+        created_at, updated_at, created_by, updated_by
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?, ?,
-        ?, ?, ?, ?, ?
+        ?, ?, ?, ?
       )
     `;
 
@@ -60,11 +59,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       relation.id,
       relation.from_entity_id,
       relation.to_entity_id,
-      relation.type,
+      relation.relation_type,
       JSON.stringify(relation.properties),
       relation.confidence,
       relation.source,
-      JSON.stringify(relation.source_metadata),
       relation.is_current ? 1 : 0,
       relation.created_at.toISOString(),
       relation.updated_at.toISOString(),
@@ -121,11 +119,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     // ✅ SECURITY: Allowlist of updateable fields
     const ALLOWED_FIELDS = new Set([
-      'type',
+      'relation_type',
       'properties',
       'confidence',
       'source',
-      'source_metadata',
     ]);
 
     const updateFields = Object.keys(data).filter(
@@ -146,7 +143,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     // Build SET clause with validated field names
     const setClause = updateFields
       .map((field) => {
-        if (field === 'properties' || field === 'source_metadata') {
+        if (field === 'properties') {
           return `${field} = ?`;
         }
         return `${field} = ?`;
@@ -155,7 +152,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     const updateParams = updateFields.map((field) => {
       const value = data[field as keyof RelationUpdateData];
-      if (field === 'properties' || field === 'source_metadata') {
+      if (field === 'properties') {
         return JSON.stringify(value);
       }
       return value;
@@ -239,13 +236,13 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     return rows.map(row => this.mapRowToRelation(row));
   }
 
-  async findByType(type: string, options?: Omit<RelationSearchOptions, 'type'>): Promise<Relation[]> {
-    const searchOptions: RelationSearchOptions = { ...options, type };
+  async findByType(relationType: string, options?: Omit<RelationSearchOptions, 'relation_type'>): Promise<Relation[]> {
+    const searchOptions: RelationSearchOptions = { ...options, relation_type: relationType };
     return this.search(searchOptions);
   }
 
-  async findByTypes(types: string[], options?: Omit<RelationSearchOptions, 'types'>): Promise<Relation[]> {
-    const searchOptions: RelationSearchOptions = { ...options, types };
+  async findByTypes(relationTypes: string[], options?: Omit<RelationSearchOptions, 'relation_types'>): Promise<Relation[]> {
+    const searchOptions: RelationSearchOptions = { ...options, relation_types: relationTypes };
     return this.search(searchOptions);
   }
 
@@ -285,13 +282,13 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     }
 
     // Type filtering
-    if (options.type) {
-      whereConditions.push('type = ?');
-      params.push(options.type);
-    } else if (options.types && options.types.length > 0) {
-      const placeholders = options.types.map(() => '?').join(', ');
-      whereConditions.push(`type IN (${placeholders})`);
-      params.push(...options.types);
+    if (options.relation_type) {
+      whereConditions.push('relation_type = ?');
+      params.push(options.relation_type);
+    } else if (options.relation_types && options.relation_types.length > 0) {
+      const placeholders = options.relation_types.map(() => '?').join(', ');
+      whereConditions.push(`relation_type IN (${placeholders})`);
+      params.push(...options.relation_types);
     }
 
     // Confidence threshold
@@ -339,7 +336,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       sql = `
         SELECT
           r.from_entity_id as entity_id,
-          r.type as relation_type,
+          r.relation_type as relation_type,
           r.properties as relation_properties,
           e.id as related_entity_id,
           e.type as related_entity_type,
@@ -354,7 +351,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
       if (relationTypes && relationTypes.length > 0) {
         const placeholders = relationTypes.map(() => '?').join(', ');
-        sql += ` AND r.type IN (${placeholders})`;
+        sql += ` AND r.relation_type IN (${placeholders})`;
         params.push(...relationTypes);
       }
 
@@ -364,7 +361,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       sql = `
         SELECT
           r1.from_entity_id as entity_id,
-          r1.type || ' -> ' || r2.type as relation_type,
+          r1.relation_type || ' -> ' || r2.relation_type as relation_type,
           json_object('hop1', r1.properties, 'hop2', r2.properties) as relation_properties,
           e2.id as related_entity_id,
           e2.type as related_entity_type,
@@ -383,7 +380,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
       if (relationTypes && relationTypes.length > 0) {
         const placeholders = relationTypes.map(() => '?').join(', ');
-        sql += ` AND (r1.type IN (${placeholders}) OR r2.type IN (${placeholders}))`;
+        sql += ` AND (r1.relation_type IN (${placeholders}) OR r2.relation_type IN (${placeholders}))`;
         params.push(...relationTypes, ...relationTypes);
       }
 
@@ -423,7 +420,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
         relation_id,
         from_id,
         to_id,
-        type,
+        relation_type,
         properties,
         confidence,
         source,
@@ -435,7 +432,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
           r.id,
           r.from_entity_id,
           r.to_entity_id,
-          r.type,
+          r.relation_type,
           r.properties,
           r.confidence,
           r.source,
@@ -450,7 +447,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     if (relationTypes && relationTypes.length > 0) {
       const placeholders = relationTypes.map(() => '?').join(', ');
-      sql += ` AND r.type IN (${placeholders})`;
+      sql += ` AND r.relation_type IN (${placeholders})`;
       params.push(...relationTypes);
     }
 
@@ -462,7 +459,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
           r.id,
           r.from_entity_id,
           r.to_entity_id,
-          r.type,
+          r.relation_type,
           r.properties,
           r.confidence,
           r.source,
@@ -483,7 +480,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     if (relationTypes && relationTypes.length > 0) {
       const placeholders = relationTypes.map(() => '?').join(', ');
-      sql += ` AND r.type IN (${placeholders})`;
+      sql += ` AND r.relation_type IN (${placeholders})`;
       params.push(...relationTypes);
     }
 
@@ -501,11 +498,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
         id: row.relation_id,
         from_entity_id: row.from_id,
         to_entity_id: row.to_id,
-        type: row.type,
+        relation_type: row.relation_type,
         properties: typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties,
         confidence: row.confidence,
         source: row.source,
-        source_metadata: {},
         is_current: true,
         created_at: new Date(),
         updated_at: new Date(),
@@ -652,28 +648,28 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     return result?.count || 0;
   }
 
-  async countByType(type: string): Promise<number> {
-    return this.count({ type, is_current: 1 });
+  async countByType(relationType: string): Promise<number> {
+    return this.count({ relation_type: relationType, is_current: 1 });
   }
 
   async getRelationTypes(): Promise<string[]> {
     const sql = `
-      SELECT DISTINCT type FROM relations
+      SELECT DISTINCT relation_type FROM relations
       WHERE is_current = 1
-      ORDER BY type
+      ORDER BY relation_type
     `;
 
-    const rows = this.executeQuery<{ type: string }>(sql);
-    return rows.map(row => row.type);
+    const rows = this.executeQuery<{ relation_type: string }>(sql);
+    return rows.map(row => row.relation_type);
   }
 
-  async existsBetween(fromEntityId: string, toEntityId: string, type?: string): Promise<boolean> {
+  async existsBetween(fromEntityId: string, toEntityId: string, relationType?: string): Promise<boolean> {
     let whereConditions = ['from_entity_id = ?', 'to_entity_id = ?', 'is_current = 1'];
     let params = [fromEntityId, toEntityId];
 
-    if (type) {
-      whereConditions.push('type = ?');
-      params.push(type);
+    if (relationType) {
+      whereConditions.push('relation_type = ?');
+      params.push(relationType);
     }
 
     const sql = `
@@ -711,8 +707,8 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     }
 
     // Type validation (required for create)
-    if ('type' in data) {
-      if (!data.type || typeof data.type !== 'string') {
+    if ('relation_type' in data) {
+      if (!data.relation_type || typeof data.relation_type !== 'string') {
         errors.push('Relation type is required and must be a string');
       }
     } else if (isCreateData) {
@@ -753,13 +749,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       id: row.id,
       from_entity_id: row.from_entity_id,
       to_entity_id: row.to_entity_id,
-      type: row.type,
+      relation_type: row.relation_type,
       properties: typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties || {},
       confidence: row.confidence,
       source: row.source,
-      source_metadata: typeof row.source_metadata === 'string'
-        ? JSON.parse(row.source_metadata)
-        : row.source_metadata || {},
       is_current: Boolean(row.is_current),
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at),

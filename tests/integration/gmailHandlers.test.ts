@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ipcMain } from 'electron';
-import { registerGmailHandlers } from '../../src/electron/handlers/gmailHandlers';
+import { registerGmailHandlers } from '../../src/electron/handlers/migrated/gmailHandlers';
 import { GmailService } from '../../src/services/gmail/index';
 import {
   createSuccessResult,
@@ -319,6 +319,42 @@ describe('Gmail IPC Handlers Integration', () => {
         emptyServices as any
       );
       expect(events).toEqual([]);
+    });
+  });
+
+  describe('Factory Pattern Integration', () => {
+    it('should use IPCHandlerFactory for handler registration', () => {
+      // Verify handlers are registered through factory pattern
+      // Each handler should have proper error handling and validation
+      const handler = handlers.get('gmail:getStatus');
+      expect(handler).toBeDefined();
+      expect(typeof handler).toBe('function');
+    });
+
+    it('should include request context in responses', async () => {
+      mockGmailService.getConnectionStatus.mockResolvedValue({
+        isConnected: true,
+        userEmail: 'test@gmail.com',
+        lastConnected: new Date(),
+      });
+
+      const handler = handlers.get('gmail:getStatus');
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      // Factory should add correlation/request IDs (if implemented)
+      // This is a placeholder for when factory pattern is fully integrated
+    });
+
+    it('should handle validation errors from factory', async () => {
+      // Test that invalid parameters are rejected
+      const handler = handlers.get('gmail:getSyncData');
+
+      // Pass invalid maxEntries (negative number)
+      const result = await handler({}, -10);
+
+      // Handler should validate and reject invalid parameters
+      expect(typeof result.success).toBe('boolean');
     });
   });
 

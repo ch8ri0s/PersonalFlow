@@ -24,7 +24,25 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     super(db, 'relations');
   }
 
+  // eslint-disable-next-line complexity
   async create(data: RelationCreateData): Promise<Relation> {
+    // Validate the relation data
+    const validation = await this.validateRelation(data);
+    if (!validation.valid) {
+      throw new Error(`Relation validation failed: ${validation.errors.join(', ')}`);
+    }
+
+    // Check if entities exist
+    const fromExists = await this.entityExists(data.from_entity_id);
+    const toExists = await this.entityExists(data.to_entity_id);
+
+    if (!fromExists) {
+      throw new Error(`Source entity not found: ${data.from_entity_id}`);
+    }
+    if (!toExists) {
+      throw new Error(`Target entity not found: ${data.to_entity_id}`);
+    }
+
     const id = uuidv4();
     const now = new Date();
 
@@ -686,34 +704,47 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     return result !== null;
   }
 
+  // eslint-disable-next-line sonarjs/cognitive-complexity
   async validateRelation(data: RelationCreateData | RelationUpdateData): Promise<{ valid: boolean; errors: string[] }> {
     const errors: string[] = [];
+
+    // UUID format validation
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
     // Determine if this is create data
     const isCreateData = 'from_entity_id' in data && 'to_entity_id' in data;
 
     // From entity validation (required for create)
     if ('from_entity_id' in data) {
-      if (!data.from_entity_id || typeof data.from_entity_id !== 'string') {
-        errors.push('from_entity_id is required and must be a string');
+      if (!data.from_entity_id || !uuidRegex.test(data.from_entity_id)) {
+        errors.push('from_entity_id must be a valid UUID');
       }
     } else if (isCreateData) {
-      errors.push('from_entity_id is required and must be a string');
+      errors.push('from_entity_id is required and must be a valid UUID');
     }
 
     // To entity validation (required for create)
     if ('to_entity_id' in data) {
-      if (!data.to_entity_id || typeof data.to_entity_id !== 'string') {
-        errors.push('to_entity_id is required and must be a string');
+      if (!data.to_entity_id || !uuidRegex.test(data.to_entity_id)) {
+        errors.push('to_entity_id must be a valid UUID');
       }
     } else if (isCreateData) {
-      errors.push('to_entity_id is required and must be a string');
+      errors.push('to_entity_id is required and must be a valid UUID');
+    }
+
+    // Prevent self-referential relations
+    if ('from_entity_id' in data && 'to_entity_id' in data) {
+      if (data.from_entity_id === data.to_entity_id) {
+        errors.push('Cannot create self-referential relation');
+      }
     }
 
     // Type validation (required for create)
     if ('type' in data) {
       if (!data.type || typeof data.type !== 'string') {
         errors.push('Relation type is required and must be a string');
+      } else if (data.type.length > 255) {
+        errors.push('Relation type must be 255 characters or less');
       }
     } else if (isCreateData) {
       errors.push('Relation type is required and must be a string');
@@ -722,12 +753,25 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     // Properties validation
     if ('properties' in data && data.properties !== undefined) {
       if (typeof data.properties !== 'object') {
-        errors.push('Relation properties must be an object');
+        errors.push('Properties must be an object');
       } else {
         try {
           JSON.stringify(data.properties);
         } catch {
-          errors.push('Relation properties must be JSON serializable');
+          errors.push('Properties must be JSON serializable');
+        }
+      }
+    }
+
+    // Source metadata validation
+    if ('source_metadata' in data && data.source_metadata !== undefined) {
+      if (typeof data.source_metadata !== 'object') {
+        errors.push('Source metadata must be an object');
+      } else {
+        try {
+          JSON.stringify(data.source_metadata);
+        } catch {
+          errors.push('Source metadata must be JSON serializable');
         }
       }
     }
@@ -743,6 +787,15 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       valid: errors.length === 0,
       errors
     };
+  }
+
+  /**
+   * Helper to check if entity exists
+   */
+  private async entityExists(entityId: string): Promise<boolean> {
+    const sql = `SELECT 1 FROM entities WHERE id = ? AND is_current = 1 AND deleted_at IS NULL LIMIT 1`;
+    const result = this.executeQueryOne(sql, [entityId]);
+    return result !== null;
   }
 
   /**

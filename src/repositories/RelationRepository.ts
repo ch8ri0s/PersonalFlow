@@ -25,6 +25,31 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
   }
 
   async create(data: RelationCreateData): Promise<Relation> {
+    // ✅ VALIDATION: Check data validity
+    const validation = await this.validateRelation(data);
+    if (!validation.valid) {
+      throw new Error(`Relation validation failed: ${validation.errors.join(', ')}`);
+    }
+
+    // ✅ FOREIGN KEY VALIDATION: Ensure both entities exist
+    const fromEntityExists = this.executeQueryOne<{ id: string }>(
+      'SELECT id FROM entities WHERE id = ? AND is_current = 1',
+      [data.from_entity_id]
+    );
+
+    if (!fromEntityExists) {
+      throw new Error(`Foreign key constraint violation: from_entity_id '${data.from_entity_id}' does not exist`);
+    }
+
+    const toEntityExists = this.executeQueryOne<{ id: string }>(
+      'SELECT id FROM entities WHERE id = ? AND is_current = 1',
+      [data.to_entity_id]
+    );
+
+    if (!toEntityExists) {
+      throw new Error(`Foreign key constraint violation: to_entity_id '${data.to_entity_id}' does not exist`);
+    }
+
     const id = uuidv4();
     const now = new Date();
 
@@ -70,7 +95,12 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       relation.updated_by
     ];
 
-    this.executeStatement(sql, params);
+    try {
+      this.executeStatement(sql, params);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to create relation: ${errorMessage}`);
+    }
 
     return relation;
   }
@@ -78,26 +108,40 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
   async createMany(data: RelationCreateData[]): Promise<Relation[]> {
     if (data.length === 0) return [];
 
-    return this.transaction(async () => {
-      const relations: Relation[] = [];
+    try {
+      return this.transaction(async () => {
+        const relations: Relation[] = [];
 
-      for (const item of data) {
-        const relation = await this.create(item);
-        relations.push(relation);
-      }
+        for (const item of data) {
+          const relation = await this.create(item);
+          relations.push(relation);
+        }
 
-      return relations;
-    });
+        return relations;
+      });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to create multiple relations: ${errorMessage}`);
+    }
   }
 
   async findById(id: string): Promise<Relation | null> {
-    const sql = `
-      SELECT * FROM relations
-      WHERE id = ? AND is_current = 1
-    `;
+    try {
+      if (!id || typeof id !== 'string') {
+        throw new Error('Invalid relation ID: must be a non-empty string');
+      }
 
-    const row = this.executeQueryOne<any>(sql, [id]);
-    return row ? this.mapRowToRelation(row) : null;
+      const sql = `
+        SELECT * FROM relations
+        WHERE id = ? AND is_current = 1
+      `;
+
+      const row = this.executeQueryOne<any>(sql, [id]);
+      return row ? this.mapRowToRelation(row) : null;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to find relation by ID '${id}': ${errorMessage}`);
+    }
   }
 
   async findByIds(ids: string[]): Promise<Relation[]> {
@@ -114,64 +158,73 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
   }
 
   async update(id: string, data: RelationUpdateData): Promise<Relation | null> {
-    const existing = await this.findById(id);
-    if (!existing) return null;
-
-    // ✅ SECURITY: Allowlist of updateable fields
-    const ALLOWED_FIELDS = new Set([
-      'relation_type',
-      'properties',
-      'confidence',
-      'source',
-    ]);
-
-    const updateFields = Object.keys(data).filter(
-      (key) => data[key as keyof RelationUpdateData] !== undefined
-    );
-
-    if (updateFields.length === 0) return existing;
-
-    // ✅ SECURITY: Validate all fields against allowlist
-    for (const field of updateFields) {
-      if (!ALLOWED_FIELDS.has(field)) {
-        throw new Error(
-          `Invalid field for update: ${field}. Only allowed fields can be updated.`
-        );
+    try {
+      if (!id || typeof id !== 'string') {
+        throw new Error('Invalid relation ID: must be a non-empty string');
       }
-    }
 
-    // Build SET clause with validated field names
-    const setClause = updateFields
-      .map((field) => {
-        if (field === 'properties') {
-          return `${field} = ?`;
+      const existing = await this.findById(id);
+      if (!existing) return null;
+
+      // ✅ SECURITY: Allowlist of updateable fields
+      const ALLOWED_FIELDS = new Set([
+        'relation_type',
+        'properties',
+        'confidence',
+        'source',
+      ]);
+
+      const updateFields = Object.keys(data).filter(
+        (key) => data[key as keyof RelationUpdateData] !== undefined
+      );
+
+      if (updateFields.length === 0) return existing;
+
+      // ✅ SECURITY: Validate all fields against allowlist
+      for (const field of updateFields) {
+        if (!ALLOWED_FIELDS.has(field)) {
+          throw new Error(
+            `Invalid field for update: ${field}. Only allowed fields can be updated.`
+          );
         }
-        return `${field} = ?`;
-      })
-      .join(', ');
-
-    const updateParams = updateFields.map((field) => {
-      const value = data[field as keyof RelationUpdateData];
-      if (field === 'properties') {
-        return JSON.stringify(value);
       }
-      return value;
-    });
 
-    const sql = `
-      UPDATE relations
-      SET ${setClause}, updated_at = ?
-      WHERE id = ? AND is_current = 1
-    `;
+      // Build SET clause with validated field names
+      const setClause = updateFields
+        .map((field) => {
+          if (field === 'properties') {
+            return `${field} = ?`;
+          }
+          return `${field} = ?`;
+        })
+        .join(', ');
 
-    const params = [...updateParams, new Date().toISOString(), id];
-    const result = this.executeStatement(sql, params);
+      const updateParams = updateFields.map((field) => {
+        const value = data[field as keyof RelationUpdateData];
+        if (field === 'properties') {
+          return JSON.stringify(value);
+        }
+        return value;
+      });
 
-    if (result.changes > 0) {
-      return this.findById(id);
+      const sql = `
+        UPDATE relations
+        SET ${setClause}, updated_at = ?
+        WHERE id = ? AND is_current = 1
+      `;
+
+      const params = [...updateParams, new Date().toISOString(), id];
+      const result = this.executeStatement(sql, params);
+
+      if (result.changes > 0) {
+        return this.findById(id);
+      }
+
+      return null;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to update relation '${id}': ${errorMessage}`);
     }
-
-    return null;
   }
 
   async delete(id: string): Promise<boolean> {
@@ -323,13 +376,22 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     depth: number = 1,
     relationTypes?: string[]
   ): Promise<EntityWithRelations[]> {
-    // For depth > 2, use recursive CTE (see traverseFromEntity)
-    if (depth > 2) {
-      logger.warn('getEntityNetwork depth > 2 not optimized, consider using traverseFromEntity');
-    }
+    try {
+      if (!entityId || typeof entityId !== 'string') {
+        throw new Error('Invalid entity ID: must be a non-empty string');
+      }
 
-    let sql: string;
-    let params: any[] = [entityId];
+      if (depth < 1 || depth > 10) {
+        throw new Error('Depth must be between 1 and 10');
+      }
+
+      // For depth > 2, use recursive CTE (see traverseFromEntity)
+      if (depth > 2) {
+        logger.warn('getEntityNetwork depth > 2 not optimized, consider using traverseFromEntity');
+      }
+
+      let sql: string;
+      let params: any[] = [entityId];
 
     if (depth === 1) {
       // Single JOIN - very fast
@@ -387,21 +449,25 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       sql += ' ORDER BY r1.created_at DESC, r2.created_at DESC';
     }
 
-    const rows = this.executeQuery<any>(sql, params);
+      const rows = this.executeQuery<any>(sql, params);
 
-    return rows.map(row => ({
-      entity_id: row.entity_id,
-      relation_type: row.relation_type,
-      relation_properties: typeof row.relation_properties === 'string'
-        ? JSON.parse(row.relation_properties)
-        : row.relation_properties,
-      related_entity_id: row.related_entity_id,
-      related_entity_type: row.related_entity_type,
-      related_entity_name: row.related_entity_name,
-      related_entity_properties: typeof row.related_entity_properties === 'string'
-        ? JSON.parse(row.related_entity_properties)
-        : row.related_entity_properties
-    }));
+      return rows.map(row => ({
+        entity_id: row.entity_id,
+        relation_type: row.relation_type,
+        relation_properties: typeof row.relation_properties === 'string'
+          ? JSON.parse(row.relation_properties)
+          : row.relation_properties,
+        related_entity_id: row.related_entity_id,
+        related_entity_type: row.related_entity_type,
+        related_entity_name: row.related_entity_name,
+        related_entity_properties: typeof row.related_entity_properties === 'string'
+          ? JSON.parse(row.related_entity_properties)
+          : row.related_entity_properties
+      }));
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to get entity network for '${entityId}': ${errorMessage}`);
+    }
   }
 
   /**

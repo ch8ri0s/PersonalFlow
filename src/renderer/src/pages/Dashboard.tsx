@@ -51,7 +51,6 @@ export const Dashboard: React.FC = () => {
   });
 
   // Use unified mutation for contact operations
-  const { mutate: updateContactMutation } = useUnifiedMutation();
   const { mutate: deleteContactMutation } = useUnifiedMutation();
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -172,20 +171,20 @@ export const Dashboard: React.FC = () => {
           isEditMode={true}
           contactId={selectedContact.id}
           initialData={{
-            firstName: selectedContact.first_name,
-            lastName: selectedContact.last_name,
-            jobTitle: selectedContact.job_title || undefined,
+            firstName: selectedContact.firstName,
+            lastName: selectedContact.lastName,
+            jobTitle: selectedContact.jobTitle || undefined,
             company: selectedContact.company || undefined,
             notes: selectedContact.notes || undefined,
             emails:
               selectedContact.emails?.map((e) => ({
                 value: e.email,
-                isPrimary: e.is_primary,
+                isPrimary: e.isPrimary,
               })) || [],
             phones:
               selectedContact.phones?.map((p) => ({
                 value: p.phone,
-                isPrimary: p.is_primary,
+                isPrimary: p.isPrimary,
               })) || [],
             linkedinUrl: selectedContact.linkedin || undefined,
           }}

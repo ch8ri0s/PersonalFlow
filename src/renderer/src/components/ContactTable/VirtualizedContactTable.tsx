@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function, max-lines */
 import React, { useMemo, useState, useEffect } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import {
@@ -52,7 +53,7 @@ export const VirtualizedContactTable: React.FC<
   onEditContact,
 }) => {
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm] = useState('');
   const [pageSize, setPageSize] = useState(20);
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
@@ -66,7 +67,7 @@ export const VirtualizedContactTable: React.FC<
         if (response?.success && response.data?.contactsPerPage) {
           setPageSize(response.data.contactsPerPage);
         }
-      } catch (error) {
+      } catch {
         logger.error('Failed to load settings');
       }
     };
@@ -75,12 +76,7 @@ export const VirtualizedContactTable: React.FC<
   }, []);
 
   // Column persistence
-  const {
-    columnVisibility,
-    setColumnVisibility,
-    columnSizing,
-    setColumnSizing,
-  } = useColumnPersistence({
+  useColumnPersistence({
     key: 'contact-table',
     defaultVisibility: {
       avatar: true,
@@ -115,20 +111,20 @@ export const VirtualizedContactTable: React.FC<
 
   // Helper functions
   const getInitials = (contact: Contact): string => {
-    const first = contact.first_name?.[0] || '';
-    const last = contact.last_name?.[0] || '';
+    const first = contact.firstName?.[0] || '';
+    const last = contact.lastName?.[0] || '';
     return `${first}${last}`.toUpperCase() || '?';
   };
 
   const getDisplayName = (contact: Contact): string => {
-    const firstName = contact.first_name || '';
-    const lastName = contact.last_name || '';
+    const firstName = contact.firstName || '';
+    const lastName = contact.lastName || '';
     return `${firstName} ${lastName}`.trim() || 'Unnamed Contact';
   };
 
   const getPrimaryEmail = (contact: Contact): string => {
     return (
-      contact.emails?.find((e) => e.is_primary)?.email ||
+      contact.emails?.find((e) => e.isPrimary)?.email ||
       contact.emails?.[0]?.email ||
       contact.email ||
       ''
@@ -137,7 +133,7 @@ export const VirtualizedContactTable: React.FC<
 
   const getPrimaryPhone = (contact: Contact): string => {
     return (
-      contact.phones?.find((p) => p.is_primary)?.phone ||
+      contact.phones?.find((p) => p.isPrimary)?.phone ||
       contact.phones?.[0]?.phone ||
       contact.phone ||
       ''
@@ -145,6 +141,7 @@ export const VirtualizedContactTable: React.FC<
   };
 
   // Define table columns
+
   const columns = useMemo<ColumnDef<Contact>[]>(
     () => [
       {
@@ -177,7 +174,7 @@ export const VirtualizedContactTable: React.FC<
           return (
             <Avatar className="h-8 w-8">
               <AvatarImage
-                src={contact.avatar_url || undefined}
+                src={contact.avatarUrl || undefined}
                 alt={getDisplayName(contact)}
               />
               <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
@@ -223,9 +220,7 @@ export const VirtualizedContactTable: React.FC<
           const email = getPrimaryEmail(row.original);
 
           if (!email) {
-            return (
-              <span className="text-muted-foreground">No email</span>
-            );
+            return null;
           }
 
           return (
@@ -251,9 +246,7 @@ export const VirtualizedContactTable: React.FC<
           const phone = getPrimaryPhone(row.original);
 
           if (!phone) {
-            return (
-              <span className="text-muted-foreground">No phone</span>
-            );
+            return null;
           }
 
           return (
@@ -279,33 +272,27 @@ export const VirtualizedContactTable: React.FC<
           const company = row.original.company;
 
           if (!company) {
-            return (
-              <span className="text-muted-foreground">No company</span>
-            );
+            return null;
           }
 
           return (
             <div className="flex items-center gap-2">
               <Building className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm text-foreground">
-                {company}
-              </span>
+              <span className="text-sm text-foreground">{company}</span>
             </div>
           );
         },
         size: 200,
       },
       {
-        id: 'job_title',
+        id: 'jobTitle',
         header: 'Job Title',
-        accessorKey: 'job_title',
+        accessorKey: 'jobTitle',
         cell: ({ getValue }) => {
           const jobTitle = getValue() as string;
 
           if (!jobTitle) {
-            return (
-              <span className="text-muted-foreground">No title</span>
-            );
+            return <span className="text-muted-foreground">No title</span>;
           }
 
           return (
@@ -324,9 +311,7 @@ export const VirtualizedContactTable: React.FC<
           const tags = getValue() as string[] | undefined;
 
           if (!tags || tags.length === 0) {
-            return (
-              <span className="text-muted-foreground">No tags</span>
-            );
+            return <span className="text-muted-foreground">No tags</span>;
           }
 
           return (
@@ -437,7 +422,7 @@ export const VirtualizedContactTable: React.FC<
       const email = getPrimaryEmail(contact).toLowerCase();
       const phone = getPrimaryPhone(contact);
       const company = (contact.company || '').toLowerCase();
-      const jobTitle = (contact.job_title || '').toLowerCase();
+      const jobTitle = (contact.jobTitle || '').toLowerCase();
 
       return (
         name.includes(searchLower) ||
@@ -453,9 +438,7 @@ export const VirtualizedContactTable: React.FC<
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-primary"></div>
-        <span className="ml-2 text-muted-foreground">
-          Loading contacts...
-        </span>
+        <span className="ml-2 text-muted-foreground">Loading contacts...</span>
       </div>
     );
   }
@@ -464,12 +447,8 @@ export const VirtualizedContactTable: React.FC<
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <p className="text-destructive mb-2">
-            Error loading contacts
-          </p>
-          <p className="text-muted-foreground text-sm">
-            {error}
-          </p>
+          <p className="text-destructive mb-2">Error loading contacts</p>
+          <p className="text-muted-foreground text-sm">{error}</p>
         </div>
       </div>
     );
@@ -505,7 +484,7 @@ export const VirtualizedContactTable: React.FC<
                   contactsPerPage: settings.pageSize,
                 });
                 setPageSize(settings.pageSize);
-              } catch (error) {
+              } catch {
                 logger.error('Failed to save page size setting');
               }
             }
@@ -524,7 +503,7 @@ export const VirtualizedContactTable: React.FC<
             }
           }}
           title="Delete Contact"
-          message={`Are you sure you want to delete ${actions.deleteModalContact.first_name} ${actions.deleteModalContact.last_name}? This action cannot be undone.`}
+          message={`Are you sure you want to delete ${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}? This action cannot be undone.`}
           confirmText="Delete"
           variant="danger"
         />

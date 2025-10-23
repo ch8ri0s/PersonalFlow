@@ -40,7 +40,7 @@ export const entityCreateSchema = z.object({
 });
 
 export const entityGetSchema = z.object({
-  id: uuidSchema,
+  id: z.string().min(1), // Accept any non-empty string ID (not just UUIDs)
 });
 
 // ===== TYPE-SPECIFIC UPDATE SCHEMAS (Security Enhancement) =====
@@ -106,7 +106,7 @@ const genericUpdateDataSchema = z.record(z.string(), z.any());
 // When type is provided, apply type-specific validation
 export const entityUpdateSchema = z
   .object({
-    id: uuidSchema,
+    id: z.string().min(1), // Accept any non-empty string ID
     type: entityTypeSchema.optional(), // Optional for backward compatibility
     data: z.record(z.string(), z.any()),
   })
@@ -147,7 +147,7 @@ export const entityUpdateSchema = z
   });
 
 export const entityDeleteSchema = z.object({
-  id: uuidSchema,
+  id: z.string().min(1), // Accept any non-empty string ID
 });
 
 export const entitySearchSchema = z.object({
@@ -159,7 +159,7 @@ export const entitySearchSchema = z.object({
 });
 
 export const entityBatchGetSchema = z.object({
-  ids: z.array(uuidSchema).min(1).max(1000),
+  ids: z.array(z.string().min(1)).min(1).max(1000), // Accept any non-empty string IDs
 });
 
 export const entityQuerySchema = z.object({
@@ -890,6 +890,222 @@ export const aiParseHtmlSchema = z.object({
 
 export const aiGetStatsSchema = z.object({});
 
+// ===== EMPLOYMENT OPERATION SCHEMAS =====
+export const employmentGetHistorySchema = z.object({
+  contactId: uuidSchema,
+});
+
+export const employmentGetCurrentSchema = z.object({
+  contactId: uuidSchema,
+});
+
+export const employmentGetPastSchema = z.object({
+  contactId: uuidSchema,
+});
+
+export const employmentGetCompanyEmployeesSchema = z.object({
+  companyId: uuidSchema,
+  currentOnly: z.boolean().optional().default(false),
+});
+
+export const employmentCreateSchema = z.object({
+  contact_id: uuidSchema,
+  company_id: uuidSchema,
+  job_title: z.string().min(1).max(255),
+  start_date: z.string(), // ISO date
+  end_date: z.string().optional(),
+  is_current: z.boolean().default(true),
+  department: z.string().max(255).optional(),
+  employment_type: z
+    .enum(['full-time', 'part-time', 'contract', 'internship', 'freelance'])
+    .optional(),
+  responsibilities: z.string().max(5000).optional(),
+  achievements: z.string().max(5000).optional(),
+  created_by: z.string().optional(),
+  updated_by: z.string().optional(),
+});
+
+export const employmentUpdateSchema = z.object({
+  id: uuidSchema,
+  data: z.object({
+    job_title: z.string().min(1).max(255).optional(),
+    start_date: z.string().optional(),
+    end_date: z.string().optional(),
+    is_current: z.boolean().optional(),
+    department: z.string().max(255).optional(),
+    employment_type: z
+      .enum(['full-time', 'part-time', 'contract', 'internship', 'freelance'])
+      .optional(),
+    responsibilities: z.string().max(5000).optional(),
+    achievements: z.string().max(5000).optional(),
+    updated_by: z.string().optional(),
+  }),
+  userId: z.string().optional(),
+});
+
+export const employmentEndSchema = z.object({
+  id: uuidSchema,
+  endDate: z.string(), // ISO date
+});
+
+export const employmentSetAsCurrentSchema = z.object({
+  id: uuidSchema,
+});
+
+export const employmentDeleteSchema = z.object({
+  id: uuidSchema,
+});
+
+export const employmentGetStatsSchema = z.object({
+  contactId: uuidSchema,
+});
+
+export const employmentSearchByJobTitleSchema = z.object({
+  query: z.string().min(1),
+  limit: z.number().int().positive().max(100).optional().default(50),
+});
+
+// ===== INTERACTION OPERATION SCHEMAS =====
+export const interactionTypeSchema = z.enum([
+  'email',
+  'call',
+  'meeting',
+  'note',
+  'activity',
+]);
+
+export const interactionGetContactHistorySchema = z.object({
+  contactId: uuidSchema,
+  limit: z.number().int().positive().max(100).optional(),
+});
+
+export const interactionGetCompanyHistorySchema = z.object({
+  companyId: uuidSchema,
+  limit: z.number().int().positive().max(100).optional(),
+});
+
+export const interactionGetRecentSchema = z.object({
+  limit: z.number().int().positive().max(100).optional().default(20),
+});
+
+export const interactionFindByContactSchema = z.object({
+  contactId: uuidSchema,
+  options: z
+    .object({
+      type: interactionTypeSchema.optional(),
+      dateFrom: z.string().optional(),
+      dateTo: z.string().optional(),
+      limit: z.number().int().positive().max(100).optional(),
+    })
+    .optional(),
+});
+
+export const interactionFindByCompanySchema = z.object({
+  companyId: uuidSchema,
+  options: z
+    .object({
+      type: interactionTypeSchema.optional(),
+      dateFrom: z.string().optional(),
+      dateTo: z.string().optional(),
+      limit: z.number().int().positive().max(100).optional(),
+    })
+    .optional(),
+});
+
+export const interactionFindByTypeSchema = z.object({
+  type: interactionTypeSchema,
+  options: z
+    .object({
+      contactId: uuidSchema.optional(),
+      companyId: uuidSchema.optional(),
+      dateFrom: z.string().optional(),
+      dateTo: z.string().optional(),
+      limit: z.number().int().positive().max(100).optional(),
+    })
+    .optional(),
+});
+
+export const interactionFindUpcomingSchema = z.object({
+  limit: z.number().int().positive().max(100).optional().default(10),
+  contactId: uuidSchema.optional(),
+  companyId: uuidSchema.optional(),
+});
+
+export const interactionFindByDateRangeSchema = z.object({
+  dateFrom: z.string(),
+  dateTo: z.string(),
+  options: z
+    .object({
+      contactId: uuidSchema.optional(),
+      companyId: uuidSchema.optional(),
+      type: interactionTypeSchema.optional(),
+    })
+    .optional(),
+});
+
+export const interactionSearchByContentSchema = z.object({
+  query: z.string().min(1),
+  options: z
+    .object({
+      contactId: uuidSchema.optional(),
+      companyId: uuidSchema.optional(),
+      type: interactionTypeSchema.optional(),
+      limit: z.number().int().positive().max(100).optional(),
+    })
+    .optional(),
+});
+
+export const interactionCreateSchema = z.object({
+  type: interactionTypeSchema,
+  contact_id: uuidSchema.optional(),
+  company_id: uuidSchema.optional(),
+  title: z.string().min(1).max(500),
+  content: z.string().max(10000).optional(),
+  date: z.string(), // ISO datetime
+  duration_minutes: z.number().int().positive().optional(),
+  direction: z.enum(['inbound', 'outbound']).optional(),
+  outcome: z.string().max(1000).optional(),
+  participants: z.array(uuidSchema).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
+  userId: z.string().optional(),
+});
+
+export const interactionUpdateSchema = z.object({
+  id: uuidSchema,
+  data: z.object({
+    title: z.string().min(1).max(500).optional(),
+    content: z.string().max(10000).optional(),
+    date: z.string().optional(),
+    duration_minutes: z.number().int().positive().optional(),
+    direction: z.enum(['inbound', 'outbound']).optional(),
+    outcome: z.string().max(1000).optional(),
+    metadata: z.record(z.string(), z.any()).optional(),
+  }),
+  userId: z.string().optional(),
+});
+
+export const interactionDeleteSchema = z.object({
+  id: uuidSchema,
+});
+
+export const interactionAddParticipantSchema = z.object({
+  interactionId: uuidSchema,
+  participantId: uuidSchema,
+});
+
+export const interactionRemoveParticipantSchema = z.object({
+  interactionId: uuidSchema,
+  participantId: uuidSchema,
+});
+
+export const interactionGetContactStatsSchema = z.object({
+  contactId: uuidSchema,
+});
+
+export const interactionGetCompanyStatsSchema = z.object({
+  companyId: uuidSchema,
+});
+
 // ===== UPDATE OPERATION SCHEMAS =====
 export const updateCheckSchema = z.object({
   force: z.boolean().optional().default(false),
@@ -1033,5 +1249,36 @@ export const schemas = {
   update: {
     check: updateCheckSchema,
     download: updateDownloadSchema,
+  },
+  employment: {
+    getHistory: employmentGetHistorySchema,
+    getCurrent: employmentGetCurrentSchema,
+    getPast: employmentGetPastSchema,
+    getCompanyEmployees: employmentGetCompanyEmployeesSchema,
+    create: employmentCreateSchema,
+    update: employmentUpdateSchema,
+    end: employmentEndSchema,
+    setAsCurrent: employmentSetAsCurrentSchema,
+    delete: employmentDeleteSchema,
+    getStats: employmentGetStatsSchema,
+    searchByJobTitle: employmentSearchByJobTitleSchema,
+  },
+  interaction: {
+    getContactHistory: interactionGetContactHistorySchema,
+    getCompanyHistory: interactionGetCompanyHistorySchema,
+    getRecent: interactionGetRecentSchema,
+    findByContact: interactionFindByContactSchema,
+    findByCompany: interactionFindByCompanySchema,
+    findByType: interactionFindByTypeSchema,
+    findUpcoming: interactionFindUpcomingSchema,
+    findByDateRange: interactionFindByDateRangeSchema,
+    searchByContent: interactionSearchByContentSchema,
+    create: interactionCreateSchema,
+    update: interactionUpdateSchema,
+    delete: interactionDeleteSchema,
+    addParticipant: interactionAddParticipantSchema,
+    removeParticipant: interactionRemoveParticipantSchema,
+    getContactStats: interactionGetContactStatsSchema,
+    getCompanyStats: interactionGetCompanyStatsSchema,
   },
 };

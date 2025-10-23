@@ -7,7 +7,11 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-export function registerEntityHandlers(factory: IPCHandlerFactory, services: Services): void {
+// eslint-disable-next-line max-lines-per-function
+export function registerEntityHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   // Entity Create
   factory.register({
     channel: 'kg:entity:create',
@@ -20,16 +24,15 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
         return {
           success: false,
           error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
-      const result = await services.kgEntityService.createEntity(
+      return await services.kgEntityService.createEntity(
         params.type as any,
         params.data
       );
-      return result;
-    }
+    },
   });
 
   // Entity Get
@@ -44,13 +47,34 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
         return {
           success: false,
           error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
       const result = await services.kgEntityService.getEntity(params.id);
+
+      // Transform Contact entities to include emails/phones
+      if (
+        result.success &&
+        result.data &&
+        result.data.type === 'Contact' &&
+        services.db
+      ) {
+        const { transformEntityToContact } = await import(
+          '../../../services/transformers/entityToContact'
+        );
+        const transformedContact = await transformEntityToContact(
+          result.data,
+          services.db
+        );
+        return {
+          ...result,
+          data: transformedContact,
+        };
+      }
+
       return result;
-    }
+    },
   });
 
   // Entity Update
@@ -65,16 +89,15 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
         return {
           success: false,
           error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
-      const result = await services.kgEntityService.updateEntity(
+      return await services.kgEntityService.updateEntity(
         params.id,
         params.data
       );
-      return result;
-    }
+    },
   });
 
   // Entity Delete
@@ -89,13 +112,12 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
         return {
           success: false,
           error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
-      const result = await services.kgEntityService.deleteEntity(params.id);
-      return result;
-    }
+      return await services.kgEntityService.deleteEntity(params.id);
+    },
   });
 
   // Entity Search
@@ -110,13 +132,38 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
         return {
           success: false,
           error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
       const result = await services.kgEntityService.searchEntities(params);
+
+      // Transform Contact entities to include emails/phones with camelCase
+      if (result.success && result.data?.entities && services.db) {
+        const { transformEntityToContact } = await import(
+          '../../../services/transformers/entityToContact'
+        );
+
+        const transformedEntities = await Promise.all(
+          result.data.entities.map(async (entity: any) => {
+            if (entity.type === 'Contact') {
+              return await transformEntityToContact(entity, services.db!);
+            }
+            return entity;
+          })
+        );
+
+        return {
+          ...result,
+          data: {
+            ...result.data,
+            entities: transformedEntities,
+          },
+        };
+      }
+
       return result;
-    }
+    },
   });
 
   // Batch Get Entities - Eliminates N+1 query problem
@@ -126,20 +173,44 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Getting batch entities', {
-        count: params.ids.length
+        count: params.ids.length,
       });
 
       if (!services.kgEntityService) {
         return {
           success: false,
           error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
-      const result = await services.kgEntityService.getEntitiesByIds(params.ids);
+      const result = await services.kgEntityService.getEntitiesByIds(
+        params.ids
+      );
+
+      // Transform Contact entities to include emails/phones with camelCase
+      if (result.success && result.data && services.db) {
+        const { transformEntityToContact } = await import(
+          '../../../services/transformers/entityToContact'
+        );
+
+        const transformedEntities = await Promise.all(
+          result.data.map(async (entity: any) => {
+            if (entity.type === 'Contact') {
+              return await transformEntityToContact(entity, services.db!);
+            }
+            return entity;
+          })
+        );
+
+        return {
+          ...result,
+          data: transformedEntities,
+        };
+      }
+
       return result;
-    }
+    },
   });
 
   // Entity Query - Query entities with filters
@@ -154,13 +225,38 @@ export function registerEntityHandlers(factory: IPCHandlerFactory, services: Ser
         return {
           success: false,
           error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
       const result = await services.kgEntityService.queryEntities(params);
+
+      // Transform Contact entities to include emails/phones with camelCase
+      if (result.success && result.data?.entities && services.db) {
+        const { transformEntityToContact } = await import(
+          '../../../services/transformers/entityToContact'
+        );
+
+        const transformedEntities = await Promise.all(
+          result.data.entities.map(async (entity: any) => {
+            if (entity.type === 'Contact') {
+              return await transformEntityToContact(entity, services.db!);
+            }
+            return entity;
+          })
+        );
+
+        return {
+          ...result,
+          data: {
+            ...result.data,
+            entities: transformedEntities,
+          },
+        };
+      }
+
       return result;
-    }
+    },
   });
 
   logger.info('Entity handlers registered with factory');

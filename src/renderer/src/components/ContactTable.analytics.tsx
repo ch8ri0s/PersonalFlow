@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect } from 'react';
+/* eslint-disable max-lines-per-function */
+import { useCallback, useEffect } from 'react';
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
-import { Contact } from '../../../types/database';
+import { Contact } from '../types/contacts';
 import { logger } from '../utils/logger';
 
 interface ContactTableAnalyticsProps {

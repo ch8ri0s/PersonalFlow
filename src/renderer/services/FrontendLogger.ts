@@ -2,6 +2,7 @@
  * Frontend Logger Service
  * Captures client-side logs and forwards them to the backend
  */
+/// <reference path="../src/types/window.d.ts" />
 import { LogLevel } from '../../types/logger';
 
 interface FrontendLogOptions {
@@ -23,6 +24,7 @@ interface LogEntry {
 }
 
 // Logger API interface
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface _LoggerAPI {
   log: (
     level: string,
@@ -35,6 +37,7 @@ export class FrontendLogger {
   private static instance: FrontendLogger;
   private options: FrontendLogOptions;
   private logQueue: LogEntry[] = [];
+  // eslint-disable-next-line no-undef
   private batchTimer: NodeJS.Timeout | null = null;
   private sessionId: string;
   private userId: string | null = null;
@@ -190,7 +193,7 @@ export class FrontendLogger {
    */
   private logToConsole(level: LogLevel, message: string, data?: any): void {
     if (this.options.consoleOutput) {
-      // eslint-disable-next-line no-console
+      // eslint-disable-next-line no-console, security/detect-object-injection
       const consoleMethod = console[level] || console.log;
       consoleMethod(message, data);
     }

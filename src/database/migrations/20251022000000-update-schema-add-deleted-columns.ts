@@ -90,7 +90,7 @@ export const up = (db: Database.Database): void => {
   // Check and fix properties column type if needed (should be JSON, not TEXT)
   const relationsPropertiesCol = relationsInfo.find(
     (col: any) => col.name === 'properties'
-  );
+  ) as { name: string; type: string } | undefined;
   if (relationsPropertiesCol && relationsPropertiesCol.type === 'TEXT') {
     console.log(
       '  - Note: relations.properties is TEXT (should be JSON in new schema)'

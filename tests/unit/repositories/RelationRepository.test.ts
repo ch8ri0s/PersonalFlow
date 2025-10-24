@@ -873,6 +873,68 @@ describe('RelationRepository', () => {
     });
   });
 
+  describe('Shortest Path Finding', () => {
+    it('should find shortest path between two entities in diamond pattern', async () => {
+      // Create diamond: A -> B -> D, A -> C -> D
+      const nodeA = createEntity('Node', 'A');
+      const nodeB = createEntity('Node', 'B');
+      const nodeC = createEntity('Node', 'C');
+      const nodeD = createEntity('Node', 'D');
+
+      await repository.createMany([
+        { from_entity_id: nodeA, to_entity_id: nodeB, relation_type: 'connects_to' },
+        { from_entity_id: nodeA, to_entity_id: nodeC, relation_type: 'connects_to' },
+        { from_entity_id: nodeB, to_entity_id: nodeD, relation_type: 'connects_to' },
+        { from_entity_id: nodeC, to_entity_id: nodeD, relation_type: 'connects_to' },
+      ]);
+
+      const path = await repository.findShortestPath(nodeA, nodeD, 5);
+
+      expect(path).toBeDefined();
+      expect(path).toHaveLength(2); // A -> B -> D or A -> C -> D
+      if (path) {
+        expect(path[0].from_entity_id).toBe(nodeA);
+        expect(path[1].to_entity_id).toBe(nodeD);
+      }
+    });
+
+    it('should return null when no path exists between entities', async () => {
+      const node1 = createEntity('Node', 'Isolated 1');
+      const node2 = createEntity('Node', 'Isolated 2');
+
+      const path = await repository.findShortestPath(node1, node2, 5);
+
+      expect(path).toBeNull();
+    });
+
+    it('should respect max depth limit in shortest path', async () => {
+      // Create chain: A -> B -> C -> D -> E
+      const nodes = [
+        createEntity('Node', 'A'),
+        createEntity('Node', 'B'),
+        createEntity('Node', 'C'),
+        createEntity('Node', 'D'),
+        createEntity('Node', 'E'),
+      ];
+
+      await repository.createMany([
+        { from_entity_id: nodes[0], to_entity_id: nodes[1], relation_type: 'next' },
+        { from_entity_id: nodes[1], to_entity_id: nodes[2], relation_type: 'next' },
+        { from_entity_id: nodes[2], to_entity_id: nodes[3], relation_type: 'next' },
+        { from_entity_id: nodes[3], to_entity_id: nodes[4], relation_type: 'next' },
+      ]);
+
+      // Max depth 2 shouldn't reach E from A
+      const pathShort = await repository.findShortestPath(nodes[0], nodes[4], 2);
+      expect(pathShort).toBeNull();
+
+      // Max depth 5 should reach E from A
+      const pathLong = await repository.findShortestPath(nodes[0], nodes[4], 5);
+      expect(pathLong).toBeDefined();
+      expect(pathLong).toHaveLength(4);
+    });
+  });
+
   describe('Edge Cases', () => {
     it('should handle special characters in relation properties', async () => {
       const contactId = createEntity('Contact', 'Test');

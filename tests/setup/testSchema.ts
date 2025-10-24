@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS relations (
   from_entity_id TEXT NOT NULL,
   to_entity_id TEXT NOT NULL,
   relation_type TEXT NOT NULL,
-  type TEXT,
   properties JSON,
   confidence REAL DEFAULT 1.0,
   source TEXT,

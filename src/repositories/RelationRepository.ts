@@ -45,12 +45,12 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     const sql = `
       INSERT INTO relations (
-        id, from_entity_id, to_entity_id, relation_type, type, properties,
-        confidence, source, source_metadata, is_current,
+        id, from_entity_id, to_entity_id, relation_type, properties,
+        confidence, source, is_current,
         created_at, updated_at, created_by, updated_by
       ) VALUES (
-        ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
+        ?, ?, ?, ?, ?,
+        ?, ?, ?,
         ?, ?, ?, ?
       )
     `;
@@ -59,12 +59,10 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       relation.id,
       relation.from_entity_id,
       relation.to_entity_id,
-      relation.type, // relation_type column
-      relation.type, // type column (for compatibility)
+      relation.type, // Maps to relation_type column
       JSON.stringify(relation.properties),
       relation.confidence,
       relation.source,
-      JSON.stringify(relation.source_metadata),
       relation.is_current ? 1 : 0,
       relation.created_at.toISOString(),
       relation.updated_at.toISOString(),
@@ -146,12 +144,12 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     // Build SET clause with validated field names
     const setClause = updateFields
       .map((field) => {
-        if (field === 'properties' || field === 'source_metadata') {
+        if (field === 'properties') {
           return `${field} = ?`;
         }
-        // Also update relation_type column when type is updated
+        // Map 'type' to relation_type column
         if (field === 'type') {
-          return 'type = ?, relation_type = ?';
+          return 'relation_type = ?';
         }
         return `${field} = ?`;
       })
@@ -160,11 +158,8 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     const updateParams: any[] = [];
     updateFields.forEach((field) => {
       const value = data[field as keyof RelationUpdateData];
-      if (field === 'properties' || field === 'source_metadata') {
+      if (field === 'properties') {
         updateParams.push(JSON.stringify(value));
-      } else if (field === 'type') {
-        // Update both type and relation_type
-        updateParams.push(value, value);
       } else {
         updateParams.push(value);
       }
@@ -279,12 +274,12 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     // Type filtering
     if (options.type) {
-      whereConditions.push('(relation_type = ? OR type = ?)');
-      params.push(options.type, options.type);
+      whereConditions.push('relation_type = ?');
+      params.push(options.type);
     } else if (options.types && options.types.length > 0) {
       const placeholders = options.types.map(() => '?').join(', ');
-      whereConditions.push(`(relation_type IN (${placeholders}) OR type IN (${placeholders}))`);
-      params.push(...options.types, ...options.types);
+      whereConditions.push(`relation_type IN (${placeholders})`);
+      params.push(...options.types);
     }
 
     // Confidence threshold
@@ -320,8 +315,8 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
 
     if (relationTypes && relationTypes.length > 0) {
       const placeholders = relationTypes.map(() => '?').join(', ');
-      whereConditions.push(`(r.relation_type IN (${placeholders}) OR r.type IN (${placeholders}))`);
-      params.push(...relationTypes, ...relationTypes);
+      whereConditions.push(`r.relation_type IN (${placeholders})`);
+      params.push(...relationTypes);
     }
 
     const sql = `
@@ -330,7 +325,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
           WHEN r.from_entity_id = ? THEN r.from_entity_id
           ELSE r.to_entity_id
         END as entity_id,
-        COALESCE(r.relation_type, r.type) as relation_type,
+        r.relation_type as relation_type,
         r.properties as relation_properties,
         CASE
           WHEN r.from_entity_id = ? THEN r.to_entity_id
@@ -517,16 +512,16 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
   async countByType(type: string): Promise<number> {
     const sql = `
       SELECT COUNT(*) as count FROM relations
-      WHERE (relation_type = ? OR type = ?) AND is_current = 1
+      WHERE relation_type = ? AND is_current = 1
     `;
 
-    const result = this.executeQueryOne<{ count: number }>(sql, [type, type]);
+    const result = this.executeQueryOne<{ count: number }>(sql, [type]);
     return result?.count || 0;
   }
 
   async getRelationTypes(): Promise<string[]> {
     const sql = `
-      SELECT DISTINCT COALESCE(relation_type, type) as type FROM relations
+      SELECT DISTINCT relation_type as type FROM relations
       WHERE is_current = 1
       ORDER BY type
     `;
@@ -540,8 +535,8 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     let params: any[] = [fromEntityId, toEntityId];
 
     if (type) {
-      whereConditions.push('(relation_type = ? OR type = ?)');
-      params.push(type, type);
+      whereConditions.push('relation_type = ?');
+      params.push(type);
     }
 
     const sql = `
@@ -628,13 +623,11 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       id: row.id,
       from_entity_id: row.from_entity_id,
       to_entity_id: row.to_entity_id,
-      type: row.relation_type || row.type, // Prefer relation_type, fallback to type
+      type: row.relation_type,
       properties: typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties || {},
       confidence: row.confidence,
       source: row.source || 'manual',
-      source_metadata: typeof row.source_metadata === 'string'
-        ? JSON.parse(row.source_metadata)
-        : row.source_metadata || {},
+      source_metadata: {},
       is_current: Boolean(row.is_current),
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at),

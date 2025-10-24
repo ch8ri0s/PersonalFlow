@@ -9,13 +9,13 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useEntityNavigation } from '../hooks/useEntityNavigation';
+import { useEntityNotes } from '../hooks/useEntityNotes';
 import {
   UserPlus,
   Edit,
   Trash2,
   FileText,
-  Mail,
-  Phone,
   MapPin,
   Building2,
   Briefcase,
@@ -41,11 +41,13 @@ import {
 } from '../components/DetailPage/DetailPageHeader';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
-import { AddNoteDialog } from '../components/CompanyDetail/AddNoteDialog';
-import { NotesList } from '../components/CompanyDetail/NotesList';
+import { ContactMethodsList } from '../components/ContactMethods';
+import { EntityNotesTab } from '../components/Notes';
+import { EmploymentHistoryCard } from '../components/Employment';
+import { InteractionTimeline } from '../components/Interaction';
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/contacts';
-import type { Company, Note } from '../types/entities';
+import type { Company } from '../types/entities';
 
 const ContactDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -56,44 +58,32 @@ const ContactDetail: React.FC = () => {
   // Data state
   const [contact, setContact] = useState<Contact | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
-  const [notes, setNotes] = useState<Note[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingNotes, setIsLoadingNotes] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
-  // Navigation state
-  const [allContactIds, setAllContactIds] = useState<string[]>([]);
-  const [currentIndex, setCurrentIndex] = useState<number>(-1);
+  // Navigation using custom hook
+  const { navigateToPrevious, navigateToNext, hasPrevious, hasNext } =
+    useEntityNavigation({
+      entityType: 'Contact',
+      currentEntityId: id,
+      basePath: '/contacts',
+    });
 
-  // Modal state
-  const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
-
-  // Fetch all contact IDs for navigation
-  useEffect(() => {
-    const fetchAllContactIds = async () => {
-      try {
-        const searchResponse = await window.kg.entity.query({
-          type: 'Contact',
-          limit: 1000,
-        });
-
-        if (searchResponse.success && searchResponse.data) {
-          const ids = searchResponse.data.map((entity: any) => entity.id);
-          setAllContactIds(ids);
-
-          // Find current contact's index
-          if (id) {
-            const idx = ids.indexOf(id);
-            setCurrentIndex(idx);
-          }
-        }
-      } catch (err) {
-        logger.error('Failed to fetch contact IDs:', { error: err });
-      }
-    };
-
-    fetchAllContactIds();
-  }, [id]);
+  // Notes management using custom hook
+  const {
+    notes,
+    isLoadingNotes,
+    refreshNotes,
+    isAddNoteDialogOpen,
+    openAddNoteDialog,
+    closeAddNoteDialog,
+    handleNoteAdded,
+    handleNoteDeleted,
+  } = useEntityNotes({
+    entityId: id,
+    entityType: 'Contact',
+    autoLoad: false, // We'll manually trigger when notes tab is active
+  });
 
   // Fetch contact details
   useEffect(() => {
@@ -132,37 +122,9 @@ const ContactDetail: React.FC = () => {
     fetchContactDetails();
   }, [id]);
 
-  // Fetch notes
-  const fetchNotes = async () => {
-    if (!id) return;
-
-    try {
-      setIsLoadingNotes(true);
-      const notesResponse = await window.kg.relation.findRelations({
-        fromEntityId: id,
-        relationType: 'has_note',
-      });
-
-      if (notesResponse.success && notesResponse.data) {
-        const noteIds = notesResponse.data.map((rel: any) => rel.to_entity_id);
-        const notesData = await Promise.all(
-          noteIds.map(async (noteId: string) => {
-            const noteResponse = await window.kg.entity.get({ id: noteId });
-            return noteResponse.data;
-          })
-        );
-        setNotes(notesData.filter(Boolean) as Note[]);
-      }
-    } catch (err) {
-      logger.error('Failed to fetch notes:', { error: err });
-    } finally {
-      setIsLoadingNotes(false);
-    }
-  };
-
   useEffect(() => {
     if (activeTab === 'notes') {
-      fetchNotes();
+      refreshNotes();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, id]);
@@ -187,38 +149,20 @@ const ContactDetail: React.FC = () => {
     }
   };
 
-  const handleAddNote = () => {
-    setIsAddNoteDialogOpen(true);
-  };
-
   const handleAddTag = () => {
     // TODO: Implement tag addition
     logger.info('Add tag to contact:', { id });
   };
 
-  const navigateToPrevious = () => {
-    if (currentIndex > 0) {
-      const prevId = allContactIds[currentIndex - 1];
-      navigate(`/contacts/${prevId}`);
-    }
-  };
-
-  const navigateToNext = () => {
-    if (currentIndex < allContactIds.length - 1) {
-      const nextId = allContactIds[currentIndex + 1];
-      navigate(`/contacts/${nextId}`);
-    }
-  };
-
   const getDisplayName = (contact: Contact): string => {
-    const firstName = contact.first_name || '';
-    const lastName = contact.last_name || '';
+    const firstName = contact.firstName || '';
+    const lastName = contact.lastName || '';
     return `${firstName} ${lastName}`.trim() || t('contacts.unnamedContact');
   };
 
   const getInitials = (contact: Contact): string => {
-    const first = contact.first_name?.[0] || '';
-    const last = contact.last_name?.[0] || '';
+    const first = contact.firstName?.[0] || '';
+    const last = contact.lastName?.[0] || '';
     return `${first}${last}`.toUpperCase() || '?';
   };
 
@@ -254,7 +198,7 @@ const ContactDetail: React.FC = () => {
   }
 
   const fullName = getDisplayName(contact);
-  const jobTitle = contact.job_title || contact.position;
+  const jobTitle = contact.jobTitle || contact.position;
   const subtitle =
     jobTitle && company ? (
       <>
@@ -286,7 +230,7 @@ const ContactDetail: React.FC = () => {
             {
               label: t('contacts.addNote'),
               icon: <FileText className="mr-2 h-4 w-4" />,
-              onClick: handleAddNote,
+              onClick: openAddNoteDialog,
             },
             {
               label: t('contacts.addTag'),
@@ -308,8 +252,8 @@ const ContactDetail: React.FC = () => {
           ]}
           onPrevious={navigateToPrevious}
           onNext={navigateToNext}
-          hasPrevious={currentIndex > 0}
-          hasNext={currentIndex < allContactIds.length - 1}
+          hasPrevious={hasPrevious}
+          hasNext={hasNext}
         >
           <EntityCard
             avatar={
@@ -326,7 +270,7 @@ const ContactDetail: React.FC = () => {
             name={fullName}
             status="active"
             subtitle={subtitle}
-            tags={contact.tags || ['client', 'high-priority']}
+            tags={contact.tags || []}
           />
         </DetailPageHeader>
 
@@ -352,41 +296,14 @@ const ContactDetail: React.FC = () => {
                   </h2>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {/* Email */}
-                  {contact.email && (
-                    <div className="flex items-start space-x-3">
-                      <Mail className="h-5 w-5 text-muted-foreground mt-0.5" />
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">
-                          {t('contacts.email')}
-                        </p>
-                        <a
-                          href={`mailto:${contact.email}`}
-                          className="text-sm text-primary hover:underline"
-                        >
-                          {contact.email}
-                        </a>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Phone */}
-                  {contact.phone && (
-                    <div className="flex items-start space-x-3">
-                      <Phone className="h-5 w-5 text-muted-foreground mt-0.5" />
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">
-                          {t('contacts.phone')}
-                        </p>
-                        <a
-                          href={`tel:${contact.phone}`}
-                          className="text-sm text-foreground hover:text-primary"
-                        >
-                          {contact.phone}
-                        </a>
-                      </div>
-                    </div>
-                  )}
+                  {/* Contact Methods (Emails & Phones) */}
+                  <ContactMethodsList
+                    emails={contact.emails}
+                    phones={contact.phones}
+                    legacyEmail={contact.email}
+                    legacyPhone={contact.phone}
+                    t={t}
+                  />
 
                   {/* Location */}
                   {contact.location && (
@@ -428,6 +345,12 @@ const ContactDetail: React.FC = () => {
                   )}
                 </CardContent>
               </Card>
+
+              {/* Employment History */}
+              <EmploymentHistoryCard contactId={id || ''} t={t} />
+
+              {/* Interaction Timeline */}
+              <InteractionTimeline contactId={id || ''} t={t} />
 
               {/* Metadata */}
               <Card>
@@ -495,14 +418,14 @@ const ContactDetail: React.FC = () => {
                       </div>
                     </div>
 
-                    {contact.job_title && (
+                    {contact.jobTitle && (
                       <div className="flex items-start space-x-3">
                         <Briefcase className="h-5 w-5 text-muted-foreground mt-0.5" />
                         <div>
                           <p className="text-sm font-medium text-muted-foreground">
                             {t('contacts.position')}
                           </p>
-                          <p className="text-sm">{contact.job_title}</p>
+                          <p className="text-sm">{contact.jobTitle}</p>
                         </div>
                       </div>
                     )}
@@ -546,40 +469,22 @@ const ContactDetail: React.FC = () => {
 
             {/* Notes Tab */}
             <TabsContent value="notes">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <h2 className="text-lg font-semibold">
-                    {t('contacts.notes')}
-                  </h2>
-                  <Button size="sm" onClick={handleAddNote}>
-                    <FileText className="mr-2 h-4 w-4" />
-                    {t('contacts.addNote')}
-                  </Button>
-                </CardHeader>
-                <CardContent>
-                  <NotesList
-                    notes={notes}
-                    isLoading={isLoadingNotes}
-                    onNoteDeleted={fetchNotes}
-                    onAddNote={handleAddNote}
-                  />
-                </CardContent>
-              </Card>
+              <EntityNotesTab
+                entityId={id || ''}
+                entityType="Contact"
+                entityName={getDisplayName(contact)}
+                notes={notes}
+                isLoadingNotes={isLoadingNotes}
+                isAddNoteDialogOpen={isAddNoteDialogOpen}
+                onOpenAddNoteDialog={openAddNoteDialog}
+                onCloseAddNoteDialog={closeAddNoteDialog}
+                onNoteAdded={handleNoteAdded}
+                onNoteDeleted={handleNoteDeleted}
+                t={t}
+              />
             </TabsContent>
           </Tabs>
         </div>
-
-        {/* Add Note Dialog */}
-        {contact && (
-          <AddNoteDialog
-            open={isAddNoteDialogOpen}
-            onOpenChange={setIsAddNoteDialogOpen}
-            entityId={contact.id}
-            entityType="Contact"
-            entityName={getDisplayName(contact)}
-            onNoteAdded={fetchNotes}
-          />
-        )}
       </div>
     </ErrorBoundary>
   );

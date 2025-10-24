@@ -1,22 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
-import { Link } from 'react-router';
-import {
-  Mail,
-  Phone,
-  Building,
-  MoreHorizontal,
-  Plus,
-  X,
-  Tag as TagIcon,
-} from 'lucide-react';
-import { useTranslation } from '../hooks/useTranslation';
-import { useAnalytics } from '../hooks/useAnalytics';
+/* eslint-disable max-lines-per-function, complexity, max-lines */
+import React from 'react';
 import { Contact, ContactUpdateResponse } from '../types/contacts';
+import { Building, Plus, X, Tag as TagIcon } from 'lucide-react';
 import { Button } from '../ui';
 import { Badge } from '../ui';
-import { Avatar, AvatarImage, AvatarFallback } from '../ui';
-import { VirtualizedDataTable } from '../ui';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -420,7 +407,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
             }
           }}
           title="Delete Contact"
-          message={`Are you sure you want to delete ${actions.deleteModalContact.first_name} ${actions.deleteModalContact.last_name}? This action cannot be undone.`}
+          message={`Are you sure you want to delete ${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}? This action cannot be undone.`}
           confirmText="Delete"
         />
       )}

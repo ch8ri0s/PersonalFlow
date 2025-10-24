@@ -1,4 +1,5 @@
 // LinkedInEnhancementService.ts
+/// <reference types="../types/window" />
 import { Contact } from '../../../types/database';
 import { logger } from '../utils/logger';
 

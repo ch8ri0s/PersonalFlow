@@ -20,6 +20,7 @@ interface ServiceReadinessStatus {
 }
 
 // Entity types
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 type EntityType =
   | 'User'
   | 'Contact'
@@ -40,6 +41,9 @@ type EntityType =
   | 'EmailProvider';
 
 // Entity operations
+// NOTE: Contact entities are automatically transformed to camelCase format
+// (firstName, lastName, jobTitle, etc.) by backend handlers.
+// Backend stores data in snake_case, frontend receives camelCase.
 interface EntityOperations {
   create: (params: { type: string; data: any }) => Promise<ServiceResult>;
   get: (params: { id: string }) => Promise<ServiceResult>;
@@ -118,6 +122,87 @@ interface SearchOperations {
   ) => Promise<ServiceResult<CompanyDashboardItem[]>>;
 }
 
+// Employment operations
+interface EmploymentOperations {
+  getHistory: (params: { contactId: string }) => Promise<ServiceResult>;
+  getCurrent: (params: { contactId: string }) => Promise<ServiceResult>;
+  getPast: (params: { contactId: string }) => Promise<ServiceResult>;
+  getCompanyEmployees: (params: {
+    companyId: string;
+    currentOnly?: boolean;
+  }) => Promise<ServiceResult>;
+  create: (params: any) => Promise<ServiceResult>;
+  update: (params: {
+    id: string;
+    data: any;
+    userId?: string;
+  }) => Promise<ServiceResult>;
+  end: (params: { id: string; endDate: string }) => Promise<ServiceResult>;
+  setAsCurrent: (params: { id: string }) => Promise<ServiceResult>;
+  delete: (params: { id: string }) => Promise<ServiceResult>;
+  getStats: (params: { contactId: string }) => Promise<ServiceResult>;
+  searchByJobTitle: (params: {
+    query: string;
+    limit?: number;
+  }) => Promise<ServiceResult>;
+}
+
+// Interaction operations
+interface InteractionOperations {
+  getContactHistory: (params: {
+    contactId: string;
+    limit?: number;
+  }) => Promise<ServiceResult>;
+  getCompanyHistory: (params: {
+    companyId: string;
+    limit?: number;
+  }) => Promise<ServiceResult>;
+  getRecent: (params?: { limit?: number }) => Promise<ServiceResult>;
+  findByContact: (params: {
+    contactId: string;
+    options?: any;
+  }) => Promise<ServiceResult>;
+  findByCompany: (params: {
+    companyId: string;
+    options?: any;
+  }) => Promise<ServiceResult>;
+  findByType: (params: {
+    type: string;
+    options?: any;
+  }) => Promise<ServiceResult>;
+  findUpcoming: (params?: {
+    limit?: number;
+    contactId?: string;
+    companyId?: string;
+  }) => Promise<ServiceResult>;
+  findByDateRange: (params: {
+    dateFrom: string;
+    dateTo: string;
+    options?: any;
+  }) => Promise<ServiceResult>;
+  searchByContent: (params: {
+    query: string;
+    options?: any;
+  }) => Promise<ServiceResult>;
+  create: (params: any) => Promise<ServiceResult>;
+  update: (params: {
+    id: string;
+    data: any;
+    userId?: string;
+  }) => Promise<ServiceResult>;
+  delete: (params: { id: string }) => Promise<ServiceResult>;
+  addParticipant: (params: {
+    interactionId: string;
+    participantId: string;
+  }) => Promise<ServiceResult>;
+  removeParticipant: (params: {
+    interactionId: string;
+    participantId: string;
+  }) => Promise<ServiceResult>;
+  getContactStats: (params: { contactId: string }) => Promise<ServiceResult>;
+  getCompanyStats: (params: { companyId: string }) => Promise<ServiceResult>;
+}
+
 // Workflow operations
 interface WorkflowOperations {
   createContact: (params: { data: any }) => Promise<ServiceResult>;
@@ -154,6 +239,7 @@ interface UserOperations {
 }
 
 // System operations
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface SystemOperations {
   getAppInfo: () => Promise<any>;
   openExternal: (url: string) => Promise<boolean>;
@@ -180,6 +266,12 @@ interface KGApi {
 
   // Search operations
   search: SearchOperations;
+
+  // Employment operations
+  employment: EmploymentOperations;
+
+  // Interaction operations
+  interaction: InteractionOperations;
 
   // Workflow operations
   workflow: WorkflowOperations;

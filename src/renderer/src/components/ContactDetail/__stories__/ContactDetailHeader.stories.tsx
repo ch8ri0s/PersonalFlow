@@ -5,22 +5,15 @@ import type { Contact } from '../../../types/contacts';
 
 const mockContact: Contact = {
   id: '1',
-  first_name: 'John',
-  last_name: 'Doe',
+  firstName: 'John',
+  lastName: 'Doe',
   email: 'john.doe@example.com',
   phone: '+1234567890',
-  company_id: 'comp-1',
-  company_name: 'Acme Corp',
-  job_title: 'Software Engineer',
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-  deleted_at: null,
-  embedding_status: 'completed',
-  interaction_count: 5,
-  last_interaction_date: new Date().toISOString(),
-  relationship_strength: 0.75,
-  network_connection_count: 10,
-  source: 'manual',
+  companyId: 'comp-1',
+  company: 'Acme Corp',
+  jobTitle: 'Software Engineer',
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
   tags: ['engineering', 'key-contact'],
 };
 
@@ -82,8 +75,8 @@ export const ContactWithoutFullName: Story = {
   args: {
     contact: {
       ...mockContact,
-      first_name: '',
-      last_name: 'Smith',
+      firstName: '',
+      lastName: 'Smith',
     },
   },
 };
@@ -92,8 +85,8 @@ export const UnnamedContact: Story = {
   args: {
     contact: {
       ...mockContact,
-      first_name: '',
-      last_name: '',
+      firstName: '',
+      lastName: '',
     },
   },
 };

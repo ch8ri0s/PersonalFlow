@@ -28,6 +28,7 @@ export {
 
 // Implementations
 export { EntityRepository } from './EntityRepository';
+export { RelationRepository } from './RelationRepository';
 
 // Manager
 export { RepositoryManager } from './RepositoryManager';

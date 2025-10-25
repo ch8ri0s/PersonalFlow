@@ -552,15 +552,21 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
   async validateRelation(data: RelationCreateData | RelationUpdateData): Promise<{ valid: boolean; errors: string[] }> {
     const errors: string[] = [];
 
-    // Determine if this is create data
-    const isCreateData = 'from_entity_id' in data && 'to_entity_id' in data && 'type' in data;
+    // Check if we have any of the three required create fields
+    const hasFromEntity = 'from_entity_id' in data;
+    const hasToEntity = 'to_entity_id' in data;
+    const hasType = 'type' in data;
+
+    // Incomplete create: has from_entity_id or to_entity_id but not all three
+    // Updates can have 'type' alone (changing relation type) without entity IDs
+    const isIncompleteCreate = (hasFromEntity || hasToEntity) && !(hasFromEntity && hasToEntity && hasType);
 
     // From entity ID validation (required for create)
     if ('from_entity_id' in data) {
       if (!data.from_entity_id || typeof data.from_entity_id !== 'string') {
         errors.push('from_entity_id is required and must be a string');
       }
-    } else if (isCreateData) {
+    } else if (isIncompleteCreate) {
       errors.push('from_entity_id is required and must be a string');
     }
 
@@ -569,7 +575,7 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       if (!data.to_entity_id || typeof data.to_entity_id !== 'string') {
         errors.push('to_entity_id is required and must be a string');
       }
-    } else if (isCreateData) {
+    } else if (isIncompleteCreate) {
       errors.push('to_entity_id is required and must be a string');
     }
 
@@ -578,14 +584,14 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
       if (!data.type || typeof data.type !== 'string') {
         errors.push('Relation type is required and must be a string');
       }
-    } else if (isCreateData) {
+    } else if (isIncompleteCreate) {
       errors.push('Relation type is required and must be a string');
     }
 
     // Self-referencing check
     if ('from_entity_id' in data && 'to_entity_id' in data) {
       if (data.from_entity_id === data.to_entity_id) {
-        errors.push('Self-referencing relations are not allowed');
+        errors.push('self-referencing relations are not allowed');
       }
     }
 

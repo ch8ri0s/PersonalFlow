@@ -15,15 +15,18 @@ CREATE TABLE IF NOT EXISTS entities (
   embedding BLOB,
   confidence REAL DEFAULT 1.0,
   source TEXT,
+  source_metadata JSON,
   is_current INTEGER DEFAULT 1,
+  is_encrypted INTEGER DEFAULT 0,
+  encryption_key_id TEXT DEFAULT '',
+  encrypted_properties TEXT,
   valid_from DATETIME,
   valid_to DATETIME,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME,
   created_by TEXT,
-  updated_by TEXT,
-  encrypted_properties TEXT
+  updated_by TEXT
 );
 
 CREATE TABLE IF NOT EXISTS relations (

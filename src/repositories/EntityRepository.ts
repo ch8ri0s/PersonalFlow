@@ -22,7 +22,11 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     super(db, 'entities');
   }
 
-  async create(data: EntityCreateData): Promise<Entity> {
+  /**
+   * Synchronous entity creation for use within transactions
+   * This method should be used when creating entities within transaction boundaries
+   */
+  private createSync(data: EntityCreateData): Entity {
     const id = uuidv4();
     const now = new Date();
 
@@ -81,19 +85,24 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     return entity;
   }
 
+  /**
+   * Async wrapper for entity creation (for backwards compatibility)
+   */
+  async create(data: EntityCreateData): Promise<Entity> {
+    return this.createSync(data);
+  }
+
+  /**
+   * Batch create entities within a single atomic transaction
+   * All entities will be created or none will be created (atomicity guarantee)
+   */
   async createMany(data: EntityCreateData[]): Promise<Entity[]> {
     if (data.length === 0) return [];
 
-    return this.transaction(async () => {
-      const entities: Entity[] = [];
-
-      for (const item of data) {
-        const entity = await this.create(item);
-        entities.push(entity);
-      }
-
-      return entities;
-    });
+    // Use synchronous transaction for proper atomicity
+    return this.transactionBatch(
+      data.map(item => () => this.createSync(item))
+    );
   }
 
   async findById(id: string): Promise<Entity | null> {

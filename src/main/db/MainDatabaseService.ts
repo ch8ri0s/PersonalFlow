@@ -12,6 +12,8 @@ import { createMigrator } from '../../database/migrationConfig';
 export class MainDatabaseService {
   private _db: BetterSqlite3.Database | null = null;
   private dbPath: string;
+  private transactionDepth = 0;
+  private savepoints: string[] = [];
 
   constructor(dbPath?: string) {
     // Use injected path or canonical default from appSetup
@@ -143,11 +145,136 @@ export class MainDatabaseService {
     }
   }
 
-  // Transaction support
+  // Transaction support with nested transaction handling via savepoints
+
+  /**
+   * Begin a new transaction or create a savepoint for nested transactions
+   * Supports nested transactions through SQLite SAVEPOINT mechanism
+   */
+  beginTransaction(): void {
+    if (!this._db) throw new Error('Database not initialized');
+
+    if (this.transactionDepth === 0) {
+      // Start new transaction with IMMEDIATE lock to prevent write conflicts
+      this._db.prepare('BEGIN IMMEDIATE').run();
+      logger.debug('Transaction started');
+    } else {
+      // Nested transaction - use savepoint
+      const savepoint = `sp_${Date.now()}_${this.transactionDepth}`;
+      this._db.prepare(`SAVEPOINT ${savepoint}`).run();
+      this.savepoints.push(savepoint);
+      logger.debug(`Savepoint created: ${savepoint}`, { depth: this.transactionDepth });
+    }
+
+    this.transactionDepth++;
+  }
+
+  /**
+   * Commit the current transaction or release a savepoint
+   * If this is a nested transaction, releases the savepoint
+   * If this is the outermost transaction, commits all changes
+   */
+  commit(): void {
+    if (!this._db) throw new Error('Database not initialized');
+
+    if (this.transactionDepth === 0) {
+      throw new Error('No active transaction to commit');
+    }
+
+    this.transactionDepth--;
+
+    if (this.transactionDepth === 0) {
+      // Commit outermost transaction
+      this._db.prepare('COMMIT').run();
+      this.savepoints = [];
+      logger.debug('Transaction committed');
+    } else {
+      // Release savepoint for nested transaction
+      const savepoint = this.savepoints.pop();
+      if (savepoint) {
+        this._db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+        logger.debug(`Savepoint released: ${savepoint}`, { depth: this.transactionDepth });
+      }
+    }
+  }
+
+  /**
+   * Rollback the current transaction or savepoint
+   * If this is a nested transaction, rolls back to the savepoint
+   * If this is the outermost transaction, rolls back all changes
+   */
+  rollback(): void {
+    if (!this._db) throw new Error('Database not initialized');
+
+    if (this.transactionDepth === 0) {
+      throw new Error('No active transaction to rollback');
+    }
+
+    this.transactionDepth--;
+
+    if (this.transactionDepth === 0) {
+      // Rollback outermost transaction
+      this._db.prepare('ROLLBACK').run();
+      this.savepoints = [];
+      logger.debug('Transaction rolled back');
+    } else {
+      // Rollback to savepoint for nested transaction
+      const savepoint = this.savepoints.pop();
+      if (savepoint) {
+        this._db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
+        // Note: Rolling back to a savepoint doesn't release it, so we need to release it
+        this._db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+        logger.debug(`Rolled back to savepoint: ${savepoint}`, { depth: this.transactionDepth });
+      }
+    }
+  }
+
+  /**
+   * Execute a callback within a transaction boundary
+   * Automatically commits on success or rolls back on error
+   *
+   * @param callback - Synchronous function to execute within transaction
+   * @returns Result of the callback
+   * @throws Re-throws any error from callback after rollback
+   */
+  withTransaction<T>(callback: () => T): T {
+    this.beginTransaction();
+
+    try {
+      const result = callback();
+      this.commit();
+      return result;
+    } catch (error) {
+      this.rollback();
+      logger.error('Transaction rolled back due to error', error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Legacy transaction method using better-sqlite3's transaction wrapper
+   * Kept for backwards compatibility but withTransaction is recommended
+   *
+   * @deprecated Use withTransaction for better error handling and nested transaction support
+   */
   transaction(fn: () => void): void {
     if (!this._db) throw new Error('Database not initialized');
     const transaction = this._db.transaction(fn);
     transaction();
+  }
+
+  /**
+   * Check if currently within a transaction
+   */
+  isInTransaction(): boolean {
+    return this.transactionDepth > 0;
+  }
+
+  /**
+   * Get current transaction depth (0 = no transaction, >0 = nested level)
+   */
+  getTransactionDepth(): number {
+    return this.transactionDepth;
   }
 
   // Prepare statement for reuse

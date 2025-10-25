@@ -296,11 +296,53 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
     return this.executeQueryOne<R>(sql, params);
   }
 
-  async transaction<R>(callback: () => Promise<R>): Promise<R> {
-    const db = (this.db as any).db;
+  /**
+   * Execute operations within a transaction boundary
+   * Uses the database service's transaction support with automatic rollback on error
+   *
+   * IMPORTANT: Callback must be synchronous for proper atomicity guarantees
+   * better-sqlite3 requires synchronous callbacks for transactions
+   *
+   * @param callback - Synchronous function to execute within transaction
+   * @returns Result of the callback
+   * @throws Re-throws any error from callback after rollback
+   */
+  transaction<R>(callback: () => R): R {
+    // Use the database service's withTransaction for proper nested transaction support
+    return (this.db as any).withTransaction(callback);
+  }
 
-    // Use manual transaction control for async operations
-    // better-sqlite3's transaction() only works with synchronous functions
+  /**
+   * Execute a batch of synchronous operations within a single transaction
+   * Useful for batch creates, updates, or deletes
+   *
+   * @param operations - Array of synchronous functions to execute
+   * @returns Array of results from each operation
+   */
+  transactionBatch<R>(operations: Array<() => R>): R[] {
+    return this.transaction(() => {
+      const results: R[] = [];
+      for (const operation of operations) {
+        results.push(operation());
+      }
+      return results;
+    });
+  }
+
+  /**
+   * Legacy async transaction method - DEPRECATED
+   *
+   * @deprecated This method is fundamentally broken due to async gaps in transaction.
+   * Use the synchronous transaction() method instead or convert operations to sync.
+   *
+   * This method is kept temporarily for backwards compatibility but will be removed.
+   * Any async operations between BEGIN and COMMIT allow other operations to interleave,
+   * breaking atomicity guarantees.
+   */
+  async transactionAsync<R>(callback: () => Promise<R>): Promise<R> {
+    logger.warn('transactionAsync is deprecated and unsafe - use synchronous transaction() instead');
+
+    const db = (this.db as any).db;
     db.prepare('BEGIN').run();
 
     try {

@@ -23,7 +23,11 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     super(db, 'relations');
   }
 
-  async create(data: RelationCreateData): Promise<Relation> {
+  /**
+   * Synchronous relation creation for use within transactions
+   * This method should be used when creating relations within transaction boundaries
+   */
+  private createSync(data: RelationCreateData): Relation {
     const id = uuidv4();
     const now = new Date();
 
@@ -75,19 +79,24 @@ export class RelationRepository extends BaseRepository<Relation, RelationCreateD
     return relation;
   }
 
+  /**
+   * Async wrapper for relation creation (for backwards compatibility)
+   */
+  async create(data: RelationCreateData): Promise<Relation> {
+    return this.createSync(data);
+  }
+
+  /**
+   * Batch create relations within a single atomic transaction
+   * All relations will be created or none will be created (atomicity guarantee)
+   */
   async createMany(data: RelationCreateData[]): Promise<Relation[]> {
     if (data.length === 0) return [];
 
-    return this.transaction(async () => {
-      const relations: Relation[] = [];
-
-      for (const item of data) {
-        const relation = await this.create(item);
-        relations.push(relation);
-      }
-
-      return relations;
-    });
+    // Use synchronous transaction for proper atomicity
+    return this.transactionBatch(
+      data.map(item => () => this.createSync(item))
+    );
   }
 
   async findById(id: string): Promise<Relation | null> {

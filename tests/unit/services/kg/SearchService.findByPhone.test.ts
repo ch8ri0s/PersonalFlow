@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import Database from 'better-sqlite3-multiple-ciphers';
+import Database from 'better-sqlite3';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import { EntityService } from '../../../../src/services/kg/EntityService';
 import { DatabaseService } from '../../../../src/main/services/DatabaseService';

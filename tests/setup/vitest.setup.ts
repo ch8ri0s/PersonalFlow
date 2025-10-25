@@ -267,7 +267,7 @@ vi.mock('../../src/utils/logger', () => ({
 }));
 
 // Mock better-sqlite3 for database operations with in-memory storage
-vi.mock('better-sqlite3', () => {
+const createBetterSqliteMock = () => {
   const createMockDatabase = () => {
     // Instance-specific in-memory storage
     const tables: Record<string, any[]> = {};
@@ -417,7 +417,12 @@ vi.mock('better-sqlite3', () => {
   };
 
   return { default: vi.fn(() => createMockDatabase()) };
-});
+};
+
+vi.mock('better-sqlite3', () => createBetterSqliteMock());
+
+// Redirect better-sqlite3-multiple-ciphers to better-sqlite3 mock
+vi.mock('better-sqlite3-multiple-ciphers', () => createBetterSqliteMock());
 
 // Mock electron modules - comprehensive mocking for both import and require
 const mockApp = {

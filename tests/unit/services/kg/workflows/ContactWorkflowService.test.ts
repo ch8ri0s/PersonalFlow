@@ -115,7 +115,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
 
   /**
    * Helper to query entities by type
-   * Uses DIRECT database query and manual JavaScript filtering (workaround for better-sqlite3-multiple-ciphers bug)
+   * Uses DIRECT database query and manual JavaScript filtering (workaround for better-sqlite3 bug)
    */
   function getEntitiesByType(type: string): any[] {
     // Query all entities directly from database

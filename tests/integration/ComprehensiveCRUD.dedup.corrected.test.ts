@@ -16,7 +16,7 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Database } from 'better-sqlite3-multiple-ciphers';
+import { Database } from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 
 // Performance tracking
@@ -529,7 +529,7 @@ class MockDatabaseService {
 
 // Setup and teardown
 beforeEach(async () => {
-  db = new (require('better-sqlite3-multiple-ciphers'))(':memory:');
+  db = new (require('better-sqlite3'))(':memory:');
   await createKGSchema(db);
   dbService = new MockDatabaseService(db);
 

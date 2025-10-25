@@ -14,7 +14,7 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Database } from 'better-sqlite3-multiple-ciphers';
+import { Database } from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 
 // ==================================================================================

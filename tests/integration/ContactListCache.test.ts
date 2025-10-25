@@ -13,7 +13,7 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { Database } from 'better-sqlite3-multiple-ciphers';
+import { Database } from 'better-sqlite3';
 import {
   EntityService,
   ContactListItem,
@@ -136,7 +136,7 @@ class MockDatabaseService implements DatabaseService {
 
 beforeEach(async () => {
   // Create in-memory test database
-  db = new (require('better-sqlite3-multiple-ciphers'))(':memory:');
+  db = new (require('better-sqlite3'))(':memory:');
 
   // Apply core KG schema
   await createKGSchema(db);

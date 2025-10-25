@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3-multiple-ciphers';
+import Database from 'better-sqlite3';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import { EntityService } from '../../../../src/services/kg/EntityService';
 import { RelationshipService } from '../../../../src/services/kg/RelationshipService';

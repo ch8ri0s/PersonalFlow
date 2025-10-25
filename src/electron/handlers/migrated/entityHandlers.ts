@@ -65,7 +65,7 @@ export function registerEntityHandlers(
         );
         const transformedContact = await transformEntityToContact(
           result.data,
-          services.db
+          services.db as any
         );
         return {
           ...result,
@@ -147,7 +147,10 @@ export function registerEntityHandlers(
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {
             if (entity.type === 'Contact') {
-              return await transformEntityToContact(entity, services.db!);
+              return await transformEntityToContact(
+                entity,
+                services.db! as any
+              );
             }
             return entity;
           })
@@ -197,7 +200,10 @@ export function registerEntityHandlers(
         const transformedEntities = await Promise.all(
           result.data.map(async (entity: any) => {
             if (entity.type === 'Contact') {
-              return await transformEntityToContact(entity, services.db!);
+              return await transformEntityToContact(
+                entity,
+                services.db! as any
+              );
             }
             return entity;
           })
@@ -240,7 +246,10 @@ export function registerEntityHandlers(
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {
             if (entity.type === 'Contact') {
-              return await transformEntityToContact(entity, services.db!);
+              return await transformEntityToContact(
+                entity,
+                services.db! as any
+              );
             }
             return entity;
           })

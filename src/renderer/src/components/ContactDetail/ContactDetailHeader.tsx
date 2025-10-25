@@ -16,6 +16,7 @@ interface ContactDetailHeaderProps {
   isNavigationDisabled: boolean;
 }
 
+// eslint-disable-next-line complexity
 export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
   contact,
   currentContactIndex,
@@ -47,9 +48,9 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <h1 className="text-[15px] font-medium text-foreground">
-            {contact.first_name && contact.last_name
-              ? `${contact.first_name} ${contact.last_name}`
-              : contact.first_name || contact.last_name || 'Unnamed Contact'}
+            {contact.firstName && contact.lastName
+              ? `${contact.firstName} ${contact.lastName}`
+              : contact.firstName || contact.lastName || 'Unnamed Contact'}
           </h1>
         </div>
 

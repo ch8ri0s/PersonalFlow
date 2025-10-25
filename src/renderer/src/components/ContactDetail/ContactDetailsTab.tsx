@@ -28,7 +28,7 @@ interface ContactDetailsTabProps {
   loadingEnhancement: boolean;
 }
 
-/* eslint-disable max-lines-per-function, complexity -- UI component with many conditional sections naturally has high complexity */
+ 
 /* eslint-disable max-lines-per-function, complexity */
 export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
   contact,
@@ -77,26 +77,26 @@ className="h-8 px-2">
             Basic
           </h3>
 
-          {contact.first_name && (
+          {contact.firstName && (
             <div className="mb-2">
               <div className="flex items-center text-foreground mb-1">
                 <UserCircle className="h-4 w-4 mr-2" />
                 <span className="font-medium">First Name</span>
               </div>
               <div className="ml-6 text-foreground">
-                {contact.first_name}
+                {contact.firstName}
               </div>
             </div>
           )}
 
-          {contact.last_name && (
+          {contact.lastName && (
             <div className="mb-2">
               <div className="flex items-center text-foreground mb-1">
                 <UserCircle className="h-4 w-4 mr-2" />
                 <span className="font-medium">Last Name</span>
               </div>
               <div className="ml-6 text-foreground">
-                {contact.last_name}
+                {contact.lastName}
               </div>
             </div>
           )}
@@ -152,7 +152,7 @@ className="h-8 px-2">
                         ({email.type})
                       </span>
                     )}
-                    {email.is_primary && (
+                    {email.isPrimary && (
                       <span className="text-xs text-muted-foreground ml-2">
                         Primary
                       </span>
@@ -188,7 +188,7 @@ className="h-8 px-2">
                         ({phone.type})
                       </span>
                     )}
-                    {phone.is_primary && (
+                    {phone.isPrimary && (
                       <span className="text-xs text-muted-foreground ml-2">
                         Primary
                       </span>
@@ -228,7 +228,7 @@ className="h-8 px-2">
                       {!platform.personal_link && platform.account_id && (
                         <span className="text-foreground text-sm">{platform.account_id}</span>
                       )}
-                      {platform.is_primary && (
+                      {platform.isPrimary && (
                         <span className="text-xs text-muted-foreground">
                           Primary
                         </span>

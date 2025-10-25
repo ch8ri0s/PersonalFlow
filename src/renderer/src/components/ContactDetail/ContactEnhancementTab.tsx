@@ -6,7 +6,7 @@
 import React, { useState, useCallback } from 'react';
 import { Sparkles, Loader, AlertCircle } from 'lucide-react';
 import type { Contact, EnhancementResult } from '../../types/contacts';
-import { enhanceContact } from '../../utils/contactEnhancement';
+// import { enhanceContact } from '../../utils/contactEnhancement';
 import EnhancedEnhancementSidebar from '../ContactEnhancement/EnhancedEnhancementSidebar';
 import InlineEnhancementView from '../ContactEnhancement/InlineEnhancementView';
 import { EnrichmentHistoryPanel } from '../ContactEnrichment/EnrichmentHistoryPanel';
@@ -18,6 +18,7 @@ interface ContactEnhancementTabProps {
   onContactUpdate: () => Promise<void>;
 }
 
+// eslint-disable-next-line complexity, max-lines-per-function
 export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
   contact,
   onContactUpdate,
@@ -47,8 +48,8 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
         contact as any
       );
       const mapped: EnhancementResult = {
-        field: 'job_title',
-        oldValue: (contact as any).job_title || null,
+        field: 'jobTitle',
+        oldValue: (contact as any).jobTitle || null,
         newValue: (result as any).headline || (result as any).position || null,
         confidence: 0.8,
       };

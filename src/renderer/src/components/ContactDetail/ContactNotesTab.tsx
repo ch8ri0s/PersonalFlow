@@ -14,6 +14,7 @@ interface ContactNotesTabProps {
   onNotesUpdate: () => Promise<void>;
 }
 
+// eslint-disable-next-line complexity, max-lines-per-function
 export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
   contact,
   notes,
@@ -72,9 +73,9 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
 
     try {
       const result = await window.kg.invoke('note:create', {
-        contact_id: contact.id,
+        contactId: contact.id,
         content: newNoteContent,
-        created_at: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
       });
 
       if (result?.success) {
@@ -192,9 +193,9 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
                     </button>
                   </div>
                 </div>
-                {note.created_at && (
+                {note.createdAt && (
                   <div className="text-xs text-muted-foreground mt-2">
-                    {new Date(note.created_at).toLocaleString()}
+                    {new Date(note.createdAt).toLocaleString()}
                   </div>
                 )}
               </>

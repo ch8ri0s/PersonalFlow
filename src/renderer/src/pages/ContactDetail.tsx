@@ -103,9 +103,9 @@ const ContactDetail: React.FC = () => {
 
         // Fetch company if contact has one
         const contactData = contactResponse.data as Contact;
-        if (contactData.company_id) {
+        if (contactData.companyId) {
           const companyResponse = await window.kg.entity.get({
-            id: contactData.company_id,
+            id: contactData.companyId,
           });
           if (companyResponse.success && companyResponse.data) {
             setCompany(companyResponse.data as Company);
@@ -259,7 +259,7 @@ const ContactDetail: React.FC = () => {
             avatar={
               <Avatar className="h-16 w-16">
                 <AvatarImage
-                  src={contact.avatar_url || undefined}
+                  src={contact.avatarUrl || undefined}
                   alt={fullName}
                 />
                 <AvatarFallback className="text-lg bg-muted">
@@ -296,10 +296,11 @@ const ContactDetail: React.FC = () => {
                   </h2>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {/* Contact Methods (Emails & Phones) */}
+                  {/* Contact Methods (Emails, Phones & Video Platforms) */}
                   <ContactMethodsList
                     emails={contact.emails}
                     phones={contact.phones}
+                    meetingIds={contact.meetingIds}
                     legacyEmail={contact.email}
                     legacyPhone={contact.phone}
                     t={t}
@@ -365,8 +366,8 @@ const ContactDetail: React.FC = () => {
                       {t('contacts.created')}
                     </p>
                     <p className="text-sm">
-                      {contact.created_at
-                        ? new Date(contact.created_at).toLocaleDateString()
+                      {contact.createdAt
+                        ? new Date(contact.createdAt).toLocaleDateString()
                         : 'Unknown'}
                     </p>
                   </div>
@@ -375,8 +376,8 @@ const ContactDetail: React.FC = () => {
                       {t('contacts.lastUpdated')}
                     </p>
                     <p className="text-sm">
-                      {contact.updated_at
-                        ? new Date(contact.updated_at).toLocaleDateString()
+                      {contact.updatedAt
+                        ? new Date(contact.updatedAt).toLocaleDateString()
                         : 'Unknown'}
                     </p>
                   </div>

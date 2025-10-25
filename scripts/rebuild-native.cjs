@@ -174,6 +174,8 @@ function rebuildForElectron() {
 
 function rebuildForNode() {
   log('Rebuilding native modules for Node.js (testing)...');
+  log(`Node.js version: ${process.version} (ABI: ${process.versions.modules})`);
+
   const installedModules = [];
 
   // Only rebuild test modules for Node.js
@@ -188,14 +190,33 @@ function rebuildForNode() {
 
   let allSuccess = true;
 
+  // Clean existing builds first to avoid conflicts
   for (const module of installedModules) {
-    log(`Rebuilding ${module}...`);
+    const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
+    if (fs.existsSync(buildPath)) {
+      try {
+        log(`Cleaning existing build for ${module}...`);
+        fs.rmSync(buildPath, { recursive: true, force: true });
+      } catch (error) {
+        log(`Warning: Could not clean ${module} build directory`);
+      }
+    }
+  }
+
+  for (const module of installedModules) {
+    log(`Rebuilding ${module} for Node.js ${process.version} (ABI ${process.versions.modules})...`);
     try {
       execSync(`npm rebuild ${module}`, {
         stdio: 'inherit',
-        cwd: path.join(__dirname, '..')
+        cwd: path.join(__dirname, '..'),
+        env: {
+          ...process.env,
+          // Force rebuild for current Node.js version
+          npm_config_build_from_source: 'true',
+          npm_config_force: 'true'
+        }
       });
-      log(`✓ Successfully rebuilt ${module} for Node.js`);
+      log(`✓ Successfully rebuilt ${module} for Node.js (ABI ${process.versions.modules})`);
     } catch (error) {
       logError(`Failed to rebuild ${module} for Node.js`, error.message);
       allSuccess = false;
@@ -289,7 +310,14 @@ function main() {
   const args = process.argv.slice(2);
   const target = args[0]; // 'electron', 'node', 'auto', or 'verify'
 
+  // Check if rebuilding should be skipped
+  if (process.env.SKIP_REBUILD === 'true') {
+    log('SKIP_REBUILD is set, skipping native module rebuild');
+    process.exit(0);
+  }
+
   log(`Starting rebuild process (target: ${target || 'auto'})`);
+  log(`Environment: NODE_ENV=${process.env.NODE_ENV}, TESTING=${process.env.TESTING}`);
 
   // Check native modules status
   const moduleStatuses = checkNativeModules();

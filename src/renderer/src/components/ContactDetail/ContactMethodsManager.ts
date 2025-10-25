@@ -8,6 +8,7 @@ import { logger } from '../../utils/logger';
 /**
  * Synchronize contact methods for a given contact and method type
  */
+// eslint-disable-next-line complexity, sonarjs/cognitive-complexity, max-depth
 export const syncContactMethods = async (
   contactId: string,
   methodType: string,
@@ -46,6 +47,7 @@ export const syncContactMethods = async (
 
     // Add new contact methods that don't exist yet
     for (let i = 0; i < newValues.length; i++) {
+      // eslint-disable-next-line security/detect-object-injection
       const value = newValues[i];
       const exists = existingMethods.some(
         (existing: any) => existing.value === value
@@ -80,7 +82,7 @@ export const syncContactMethods = async (
         );
         const shouldBePrimary = i === 0;
 
-        if (existingMethod && existingMethod.is_primary !== shouldBePrimary) {
+        if (existingMethod && existingMethod.isPrimary !== shouldBePrimary) {
           const updateResult = await window.kg.invoke(
             'contact:updateContactMethod',
             {
@@ -112,6 +114,7 @@ export const syncContactMethods = async (
 /**
  * Synchronize contact methods with subtypes (e.g., phone numbers with mobile/work)
  */
+// eslint-disable-next-line complexity
 export const syncContactMethodsWithSubtype = async (
   contactId: string,
   methodType: string,
@@ -135,6 +138,7 @@ export const syncContactMethodsWithSubtype = async (
 
     // Add or update methods
     for (let i = 0; i < newValues.length; i++) {
+      // eslint-disable-next-line security/detect-object-injection
       const { value, subtype } = newValues[i];
       const exists = existingMethods.some(
         (existing: any) => existing.value === value
@@ -157,7 +161,7 @@ export const syncContactMethodsWithSubtype = async (
 
         if (
           existingMethod &&
-          (existingMethod.is_primary !== shouldBePrimary ||
+          (existingMethod.isPrimary !== shouldBePrimary ||
             existingMethod.subtype !== subtype)
         ) {
           await window.kg.invoke(

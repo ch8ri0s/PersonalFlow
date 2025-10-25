@@ -9,18 +9,18 @@ import type { Contact } from '../../types/contacts';
 
 // Helper function to prepare contact data for editing
 const prepareContactData = (contact: Contact) => ({
-  firstName: contact.first_name,
-  lastName: contact.last_name,
-  jobTitle: contact.job_title ?? undefined,
+  firstName: contact.firstName,
+  lastName: contact.lastName,
+  jobTitle: contact.jobTitle ?? undefined,
   company: contact.company ?? undefined,
   notes: contact.notes ?? undefined,
   emails: contact.emails?.map((e: any) => ({
     value: e.email,
-    isPrimary: e.is_primary,
+    isPrimary: e.isPrimary,
   })),
   phones: contact.phones?.map((p: any) => ({
     value: p.phone,
-    isPrimary: p.is_primary,
+    isPrimary: p.isPrimary,
   })),
   linkedinUrl: contact.linkedin ?? undefined,
 });

@@ -3,13 +3,14 @@
  * Simplified database interface for single-user desktop app
  */
 
-import Database from 'better-sqlite3-multiple-ciphers';
+import type BetterSqlite3 from 'better-sqlite3';
+import { getDatabaseConstructor } from '../../database/sqliteLoader';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 
 export class MainDatabaseService {
-  private _db: Database.Database | null = null;
+  private _db: BetterSqlite3.Database | null = null;
   private dbPath: string;
 
   constructor(dbPath?: string) {
@@ -21,7 +22,7 @@ export class MainDatabaseService {
    * Expose database instance as 'db' property for compatibility with DatabaseService interface
    * Required by services that access (this.db as any).db.prepare()
    */
-  get db(): Database.Database {
+  get db(): BetterSqlite3.Database {
     if (!this._db) {
       throw new Error('Database not initialized');
     }
@@ -30,7 +31,9 @@ export class MainDatabaseService {
 
   async initialize(): Promise<void> {
     try {
-      this._db = new Database(this.dbPath);
+      // Get the appropriate SQLite constructor based on environment
+      const DatabaseConstructor = getDatabaseConstructor();
+      this._db = new DatabaseConstructor(this.dbPath);
       this._db.pragma('journal_mode = WAL');
       this._db.pragma('foreign_keys = ON');
 
@@ -116,7 +119,7 @@ export class MainDatabaseService {
     }
   }
 
-  async run(sql: string, params?: any[]): Promise<Database.RunResult> {
+  async run(sql: string, params?: any[]): Promise<BetterSqlite3.RunResult> {
     if (!this._db) throw new Error('Database not initialized');
 
     try {

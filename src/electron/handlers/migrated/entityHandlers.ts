@@ -61,7 +61,7 @@ export function registerEntityHandlers(
         services.db
       ) {
         const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact'
+          '../../../services/transformers/entityToContact.js'
         );
         const transformedContact = await transformEntityToContact(
           result.data,
@@ -141,7 +141,7 @@ export function registerEntityHandlers(
       // Transform Contact entities to include emails/phones with camelCase
       if (result.success && result.data?.entities && services.db) {
         const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact'
+          '../../../services/transformers/entityToContact.js'
         );
 
         const transformedEntities = await Promise.all(
@@ -194,7 +194,7 @@ export function registerEntityHandlers(
       // Transform Contact entities to include emails/phones with camelCase
       if (result.success && result.data && services.db) {
         const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact'
+          '../../../services/transformers/entityToContact.js'
         );
 
         const transformedEntities = await Promise.all(
@@ -240,7 +240,7 @@ export function registerEntityHandlers(
       // Transform Contact entities to include emails/phones with camelCase
       if (result.success && result.data?.entities && services.db) {
         const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact'
+          '../../../services/transformers/entityToContact.js'
         );
 
         const transformedEntities = await Promise.all(

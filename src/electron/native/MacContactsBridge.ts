@@ -384,7 +384,7 @@ export class MacContactsBridge {
    * Format: id|firstName|lastName|middleName|org|title|dept|note|emails|phones
    * Each field separated by |, emails/phones are comma-separated label:value pairs
    */
-  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity, max-depth
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
   private parseAppleScriptContacts(output: string): MacContact[] {
     try {
       if (!output || output.trim() === '') {

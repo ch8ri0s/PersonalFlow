@@ -9,12 +9,112 @@ import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 import { SecurityValidator } from '../../utils/securityValidation';
+import { performance } from 'perf_hooks';
+
+/**
+ * LRU (Least Recently Used) Cache implementation for prepared statements
+ * Provides automatic eviction of least recently used items when capacity is reached
+ *
+ * @template K - Key type (typically string for SQL queries)
+ * @template V - Value type (typically prepared statements)
+ */
+class LRUCache<K, V> {
+  private cache: Map<K, V>;
+  private maxSize: number;
+  private hits = 0;
+  private misses = 0;
+
+  constructor(maxSize: number = 500) {
+    this.cache = new Map();
+    this.maxSize = maxSize;
+  }
+
+  /**
+   * Get value from cache and mark as recently used
+   * @param key - Cache key
+   * @returns Cached value or undefined if not found
+   */
+  get(key: K): V | undefined {
+    const value = this.cache.get(key);
+    if (value !== undefined) {
+      // Move to end (most recently used)
+      this.cache.delete(key);
+      this.cache.set(key, value);
+      this.hits++;
+    } else {
+      this.misses++;
+    }
+    return value;
+  }
+
+  /**
+   * Set value in cache, evicting oldest if at capacity
+   * @param key - Cache key
+   * @param value - Value to cache
+   */
+  set(key: K, value: V): void {
+    // Remove if exists to update position
+    this.cache.delete(key);
+
+    // Evict oldest if at capacity
+    if (this.cache.size >= this.maxSize) {
+      const firstKey = this.cache.keys().next().value;
+      if (firstKey !== undefined) {
+        this.cache.delete(firstKey);
+      }
+    }
+
+    this.cache.set(key, value);
+  }
+
+  /**
+   * Clear all cached items
+   */
+  clear(): void {
+    this.cache.clear();
+    this.hits = 0;
+    this.misses = 0;
+  }
+
+  /**
+   * Get current cache size
+   */
+  get size(): number {
+    return this.cache.size;
+  }
+
+  /**
+   * Get cache statistics
+   */
+  getStats(): {
+    size: number;
+    maxSize: number;
+    hits: number;
+    misses: number;
+    hitRate: number;
+  } {
+    const total = this.hits + this.misses;
+    return {
+      size: this.cache.size,
+      maxSize: this.maxSize,
+      hits: this.hits,
+      misses: this.misses,
+      hitRate: total > 0 ? this.hits / total : 0,
+    };
+  }
+}
 
 export class MainDatabaseService {
   private _db: BetterSqlite3.Database | null = null;
   private dbPath: string;
   private transactionDepth = 0;
   private savepoints: string[] = [];
+
+  // LRU cache for prepared statements (500 max size)
+  private statementCache = new LRUCache<string, BetterSqlite3.Statement>(500);
+
+  // Query performance tracking
+  private slowQueryThresholdMs = 100; // Log queries slower than 100ms
 
   constructor(dbPath?: string) {
     // Use injected path or canonical default from appSetup
@@ -93,17 +193,79 @@ export class MainDatabaseService {
     return this._db !== null && this._db.open;
   }
 
+  /**
+   * Execute statement based on operation type
+   * @private
+   */
+  private executeStatement(
+    operation: 'query' | 'get' | 'run' | 'all',
+    sql: string,
+    params: any[] | undefined,
+    stmt: BetterSqlite3.Statement
+  ): any {
+    if (operation === 'get') {
+      return params ? stmt.get(...params) : stmt.get();
+    }
+    if (operation === 'run') {
+      return params ? stmt.run(...params) : stmt.run();
+    }
+    if (operation === 'all') {
+      return params ? stmt.all(...params) : stmt.all();
+    }
+    // operation === 'query'
+    if (sql.trim().toUpperCase().startsWith('SELECT')) {
+      return params ? stmt.all(...params) : stmt.all();
+    }
+    return params ? stmt.run(...params) : stmt.run();
+  }
+
+  /**
+   * Execute query with performance monitoring and timing
+   * Logs slow queries that exceed threshold
+   *
+   * @private
+   */
+  private executeWithTiming<T>(
+    sql: string,
+    params: any[] | undefined,
+    operation: 'query' | 'get' | 'run' | 'all',
+    stmt: BetterSqlite3.Statement
+  ): T {
+    const startTime = performance.now();
+
+    try {
+      const result = this.executeStatement(operation, sql, params, stmt);
+      const duration = performance.now() - startTime;
+
+      // Log slow queries
+      if (duration > this.slowQueryThresholdMs) {
+        logger.warn('Slow query detected', {
+          duration: `${duration.toFixed(2)}ms`,
+          sql: sql.substring(0, 200), // First 200 chars
+          paramCount: params?.length || 0,
+          operation,
+        });
+      }
+
+      return result as T;
+    } catch (error) {
+      const duration = performance.now() - startTime;
+      logger.error('Query failed', {
+        duration: `${duration.toFixed(2)}ms`,
+        sql: sql.substring(0, 200),
+        error,
+      });
+      throw error;
+    }
+  }
+
   // Simplified query methods for Knowledge Graph operations
   async query(sql: string, params?: any[]): Promise<any> {
     if (!this._db) throw new Error('Database not initialized');
 
     try {
-      const stmt = this.db.prepare(sql);
-      if (sql.trim().toUpperCase().startsWith('SELECT')) {
-        return params ? stmt.all(...params) : stmt.all();
-      } else {
-        return params ? stmt.run(...params) : stmt.run();
-      }
+      const stmt = this.prepareWithCache(sql);
+      return this.executeWithTiming(sql, params, 'query', stmt);
     } catch (error) {
       logger.error('Database query error', error as Error);
       throw error;
@@ -114,8 +276,8 @@ export class MainDatabaseService {
     if (!this._db) throw new Error('Database not initialized');
 
     try {
-      const stmt = this._db.prepare(sql);
-      return params ? stmt.get(...params) : stmt.get();
+      const stmt = this.prepareWithCache(sql);
+      return this.executeWithTiming(sql, params, 'get', stmt);
     } catch (error) {
       logger.error('Database get error', error as Error);
       throw error;
@@ -126,8 +288,8 @@ export class MainDatabaseService {
     if (!this._db) throw new Error('Database not initialized');
 
     try {
-      const stmt = this._db.prepare(sql);
-      return params ? stmt.run(...params) : stmt.run();
+      const stmt = this.prepareWithCache(sql);
+      return this.executeWithTiming(sql, params, 'run', stmt);
     } catch (error) {
       logger.error('Database run error', error as Error);
       throw error;
@@ -138,8 +300,8 @@ export class MainDatabaseService {
     if (!this._db) throw new Error('Database not initialized');
 
     try {
-      const stmt = this._db.prepare(sql);
-      return params ? stmt.all(...params) : stmt.all();
+      const stmt = this.prepareWithCache(sql);
+      return this.executeWithTiming(sql, params, 'all', stmt);
     } catch (error) {
       logger.error('Database all error', error as Error);
       throw error;
@@ -300,10 +462,64 @@ export class MainDatabaseService {
     return this.transactionDepth;
   }
 
-  // Prepare statement for reuse
-  prepare(sql: string): any {
+  /**
+   * Prepare statement with LRU caching
+   * Caches prepared statements to avoid re-compilation overhead
+   *
+   * @param sql - SQL query string
+   * @returns Prepared statement (cached or newly created)
+   */
+  private prepareWithCache(sql: string): BetterSqlite3.Statement {
     if (!this._db) throw new Error('Database not initialized');
-    return this._db.prepare(sql);
+
+    // Check cache first
+    const cached = this.statementCache.get(sql);
+    if (cached) {
+      return cached;
+    }
+
+    // Create new prepared statement and cache it
+    const stmt = this._db.prepare(sql);
+    this.statementCache.set(sql, stmt);
+    return stmt;
+  }
+
+  /**
+   * Prepare statement for reuse (legacy method, uses cache internally)
+   * @deprecated Use prepareWithCache internally, or call query methods directly
+   */
+  prepare(sql: string): any {
+    return this.prepareWithCache(sql);
+  }
+
+  /**
+   * Get prepared statement cache statistics
+   * Useful for monitoring cache performance and hit rates
+   */
+  getCacheStats(): {
+    size: number;
+    maxSize: number;
+    hits: number;
+    misses: number;
+    hitRate: number;
+  } {
+    return this.statementCache.getStats();
+  }
+
+  /**
+   * Clear prepared statement cache
+   * Should be called when significant schema changes occur
+   */
+  clearStatementCache(): void {
+    this.statementCache.clear();
+  }
+
+  /**
+   * Set slow query threshold for performance monitoring
+   * @param thresholdMs - Threshold in milliseconds (default: 100ms)
+   */
+  setSlowQueryThreshold(thresholdMs: number): void {
+    this.slowQueryThresholdMs = thresholdMs;
   }
 
   // Check if database is initialized

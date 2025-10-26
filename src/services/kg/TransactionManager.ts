@@ -34,7 +34,7 @@ export class TransactionManager {
    * NOTE: Callback must be synchronous for proper atomicity.
    * For async operations, convert to synchronous batching or use executeWithRetry.
    */
-  // eslint-disable-next-line complexity -- Error handling with retries requires checking multiple conditions
+
   async withTransaction<T>(
     fn: (tx: any) => Promise<T>,
     options: TransactionOptions = {}
@@ -47,7 +47,7 @@ export class TransactionManager {
         // Use MainDatabaseService's withTransaction for proper savepoint support
         // Note: This wraps the async callback, but relies on db.withTransaction internals
         // For true synchronous guarantees, operations should be converted to sync
-        const result = await new Promise<T>((resolve, reject) => {
+        return await new Promise<T>((resolve, reject) => {
           try {
             // Execute within database transaction boundary
             this.db.beginTransaction();
@@ -65,13 +65,14 @@ export class TransactionManager {
             try {
               this.db.rollback();
             } catch (rollbackError) {
-              logger.error('Failed to rollback transaction', rollbackError as Error);
+              logger.error(
+                'Failed to rollback transaction',
+                rollbackError as Error
+              );
             }
             reject(error);
           }
         });
-
-        return result;
       } catch (error) {
         attempts++;
 
@@ -123,6 +124,41 @@ export class TransactionManager {
   }
 
   /**
+   * Handle sync transaction error and determine if retry is needed
+   * @private
+   */
+  private handleSyncTransactionError(
+    error: any,
+    attempts: number,
+    maxRetries: number
+  ): { shouldRetry: boolean; isRetryable: boolean } {
+    const sqliteError = error as any;
+    const isRetryable =
+      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+
+    if (attempts < maxRetries && isRetryable) {
+      logger.warn(
+        `Sync transaction attempt ${attempts} failed, retrying immediately...`,
+        {
+          errorCode: sqliteError.code,
+          errorMessage: sqliteError.message,
+          attemptsRemaining: maxRetries - attempts,
+        }
+      );
+      return { shouldRetry: true, isRetryable };
+    }
+
+    logger.error('Sync transaction failed', {
+      errorCode: sqliteError.code,
+      errorMessage: sqliteError.message,
+      attempts,
+      maxRetries,
+    });
+
+    return { shouldRetry: false, isRetryable };
+  }
+
+  /**
    * Execute a synchronous function within a transaction (preferred method)
    * Provides true atomic guarantees using MainDatabaseService.withTransaction()
    *
@@ -134,55 +170,35 @@ export class TransactionManager {
    *   return contact;
    * });
    */
-  withTransactionSync<T>(
-    fn: () => T,
-    options: TransactionOptions = {}
-  ): T {
+  withTransactionSync<T>(fn: () => T, options: TransactionOptions = {}): T {
     const { maxRetries = 3 } = options;
     let attempts = 0;
     let lastError: any;
 
     while (attempts < maxRetries) {
       try {
-        // Use MainDatabaseService's withTransaction for proper ACID guarantees
         return this.db.withTransaction(fn);
       } catch (error) {
         attempts++;
         lastError = error;
 
-        // Check if it's a retryable SQLite error
-        const sqliteError = error as any;
-        const isRetryable =
-          sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
-
-        if (attempts < maxRetries && isRetryable) {
-          // Exponential backoff (synchronous wait not possible, log and continue)
-          logger.warn(
-            `Sync transaction attempt ${attempts} failed, retrying immediately...`,
-            {
-              errorCode: sqliteError.code,
-              errorMessage: sqliteError.message,
-              attemptsRemaining: maxRetries - attempts,
-            }
-          );
-          continue; // Retry immediately for sync operations
-        }
-
-        // Non-retryable or max retries exceeded
-        logger.error('Sync transaction failed', {
-          errorCode: sqliteError.code,
-          errorMessage: sqliteError.message,
+        const { shouldRetry, isRetryable } = this.handleSyncTransactionError(
+          error,
           attempts,
-          maxRetries,
-        });
+          maxRetries
+        );
+
+        if (shouldRetry) {
+          continue;
+        }
 
         if (attempts >= maxRetries && isRetryable) {
           throw new DatabaseError(
             `Sync transaction failed after ${maxRetries} attempts due to database lock/busy`,
             {
-              code: sqliteError.code,
+              code: (error as any).code,
               attempts,
-              originalError: sqliteError.message,
+              originalError: (error as any).message,
             }
           );
         }
@@ -191,7 +207,10 @@ export class TransactionManager {
       }
     }
 
-    throw lastError || new Error(`Sync transaction failed after ${maxRetries} attempts`);
+    throw (
+      lastError ||
+      new Error(`Sync transaction failed after ${maxRetries} attempts`)
+    );
   }
 
   /**

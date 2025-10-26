@@ -138,8 +138,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
         };
       }
 
-      const result = await services.kgRelationshipService.queryRelations(params);
-      return result;
+      return await services.kgRelationshipService.queryRelations(params);
     }
   });
 

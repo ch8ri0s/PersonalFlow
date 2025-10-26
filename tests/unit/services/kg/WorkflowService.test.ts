@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { WorkflowService } from '../../../../src/services/kg/WorkflowService';
 import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('WorkflowService', () => {
   let workflowService: WorkflowService;
@@ -11,20 +12,8 @@ describe('WorkflowService', () => {
   let mockIntelligenceService: any;
 
   beforeEach(() => {
-    // Mock database
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          run: vi.fn().mockReturnValue({ changes: 1 }),
-          get: vi.fn(),
-          all: vi.fn().mockReturnValue([]),
-        }),
-        exec: vi.fn(),
-        transaction: vi.fn((fn) => fn),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn(),
-    };
+    // Use shared mock database with Phase 2 transaction support
+    mockDb = createMockDatabase();
 
     // Mock services
     mockEntityService = {

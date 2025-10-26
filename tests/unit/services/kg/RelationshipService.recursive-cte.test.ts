@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
 import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('RelationshipService - Recursive CTE Network Traversal', () => {
   let relationshipService: RelationshipService;
@@ -15,17 +16,12 @@ describe('RelationshipService - Recursive CTE Network Traversal', () => {
       run: vi.fn(),
     };
 
-    // Create comprehensive mock database
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue(mockPreparedStmt),
-        transaction: vi.fn().mockImplementation((fn) => fn()),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn().mockResolvedValue(undefined),
-      close: vi.fn().mockResolvedValue(undefined),
-      dbGet: vi.fn().mockResolvedValue(null),
-    } as any;
+    // Use shared mock database with Phase 2 transaction support
+    mockDb = createMockDatabase() as any;
+
+    // Override prepare to return our specific mock
+    mockDb.db.prepare = vi.fn().mockReturnValue(mockPreparedStmt);
+    mockDb.dbGet = vi.fn().mockResolvedValue(null);
 
     relationshipService = new RelationshipService(mockDb);
     await relationshipService.initialize();

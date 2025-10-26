@@ -25,6 +25,7 @@ import {
   createCompanyEntity,
 } from '../../../fixtures/step2TestData';
 import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('Company Extraction from Contact Data', () => {
   let intelligenceService: IntelligenceService;
@@ -36,24 +37,8 @@ describe('Company Extraction from Contact Data', () => {
   let mockHTMLParserService: any;
 
   beforeEach(() => {
-    // Mock database
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          run: vi.fn().mockReturnValue({ changes: 1 }),
-          get: vi.fn(),
-          all: vi.fn().mockReturnValue([]),
-          finalize: vi.fn(),
-        }),
-        transaction: vi.fn((fn) => fn),
-        pragma: vi.fn().mockReturnValue([]),
-        exec: vi.fn(),
-        close: vi.fn(),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn().mockResolvedValue(undefined),
-      shutdown: vi.fn().mockResolvedValue(undefined),
-    } as any;
+    // Use shared mock database with Phase 2 transaction support
+    mockDb = createMockDatabase() as any;
 
     // Mock services
     mockEntityService = {

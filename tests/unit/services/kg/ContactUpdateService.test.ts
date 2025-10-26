@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EntityService } from '../../../../src/services/kg/EntityService';
 import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
 import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('Contact Update Service - Unit Tests', () => {
   let entityService: EntityService;
@@ -19,19 +20,8 @@ describe('Contact Update Service - Unit Tests', () => {
   let mockDb: any;
 
   beforeEach(() => {
-    // Mock database with full SQLite behavior simulation
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
-          get: vi.fn(),
-          all: vi.fn().mockReturnValue([]),
-        }),
-        transaction: vi.fn((fn) => fn()),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn(),
-    };
+    // Use shared mock database with Phase 2 transaction support
+    mockDb = createMockDatabase();
 
     entityService = new EntityService(mockDb as DatabaseService);
     relationshipService = new RelationshipService(mockDb as DatabaseService);

@@ -75,3 +75,16 @@ export class AuthenticationError extends Error {
     Object.setPrototypeOf(this, AuthenticationError.prototype);
   }
 }
+
+export class SecurityError extends Error {
+  public context?: Record<string, any>;
+
+  constructor(message: string, context?: Record<string, any>) {
+    super(message);
+    this.name = 'SecurityError';
+    this.context = context;
+
+    // Fix prototype chain for ES5 compatibility
+    Object.setPrototypeOf(this, SecurityError.prototype);
+  }
+}

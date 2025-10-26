@@ -6,12 +6,19 @@
 import { LRUCache } from 'lru-cache';
 import type { DatabaseService } from '../types/services';
 import { logger } from '../utils/logger';
-import { PerformanceMonitor, monitoredExecute } from '../utils/performanceMonitor';
+import {
+  PerformanceMonitor,
+  monitoredExecute,
+} from '../utils/performanceMonitor';
 import { IRepository } from './interfaces/IRepository';
+import { SecurityValidator, SecurityError } from '../utils/securityValidation';
 
-export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = Partial<T>>
-  implements IRepository<T, TCreateData, TUpdateData> {
-
+export abstract class BaseRepository<
+  T,
+  TCreateData = Partial<T>,
+  TUpdateData = Partial<T>,
+> implements IRepository<T, TCreateData, TUpdateData>
+{
   protected db: DatabaseService;
   protected tableName: string;
   protected stmtCache: LRUCache<string, any>;
@@ -65,7 +72,10 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
   /**
    * Execute single query with performance monitoring
    */
-  protected executeQueryOne<R = any>(sql: string, params: any[] = []): R | null {
+  protected executeQueryOne<R = any>(
+    sql: string,
+    params: any[] = []
+  ): R | null {
     return monitoredExecute(
       sql,
       () => {
@@ -79,7 +89,10 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
   /**
    * Execute statement (INSERT/UPDATE/DELETE) with performance monitoring
    */
-  protected executeStatement(sql: string, params: any[] = []): { changes: number; lastInsertRowid: number } {
+  protected executeStatement(
+    sql: string,
+    params: any[] = []
+  ): { changes: number; lastInsertRowid: number } {
     return monitoredExecute(
       sql,
       () => {
@@ -91,9 +104,13 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
   }
 
   /**
-   * Build WHERE clause from criteria object
+   * Build WHERE clause from criteria object with column name validation
+   * SECURITY: Validates all column names to prevent SQL injection
    */
-  protected buildWhereClause(criteria: Record<string, any>): { clause: string; params: any[] } {
+  protected buildWhereClause(criteria: Record<string, any>): {
+    clause: string;
+    params: any[];
+  } {
     if (!criteria || Object.keys(criteria).length === 0) {
       return { clause: '', params: [] };
     }
@@ -102,6 +119,16 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
     const params: any[] = [];
 
     Object.entries(criteria).forEach(([key, value]) => {
+      // SECURITY: Validate column name to prevent SQL injection
+      try {
+        SecurityValidator.validateColumnName(key);
+      } catch (error) {
+        throw new SecurityError(`Invalid column name in WHERE clause: ${key}`, {
+          column: key,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+
       if (value === null) {
         conditions.push(`${key} IS NULL`);
       } else if (value === undefined) {
@@ -119,20 +146,39 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
 
     return {
       clause: conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '',
-      params
+      params,
     };
   }
 
   /**
-   * Build ORDER BY clause
+   * Build ORDER BY clause with column name validation
+   * SECURITY: Validates column name and sort direction to prevent SQL injection
    */
-  protected buildOrderByClause(orderBy?: string, orderDirection: 'ASC' | 'DESC' = 'ASC'): string {
+  protected buildOrderByClause(
+    orderBy?: string,
+    orderDirection: 'ASC' | 'DESC' = 'ASC'
+  ): string {
     if (!orderBy) return '';
 
-    // Validate column name to prevent SQL injection
-    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(orderBy)) {
-      logger.warn(`Invalid order by column: ${orderBy}`);
-      return '';
+    // SECURITY: Validate column name to prevent SQL injection
+    try {
+      SecurityValidator.validateColumnName(orderBy);
+    } catch (error) {
+      logger.warn(`Invalid ORDER BY column: ${orderBy}`, {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      throw new SecurityError(`Invalid ORDER BY column: ${orderBy}`, {
+        column: orderBy,
+      });
+    }
+
+    // SECURITY: Validate sort direction
+    try {
+      SecurityValidator.validateSortDirection(orderDirection);
+    } catch {
+      throw new SecurityError(`Invalid sort direction: ${orderDirection}`, {
+        direction: orderDirection,
+      });
     }
 
     return `ORDER BY ${orderBy} ${orderDirection}`;
@@ -141,7 +187,10 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
   /**
    * Build LIMIT/OFFSET clause
    */
-  protected buildLimitClause(limit?: number, offset?: number): { clause: string; params: any[] } {
+  protected buildLimitClause(
+    limit?: number,
+    offset?: number
+  ): { clause: string; params: any[] } {
     const parts: string[] = [];
     const params: any[] = [];
 
@@ -157,7 +206,7 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
 
     return {
       clause: parts.join(' '),
-      params
+      params,
     };
   }
 
@@ -178,7 +227,10 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
     where?: Record<string, any>;
   }): Promise<T[]> {
     const whereClause = this.buildWhereClause(options?.where || {});
-    const orderByClause = this.buildOrderByClause(options?.orderBy, options?.orderDirection);
+    const orderByClause = this.buildOrderByClause(
+      options?.orderBy,
+      options?.orderDirection
+    );
     const limitClause = this.buildLimitClause(options?.limit, options?.offset);
 
     const sql = `
@@ -205,14 +257,20 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
     return this.executeQueryOne<T>(sql, whereClause.params);
   }
 
-  async findBy(criteria: Record<string, any>, options?: {
-    limit?: number;
-    offset?: number;
-    orderBy?: string;
-    orderDirection?: 'ASC' | 'DESC';
-  }): Promise<T[]> {
+  async findBy(
+    criteria: Record<string, any>,
+    options?: {
+      limit?: number;
+      offset?: number;
+      orderBy?: string;
+      orderDirection?: 'ASC' | 'DESC';
+    }
+  ): Promise<T[]> {
     const whereClause = this.buildWhereClause(criteria);
-    const orderByClause = this.buildOrderByClause(options?.orderBy, options?.orderDirection);
+    const orderByClause = this.buildOrderByClause(
+      options?.orderBy,
+      options?.orderDirection
+    );
     const limitClause = this.buildLimitClause(options?.limit, options?.offset);
 
     const sql = `
@@ -227,7 +285,10 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
     return this.executeQuery<T>(sql, params);
   }
 
-  async updateBy(criteria: Record<string, any>, data: TUpdateData): Promise<number> {
+  async updateBy(
+    criteria: Record<string, any>,
+    data: TUpdateData
+  ): Promise<number> {
     const whereClause = this.buildWhereClause(criteria);
 
     if (!whereClause.clause) {
@@ -239,8 +300,32 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
       return 0;
     }
 
-    const setClause = updateFields.map(field => `${field} = ?`).join(', ');
+    // SECURITY: Validate all column names in SET clause
+    for (const field of updateFields) {
+      try {
+        SecurityValidator.validateColumnName(field);
+      } catch (error) {
+        throw new SecurityError(
+          `Invalid column name in UPDATE SET clause: ${field}`,
+          {
+            column: field,
+            error: error instanceof Error ? error.message : 'Unknown error',
+          }
+        );
+      }
+    }
+
+    const setClause = updateFields.map((field) => `${field} = ?`).join(', ');
     const updateParams = Object.values(data as Record<string, any>);
+
+    // SECURITY: Validate table name
+    try {
+      SecurityValidator.validateTableName(this.tableName);
+    } catch {
+      throw new SecurityError(`Invalid table name: ${this.tableName}`, {
+        table: this.tableName,
+      });
+    }
 
     const sql = `
       UPDATE ${this.tableName}
@@ -278,7 +363,10 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
       ${whereClause.clause}
     `;
 
-    const result = this.executeQueryOne<{ count: number }>(sql, whereClause.params);
+    const result = this.executeQueryOne<{ count: number }>(
+      sql,
+      whereClause.params
+    );
     return result?.count || 0;
   }
 
@@ -292,7 +380,10 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
     return this.executeQuery<R>(sql, params);
   }
 
-  async rawQueryOne<R = any>(sql: string, params: any[] = []): Promise<R | null> {
+  async rawQueryOne<R = any>(
+    sql: string,
+    params: any[] = []
+  ): Promise<R | null> {
     return this.executeQueryOne<R>(sql, params);
   }
 
@@ -340,7 +431,9 @@ export abstract class BaseRepository<T, TCreateData = Partial<T>, TUpdateData = 
    * breaking atomicity guarantees.
    */
   async transactionAsync<R>(callback: () => Promise<R>): Promise<R> {
-    logger.warn('transactionAsync is deprecated and unsafe - use synchronous transaction() instead');
+    logger.warn(
+      'transactionAsync is deprecated and unsafe - use synchronous transaction() instead'
+    );
 
     const db = (this.db as any).db;
     db.prepare('BEGIN').run();

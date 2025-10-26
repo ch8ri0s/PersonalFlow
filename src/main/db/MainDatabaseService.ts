@@ -8,6 +8,7 @@ import { getDatabaseConstructor } from '../../database/sqliteLoader';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
+import { SecurityValidator } from '../../utils/securityValidation';
 
 export class MainDatabaseService {
   private _db: BetterSqlite3.Database | null = null;
@@ -159,11 +160,25 @@ export class MainDatabaseService {
       this._db.prepare('BEGIN IMMEDIATE').run();
       logger.debug('Transaction started');
     } else {
-      // Nested transaction - use savepoint
-      const savepoint = `sp_${Date.now()}_${this.transactionDepth}`;
+      // Nested transaction - use savepoint with validated name
+      const timestamp = Date.now();
+      const depth = this.transactionDepth;
+
+      // Ensure transactionDepth is a valid number
+      if (!Number.isInteger(depth) || depth < 0) {
+        throw new Error(`Invalid transaction depth: ${depth}`);
+      }
+
+      const savepoint = `sp_${timestamp}_${depth}`;
+
+      // Validate savepoint name to prevent SQL injection
+      SecurityValidator.validateSavepointName(savepoint);
+
       this._db.prepare(`SAVEPOINT ${savepoint}`).run();
       this.savepoints.push(savepoint);
-      logger.debug(`Savepoint created: ${savepoint}`, { depth: this.transactionDepth });
+      logger.debug(`Savepoint created: ${savepoint}`, {
+        depth: this.transactionDepth,
+      });
     }
 
     this.transactionDepth++;
@@ -192,8 +207,12 @@ export class MainDatabaseService {
       // Release savepoint for nested transaction
       const savepoint = this.savepoints.pop();
       if (savepoint) {
+        // Validate savepoint name before using in SQL
+        SecurityValidator.validateSavepointName(savepoint);
         this._db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-        logger.debug(`Savepoint released: ${savepoint}`, { depth: this.transactionDepth });
+        logger.debug(`Savepoint released: ${savepoint}`, {
+          depth: this.transactionDepth,
+        });
       }
     }
   }
@@ -221,10 +240,14 @@ export class MainDatabaseService {
       // Rollback to savepoint for nested transaction
       const savepoint = this.savepoints.pop();
       if (savepoint) {
+        // Validate savepoint name before using in SQL
+        SecurityValidator.validateSavepointName(savepoint);
         this._db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
         // Note: Rolling back to a savepoint doesn't release it, so we need to release it
         this._db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-        logger.debug(`Rolled back to savepoint: ${savepoint}`, { depth: this.transactionDepth });
+        logger.debug(`Rolled back to savepoint: ${savepoint}`, {
+          depth: this.transactionDepth,
+        });
       }
     }
   }

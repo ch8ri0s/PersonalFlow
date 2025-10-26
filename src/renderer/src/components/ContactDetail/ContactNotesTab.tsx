@@ -14,7 +14,7 @@ interface ContactNotesTabProps {
   onNotesUpdate: () => Promise<void>;
 }
 
-// eslint-disable-next-line complexity, max-lines-per-function
+// eslint-disable-next-line max-lines-per-function
 export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
   contact,
   notes,

@@ -8,7 +8,7 @@ import { logger } from '../../utils/logger';
 /**
  * Synchronize contact methods for a given contact and method type
  */
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity, max-depth
+ 
 export const syncContactMethods = async (
   contactId: string,
   methodType: string,
@@ -114,7 +114,7 @@ export const syncContactMethods = async (
 /**
  * Synchronize contact methods with subtypes (e.g., phone numbers with mobile/work)
  */
-// eslint-disable-next-line complexity
+ 
 export const syncContactMethodsWithSubtype = async (
   contactId: string,
   methodType: string,

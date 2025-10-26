@@ -24,8 +24,8 @@ export interface InformationStepProps {
   onChange?: (data: any) => void;
 }
 
-/* eslint-disable max-lines-per-function, complexity -- UI component with extensive form handling requires high complexity */
-/* eslint-disable max-lines-per-function, complexity, no-useless-escape */
+ 
+/* eslint-disable max-lines-per-function, complexity */
 export const InformationStep: React.FC<InformationStepProps> = ({
   contactData,
   mode,
@@ -87,7 +87,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     }
   }, [formData, onChange, errors]);
 
-  /* eslint-disable-next-line complexity -- Form validation inherently requires checking multiple conditions */
+   
   const validateForm = useCallback(() => {
     const newErrors: Record<string, string> = {};
 

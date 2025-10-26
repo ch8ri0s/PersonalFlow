@@ -447,8 +447,6 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
       <ReactFlowGraph
         data={graphData}
         options={graphOptions}
-        width={dimensions.width}
-        height={dimensions.height}
         onNodeClick={handleNodeClick}
       />
       

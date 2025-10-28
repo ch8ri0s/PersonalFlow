@@ -285,8 +285,8 @@ export async function registerHandlersWithFactory(
   const startTime = Date.now();
 
   // Initialize user session (create default user if needed)
-  if (services.userService) {
-    await userSessionManager.initializeCurrentUser(services.userService as any);
+  if (services.kgUserService) {
+    await userSessionManager.initializeCurrentUser(services.kgUserService);
   }
 
   // Create factory instance with user session manager

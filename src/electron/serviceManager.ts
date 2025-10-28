@@ -49,6 +49,265 @@ let isInitializing = false;
 let initializationComplete = false;
 
 /**
+ * Initialize database and supporting services
+ */
+async function initializeDatabaseAndSupport(db: MainDatabaseService): Promise<{
+  transactionManager: TransactionManager;
+  validationService: ValidationService;
+  htmlParserService: HTMLParserService;
+  structuredOutputValidator: StructuredOutputValidator;
+}> {
+  const transactionManager = new TransactionManager(db as any);
+  const validationService = new ValidationService();
+
+  const htmlParserService = new HTMLParserService();
+  await htmlParserService.initialize();
+  logger.info('HTMLParserService initialized');
+
+  const structuredOutputValidator = new StructuredOutputValidator();
+  await structuredOutputValidator.initialize();
+  logger.info('StructuredOutputValidator initialized');
+
+  return { transactionManager, validationService, htmlParserService, structuredOutputValidator };
+}
+
+/**
+ * Initialize core KG services (Entity, Relationship, Search)
+ */
+async function initializeCoreKgServices(db: MainDatabaseService): Promise<{
+  kgEntityService: EntityService;
+  kgRelationshipService: RelationshipService;
+  kgSearchService: SearchService;
+}> {
+  const kgEntityService = new EntityService(db as any);
+  await kgEntityService.initialize();
+  logger.info('EntityService initialized');
+
+  const kgRelationshipService = new RelationshipService(db as any);
+  await kgRelationshipService.initialize();
+  logger.info('RelationshipService initialized');
+
+  const kgSearchService = new SearchService(db as any);
+  await kgSearchService.initialize();
+  logger.info('SearchService initialized');
+
+  return { kgEntityService, kgRelationshipService, kgSearchService };
+}
+
+/**
+ * Initialize AI and intelligence services
+ */
+async function initializeIntelligenceServices(
+  db: MainDatabaseService,
+  kgEntityService: EntityService,
+  kgRelationshipService: RelationshipService,
+  kgSearchService: SearchService,
+  htmlParserService: HTMLParserService,
+  structuredOutputValidator: StructuredOutputValidator
+): Promise<{
+  transformersService: TransformersService;
+  kgIntelligenceService: IntelligenceService;
+}> {
+  const transformersService = new TransformersService(db as any, {
+    useLocalModels: true,
+    embeddingModel: 'Xenova/all-MiniLM-L6-v2',
+    textModel: 'Xenova/flan-t5-base',
+    cacheModels: true,
+    modelsPath: path.join(app.getPath('userData'), 'models'),
+  });
+  await transformersService.initialize();
+  logger.info('TransformersService initialized with upgraded Flan-T5-base model');
+
+  const kgIntelligenceService = new IntelligenceService(
+    db as any,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    transformersService,
+    htmlParserService,
+    structuredOutputValidator
+  );
+  await kgIntelligenceService.initialize();
+  logger.info('IntelligenceService initialized');
+
+  return { transformersService, kgIntelligenceService };
+}
+
+/**
+ * Initialize workflow services
+ */
+async function initializeWorkflowServices(
+  db: MainDatabaseService,
+  kgEntityService: EntityService,
+  kgRelationshipService: RelationshipService,
+  kgSearchService: SearchService,
+  kgIntelligenceService: IntelligenceService,
+  transactionManager: TransactionManager,
+  validationService: ValidationService,
+  opikService: OpikService
+): Promise<{
+  kgWorkflowService: WorkflowService;
+  kgEntityMergeService: EntityMergeService;
+  kgContactWorkflowService: ContactWorkflowService;
+}> {
+  const kgWorkflowService = new WorkflowService(
+    db as any,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    kgIntelligenceService
+  );
+  await kgWorkflowService.initialize();
+  logger.info('WorkflowService initialized');
+
+  const kgEntityMergeService = new EntityMergeService(
+    db as any,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    transactionManager
+  );
+  await kgEntityMergeService.initialize();
+  logger.info('EntityMergeService initialized');
+
+  const kgContactWorkflowService = new ContactWorkflowService(
+    db as any,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    validationService,
+    transactionManager,
+    opikService
+  );
+  await kgContactWorkflowService.initialize();
+  logger.info('ContactWorkflowService initialized');
+
+  return { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService };
+}
+
+/**
+ * Initialize user and settings services
+ */
+async function initializeUserServices(
+  db: MainDatabaseService,
+  kgEntityService: EntityService,
+  transactionManager: TransactionManager
+): Promise<{
+  kgSettingsService: SettingsService;
+  kgUserService: UserService;
+}> {
+  const kgSettingsService = new SettingsService(
+    db as any,
+    kgEntityService,
+    transactionManager
+  );
+  await kgSettingsService.initialize();
+  logger.info('SettingsService initialized');
+
+  const kgUserService = new UserService(
+    db as any,
+    kgEntityService,
+    kgSettingsService
+  );
+  await kgUserService.initialize();
+  logger.info('UserService initialized');
+
+  return { kgSettingsService, kgUserService };
+}
+
+/**
+ * Initialize integration services
+ */
+async function initializeIntegrationServices(
+  kgEntityService: EntityService,
+  kgRelationshipService: RelationshipService,
+  kgSearchService: SearchService,
+  kgSettingsService: SettingsService,
+  transactionManager: TransactionManager,
+  db: MainDatabaseService
+): Promise<{
+  gmailService: GmailService;
+  linkedinService: LinkedInService;
+  opikService: OpikService;
+  postHogService: PostHogService;
+  appleSyncService: AppleContactsSyncService;
+}> {
+  const gmailService = new GmailService(kgEntityService, kgSettingsService);
+  await gmailService.initialize();
+  logger.info('GmailService initialized (KG-compatible)');
+
+  const linkedinService = new LinkedInService(kgEntityService, kgSettingsService);
+  await linkedinService.initialize();
+  logger.info('LinkedInService initialized (KG-compatible)');
+
+  const opikService = new OpikService(kgEntityService, kgSettingsService);
+  await opikService.initialize();
+  logger.info('OpikService initialized (KG-compatible)');
+
+  const postHogService = new PostHogService(kgEntityService, kgSettingsService);
+  await postHogService.initialize();
+  logger.info('PostHogService initialized (KG-compatible)');
+
+  const appleSyncService = new AppleContactsSyncService(
+    db as any,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    transactionManager,
+    new PlatformChecker()
+  );
+  await appleSyncService.initialize();
+  logger.info('AppleContactsSyncService initialized (KG-compatible)');
+
+  return { gmailService, linkedinService, opikService, postHogService, appleSyncService };
+}
+
+/**
+ * Create the Services object with all initialized services
+ */
+function createServicesObject(
+  db: MainDatabaseService,
+  kgEntityService: EntityService,
+  kgRelationshipService: RelationshipService,
+  kgSearchService: SearchService,
+  kgIntelligenceService: IntelligenceService,
+  kgWorkflowService: WorkflowService,
+  kgEntityMergeService: EntityMergeService,
+  kgContactWorkflowService: ContactWorkflowService,
+  kgSettingsService: SettingsService,
+  kgUserService: UserService,
+  gmailService: GmailService,
+  linkedinService: LinkedInService,
+  opikService: OpikService,
+  postHogService: PostHogService,
+  appleSyncService: AppleContactsSyncService
+): Services {
+  return {
+    // Core Infrastructure
+    db: db as any,
+    opikService: opikService as any,
+
+    // THE 7 CORE KNOWLEDGE GRAPH SERVICES
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    kgIntelligenceService,
+    kgWorkflowService,
+    kgEntityMergeService,
+    kgContactWorkflowService,
+    kgSettingsService,
+    kgUserService,
+
+    // INTEGRATION SERVICES
+    appleSyncService: appleSyncService as any,
+    postHogAnalyticsService: postHogService as any,
+    gmailService: gmailService as any,
+    linkedInService: linkedinService as any,
+    analyticsService: null, // TODO: Migrate to KG-based analytics
+  } as Services;
+}
+
+/**
  * Initialize ONLY the 7 core Knowledge Graph services
  */
 export async function initializeServices(): Promise<Services> {
@@ -70,188 +329,66 @@ export async function initializeServices(): Promise<Services> {
   try {
     logger.info('Starting Knowledge Graph service initialization...');
 
-    // Initialize AI configuration first
+    // Phase 1: AI config and database
     initializeAIConfig();
     logger.info('AI configuration initialized');
 
-    // Initialize database using canonical path from appSetup
     const db = new MainDatabaseService(paths.dbPath);
     await db.initialize();
     logger.info('Database initialized', { path: paths.dbPath });
 
-    // Initialize transaction manager and validation service
-    const transactionManager = new TransactionManager(db as any);
-    const validationService = new ValidationService();
+    // Phase 2: Supporting services
+    const { transactionManager, validationService, htmlParserService, structuredOutputValidator } =
+      await initializeDatabaseAndSupport(db);
 
-    // Initialize HTML parser and structured output validator
-    const htmlParserService = new HTMLParserService();
-    await htmlParserService.initialize();
-    logger.info('HTMLParserService initialized');
+    // Phase 3: Core KG services
+    const { kgEntityService, kgRelationshipService, kgSearchService } =
+      await initializeCoreKgServices(db);
 
-    const structuredOutputValidator = new StructuredOutputValidator();
-    await structuredOutputValidator.initialize();
-    logger.info('StructuredOutputValidator initialized');
-
-    // Initialize the 7 core KG services with correct constructor parameters
-    const kgEntityService = new EntityService(db as any);
-    await kgEntityService.initialize();
-    logger.info('EntityService initialized');
-
-    const kgRelationshipService = new RelationshipService(db as any);
-    await kgRelationshipService.initialize();
-    logger.info('RelationshipService initialized');
-
-    const kgSearchService = new SearchService(db as any);
-    await kgSearchService.initialize();
-    logger.info('SearchService initialized');
-
-    // Initialize TransformersService with upgraded models
-    const transformersService = new TransformersService(db as any, {
-      useLocalModels: true,
-      embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-      textModel: 'Xenova/flan-t5-base',
-      cacheModels: true,
-      modelsPath: path.join(app.getPath('userData'), 'models'),
-    });
-    await transformersService.initialize();
-    logger.info(
-      'TransformersService initialized with upgraded Flan-T5-base model'
-    );
-
-    const kgIntelligenceService = new IntelligenceService(
-      db as any,
+    // Phase 4: Intelligence services
+    const { transformersService, kgIntelligenceService } = await initializeIntelligenceServices(
+      db,
       kgEntityService,
       kgRelationshipService,
       kgSearchService,
-      transformersService,
       htmlParserService,
       structuredOutputValidator
     );
-    await kgIntelligenceService.initialize();
-    logger.info('IntelligenceService initialized');
 
-    const kgWorkflowService = new WorkflowService(
-      db as any,
-      kgEntityService,
-      kgRelationshipService,
-      kgSearchService,
-      kgIntelligenceService
-    );
-    await kgWorkflowService.initialize();
-    logger.info('WorkflowService initialized');
-
-    // Initialize EntityMergeService (workflow-specific service following SOLID)
-    const kgEntityMergeService = new EntityMergeService(
-      db as any,
-      kgEntityService,
-      kgRelationshipService,
-      kgSearchService,
-      transactionManager
-    );
-    await kgEntityMergeService.initialize();
-    logger.info('EntityMergeService initialized');
-
-    const kgSettingsService = new SettingsService(
-      db as any,
+    // Phase 5: User services
+    const { kgSettingsService, kgUserService } = await initializeUserServices(
+      db,
       kgEntityService,
       transactionManager
     );
-    await kgSettingsService.initialize();
-    logger.info('SettingsService initialized');
 
-    const kgUserService = new UserService(
-      db as any,
-      kgEntityService,
-      kgSettingsService
-    );
-    await kgUserService.initialize();
-    logger.info('UserService initialized');
+    // Phase 6: Integration services
+    const { gmailService, linkedinService, opikService, postHogService, appleSyncService } =
+      await initializeIntegrationServices(
+        kgEntityService,
+        kgRelationshipService,
+        kgSearchService,
+        kgSettingsService,
+        transactionManager,
+        db
+      );
 
-    // Initialize integration services (KG-compatible)
-    const gmailService = new GmailService(kgEntityService, kgSettingsService);
-    await gmailService.initialize();
-    logger.info('GmailService initialized (KG-compatible)');
+    // Phase 7: Workflow services (after opikService)
+    const { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService } =
+      await initializeWorkflowServices(
+        db,
+        kgEntityService,
+        kgRelationshipService,
+        kgSearchService,
+        kgIntelligenceService,
+        transactionManager,
+        validationService,
+        opikService
+      );
 
-    const linkedinService = new LinkedInService(kgEntityService, kgSettingsService);
-    await linkedinService.initialize();
-    logger.info('LinkedInService initialized (KG-compatible)');
-
-    const opikService = new OpikService(kgEntityService, kgSettingsService);
-    await opikService.initialize();
-    logger.info('OpikService initialized (KG-compatible)');
-
-    // Initialize ContactWorkflowService (workflow-specific service following SOLID)
-    // Must be initialized after OpikService since it depends on it
-    const kgContactWorkflowService = new ContactWorkflowService(
-      db as any,
-      kgEntityService,
-      kgRelationshipService,
-      kgSearchService,
-      validationService,
-      transactionManager,
-      opikService
-    );
-    await kgContactWorkflowService.initialize();
-    logger.info('ContactWorkflowService initialized');
-
-    const postHogService = new PostHogService(kgEntityService, kgSettingsService);
-    await postHogService.initialize();
-    logger.info('PostHogService initialized (KG-compatible)');
-
-    // Initialize Apple Contacts Sync Service (KG-compatible)
-    const appleSyncService = new AppleContactsSyncService(
-      db as any,
-      kgEntityService,
-      kgRelationshipService,
-      kgSearchService,
-      transactionManager,
-      new PlatformChecker()
-    );
-    await appleSyncService.initialize();
-    logger.info('AppleContactsSyncService initialized (KG-compatible)');
-
-    // Create the services object with ONLY KG services
-    services = {
-      db: db as any,
-
-      // Legacy service fields (kept as null to avoid breaking existing code)
-      settingsService: null,
-      userService: null,
-      contactService: null,
-      knowledgeGraphService: null,
-      aiService: null,
-      syncService: null,
-      publicLinkedInScraperService: null,
-      paymentService: null,
-      reportingService: null,
-      transformersService: null,
-      agentManager: null,
-      contactEnhancementService: null,
-      contactIntelligenceService: null,
-      analyticsService: null,
-      postHogAnalyticsService: postHogService as any,
-      gmailService: gmailService as any,
-      linkedInService: linkedinService as any,
-      biometricAuthenticationService: null,
-      relationshipIntelligenceService: null,
-      opikService: opikService as any,
-      promptManager: null,
-      companyService: null,
-      companyExtractionService: null,
-      companyDeduplicationService: null,
-      contactCreationMonitoringService: null,
-      embeddingsService: null,
-      vectorStoreService: null,
-      contactVectorDeduplicationService: null,
-      contactDeduplicationService: null,
-      contactWorkflowOrchestrator: null,
-      secureStorageService: null,
-      reminderService: null,
-      taggingService: null,
-      companyIntelligenceService: null,
-      relationshipService: null,
-
-      // The 7 CORE Knowledge Graph Services - THE ONLY SERVICES THAT MATTER
+    // Phase 8: Create services object
+    services = createServicesObject(
+      db,
       kgEntityService,
       kgRelationshipService,
       kgSearchService,
@@ -261,10 +398,12 @@ export async function initializeServices(): Promise<Services> {
       kgContactWorkflowService,
       kgSettingsService,
       kgUserService,
-
-      // Integration service
-      appleSyncService: appleSyncService as any,
-    } as Services;
+      gmailService,
+      linkedinService,
+      opikService,
+      postHogService,
+      appleSyncService
+    );
 
     initializationComplete = true;
     logger.info(

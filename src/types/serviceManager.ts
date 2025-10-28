@@ -29,11 +29,6 @@ export interface Services {
   gmailService: any | null;            // Gmail integration
   linkedInService: any | null;         // LinkedIn integration
   analyticsService: any | null;        // Analytics service
-
-  // Legacy Services (still referenced in code - TODO: migrate to KG services)
-  contactService: any | null;          // Legacy contact service
-  settingsService: any | null;         // Legacy settings service (use kgSettingsService)
-  userService: any | null;             // Legacy user service (use kgUserService)
 }
 
 /**

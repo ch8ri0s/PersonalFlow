@@ -98,12 +98,13 @@ async function initializeEmbeddings(): Promise<void> {
     logger.warn('Services not initialized, skipping embeddings initialization');
     return;
   }
-  const contactService = servicesAny.contactService;
-  if (contactService && typeof contactService.getAll === 'function') {
+  const entityService = servicesAny.kgEntityService;
+  if (entityService && typeof entityService.findByType === 'function') {
     const { EmbeddingCoordinator } = await import(
       '../electron/services/EmbeddingCoordinator'
     );
-    const contactsResult = await contactService.getAll();
+    // Get all Contact entities from the Knowledge Graph
+    const contactsResult = await entityService.findByType('Contact');
     if (contactsResult.success && contactsResult.data) {
       // Smart backfill that skips contacts that already have embeddings
       void EmbeddingCoordinator.backfillThrottled(contactsResult.data);

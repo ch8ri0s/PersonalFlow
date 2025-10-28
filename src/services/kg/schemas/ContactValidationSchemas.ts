@@ -4,7 +4,6 @@
  */
 
 import { z } from 'zod';
-import { parsePhoneNumber } from 'libphonenumber-js';
 
 // ============================================================================
 // Regional Configuration
@@ -274,6 +273,18 @@ export const TagSchema = z
   );
 
 /**
+ * Video Account Field Schema
+ */
+export const VideoAccountFieldSchema = z.object({
+  platform: z.enum(['zoom', 'teams', 'google_meet', 'webex', 'other']),
+  account_id: z.string().min(1, 'Account ID is required'),
+  personal_link: z.string().url('Invalid URL').optional(),
+  display_name: z.string().max(100, 'Display name too long').optional(),
+  is_primary: z.boolean().optional().default(false),
+  type: z.enum(['personal', 'work']).optional().default('work'),
+});
+
+/**
  * Complete Contact Form Data Schema
  */
 export function createContactFormSchema(context: ValidationContext = {}) {
@@ -322,6 +333,23 @@ export function createContactFormSchema(context: ValidationContext = {}) {
           return primaryCount <= 1;
         },
         { message: 'Only one phone can be marked as primary' }
+      ),
+
+    // Video conference accounts
+    video_accounts: z
+      .array(VideoAccountFieldSchema)
+      .max(5, 'Maximum 5 video accounts allowed')
+      .optional()
+      .nullable()
+      .default([])
+      .transform((val) => val ?? []) // Convert null/undefined to empty array
+      .refine(
+        (accounts) => {
+          // At most one primary video account
+          const primaryCount = accounts.filter((a) => a.is_primary).length;
+          return primaryCount <= 1;
+        },
+        { message: 'Only one video account can be marked as primary' }
       ),
 
     // Professional information - snake_case
@@ -415,13 +443,19 @@ export const ContactEntitySchema = z
     bio: z.string().optional(),
     location: z.string().optional(),
     avatar_url: z.string().optional(),
-    // Arrays for contact methods (stored in Contact entity properties)
-    emails: z.array(z.any()).optional(), // Permissive array validation
-    phones: z.array(z.any()).optional(), // Permissive array validation
-    tags: z.array(z.string()).optional(),
-    meeting_ids: z.array(z.string()).optional(),
   })
-  .passthrough(); // Allow all additional properties
+  .passthrough() // Allow all additional properties (including emails, phones, video_accounts arrays)
+  .transform((data) => {
+    // Post-process arrays: convert undefined/null to empty arrays
+    return {
+      ...data,
+      emails: data.emails ?? [],
+      phones: data.phones ?? [],
+      video_accounts: data.video_accounts ?? [],
+      tags: data.tags ?? [],
+      meeting_ids: data.meeting_ids ?? [],
+    };
+  });
 
 /**
  * Email Entity Schema

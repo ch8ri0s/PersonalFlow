@@ -657,7 +657,14 @@ export class ValidationService {
     try {
       switch (type) {
         case 'Contact':
-          return this.validateWithZod(ContactEntitySchema, data);
+          const contactValidation = this.validateWithZod(ContactEntitySchema, data);
+          // Log validation to ensure it's being used
+          logger.debug('Contact validation executed', {
+            isValid: contactValidation.isValid,
+            errorCount: contactValidation.errors.length,
+            fields: Object.keys(data),
+          });
+          return contactValidation;
 
         case 'Company':
           return this.validateWithZod(CompanyEntitySchema, data);
@@ -716,7 +723,7 @@ export class ValidationService {
    */
   private detectUnexpectedFields(type: EntityType, data: any): void {
     const expectedFieldsByType: Record<string, string[]> = {
-      Contact: ['first_name', 'last_name', 'full_name', 'email', 'phone', 'company', 'job_title', 'title', 'linkedin_url', 'twitter_handle', 'bio', 'location', 'avatar_url', 'notes', 'source', 'source_id', 'emails', 'phones', 'tags', 'meeting_ids'],
+      Contact: ['first_name', 'last_name', 'full_name', 'email', 'phone', 'company', 'job_title', 'title', 'linkedin_url', 'twitter_handle', 'bio', 'location', 'avatar_url', 'notes', 'source', 'source_id', 'emails', 'phones', 'video_accounts', 'tags', 'meeting_ids', 'meetingIds'],
       Company: ['name', 'company_name', 'website', 'domain', 'industry', 'size', 'founded', 'founded_year', 'employee_count', 'description'],
       Email: ['address', 'type', 'is_primary', 'is_verified', 'verified'],
       Phone: ['number', 'type', 'country_code', 'is_primary'],
@@ -739,7 +746,7 @@ export class ValidationService {
         );
 
         if (hasSuspiciousContent) {
-          console.warn(`Unexpected field '${field}' with suspicious content detected in ${type} entity validation`);
+          logger.warn(`Unexpected field '${field}' with suspicious content detected in ${type} entity validation`);
         }
       }
     }

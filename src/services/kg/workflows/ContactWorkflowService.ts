@@ -36,6 +36,15 @@ export interface ContactCreationWorkflowOptions {
       is_primary?: boolean;
       country_code?: string;
     }>;
+    // Video account fields
+    video_accounts?: Array<{
+      platform: 'zoom' | 'teams' | 'google_meet' | 'webex' | 'other';
+      account_id: string;
+      personal_link?: string;
+      display_name?: string;
+      is_primary?: boolean;
+      type?: 'personal' | 'work';
+    }>;
     // Company field
     company?: string;
     company_id?: string;
@@ -323,6 +332,8 @@ export class ContactWorkflowService extends BaseService {
             emails: contact_data.emails,
             phone: contact_data.phone,
             phones: contact_data.phones,
+            // Video accounts
+            video_accounts: contact_data.video_accounts,
             // Accept job_title OR title (frontend uses job_title, some legacy code uses title)
             title: contact_data.title || contact_data.job_title,
             job_title: contact_data.job_title || contact_data.title,
@@ -350,8 +361,9 @@ export class ContactWorkflowService extends BaseService {
               contactData: contact_data,
               operation: 'createContact',
               error: contactResult.error,
+              fullResult: contactResult,
             });
-            throw new DatabaseError('Failed to create contact entity', {
+            throw new DatabaseError(`Failed to create contact entity: ${contactResult.error || 'Unknown error'}`, {
               contactData: {
                 firstName: contact_data.first_name,
                 lastName: contact_data.last_name,
@@ -704,7 +716,85 @@ export class ContactWorkflowService extends BaseService {
       }
     }
 
-    // Meeting relationships
+    // Video account relationships (if provided in video_accounts array)
+    if (
+      contact.properties.video_accounts &&
+      Array.isArray(contact.properties.video_accounts)
+    ) {
+      for (const videoData of contact.properties.video_accounts) {
+        // Create VideoConferenceAccount entity
+        const videoResult = await this.entityService.createEntity({
+          type: 'VideoConferenceAccount',
+          data: {
+            platform: videoData.platform,
+            account_id: videoData.account_id,
+            personal_link: videoData.personal_link,
+            display_name: videoData.display_name,
+            type: videoData.type || 'work',
+            is_active: true,
+          },
+          userId,
+        });
+
+        if (videoResult.data) {
+          // Create relationship
+          const relationResult = await this.relationshipService.createRelation({
+            from: contact.id,
+            to: videoResult.data.id,
+            type: 'has_video_account',
+            properties: {
+              is_primary: videoData.is_primary || false,
+              type: videoData.type || 'work',
+            },
+            userId,
+          });
+
+          if (relationResult.data) {
+            createdRelations.push(relationResult.data);
+          } else {
+            logger.error(
+              'Failed to create video account relationship during contact creation',
+              {
+                contactId: contact.id,
+                videoAccountId: videoResult.data.id,
+                platform: videoData.platform,
+                operation: 'createContactRelations',
+                error: relationResult.error,
+              }
+            );
+            throw new DatabaseError(
+              `Failed to create video account relationship: ${relationResult.error || 'Unknown error'}`,
+              {
+                contactId: contact.id,
+                videoAccountId: videoResult.data.id,
+                operation: 'createContactRelations',
+              }
+            );
+          }
+        } else {
+          logger.error(
+            'Failed to create video account entity during contact creation',
+            {
+              contactId: contact.id,
+              platform: videoData.platform,
+              accountId: videoData.account_id,
+              operation: 'createContactRelations',
+              error: videoResult.error,
+            }
+          );
+          throw new DatabaseError(
+            `Failed to create video account entity: ${videoResult.error || 'Unknown error'}`,
+            {
+              contactId: contact.id,
+              platform: videoData.platform,
+              operation: 'createContactRelations',
+            }
+          );
+        }
+      }
+    }
+
+    // Meeting relationships (legacy support for meetingIds array)
     if (
       contact.properties.meetingIds &&
       Array.isArray(contact.properties.meetingIds)

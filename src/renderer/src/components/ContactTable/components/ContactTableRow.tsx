@@ -24,7 +24,7 @@ interface ContactTableRowProps {
 // Helper functions for modern contact schema
 function getPrimaryEmail(contact: Contact): string {
   if (contact.emails && contact.emails.length > 0) {
-    const primary = contact.emails.find((e) => e.is_primary);
+    const primary = contact.emails.find((e) => e.isPrimary);
     return primary?.email || contact.emails[0].email || '';
   }
   return '';
@@ -32,7 +32,7 @@ function getPrimaryEmail(contact: Contact): string {
 
 function getPrimaryPhone(contact: Contact): string {
   if (contact.phones && contact.phones.length > 0) {
-    const primary = contact.phones.find((p) => p.is_primary);
+    const primary = contact.phones.find((p) => p.isPrimary);
     return primary?.phone || contact.phones[0].phone || '';
   }
   return '';

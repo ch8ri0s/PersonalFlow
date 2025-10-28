@@ -16,7 +16,7 @@ interface ContactDetailHeaderProps {
   isNavigationDisabled: boolean;
 }
 
-// eslint-disable-next-line complexity
+ 
 export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
   contact,
   currentContactIndex,

@@ -101,6 +101,7 @@ export default defineConfig({
             'tests/unit/services/**/*.{test,spec}.{js,ts}',
             'tests/unit/utils/**/*.{test,spec}.{js,ts}',
             'tests/unit/repositories/**/*.{test,spec}.{js,ts}',
+            'tests/unit/database/**/*.{test,spec}.{js,ts}',
             'tests/integration/**/*.{test,spec}.{js,ts}',
             'src/services/**/*.{test,spec}.{js,ts}',
             'src/utils/**/*.{test,spec}.{js,ts}',
@@ -139,6 +140,7 @@ export default defineConfig({
           exclude: [
             // Exclude database integration tests from happy-dom (they need node environment)
             'tests/integration/contact-update-delete.test.ts',
+            'tests/integration/contact-comprehensive-edgecases.test.ts',
           ],
         },
       },

@@ -81,10 +81,10 @@ export function getSqliteModule(): typeof BetterSqlite3 {
   try {
     // Dynamic import based on environment
     if (useMultipleCiphers) {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       return require('better-sqlite3-multiple-ciphers');
     } else {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       return require('better-sqlite3');
     }
   } catch (error) {

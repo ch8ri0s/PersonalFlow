@@ -78,11 +78,11 @@ export const useContactTableActions = ({
             emails: [
               {
                 id: '', // Will be handled by backend
-                contact_id: contactId,
+                contactId: contactId,
                 email: value,
                 type: 'work' as const,
-                is_primary: true,
-                created_at: new Date().toISOString(),
+                isPrimary: true,
+                createdAt: new Date().toISOString(),
               },
             ],
           };
@@ -92,12 +92,12 @@ export const useContactTableActions = ({
             phones: [
               {
                 id: '', // Will be handled by backend
-                contact_id: contactId,
+                contactId: contactId,
                 phone: value,
                 type: 'work' as const,
-                is_primary: true,
-                is_whatsapp: false,
-                created_at: new Date().toISOString(),
+                isPrimary: true,
+                isWhatsapp: false,
+                createdAt: new Date().toISOString(),
               },
             ],
           };

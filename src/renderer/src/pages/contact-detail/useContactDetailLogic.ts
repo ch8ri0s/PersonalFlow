@@ -203,8 +203,8 @@ export function useContactDetailLogic(
 
       try {
         const response = await window.kg.invoke('contact:addNote', {
-          contactId: contact.id,
           ...note,
+          contactId: contact.id,
         });
 
         if (response.success) {

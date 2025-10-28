@@ -5,7 +5,7 @@
  * App settings remain separate and simple.
  */
 /* global performance */
-/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines, max-lines-per-function, @typescript-eslint/no-unused-vars */
+/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines, max-lines-per-function */
 import { logger } from '../utils/logger';
 
 export type EntityType =

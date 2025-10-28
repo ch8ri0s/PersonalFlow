@@ -62,7 +62,7 @@ export const useEntityNotes = ({
     closeAddNoteDialog();
   }, [closeAddNoteDialog]);
 
-  // eslint-disable-next-line max-nested-callbacks
+   
   const handleNoteDeleted = useCallback((noteId: string) => {
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
   }, []);

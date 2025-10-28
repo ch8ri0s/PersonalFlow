@@ -1,25 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
 import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('RelationshipService', () => {
   let relationshipService: RelationshipService;
   let mockDb: any;
 
   beforeEach(() => {
-    // Mock database
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          run: vi.fn().mockReturnValue({ changes: 1 }),
-          get: vi.fn(),
-          all: vi.fn().mockReturnValue([]),
-        }),
-        transaction: vi.fn((fn) => fn),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn(),
-    };
+    // Use shared mock database with Phase 2 transaction support
+    mockDb = createMockDatabase();
 
     relationshipService = new RelationshipService(mockDb as DatabaseService);
   });

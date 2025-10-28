@@ -77,15 +77,18 @@ export class PromptLoader {
     // First, try to get custom prompt from database
     try {
       const services = getServices();
-      if (services && services.settingsService) {
-        const customPrompts = await services.settingsService.get('customPrompts', {});
+      if (services && services.kgSettingsService) {
+        const settingsResult = await services.kgSettingsService.getSettings('system', ['customPrompts']);
+        const customPrompts = settingsResult.success && settingsResult.data
+          ? (settingsResult.data.customPrompts || {})
+          : {};
         const customPromptKey = `${filename}:${promptName}`;
-        
+
         if (customPrompts[customPromptKey]) {
           // Return custom prompt from database
           const config = await this.loadPrompts(filename);
           const originalPrompt = config.prompts[promptName];
-          
+
           if (originalPrompt) {
             return {
               ...originalPrompt,

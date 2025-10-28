@@ -18,7 +18,7 @@ interface ContactEnhancementTabProps {
   onContactUpdate: () => Promise<void>;
 }
 
-// eslint-disable-next-line complexity, max-lines-per-function
+// eslint-disable-next-line max-lines-per-function
 export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
   contact,
   onContactUpdate,

@@ -40,7 +40,7 @@ function contactToModalData(contact: Contact | null): any {
         emailValue = email;
       } else if (email.email) {
         emailValue = email.email;
-        isPrimary = email.is_primary || index === 0;
+        isPrimary = email.isPrimary || index === 0;
       }
 
       if (emailValue) {
@@ -73,7 +73,7 @@ function contactToModalData(contact: Contact | null): any {
         phoneValue = phone;
       } else if (phone.phone) {
         phoneValue = phone.phone;
-        isPrimary = phone.is_primary || index === 0;
+        isPrimary = phone.isPrimary || index === 0;
       }
 
       if (phoneValue) {

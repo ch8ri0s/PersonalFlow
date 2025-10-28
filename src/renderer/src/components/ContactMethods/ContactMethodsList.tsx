@@ -12,7 +12,7 @@ interface ContactMethodsListProps {
   t: (key: string) => string;
 }
 
-// eslint-disable-next-line complexity, max-lines-per-function
+// eslint-disable-next-line max-lines-per-function
 export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
   emails,
   phones,

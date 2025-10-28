@@ -159,8 +159,7 @@ function registerDashboardHandlers(factory: IPCHandlerFactory, services: Service
         };
       }
 
-      const result = await services.kgSearchService.getCompanyDashboard(params);
-      return result;
+      return await services.kgSearchService.getCompanyDashboard(params);
     }
   });
 }

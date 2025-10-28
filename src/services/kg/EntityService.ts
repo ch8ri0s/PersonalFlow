@@ -300,9 +300,9 @@ export class EntityService extends BaseService {
           options.data
         );
 
-        if (!validationResult.isValid) {
+        if (!validationResult.success) {
           throw new Error(
-            `Entity validation failed: ${validationResult.errors.map((e) => e.message).join(', ')}`
+            `Entity validation failed: ${validationResult.error || 'Unknown validation error'}`
           );
         }
 
@@ -530,51 +530,50 @@ export class EntityService extends BaseService {
       async () => {
         const db = (this.db as any).db;
 
-        // ✅ Use transaction for atomicity
+        // 1. Fetch existing entity BEFORE transaction
+        const sql = 'SELECT * FROM entities WHERE id = ?';
+        const stmt = db.prepare(sql);
+        const existingRow = stmt.get(options.id) as any;
+
+        // Application-level filtering for is_current
+        if (!existingRow || existingRow.is_current !== 1) {
+          throw new Error(`Entity ${options.id} not found`);
+        }
+
+        const existing = this.rowToEntity(existingRow);
+        const now = new Date();
+
+        // 2. Deep merge updated data with existing properties
+        const updatedData = options.data
+          ? this.mergeEntityData(existing.properties, options.data)
+          : existing.properties;
+
+        // 3. Validate FINAL merged data BEFORE transaction
+        const validationResult = await this.validationService.validateEntity(
+          existing.type,
+          updatedData
+        );
+
+        if (!validationResult.success) {
+          throw new Error(
+            `Entity validation failed: ${validationResult.error || 'Unknown validation error'}`
+          );
+        }
+
+        // 4. Prepare sanitized data and name BEFORE transaction
+        const sanitizedData = this.validationService.sanitizeEntityData(
+          existing.type,
+          updatedData
+        );
+
+        const updatedName =
+          options.name ||
+          this.extractEntityName(existing.type, sanitizedData);
+
+        // ✅ Use transaction for atomicity - UPDATE ONLY
         try {
           return db.transaction(() => {
-            // 1. Fetch existing entity - WORKAROUND: better-sqlite3 bug with is_current in SELECT WHERE
-            const sql = 'SELECT * FROM entities WHERE id = ?';
-            const stmt = db.prepare(sql);  // Bypass cache
-            const existingRow = stmt.get(options.id) as any;
-
-            // Application-level filtering for is_current
-            if (!existingRow || existingRow.is_current !== 1) {
-              throw new Error(`Entity ${options.id} not found`);
-            }
-
-          const existing = this.rowToEntity(existingRow);
-          const now = new Date();
-
-          // 2. Deep merge updated data with existing properties
-          const updatedData = options.data
-            ? this.mergeEntityData(existing.properties, options.data)
-            : existing.properties;
-
-          // 3. Validate FINAL merged data (synchronous - no await)
-          const validationResult = this.validationService.validateEntity(
-            existing.type,
-            updatedData
-          );
-
-          if (!validationResult.isValid) {
-            throw new Error(
-              `Entity validation failed: ${validationResult.errors.map((e) => e.message).join(', ')}`
-            );
-          }
-
-          // 4. Sanitize merged data (synchronous - no await)
-          const sanitizedData = this.validationService.sanitizeEntityData(
-            existing.type,
-            updatedData
-          );
-
-          // 5. Extract updated name from sanitized data if not explicitly provided
-          const updatedName =
-            options.name ||
-            this.extractEntityName(existing.type, sanitizedData);
-
-          // 6. Update entity - WORKAROUND: Remove is_current from WHERE due to better-sqlite3 bug
+          // 5. Update entity - WORKAROUND: Remove is_current from WHERE due to better-sqlite3 bug
           // We already validated is_current in step 1 with application-level filtering
           const updateSql = `
             UPDATE entities
@@ -759,9 +758,9 @@ export class EntityService extends BaseService {
           options.offset
         );
 
-        if (!paginationResult.isValid) {
+        if (!paginationResult.success) {
           throw new Error(
-            `Pagination validation failed: ${paginationResult.errors.map((e) => e.message).join(', ')}`
+            `Pagination validation failed: ${paginationResult.error || 'Unknown validation error'}`
           );
         }
 
@@ -883,16 +882,16 @@ export class EntityService extends BaseService {
       async () => {
         const db = (this.db as any).db;
 
-        // Step 1: Validate ALL entities BEFORE transaction (validation is synchronous)
+        // Step 1: Validate ALL entities BEFORE transaction
         for (const entityOptions of entities) {
-          const validationResult = this.validationService.validateEntity(
+          const validationResult = await this.validationService.validateEntity(
             entityOptions.type,
             entityOptions.data
           );
 
-          if (!validationResult.isValid) {
+          if (!validationResult.success) {
             throw new Error(
-              `Entity validation failed for ${entityOptions.type}: ${validationResult.errors.map((e) => e.message).join(', ')}`
+              `Entity validation failed for ${entityOptions.type}: ${validationResult.error || 'Unknown validation error'}`
             );
           }
         }
@@ -1003,9 +1002,9 @@ export class EntityService extends BaseService {
           options.offset
         );
 
-        if (!paginationResult.isValid) {
+        if (!paginationResult.success) {
           throw new Error(
-            `Pagination validation failed: ${paginationResult.errors.map((e) => e.message).join(', ')}`
+            `Pagination validation failed: ${paginationResult.error || 'Unknown validation error'}`
           );
         }
 

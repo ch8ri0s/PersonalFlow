@@ -135,6 +135,7 @@
     "migration:pending": "cross-env ELECTRON_RUN_AS_NODE=1 TS_NODE_TRANSPILE_ONLY=1 electron -r ts-node/register src/database/migrationCli.ts pending",
     "migration:executed": "cross-env ELECTRON_RUN_AS_NODE=1 TS_NODE_TRANSPILE_ONLY=1 electron -r ts-node/register src/database/migrationCli.ts executed",
     "migrate": "node scripts/migrate.cjs",
+    "migrate:phase2": "node scripts/migrate-phase2-indexes.cjs",
     "migrate:status": "npm run migration:pending",
     "migration:test": "cross-env ELECTRON_RUN_AS_NODE=1 TS_NODE_TRANSPILE_ONLY=1 electron -r ts-node/register src/database/migrationsTest.ts",
     "test:linkedin-scraper": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-linkedin-scraper.ts",
@@ -200,6 +201,7 @@
     "url": "https://github.com/ch8ri0s/PersonalFlow/issues"
   },
   "dependencies": {
+    "@alloc/quick-lru": "^5.2.0",
     "@modelcontextprotocol/sdk": "^1.18.2",
     "@radix-ui/react-avatar": "^1.1.7",
     "@radix-ui/react-checkbox": "^1.2.3",

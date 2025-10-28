@@ -69,6 +69,9 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       get: (sql: string) => db.prepare(sql).get(),
       all: (sql: string) => db.prepare(sql).all(),
       prepare: (sql: string) => db.prepare(sql),
+      beginTransaction: () => db.exec('BEGIN TRANSACTION'),
+      commit: () => db.exec('COMMIT'),
+      rollback: () => db.exec('ROLLBACK'),
     };
 
     // Initialize services

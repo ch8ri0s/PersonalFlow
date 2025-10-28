@@ -13,15 +13,15 @@ interface ContactModalsProps {
   onUpdateContact: (id: string, data: Partial<Contact>) => Promise<void>;
 }
 
-// eslint-disable-next-line complexity
+ 
 export const ContactModals: React.FC<ContactModalsProps> = ({
   showAddModal,
   showEditModal,
   editingContact,
-  _submitting,
+  submitting: _submitting,
   onCloseModals,
   onCreateContact,
-  _onUpdateContact,
+  onUpdateContact: _onUpdateContact,
 }) => (
   <>
     {showAddModal && (

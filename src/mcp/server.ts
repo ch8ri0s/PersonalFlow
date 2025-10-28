@@ -1,9 +1,28 @@
 #!/usr/bin/env node
 
 /**
- * PersonalFlow MCP Server
- * Exposes backend services for testing and debugging deduplication
+ * PersonalFlow MCP Server (DEPRECATED)
+ *
+ * ⚠️ DEPRECATED: This MCP server uses legacy services and is no longer maintained.
+ * It was designed for testing/debugging contact deduplication with the old service architecture.
+ *
+ * PersonalFlow now uses Knowledge Graph-first architecture with unified KG services.
+ * This file is kept for reference only and will not work with current PersonalFlow versions.
+ *
+ * For KG-based deduplication testing, use:
+ * - IntelligenceService.findDuplicateGroups()
+ * - EntityMergeService.findMergeCandidates()
+ * - SearchService.semanticSearch()
+ *
+ * To remove this file, delete:
+ * - src/mcp/server.ts
+ * - package.json scripts: mcp:build, mcp:start, mcp:dev
  */
+
+// This file is intentionally left non-functional to preserve git history
+process.exit(1); // Exit immediately if accidentally run
+
+/* eslint-disable */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';

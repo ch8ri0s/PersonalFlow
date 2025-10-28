@@ -108,7 +108,8 @@ export async function transformEntityToContact(
       contactId: entity.id,
       email: props.email || props.address || '',
       type: props.type || 'work',
-      isPrimary: props.is_primary === 1 || props.is_primary === true || index === 0,
+      isPrimary:
+        props.is_primary === 1 || props.is_primary === true || index === 0,
       createdAt: row.created_at || new Date().toISOString(),
     } as ContactEmail;
   });
@@ -121,8 +122,10 @@ export async function transformEntityToContact(
       contactId: entity.id,
       phone: props.phone || props.number || '',
       type: props.type || 'work',
-      isPrimary: props.is_primary === 1 || props.is_primary === true || index === 0,
-      isWhatsapp: props.is_whatsapp === 1 || props.is_whatsapp === true || false,
+      isPrimary:
+        props.is_primary === 1 || props.is_primary === true || index === 0,
+      isWhatsapp:
+        props.is_whatsapp === 1 || props.is_whatsapp === true || false,
       createdAt: row.created_at || new Date().toISOString(),
     } as ContactPhone;
   });
@@ -151,8 +154,7 @@ async function fetchRelatedEntities(
         AND (r.is_deleted IS NULL OR r.is_deleted = 0)
     `;
 
-    const rows = await db.all<Entity>(query, [entityId, entityId, relatedType]);
-    return rows;
+    return await db.all<Entity>(query, [entityId, entityId, relatedType]);
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error(`Failed to fetch related ${relatedType} entities:`, error);

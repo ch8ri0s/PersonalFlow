@@ -25,6 +25,10 @@ dist/
 build/
 out/
 
+# Native module caches
+.native-cache/
+node_modules/.native-modules-cache.json
+
 # Electron specific
 .DS_Store
 Thumbs.db

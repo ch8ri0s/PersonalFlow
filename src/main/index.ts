@@ -245,7 +245,11 @@ async function initializeServicesAndHandlers(
     if (services!.kgEntityService && services!.kgSettingsService) {
       try {
         const { initializeConnectors } = await import('../electron/connectorInit');
-        initializeConnectors(services!.kgEntityService, services!.kgSettingsService);
+        initializeConnectors(
+          services!.kgEntityService,
+          services!.kgSettingsService,
+          services!.appleSyncService // Pass Apple Sync Service for macOS
+        );
         logger.info('✅ Data connectors initialized successfully');
       } catch (error) {
         logger.error('Failed to initialize connectors:', error as Error);

@@ -1,0 +1,319 @@
+/**
+ * Apple Contacts Connector
+ * Wraps AppleContactsSyncService in the connector pattern
+ * Provides unified interface for Apple Contacts integration on macOS
+ */
+
+import { BaseDataConnector } from './BaseDataConnector';
+import type {
+  ConnectorMetadata,
+  ConnectorConfig,
+  ValidationResult,
+  AuthState,
+  HealthCheckResult,
+  SyncOptions,
+  SyncResult,
+  ContactData,
+  InteractionData,
+  RateLimitInfo,
+} from './types';
+import type { ServiceResult } from '../../../../types/services';
+import type { AppleContactsSyncService } from '../AppleContactsSyncService';
+import { logger } from '../../../../utils/logger';
+
+export class AppleContactsConnector extends BaseDataConnector {
+  private appleSyncService: AppleContactsSyncService;
+
+  readonly metadata: ConnectorMetadata = {
+    name: 'apple_contacts',
+    displayName: 'Apple Contacts',
+    description: 'Sync contacts with macOS Contacts app',
+    sourceType: 'system',
+    authMethod: 'permission',
+    version: '1.0.0',
+    requiredCredentials: [], // No credentials needed, just permission
+    optionalSettings: ['auto_sync', 'sync_direction'],
+    capabilities: {
+      supportsIncrementalSync: true,
+      supportsRealTimeSync: true,
+      supportsBidirectionalSync: true,
+      supportsPagination: false, // Loads all contacts
+      supportsRemoteSearch: false,
+      supportsWebhooks: false,
+      hasRateLimits: false, // Local system access, no rate limits
+    },
+    icon: 'system',
+    requiredPermissions: ['contacts'],
+    platformRestrictions: ['darwin'], // macOS only
+  };
+
+  constructor(appleSyncService: AppleContactsSyncService) {
+    super();
+    this.appleSyncService = appleSyncService;
+  }
+
+  /**
+   * Validate configuration (no credentials needed for Apple Contacts)
+   */
+  async validate(config: ConnectorConfig): Promise<ValidationResult> {
+    const result: ValidationResult = {
+      valid: true,
+      errors: [],
+      warnings: [],
+    };
+
+    // Check platform
+    if (process.platform !== 'darwin') {
+      result.valid = false;
+      result.errors.push('Apple Contacts is only available on macOS');
+      return result;
+    }
+
+    // Check if service is available
+    const status = await this.appleSyncService.getStatus();
+    if (!status.success) {
+      result.warnings.push('Unable to check Apple Contacts availability');
+    } else if (!status.data?.available) {
+      result.valid = false;
+      result.errors.push(status.data?.reason || 'Apple Contacts not available');
+    }
+
+    return result;
+  }
+
+  /**
+   * Authenticate (request permission to access contacts)
+   */
+  async authenticate(
+    credentials: Record<string, string>
+  ): Promise<ServiceResult<AuthState>> {
+    try {
+      // Check if already authorized
+      const statusResult = await this.appleSyncService.getStatus();
+      if (statusResult.success && statusResult.data?.connected) {
+        return {
+          success: true,
+          data: {
+            authenticated: true,
+            expiresAt: undefined, // System permission doesn't expire
+          },
+        };
+      }
+
+      // Request permission
+      const permissionResult = await this.appleSyncService.requestPermission();
+      if (!permissionResult.success) {
+        return {
+          success: false,
+          error: permissionResult.error || 'Failed to request permission',
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          authenticated: permissionResult.data?.granted || false,
+          expiresAt: undefined,
+        },
+      };
+    } catch (error) {
+      logger.error('Apple Contacts authentication error:', error as Error);
+      return {
+        success: false,
+        error: (error as Error).message,
+      };
+    }
+  }
+
+  /**
+   * Check if authenticated (has permission)
+   */
+  async isAuthenticated(integrationId: string): Promise<boolean> {
+    try {
+      const statusResult = await this.appleSyncService.getStatus();
+      return statusResult.success && (statusResult.data?.connected || false);
+    } catch (error) {
+      logger.error('Apple Contacts auth check error:', error as Error);
+      return false;
+    }
+  }
+
+  /**
+   * Test connection to Apple Contacts
+   */
+  async testConnection(
+    integrationId: string
+  ): Promise<ServiceResult<HealthCheckResult>> {
+    try {
+      const statusResult = await this.appleSyncService.getStatus();
+
+      if (!statusResult.success) {
+        return {
+          success: false,
+          error: statusResult.error || 'Failed to check status',
+        };
+      }
+
+      const isHealthy =
+        statusResult.data?.available && statusResult.data?.connected;
+
+      return {
+        success: true,
+        data: {
+          healthy: isHealthy || false,
+          latency: 0, // Local system, negligible latency
+          message: isHealthy
+            ? 'Connected to Apple Contacts'
+            : statusResult.data?.reason || 'Not connected',
+          lastChecked: new Date(),
+        },
+      };
+    } catch (error) {
+      logger.error('Apple Contacts connection test error:', error as Error);
+      return {
+        success: false,
+        error: (error as Error).message,
+      };
+    }
+  }
+
+  /**
+   * Fetch contacts from Apple Contacts
+   */
+  async fetchData(options: SyncOptions): Promise<ServiceResult<SyncResult>> {
+    try {
+      // Apple Contacts doesn't use the standard SyncOptions format
+      // Map to AppleContactsSyncService format
+      const syncResult = await this.appleSyncService.syncFromApple({
+        batch_size: options.limit || 100,
+        conflict_resolution: 'manual',
+        auto_deduplicate: true,
+        create_missing: true,
+      });
+
+      if (!syncResult.success) {
+        return {
+          success: false,
+          error: syncResult.error || 'Sync failed',
+        };
+      }
+
+      // Map AppleContactsSyncService result to connector SyncResult format
+      return {
+        success: true,
+        data: {
+          items: [], // Contacts are stored in KG, not returned directly
+          hasMore: false, // Apple Contacts loads all at once
+          syncedAt: new Date(),
+          metadata: {
+            total_processed: syncResult.data?.total_processed || 0,
+            created: syncResult.data?.created || 0,
+            updated: syncResult.data?.updated || 0,
+            conflicts: syncResult.data?.conflicts || 0,
+            errors: syncResult.data?.errors || 0,
+          },
+        },
+      };
+    } catch (error) {
+      logger.error('Apple Contacts fetch error:', error as Error);
+      return {
+        success: false,
+        error: (error as Error).message,
+      };
+    }
+  }
+
+  /**
+   * Extract contacts from Apple Contacts data
+   * Note: Apple Contacts integration stores directly in KG,
+   * so this method returns empty array
+   */
+  async extractContacts(data: any[]): Promise<ContactData[]> {
+    // Apple Contacts are already mapped to KG entities by AppleContactsSyncService
+    // This method is here for interface compliance but won't be used
+    return [];
+  }
+
+  /**
+   * Extract interactions from Apple Contacts data
+   * Note: Apple Contacts doesn't provide interaction history
+   */
+  async extractInteractions(data: any[]): Promise<InteractionData[]> {
+    // Apple Contacts don't include interaction data
+    return [];
+  }
+
+  /**
+   * Disconnect from Apple Contacts
+   * Note: Can't revoke macOS system permission programmatically
+   */
+  async disconnect(integrationId: string): Promise<ServiceResult<void>> {
+    // Can't programmatically revoke macOS system permission
+    // User must do this through System Preferences
+    return {
+      success: true,
+      data: undefined,
+    };
+  }
+
+  /**
+   * Get rate limit info (no rate limits for local system access)
+   */
+  async getRateLimitInfo(
+    integrationId: string
+  ): Promise<ServiceResult<RateLimitInfo>> {
+    return {
+      success: true,
+      data: {
+        remaining: Infinity,
+        limit: Infinity,
+        resetAt: new Date(Date.now() + 3600000), // 1 hour from now
+      },
+    };
+  }
+
+  /**
+   * Get permission status details
+   */
+  async getPermissionStatus(): Promise<
+    ServiceResult<{
+      status: 'authorized' | 'denied' | 'notDetermined' | 'restricted';
+      canRequest: boolean;
+    }>
+  > {
+    return await this.appleSyncService.getPermissionStatus();
+  }
+
+  /**
+   * Get sync statistics from AppleContactsSyncService
+   */
+  async getSyncStats(): Promise<
+    ServiceResult<{
+      totalContacts: number;
+      lastSync?: Date;
+      syncStates: number;
+    }>
+  > {
+    try {
+      const statusResult = await this.appleSyncService.getStatus();
+      const syncStatesResult = await this.appleSyncService.getSyncStates();
+
+      return {
+        success: true,
+        data: {
+          totalContacts: 0, // Would need to count Contact entities with apple_identifier
+          lastSync: statusResult.data?.lastSync
+            ? new Date(statusResult.data.lastSync)
+            : undefined,
+          syncStates: syncStatesResult.data?.length || 0,
+        },
+      };
+    } catch (error) {
+      logger.error('Get sync stats error:', error as Error);
+      return {
+        success: false,
+        error: (error as Error).message,
+      };
+    }
+  }
+}

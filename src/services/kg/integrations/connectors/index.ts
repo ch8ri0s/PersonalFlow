@@ -9,6 +9,7 @@ export * from './BaseDataConnector';
 export * from './ConnectorRegistry';
 export * from './GmailConnector';
 export * from './LinkedInConnector';
+export * from './AppleContactsConnector';
 export * from './ConnectorAnalyticsService';
 
 // Re-export singleton instance

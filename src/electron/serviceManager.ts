@@ -298,6 +298,67 @@ export function getServices(): Services | null {
 }
 
 /**
+ * Shutdown integration services (PostHog, Opik)
+ */
+async function shutdownIntegrationServices(services: Services): Promise<void> {
+  if (services.postHogAnalyticsService && typeof services.postHogAnalyticsService.flush === 'function') {
+    await services.postHogAnalyticsService.flush();
+  }
+  if (services.opikService && typeof services.opikService.flush === 'function') {
+    await services.opikService.flush();
+  }
+}
+
+/**
+ * Shutdown Knowledge Graph services in reverse dependency order
+ */
+async function shutdownKgServices(services: Services): Promise<void> {
+  // WorkflowService depends on Entity, Relationship, Search, Intelligence
+  if (services.kgWorkflowService) {
+    await services.kgWorkflowService.shutdown();
+  }
+
+  // IntelligenceService depends on Entity, Relationship, Search
+  if (services.kgIntelligenceService) {
+    await services.kgIntelligenceService.shutdown();
+  }
+
+  // UserService depends on Entity, Settings
+  if (services.kgUserService) {
+    await services.kgUserService.shutdown();
+  }
+
+  // SettingsService depends on Entity
+  if (services.kgSettingsService) {
+    await services.kgSettingsService.shutdown();
+  }
+
+  // SearchService depends on DB
+  if (services.kgSearchService) {
+    await services.kgSearchService.shutdown();
+  }
+
+  // RelationshipService depends on DB
+  if (services.kgRelationshipService) {
+    await services.kgRelationshipService.shutdown();
+  }
+
+  // EntityService depends on DB
+  if (services.kgEntityService) {
+    await services.kgEntityService.shutdown();
+  }
+}
+
+/**
+ * Shutdown database and clear service state
+ */
+async function shutdownDatabase(services: Services): Promise<void> {
+  if (services.db && typeof (services.db as any).close === 'function') {
+    await (services.db as any).close();
+  }
+}
+
+/**
  * Shutdown all KG services
  */
 export async function shutdownServices(): Promise<void> {
@@ -309,56 +370,16 @@ export async function shutdownServices(): Promise<void> {
   logger.info('Shutting down Knowledge Graph services...');
 
   try {
-    // Shutdown integration services first (depend on KG services)
-    if (services.postHogAnalyticsService && typeof services.postHogAnalyticsService.flush === 'function') {
-      await services.postHogAnalyticsService.flush();
-    }
-    if (services.opikService && typeof services.opikService.flush === 'function') {
-      await services.opikService.flush();
-    }
+    // Phase 1: Shutdown integration services (depend on KG services)
+    await shutdownIntegrationServices(services);
 
-    // Shutdown KG services in reverse dependency order
-    // WorkflowService depends on Entity, Relationship, Search, Intelligence
-    if (services.kgWorkflowService) {
-      await services.kgWorkflowService.shutdown();
-    }
+    // Phase 2: Shutdown KG services in reverse dependency order
+    await shutdownKgServices(services);
 
-    // IntelligenceService depends on Entity, Relationship, Search
-    if (services.kgIntelligenceService) {
-      await services.kgIntelligenceService.shutdown();
-    }
+    // Phase 3: Shutdown database
+    await shutdownDatabase(services);
 
-    // UserService depends on Entity, Settings
-    if (services.kgUserService) {
-      await services.kgUserService.shutdown();
-    }
-
-    // SettingsService depends on Entity
-    if (services.kgSettingsService) {
-      await services.kgSettingsService.shutdown();
-    }
-
-    // SearchService depends on DB
-    if (services.kgSearchService) {
-      await services.kgSearchService.shutdown();
-    }
-
-    // RelationshipService depends on DB
-    if (services.kgRelationshipService) {
-      await services.kgRelationshipService.shutdown();
-    }
-
-    // EntityService depends on DB
-    if (services.kgEntityService) {
-      await services.kgEntityService.shutdown();
-    }
-
-    // Shutdown database last
-    if (services.db && typeof (services.db as any).close === 'function') {
-      await (services.db as any).close();
-    }
-
-    // Clear services
+    // Phase 4: Clear state
     services = null;
     initializationComplete = false;
 

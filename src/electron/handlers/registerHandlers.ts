@@ -28,6 +28,8 @@ import { registerSystemHandlers as registerSystemHandlersFactory } from './migra
 import { registerUpdateHandlers } from './migrated/updateHandlers';
 import { registerMetricsHandlers } from './migrated/metricsHandlers';
 import { registerCompanyHandlers } from './migrated/companyHandlers';
+import { registerSimpleUpdateHandlers } from './simpleUpdateHandlers';
+import { registerConnectorHandlers } from './migrated/connectorHandlers';
 
 let factory: IPCHandlerFactory | null = null;
 let systemHandlersRegistered = false;
@@ -172,6 +174,14 @@ function registerFactoryHandlers(
   registerCompanyHandlers(factory, services);
   const companyCount = factory.getMetrics().totalHandlers - beforeCompanyCount;
   logger.info(`  ✓ Company handlers: ${companyCount} channels registered`);
+
+  const beforeConnectorCount = factory.getMetrics().totalHandlers;
+  registerConnectorHandlers(factory, services);
+  const connectorCount =
+    factory.getMetrics().totalHandlers - beforeConnectorCount;
+  logger.info(
+    `  ✓ Connector handlers: ${connectorCount} channels registered`
+  );
 
   return factory.getMetrics().totalHandlers;
 }

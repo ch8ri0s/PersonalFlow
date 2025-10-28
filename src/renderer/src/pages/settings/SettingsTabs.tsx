@@ -9,6 +9,7 @@ import {
   Link,
   Bot,
   Cloud,
+  BarChart3,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
 import useTranslation from '../../hooks/useTranslation';
@@ -20,6 +21,7 @@ import AISettingsPanel from '../../components/settings/panels/AISettingsPanel';
 import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettingsPanel';
 import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
 import SyncSettingsPanel from '../../components/settings/panels/SyncSettingsPanel';
+import { ConnectorAnalyticsDashboard } from '../../components/ConnectorAnalyticsDashboard';
 
 interface SettingsTabsProps {
   activeTab: string;
@@ -53,13 +55,14 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
     { id: 'general', label: tSettings('tabs.general'), icon: SettingsIcon },
     { id: 'privacy', label: tSettings('tabs.privacy'), icon: Shield },
     { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
     { id: 'sync', label: tSettings('tabs.sync'), icon: Cloud },
   ];
 
   return (
     <Tabs value={activeTab} onValueChange={onTabChange} className="w-full">
-      <TabsList className="grid w-full grid-cols-5">
+      <TabsList className="grid w-full grid-cols-6">
         {tabs.map(({ id, label, icon: Icon }) => (
           <TabsTrigger key={id} value={id} className="flex items-center gap-2">
             <Icon className="h-4 w-4" />
@@ -121,6 +124,10 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             actions={integrationActions}
             onShowMessage={showMessage}
           />
+        </TabsContent>
+
+        <TabsContent value="analytics">
+          <ConnectorAnalyticsDashboard />
         </TabsContent>
 
         <TabsContent value="ai">

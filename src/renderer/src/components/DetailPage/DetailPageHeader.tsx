@@ -90,8 +90,10 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
                 onClick={onPrevious}
                 disabled={!hasPrevious}
                 className="h-8 w-8"
+                aria-label="Previous entity"
+                data-testid="entity-nav-previous"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </Button>
               <Button
                 variant="ghost"
@@ -99,8 +101,10 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
                 onClick={onNext}
                 disabled={!hasNext}
                 className="h-8 w-8"
+                aria-label="Next entity"
+                data-testid="entity-nav-next"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </>
           )}

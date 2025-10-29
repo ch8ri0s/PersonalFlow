@@ -75,6 +75,7 @@
     "clean:quick": "bash scripts/quick-cleanup.sh",
     "clean:fast": "npm run lint:fix && npm run format",
     "clean:full": "bash scripts/cleanup.sh",
+    "clean:git-locks": "bash scripts/clean-git-locks.sh",
     "pre-commit": "bash .git/hooks/pre-commit",
     "dev:clean": "npm run clean:quick && npm run dev",
     "deploy:check": "bash scripts/deployment-quality-gate.sh",
@@ -438,7 +439,7 @@
   },
   "lint-staged": {
     "*.{ts,tsx}": [
-      "eslint --fix",
+      "eslint --fix --max-warnings 0",
       "prettier --write"
     ],
     "*.{json,md,yml,yaml}": [

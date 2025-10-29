@@ -34,6 +34,15 @@ import {
   AvatarFallback,
   AvatarImage,
   Badge,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
 } from '../ui';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
@@ -62,6 +71,7 @@ const ContactDetail: React.FC = () => {
   const [company, setCompany] = useState<Company | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Navigation using custom hook
   const { navigateToPrevious, navigateToNext, hasPrevious, hasNext } =
@@ -140,7 +150,7 @@ const ContactDetail: React.FC = () => {
     logger.info('Edit contact:', { contactId: id });
   };
 
-  const handleDelete = async () => {
+  const handleDeleteConfirm = async () => {
     if (!id) return;
 
     try {
@@ -148,6 +158,8 @@ const ContactDetail: React.FC = () => {
       navigate('/contacts');
     } catch (err) {
       logger.error('Failed to delete contact:', { error: err });
+    } finally {
+      setDeleteDialogOpen(false);
     }
   };
 
@@ -239,7 +251,7 @@ const ContactDetail: React.FC = () => {
             {
               label: t('common.delete'),
               icon: <Trash2 className="mr-2 h-4 w-4" />,
-              onClick: handleDelete,
+              onClick: () => setDeleteDialogOpen(true),
               variant: 'outline',
               className: 'text-destructive hover:text-destructive',
               'data-testid': 'contact-delete-button',
@@ -497,6 +509,30 @@ const ContactDetail: React.FC = () => {
             </TabsContent>
           </Tabs>
         </div>
+
+        {/* Delete Confirmation Dialog */}
+        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <AlertDialogContent data-testid="contact-delete-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('contacts.deleteContact')}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t('contacts.deleteConfirmation', { name: getDisplayName(contact) })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel data-testid="contact-delete-cancel">
+                {t('common.cancel')}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDeleteConfirm}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                data-testid="contact-delete-confirm"
+              >
+                {t('common.delete')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </ErrorBoundary>
   );

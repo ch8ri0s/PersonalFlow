@@ -52,6 +52,19 @@ export {
   DialogTrigger,
   DialogClose,
 } from './shadcn/dialog';
+export {
+  AlertDialog,
+  AlertDialogPortal,
+  AlertDialogOverlay,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from './shadcn/alert-dialog';
 export { Popover, PopoverTrigger, PopoverContent } from './Popover';
 export {
   Tooltip,

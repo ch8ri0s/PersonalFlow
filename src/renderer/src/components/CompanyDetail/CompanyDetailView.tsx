@@ -37,6 +37,14 @@ import {
   TabsTrigger,
   Avatar,
   AvatarFallback,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from '../../ui';
 import { EmptyState } from '../ui/EmptyState';
 import { CompanyDetailSkeleton } from '../ui/CompanyDetailSkeleton';
@@ -74,6 +82,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('information');
   const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Navigation state
   const [allCompanyIds, setAllCompanyIds] = useState<string[]>([]);
@@ -119,10 +128,11 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
     }
   };
 
-  const handleDelete = () => {
+  const handleDeleteConfirm = () => {
     if (onDelete) {
       onDelete();
     }
+    setDeleteDialogOpen(false);
   };
 
   const handleAddContact = () => {
@@ -249,7 +259,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           {
             label: t('common.delete'),
             icon: <Trash2 className="mr-2 h-4 w-4" />,
-            onClick: handleDelete,
+            onClick: () => setDeleteDialogOpen(true),
             variant: 'outline',
             className: 'text-destructive hover:text-destructive',
             'data-testid': 'company-delete-button',
@@ -597,6 +607,30 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           data-testid="company-add-note-dialog"
         />
       )}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent data-testid="company-delete-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('companies.deleteCompany')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('companies.deleteConfirmation', { name: company?.name })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="company-delete-cancel">
+              {t('common.cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteConfirm}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="company-delete-confirm"
+            >
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

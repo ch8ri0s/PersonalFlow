@@ -35,6 +35,7 @@ import {
   AvatarImage,
   Badge,
 } from '../ui';
+import { EmptyState } from '../components/ui/EmptyState';
 import {
   DetailPageHeader,
   EntityCard,
@@ -464,24 +465,21 @@ const ContactDetail: React.FC = () => {
                   </CardContent>
                 </Card>
               ) : (
-                <Card data-testid="contact-no-company-card">
-                  <CardContent className="text-center py-12">
-                    <Building2 className="h-12 w-12 mx-auto mb-3 text-muted-foreground/50" aria-hidden="true" />
-                    <p className="text-muted-foreground">
-                      {t('contacts.noCompanyAssociated')}
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-4"
-                      data-testid="contact-link-company-button"
-                      aria-label={t('contacts.linkToCompany')}
-                    >
-                      <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
-                      {t('contacts.linkToCompany')}
-                    </Button>
-                  </CardContent>
-                </Card>
+                <EmptyState
+                  icon={Building2}
+                  title={t('contacts.noCompanyAssociated')}
+                  description="Link this contact to a company to track their employment and professional network."
+                  action={{
+                    label: t('contacts.linkToCompany'),
+                    onClick: () => {
+                      // TODO: Implement link to company dialog
+                      logger.info('Link to company:', { contactId: id });
+                    },
+                    icon: UserPlus,
+                  }}
+                  size="md"
+                  data-testid="contact-no-company-empty-state"
+                />
               )}
             </TabsContent>
 

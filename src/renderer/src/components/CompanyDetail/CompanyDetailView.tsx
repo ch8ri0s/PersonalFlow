@@ -38,6 +38,7 @@ import {
   Avatar,
   AvatarFallback,
 } from '../../ui';
+import { EmptyState } from '../ui/EmptyState';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { AddNoteDialog } from './AddNoteDialog';
 import { NotesList } from './NotesList';
@@ -546,23 +547,18 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-8 text-muted-foreground" data-testid="company-no-contacts">
-                    <Users
-                      className="h-12 w-12 mx-auto mb-3 text-muted-foreground/50"
-                      aria-hidden="true"
-                    />
-                    <p>{t('companies.noContactsYet')}</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="mt-3"
-                      onClick={handleAddContact}
-                      aria-label="Add your first contact"
-                      data-testid="company-add-first-contact-button"
-                    >
-                      {t('companies.addFirstContact')}
-                    </Button>
-                  </div>
+                  <EmptyState
+                    icon={Users}
+                    title={t('companies.noContactsYet')}
+                    description="Add contacts to track relationships, meetings, and communication history with this company."
+                    action={{
+                      label: t('companies.addFirstContact'),
+                      onClick: handleAddContact,
+                      icon: UserPlus,
+                    }}
+                    size="md"
+                    data-testid="company-no-contacts-empty-state"
+                  />
                 )}
               </CardContent>
             </Card>

@@ -36,6 +36,7 @@ import {
   Badge,
 } from '../ui';
 import { EmptyState } from '../components/ui/EmptyState';
+import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
 import {
   DetailPageHeader,
   EntityCard,
@@ -182,13 +183,7 @@ const ContactDetail: React.FC = () => {
   }
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-96" data-testid="contact-detail-loading">
-        <div className="text-muted-foreground">
-          {t('contacts.loadingDetails')}
-        </div>
-      </div>
-    );
+    return <ContactDetailSkeleton />;
   }
 
   if (!contact) {

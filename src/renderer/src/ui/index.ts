@@ -12,6 +12,7 @@ export {
 } from './shadcn/select';
 export { Switch } from './shadcn/switch';
 export { Badge } from './shadcn/badge';
+export { Skeleton } from './shadcn/skeleton';
 export {
   Card,
   CardHeader,

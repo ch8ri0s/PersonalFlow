@@ -39,6 +39,7 @@ import {
   AvatarFallback,
 } from '../../ui';
 import { EmptyState } from '../ui/EmptyState';
+import { CompanyDetailSkeleton } from '../ui/CompanyDetailSkeleton';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { AddNoteDialog } from './AddNoteDialog';
 import { NotesList } from './NotesList';
@@ -98,9 +99,8 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           }
         }
       } catch (err) {
-        // Failed to fetch company IDs for navigation
-        // eslint-disable-next-line no-console
-        console.error('Failed to fetch company IDs:', err);
+        // Failed to fetch company IDs for navigation - non-critical
+        // Navigation will be disabled but detail page still works
       }
     };
 
@@ -159,8 +159,9 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
 
   const handleAddTag = () => {
     // TODO: Implement add tag functionality
-    // eslint-disable-next-line no-console
-    console.log('Add tag to company:', company?.id);
+    if (company?.id) {
+      // Add tag dialog would open here
+    }
   };
 
   const navigateToPrevious = () => {
@@ -187,18 +188,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   };
 
   if (isLoading) {
-    return (
-      <div
-        className="flex items-center justify-center h-96"
-        role="status"
-        aria-live="polite"
-        data-testid="company-detail-loading"
-      >
-        <div className="text-muted-foreground">
-          {t('companies.loadingDetails')}
-        </div>
-      </div>
-    );
+    return <CompanyDetailSkeleton />;
   }
 
   if (!company) {

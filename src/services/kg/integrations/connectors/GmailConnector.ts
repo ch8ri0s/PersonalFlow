@@ -27,11 +27,13 @@ export class GmailConnector extends BaseDataConnector {
   readonly metadata: ConnectorMetadata = {
     name: 'gmail',
     displayName: 'Gmail',
-    description: 'Gmail email and contacts integration with OAuth2 authentication',
+    description: 'Gmail email and contacts integration with RFC 8252 compliant OAuth2 (PKCE, no client_secret)',
     sourceType: 'email',
     authMethod: 'oauth2',
-    requiredCredentials: ['client_id', 'client_secret'],
-    optionalCredentials: ['redirect_uri'],
+    // RFC 8252: Native apps SHOULD NOT use client_secret
+    // Only client_id is required, PKCE provides security
+    requiredCredentials: ['client_id'],
+    optionalCredentials: [],
     capabilities: {
       supportsIncrementalSync: true,
       supportsRealTimeSync: true, // Gmail Push API
@@ -40,7 +42,7 @@ export class GmailConnector extends BaseDataConnector {
       supportsRemoteSearch: true,
       hasRateLimits: true,
     },
-    version: '1.0.0',
+    version: '2.0.0', // v2.0.0 - RFC 8252 compliant
     icon: 'gmail',
   };
 

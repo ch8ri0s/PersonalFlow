@@ -11,11 +11,14 @@ import type { ServiceResult } from '../../../types/services';
 import type { EntityService, Entity } from '../EntityService';
 import type { SettingsService } from '../SettingsService';
 import { SecureConfigService } from '../SecureConfigService';
+import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler';
+import keychain from '../../../utils/keychain';
 
 export interface OAuthConfig {
   provider: 'linkedin';
   client_id: string;
-  client_secret: string;
+  // RFC 8252: Native apps SHOULD NOT use client_secret (Section 8.5)
+  client_secret?: string; // Optional, not recommended for native apps
   redirect_uri: string;
   scopes: string[];
   auth_url: string;
@@ -42,6 +45,7 @@ export class LinkedInService {
   private entityService: EntityService;
   private settingsService: SettingsService;
   private secureConfigService: SecureConfigService;
+  private redirectHandler: OAuthRedirectHandler;
   private initialized: boolean = false;
 
   constructor(entityService: EntityService, settingsService: SettingsService) {
@@ -52,6 +56,7 @@ export class LinkedInService {
     this.settingsService = settingsService;
     // Pass the database service from EntityService to SecureConfigService
     this.secureConfigService = new SecureConfigService((entityService as any).db);
+    this.redirectHandler = OAuthRedirectHandler.getInstance();
   }
 
   /**
@@ -70,7 +75,14 @@ export class LinkedInService {
   }
 
   /**
-   * Start OAuth flow for LinkedIn
+   * Start OAuth flow for LinkedIn (RFC 8252 Compliant)
+   *
+   * RFC 8252 Requirements:
+   * - Uses system browser via shell.openExternal (Section 8.12)
+   * - Uses PKCE with S256 (Section 8.1)
+   * - Uses custom URI scheme or loopback redirect (Section 7.1, 8.3)
+   * - Does not use client_secret (Section 8.5)
+   * - Secure state parameter (Section 5.3.5)
    */
   async startOAuthFlow(): Promise<ServiceResult<{
     auth_url: string;
@@ -84,7 +96,7 @@ export class LinkedInService {
       // Create or update Integration entity
       const integration = await this.createIntegrationEntity(config);
 
-      // Generate secure state and PKCE
+      // Generate secure state and PKCE (RFC 8252 Section 8.1)
       const state = this.generateSecureToken();
       const codeVerifier = this.generateCodeVerifier();
       const codeChallenge = await this.generateCodeChallenge(codeVerifier);
@@ -97,12 +109,36 @@ export class LinkedInService {
         expires_at: new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
       });
 
-      // Build OAuth URL
-      const authUrl = this.buildAuthUrl(config, state, codeChallenge);
+      // RFC 8252 Section 7.1: Use custom URI scheme (preferred)
+      const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
 
-      // Open default browser for OAuth
+      // Register callback handler
+      this.redirectHandler.registerCallback(state, async (callbackData) => {
+        if (callbackData.error) {
+          logger.error('OAuth callback error:', {
+            error: callbackData.error,
+            description: callbackData.error_description
+          });
+          return;
+        }
+        await this.handleCallback(callbackData.code, callbackData.state);
+      });
+
+      // Update config with RFC 8252 compliant redirect URI
+      const rfc8252Config = {
+        ...config,
+        redirect_uri: redirectUri
+      };
+
+      // Build OAuth URL with PKCE
+      const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
+
+      // RFC 8252 Section 8.12: Open in external browser (not embedded webview)
       await shell.openExternal(authUrl);
-      logger.info('LinkedIn OAuth URL opened in default browser', { authUrl });
+      logger.info('LinkedIn OAuth URL opened in system browser (RFC 8252)', {
+        authUrl: authUrl.substring(0, 100) + '...',
+        redirectUri
+      });
 
       return {
         success: true,
@@ -150,8 +186,9 @@ export class LinkedInService {
         stateData.code_verifier
       );
 
-      // Store tokens as encrypted Setting entity
-      const tokenEntity = await this.storeTokens(
+      // RFC 8252 Best Practice: Store tokens in OS keychain (not SQLite)
+      // This provides OS-level encryption (macOS Keychain, Windows Credential Vault)
+      await this.storeTokensInKeychain(
         stateData.integration_id,
         tokens
       );
@@ -159,14 +196,13 @@ export class LinkedInService {
       // Get user info
       const userInfo = await this.getUserInfo(tokens.access_token);
 
-      // Update Integration entity
+      // Update Integration entity (metadata only, no tokens!)
       await this.entityService.updateEntity({
         id: stateData.integration_id,
         data: {
           status: 'connected',
           user_email: userInfo.email,
           user_id: userInfo.id,
-          token_entity_id: tokenEntity.id,
           authorized_at: new Date()
         }
       });
@@ -204,15 +240,11 @@ export class LinkedInService {
         throw new Error('Integration not found');
       }
 
-      // Get current tokens
-      const tokenEntity = await this.entityService.getEntity(
-        integration.data.properties.token_entity_id
-      );
-      if (!tokenEntity.success || !tokenEntity.data) {
-        throw new Error('Token entity not found');
+      // Get current tokens from OS keychain (RFC 8252 compliant storage)
+      const currentTokens = await this.getTokensFromKeychain(integration_id);
+      if (!currentTokens) {
+        throw new Error('No tokens found in keychain');
       }
-
-      const currentTokens = await this.decryptTokens(tokenEntity.data);
 
       // LinkedIn access tokens are typically valid for 60 days and don't support refresh
       // Return the current tokens if they're still valid
@@ -325,6 +357,14 @@ export class LinkedInService {
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
+      // Delete tokens from OS keychain
+      const service = 'personalflow-linkedin-oauth';
+      const account = integration_id;
+      await keychain.deletePassword(service, account);
+      logger.info('OAuth tokens deleted from keychain', {
+        integration_id: integration_id.substring(0, 8) + '...',
+      });
+
       // Update integration status
       await this.entityService.updateEntity({
         id: integration_id,
@@ -351,13 +391,19 @@ export class LinkedInService {
 
   private async getOAuthConfig(): Promise<OAuthConfig> {
     const clientId = await this.secureConfigService.getOAuthCredential('linkedin', 'client_id');
-    const clientSecret = await this.secureConfigService.getOAuthCredential('linkedin', 'client_secret');
+
+    // RFC 8252 Compliant Configuration
+    // Uses custom URI scheme (preferred) or loopback interface
+    // Do NOT use client_secret for native apps (RFC 8252 Section 8.5)
+    const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
 
     return {
       provider: 'linkedin',
       client_id: clientId || '',
-      client_secret: clientSecret || '',
-      redirect_uri: 'http://localhost:3000/oauth/callback',
+      // RFC 8252 Section 8.5: Native apps SHOULD NOT use client_secret
+      // PKCE provides sufficient security without client secrets
+      // client_secret intentionally omitted
+      redirect_uri: redirectUri,
       scopes: [
         'r_liteprofile',
         'r_emailaddress',
@@ -446,16 +492,20 @@ export class LinkedInService {
     config: OAuthConfig,
     codeVerifier?: string
   ): Promise<OAuthTokens> {
+    // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
+    // Only send client_id and code_verifier (PKCE)
     const params = new URLSearchParams({
       grant_type: 'authorization_code',
       code,
       client_id: config.client_id,
-      client_secret: config.client_secret,
       redirect_uri: config.redirect_uri
     });
 
+    // RFC 8252 Section 8.1: PKCE code_verifier MUST be sent
     if (codeVerifier) {
       params.append('code_verifier', codeVerifier);
+    } else {
+      throw new Error('PKCE code_verifier is required (RFC 8252)');
     }
 
     const response = await fetch(config.token_url, {
@@ -532,29 +582,48 @@ export class LinkedInService {
     };
   }
 
-  private async storeTokens(integration_id: string, tokens: OAuthTokens): Promise<Entity> {
-    const result = await this.entityService.createEntity({
-      type: 'Setting',
-      data: {
-        key: `oauth_tokens_${integration_id}`,
-        category: 'integration_tokens',
-        is_sensitive: true,
-        value: tokens,
-        integration_id
-      }
+  /**
+   * Store OAuth tokens in OS keychain (RFC 8252 compliant)
+   *
+   * Uses platform-specific secure storage:
+   * - macOS: Keychain
+   * - Windows: Credential Vault
+   * - Linux: libsecret
+   */
+  private async storeTokensInKeychain(
+    integration_id: string,
+    tokens: OAuthTokens
+  ): Promise<void> {
+    const service = 'personalflow-linkedin-oauth';
+    const account = integration_id;
+    const tokenData = JSON.stringify(tokens);
+
+    await keychain.setPassword(service, account, tokenData);
+    logger.info('OAuth tokens stored securely in system keychain', {
+      integration_id: integration_id.substring(0, 8) + '...',
     });
-
-    if (!result.success || !result.data) {
-      throw new Error('Failed to store tokens');
-    }
-
-    return result.data;
   }
 
-  private async decryptTokens(tokenEntity: Entity): Promise<OAuthTokens> {
-    // In production, implement proper decryption
-    // For now, return the value directly
-    return tokenEntity.properties.value as OAuthTokens;
+  /**
+   * Retrieve OAuth tokens from OS keychain
+   */
+  private async getTokensFromKeychain(
+    integration_id: string
+  ): Promise<OAuthTokens | null> {
+    const service = 'personalflow-linkedin-oauth';
+    const account = integration_id;
+
+    const tokenData = await keychain.getPassword(service, account);
+    if (!tokenData) {
+      return null;
+    }
+
+    try {
+      return JSON.parse(tokenData) as OAuthTokens;
+    } catch (error) {
+      logger.error('Failed to parse tokens from keychain:', error as Error);
+      return null;
+    }
   }
 
   private async createConsentEntity(scopes: string[]): Promise<void> {
@@ -598,15 +667,11 @@ export class LinkedInService {
         throw new Error('Integration not found');
       }
 
-      // Get tokens
-      const tokenEntity = await this.entityService.getEntity(
-        integration.data.properties.token_entity_id
-      );
-      if (!tokenEntity.success || !tokenEntity.data) {
-        throw new Error('Token entity not found');
+      // Get tokens from OS keychain (RFC 8252 compliant storage)
+      const tokens = await this.getTokensFromKeychain(integration_id);
+      if (!tokens) {
+        throw new Error('No tokens found in keychain');
       }
-
-      const tokens = await this.decryptTokens(tokenEntity.data);
 
       // Check if token is expired
       if (tokens.expires_at && new Date() > new Date(tokens.expires_at)) {

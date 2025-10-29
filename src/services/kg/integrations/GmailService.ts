@@ -13,11 +13,14 @@ import type { ServiceResult } from '../../../types/services';
 import type { EntityService, Entity } from '../EntityService';
 import type { SettingsService } from '../SettingsService';
 import keychain from '../../../utils/keychain.js';
+import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler.js';
 
 export interface OAuthConfig {
   provider: 'gmail';
   client_id: string;
-  client_secret: string;
+  // RFC 8252: Native apps SHOULD NOT use client_secret (Section 8.5)
+  // PKCE provides sufficient security without client secrets
+  client_secret?: string; // Optional, not recommended for native apps
   redirect_uri: string;
   scopes: string[];
   auth_url: string;
@@ -44,6 +47,7 @@ export class GmailService {
   private entityService: EntityService;
   private settingsService: SettingsService;
   private initialized: boolean = false;
+  private redirectHandler: OAuthRedirectHandler;
 
   constructor(entityService: EntityService, settingsService: SettingsService) {
     if (!entityService)
@@ -53,6 +57,7 @@ export class GmailService {
 
     this.entityService = entityService;
     this.settingsService = settingsService;
+    this.redirectHandler = OAuthRedirectHandler.getInstance();
   }
 
   /**
@@ -71,7 +76,14 @@ export class GmailService {
   }
 
   /**
-   * Start OAuth flow for Gmail
+   * Start OAuth flow for Gmail (RFC 8252 Compliant)
+   *
+   * RFC 8252 Requirements:
+   * - Uses system browser via shell.openExternal (Section 8.12)
+   * - Uses PKCE with S256 (Section 8.1)
+   * - Uses custom URI scheme or loopback redirect (Section 7.1, 8.3)
+   * - Does not use client_secret (Section 8.5)
+   * - Secure state parameter (Section 5.3.5)
    */
   async startOAuthFlow(): Promise<
     ServiceResult<{
@@ -87,7 +99,7 @@ export class GmailService {
       // Create or update Integration entity
       const integration = await this.createIntegrationEntity(config);
 
-      // Generate secure state and PKCE
+      // Generate secure state and PKCE (RFC 8252 Section 8.1)
       const state = this.generateSecureToken();
       const codeVerifier = this.generateCodeVerifier();
       const codeChallenge = await this.generateCodeChallenge(codeVerifier);
@@ -100,12 +112,37 @@ export class GmailService {
         expires_at: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
       });
 
-      // Build OAuth URL
-      const authUrl = this.buildAuthUrl(config, state, codeChallenge);
+      // RFC 8252 Section 7.1: Use custom URI scheme (preferred)
+      // Fallback to loopback if custom scheme not available
+      const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
 
-      // Open default browser for OAuth
+      // Register callback handler
+      this.redirectHandler.registerCallback(state, async (callbackData) => {
+        if (callbackData.error) {
+          logger.error('OAuth callback error:', {
+            error: callbackData.error,
+            description: callbackData.error_description
+          });
+          return;
+        }
+        await this.handleCallback(callbackData.code, callbackData.state);
+      });
+
+      // Update config with RFC 8252 compliant redirect URI
+      const rfc8252Config = {
+        ...config,
+        redirect_uri: redirectUri
+      };
+
+      // Build OAuth URL with PKCE
+      const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
+
+      // RFC 8252 Section 8.12: Open in external browser (not embedded webview)
       await shell.openExternal(authUrl);
-      logger.info('Gmail OAuth URL opened in default browser', { authUrl });
+      logger.info('Gmail OAuth URL opened in system browser (RFC 8252)', {
+        authUrl: authUrl.substring(0, 100) + '...',
+        redirectUri
+      });
 
       return {
         success: true,
@@ -427,15 +464,17 @@ export class GmailService {
   // Private helper methods
 
   private getOAuthConfig(): OAuthConfig {
-    // Use environment variable or default to /auth/google/callback (matches Google Cloud Console)
-    const redirectUri =
-      process.env.GOOGLE_REDIRECT_URI ||
-      'http://localhost:8080/auth/google/callback';
+    // RFC 8252 Compliant Configuration
+    // Uses custom URI scheme (preferred) or loopback interface
+    // Do NOT use client_secret for native apps (RFC 8252 Section 8.5)
+    const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
 
     return {
       provider: 'gmail',
       client_id: process.env.GOOGLE_CLIENT_ID || '',
-      client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
+      // RFC 8252 Section 8.5: Native apps SHOULD NOT use client_secret
+      // PKCE provides sufficient security without client secrets
+      // client_secret intentionally omitted
       redirect_uri: redirectUri,
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
@@ -590,16 +629,20 @@ export class GmailService {
     config: OAuthConfig,
     codeVerifier?: string
   ): Promise<OAuthTokens> {
+    // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
+    // Only send client_id and code_verifier (PKCE)
     const params = new URLSearchParams({
       code,
       client_id: config.client_id,
-      client_secret: config.client_secret,
       redirect_uri: config.redirect_uri,
       grant_type: 'authorization_code',
     });
 
+    // RFC 8252 Section 8.1: PKCE code_verifier MUST be sent
     if (codeVerifier) {
       params.append('code_verifier', codeVerifier);
+    } else {
+      throw new Error('PKCE code_verifier is required (RFC 8252)');
     }
 
     // eslint-disable-next-line no-undef
@@ -710,10 +753,11 @@ export class GmailService {
     refresh_token: string,
     config: OAuthConfig
   ): Promise<OAuthTokens> {
+    // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
+    // Only send client_id for token refresh
     const params = new URLSearchParams({
       refresh_token,
       client_id: config.client_id,
-      client_secret: config.client_secret,
       grant_type: 'refresh_token',
     });
 

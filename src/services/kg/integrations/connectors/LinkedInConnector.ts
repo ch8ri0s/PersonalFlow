@@ -27,11 +27,13 @@ export class LinkedInConnector extends BaseDataConnector {
   readonly metadata: ConnectorMetadata = {
     name: 'linkedin',
     displayName: 'LinkedIn',
-    description: 'LinkedIn professional network integration with OAuth2 authentication',
+    description: 'LinkedIn professional network integration with RFC 8252 compliant OAuth2 (PKCE, no client_secret)',
     sourceType: 'social',
     authMethod: 'oauth2',
-    requiredCredentials: ['client_id', 'client_secret'],
-    optionalCredentials: ['redirect_uri'],
+    // RFC 8252: Native apps SHOULD NOT use client_secret
+    // Only client_id is required, PKCE provides security
+    requiredCredentials: ['client_id'],
+    optionalCredentials: [],
     capabilities: {
       supportsIncrementalSync: false, // LinkedIn doesn't provide change tracking
       supportsRealTimeSync: false,
@@ -40,7 +42,7 @@ export class LinkedInConnector extends BaseDataConnector {
       supportsRemoteSearch: false,
       hasRateLimits: true,
     },
-    version: '1.0.0',
+    version: '2.0.0', // v2.0.0 - RFC 8252 compliant
     icon: 'linkedin',
   };
 

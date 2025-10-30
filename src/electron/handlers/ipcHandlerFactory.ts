@@ -13,6 +13,10 @@ import { RequestContext } from '../../types/RequestContext';
 import { createRequestContext } from '../../utils/requestContext';
 import { UserSessionManager } from '../../utils/userSessionManager';
 
+// Import metrics and logging
+import { trackIPCRequest } from '../../utils/metrics';
+import { logIPC, structuredLogger } from '../../utils/logging';
+
 export interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
@@ -68,7 +72,7 @@ export class IPCHandlerFactory {
 
     ipcMain.handle(
       channel,
-      // eslint-disable-next-line complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
+      // eslint-disable-next-line complexity, max-lines-per-function, security/detect-object-injection -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
       async (event: IpcMainInvokeEvent, params: unknown) => {
         const startTime = Date.now();
 
@@ -77,6 +81,12 @@ export class IPCHandlerFactory {
           `ipc:${channel}`,
           this.userSessionManager.getCurrentUserId() // Extract userId from session
         );
+
+        // Log IPC request
+        logIPC.request('IPC request received', requestContext, {
+          channel,
+          params: { hasParams: !!params },
+        });
 
         try {
           // 1. Rate limiting
@@ -144,19 +154,31 @@ export class IPCHandlerFactory {
           // 4. Execute handler with request context
           const result = await handler(validatedParams, event, requestContext);
 
+          const duration = Date.now() - startTime;
+
           // 5. Add metadata to successful result
           if (result && typeof result === 'object') {
             (result as any).correlationId = requestContext.correlationId;
             (result as any).requestId = requestContext.requestId;
-            (result as any).duration = Date.now() - startTime;
+            (result as any).duration = duration;
           }
 
-          // 6. Log successful operations (debug level)
+          // 6. Track IPC metrics
+          trackIPCRequest(channel, duration, result.success ? 'success' : 'error');
+
+          // 7. Log successful operations
+          logIPC.response('IPC request completed', requestContext, {
+            channel,
+            result: { success: result.success },
+            performance: { duration },
+          });
+
+          // Legacy debug logging (can be removed once structured logging is adopted)
           logger.debug(`IPC handler completed`, {
             channel,
             requestId: requestContext.requestId,
             correlationId: requestContext.correlationId,
-            duration: Date.now() - startTime,
+            duration,
             success: result.success,
           });
 
@@ -165,6 +187,25 @@ export class IPCHandlerFactory {
           // Centralized error handling for all IPC calls
           const duration = Date.now() - startTime;
 
+          // Track error metrics
+          trackIPCRequest(channel, duration, 'error');
+
+          // Log structured error
+          logIPC.error('IPC request failed', requestContext, {
+            channel,
+          });
+
+          structuredLogger.error('IPC handler error', requestContext, {
+            error: error as Error,
+            service: 'IPCHandler',
+            operation: channel,
+            context: {
+              duration,
+              params: this.sanitizeParams(params),
+            },
+          });
+
+          // Legacy error logging (can be removed once structured logging is adopted)
           logger.error('IPC handler error', {
             channel,
             requestId: requestContext.requestId,
@@ -259,7 +300,7 @@ export class IPCHandlerFactory {
   /**
    * Check if request is authenticated
    */
-  private isAuthenticated(event: IpcMainInvokeEvent): boolean {
+  private isAuthenticated(_event: IpcMainInvokeEvent): boolean {
     // In a desktop app, we typically trust the renderer process
     // But we can add additional checks here if needed
     // For example, checking if a user session exists
@@ -311,6 +352,7 @@ export class IPCHandlerFactory {
       'access_token',
     ];
 
+    // eslint-disable-next-line security/detect-object-injection -- Dynamic parameter sanitization requires object key access
     for (const key of Object.keys(sanitized)) {
       if (
         sensitiveKeys.some((sensitive) =>

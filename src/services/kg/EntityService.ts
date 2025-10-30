@@ -1,4 +1,11 @@
 /* eslint-disable max-lines-per-function */
+/* eslint-disable max-lines */
+/* eslint-disable complexity */
+/* eslint-disable max-nested-callbacks */
+/* eslint-disable no-console */
+/* eslint-disable security/detect-object-injection */
+/* eslint-disable sonarjs/cognitive-complexity */
+/* global performance, setImmediate */
 // EntityService requires comprehensive entity operations in a single file
 // TODO: Consider refactoring into smaller focused services following SOLID principles
 
@@ -9,6 +16,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { ValidationService } from './ValidationService';
 import { LRUCache } from 'lru-cache';
 import { RequestContext } from '../../types/RequestContext';
+
+// Import metrics and logging
+import { trackKGOperation, trackCacheMetrics } from '../../utils/metrics';
+import { logService, structuredLogger } from '../../utils/logging';
 
 // Entity types following KG architecture
 export type EntityType =
@@ -292,6 +303,20 @@ export class EntityService extends BaseService {
     const reqContext =
       context || this.createDefaultContext('createEntity', options.userId);
 
+    // Log operation start
+    logService.debug('Creating entity', reqContext, {
+      service: 'EntityService',
+      operation: 'createEntity',
+      entityType: options.type,
+      metadata: {
+        hasName: !!options.name,
+        dataSize: JSON.stringify(options.data).length,
+        source: options.source || 'manual',
+      },
+    });
+
+    const startTime = performance.now();
+
     return this.withRetryAndContext(
       async () => {
         // Validate and sanitize input data
@@ -359,6 +384,28 @@ export class EntityService extends BaseService {
         // Populate cache after successful insert
         this.entityCache.set(entity.id, entity);
 
+        const duration = performance.now() - startTime;
+
+        // Track KG-specific metrics
+        trackKGOperation('create', options.type, duration);
+
+        // Track cache metrics
+        const hitRate = this.cacheHits / (this.cacheHits + this.cacheMisses || 1);
+        trackCacheMetrics('EntityService', this.entityCache.size, hitRate);
+
+        // Log successful creation
+        logService.info('Entity created successfully', reqContext, {
+          service: 'EntityService',
+          operation: 'createEntity',
+          entityId: entity.id,
+          entityType: entity.type,
+          performance: { duration },
+          metadata: {
+            cached: true,
+            cacheSize: this.entityCache.size,
+          },
+        });
+
         return entity;
       },
       'createEntity',
@@ -377,10 +424,24 @@ export class EntityService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
+        const startTime = performance.now();
+
         // Check cache first
         const cached = this.entityCache.get(id);
         if (cached) {
           this.cacheHits++;
+
+          // Log cache hit
+          logService.debug('Entity cache hit', reqContext, {
+            service: 'EntityService',
+            operation: 'getEntity',
+            entityId: id,
+            metadata: {
+              cacheHit: true,
+              hitRate: this.cacheHits / (this.cacheHits + this.cacheMisses),
+            },
+          });
+
           return cached;
         }
 
@@ -396,6 +457,11 @@ export class EntityService extends BaseService {
 
         // Application-level filtering for is_current
         if (!row || row.is_current !== 1) {
+          logService.debug('Entity not found', reqContext, {
+            service: 'EntityService',
+            operation: 'getEntity',
+            entityId: id,
+          });
           return null;
         }
 
@@ -403,6 +469,27 @@ export class EntityService extends BaseService {
 
         // Store in cache
         this.entityCache.set(id, entity);
+
+        const duration = performance.now() - startTime;
+
+        // Track KG operation
+        trackKGOperation('query', entity.type, duration);
+
+        // Track cache metrics
+        const hitRate = this.cacheHits / (this.cacheHits + this.cacheMisses || 1);
+        trackCacheMetrics('EntityService', this.entityCache.size, hitRate);
+
+        logService.debug('Entity fetched from database', reqContext, {
+          service: 'EntityService',
+          operation: 'getEntity',
+          entityId: id,
+          entityType: entity.type,
+          performance: { duration },
+          metadata: {
+            cacheHit: false,
+            addedToCache: true,
+          },
+        });
 
         return entity;
       },
@@ -526,6 +613,16 @@ export class EntityService extends BaseService {
     const reqContext =
       context || this.createDefaultContext('updateEntity', options.userId);
 
+    logService.debug('Updating entity', reqContext, {
+      service: 'EntityService',
+      operation: 'updateEntity',
+      entityId: options.id,
+      metadata: {
+        hasNameUpdate: !!options.name,
+        hasDataUpdate: !!options.data,
+      },
+    });
+
     return this.withRetryAndContext(
       async () => {
         const db = (this.db as any).db;
@@ -623,6 +720,9 @@ export class EntityService extends BaseService {
           // 9. ✅ Repopulate cache with fresh data
           this.entityCache.set(options.id, updatedEntity);
 
+          // Track KG operation
+          trackKGOperation('update', updatedEntity.type, performance.now() - Date.now());
+
           // 10. ✅ Refresh contact list cache if Contact entity (async, non-blocking)
           if (updatedEntity.type === 'Contact') {
             // Schedule cache refresh asynchronously (don't block transaction)
@@ -639,10 +739,30 @@ export class EntityService extends BaseService {
             });
           }
 
+          logService.info('Entity updated successfully', reqContext, {
+            service: 'EntityService',
+            operation: 'updateEntity',
+            entityId: updatedEntity.id,
+            entityType: updatedEntity.type,
+            metadata: {
+              cacheInvalidated: true,
+            },
+          });
+
             return updatedEntity;
           })(); // CRITICAL: Call transaction immediately
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : String(error);
+
+          structuredLogger.error('Failed to update entity', reqContext, {
+            error: error as Error,
+            service: 'EntityService',
+            operation: 'updateEntity',
+            context: {
+              entityId: options.id,
+            },
+          });
+
           console.error('updateEntity transaction failed:', errorMsg, error);
           throw error;
         }
@@ -697,9 +817,26 @@ export class EntityService extends BaseService {
     const reqContext =
       context || this.createDefaultContext('deleteEntity', userId);
 
+    // Log deletion attempt (important for audit)
+    logService.warn('Deleting entity', reqContext, {
+      service: 'EntityService',
+      operation: 'deleteEntity',
+      entityId: id,
+      metadata: {
+        action: 'delete',
+        irreversible: true,
+      },
+    });
+
+    const startTime = performance.now();
+
     return this.withRetryAndContext(
       async () => {
         const db = (this.db as any).db;
+
+        // Get entity type before deletion
+        const entity = this.entityCache.get(id);
+        const entityType = entity?.type || 'Unknown';
 
         // ✅ Use transaction for atomicity
         return db.transaction(() => {
@@ -736,6 +873,19 @@ export class EntityService extends BaseService {
 
           // ✅ Invalidate entity cache after successful delete
           this.entityCache.delete(id);
+
+          const duration = performance.now() - startTime;
+
+          // Track KG operation
+          trackKGOperation('delete', entityType as EntityType, duration);
+
+          logService.info('Entity deleted successfully', reqContext, {
+            service: 'EntityService',
+            operation: 'deleteEntity',
+            entityId: id,
+            entityType,
+            performance: { duration },
+          });
         })(); // CRITICAL: Call transaction immediately
       },
       'deleteEntity',
@@ -750,7 +900,7 @@ export class EntityService extends BaseService {
     options: QueryEntityOptions
   ): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
-      // eslint-disable-next-line complexity
+       
       async () => {
         // Validate pagination parameters
         const paginationResult = this.validationService.validatePagination(
@@ -1405,7 +1555,7 @@ export class EntityService extends BaseService {
 
   // Helper methods
 
-  // eslint-disable-next-line complexity
+   
   private extractEntityName(
     type: EntityType,
     data: Record<string, any>

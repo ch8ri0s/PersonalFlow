@@ -550,7 +550,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                   <EmptyState
                     icon={Users}
                     title={t('companies.noContactsYet')}
-                    description="Add contacts to track relationships, meetings, and communication history with this company."
+                    description={t('companies.noContactsDescription')}
                     action={{
                       label: t('companies.addFirstContact'),
                       onClick: handleAddContact,

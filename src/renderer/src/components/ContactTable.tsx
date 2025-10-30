@@ -1,5 +1,6 @@
 /* eslint-disable max-lines-per-function, complexity, max-lines */
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Contact, ContactUpdateResponse } from '../types/contacts';
 import { Building, Plus, X, Tag as TagIcon } from 'lucide-react';
 import { Button } from '../ui';
@@ -70,6 +71,8 @@ const ContactTable: React.FC<ContactTableProps> = ({
   onRetry,
   onEnhanceContact,
 }) => {
+  const { t } = useTranslation();
+
   // Table state management
   const tableState = useContactTableState({
     contacts,
@@ -143,13 +146,13 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   // Loading state
   if (isLoading) {
-    return <TableLoadingState message="Loading contacts..." />;
+    return <TableLoadingState message={t('contacts.loadingContacts')} />;
   }
 
   // Error state
   if (error) {
     return (
-      <TableErrorState error={error || 'Unknown error'} onRetry={onRetry} />
+      <TableErrorState error={error || t('common.error')} onRetry={onRetry} />
     );
   }
 
@@ -157,11 +160,11 @@ const ContactTable: React.FC<ContactTableProps> = ({
   if (contacts.length === 0) {
     return (
       <TableEmptyState
-        title="No contacts yet"
-        description="Start by adding your first contact"
+        title={t('contacts.noContactsYet')}
+        description={t('contacts.startByAdding')}
         icon={Plus}
         action={{
-          label: 'Add Contact',
+          label: t('contacts.addContact'),
           onClick: () => {
             // Handle add contact action
           },
@@ -406,9 +409,11 @@ const ContactTable: React.FC<ContactTableProps> = ({
               actions.confirmDeleteContact(actions.deleteModalContact);
             }
           }}
-          title="Delete Contact"
-          message={`Are you sure you want to delete ${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}? This action cannot be undone.`}
-          confirmText="Delete"
+          title={t('contacts.deleteModalTitle')}
+          message={t('contacts.deleteConfirmation', {
+            name: `${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}`,
+          })}
+          confirmText={t('common.delete')}
         />
       )}
     </div>

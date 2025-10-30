@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Contact } from '../../types/contacts';
 
@@ -24,6 +25,8 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
   onNavigateContact,
   isNavigationDisabled,
 }) => {
+  const { t } = useTranslation();
+
   const handlePrevContact = () => {
     if (!isNavigationDisabled && currentContactIndex > 0) {
       onNavigateContact('prev');
@@ -43,14 +46,14 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
           <Link
             to="/contacts"
             className="text-muted-foreground hover:bg-blue-accent p-1 rounded-md transition-colors"
-            title="Back to contacts"
+            title={t('contacts.backToContacts')}
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <h1 className="text-[15px] font-medium text-foreground">
             {contact.firstName && contact.lastName
               ? `${contact.firstName} ${contact.lastName}`
-              : contact.firstName || contact.lastName || 'Unnamed Contact'}
+              : contact.firstName || contact.lastName || t('contacts.unnamedContact')}
           </h1>
         </div>
 
@@ -58,14 +61,14 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
           {/* Contact Navigation as bare chevrons */}
           <span
             role="button"
-            aria-label="Previous contact"
+            aria-label={t('contacts.previousContact')}
             onClick={handlePrevContact}
             className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
               isNavigationDisabled || currentContactIndex <= 0
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'
             }`}
-            title="Previous contact"
+            title={t('contacts.previousContact')}
           >
             <ChevronLeft className="h-5 w-5" />
           </span>
@@ -82,14 +85,14 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
 
           <span
             role="button"
-            aria-label="Next contact"
+            aria-label={t('contacts.nextContact')}
             onClick={handleNextContact}
             className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
               isNavigationDisabled || currentContactIndex >= totalContacts - 1
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'
             }`}
-            title="Next contact"
+            title={t('contacts.nextContact')}
           >
             <ChevronRight className="h-5 w-5" />
           </span>

@@ -475,7 +475,7 @@ const ContactDetail: React.FC = () => {
                 <EmptyState
                   icon={Building2}
                   title={t('contacts.noCompanyAssociated')}
-                  description="Link this contact to a company to track their employment and professional network."
+                  description={t('contacts.noCompanyDescription')}
                   action={{
                     label: t('contacts.linkToCompany'),
                     onClick: () => {

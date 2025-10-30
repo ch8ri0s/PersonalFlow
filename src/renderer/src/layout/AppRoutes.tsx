@@ -16,6 +16,9 @@ const CompanyDetail = lazy(() => import('../pages/CompanyDetail'));
 const Network = lazy(() => import('../pages/Network'));
 const OAuthCallback = lazy(() => import('../pages/OAuthCallback'));
 
+// Development-only pages
+const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
+
 // Layout
 import { AppLayout } from './AppLayout';
 
@@ -145,6 +148,21 @@ export const AppRoutes: React.FC = () => {
           </RouteErrorBoundary>
         }
       />
+      {/* Development-only routes */}
+      {process.env.NODE_ENV === 'development' && (
+        <Route
+          path="/dev/error-boundary-test"
+          element={
+            <AppLayout>
+              <RouteErrorBoundary routeName="Error Boundary Test">
+                <Suspense fallback={<PageLoading />}>
+                  <ErrorBoundaryTest />
+                </Suspense>
+              </RouteErrorBoundary>
+            </AppLayout>
+          }
+        />
+      )}
       <Route
         path="*"
         element={

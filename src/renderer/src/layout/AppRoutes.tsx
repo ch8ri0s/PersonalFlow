@@ -3,6 +3,7 @@
 
 import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router';
+import { RouteErrorBoundary } from '../components/ErrorBoundary';
 
 // Lazy load pages for better HMR performance
 const Dashboard = lazy(() => import('../pages/Dashboard'));
@@ -37,9 +38,11 @@ export const AppRoutes: React.FC = () => {
         path="/"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <Dashboard />
-            </Suspense>
+            <RouteErrorBoundary routeName="Dashboard">
+              <Suspense fallback={<PageLoading />}>
+                <Dashboard />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
@@ -47,9 +50,11 @@ export const AppRoutes: React.FC = () => {
         path="/dashboard"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <Dashboard />
-            </Suspense>
+            <RouteErrorBoundary routeName="Dashboard">
+              <Suspense fallback={<PageLoading />}>
+                <Dashboard />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
@@ -57,9 +62,11 @@ export const AppRoutes: React.FC = () => {
         path="/contacts"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <Contacts />
-            </Suspense>
+            <RouteErrorBoundary routeName="Contacts">
+              <Suspense fallback={<PageLoading />}>
+                <Contacts />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
@@ -67,9 +74,11 @@ export const AppRoutes: React.FC = () => {
         path="/contacts/:id"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <ContactDetail />
-            </Suspense>
+            <RouteErrorBoundary routeName="Contact Detail">
+              <Suspense fallback={<PageLoading />}>
+                <ContactDetail />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
@@ -77,9 +86,11 @@ export const AppRoutes: React.FC = () => {
         path="/companies"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <Companies />
-            </Suspense>
+            <RouteErrorBoundary routeName="Companies">
+              <Suspense fallback={<PageLoading />}>
+                <Companies />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
@@ -87,9 +98,11 @@ export const AppRoutes: React.FC = () => {
         path="/companies/:id"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <CompanyDetail />
-            </Suspense>
+            <RouteErrorBoundary routeName="Company Detail">
+              <Suspense fallback={<PageLoading />}>
+                <CompanyDetail />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
@@ -102,9 +115,11 @@ export const AppRoutes: React.FC = () => {
         path="/network"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <Network />
-            </Suspense>
+            <RouteErrorBoundary routeName="Network">
+              <Suspense fallback={<PageLoading />}>
+                <Network />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
@@ -112,27 +127,33 @@ export const AppRoutes: React.FC = () => {
         path="/settings"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
-            </Suspense>
+            <RouteErrorBoundary routeName="Settings">
+              <Suspense fallback={<PageLoading />}>
+                <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />
       <Route
         path="/oauth/callback"
         element={
-          <Suspense fallback={<PageLoading />}>
-            <OAuthCallback />
-          </Suspense>
+          <RouteErrorBoundary routeName="OAuth Callback">
+            <Suspense fallback={<PageLoading />}>
+              <OAuthCallback />
+            </Suspense>
+          </RouteErrorBoundary>
         }
       />
       <Route
         path="*"
         element={
           <AppLayout>
-            <Suspense fallback={<PageLoading />}>
-              <NotFound />
-            </Suspense>
+            <RouteErrorBoundary routeName="404">
+              <Suspense fallback={<PageLoading />}>
+                <NotFound />
+              </Suspense>
+            </RouteErrorBoundary>
           </AppLayout>
         }
       />

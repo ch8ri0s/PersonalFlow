@@ -14,6 +14,13 @@ import { paths } from './appSetup';
 
 // Import ONLY the 7 core KG services
 import { EntityService } from '../services/kg/EntityService';
+import { EntityServiceFacade } from '../services/kg/EntityServiceFacade';
+import { EntityQueryBuilder } from '../services/kg/query/EntityQueryBuilder';
+import { EntityValidationService } from '../services/kg/validation/EntityValidationService';
+import { EntityCacheService } from '../services/kg/cache/EntityCacheService';
+import { EntityCRUDService } from '../services/kg/crud/EntityCRUDService';
+import { EntityBatchService } from '../services/kg/batch/EntityBatchService';
+import { ContactListService } from '../services/kg/contacts/ContactListService';
 import { RelationshipService } from '../services/kg/RelationshipService';
 import { SearchService } from '../services/kg/SearchService';
 import { IntelligenceService } from '../services/kg/IntelligenceService';
@@ -73,15 +80,68 @@ async function initializeDatabaseAndSupport(db: MainDatabaseService): Promise<{
 
 /**
  * Initialize core KG services (Entity, Relationship, Search)
+ *
+ * EntityService is now refactored into specialized services following SOLID principles:
+ * - EntityQueryBuilder: Complex SQL query construction
+ * - EntityValidationService: Type-specific validation and sanitization
+ * - EntityCacheService: LRU caching with hit/miss tracking
+ * - EntityCRUDService: Basic CRUD operations
+ * - EntityBatchService: Batch operations with chunking
+ * - ContactListService: Materialized view for contact lists
+ * - EntityServiceFacade: Backward compatibility facade
  */
 async function initializeCoreKgServices(db: MainDatabaseService): Promise<{
   kgEntityService: EntityService;
   kgRelationshipService: RelationshipService;
   kgSearchService: SearchService;
 }> {
-  const kgEntityService = new EntityService(db as any);
+  // Phase 1: Initialize specialized EntityService components
+  logger.info('Initializing refactored EntityService components...');
+
+  const entityQueryBuilder = new EntityQueryBuilder(db as any);
+  await entityQueryBuilder.initialize();
+  logger.info('✓ EntityQueryBuilder initialized');
+
+  const entityValidationService = new EntityValidationService(db as any);
+  await entityValidationService.initialize();
+  logger.info('✓ EntityValidationService initialized');
+
+  const entityCacheService = new EntityCacheService(db as any);
+  await entityCacheService.initialize();
+  logger.info('✓ EntityCacheService initialized (LRU cache with 1000 max size)');
+
+  // Phase 2: Initialize CRUD service
+  const entityCRUDService = new EntityCRUDService(
+    db as any,
+    entityValidationService,
+    entityCacheService
+  );
+  await entityCRUDService.initialize();
+  logger.info('✓ EntityCRUDService initialized');
+
+  // Phase 3: Initialize batch service
+  const entityBatchService = new EntityBatchService(db as any);
+  await entityBatchService.initialize();
+  logger.info('✓ EntityBatchService initialized (batch operations with chunking)');
+
+  // Phase 4: Initialize contact list service
+  const contactListService = new ContactListService(db as any);
+  await contactListService.initialize();
+  logger.info('✓ ContactListService initialized (materialized view pattern)');
+
+  // Phase 5: Initialize EntityServiceFacade with all dependencies
+  const kgEntityService = new EntityServiceFacade(
+    db as any,
+    entityCRUDService,
+    entityBatchService,
+    entityQueryBuilder,
+    entityCacheService,
+    contactListService,
+    entityValidationService
+  ) as unknown as EntityService;
   await kgEntityService.initialize();
-  logger.info('EntityService initialized');
+  logger.info('✓ EntityServiceFacade initialized (backward compatible with EntityService)');
+  logger.info('✓ EntityService refactoring complete: 1 monolithic → 6 specialized services');
 
   const kgRelationshipService = new RelationshipService(db as any);
   await kgRelationshipService.initialize();

@@ -112,9 +112,13 @@ export class GmailService {
         expires_at: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
       });
 
-      // RFC 8252 Section 7.1: Use custom URI scheme (preferred)
-      // Fallback to loopback if custom scheme not available
-      const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
+      // RFC 8252 Section 8.3: Use loopback interface for Google OAuth
+      // Google does NOT support custom URI schemes - MUST use http://127.0.0.1
+      // Start loopback server with dynamic port
+      const redirectUri = await this.redirectHandler.startLoopbackServer({
+        port: 0, // Dynamic port assignment
+        host: '127.0.0.1'
+      });
 
       // Register callback handler
       this.redirectHandler.registerCallback(state, async (callbackData) => {
@@ -464,10 +468,10 @@ export class GmailService {
   // Private helper methods
 
   private getOAuthConfig(): OAuthConfig {
-    // RFC 8252 Compliant Configuration
-    // Uses custom URI scheme (preferred) or loopback interface
+    // RFC 8252 Compliant Configuration for Google OAuth
+    // Google requires loopback interface (http://127.0.0.1:PORT)
+    // Custom URI schemes are NOT supported by Google
     // Do NOT use client_secret for native apps (RFC 8252 Section 8.5)
-    const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
 
     return {
       provider: 'gmail',
@@ -475,7 +479,7 @@ export class GmailService {
       // RFC 8252 Section 8.5: Native apps SHOULD NOT use client_secret
       // PKCE provides sufficient security without client secrets
       // client_secret intentionally omitted
-      redirect_uri: redirectUri,
+      redirect_uri: '', // Will be set dynamically to http://127.0.0.1:PORT
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/contacts.readonly',

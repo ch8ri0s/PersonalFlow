@@ -14,8 +14,8 @@ PersonalFlow implements OAuth 2.0 authentication for Gmail and LinkedIn integrat
 |-------------|---------|--------|----------------|
 | PKCE (Proof Key for Code Exchange) | 8.1 | ✅ **COMPLIANT** | S256 method with crypto-secure code_verifier |
 | External User-Agent (System Browser) | 8.12 | ✅ **COMPLIANT** | Uses `shell.openExternal()`, no embedded webviews |
-| Custom URI Scheme Redirects | 7.1 | ✅ **COMPLIANT** | `com.personalflow.app://oauth/callback` |
-| Loopback Interface Redirects | 8.3 | ✅ **COMPLIANT** | `http://127.0.0.1` with dynamic ports |
+| Loopback Interface Redirects | 8.3 | ✅ **COMPLIANT** | `http://127.0.0.1` with dynamic ports - PRIMARY METHOD |
+| Custom URI Scheme Redirects | 7.1 | ⚠️ **AVAILABLE** | Implemented but not used (Google/LinkedIn don't support) |
 | No client_secret in Native Apps | 8.5 | ✅ **COMPLIANT** | client_secret removed, PKCE-only |
 | Secure State Parameter | 5.3.5 | ✅ **COMPLIANT** | Cryptographically random, validated, time-limited |
 | Secure Token Storage | N/A | ✅ **BEST PRACTICE** | OS Keychain (macOS), Credential Vault (Windows) |
@@ -92,39 +92,11 @@ await shell.openExternal(authUrl);
 - Windows: Opens in Edge/Chrome/default browser
 - Linux: Opens in Firefox/Chrome/default browser
 
-### 3. Custom URI Scheme Redirects - Section 7.1
+### 3. Loopback Interface Redirects - Section 8.3 (PRIMARY METHOD)
 
-**RFC 8252 Recommendation**:
-> Native apps SHOULD use custom URI schemes for OAuth redirects.
+**⚠️ Important**: Google and LinkedIn **require HTTP-based redirect URIs** and do **NOT** support custom URI schemes for desktop applications.
 
-**Implementation**: `OAuthRedirectHandler.ts`
-
-**Custom Scheme**: `com.personalflow.app://oauth/callback`
-
-**Platform Registration**:
-```typescript
-// macOS/Linux: open-url event
-app.on('open-url', (event, url) => {
-  event.preventDefault();
-  this.handleCustomSchemeCallback(url);
-});
-
-// Windows: second-instance event
-app.on('second-instance', (event, commandLine) => {
-  const url = commandLine.find(arg => arg.startsWith('com.personalflow.app://'));
-  if (url) {
-    this.handleCustomSchemeCallback(url);
-  }
-});
-```
-
-**Redirect Flow**:
-1. User authorizes in browser
-2. Authorization server redirects to `com.personalflow.app://oauth/callback?code=xxx&state=yyy`
-3. OS launches PersonalFlow with the URL
-4. App extracts code and state, completes token exchange
-
-### 4. Loopback Interface Redirects - Section 8.3 (Fallback)
+**RFC 8252 Section 8.3**: Loopback Interface Redirection
 
 **RFC 8252 Requirements**:
 - MUST use loopback interface (`127.0.0.1` or `[::1]`)
@@ -153,10 +125,53 @@ async startLoopbackServer(config: RedirectServerConfig = {}): Promise<string> {
 }
 ```
 
+**Primary Method for Google & LinkedIn**:
+- Google OAuth **requires** loopback interface
+- LinkedIn OAuth **requires** http:// or https:// URIs
+- Custom URI schemes **not supported** by these providers
+- RFC 8252 compliant and recommended for desktop apps
+
 **Benefits**:
-- Works when custom URI scheme registration fails
-- More reliable on Linux
+- Works with all OAuth providers
 - Auto-shutdown after timeout (prevents port exhaustion)
+- Dynamic port prevents conflicts
+
+### 4. Custom URI Scheme Redirects - Section 7.1 (AVAILABLE BUT NOT USED)
+
+**Status**: ⚠️ Implemented but **not used** for Google/LinkedIn OAuth
+
+**RFC 8252 Recommendation**:
+> Native apps SHOULD use custom URI schemes for OAuth redirects (when supported by provider).
+
+**Implementation**: `OAuthRedirectHandler.ts`
+
+**Custom Scheme**: `com.personalflow.app://oauth/callback`
+
+**Why Not Used**:
+- Google OAuth: Does **NOT** support custom URI schemes
+- LinkedIn OAuth: Does **NOT** support custom URI schemes
+- Both providers require `http://` or `https://` redirect URIs
+
+**Future Use**:
+- Available for OAuth providers that **do** support custom URI schemes
+- Code remains for flexibility with future integrations
+
+**Platform Registration** (for future use):
+```typescript
+// macOS/Linux: open-url event
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  this.handleCustomSchemeCallback(url);
+});
+
+// Windows: second-instance event
+app.on('second-instance', (event, commandLine) => {
+  const url = commandLine.find(arg => arg.startsWith('com.personalflow.app://'));
+  if (url) {
+    this.handleCustomSchemeCallback(url);
+  }
+});
+```
 
 ### 5. No client_secret in Native Apps - Section 8.5
 
@@ -304,17 +319,17 @@ redirectHandler.registerCallback(state, async (callbackData) => {
 
 **GmailService** (v2.0.0 - RFC 8252 Compliant):
 - Uses `OAuthRedirectHandler` for redirect URIs
+- **Loopback interface** (`http://127.0.0.1:DYNAMIC_PORT`) - Google requirement
 - Removed client_secret from OAuth config
 - PKCE code_verifier required for all token exchanges
 - Tokens stored in OS keychain only
-- Custom URI scheme preferred, loopback fallback
 
 **LinkedInService** (v2.0.0 - RFC 8252 Compliant):
 - Uses `OAuthRedirectHandler` for redirect URIs
+- **Loopback interface** (`http://127.0.0.1:DYNAMIC_PORT`) - LinkedIn requirement
 - Removed client_secret from OAuth config
 - PKCE code_verifier required for all token exchanges
 - Migrated from SQLite to OS keychain for token storage
-- Custom URI scheme preferred, loopback fallback
 
 ## 🧪 Testing RFC 8252 Compliance
 
@@ -396,8 +411,9 @@ open "com.personalflow.app://oauth/callback?code=test&state=test"
 2. Re-authenticate Gmail and LinkedIn integrations
 3. Verify tokens stored in OS keychain (not database)
 4. Update OAuth app configuration in Google Cloud Console / LinkedIn Developer Portal:
-   - Add redirect URI: `com.personalflow.app://oauth/callback`
-   - Remove old localhost redirect URIs
+   - **Google**: Add redirect URI `http://127.0.0.1/callback` (or specific ports)
+   - **LinkedIn**: Add redirect URL `http://127.0.0.1/callback` (or specific ports)
+   - Remove old `http://localhost:PORT` redirect URIs (non-compliant)
 
 ## ✅ Compliance Verification
 

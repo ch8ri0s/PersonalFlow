@@ -109,8 +109,13 @@ export class LinkedInService {
         expires_at: new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
       });
 
-      // RFC 8252 Section 7.1: Use custom URI scheme (preferred)
-      const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
+      // RFC 8252 Section 8.3: Use loopback interface for LinkedIn OAuth
+      // LinkedIn requires http:// or https:// redirect URIs
+      // Start loopback server with dynamic port
+      const redirectUri = await this.redirectHandler.startLoopbackServer({
+        port: 0, // Dynamic port assignment
+        host: '127.0.0.1'
+      });
 
       // Register callback handler
       this.redirectHandler.registerCallback(state, async (callbackData) => {
@@ -392,10 +397,10 @@ export class LinkedInService {
   private async getOAuthConfig(): Promise<OAuthConfig> {
     const clientId = await this.secureConfigService.getOAuthCredential('linkedin', 'client_id');
 
-    // RFC 8252 Compliant Configuration
-    // Uses custom URI scheme (preferred) or loopback interface
+    // RFC 8252 Compliant Configuration for LinkedIn OAuth
+    // LinkedIn requires http:// or https:// redirect URIs
+    // Custom URI schemes are NOT supported by LinkedIn
     // Do NOT use client_secret for native apps (RFC 8252 Section 8.5)
-    const redirectUri = this.redirectHandler.getCustomSchemeRedirectUri();
 
     return {
       provider: 'linkedin',
@@ -403,7 +408,7 @@ export class LinkedInService {
       // RFC 8252 Section 8.5: Native apps SHOULD NOT use client_secret
       // PKCE provides sufficient security without client secrets
       // client_secret intentionally omitted
-      redirect_uri: redirectUri,
+      redirect_uri: '', // Will be set dynamically to http://127.0.0.1:PORT
       scopes: [
         'r_liteprofile',
         'r_emailaddress',

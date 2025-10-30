@@ -6,6 +6,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
+.proxy-logs/
 
 # Diagnostic reports
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
@@ -19,6 +20,9 @@ pids
 # Dependency directories
 node_modules/
 jspm_packages/
+
+# Proxy recordings
+.proxy-recordings/
 
 # Build outputs
 dist/
@@ -207,3 +211,7 @@ Personal CRM Knowledge Graph Application/src/styles/globals.css
 .test-results.json
 .claude/settings.local.json
 .claude/settings.local.json
+
+# Performance test reports
+tests/performance/reports/
+*.perf.log

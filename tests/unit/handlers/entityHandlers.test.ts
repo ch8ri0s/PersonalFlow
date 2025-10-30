@@ -28,7 +28,7 @@ describe('Entity IPC Handlers', () => {
       resetMetrics: vi.fn(),
     } as any;
 
-    // Create mock services
+    // Create mock services with proper db mock
     mockServices = {
       kgEntityService: {
         createEntity: vi.fn(),
@@ -36,6 +36,13 @@ describe('Entity IPC Handlers', () => {
         updateEntity: vi.fn(),
         deleteEntity: vi.fn(),
         searchEntities: vi.fn(),
+        getEntitiesByIds: vi.fn(),
+        queryEntities: vi.fn(),
+      },
+      db: {
+        all: vi.fn().mockResolvedValue([]), // Mock db.all for transformer
+        get: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ changes: 0 }),
       },
     } as any;
 
@@ -110,8 +117,36 @@ describe('Entity IPC Handlers', () => {
       );
     });
 
-    it('should register all 5 entity handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(5);
+    it('should register kg:entity:getBatch handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:entity:getBatch',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 50,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:entity:query handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:entity:query',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 200,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register all 7 entity handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(7);
     });
   });
 
@@ -147,17 +182,19 @@ describe('Entity IPC Handlers', () => {
       );
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return error result when service is not available', async () => {
       mockServices.kgEntityService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:entity:create');
 
-      await expect(
-        handlerConfig.handler({
-          type: 'Contact',
-          data: {},
-        })
-      ).rejects.toThrow('Entity service not available');
+      const result = await handlerConfig.handler({
+        type: 'Contact',
+        data: {},
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
 
     it('should pass through service errors', async () => {
@@ -220,14 +257,16 @@ describe('Entity IPC Handlers', () => {
       expect(result.error).toBe('Entity not found');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return error result when service is not available', async () => {
       mockServices.kgEntityService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:entity:get');
 
-      await expect(handlerConfig.handler({ id: 'entity-123' })).rejects.toThrow(
-        'Entity service not available'
-      );
+      const result = await handlerConfig.handler({ id: 'entity-123' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
 
     it('should have higher rate limit than create', () => {
@@ -283,17 +322,19 @@ describe('Entity IPC Handlers', () => {
       expect(result.error).toBe('Entity not found');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return error result when service is not available', async () => {
       mockServices.kgEntityService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:entity:update');
 
-      await expect(
-        handlerConfig.handler({
-          id: 'entity-123',
-          data: {},
-        })
-      ).rejects.toThrow('Entity service not available');
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: {},
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 
@@ -326,14 +367,16 @@ describe('Entity IPC Handlers', () => {
       expect(result.error).toBe('Entity not found');
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return error result when service is not available', async () => {
       mockServices.kgEntityService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:entity:delete');
 
-      await expect(handlerConfig.handler({ id: 'entity-123' })).rejects.toThrow(
-        'Entity service not available'
-      );
+      const result = await handlerConfig.handler({ id: 'entity-123' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
 
     it('should have stricter rate limits for deletion', () => {
@@ -400,14 +443,16 @@ describe('Entity IPC Handlers', () => {
       expect(result.data).toHaveLength(0);
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return error result when service is not available', async () => {
       mockServices.kgEntityService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:entity:search');
 
-      await expect(handlerConfig.handler({ type: 'Contact' })).rejects.toThrow(
-        'Entity service not available'
-      );
+      const result = await handlerConfig.handler({ type: 'Contact' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
 
     it('should support pagination in search', async () => {
@@ -468,17 +513,23 @@ describe('Entity IPC Handlers', () => {
       );
     });
 
-    it('should handle service returning null/undefined', async () => {
-      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue(null);
+    it('should handle service returning error ServiceResult', async () => {
+      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Internal service error',
+        code: 'INTERNAL_ERROR',
+      });
 
       const handlerConfig = registeredHandlers.get('kg:entity:create');
 
-      await expect(
-        handlerConfig.handler({
-          type: 'Contact',
-          data: {},
-        })
-      ).rejects.toThrow('Entity service not available');
+      const result = await handlerConfig.handler({
+        type: 'Contact',
+        data: {},
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Internal service error');
+      expect(result.code).toBe('INTERNAL_ERROR');
     });
 
     it('should handle timeout scenarios', async () => {

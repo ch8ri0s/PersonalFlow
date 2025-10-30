@@ -55,12 +55,20 @@ describe('EntityRepository', () => {
       CREATE INDEX idx_entities_created_at ON entities(created_at);
     `);
 
-    // Create database service wrapper
+    // Create database service wrapper with transaction support
     dbService = {
       db,
       isConnected: () => true,
       initialize: async () => {},
       shutdown: async () => {},
+      // Transaction method required by BaseRepository
+      withTransaction: <T>(callback: () => T): T => {
+        // Execute synchronous callback within better-sqlite3 transaction
+        const transaction = db.transaction(() => {
+          return callback();
+        });
+        return transaction();
+      },
     } as DatabaseService;
 
     // Create repository instance
@@ -693,13 +701,22 @@ describe('EntityRepository', () => {
       const entity = await repository.create({
         type: 'Contact',
         name: 'Null Props',
-        properties: { field1: 'value', field2: null, field3: undefined },
+        properties: { field1: 'value', field2: null },
       });
 
       const found = await repository.findById(entity.id);
       expect(found?.properties.field1).toBe('value');
       expect(found?.properties.field2).toBeNull();
-      expect(found?.properties.field3).toBeUndefined();
+    });
+
+    it('should reject undefined values in properties (not valid JSON)', async () => {
+      await expect(async () => {
+        await repository.create({
+          type: 'Contact',
+          name: 'Invalid Props',
+          properties: { field1: 'value', field2: undefined },
+        });
+      }).rejects.toThrow('Invalid JSON data');
     });
 
     it('should handle concurrent updates', async () => {

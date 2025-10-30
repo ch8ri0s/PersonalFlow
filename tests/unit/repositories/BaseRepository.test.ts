@@ -29,7 +29,10 @@ interface TestEntity {
 
 // Concrete implementation for testing
 class TestRepository extends BaseRepository<TestEntity, Partial<TestEntity>, Partial<TestEntity>> {
-  async create(data: Partial<TestEntity>): Promise<TestEntity> {
+  /**
+   * Synchronous create for use within transactions
+   */
+  createSync(data: Partial<TestEntity>): TestEntity {
     const entity: TestEntity = {
       id: data.id || 'test-id',
       name: data.name || 'Test',
@@ -52,14 +55,24 @@ class TestRepository extends BaseRepository<TestEntity, Partial<TestEntity>, Par
     return entity;
   }
 
+  /**
+   * Async wrapper for backwards compatibility
+   */
+  async create(data: Partial<TestEntity>): Promise<TestEntity> {
+    return this.createSync(data);
+  }
+
+  /**
+   * Batch create entities within a single atomic transaction
+   * All entities will be created or none will be created (atomicity guarantee)
+   */
   async createMany(data: Partial<TestEntity>[]): Promise<TestEntity[]> {
-    return this.transaction(async () => {
-      const entities: TestEntity[] = [];
-      for (const item of data) {
-        entities.push(await this.create(item));
-      }
-      return entities;
-    });
+    if (data.length === 0) return [];
+
+    // Use synchronous transactionBatch for proper atomicity
+    return this.transactionBatch(
+      data.map((item) => () => this.createSync(item))
+    );
   }
 
   async findById(id: string): Promise<TestEntity | null> {
@@ -119,12 +132,20 @@ describe('BaseRepository', () => {
       )
     `);
 
-    // Create database service wrapper
+    // Create database service wrapper with transaction support
     dbService = {
       db,
       isConnected: () => true,
       initialize: async () => {},
       shutdown: async () => {},
+      // Transaction method required by BaseRepository
+      withTransaction: <T>(callback: () => T): T => {
+        // Execute synchronous callback within better-sqlite3 transaction
+        const transaction = db.transaction(() => {
+          return callback();
+        });
+        return transaction();
+      },
     } as DatabaseService;
 
     // Create repository instance
@@ -239,9 +260,10 @@ describe('BaseRepository', () => {
       expect(clause).toBe('');
     });
 
-    it('should sanitize invalid column names to prevent SQL injection', () => {
-      const clause = repository['buildOrderByClause']('name; DROP TABLE test_entities;');
-      expect(clause).toBe('');
+    it('should reject invalid column names to prevent SQL injection', () => {
+      expect(() => {
+        repository['buildOrderByClause']('name; DROP TABLE test_entities;');
+      }).toThrow('Invalid ORDER BY column');
     });
 
     it('should allow valid column names with underscores', () => {
@@ -491,31 +513,95 @@ describe('BaseRepository', () => {
   });
 
   describe('Transactions', () => {
-    it('should execute operations in transaction', async () => {
-      const result = await repository.transaction(async () => {
-        await repository.create({ id: 'tx-1', name: 'TX 1', type: 'Test' });
-        await repository.create({ id: 'tx-2', name: 'TX 2', type: 'Test' });
+    it('should execute synchronous operations in transaction', () => {
+      const result = repository.transaction(() => {
+        repository.createSync({ id: 'tx-1', name: 'TX 1', type: 'Test' });
+        repository.createSync({ id: 'tx-2', name: 'TX 2', type: 'Test' });
         return 'success';
       });
 
       expect(result).toBe('success');
 
-      const count = await repository.count();
-      expect(count).toBe(2);
+      // Verify both entities were created
+      const entity1 = repository['executeQueryOne']<TestEntity>(
+        'SELECT * FROM test_entities WHERE id = ?',
+        ['tx-1']
+      );
+      const entity2 = repository['executeQueryOne']<TestEntity>(
+        'SELECT * FROM test_entities WHERE id = ?',
+        ['tx-2']
+      );
+
+      expect(entity1).toBeDefined();
+      expect(entity1?.name).toBe('TX 1');
+      expect(entity2).toBeDefined();
+      expect(entity2?.name).toBe('TX 2');
     });
 
-    it('should rollback transaction on error', async () => {
+    it('should rollback transaction on error', () => {
       try {
-        await repository.transaction(async () => {
-          await repository.create({ id: 'rollback-1', name: 'Test', type: 'Test' });
+        repository.transaction(() => {
+          repository.createSync({ id: 'rollback-1', name: 'Test', type: 'Test' });
           throw new Error('Test error');
         });
-      } catch (error) {
-        // Expected error
+        fail('Should have thrown error');
+      } catch (error: any) {
+        expect(error.message).toBe('Test error');
       }
 
+      // Verify no entities were created due to rollback
+      const result = repository['executeQueryOne']<TestEntity>(
+        'SELECT * FROM test_entities WHERE id = ?',
+        ['rollback-1']
+      );
+      expect(result).toBeNull();
+    });
+
+    it('should support nested transactions with transactionBatch', async () => {
+      const operations = [
+        () => repository.createSync({ id: 'batch-1', name: 'Batch 1', type: 'Test' }),
+        () => repository.createSync({ id: 'batch-2', name: 'Batch 2', type: 'Test' }),
+        () => repository.createSync({ id: 'batch-3', name: 'Batch 3', type: 'Test' }),
+      ];
+
+      const results = repository.transactionBatch(operations);
+
+      expect(results).toHaveLength(3);
+      expect(results[0].name).toBe('Batch 1');
+      expect(results[2].name).toBe('Batch 3');
+
       const count = await repository.count();
-      expect(count).toBe(0); // No entities should be created
+      expect(count).toBe(3);
+    });
+
+    it('should rollback all operations in transactionBatch on error', () => {
+      const operations = [
+        () => repository.createSync({ id: 'rollback-batch-1', name: 'Test 1', type: 'Test' }),
+        () => {
+          repository.createSync({ id: 'rollback-batch-2', name: 'Test 2', type: 'Test' });
+          throw new Error('Batch error');
+        },
+      ];
+
+      try {
+        repository.transactionBatch(operations);
+        fail('Should have thrown error');
+      } catch (error: any) {
+        expect(error.message).toBe('Batch error');
+      }
+
+      // Verify no entities were created
+      const result1 = repository['executeQueryOne']<TestEntity>(
+        'SELECT * FROM test_entities WHERE id = ?',
+        ['rollback-batch-1']
+      );
+      const result2 = repository['executeQueryOne']<TestEntity>(
+        'SELECT * FROM test_entities WHERE id = ?',
+        ['rollback-batch-2']
+      );
+
+      expect(result1).toBeNull();
+      expect(result2).toBeNull();
     });
   });
 

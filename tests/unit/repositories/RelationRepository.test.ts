@@ -39,12 +39,20 @@ describe('RelationRepository', () => {
     // Create KG schema (entities + relations + observations)
     db.exec(KG_SCHEMA);
 
-    // Create database service wrapper
+    // Create database service wrapper with transaction support
     dbService = {
       db,
       isConnected: () => true,
       initialize: async () => {},
       shutdown: async () => {},
+      // Transaction method required by BaseRepository
+      withTransaction: <T>(callback: () => T): T => {
+        // Execute synchronous callback within better-sqlite3 transaction
+        const transaction = db.transaction(() => {
+          return callback();
+        });
+        return transaction();
+      },
     } as DatabaseService;
 
     // Create repository instances
@@ -828,12 +836,26 @@ describe('RelationRepository', () => {
         from_entity_id: contact1.id,
         to_entity_id: email1.id,
         type: 'has_email',
-        properties: { field1: 'value', field2: null, field3: undefined },
+        properties: { field1: 'value', field2: null },
       });
 
       const found = await relationRepository.findById(relation.id);
       expect(found?.properties.field1).toBe('value');
       expect(found?.properties.field2).toBeNull();
+    });
+
+    it('should handle undefined values in properties (omitted from JSON)', async () => {
+      const relation = await relationRepository.create({
+        from_entity_id: contact1.id,
+        to_entity_id: email1.id,
+        type: 'has_email',
+        properties: { field1: 'value', field2: undefined },
+      });
+
+      const found = await relationRepository.findById(relation.id);
+      expect(found?.properties.field1).toBe('value');
+      // field2 should be omitted from JSON (undefined values are not serialized)
+      expect(found?.properties).not.toHaveProperty('field2');
     });
 
     it('should handle concurrent updates', async () => {

@@ -440,7 +440,10 @@ export class EntityRepository
     return rows.map((row) => this.mapRowToEntity(row));
   }
 
-  async updateEmbedding(id: string, embedding: Buffer): Promise<boolean> {
+  /**
+   * Synchronous embedding update for use within transactions
+   */
+  updateEmbeddingSync(id: string, embedding: Buffer): boolean {
     const sql = `
       UPDATE entities
       SET embedding = ?, updated_at = ?
@@ -455,16 +458,26 @@ export class EntityRepository
     return result.changes > 0;
   }
 
+  /**
+   * Async wrapper for backwards compatibility
+   */
+  async updateEmbedding(id: string, embedding: Buffer): Promise<boolean> {
+    return this.updateEmbeddingSync(id, embedding);
+  }
+
+  /**
+   * Batch update embeddings within a single atomic transaction
+   */
   async batchUpdateEmbeddings(
     updates: Array<{ id: string; embedding: Buffer }>
   ): Promise<number> {
     if (updates.length === 0) return 0;
 
-    return this.transaction(async () => {
+    return this.transaction(() => {
       let totalUpdated = 0;
 
       for (const update of updates) {
-        const success = await this.updateEmbedding(update.id, update.embedding);
+        const success = this.updateEmbeddingSync(update.id, update.embedding);
         if (success) totalUpdated++;
       }
 

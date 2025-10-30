@@ -327,8 +327,8 @@ export class EntityService extends BaseService {
           is_current: true,
           created_at: now,
           updated_at: now,
-          created_by: options.userId,
-          updated_by: options.userId,
+          created_by: options.userId || undefined,
+          updated_by: options.userId || undefined,
         };
 
         // Insert into database using cached prepared statement

@@ -1,7 +1,4 @@
-import {
-  DatabaseService,
-  OpikService,
-} from './services';
+import { DatabaseService, OpikService } from './services';
 
 /**
  * Interface defining all available services in the application
@@ -13,22 +10,23 @@ export interface Services {
   opikService: OpikService | null; // Observability/monitoring integration
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
-  kgEntityService: any | null;        // EntityService - handles all entity CRUD
-  kgRelationshipService: any | null;  // RelationshipService - handles all relationships
-  kgSearchService: any | null;        // SearchService - unified search
-  kgIntelligenceService: any | null;  // IntelligenceService - AI/ML features
-  kgWorkflowService: any | null;      // WorkflowService - business workflows
-  kgEntityMergeService: any | null;   // EntityMergeService - entity merging workflows
+  kgEntityService: any | null; // EntityService - handles all entity CRUD
+  kgRelationshipService: any | null; // RelationshipService - handles all relationships
+  kgSearchService: any | null; // SearchService - unified search
+  kgIntelligenceService: any | null; // IntelligenceService - AI/ML features
+  kgWorkflowService: any | null; // WorkflowService - business workflows
+  kgEntityMergeService: any | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
-  kgSettingsService: any | null;      // SettingsService - settings as KG entities
-  kgUserService: any | null;          // UserService - user management as KG entities
+  kgContactRelationService: any | null; // ContactRelationService - contact relationship management
+  kgSettingsService: any | null; // SettingsService - settings as KG entities
+  kgUserService: any | null; // UserService - user management as KG entities
 
   // INTEGRATION SERVICES
-  appleSyncService: any | null;       // AppleContactsSyncService - Apple Contacts sync
+  appleSyncService: any | null; // AppleContactsSyncService - Apple Contacts sync
   postHogAnalyticsService: any | null; // PostHog analytics integration
-  gmailService: any | null;            // Gmail integration
-  linkedInService: any | null;         // LinkedIn integration
-  analyticsService: any | null;        // Analytics service
+  gmailService: any | null; // Gmail integration
+  linkedInService: any | null; // LinkedIn integration
+  analyticsService: any | null; // Analytics service
 }
 
 /**

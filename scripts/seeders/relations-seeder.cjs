@@ -15,8 +15,8 @@ function seedRelations(db, contacts, companies) {
   const insertRelation = db.prepare(`
     INSERT INTO relations (
       id, from_entity_id, to_entity_id, relation_type, properties,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      created_at, updated_at, is_current
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const now = new Date().toISOString();
@@ -37,7 +37,8 @@ function seedRelations(db, contacts, companies) {
         'works_at',
         JSON.stringify({ job_title: contact.job_title }),
         now,
-        now
+        now,
+        1 // is_current
       );
       relationCount++;
     }
@@ -47,8 +48,8 @@ function seedRelations(db, contacts, companies) {
     db.prepare(`
       INSERT INTO entities (
         id, type, name, properties, confidence, source,
-        created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        created_at, updated_at, is_current
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       emailId,
       'Email',
@@ -57,7 +58,8 @@ function seedRelations(db, contacts, companies) {
       1.0,
       'seed',
       now,
-      now
+      now,
+      1 // is_current
     );
 
     insertRelation.run(
@@ -67,7 +69,8 @@ function seedRelations(db, contacts, companies) {
       'has_email',
       JSON.stringify({ is_primary: true }),
       now,
-      now
+      now,
+      1 // is_current
     );
     relationCount++;
 
@@ -77,8 +80,8 @@ function seedRelations(db, contacts, companies) {
       db.prepare(`
         INSERT INTO entities (
           id, type, name, properties, confidence, source,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          created_at, updated_at, is_current
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         phoneId,
         'Phone',
@@ -87,7 +90,8 @@ function seedRelations(db, contacts, companies) {
         1.0,
         'seed',
         now,
-        now
+        now,
+        1 // is_current
       );
 
       insertRelation.run(
@@ -97,7 +101,8 @@ function seedRelations(db, contacts, companies) {
         'has_phone',
         JSON.stringify({ is_primary: true }),
         now,
-        now
+        now,
+        1 // is_current
       );
       relationCount++;
     }

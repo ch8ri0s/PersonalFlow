@@ -82,11 +82,13 @@ export class StructuredLogger {
   /**
    * Check if log level should be output
    */
-  // eslint-disable-next-line security/detect-object-injection -- Safe enum access for log level priority
+
   private shouldLog(level: LogLevel): boolean {
-    return (
-      LOG_LEVEL_PRIORITY[level] <= LOG_LEVEL_PRIORITY[this.config.minLevel]
-    );
+    // Safe: level and minLevel are typed LogLevel enums
+    // eslint-disable-next-line security/detect-object-injection
+    const currentPriority = LOG_LEVEL_PRIORITY[level];
+    const minPriority = LOG_LEVEL_PRIORITY[this.config.minLevel];
+    return currentPriority <= minPriority;
   }
 
   /**
@@ -94,7 +96,9 @@ export class StructuredLogger {
    */
   private createBaseContext(requestContext: RequestContext): BaseLogContext {
     return new LogContextBuilder()
-      .withCorrelationId(requestContext.correlationId || requestContext.requestId)
+      .withCorrelationId(
+        requestContext.correlationId || requestContext.requestId
+      )
       .withRequestId(requestContext.requestId)
       .withUserId(requestContext.userId)
       .withSource(requestContext.source)

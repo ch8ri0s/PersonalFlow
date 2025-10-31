@@ -90,8 +90,8 @@ function seedCompanies(db) {
   const insertCompany = db.prepare(`
     INSERT INTO entities (
       id, type, name, properties, confidence, source,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      created_at, updated_at, is_current
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const companies = [];
@@ -117,7 +117,8 @@ function seedCompanies(db) {
       1.0,
       'seed',
       now,
-      now
+      now,
+      1 // is_current
     );
 
     companies.push({ id, ...company });

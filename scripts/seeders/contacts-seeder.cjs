@@ -98,8 +98,8 @@ function seedContacts(db) {
   const insertContact = db.prepare(`
     INSERT INTO entities (
       id, type, name, properties, confidence, source,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      created_at, updated_at, is_current
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const contacts = [];
@@ -128,7 +128,8 @@ function seedContacts(db) {
       1.0,
       'seed',
       now,
-      now
+      now,
+      1 // is_current
     );
 
     contacts.push({ id, ...contact });

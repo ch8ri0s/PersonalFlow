@@ -215,3 +215,5 @@ Personal CRM Knowledge Graph Application/src/styles/globals.css
 # Performance test reports
 tests/performance/reports/
 *.perf.log
+.vscode-extension/package-lock.json
+.vscode-extension/personalflow-dev-tools-0.1.0.vsix

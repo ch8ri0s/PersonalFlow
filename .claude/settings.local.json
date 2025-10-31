@@ -33,7 +33,9 @@
       "mcp__context7__resolve-library-id",
       "mcp__context7__get-library-docs",
       "Bash(npx playwright test:*)",
-      "Bash(tee:*)"
+      "Bash(tee:*)",
+      "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest run:*)",
+      "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

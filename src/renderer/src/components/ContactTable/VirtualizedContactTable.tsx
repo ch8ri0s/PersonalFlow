@@ -220,7 +220,7 @@ export const VirtualizedContactTable: React.FC<
           const email = getPrimaryEmail(row.original);
 
           if (!email) {
-            return null;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -246,7 +246,7 @@ export const VirtualizedContactTable: React.FC<
           const phone = getPrimaryPhone(row.original);
 
           if (!phone) {
-            return null;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -272,7 +272,7 @@ export const VirtualizedContactTable: React.FC<
           const company = row.original.company;
 
           if (!company) {
-            return null;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -292,7 +292,7 @@ export const VirtualizedContactTable: React.FC<
           const jobTitle = getValue() as string;
 
           if (!jobTitle) {
-            return <span className="text-muted-foreground">No title</span>;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -311,7 +311,7 @@ export const VirtualizedContactTable: React.FC<
           const tags = getValue() as string[] | undefined;
 
           if (!tags || tags.length === 0) {
-            return <span className="text-muted-foreground">No tags</span>;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (

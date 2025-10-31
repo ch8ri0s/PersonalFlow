@@ -391,14 +391,9 @@ export class ValidationService {
     errors: ValidationError[],
     _warnings: ValidationWarning[]
   ): void {
-    // Tag name required
-    if (!data.name) {
-      errors.push({
-        field: 'name',
-        message: 'Tag name is required',
-        code: 'MISSING_NAME',
-      });
-    }
+    // Tag name is optional in data - can be provided via options.name
+    // extractEntityName will handle extracting name from data.name or data.label as fallback
+    // No validation needed for Tag data - very flexible entity type
   }
 
   private validateSetting(

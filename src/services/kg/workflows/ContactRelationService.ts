@@ -895,7 +895,9 @@ export class ContactRelationService extends BaseService {
     toId: string,
     type: string
   ): Promise<void> {
-    const relationsResult = await this.relationshipService.getRelations(fromId);
+    const relationsResult = await this.relationshipService.queryRelations({
+      from_entity_id: fromId,
+    });
 
     if (!relationsResult.success || !relationsResult.data) {
       logger.error('Failed to get relations when removing contact relation', {
@@ -922,9 +924,9 @@ export class ContactRelationService extends BaseService {
     );
 
     if (relation) {
-      const result = await this.relationshipService.deleteRelation({
-        id: relation.id,
-      });
+      const result = await this.relationshipService.deleteRelation(
+        relation.id
+      );
       if (!result.success) {
         logger.error(
           'Failed to delete relation when removing contact relation',
@@ -954,7 +956,7 @@ export class ContactRelationService extends BaseService {
    */
   async isEntityOrphaned(entityId: string): Promise<boolean> {
     const relationsResult =
-      await this.relationshipService.getRelationsByEntity(entityId);
+      await this.relationshipService.getEntityRelations(entityId);
 
     if (!relationsResult.success) {
       logger.error('Failed to check orphan status for entity', {
@@ -984,7 +986,9 @@ export class ContactRelationService extends BaseService {
     type: string,
     properties: any
   ): Promise<Relation> {
-    const relationsResult = await this.relationshipService.getRelations(fromId);
+    const relationsResult = await this.relationshipService.queryRelations({
+      from_entity_id: fromId,
+    });
 
     if (!relationsResult.success || !relationsResult.data) {
       logger.error(
@@ -1034,10 +1038,12 @@ export class ContactRelationService extends BaseService {
       );
     }
 
-    const result = await this.relationshipService.updateRelation({
-      id: relation.id,
-      properties: { ...relation.properties, ...properties },
-    });
+    const result = await this.relationshipService.updateRelation(
+      relation.id,
+      {
+        properties: { ...relation.properties, ...properties },
+      }
+    );
 
     if (!result.success) {
       logger.error('Failed to update relation properties', {

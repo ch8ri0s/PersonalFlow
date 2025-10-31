@@ -863,13 +863,13 @@ export class EntityService extends BaseService {
           const relationStmt = this.prepare(`
             UPDATE relations
             SET
-              is_current = 0,
+              is_current = ?,
               valid_to = ?,
               updated_at = ?
             WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
           `);
 
-          relationStmt.run(now, now, id, id);
+          relationStmt.run(0, now, now, id, id);
 
           // ✅ Invalidate entity cache after successful delete
           this.entityCache.delete(id);

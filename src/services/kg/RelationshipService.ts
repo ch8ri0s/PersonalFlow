@@ -164,6 +164,18 @@ export class RelationshipService extends BaseService {
         const id = uuidv4();
         const now = new Date();
 
+        // Validate that both entities exist (enforces referential integrity)
+        const db = (this.db as any).db;
+        const fromExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.from);
+        const toExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.to);
+
+        if (!fromExists) {
+          throw new Error(`Foreign key constraint failed: from_entity_id ${options.from} does not exist`);
+        }
+        if (!toExists) {
+          throw new Error(`Foreign key constraint failed: to_entity_id ${options.to} does not exist`);
+        }
+
         const relation: Relation = {
           id,
           from_entity_id: options.from,
@@ -182,12 +194,12 @@ export class RelationshipService extends BaseService {
         INSERT INTO relations (
           id, from_entity_id, to_entity_id, relation_type, properties,
           confidence, source,
-          is_current,
+          is_current, valid_from, valid_to,
           created_at, updated_at, created_by
         ) VALUES (
           ?, ?, ?, ?, ?,
           ?, ?,
-          ?,
+          ?, ?, ?,
           ?, ?, ?
         )
       `);
@@ -201,6 +213,8 @@ export class RelationshipService extends BaseService {
           relation.confidence,
           relation.source,
           1, // is_current
+          null, // valid_from
+          null, // valid_to
           relation.created_at?.toISOString() || new Date().toISOString(),
           relation.updated_at?.toISOString() || new Date().toISOString(),
           relation.created_by
@@ -780,6 +794,151 @@ export class RelationshipService extends BaseService {
       {
         service: this.serviceName,
         operation: 'getNetwork',
+      }
+    );
+  }
+
+  /**
+   * Get network graph for an entity using options object
+   * Unified API for network traversal with flexible options
+   *
+   * @param options - Network graph options (entity_id, depth, direction, relation_types)
+   * @returns ServiceResult with NetworkGraph structure
+   */
+  async getNetworkGraph(
+    options: NetworkQueryOptions
+  ): Promise<ServiceResult<NetworkGraph>> {
+    return safeExecute(
+      async () => {
+        const startTime = Date.now();
+        const maxDepth = options.depth || 1;
+        const direction = options.direction || 'both';
+
+        // Validate and get root entity
+        const db = (this.db as any).db;
+        const stmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
+        const rootRow = stmt.get(options.entity_id) as any;
+
+        if (!rootRow) {
+          throw new Error(`Entity ${options.entity_id} not found`);
+        }
+
+        const rootEntity = this.rowToEntity(rootRow);
+
+        // Handle depth 0 case
+        if (maxDepth === 0) {
+          return {
+            rootEntity,
+            nodes: [{ entity: rootEntity, depth: 0, path: [rootEntity.id] }],
+            edges: [],
+            metadata: {
+              totalNodes: 1,
+              totalEdges: 0,
+              maxDepth: 0,
+              cyclesDetected: 0,
+              executionTimeMs: Date.now() - startTime,
+            },
+          };
+        }
+
+        // Build and execute CTE query
+        const { cteQuery, params } = this.buildNetworkCTEQuery(
+          options,
+          maxDepth,
+          direction
+        );
+
+        // Execute query
+        const cteStmt = db.prepare(cteQuery);
+        const rows = cteStmt.all(...params) as any[];
+
+        // Process results into nodes and edges
+        const nodeMap = new Map<string, NetworkNode>();
+        const edgeSet = new Set<string>();
+        const edges: NetworkEdge[] = [];
+        let cyclesDetected = 0;
+
+        // Always include root node
+        nodeMap.set(rootEntity.id, {
+          entity: rootEntity,
+          depth: 0,
+          path: [rootEntity.id],
+        });
+
+        // Track nodes we've seen to detect cycles (back edges to visited nodes)
+        const visitedNodes = new Set<string>();
+        visitedNodes.add(rootEntity.id);
+
+        for (const row of rows) {
+          const fromId = row.from_id;
+          const toId = row.to_id;
+          const edgeKey = `${fromId}->${toId}`;
+
+          // Add entities to node map
+          if (!nodeMap.has(fromId) && fromId) {
+            const fromStmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
+            const fromRow = fromStmt.get(fromId);
+            if (fromRow) {
+              nodeMap.set(fromId, {
+                entity: this.rowToEntity(fromRow),
+                depth: 1,
+                path: [rootEntity.id, fromId],
+              });
+            }
+          }
+
+          if (!nodeMap.has(toId) && toId) {
+            const toStmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
+            const toRow = toStmt.get(toId);
+            if (toRow) {
+              nodeMap.set(toId, {
+                entity: this.rowToEntity(toRow),
+                depth: 1,
+                path: [rootEntity.id, toId],
+              });
+            }
+          }
+
+          // Add edge (deduplicate)
+          if (!edgeSet.has(edgeKey)) {
+            edges.push({
+              from: fromId,
+              to: toId,
+              relationType: row.type,
+              properties: row.props ? JSON.parse(row.props) : undefined,
+            });
+            edgeSet.add(edgeKey);
+
+            // Detect cycle: if this edge points to a node we've already visited, it's a back edge (cycle)
+            if (visitedNodes.has(toId)) {
+              cyclesDetected++;
+            }
+          }
+
+          // Mark nodes as visited
+          visitedNodes.add(fromId);
+          visitedNodes.add(toId);
+        }
+
+        const nodes = Array.from(nodeMap.values());
+
+        const endTime = Date.now();
+        return {
+          rootEntity,
+          nodes,
+          edges,
+          metadata: {
+            totalNodes: nodes.length,
+            totalEdges: edges.length,
+            maxDepth,
+            cyclesDetected,
+            executionTimeMs: endTime - startTime,
+          },
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getNetworkGraph',
       }
     );
   }

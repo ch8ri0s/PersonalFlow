@@ -41,7 +41,7 @@ import { EntityValidationService } from './validation/EntityValidationService';
  * - ContactListService: Contact list management
  * - EntityValidationService: Validation
  */
-// eslint-disable-next-line max-params -- Facade pattern requires multiple service dependencies
+ 
 export class EntityServiceFacade extends BaseService {
   constructor(
     db: DatabaseService,

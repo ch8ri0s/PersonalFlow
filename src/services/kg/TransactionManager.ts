@@ -44,35 +44,18 @@ export class TransactionManager {
 
     while (attempts < maxRetries) {
       try {
-        // Use MainDatabaseService's withTransaction for proper savepoint support
-        // Note: This wraps the async callback, but relies on db.withTransaction internals
-        // For true synchronous guarantees, operations should be converted to sync
-        return await new Promise<T>((resolve, reject) => {
-          try {
-            // Execute within database transaction boundary
-            this.db.beginTransaction();
+        // Manual transaction management for proper async support
+        // Note: better-sqlite3's withTransaction is synchronous only
+        this.db.beginTransaction();
 
-            fn(this.db)
-              .then((result) => {
-                this.db.commit();
-                resolve(result);
-              })
-              .catch((error) => {
-                this.db.rollback();
-                reject(error);
-              });
-          } catch (error) {
-            try {
-              this.db.rollback();
-            } catch (rollbackError) {
-              logger.error(
-                'Failed to rollback transaction',
-                rollbackError as Error
-              );
-            }
-            reject(error);
-          }
-        });
+        try {
+          const result = await fn(this.db);
+          this.db.commit();
+          return result;
+        } catch (error) {
+          this.db.rollback();
+          throw error;
+        }
       } catch (error) {
         attempts++;
 

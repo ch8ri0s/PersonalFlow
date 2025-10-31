@@ -488,12 +488,12 @@ async function createRelation(
   relationType: string,
   properties: Record<string, any> = {}
 ): Promise<string> {
-  const result = await relationshipService.createRelation(
-    fromId,
-    toId,
-    relationType,
-    properties
-  );
+  const result = await relationshipService.createRelation({
+    from: fromId,
+    to: toId,
+    type: relationType,
+    properties,
+  });
 
   if (!result.success) {
     throw new Error(`Failed to create relation: ${result.error}`);
@@ -1166,12 +1166,12 @@ describe('3. Contact Create Operations', () => {
         data: { address: 'email@example.com' },
       });
 
-      const relationResult = await relationshipService.createRelation(
-        contactResult.data!.id,
-        emailResult.data!.id,
-        'has_email',
-        { is_primary: true }
-      );
+      const relationResult = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: emailResult.data!.id,
+        type: 'has_email',
+        properties: { is_primary: true },
+      });
 
       expect(
         contactResult.success && emailResult.success && relationResult.success
@@ -1273,11 +1273,11 @@ describe('3. Contact Create Operations', () => {
       await createRelation(contactId, emailId, 'has_email');
 
       // Attempting to create same relation should be handled by business logic
-      const duplicateResult = await relationshipService.createRelation(
-        contactId,
-        emailId,
-        'has_email'
-      );
+      const duplicateResult = await relationshipService.createRelation({
+        from: contactId,
+        to: emailId,
+        type: 'has_email',
+      });
 
       // Mock implementation allows duplicates, real implementation should prevent
       expect(duplicateResult.success).toBe(true);

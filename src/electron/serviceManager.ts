@@ -31,6 +31,7 @@ import { UserService } from '../services/kg/UserService';
 // Workflow-specific services (SOLID principle)
 import { EntityMergeService } from '../services/kg/workflows/EntityMergeService';
 import { ContactWorkflowService } from '../services/kg/workflows/ContactWorkflowService';
+import { ContactRelationService } from '../services/kg/workflows/ContactRelationService';
 
 // Integration services (KG-compatible)
 import { GmailService } from '../services/kg/integrations/GmailService';
@@ -209,6 +210,7 @@ async function initializeWorkflowServices(
   kgWorkflowService: WorkflowService;
   kgEntityMergeService: EntityMergeService;
   kgContactWorkflowService: ContactWorkflowService;
+  kgContactRelationService: ContactRelationService;
 }> {
   const kgWorkflowService = new WorkflowService(
     db as any,
@@ -230,6 +232,16 @@ async function initializeWorkflowServices(
   await kgEntityMergeService.initialize();
   logger.info('EntityMergeService initialized');
 
+  // Initialize ContactRelationService for relationship management
+  const kgContactRelationService = new ContactRelationService(
+    db as any,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService
+  );
+  await kgContactRelationService.initialize();
+  logger.info('ContactRelationService initialized');
+
   const kgContactWorkflowService = new ContactWorkflowService(
     db as any,
     kgEntityService,
@@ -237,12 +249,13 @@ async function initializeWorkflowServices(
     kgSearchService,
     validationService,
     transactionManager,
+    kgContactRelationService,
     opikService
   );
   await kgContactWorkflowService.initialize();
   logger.info('ContactWorkflowService initialized');
 
-  return { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService };
+  return { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService, kgContactRelationService };
 }
 
 /**
@@ -334,6 +347,7 @@ function createServicesObject(
   kgWorkflowService: WorkflowService,
   kgEntityMergeService: EntityMergeService,
   kgContactWorkflowService: ContactWorkflowService,
+  kgContactRelationService: ContactRelationService,
   kgSettingsService: SettingsService,
   kgUserService: UserService,
   gmailService: GmailService,
@@ -355,6 +369,7 @@ function createServicesObject(
     kgWorkflowService,
     kgEntityMergeService,
     kgContactWorkflowService,
+    kgContactRelationService,
     kgSettingsService,
     kgUserService,
 
@@ -434,7 +449,7 @@ export async function initializeServices(): Promise<Services> {
       );
 
     // Phase 7: Workflow services (after opikService)
-    const { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService } =
+    const { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService, kgContactRelationService } =
       await initializeWorkflowServices(
         db,
         kgEntityService,
@@ -456,6 +471,7 @@ export async function initializeServices(): Promise<Services> {
       kgWorkflowService,
       kgEntityMergeService,
       kgContactWorkflowService,
+      kgContactRelationService,
       kgSettingsService,
       kgUserService,
       gmailService,

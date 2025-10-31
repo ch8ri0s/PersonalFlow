@@ -72,7 +72,7 @@ export class IPCHandlerFactory {
 
     ipcMain.handle(
       channel,
-      // eslint-disable-next-line complexity, max-lines-per-function, security/detect-object-injection -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
+      // eslint-disable-next-line complexity, max-lines-per-function -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
       async (event: IpcMainInvokeEvent, params: unknown) => {
         const startTime = Date.now();
 
@@ -352,7 +352,7 @@ export class IPCHandlerFactory {
       'access_token',
     ];
 
-    // eslint-disable-next-line security/detect-object-injection -- Dynamic parameter sanitization requires object key access
+     
     for (const key of Object.keys(sanitized)) {
       if (
         sensitiveKeys.some((sensitive) =>

@@ -290,7 +290,12 @@ export class SettingsService extends BaseService {
         const entities = this.extractEntities(searchResult);
         for (const entity of entities) {
           const setting = entity as SettingEntity;
-          const key = setting.properties.key;
+          const key = setting.properties?.key;
+
+          // Skip settings without a key
+          if (!key) {
+            continue;
+          }
 
           // Filter out internal OAuth state keys - these should never be exposed to the UI
           if (key.startsWith('oauth_state_')) {

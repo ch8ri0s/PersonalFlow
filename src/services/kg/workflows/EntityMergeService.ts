@@ -123,11 +123,11 @@ export class EntityMergeService extends BaseService {
           );
 
           // Update primary entity with merged properties
-          const updateResult = await this.entityService.updateEntity(
-            primary_entity_id,
-            { properties: mergedProperties },
-            { userId: user_id }
-          );
+          const updateResult = await this.entityService.updateEntity({
+            id: primary_entity_id,
+            data: mergedProperties,
+            userId: user_id,
+          });
 
           if (!updateResult.data) {
             logger.error(
@@ -241,72 +241,48 @@ export class EntityMergeService extends BaseService {
     let transferCount = 0;
 
     try {
-      // Get all relations where source entity is involved
-      const outgoingRelations =
-        await this.relationshipService.getRelationsFromEntity(sourceEntityId);
-      const incomingRelations =
-        await this.relationshipService.getRelationsToEntity(sourceEntityId);
+      // Get all relations where source entity is involved (both directions)
+      const relationsResult =
+        await this.relationshipService.getEntityRelations(sourceEntityId, 'both');
 
-      // Transfer outgoing relations
-      if (outgoingRelations.data) {
-        for (const relation of outgoingRelations.data) {
-          // Check if relation already exists between target and related entity
-          const existsResult = await this.relationshipService.relationExists(
-            targetEntityId,
-            relation.to_entity_id,
-            relation.type
-          );
-
-          if (!existsResult.data) {
-            // Create new relation with target as source
-            const newRelationResult =
-              await this.relationshipService.createRelation(
-                targetEntityId,
-                relation.to_entity_id,
-                relation.type,
-                relation.properties,
-                { userId } as CreateRelationOptions
-              );
-
-            if (newRelationResult.data) {
-              transferCount++;
-            }
-          }
-
-          // Delete original relation
-          await this.relationshipService.deleteRelation(relation.id);
-        }
+      if (!relationsResult.data) {
+        return 0;
       }
 
-      // Transfer incoming relations
-      if (incomingRelations.data) {
-        for (const relation of incomingRelations.data) {
-          // Check if relation already exists between related entity and target
-          const existsResult = await this.relationshipService.relationExists(
-            relation.from_entity_id,
-            targetEntityId,
-            relation.type
-          );
+      const relations = relationsResult.data;
 
-          if (!existsResult.data) {
-            // Create new relation with target as destination
-            const newRelationResult =
-              await this.relationshipService.createRelation(
-                relation.from_entity_id,
-                targetEntityId,
-                relation.type,
-                relation.properties,
-                { userId } as CreateRelationOptions
-              );
+      // Transfer relations
+      for (const relation of relations) {
+        // Determine if this is an outgoing or incoming relation
+        const isOutgoing = relation.from_entity_id === sourceEntityId;
+        const newFromId = isOutgoing ? targetEntityId : relation.from_entity_id;
+        const newToId = isOutgoing ? relation.to_entity_id : targetEntityId;
 
-            if (newRelationResult.data) {
-              transferCount++;
-            }
+        // Check if relation already exists
+        const existsResult = await this.relationshipService.relationExists(
+          newFromId,
+          newToId,
+          relation.relation_type
+        );
+
+        if (!existsResult.data) {
+          // Create new relation with target entity
+          const newRelationResult =
+            await this.relationshipService.createRelation({
+              from: newFromId,
+              to: newToId,
+              type: relation.relation_type,
+              properties: relation.properties,
+              userId,
+            });
+
+          if (newRelationResult.data) {
+            transferCount++;
           }
-
-          // Delete original relation
-          await this.relationshipService.deleteRelation(relation.id);
         }
+
+        // Delete original relation
+        await this.relationshipService.deleteRelation(relation.id);
       }
     } catch (error) {
       logger.error(
@@ -441,13 +417,12 @@ export class EntityMergeService extends BaseService {
         // Count relations that would be transferred
         let relation_count = 0;
         for (const duplicate of duplicates) {
-          const outgoingResult =
-            await this.relationshipService.getRelationsFromEntity(duplicate.id);
-          const incomingResult =
-            await this.relationshipService.getRelationsToEntity(duplicate.id);
+          const relationsResult =
+            await this.relationshipService.getEntityRelations(duplicate.id, 'both');
 
-          if (outgoingResult.data) relation_count += outgoingResult.data.length;
-          if (incomingResult.data) relation_count += incomingResult.data.length;
+          if (relationsResult.data) {
+            relation_count += relationsResult.data.length;
+          }
         }
 
         return {

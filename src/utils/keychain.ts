@@ -1,8 +1,17 @@
-/* eslint-disable security/detect-non-literal-fs-filename -- Keychain uses validated app paths for secure credential storage */
-import { safeStorage, app } from 'electron';
-import { logger } from './logger';
-import path from 'path';
-import fs from 'fs';
+/**
+ * Keychain Service - Platform-native secure credential storage
+ *
+ * SECURITY IMPROVEMENT: Migrated from safeStorage+filesystem to platform keystore
+ * - Uses keytar for native OS credential storage (Keychain, Credential Manager)
+ * - Credentials never stored in filesystem
+ * - OS manages access control and encryption
+ * - No credentials in app data directory or backups
+ *
+ * Used by: GmailService, InitializationManager
+ */
+
+import * as keytar from 'keytar';
+import { logger } from './logger.js';
 
 interface Keychain {
   getPassword(service: string, account: string): Promise<string | null>;
@@ -15,81 +24,31 @@ interface Keychain {
 }
 
 class KeychainService implements Keychain {
-  private _storageDir: string | null = null;
-
-  private get storageDir(): string {
-    if (!this._storageDir) {
-      this._storageDir = path.join(app.getPath('userData'), 'keychain');
-    }
-    return this._storageDir;
-  }
-
-  private storageFilePath(service: string, account: string): string {
-    const filename = Buffer.from(`${service}:${account}`)
-      .toString('base64')
-      .replace(/[/+=]/g, '-');
-    return path.join(this.storageDir, `${filename}.dat`);
-  }
-
-  private ensureStorageDir(): void {
-    if (!fs.existsSync(this.storageDir)) {
-      fs.mkdirSync(this.storageDir, { recursive: true, mode: 0o700 });
-    }
-  }
-
+  /**
+   * Get password from platform keystore
+   * @param service - Service name (e.g., 'PersonalFlow-Gmail')
+   * @param account - Account identifier (e.g., user email or token type)
+   * @returns Password or null if not found
+   */
   async getPassword(service: string, account: string): Promise<string | null> {
     try {
-      const filePath = this.storageFilePath(service, account);
+      const password = await keytar.getPassword(service, account);
 
-      if (!fs.existsSync(filePath)) {
+      if (!password) {
+        logger.debug('Credential not found in keystore', {
+          service,
+          account: account.substring(0, 3) + '***',
+        });
         return null;
       }
 
-      if (!safeStorage.isEncryptionAvailable()) {
-        logger.error(
-          'SafeStorage encryption not available - cannot retrieve credentials securely'
-        );
-        throw new Error(
-          'Encryption not available - credentials cannot be retrieved securely'
-        );
-      }
+      logger.debug('Credential retrieved from keystore', {
+        service,
+        account: account.substring(0, 3) + '***',
+        platform: process.platform,
+      });
 
-      try {
-        // Read encrypted data from disk (it's already in base64 format)
-        const encryptedData = fs.readFileSync(filePath, 'utf8');
-        if (!encryptedData) {
-          return null;
-        }
-
-        return safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
-      } catch (decryptError) {
-        logger.error(
-          'Failed to decrypt credential data - data may be corrupted:',
-          {
-            error:
-              decryptError instanceof Error
-                ? decryptError.message
-                : String(decryptError),
-            service,
-            account: account.substring(0, 3) + '***', // Log partial account for debugging
-          }
-        );
-
-        // Remove corrupted file to force clean re-entry
-        try {
-          fs.unlinkSync(filePath);
-          logger.info('Removed corrupted credential file');
-        } catch (removeError) {
-          logger.warn('Failed to remove corrupted credential file:', {
-            error:
-              removeError instanceof Error
-                ? removeError.message
-                : String(removeError),
-          });
-        }
-
-        return null;
-      }
+      return password;
     } catch (error) {
       logger.error('Error getting password from keychain:', {
         error: error instanceof Error ? error.message : String(error),
@@ -100,32 +59,24 @@ class KeychainService implements Keychain {
     }
   }
 
+  /**
+   * Store password in platform keystore
+   * @param service - Service name (e.g., 'PersonalFlow-Gmail')
+   * @param account - Account identifier (e.g., user email or token type)
+   * @param password - Password/token to store
+   */
   async setPassword(
     service: string,
     account: string,
     password: string
   ): Promise<void> {
     try {
-      if (!safeStorage.isEncryptionAvailable()) {
-        logger.error(
-          'SafeStorage encryption not available - cannot store credentials securely'
-        );
-        throw new Error(
-          'Encryption not available - credentials cannot be stored securely'
-        );
-      }
+      await keytar.setPassword(service, account, password);
 
-      this.ensureStorageDir();
-      const filePath = this.storageFilePath(service, account);
-
-      // Use Electron's secure storage and save to disk
-      const encryptedBuffer = safeStorage.encryptString(password);
-      const encryptedString = encryptedBuffer.toString('base64');
-      fs.writeFileSync(filePath, encryptedString, { mode: 0o600 });
-
-      logger.info('Password saved to secure storage', {
+      logger.info('Password saved to platform keystore', {
         service,
         account: account.substring(0, 3) + '***',
+        platform: process.platform,
       });
     } catch (error) {
       logger.error('Error setting password in keychain:', {
@@ -137,18 +88,30 @@ class KeychainService implements Keychain {
     }
   }
 
+  /**
+   * Delete password from platform keystore
+   * @param service - Service name
+   * @param account - Account identifier
+   * @returns true if password existed and was deleted, false otherwise
+   */
   async deletePassword(service: string, account: string): Promise<boolean> {
     try {
-      const filePath = this.storageFilePath(service, account);
-      const existed = fs.existsSync(filePath);
-      if (existed) {
-        fs.unlinkSync(filePath);
+      const deleted = await keytar.deletePassword(service, account);
+
+      if (deleted) {
         logger.info('Password deleted from keychain', {
+          service,
+          account: account.substring(0, 3) + '***',
+          platform: process.platform,
+        });
+      } else {
+        logger.debug('Password not found for deletion', {
           service,
           account: account.substring(0, 3) + '***',
         });
       }
-      return existed;
+
+      return deleted;
     } catch (error) {
       logger.error('Error deleting password from keychain:', {
         error: error instanceof Error ? error.message : String(error),

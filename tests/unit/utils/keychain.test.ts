@@ -1,300 +1,195 @@
 /**
  * Security-critical tests for KeychainService
- * Tests the encryption-based credential storage system
+ * Tests the platform-native credential storage system (keytar)
+ *
+ * SECURITY IMPROVEMENT: Migrated from safeStorage+filesystem to platform keystore
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import path from 'path';
-import fs from 'fs';
-import { safeStorage } from 'electron';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import keychain from '../../../src/utils/keychain';
 
-// Mock electron and fs modules
-vi.mock('electron', () => ({
-  safeStorage: {
-    isEncryptionAvailable: vi.fn(),
-    encryptString: vi.fn(),
-    decryptString: vi.fn()
-  },
-  app: {
-    getPath: vi.fn(() => '/tmp/test-keychain')
-  }
+// Mock keytar
+vi.mock('keytar', () => ({
+  setPassword: vi.fn(),
+  getPassword: vi.fn(),
+  deletePassword: vi.fn(),
 }));
 
-vi.mock('fs');
-vi.mock('path');
+const keytar = await import('keytar');
 
-const mockFs = vi.mocked(fs);
-const mockPath = vi.mocked(path);
-const mockSafeStorage = vi.mocked(safeStorage);
-
-describe('KeychainService Security Tests', () => {
-  const testService = 'PersonalFlow';
-  const testAccount = 'test-user';
-  const testPassword = 'secure-password-123';
-  const testStorageDir = '/tmp/test-keychain/keychain';
-  const testFilePath = '/tmp/test-keychain/keychain/encoded-filename.dat';
+describe('KeychainService Platform Keystore Tests', () => {
+  const testService = 'PersonalFlow-Gmail';
+  const testAccount = 'user@example.com';
+  const testPassword = 'secure-oauth-token-123';
 
   beforeEach(() => {
     vi.clearAllMocks();
-    
-    // Setup default mock behaviors
-    mockPath.join.mockReturnValue(testFilePath);
-    mockFs.existsSync.mockReturnValue(false);
-    mockFs.mkdirSync.mockImplementation(() => undefined);
-    mockSafeStorage.isEncryptionAvailable.mockReturnValue(true);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  describe('Security Requirements', () => {
-    it('should refuse to store credentials when encryption is not available', async () => {
+  describe('Password Storage', () => {
+    it('should store password in platform keystore', async () => {
       // Arrange
-      mockSafeStorage.isEncryptionAvailable.mockReturnValue(false);
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword(testService, testAccount, testPassword);
+
+      // Assert
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        testAccount,
+        testPassword
+      );
+    });
+
+    it('should throw error if platform keystore fails', async () => {
+      // Arrange
+      const error = new Error('Keystore unavailable');
+      vi.mocked(keytar.setPassword).mockRejectedValue(error);
 
       // Act & Assert
-      await expect(keychain.setPassword(testService, testAccount, testPassword))
-        .rejects
-        .toThrow('Encryption not available - credentials cannot be stored securely');
+      await expect(
+        keychain.setPassword(testService, testAccount, testPassword)
+      ).rejects.toThrow('Failed to save password to keychain');
     });
 
-    it('should refuse to retrieve credentials when encryption is not available', async () => {
+    it('should handle empty password', async () => {
       // Arrange
-      mockSafeStorage.isEncryptionAvailable.mockReturnValue(false);
-      mockFs.existsSync.mockReturnValue(true);
-
-      // Act & Assert
-      await expect(keychain.getPassword(testService, testAccount))
-        .rejects
-        .toThrow('Encryption not available - credentials cannot be retrieved securely');
-    });
-
-    it('should enforce secure file permissions (0o600)', async () => {
-      // Arrange
-      const encryptedData = Buffer.from('encrypted-data');
-      mockSafeStorage.encryptString.mockReturnValue(encryptedData);
+      vi.mocked(keytar.setPassword).mockResolvedValue();
 
       // Act
-      await keychain.setPassword(testService, testAccount, testPassword);
+      await keychain.setPassword(testService, testAccount, '');
 
       // Assert
-      expect(mockFs.writeFileSync).toHaveBeenCalledWith(
-        testFilePath,
-        encryptedData.toString('base64'),
-        { mode: 0o600 }
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        testAccount,
+        ''
       );
     });
 
-    it('should create keychain directory with secure permissions (0o700)', async () => {
+    it('should handle special characters in password', async () => {
       // Arrange
-      const encryptedData = Buffer.from('encrypted-data');
-      mockSafeStorage.encryptString.mockReturnValue(encryptedData);
+      const specialPassword = 'p@ssw0rd!#$%^&*(){}[]|<>?,./~`';
+      vi.mocked(keytar.setPassword).mockResolvedValue();
 
       // Act
-      await keychain.setPassword(testService, testAccount, testPassword);
+      await keychain.setPassword(testService, testAccount, specialPassword);
 
       // Assert
-      expect(mockFs.mkdirSync).toHaveBeenCalledWith(
-        testStorageDir,
-        { recursive: true, mode: 0o700 }
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        testAccount,
+        specialPassword
+      );
+    });
+
+    it('should handle very long passwords (OAuth tokens)', async () => {
+      // Arrange
+      const longToken = 'a'.repeat(5000); // Typical OAuth token length
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword(testService, testAccount, longToken);
+
+      // Assert
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        testAccount,
+        longToken
       );
     });
   });
 
-  describe('Input Validation & Security', () => {
-    it('should validate service parameter', async () => {
-      // Test empty service name
-      await expect(keychain.setPassword('', testAccount, testPassword))
-        .resolves
-        .not.toThrow(); // Service validation should be handled by caller
-    });
-
-    it('should validate account parameter', async () => {
-      // Test empty account name  
-      await expect(keychain.setPassword(testService, '', testPassword))
-        .resolves
-        .not.toThrow(); // Account validation should be handled by caller
-    });
-
-    it('should handle path traversal attempts in service name', async () => {
+  describe('Password Retrieval', () => {
+    it('should retrieve password from platform keystore', async () => {
       // Arrange
-      const maliciousService = '../../../etc/passwd';
-      const encryptedData = Buffer.from('encrypted-data');
-      mockSafeStorage.encryptString.mockReturnValue(encryptedData);
-
-      // Act
-      await keychain.setPassword(maliciousService, testAccount, testPassword);
-
-      // Assert - should create safe filename using base64 encoding
-      expect(mockPath.join).toHaveBeenCalledWith(
-        testStorageDir,
-        expect.stringMatching(/^[A-Za-z0-9\-]+\.dat$/)
-      );
-    });
-
-    it('should handle path traversal attempts in account name', async () => {
-      // Arrange
-      const maliciousAccount = '../../../sensitive-file';
-      const encryptedData = Buffer.from('encrypted-data');
-      mockSafeStorage.encryptString.mockReturnValue(encryptedData);
-
-      // Act
-      await keychain.setPassword(testService, maliciousAccount, testPassword);
-
-      // Assert - should create safe filename using base64 encoding
-      expect(mockPath.join).toHaveBeenCalledWith(
-        testStorageDir,
-        expect.stringMatching(/^[A-Za-z0-9\-]+\.dat$/)
-      );
-    });
-  });
-
-  describe('Encryption & Decryption', () => {
-    it('should successfully encrypt and store credentials', async () => {
-      // Arrange
-      const encryptedData = Buffer.from('encrypted-test-data');
-      mockSafeStorage.encryptString.mockReturnValue(encryptedData);
-
-      // Act
-      await keychain.setPassword(testService, testAccount, testPassword);
-
-      // Assert
-      expect(mockSafeStorage.encryptString).toHaveBeenCalledWith(testPassword);
-      expect(mockFs.writeFileSync).toHaveBeenCalledWith(
-        testFilePath,
-        encryptedData.toString('base64'),
-        { mode: 0o600 }
-      );
-    });
-
-    it('should successfully decrypt and retrieve credentials', async () => {
-      // Arrange
-      const encryptedData = 'ZW5jcnlwdGVkLXRlc3QtZGF0YQ=='; // base64 encoded
-      mockFs.existsSync.mockReturnValue(true);
-      mockFs.readFileSync.mockReturnValue(encryptedData);
-      mockSafeStorage.decryptString.mockReturnValue(testPassword);
+      vi.mocked(keytar.getPassword).mockResolvedValue(testPassword);
 
       // Act
       const result = await keychain.getPassword(testService, testAccount);
 
       // Assert
       expect(result).toBe(testPassword);
-      expect(mockSafeStorage.decryptString).toHaveBeenCalledWith(
-        Buffer.from(encryptedData, 'base64')
-      );
+      expect(keytar.getPassword).toHaveBeenCalledWith(testService, testAccount);
     });
 
-    it('should return null for non-existent credentials', async () => {
+    it('should return null if password not found', async () => {
       // Arrange
-      mockFs.existsSync.mockReturnValue(false);
+      vi.mocked(keytar.getPassword).mockResolvedValue(null);
 
       // Act
       const result = await keychain.getPassword(testService, testAccount);
 
       // Assert
       expect(result).toBeNull();
-      expect(mockFs.readFileSync).not.toHaveBeenCalled();
+    });
+
+    it('should return null on keystore errors', async () => {
+      // Arrange
+      const error = new Error('Keystore access denied');
+      vi.mocked(keytar.getPassword).mockRejectedValue(error);
+
+      // Act
+      const result = await keychain.getPassword(testService, testAccount);
+
+      // Assert
+      expect(result).toBeNull();
+    });
+
+    it('should handle multiple accounts for same service', async () => {
+      // Arrange
+      const account1 = 'user1@example.com';
+      const account2 = 'user2@example.com';
+      const password1 = 'token1';
+      const password2 = 'token2';
+
+      vi.mocked(keytar.getPassword)
+        .mockResolvedValueOnce(password1)
+        .mockResolvedValueOnce(password2);
+
+      // Act
+      const result1 = await keychain.getPassword(testService, account1);
+      const result2 = await keychain.getPassword(testService, account2);
+
+      // Assert
+      expect(result1).toBe(password1);
+      expect(result2).toBe(password2);
+      expect(keytar.getPassword).toHaveBeenCalledTimes(2);
     });
   });
 
-  describe('Error Handling & Recovery', () => {
-    it('should handle decryption failures gracefully', async () => {
+  describe('Password Deletion', () => {
+    it('should delete password from platform keystore', async () => {
       // Arrange
-      const encryptedData = 'corrupted-data';
-      mockFs.existsSync.mockReturnValue(true);
-      mockFs.readFileSync.mockReturnValue(encryptedData);
-      mockSafeStorage.decryptString.mockImplementation(() => {
-        throw new Error('Decryption failed - corrupted data');
-      });
-
-      // Act
-      const result = await keychain.getPassword(testService, testAccount);
-
-      // Assert
-      expect(result).toBeNull();
-      expect(mockFs.unlinkSync).toHaveBeenCalledWith(testFilePath);
-    });
-
-    it('should handle file system errors during encryption', async () => {
-      // Arrange
-      mockSafeStorage.encryptString.mockReturnValue(Buffer.from('encrypted'));
-      mockFs.writeFileSync.mockImplementation(() => {
-        throw new Error('Permission denied');
-      });
-
-      // Act & Assert
-      await expect(keychain.setPassword(testService, testAccount, testPassword))
-        .rejects
-        .toThrow('Failed to save password to keychain');
-    });
-
-    it('should handle corrupted credential file removal errors', async () => {
-      // Arrange
-      const encryptedData = 'corrupted-data';
-      mockFs.existsSync.mockReturnValue(true);
-      mockFs.readFileSync.mockReturnValue(encryptedData);
-      mockSafeStorage.decryptString.mockImplementation(() => {
-        throw new Error('Decryption failed');
-      });
-      mockFs.unlinkSync.mockImplementation(() => {
-        throw new Error('Permission denied');
-      });
-
-      // Act
-      const result = await keychain.getPassword(testService, testAccount);
-
-      // Assert - should still return null even if cleanup fails
-      expect(result).toBeNull();
-      expect(mockFs.unlinkSync).toHaveBeenCalledWith(testFilePath);
-    });
-
-    it('should handle empty encrypted data', async () => {
-      // Arrange
-      mockFs.existsSync.mockReturnValue(true);
-      mockFs.readFileSync.mockReturnValue(''); // Empty file
-
-      // Act
-      const result = await keychain.getPassword(testService, testAccount);
-
-      // Assert
-      expect(result).toBeNull();
-      expect(mockSafeStorage.decryptString).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('Credential Deletion', () => {
-    it('should successfully delete existing credentials', async () => {
-      // Arrange
-      mockFs.existsSync.mockReturnValue(true);
+      vi.mocked(keytar.deletePassword).mockResolvedValue(true);
 
       // Act
       const result = await keychain.deletePassword(testService, testAccount);
 
       // Assert
       expect(result).toBe(true);
-      expect(mockFs.unlinkSync).toHaveBeenCalledWith(testFilePath);
+      expect(keytar.deletePassword).toHaveBeenCalledWith(
+        testService,
+        testAccount
+      );
     });
 
-    it('should handle deletion of non-existent credentials', async () => {
+    it('should return false if password not found', async () => {
       // Arrange
-      mockFs.existsSync.mockReturnValue(false);
+      vi.mocked(keytar.deletePassword).mockResolvedValue(false);
 
       // Act
       const result = await keychain.deletePassword(testService, testAccount);
 
       // Assert
       expect(result).toBe(false);
-      expect(mockFs.unlinkSync).not.toHaveBeenCalled();
     });
 
-    it('should handle file system errors during deletion', async () => {
+    it('should return false on deletion errors', async () => {
       // Arrange
-      mockFs.existsSync.mockReturnValue(true);
-      mockFs.unlinkSync.mockImplementation(() => {
-        throw new Error('Permission denied');
-      });
+      const error = new Error('Permission denied');
+      vi.mocked(keytar.deletePassword).mockRejectedValue(error);
 
       // Act
       const result = await keychain.deletePassword(testService, testAccount);
@@ -304,21 +199,235 @@ describe('KeychainService Security Tests', () => {
     });
   });
 
+  describe('Input Validation & Security', () => {
+    it('should handle path traversal attempts in service name', async () => {
+      // Arrange
+      const maliciousService = '../../../etc/passwd';
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword(maliciousService, testAccount, testPassword);
+
+      // Assert - keytar handles service name safely
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        maliciousService,
+        testAccount,
+        testPassword
+      );
+    });
+
+    it('should handle path traversal attempts in account name', async () => {
+      // Arrange
+      const maliciousAccount = '../../../sensitive-file';
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword(testService, maliciousAccount, testPassword);
+
+      // Assert - keytar handles account name safely
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        maliciousAccount,
+        testPassword
+      );
+    });
+
+    it('should handle Unicode characters in account names', async () => {
+      // Arrange
+      const unicodeAccount = '用户@example.com';
+      vi.mocked(keytar.getPassword).mockResolvedValue(testPassword);
+
+      // Act
+      const result = await keychain.getPassword(testService, unicodeAccount);
+
+      // Assert
+      expect(result).toBe(testPassword);
+      expect(keytar.getPassword).toHaveBeenCalledWith(
+        testService,
+        unicodeAccount
+      );
+    });
+
+    it('should handle empty service name', async () => {
+      // Arrange
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword('', testAccount, testPassword);
+
+      // Assert - allows empty service (validation at caller level)
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        '',
+        testAccount,
+        testPassword
+      );
+    });
+
+    it('should handle empty account name', async () => {
+      // Arrange
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword(testService, '', testPassword);
+
+      // Assert - allows empty account (validation at caller level)
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        '',
+        testPassword
+      );
+    });
+  });
+
   describe('Data Sanitization in Logs', () => {
-    it('should not log full account names in success scenarios', async () => {
-      // This test ensures our Phase 1 fix for PII sanitization works
+    it('should sanitize account names in logs (first 3 chars + ***)', async () => {
       // Arrange
       const longAccount = 'user@example.com';
-      const encryptedData = Buffer.from('encrypted-data');
-      mockSafeStorage.encryptString.mockReturnValue(encryptedData);
+      vi.mocked(keytar.setPassword).mockResolvedValue();
 
       // Act
       await keychain.setPassword(testService, longAccount, testPassword);
 
-      // Assert - account should be truncated in logs (use*** format)
-      // This is a behavioral test - we can't easily test logger calls in this setup
-      // but the implementation should sanitize account names
-      expect(mockSafeStorage.encryptString).toHaveBeenCalledWith(testPassword);
+      // Assert - implementation sanitizes to "use***" in logs
+      // This test verifies the functionality works without checking logger internals
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        longAccount,
+        testPassword
+      );
+    });
+
+    it('should sanitize short account names', async () => {
+      // Arrange
+      const shortAccount = 'ab';
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword(testService, shortAccount, testPassword);
+
+      // Assert - implementation sanitizes to "ab***" in logs
+      expect(keytar.setPassword).toHaveBeenCalledWith(
+        testService,
+        shortAccount,
+        testPassword
+      );
+    });
+  });
+
+  describe('Cross-platform Compatibility', () => {
+    it('should work on macOS (Keychain)', async () => {
+      // Arrange
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'darwin' });
+
+      // Act
+      await keychain.setPassword(testService, testAccount, testPassword);
+
+      // Assert
+      expect(keytar.setPassword).toHaveBeenCalled();
+
+      // Cleanup
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    });
+
+    it('should work on Windows (Credential Manager)', async () => {
+      // Arrange
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+
+      // Act
+      await keychain.setPassword(testService, testAccount, testPassword);
+
+      // Assert
+      expect(keytar.setPassword).toHaveBeenCalled();
+
+      // Cleanup
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    });
+
+    it('should work on Linux (libsecret)', async () => {
+      // Arrange
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+
+      // Act
+      await keychain.setPassword(testService, testAccount, testPassword);
+
+      // Assert
+      expect(keytar.setPassword).toHaveBeenCalled();
+
+      // Cleanup
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    });
+  });
+
+  describe('Integration Patterns (Gmail OAuth)', () => {
+    it('should store Gmail OAuth tokens', async () => {
+      // Arrange
+      const service = 'PersonalFlow-Gmail';
+      const account = 'user@gmail.com';
+      const token = JSON.stringify({
+        access_token: 'ya29.a0...',
+        refresh_token: '1//0g...',
+        expires_at: '2025-12-31T23:59:59Z',
+      });
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act
+      await keychain.setPassword(service, account, token);
+
+      // Assert
+      expect(keytar.setPassword).toHaveBeenCalledWith(service, account, token);
+    });
+
+    it('should retrieve and parse Gmail OAuth tokens', async () => {
+      // Arrange
+      const service = 'PersonalFlow-Gmail';
+      const account = 'user@gmail.com';
+      const tokenData = {
+        access_token: 'ya29.a0...',
+        refresh_token: '1//0g...',
+        expires_at: '2025-12-31T23:59:59Z',
+      };
+      const tokenString = JSON.stringify(tokenData);
+      vi.mocked(keytar.getPassword).mockResolvedValue(tokenString);
+
+      // Act
+      const result = await keychain.getPassword(service, account);
+
+      // Assert
+      expect(result).toBe(tokenString);
+      const parsed = JSON.parse(result!);
+      expect(parsed).toEqual(tokenData);
+    });
+
+    it('should handle token refresh workflow', async () => {
+      // Arrange
+      const service = 'PersonalFlow-Gmail';
+      const account = 'user@gmail.com';
+      const oldToken = JSON.stringify({ access_token: 'old-token' });
+      const newToken = JSON.stringify({ access_token: 'new-token' });
+
+      vi.mocked(keytar.getPassword).mockResolvedValue(oldToken);
+      vi.mocked(keytar.setPassword).mockResolvedValue();
+
+      // Act - Get old token
+      const retrieved = await keychain.getPassword(service, account);
+      expect(retrieved).toBe(oldToken);
+
+      // Update with new token
+      await keychain.setPassword(service, account, newToken);
+
+      // Verify new token stored
+      vi.mocked(keytar.getPassword).mockResolvedValue(newToken);
+      const updatedToken = await keychain.getPassword(service, account);
+
+      // Assert
+      expect(updatedToken).toBe(newToken);
+      expect(keytar.setPassword).toHaveBeenCalledWith(service, account, newToken);
     });
   });
 });

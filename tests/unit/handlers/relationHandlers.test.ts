@@ -36,6 +36,8 @@ describe('Relation IPC Handlers', () => {
         deleteRelation: vi.fn(),
         traverseRelations: vi.fn(),
         getEntityNetwork: vi.fn(),
+        getBatchRelationships: vi.fn(),
+        queryRelations: vi.fn(),
       },
     } as any;
 
@@ -114,8 +116,36 @@ describe('Relation IPC Handlers', () => {
       );
     });
 
-    it('should register exactly 5 handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(5);
+    it('should register kg:relation:getBatch handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:relation:getBatch',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 50,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:relation:query handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:relation:query',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 200,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register exactly 7 handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(7);
     });
   });
 

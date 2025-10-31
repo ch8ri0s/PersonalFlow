@@ -4,7 +4,6 @@
  * Single interface for all domain data access through the Knowledge Graph.
  * App settings remain separate and simple.
  */
-/* global performance */
 /* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines, max-lines-per-function */
 import { logger } from '../utils/logger';
 
@@ -107,7 +106,8 @@ class UnifiedDataService {
       return {
         success: false,
         data: null as T,
-        error: 'Invalid contact creation format. Required: { streamlinedData, workflowOptions }',
+        error:
+          'Invalid contact creation format. Required: { streamlinedData, workflowOptions }',
       };
     }
 
@@ -230,6 +230,16 @@ class UnifiedDataService {
     query: UnifiedQuery,
     result: any
   ): Promise<QueryResult<T>> {
+    // Extract entities from EntityQueryResult structure: {entities, total, limit, offset}
+    if (
+      result.success &&
+      result.data &&
+      result.data.entities &&
+      Array.isArray(result.data.entities)
+    ) {
+      result.data = result.data.entities;
+    }
+
     // Transform KG entities to domain models if needed
     if (
       result.success &&
@@ -570,7 +580,7 @@ class UnifiedDataService {
       // BATCH OPERATION: Single call to get all email & phone relationships
       const relationResult = await window.kg.invoke('kg:relation:getBatch', {
         entity_ids: contactIds,
-        relation_types: ['has_email', 'has_phone', 'works_at']
+        relation_types: ['has_email', 'has_phone', 'works_at'],
       });
 
       if (!relationResult?.success) {
@@ -595,7 +605,7 @@ class UnifiedDataService {
 
       // BATCH OPERATION: Single call to get all related entities
       const entitiesResult = await window.kg.invoke('kg:entity:getBatch', {
-        ids: Array.from(entityIdsToFetch)
+        ids: Array.from(entityIdsToFetch),
       });
 
       if (!entitiesResult?.success) {
@@ -610,7 +620,7 @@ class UnifiedDataService {
 
       // Create lookup map for fast entity access
       const entityMap = new Map<string, any>();
-      for (const entity of (entitiesResult.data || [])) {
+      for (const entity of entitiesResult.data || []) {
         entityMap.set(entity.id, entity);
       }
 
@@ -707,6 +717,12 @@ class UnifiedDataService {
   }
 
   private entityToContactBase(entity: any): any {
+    // If entity is already transformed (has firstName/lastName as top-level fields),
+    // return it as-is. This happens when backend already transformed it.
+    if (entity && entity.firstName !== undefined && !entity.properties) {
+      return entity;
+    }
+
     if (!entity || !entity.properties) {
       logger.warn('Invalid entity passed to entityToContactBase:', entity);
       return entity;
@@ -714,24 +730,26 @@ class UnifiedDataService {
 
     const props = entity.properties;
 
+    // Convert snake_case (backend) to camelCase (frontend)
     return {
       id: entity.id,
-      first_name: props.first_name || '',
-      last_name: props.last_name || '',
-      display_name:
+      firstName: props.first_name || '',
+      lastName: props.last_name || '',
+      displayName:
         props.display_name ||
         entity.name ||
-        `${props.first_name || ''} ${props.last_name || ''}`.trim(),
+        `${props.first_name || ''} ${props.last_name || ''}`.trim() ||
+        'Unnamed Contact',
       email: props.email || null,
       phone: props.phone || null,
       company: props.company || null,
-      job_title: props.job_title || null,
+      jobTitle: props.job_title || null,
       bio: props.bio || null,
       notes: props.notes || null,
       linkedin: props.linkedin || null,
-      created_at: entity.created_at,
-      updated_at: entity.updated_at,
-      user_id: props.user_id || null,
+      createdAt: entity.created_at,
+      updatedAt: entity.updated_at,
+      userId: props.user_id || null,
     };
   }
 }

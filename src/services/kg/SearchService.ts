@@ -1,6 +1,9 @@
 /* eslint-disable max-lines -- Search service requires comprehensive search functionality including vector search, deduplication, and network traversal */
 /* eslint-disable sonarjs/cognitive-complexity -- Complex search algorithms with multiple strategies inherently have higher cognitive complexity */
 /* eslint-disable complexity -- Search methods require multiple conditional branches for different entity types and search strategies */
+/* eslint-disable max-lines-per-function -- Search methods require extensive logic for multiple search strategies */
+/* eslint-disable security/detect-object-injection -- Dynamic property access required for flexible search across entity properties */
+/* global performance */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
@@ -12,6 +15,10 @@ import type { Entity, EntityType } from './EntityService';
 import type { Relation } from './RelationshipService';
 import type { OpikService } from './integrations/OpikService';
 import { RequestContext } from '../../types/RequestContext';
+
+// Import metrics and logging
+import { trackSearchOperation } from '../../utils/metrics';
+import { logService, structuredLogger } from '../../utils/logging';
 // VectorService types (to be replaced by TransformersService)
 export interface VectorSearchResult {
   entityId: string;
@@ -182,6 +189,19 @@ export class SearchService extends BaseService {
   ): Promise<ServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('search');
 
+    // Log search operation start
+    logService.debug('Performing keyword search', reqContext, {
+      service: 'SearchService',
+      operation: 'search',
+      metadata: {
+        queryLength: options.query.length,
+        entityTypes: options.entity_types,
+        limit: options.limit || 50,
+      },
+    });
+
+    const startTime = performance.now();
+
     return this.withRetryAndContext(
       async () => {
         const {
@@ -264,6 +284,22 @@ export class SearchService extends BaseService {
           results.push(searchResult);
         }
 
+        const duration = performance.now() - startTime;
+
+        // Track search operation metrics
+        trackSearchOperation('keyword', results.length, duration);
+
+        // Log search completion
+        logService.info('Keyword search completed', reqContext, {
+          service: 'SearchService',
+          operation: 'search',
+          performance: { duration },
+          metadata: {
+            queryLength: options.query.length,
+            resultCount: results.length,
+          },
+        });
+
         return results;
       },
       'search',
@@ -280,15 +316,50 @@ export class SearchService extends BaseService {
   ): Promise<ServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('semanticSearch');
 
+    // Log semantic search operation
+    logService.debug('Performing semantic search', reqContext, {
+      service: 'SearchService',
+      operation: 'semanticSearch',
+      metadata: {
+        queryLength: options.query.length,
+        useEmbeddings: options.use_embeddings || false,
+        threshold: options.similarity_threshold || 0.7,
+      },
+    });
+
+    const startTime = performance.now();
+
     return this.withRetryAndContext(
       async () => {
         // Use vector search if available and requested
         if (options.use_embeddings && this.vectorService) {
-          return this.vectorSemanticSearch(options);
+          const results = await this.vectorSemanticSearch(options);
+          const duration = performance.now() - startTime;
+
+          trackSearchOperation('semantic', results.length, duration);
+
+          logService.info('Semantic search completed', reqContext, {
+            service: 'SearchService',
+            operation: 'semanticSearch',
+            performance: { duration },
+            metadata: {
+              resultCount: results.length,
+              avgRelevance:
+                results.length > 0
+                  ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+                  : 0,
+            },
+          });
+
+          return results;
         }
 
         // Fall back to regular search
         const searchResult = await this.search(options, reqContext);
+        const duration = performance.now() - startTime;
+
+        trackSearchOperation('semantic', searchResult.data?.length || 0, duration);
+
         return searchResult.data || [];
       },
       'semanticSearch',
@@ -387,7 +458,7 @@ export class SearchService extends BaseService {
               if (currentValue === null || currentValue === undefined) {
                 return false;
               }
-              // eslint-disable-next-line security/detect-object-injection
+               
               currentValue = currentValue[part];
             }
 
@@ -547,15 +618,27 @@ export class SearchService extends BaseService {
   /**
    * Find potential duplicate entities using fuzzy matching and vector similarity
    */
-  // eslint-disable-next-line max-lines-per-function -- Duplicate detection requires comprehensive logic for vector search, fuzzy matching, and telemetry
+   
   async findDuplicates(
     options: DuplicateSearchOptions,
     context?: RequestContext
   ): Promise<ServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('findDuplicates');
 
+    // Log duplicate detection start
+    logService.debug('Finding duplicate entities', reqContext, {
+      service: 'SearchService',
+      operation: 'findDuplicates',
+      metadata: {
+        entityType: options.entity_type,
+        threshold: options.similarity_threshold || 0.7,
+      },
+    });
+
+    const perfStartTime = performance.now();
+
     return this.withRetryAndContext(
-      // eslint-disable-next-line max-lines-per-function -- Complex duplicate detection with multiple strategies and Opik tracing
+       
       async () => {
         const {
           entity_type,
@@ -687,6 +770,24 @@ export class SearchService extends BaseService {
             result_count: results.length,
           });
 
+          const perfDuration = performance.now() - perfStartTime;
+
+          // Track duplicate detection
+          trackSearchOperation('duplicate', results.length, perfDuration);
+
+          // Log with appropriate level based on results
+          const logLevel = results.length > 0 ? logService.warn : logService.debug;
+          logLevel('Duplicate detection completed', reqContext, {
+            service: 'SearchService',
+            operation: 'findDuplicates',
+            performance: { duration: perfDuration },
+            metadata: {
+              entityType: entity_type,
+              duplicatesFound: results.length,
+              requiresReview: results.length > 0,
+            },
+          });
+
           return results.slice(0, max_results);
         } catch (error) {
           // End trace with error
@@ -695,6 +796,16 @@ export class SearchService extends BaseService {
             undefined,
             (error as Error).message
           );
+
+          structuredLogger.error('Duplicate detection failed', reqContext, {
+            error: error as Error,
+            service: 'SearchService',
+            operation: 'findDuplicates',
+            context: {
+              entityType: entity_type,
+            },
+          });
+
           throw error;
         }
       },

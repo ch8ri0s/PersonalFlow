@@ -153,6 +153,7 @@ export class ContactWorkflowService extends BaseService {
   private searchService: any;
   private transactionManager: TransactionManager;
   private validationService: ValidationService;
+  private contactRelationService: any;
   private opikService?: OpikService;
 
   constructor(
@@ -162,6 +163,7 @@ export class ContactWorkflowService extends BaseService {
     searchService: any,
     validationService: ValidationService,
     transactionManager: TransactionManager,
+    contactRelationService: any,
     opikService?: OpikService
   ) {
     super('ContactWorkflowService', db);
@@ -170,6 +172,7 @@ export class ContactWorkflowService extends BaseService {
     this.searchService = searchService;
     this.validationService = validationService;
     this.transactionManager = transactionManager;
+    this.contactRelationService = contactRelationService;
     this.opikService = opikService;
   }
 
@@ -275,7 +278,10 @@ export class ContactWorkflowService extends BaseService {
             await this.opikService?.endSpan(dedupSpan!);
 
             if (duplicateSearch.data && duplicateSearch.data.length > 0) {
-              result.duplicates_found = duplicateSearch.data;
+              // Extract entities from search results (format: { entity, similarity })
+              result.duplicates_found = duplicateSearch.data.map(
+                (result: any) => result.entity
+              );
 
               if (auto_merge) {
                 // Auto-merge with highest similarity duplicate
@@ -381,7 +387,7 @@ export class ContactWorkflowService extends BaseService {
               traceId!,
               'create_relations'
             );
-            const relations = await this.createContactRelations(
+            const relations = await this.contactRelationService.createContactRelations(
               result.contact,
               user_id
             );
@@ -408,673 +414,6 @@ export class ContactWorkflowService extends BaseService {
         data: undefined,
       };
     }
-  }
-
-  /**
-   * Create all relations for a contact entity
-   */
-  private async createContactRelations(
-    contact: Entity,
-    userId?: string
-  ): Promise<Relation[]> {
-    const createdRelations: Relation[] = [];
-
-    // Email relationships
-    if (contact.properties.emails && Array.isArray(contact.properties.emails)) {
-      for (const emailData of contact.properties.emails) {
-        // Create or find Email entity
-        let emailEntity: Entity;
-        const existingEmailResult = await this.searchService.findByEmail(
-          emailData.address
-        );
-
-        if (existingEmailResult.data && existingEmailResult.data.length > 0) {
-          emailEntity = existingEmailResult.data[0];
-        } else {
-          const emailResult = await this.entityService.createEntity({
-            type: 'Email',
-            data: {
-              address: emailData.address,
-              type: emailData.type || 'work',
-              is_verified: emailData.is_verified || false,
-            },
-            userId,
-          });
-
-          if (emailResult.data) {
-            emailEntity = emailResult.data;
-          } else {
-            logger.error(
-              'Failed to create email entity during contact creation',
-              {
-                contactId: contact.id,
-                emailAddress: emailData.address,
-                emailType: emailData.type,
-                operation: 'createContactRelations',
-                error: emailResult.error,
-              }
-            );
-            throw new DatabaseError(
-              `Failed to create email entity: ${emailResult.error || 'Unknown error'}`,
-              {
-                contactId: contact.id,
-                emailAddress: emailData.address,
-                operation: 'createContactRelations',
-              }
-            );
-          }
-        }
-
-        // Create relationship
-        const relationResult = await this.relationshipService.createRelation({
-          from: contact.id,
-          to: emailEntity.id,
-          type: 'has_email',
-          properties: {
-            is_primary: emailData.is_primary || false,
-            type: emailData.type || 'work',
-          },
-          userId,
-        });
-
-        if (relationResult.data) {
-          createdRelations.push(relationResult.data);
-        } else {
-          logger.error(
-            'Failed to create email relationship during contact creation',
-            {
-              contactId: contact.id,
-              emailEntityId: emailEntity.id,
-              emailAddress: emailData.address,
-              operation: 'createContactRelations',
-              error: relationResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create email relationship: ${relationResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              emailEntityId: emailEntity.id,
-              operation: 'createContactRelations',
-            }
-          );
-        }
-      }
-    }
-
-    // Single email (for backward compatibility)
-    if (
-      contact.properties.email &&
-      typeof contact.properties.email === 'string'
-    ) {
-      const existingEmailResult = await this.searchService.findByEmail(
-        contact.properties.email
-      );
-      let emailEntity: Entity;
-
-      if (existingEmailResult.data && existingEmailResult.data.length > 0) {
-        emailEntity = existingEmailResult.data[0];
-      } else {
-        const emailResult = await this.entityService.createEntity({
-          type: 'Email',
-          data: {
-            address: contact.properties.email,
-            type: 'work',
-            is_verified: false,
-          },
-          userId,
-        });
-
-        if (emailResult.data) {
-          emailEntity = emailResult.data;
-        } else {
-          logger.error(
-            'Failed to create email entity for single email during contact creation',
-            {
-              contactId: contact.id,
-              emailAddress: contact.properties.email,
-              operation: 'createContactRelations',
-              error: emailResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create email entity for single email: ${emailResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              emailAddress: contact.properties.email,
-              operation: 'createContactRelations',
-            }
-          );
-        }
-      }
-
-      const relationResult = await this.relationshipService.createRelation({
-        from: contact.id,
-        to: emailEntity.id,
-        type: 'has_email',
-        properties: { is_primary: true, type: 'work' },
-        userId,
-      });
-
-      if (relationResult.data) {
-        createdRelations.push(relationResult.data);
-      } else {
-        logger.error(
-          'Failed to create single email relationship during contact creation',
-          {
-            contactId: contact.id,
-            emailEntityId: emailEntity.id,
-            emailAddress: contact.properties.email,
-            operation: 'createContactRelations',
-            error: relationResult.error,
-          }
-        );
-        throw new DatabaseError(
-          `Failed to create single email relationship: ${relationResult.error || 'Unknown error'}`,
-          {
-            contactId: contact.id,
-            emailEntityId: emailEntity.id,
-            operation: 'createContactRelations',
-          }
-        );
-      }
-    }
-
-    // Phone relationships
-    if (contact.properties.phones && Array.isArray(contact.properties.phones)) {
-      for (const phoneData of contact.properties.phones) {
-        const phoneResult = await this.entityService.createEntity({
-          type: 'Phone',
-          data: {
-            number: phoneData.number,
-            type: phoneData.type || 'work',
-            country_code: phoneData.country_code,
-          },
-          userId,
-        });
-
-        if (phoneResult.data) {
-          const relationResult = await this.relationshipService.createRelation({
-            from: contact.id,
-            to: phoneResult.data.id,
-            type: 'has_phone',
-            properties: {
-              is_primary: phoneData.is_primary || false,
-              type: phoneData.type || 'work',
-            },
-            userId,
-          });
-
-          if (relationResult.data) {
-            createdRelations.push(relationResult.data);
-          } else {
-            logger.error(
-              'Failed to create phone relationship during contact creation',
-              {
-                contactId: contact.id,
-                phoneEntityId: phoneResult.data.id,
-                phoneNumber: phoneData.number,
-                operation: 'createContactRelations',
-                error: relationResult.error,
-              }
-            );
-            throw new DatabaseError(
-              `Failed to create phone relationship: ${relationResult.error || 'Unknown error'}`,
-              {
-                contactId: contact.id,
-                phoneEntityId: phoneResult.data.id,
-                operation: 'createContactRelations',
-              }
-            );
-          }
-        } else {
-          logger.error(
-            'Failed to create phone entity during contact creation',
-            {
-              contactId: contact.id,
-              phoneNumber: phoneData.number,
-              phoneType: phoneData.type,
-              operation: 'createContactRelations',
-              error: phoneResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create phone entity: ${phoneResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              phoneNumber: phoneData.number,
-              operation: 'createContactRelations',
-            }
-          );
-        }
-      }
-    }
-
-    // Single phone (for backward compatibility)
-    if (
-      contact.properties.phone &&
-      typeof contact.properties.phone === 'string'
-    ) {
-      const phoneResult = await this.entityService.createEntity({
-        type: 'Phone',
-        data: {
-          number: contact.properties.phone,
-          type: 'work',
-        },
-        userId,
-      });
-
-      if (phoneResult.data) {
-        const relationResult = await this.relationshipService.createRelation({
-          from: contact.id,
-          to: phoneResult.data.id,
-          type: 'has_phone',
-          properties: { is_primary: true, type: 'work' },
-          userId,
-        });
-
-        if (relationResult.data) {
-          createdRelations.push(relationResult.data);
-        } else {
-          logger.error(
-            'Failed to create single phone relationship during contact creation',
-            {
-              contactId: contact.id,
-              phoneEntityId: phoneResult.data.id,
-              phoneNumber: contact.properties.phone,
-              operation: 'createContactRelations',
-              error: relationResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create single phone relationship: ${relationResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              phoneEntityId: phoneResult.data.id,
-              operation: 'createContactRelations',
-            }
-          );
-        }
-      } else {
-        logger.error(
-          'Failed to create single phone entity during contact creation',
-          {
-            contactId: contact.id,
-            phoneNumber: contact.properties.phone,
-            operation: 'createContactRelations',
-            error: phoneResult.error,
-          }
-        );
-        throw new DatabaseError(
-          `Failed to create single phone entity: ${phoneResult.error || 'Unknown error'}`,
-          {
-            contactId: contact.id,
-            phoneNumber: contact.properties.phone,
-            operation: 'createContactRelations',
-          }
-        );
-      }
-    }
-
-    // Video account relationships (if provided in video_accounts array)
-    if (
-      contact.properties.video_accounts &&
-      Array.isArray(contact.properties.video_accounts)
-    ) {
-      for (const videoData of contact.properties.video_accounts) {
-        // Create VideoConferenceAccount entity
-        const videoResult = await this.entityService.createEntity({
-          type: 'VideoConferenceAccount',
-          data: {
-            platform: videoData.platform,
-            account_id: videoData.account_id,
-            personal_link: videoData.personal_link,
-            display_name: videoData.display_name,
-            type: videoData.type || 'work',
-            is_active: true,
-          },
-          userId,
-        });
-
-        if (videoResult.data) {
-          // Create relationship
-          const relationResult = await this.relationshipService.createRelation({
-            from: contact.id,
-            to: videoResult.data.id,
-            type: 'has_video_account',
-            properties: {
-              is_primary: videoData.is_primary || false,
-              type: videoData.type || 'work',
-            },
-            userId,
-          });
-
-          if (relationResult.data) {
-            createdRelations.push(relationResult.data);
-          } else {
-            logger.error(
-              'Failed to create video account relationship during contact creation',
-              {
-                contactId: contact.id,
-                videoAccountId: videoResult.data.id,
-                platform: videoData.platform,
-                operation: 'createContactRelations',
-                error: relationResult.error,
-              }
-            );
-            throw new DatabaseError(
-              `Failed to create video account relationship: ${relationResult.error || 'Unknown error'}`,
-              {
-                contactId: contact.id,
-                videoAccountId: videoResult.data.id,
-                operation: 'createContactRelations',
-              }
-            );
-          }
-        } else {
-          logger.error(
-            'Failed to create video account entity during contact creation',
-            {
-              contactId: contact.id,
-              platform: videoData.platform,
-              accountId: videoData.account_id,
-              operation: 'createContactRelations',
-              error: videoResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create video account entity: ${videoResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              platform: videoData.platform,
-              operation: 'createContactRelations',
-            }
-          );
-        }
-      }
-    }
-
-    // Meeting relationships (legacy support for meetingIds array)
-    if (
-      contact.properties.meetingIds &&
-      Array.isArray(contact.properties.meetingIds)
-    ) {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      for (const _meetingData of contact.properties.meetingIds) {
-        // Assume meeting entities already exist
-        // Create relationship to existing meeting
-      }
-    }
-
-    // Tag relationships
-    if (contact.properties.tags && Array.isArray(contact.properties.tags)) {
-      for (const tagName of contact.properties.tags) {
-        // Find or create tag
-        const tagSearch = await this.searchService.searchByName(tagName, 'Tag');
-
-        let tagEntity: Entity;
-        if (tagSearch.data && tagSearch.data.length > 0) {
-          tagEntity = tagSearch.data[0];
-        } else {
-          // Create new tag
-          const tagResult = await this.entityService.createEntity({
-            type: 'Tag',
-            data: {
-              name: tagName,
-              color: this.generateTagColor(tagName),
-            },
-            userId,
-          });
-
-          if (tagResult.data) {
-            tagEntity = tagResult.data;
-          } else {
-            continue;
-          }
-        }
-
-        // Create tag relationship
-        const relationResult = await this.relationshipService.createRelation({
-          from: contact.id,
-          to: tagEntity.id,
-          type: 'tagged_with',
-          properties: {},
-          userId,
-        });
-
-        if (relationResult.data) {
-          createdRelations.push(relationResult.data);
-        }
-      }
-    }
-
-    // Company extraction from email domain (if no company provided)
-    let extractedCompanyDomain: string | null = null;
-    let companySuggestions: Entity[] = [];
-
-    if (!contact.properties.company) {
-      // Try to extract company from primary email
-      const primaryEmail =
-        contact.properties.emails?.find((e: any) => e.isPrimary || e.is_primary)
-          ?.value ||
-        contact.properties.emails?.[0]?.value ||
-        contact.properties.email;
-
-      if (primaryEmail && typeof primaryEmail === 'string') {
-        const emailParts = primaryEmail.split('@');
-        if (emailParts.length === 2) {
-          extractedCompanyDomain = emailParts[1];
-
-          // Search for companies by domain
-          const domainSearchResult =
-            await this.searchService.findCompanyByDomain(
-              extractedCompanyDomain
-            );
-
-          if (domainSearchResult.data && domainSearchResult.data.length > 0) {
-            companySuggestions = domainSearchResult.data;
-            logger.info('Company suggestions found from email domain', {
-              domain: extractedCompanyDomain,
-              count: companySuggestions.length,
-              companies: companySuggestions.map((c) => c.name),
-            });
-
-            // TODO: Return these suggestions for user confirmation
-            // For now, we just log them and don't auto-create the relationship
-          }
-        }
-      }
-    }
-
-    // Company relationship (ALWAYS RUNS AS LAST STEP)
-    // Priority: company_id > company name > skip
-    // TODO: Consider refactoring this entire file (1,548 lines) - see CONTACTWORKFLOWSERVICE_DECOMPOSITION_ANALYSIS.md
-    const companyRelation = await this.createCompanyRelation(
-      contact,
-      {
-        company_id: contact.properties.company_id,
-        company: contact.properties.company,
-        job_title: contact.properties.job_title,
-        industry: contact.properties.industry,
-        start_date: contact.properties.start_date,
-      },
-      userId
-    );
-
-    if (companyRelation) {
-      createdRelations.push(companyRelation);
-    }
-
-    return createdRelations;
-  }
-
-  /**
-   * Create company relationship for a contact
-   * Priority: company_id > company name search > skip
-   */
-  private async createCompanyRelation(
-    contact: Entity,
-    companyData: {
-      company_id?: string;
-      company?: string;
-      job_title?: string;
-      industry?: string;
-      start_date?: string;
-    },
-    userId?: string
-  ): Promise<Relation | null> {
-    // Priority 1: Use company_id if provided (user selected existing company)
-    if (companyData.company_id) {
-      const companyResult = await this.entityService.getEntity(
-        companyData.company_id
-      );
-      if (companyResult.data?.type === 'Company') {
-        logger.info('Using company selected by user', {
-          contactId: contact.id,
-          companyId: companyData.company_id,
-          companyName: companyResult.data.name,
-        });
-        return this.createWorksAtRelation(
-          contact,
-          companyResult.data,
-          companyData.job_title,
-          companyData.start_date,
-          userId
-        );
-      }
-      logger.warn('Company ID provided but company not found', {
-        contactId: contact.id,
-        companyId: companyData.company_id,
-      });
-    }
-
-    // Priority 2: Search by name with confidence threshold
-    if (companyData.company?.trim()) {
-      const company = await this.findOrCreateCompany(
-        companyData.company,
-        companyData.industry,
-        userId
-      );
-      if (company) {
-        return this.createWorksAtRelation(
-          contact,
-          company,
-          companyData.job_title,
-          companyData.start_date,
-          userId
-        );
-      }
-    }
-
-    return null;
-  }
-
-  /**
-   * Find existing company or create new one with confidence threshold
-   */
-  private async findOrCreateCompany(
-    companyName: string,
-    industry?: string,
-    userId?: string
-  ): Promise<Entity | null> {
-    // Use exact name matching for companies to prevent duplicates
-    // searchByName returns Entity[] without similarity scores, so we check for exact matches
-    const searchResult = await this.searchService.searchByName(
-      companyName,
-      'Company'
-    );
-
-    if (searchResult.data?.length > 0) {
-      // Find exact matches (case-insensitive)
-      const exactMatches = searchResult.data.filter(
-        (c: any) =>
-          c.name?.toLowerCase().trim() === companyName.toLowerCase().trim()
-      );
-
-      if (exactMatches.length === 1) {
-        logger.info('Found exact company match', {
-          companyName,
-          companyId: exactMatches[0].id,
-        });
-        return exactMatches[0];
-      }
-
-      if (exactMatches.length > 1) {
-        logger.warn('Multiple exact company matches, using first', {
-          companyName,
-          matchCount: exactMatches.length,
-        });
-        return exactMatches[0];
-      }
-
-      logger.info('No exact company match found, creating new', {
-        companyName,
-        partialMatches: searchResult.data.length,
-      });
-    }
-
-    // Create new company if no high-confidence match
-    const result = await this.entityService.createEntity({
-      type: 'Company',
-      data: {
-        name: companyName,
-        industry: industry || '',
-      },
-      userId,
-    });
-
-    if (result.data) {
-      logger.info('Created new company', {
-        companyName,
-        companyId: result.data.id,
-      });
-      return result.data;
-    }
-
-    logger.error('Failed to create company', {
-      companyName,
-      error: result.error,
-    });
-    return null;
-  }
-
-  /**
-   * Create works_at relationship between contact and company
-   */
-  private async createWorksAtRelation(
-    contact: Entity,
-    company: Entity,
-    jobTitle?: string,
-    startDate?: string,
-    userId?: string
-  ): Promise<Relation | null> {
-    const result = await this.relationshipService.createRelation({
-      from: contact.id,
-      to: company.id,
-      type: 'works_at',
-      properties: {
-        title: jobTitle || '',
-        start_date: startDate || new Date().toISOString(),
-      },
-      userId,
-    });
-
-    if (result.data) {
-      logger.info('Created works_at relationship', {
-        contactId: contact.id,
-        companyId: company.id,
-        relationId: result.data.id,
-        jobTitle: jobTitle || 'N/A',
-      });
-      return result.data;
-    }
-
-    logger.error('Failed to create works_at relationship', {
-      contactId: contact.id,
-      companyId: company.id,
-      error: result.error,
-    });
-    return null;
   }
 
   /**
@@ -1169,13 +508,13 @@ export class ContactWorkflowService extends BaseService {
           // Add new emails
           if (options.add_emails) {
             for (const emailData of options.add_emails) {
-              const emailEntity = await this.createEmailEntity(
+              const emailEntity = await this.contactRelationService.createEmailEntity(
                 emailData,
                 options.user_id
               );
               updateResult.entities_added.push(emailEntity);
 
-              const relation = await this.createContactRelation(
+              const relation = await this.contactRelationService.createContactRelation(
                 contactId,
                 emailEntity.id,
                 'has_email',
@@ -1192,11 +531,11 @@ export class ContactWorkflowService extends BaseService {
           // Remove emails
           if (options.remove_emails) {
             for (const emailId of options.remove_emails) {
-              await this.removeContactRelation(contactId, emailId, 'has_email');
+              await this.contactRelationService.removeContactRelation(contactId, emailId, 'has_email');
               updateResult.relations_removed.push(emailId);
 
               // Check if email is orphaned (no other relationships)
-              const isOrphaned = await this.isEntityOrphaned(emailId);
+              const isOrphaned = await this.contactRelationService.isEntityOrphaned(emailId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: emailId,
@@ -1210,7 +549,7 @@ export class ContactWorkflowService extends BaseService {
           // Update email properties
           if (options.update_emails) {
             for (const emailUpdate of options.update_emails) {
-              await this.updateContactRelationProperties(
+              await this.contactRelationService.updateContactRelationProperties(
                 contactId,
                 emailUpdate.id,
                 'has_email',
@@ -1231,13 +570,13 @@ export class ContactWorkflowService extends BaseService {
           // Add new phones
           if (options.add_phones) {
             for (const phoneData of options.add_phones) {
-              const phoneEntity = await this.createPhoneEntity(
+              const phoneEntity = await this.contactRelationService.createPhoneEntity(
                 phoneData,
                 options.user_id
               );
               updateResult.entities_added.push(phoneEntity);
 
-              const relation = await this.createContactRelation(
+              const relation = await this.contactRelationService.createContactRelation(
                 contactId,
                 phoneEntity.id,
                 'has_phone',
@@ -1254,10 +593,10 @@ export class ContactWorkflowService extends BaseService {
           // Remove phones
           if (options.remove_phones) {
             for (const phoneId of options.remove_phones) {
-              await this.removeContactRelation(contactId, phoneId, 'has_phone');
+              await this.contactRelationService.removeContactRelation(contactId, phoneId, 'has_phone');
               updateResult.relations_removed.push(phoneId);
 
-              const isOrphaned = await this.isEntityOrphaned(phoneId);
+              const isOrphaned = await this.contactRelationService.isEntityOrphaned(phoneId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: phoneId,
@@ -1271,7 +610,7 @@ export class ContactWorkflowService extends BaseService {
           // Update phone properties
           if (options.update_phones) {
             for (const phoneUpdate of options.update_phones) {
-              await this.updateContactRelationProperties(
+              await this.contactRelationService.updateContactRelationProperties(
                 contactId,
                 phoneUpdate.id,
                 'has_phone',
@@ -1292,13 +631,13 @@ export class ContactWorkflowService extends BaseService {
           // Add new video accounts
           if (options.add_video_accounts) {
             for (const videoData of options.add_video_accounts) {
-              const videoEntity = await this.createVideoAccountEntity(
+              const videoEntity = await this.contactRelationService.createVideoAccountEntity(
                 videoData,
                 options.user_id
               );
               updateResult.entities_added.push(videoEntity);
 
-              const relation = await this.createContactRelation(
+              const relation = await this.contactRelationService.createContactRelation(
                 contactId,
                 videoEntity.id,
                 'has_video_account',
@@ -1315,14 +654,14 @@ export class ContactWorkflowService extends BaseService {
           // Remove video accounts
           if (options.remove_video_accounts) {
             for (const videoId of options.remove_video_accounts) {
-              await this.removeContactRelation(
+              await this.contactRelationService.removeContactRelation(
                 contactId,
                 videoId,
                 'has_video_account'
               );
               updateResult.relations_removed.push(videoId);
 
-              const isOrphaned = await this.isEntityOrphaned(videoId);
+              const isOrphaned = await this.contactRelationService.isEntityOrphaned(videoId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: videoId,
@@ -1347,7 +686,7 @@ export class ContactWorkflowService extends BaseService {
               });
 
               // Update relation properties
-              await this.updateContactRelationProperties(
+              await this.contactRelationService.updateContactRelationProperties(
                 contactId,
                 videoUpdate.id,
                 'has_video_account',
@@ -1379,349 +718,5 @@ export class ContactWorkflowService extends BaseService {
         data: undefined,
       };
     }
-  }
-
-  /**
-   * Helper: Create email entity
-   */
-  private async createEmailEntity(
-    emailData: any,
-    userId?: string
-  ): Promise<Entity> {
-    const result = await this.entityService.createEntity({
-      type: 'Email',
-      name: emailData.address,
-      data: {
-        address: emailData.address,
-        type: emailData.type || 'work',
-        is_verified: emailData.is_verified || false,
-      },
-      userId,
-    });
-
-    if (!result.success) {
-      logger.error('Failed to create email entity in helper method', {
-        emailAddress: emailData.address,
-        operation: 'createEmailEntity',
-        error: result.error,
-      });
-      throw new DatabaseError(`Failed to create email: ${result.error}`, {
-        emailAddress: emailData.address,
-        operation: 'createEmailEntity',
-        error: result.error,
-      });
-    }
-
-    return result.data!;
-  }
-
-  /**
-   * Helper: Create phone entity
-   */
-  private async createPhoneEntity(
-    phoneData: any,
-    userId?: string
-  ): Promise<Entity> {
-    const result = await this.entityService.createEntity({
-      type: 'Phone',
-      name: phoneData.number,
-      data: {
-        number: phoneData.number,
-        type: phoneData.type || 'work',
-        country_code: phoneData.country_code,
-      },
-      userId,
-    });
-
-    if (!result.success) {
-      logger.error('Failed to create phone entity in helper method', {
-        phoneNumber: phoneData.number,
-        operation: 'createPhoneEntity',
-        error: result.error,
-      });
-      throw new DatabaseError(`Failed to create phone: ${result.error}`, {
-        phoneNumber: phoneData.number,
-        operation: 'createPhoneEntity',
-        error: result.error,
-      });
-    }
-
-    return result.data!;
-  }
-
-  /**
-   * Helper: Create video account entity
-   */
-  private async createVideoAccountEntity(
-    videoData: any,
-    userId?: string
-  ): Promise<Entity> {
-    const result = await this.entityService.createEntity({
-      type: 'VideoConferenceAccount',
-      name: `${videoData.platform}: ${videoData.account_id}`,
-      data: {
-        platform: videoData.platform,
-        account_id: videoData.account_id,
-        personal_link: videoData.personal_link,
-        display_name: videoData.display_name,
-        type: videoData.type || 'work',
-        is_active: true,
-      },
-      userId,
-    });
-
-    if (!result.success) {
-      logger.error('Failed to create video account entity in helper method', {
-        platform: videoData.platform,
-        accountId: videoData.account_id,
-        operation: 'createVideoAccountEntity',
-        error: result.error,
-      });
-      throw new DatabaseError(
-        `Failed to create video account: ${result.error}`,
-        {
-          platform: videoData.platform,
-          accountId: videoData.account_id,
-          operation: 'createVideoAccountEntity',
-          error: result.error,
-        }
-      );
-    }
-
-    return result.data!;
-  }
-
-  /**
-   * Helper: Create contact relation
-   */
-  private async createContactRelation(
-    fromId: string,
-    toId: string,
-    type: string,
-    properties: any,
-    userId?: string
-  ): Promise<Relation> {
-    const result = await this.relationshipService.createRelation({
-      from: fromId,
-      to: toId,
-      type,
-      properties,
-      userId,
-    });
-
-    if (!result.success) {
-      logger.error('Failed to create relation in helper method', {
-        fromId,
-        toId,
-        relationType: type,
-        operation: 'createContactRelation',
-        error: result.error,
-      });
-      throw new DatabaseError(`Failed to create relation: ${result.error}`, {
-        fromId,
-        toId,
-        relationType: type,
-        operation: 'createContactRelation',
-        error: result.error,
-      });
-    }
-
-    return result.data!;
-  }
-
-  /**
-   * Helper: Remove contact relation
-   */
-  private async removeContactRelation(
-    fromId: string,
-    toId: string,
-    type: string
-  ): Promise<void> {
-    const relationsResult = await this.relationshipService.getRelations(fromId);
-
-    if (!relationsResult.success || !relationsResult.data) {
-      logger.error('Failed to get relations when removing contact relation', {
-        fromId,
-        toId,
-        relationType: type,
-        operation: 'removeContactRelation',
-        error: relationsResult.error,
-      });
-      throw new DatabaseError(
-        `Failed to get relations: ${relationsResult.error}`,
-        {
-          fromId,
-          toId,
-          relationType: type,
-          operation: 'removeContactRelation',
-          error: relationsResult.error,
-        }
-      );
-    }
-
-    const relation = relationsResult.data.find(
-      (r: any) => r.to_entity_id === toId && r.relation_type === type
-    );
-
-    if (relation) {
-      const result = await this.relationshipService.deleteRelation({
-        id: relation.id,
-      });
-      if (!result.success) {
-        logger.error(
-          'Failed to delete relation when removing contact relation',
-          {
-            relationId: relation.id,
-            fromId,
-            toId,
-            relationType: type,
-            operation: 'removeContactRelation',
-            error: result.error,
-          }
-        );
-        throw new DatabaseError(`Failed to delete relation: ${result.error}`, {
-          relationId: relation.id,
-          fromId,
-          toId,
-          relationType: type,
-          operation: 'removeContactRelation',
-          error: result.error,
-        });
-      }
-    }
-  }
-
-  /**
-   * Helper: Check if entity is orphaned (has no relationships)
-   */
-  private async isEntityOrphaned(entityId: string): Promise<boolean> {
-    const relationsResult =
-      await this.relationshipService.getRelationsByEntity(entityId);
-
-    if (!relationsResult.success) {
-      logger.error('Failed to check orphan status for entity', {
-        entityId,
-        operation: 'isEntityOrphaned',
-        error: relationsResult.error,
-      });
-      throw new DatabaseError(
-        `Failed to check orphan status: ${relationsResult.error}`,
-        {
-          entityId,
-          operation: 'isEntityOrphaned',
-          error: relationsResult.error,
-        }
-      );
-    }
-
-    return relationsResult.data?.length === 0;
-  }
-
-  /**
-   * Helper: Update contact relation properties
-   */
-  private async updateContactRelationProperties(
-    fromId: string,
-    toId: string,
-    type: string,
-    properties: any
-  ): Promise<Relation> {
-    const relationsResult = await this.relationshipService.getRelations(fromId);
-
-    if (!relationsResult.success || !relationsResult.data) {
-      logger.error(
-        'Failed to get relations when updating contact relation properties',
-        {
-          fromId,
-          toId,
-          relationType: type,
-          operation: 'updateContactRelationProperties',
-          error: relationsResult.error,
-        }
-      );
-      throw new DatabaseError(
-        `Failed to get relations: ${relationsResult.error}`,
-        {
-          fromId,
-          toId,
-          relationType: type,
-          operation: 'updateContactRelationProperties',
-          error: relationsResult.error,
-        }
-      );
-    }
-
-    const relation = relationsResult.data.find(
-      (r: any) => r.to_entity_id === toId && r.relation_type === type
-    );
-
-    if (!relation) {
-      logger.error(
-        'Relation not found when updating contact relation properties',
-        {
-          fromId,
-          toId,
-          relationType: type,
-          operation: 'updateContactRelationProperties',
-        }
-      );
-      throw new ValidationError(
-        `Relation not found: ${fromId} -> ${toId} (${type})`,
-        {
-          fromId,
-          toId,
-          relationType: type,
-          operation: 'updateContactRelationProperties',
-        }
-      );
-    }
-
-    const result = await this.relationshipService.updateRelation({
-      id: relation.id,
-      properties: { ...relation.properties, ...properties },
-    });
-
-    if (!result.success) {
-      logger.error('Failed to update relation properties', {
-        relationId: relation.id,
-        fromId,
-        toId,
-        relationType: type,
-        operation: 'updateContactRelationProperties',
-        error: result.error,
-      });
-      throw new DatabaseError(`Failed to update relation: ${result.error}`, {
-        relationId: relation.id,
-        fromId,
-        toId,
-        relationType: type,
-        operation: 'updateContactRelationProperties',
-        error: result.error,
-      });
-    }
-
-    return result.data!;
-  }
-
-  /**
-   * Generate a color for a tag based on its name
-   */
-  private generateTagColor(tagName: string): string {
-    const colors = [
-      '#FF6B6B',
-      '#4ECDC4',
-      '#45B7D1',
-      '#96CEB4',
-      '#FFEAA7',
-      '#DDA0DD',
-      '#98D8C8',
-      '#F7DC6F',
-      '#BB8FCE',
-      '#85C1E9',
-    ];
-    const index =
-      tagName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) %
-      colors.length;
-    return colors[index];
   }
 }

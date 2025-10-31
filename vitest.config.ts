@@ -11,6 +11,7 @@ export default defineConfig({
     include: [
       'tests/unit/**/*.{test,spec}.{js,ts}',
       'tests/integration/**/*.{test,spec}.{js,ts}',
+      'tests/performance/**/*.perf.test.{js,ts}',
       'src/**/*.{test,spec}.{js,ts}',
     ],
 
@@ -103,6 +104,7 @@ export default defineConfig({
             'tests/unit/repositories/**/*.{test,spec}.{js,ts}',
             'tests/unit/database/**/*.{test,spec}.{js,ts}',
             'tests/integration/**/*.{test,spec}.{js,ts}',
+            'tests/performance/**/*.perf.test.{js,ts}',
             'src/services/**/*.{test,spec}.{js,ts}',
             'src/utils/**/*.{test,spec}.{js,ts}',
             'tests/unit/handlers/**/*.{test,spec}.{js,ts}',
@@ -110,6 +112,7 @@ export default defineConfig({
             'tests/unit/electron/**/*.{test,spec}.{js,ts}',
             'tests/unit/contracts/**/*.{test,spec}.{js,ts}',
             'tests/unit/preload/**/*.{test,spec}.{js,ts}',
+            'tests/builders/**/*.{test,spec}.{js,ts}',
             'tests/unit/contactRanking.test.ts',
             'tests/unit/emailParser.test.ts',
             'tests/unit/esModuleTest.test.ts',
@@ -141,6 +144,7 @@ export default defineConfig({
             // Exclude database integration tests from happy-dom (they need node environment)
             'tests/integration/contact-update-delete.test.ts',
             'tests/integration/contact-comprehensive-edgecases.test.ts',
+            'tests/integration/kg/**/*.test.ts',
           ],
         },
       },

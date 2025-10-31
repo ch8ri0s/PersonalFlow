@@ -3,15 +3,16 @@
  * Gmail Integration Service for Knowledge Graph
  * Handles OAuth2 authentication and Gmail API interactions
  * Stores all OAuth data as KG entities (Integration, Setting, Consent)
+ * Uses platform keystore (via keychain utility) for OAuth tokens
  */
 
 import * as crypto from 'crypto';
-import { shell, safeStorage } from 'electron';
-import { logger } from '../../../utils/logger';
+import { shell } from 'electron';
+import { logger } from '../../../utils/logger.js';
 import type { ServiceResult } from '../../../types/services';
 import type { EntityService, Entity } from '../EntityService';
 import type { SettingsService } from '../SettingsService';
-import keychain from '../../../utils/keychain';
+import keychain from '../../../utils/keychain.js';
 
 export interface OAuthConfig {
   provider: 'gmail';
@@ -470,20 +471,22 @@ export class GmailService {
     state: string,
     data: OAuthState
   ): Promise<void> {
-    // SECURITY: Encrypt PKCE code_verifier before storing
-    const dataToStore = { ...data };
-
+    // SECURITY: Store PKCE code_verifier in platform keystore (short-lived, expires in 10min)
     if (data.code_verifier) {
-      if (!safeStorage.isEncryptionAvailable()) {
-        throw new Error(
-          'Encryption not available - cannot securely store PKCE code verifier'
-        );
-      }
-
-      // Encrypt the code_verifier
-      const encrypted = safeStorage.encryptString(data.code_verifier);
-      dataToStore.code_verifier = `encrypted:${encrypted.toString('base64')}`;
+      await keychain.setPassword(
+        'PersonalFlow-Gmail-OAuth-State',
+        state,
+        data.code_verifier
+      );
     }
+
+    // Store state metadata in settings (without sensitive code_verifier)
+    const dataToStore = {
+      integration_id: data.integration_id,
+      initiated_at: data.initiated_at,
+      expires_at: data.expires_at,
+      // code_verifier stored separately in keystore
+    };
 
     await this.settingsService.setSetting({
       key: `oauth_state_${state}`,
@@ -502,7 +505,7 @@ export class GmailService {
       return null;
     }
 
-    const stateData = result.data as OAuthState;
+    const stateData = result.data as Omit<OAuthState, 'code_verifier'>;
 
     // Convert date strings to Date objects if needed
     const expiresAt =
@@ -521,33 +524,31 @@ export class GmailService {
         expiresAt,
         now: new Date(),
       });
+      // Clean up expired code_verifier from keystore
+      await keychain.deletePassword('PersonalFlow-Gmail-OAuth-State', state);
       return null;
     }
 
-    // SECURITY: Decrypt PKCE code_verifier if encrypted
-    let codeVerifier = stateData.code_verifier;
-    if (codeVerifier && codeVerifier.startsWith('encrypted:')) {
-      if (!safeStorage.isEncryptionAvailable()) {
-        throw new Error(
-          'Encryption not available - cannot decrypt PKCE code verifier'
-        );
-      }
-
-      const encryptedData = codeVerifier.substring('encrypted:'.length);
-      const buffer = Buffer.from(encryptedData, 'base64');
-      codeVerifier = safeStorage.decryptString(buffer);
-    }
+    // SECURITY: Retrieve PKCE code_verifier from platform keystore
+    const codeVerifier = await keychain.getPassword(
+      'PersonalFlow-Gmail-OAuth-State',
+      state
+    );
 
     return {
       ...stateData,
-      code_verifier: codeVerifier,
+      code_verifier: codeVerifier || undefined,
       expires_at: expiresAt,
       initiated_at: initiatedAt,
     };
   }
 
   private async deleteOAuthState(state: string): Promise<void> {
+    // Delete state metadata from settings
     await this.settingsService.deleteSetting(`oauth_state_${state}`);
+
+    // Delete code_verifier from keystore
+    await keychain.deletePassword('PersonalFlow-Gmail-OAuth-State', state);
   }
 
   private generateSecureToken(): string {

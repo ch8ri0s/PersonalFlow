@@ -379,9 +379,9 @@ describe('Contact List Cache - Table Creation', () => {
     expect(fkTables).toContain('entities');
   });
 
-  test('4. Initial population works for existing contacts', () => {
+  test('4. Initial population works for existing contacts', async () => {
     // Create a contact before running migration
-    const contactId = createTestContact({
+    const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
     });

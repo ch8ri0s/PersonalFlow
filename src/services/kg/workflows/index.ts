@@ -10,6 +10,9 @@ export type {
   ContactCreationResult
 } from './ContactWorkflowService';
 
+// Contact relation service
+export { ContactRelationService } from './ContactRelationService';
+
 // Entity merge service
 export { EntityMergeService } from './EntityMergeService';
 export type {

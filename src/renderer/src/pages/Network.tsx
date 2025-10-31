@@ -1,6 +1,6 @@
-/* eslint-disable max-lines-per-function, max-nested-callbacks */
-/* Complex network visualization component with necessary nested callbacks for graph interactions */
-
+/* eslint-disable max-lines-per-function, complexity, max-depth, max-nested-callbacks */
+// TODO: Refactor this page to reduce complexity and extract helper components
+// See ARCHITECTURE_IMPLEMENTATION_STATUS.md for refactoring plan
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EnhancedGraphView } from '../components/RelationshipGraph/EnhancedGraphView';
 import {
@@ -58,9 +58,44 @@ const Network: React.FC = () => {
     );
   };
 
-  // Network starts with all entities displayed by default (selectedEntityId = null)
-  // Users can search and select specific entities to center the graph
-  // Bootstrap removed to show all contacts and companies by default
+  // Bootstrap a default entity to center on, if available
+  useEffect(() => {
+    const bootstrapCenter = async () => {
+      try {
+        if (window.kg?.getEntityStats) {
+          const stats = await window.kg.getEntityStats();
+          if (stats?.success && stats.data) {
+            const primary =
+              (stats.data as any).primaryEntityId ||
+              (stats.data as any).mostConnectedEntityId;
+            const top = Array.isArray((stats.data as any).topEntities)
+              ? (stats.data as any).topEntities[0]?.id
+              : undefined;
+            const chosen = primary || top;
+            if (chosen) {
+              setSelectedEntityId(chosen);
+              return;
+            }
+          }
+        }
+        if (window.kg?.searchEntities) {
+          const res = await window.kg.searchEntities({ text: '', limit: 1 });
+          if (res?.success && Array.isArray(res.data) && res.data[0]?.id) {
+            setSelectedEntityId(res.data[0].id);
+            return;
+          }
+        }
+      } catch (err) {
+        logger.error('Failed to bootstrap default graph entity', {
+          error: err,
+        });
+      }
+    };
+
+    if (!selectedEntityId) {
+      bootstrapCenter();
+    }
+  }, [selectedEntityId]);
 
   // Debounced search
   useEffect(() => {
@@ -78,16 +113,15 @@ const Network: React.FC = () => {
 
     debounceRef.current = window.setTimeout(async () => {
       try {
-        // Use KG search API to find entities
-        const res = await window.kg.search.fullText(searchQuery, [
-          'Contact',
-          'Company',
-        ]);
-
+        if (!window.kg?.searchEntities) return;
+        const res = await window.kg.searchEntities({
+          text: searchQuery,
+          limit: 8,
+        });
         if (res?.success && Array.isArray(res.data)) {
-          const mapped = res.data.slice(0, 8).map((e: any) => ({
+          const mapped = res.data.map((e: any) => ({
             id: e.id,
-            name: e.name || e.properties?.name || tNetwork('untitled'),
+            name: e.name || e.title || tNetwork('untitled'),
             type: e.type || tNetwork('entity'),
           }));
           setResults(mapped);
@@ -260,15 +294,27 @@ const Network: React.FC = () => {
       {/* Graph: strip styling */}
       <div
         key={refreshKey}
-        className="rounded-lg overflow-hidden bg-background border"
+        className="rounded-lg overflow-hidden"
         style={{ height: '72vh', minHeight: 560 }}
       >
-        <EnhancedGraphView
-          entityId={selectedEntityId || undefined}
-          degrees={degrees}
-          filterByRelationType={selectedRelations}
-          showAll={!selectedEntityId} // Show all entities if no center selected
-        />
+        {selectedEntityId ? (
+          <EnhancedGraphView
+            entityId={selectedEntityId}
+            degrees={degrees}
+            filterByRelationType={selectedRelations}
+          />
+        ) : (
+          <div className="h-full w-full grid place-items-center text-muted-foreground">
+            <div className="text-center">
+              <div className="text-sm font-medium">
+                {tNetwork('searchToExplore')}
+              </div>
+              <div className="text-xs mt-1">
+                {tNetwork('searchDescription')}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

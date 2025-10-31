@@ -14,6 +14,13 @@ import { paths } from './appSetup';
 
 // Import ONLY the 7 core KG services
 import { EntityService } from '../services/kg/EntityService';
+import { EntityServiceFacade } from '../services/kg/EntityServiceFacade';
+import { EntityQueryBuilder } from '../services/kg/query/EntityQueryBuilder';
+import { EntityValidationService } from '../services/kg/validation/EntityValidationService';
+import { EntityCacheService } from '../services/kg/cache/EntityCacheService';
+import { EntityCRUDService } from '../services/kg/crud/EntityCRUDService';
+import { EntityBatchService } from '../services/kg/batch/EntityBatchService';
+import { ContactListService } from '../services/kg/contacts/ContactListService';
 import { RelationshipService } from '../services/kg/RelationshipService';
 import { SearchService } from '../services/kg/SearchService';
 import { IntelligenceService } from '../services/kg/IntelligenceService';
@@ -24,6 +31,7 @@ import { UserService } from '../services/kg/UserService';
 // Workflow-specific services (SOLID principle)
 import { EntityMergeService } from '../services/kg/workflows/EntityMergeService';
 import { ContactWorkflowService } from '../services/kg/workflows/ContactWorkflowService';
+import { ContactRelationService } from '../services/kg/workflows/ContactRelationService';
 
 // Integration services (KG-compatible)
 import { GmailService } from '../services/kg/integrations/GmailService';
@@ -73,15 +81,68 @@ async function initializeDatabaseAndSupport(db: MainDatabaseService): Promise<{
 
 /**
  * Initialize core KG services (Entity, Relationship, Search)
+ *
+ * EntityService is now refactored into specialized services following SOLID principles:
+ * - EntityQueryBuilder: Complex SQL query construction
+ * - EntityValidationService: Type-specific validation and sanitization
+ * - EntityCacheService: LRU caching with hit/miss tracking
+ * - EntityCRUDService: Basic CRUD operations
+ * - EntityBatchService: Batch operations with chunking
+ * - ContactListService: Materialized view for contact lists
+ * - EntityServiceFacade: Backward compatibility facade
  */
 async function initializeCoreKgServices(db: MainDatabaseService): Promise<{
   kgEntityService: EntityService;
   kgRelationshipService: RelationshipService;
   kgSearchService: SearchService;
 }> {
-  const kgEntityService = new EntityService(db as any);
+  // Phase 1: Initialize specialized EntityService components
+  logger.info('Initializing refactored EntityService components...');
+
+  const entityQueryBuilder = new EntityQueryBuilder(db as any);
+  await entityQueryBuilder.initialize();
+  logger.info('✓ EntityQueryBuilder initialized');
+
+  const entityValidationService = new EntityValidationService(db as any);
+  await entityValidationService.initialize();
+  logger.info('✓ EntityValidationService initialized');
+
+  const entityCacheService = new EntityCacheService(db as any);
+  await entityCacheService.initialize();
+  logger.info('✓ EntityCacheService initialized (LRU cache with 1000 max size)');
+
+  // Phase 2: Initialize CRUD service
+  const entityCRUDService = new EntityCRUDService(
+    db as any,
+    entityValidationService,
+    entityCacheService
+  );
+  await entityCRUDService.initialize();
+  logger.info('✓ EntityCRUDService initialized');
+
+  // Phase 3: Initialize batch service
+  const entityBatchService = new EntityBatchService(db as any);
+  await entityBatchService.initialize();
+  logger.info('✓ EntityBatchService initialized (batch operations with chunking)');
+
+  // Phase 4: Initialize contact list service
+  const contactListService = new ContactListService(db as any);
+  await contactListService.initialize();
+  logger.info('✓ ContactListService initialized (materialized view pattern)');
+
+  // Phase 5: Initialize EntityServiceFacade with all dependencies
+  const kgEntityService = new EntityServiceFacade(
+    db as any,
+    entityCRUDService,
+    entityBatchService,
+    entityQueryBuilder,
+    entityCacheService,
+    contactListService,
+    entityValidationService
+  ) as unknown as EntityService;
   await kgEntityService.initialize();
-  logger.info('EntityService initialized');
+  logger.info('✓ EntityServiceFacade initialized (backward compatible with EntityService)');
+  logger.info('✓ EntityService refactoring complete: 1 monolithic → 6 specialized services');
 
   const kgRelationshipService = new RelationshipService(db as any);
   await kgRelationshipService.initialize();
@@ -149,6 +210,7 @@ async function initializeWorkflowServices(
   kgWorkflowService: WorkflowService;
   kgEntityMergeService: EntityMergeService;
   kgContactWorkflowService: ContactWorkflowService;
+  kgContactRelationService: ContactRelationService;
 }> {
   const kgWorkflowService = new WorkflowService(
     db as any,
@@ -170,6 +232,16 @@ async function initializeWorkflowServices(
   await kgEntityMergeService.initialize();
   logger.info('EntityMergeService initialized');
 
+  // Initialize ContactRelationService for relationship management
+  const kgContactRelationService = new ContactRelationService(
+    db as any,
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService
+  );
+  await kgContactRelationService.initialize();
+  logger.info('ContactRelationService initialized');
+
   const kgContactWorkflowService = new ContactWorkflowService(
     db as any,
     kgEntityService,
@@ -177,12 +249,13 @@ async function initializeWorkflowServices(
     kgSearchService,
     validationService,
     transactionManager,
+    kgContactRelationService,
     opikService
   );
   await kgContactWorkflowService.initialize();
   logger.info('ContactWorkflowService initialized');
 
-  return { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService };
+  return { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService, kgContactRelationService };
 }
 
 /**
@@ -274,6 +347,7 @@ function createServicesObject(
   kgWorkflowService: WorkflowService,
   kgEntityMergeService: EntityMergeService,
   kgContactWorkflowService: ContactWorkflowService,
+  kgContactRelationService: ContactRelationService,
   kgSettingsService: SettingsService,
   kgUserService: UserService,
   gmailService: GmailService,
@@ -295,6 +369,7 @@ function createServicesObject(
     kgWorkflowService,
     kgEntityMergeService,
     kgContactWorkflowService,
+    kgContactRelationService,
     kgSettingsService,
     kgUserService,
 
@@ -374,7 +449,7 @@ export async function initializeServices(): Promise<Services> {
       );
 
     // Phase 7: Workflow services (after opikService)
-    const { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService } =
+    const { kgWorkflowService, kgEntityMergeService, kgContactWorkflowService, kgContactRelationService } =
       await initializeWorkflowServices(
         db,
         kgEntityService,
@@ -396,6 +471,7 @@ export async function initializeServices(): Promise<Services> {
       kgWorkflowService,
       kgEntityMergeService,
       kgContactWorkflowService,
+      kgContactRelationService,
       kgSettingsService,
       kgUserService,
       gmailService,

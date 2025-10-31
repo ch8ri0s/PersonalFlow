@@ -6,6 +6,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
+.proxy-logs/
 
 # Diagnostic reports
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
@@ -20,10 +21,17 @@ pids
 node_modules/
 jspm_packages/
 
+# Proxy recordings
+.proxy-recordings/
+
 # Build outputs
 dist/
 build/
 out/
+
+# Native module caches
+.native-cache/
+node_modules/.native-modules-cache.json
 
 # Electron specific
 .DS_Store
@@ -203,3 +211,9 @@ Personal CRM Knowledge Graph Application/src/styles/globals.css
 .test-results.json
 .claude/settings.local.json
 .claude/settings.local.json
+
+# Performance test reports
+tests/performance/reports/
+*.perf.log
+.vscode-extension/package-lock.json
+.vscode-extension/personalflow-dev-tools-0.1.0.vsix

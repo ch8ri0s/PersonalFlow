@@ -1,50 +1,54 @@
 /**
  * Secure Configuration Service for PersonalFlow CRM
  * Handles secure storage of sensitive configuration like OAuth credentials
- * Uses Electron's safeStorage API to encrypt sensitive data
+ * Uses platform-native keystore (Keychain on macOS, Credential Manager on Windows)
+ * via PlatformSecureStorage for true secure storage
+ *
+ * SECURITY IMPROVEMENT: Migrated from database + safeStorage encryption to platform keystore
+ * - OAuth tokens stored in OS keystore, not database
+ * - No risk of credentials in database backups
+ * - Better OS-level access control
  */
 
-import { safeStorage } from 'electron';
-import { logger } from '../../utils/logger';
+import { logger } from '../../utils/logger.js';
 import type { ServiceResult } from '../../types/services';
-import { BaseService } from '../BaseService';
+import { BaseService } from '../BaseService.js';
 import type { DatabaseService } from '../../types/services';
+import { PlatformSecureStorage } from './PlatformSecureStorage.js';
+import type { OAuthConfig } from './PlatformSecureStorage.js';
 
-export interface OAuthConfig {
-  provider: string;
-  client_id: string;
-  client_secret: string;
-  redirect_uri: string;
-  scopes: string[];
-}
+// Re-export OAuthConfig for backward compatibility
+export type { OAuthConfig };
 
 export class SecureConfigService extends BaseService {
   private cache: Map<string, any> = new Map();
+  private platformStorage: PlatformSecureStorage;
 
   constructor(db: DatabaseService) {
     super('SecureConfigService', db);
+    this.platformStorage = new PlatformSecureStorage();
   }
 
   protected async initializeService(): Promise<void> {
-    // SECURITY: Encryption is REQUIRED for PersonalFlow
-    if (!safeStorage.isEncryptionAvailable()) {
+    // SECURITY: Platform keystore is always available via keytar
+    if (!this.platformStorage.isAvailable()) {
       const error =
-        'System encryption is not available. PersonalFlow requires encryption for storing sensitive data. Please ensure your system supports encryption.';
+        'Platform secure storage is not available. PersonalFlow requires secure storage for sensitive data.';
       logger.error(error);
       throw new Error(error);
     }
-    logger.info('System encryption verified as available');
+    logger.info('Platform secure storage verified as available');
   }
 
   /**
-   * Check if system encryption is available
+   * Check if platform secure storage is available
    */
   isEncryptionAvailable(): boolean {
-    return safeStorage.isEncryptionAvailable();
+    return this.platformStorage.isAvailable();
   }
 
   /**
-   * Get OAuth configuration securely
+   * Get OAuth configuration securely from platform keystore
    * Falls back to environment variables if not in secure storage
    */
   async getOAuthConfig(
@@ -58,28 +62,12 @@ export class SecureConfigService extends BaseService {
         return { success: true, data: this.cache.get(cacheKey) };
       }
 
-      // Try to get from secure storage (database)
-      const stmt = (this.db as any).db.prepare(`
-        SELECT * FROM secure_config
-        WHERE key = ? AND is_current = 1
-      `);
+      // Try to get from platform keystore
+      const keystoreResult = await this.platformStorage.getOAuthConfig(provider);
 
-      const row = stmt.get(`oauth_${provider}`) as any;
-
-      if (row && row.encrypted_value) {
-        // SECURITY: Always require encryption for decryption
-        if (!safeStorage.isEncryptionAvailable()) {
-          throw new Error(
-            'Encryption not available - cannot decrypt stored credentials'
-          );
-        }
-
-        const decrypted = safeStorage.decryptString(
-          Buffer.from(row.encrypted_value)
-        );
-        const config = JSON.parse(decrypted) as OAuthConfig;
-        this.cache.set(cacheKey, config);
-        return { success: true, data: config };
+      if (keystoreResult.success && keystoreResult.data) {
+        this.cache.set(cacheKey, keystoreResult.data);
+        return keystoreResult;
       }
 
       // Fall back to environment variables (but NO hardcoded values)
@@ -94,7 +82,7 @@ export class SecureConfigService extends BaseService {
       // Cache the config
       this.cache.set(cacheKey, config);
 
-      // Store in secure storage for future use
+      // Store in platform keystore for future use
       await this.storeOAuthConfig(provider, config);
 
       return { success: true, data: config };
@@ -112,54 +100,22 @@ export class SecureConfigService extends BaseService {
   }
 
   /**
-   * Store OAuth configuration securely
+   * Store OAuth configuration securely in platform keystore
    */
   async storeOAuthConfig(
     provider: string,
     config: OAuthConfig
   ): Promise<ServiceResult<void>> {
     try {
-      const key = `oauth_${provider}`;
-      const value = JSON.stringify(config);
+      // Store in platform keystore
+      const result = await this.platformStorage.storeOAuthConfig(provider, config);
 
-      // SECURITY: Always require encryption
-      if (!safeStorage.isEncryptionAvailable()) {
-        throw new Error(
-          'Encryption not available - cannot store credentials securely'
-        );
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to store OAuth config');
       }
 
-      const encrypted = safeStorage.encryptString(value);
-
-      // Create table if it doesn't exist
-      (this.db as any).db.exec(`
-        CREATE TABLE IF NOT EXISTS secure_config (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          key TEXT NOT NULL,
-          encrypted_value BLOB NOT NULL,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          is_current BOOLEAN DEFAULT 1
-        )
-      `);
-
-      // Mark old config as not current
-      const updateStmt = (this.db as any).db.prepare(`
-        UPDATE secure_config
-        SET is_current = 0, updated_at = CURRENT_TIMESTAMP
-        WHERE key = ?
-      `);
-      updateStmt.run(key);
-
-      // Insert new config
-      const insertStmt = (this.db as any).db.prepare(`
-        INSERT INTO secure_config (key, encrypted_value)
-        VALUES (?, ?)
-      `);
-      insertStmt.run(key, encrypted);
-
       // Clear cache to force reload
-      this.cache.delete(key);
+      this.cache.delete(`oauth_${provider}`);
 
       return { success: true };
     } catch (error) {
@@ -300,7 +256,7 @@ export class SecureConfigService extends BaseService {
   }
 
   /**
-   * Get integration credentials (OAuth tokens) from secure storage
+   * Get integration credentials (OAuth tokens) from platform keystore
    * Used by InitializationManager to validate tokens
    */
   async getIntegrationCredentials(integrationId: string): Promise<{
@@ -310,29 +266,8 @@ export class SecureConfigService extends BaseService {
     scope?: string;
   } | null> {
     try {
-      // Check secure_config table for stored tokens
-      const stmt = (this.db as any).db.prepare(`
-        SELECT * FROM secure_config
-        WHERE key = ? AND is_current = 1
-      `);
-
-      const row = stmt.get(`integration_tokens_${integrationId}`) as any;
-
-      if (!row || !row.encrypted_value) {
-        return null;
-      }
-
-      // SECURITY: Always require encryption for decryption
-      if (!safeStorage.isEncryptionAvailable()) {
-        throw new Error(
-          'Encryption not available - cannot decrypt stored credentials'
-        );
-      }
-
-      const decrypted = safeStorage.decryptString(
-        Buffer.from(row.encrypted_value)
-      );
-      return JSON.parse(decrypted);
+      // Get from platform keystore
+      return await this.platformStorage.getIntegrationTokens(integrationId);
     } catch (error) {
       logger.error(
         `Failed to get integration credentials for ${integrationId}:`,
@@ -343,25 +278,54 @@ export class SecureConfigService extends BaseService {
   }
 
   /**
+   * Store integration credentials (OAuth tokens) in platform keystore
+   */
+  async storeIntegrationCredentials(
+    integrationId: string,
+    tokens: {
+      access_token?: string;
+      refresh_token?: string;
+      expires_at?: string;
+      scope?: string;
+    }
+  ): Promise<ServiceResult<void>> {
+    try {
+      return await this.platformStorage.storeIntegrationTokens(integrationId, tokens);
+    } catch (error) {
+      logger.error(
+        `Failed to store integration credentials for ${integrationId}:`,
+        error as Error
+      );
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to store integration credentials'
+      };
+    }
+  }
+
+  /**
    * Clear all cached configurations
    */
   clearCache(): void {
     this.cache.clear();
+    this.platformStorage.clearCache();
   }
 
   /**
-   * Delete OAuth configuration
+   * Delete OAuth configuration from platform keystore
    */
   async deleteOAuthConfig(provider: string): Promise<ServiceResult<void>> {
     try {
-      const key = `oauth_${provider}`;
+      const result = await this.platformStorage.deleteOAuthConfig(provider);
 
-      const stmt = (this.db as any).db.prepare(`
-        DELETE FROM secure_config WHERE key = ?
-      `);
-      stmt.run(key);
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to delete OAuth config');
+      }
 
-      this.cache.delete(key);
+      this.cache.delete(`oauth_${provider}`);
 
       return { success: true };
     } catch (error) {
@@ -375,6 +339,27 @@ export class SecureConfigService extends BaseService {
           error instanceof Error
             ? error.message
             : 'Failed to delete OAuth config',
+      };
+    }
+  }
+
+  /**
+   * Delete integration credentials from platform keystore
+   */
+  async deleteIntegrationCredentials(integrationId: string): Promise<ServiceResult<void>> {
+    try {
+      return await this.platformStorage.deleteIntegrationTokens(integrationId);
+    } catch (error) {
+      logger.error(
+        `Failed to delete integration credentials for ${integrationId}:`,
+        error as Error
+      );
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to delete integration credentials'
       };
     }
   }

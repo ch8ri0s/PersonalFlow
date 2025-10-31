@@ -249,6 +249,8 @@ export default [
       'src/utils/test-utils.tsx',
       'my-docs/',
       'my-docs/**/*',
+      'Personal CRM Knowledge Graph Application/',
+      'Personal CRM Knowledge Graph Application/**/*',
     ],
   },
 ];

@@ -19,7 +19,7 @@ PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 - **Knowledge Graph-first**: Everything is an entity (contacts, companies, emails, phones, meetings, settings)
 - **3 core tables only**: entities, relations, observations
 - **Core services**: EntityService, RelationshipService, SearchService, IntelligenceService, SettingsService, UserService
-- **Workflow services** (SOLID principle): ContactWorkflowService, EntityMergeService, BulkImportService, WorkflowExecutionService
+- **Workflow services** (SOLID principle): ContactWorkflowService, ContactRelationService, EntityMergeService, BulkImportService, WorkflowExecutionService
 - **Repository pattern**: EntityRepository, RelationRepository with IRepository interface
 - **Unified IPC handlers**: entity, relation, search, workflow, settings, user, intelligence handlers
 
@@ -263,16 +263,62 @@ The monolithic WorkflowService has been split into focused, single-responsibilit
 #### 1. ContactWorkflowService
 
 ```typescript
-// Handles contact-specific workflows
+// Handles high-level contact workflows and orchestration
 export class ContactWorkflowService extends BaseService {
   async createContact(
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult>>;
-  private async createContactRelations(contact: Entity): Promise<Relation[]>;
+  async updateContact(
+    contactId: string,
+    updates: ContactUpdateData
+  ): Promise<ServiceResult<Entity>>;
+  async deduplicateContact(
+    contactId: string
+  ): Promise<ServiceResult<DedupResult>>;
 }
 ```
 
-#### 2. EntityMergeService
+**Reduced from 1,727 to 719 lines** (58% reduction) via ContactRelationService extraction.
+
+#### 2. ContactRelationService
+
+```typescript
+// Handles all contact relationship management
+export class ContactRelationService extends BaseService {
+  async createContactRelations(
+    contact: Entity,
+    userId?: string
+  ): Promise<Relation[]>;
+  async createCompanyRelation(
+    contact: Entity,
+    companyData: any,
+    userId?: string
+  ): Promise<Relation | null>;
+  async createEmailEntity(emailData: any, userId?: string): Promise<Entity>;
+  async createPhoneEntity(phoneData: any, userId?: string): Promise<Entity>;
+  async createVideoAccountEntity(
+    videoData: any,
+    userId?: string
+  ): Promise<Entity>;
+  async createContactRelation(
+    fromId: string,
+    toId: string,
+    type: string,
+    properties?: any,
+    userId?: string
+  ): Promise<Relation>;
+  async removeContactRelation(
+    fromId: string,
+    toId: string,
+    type: string
+  ): Promise<void>;
+  async isEntityOrphaned(entityId: string): Promise<boolean>;
+}
+```
+
+**Purpose:** Extracted from ContactWorkflowService to maintain Single Responsibility Principle. Manages email, phone, video account, company, and tag relationships for contacts.
+
+#### 3. EntityMergeService
 
 ```typescript
 // Handles entity merging and deduplication
@@ -298,7 +344,7 @@ export class BulkImportService extends BaseService {
 }
 ```
 
-#### 4. WorkflowExecutionService
+#### 5. WorkflowExecutionService
 
 ```typescript
 // Handles generic workflow execution
@@ -314,8 +360,9 @@ export class WorkflowExecutionService extends BaseService {
 **Benefits:**
 
 - **Single Responsibility**: Each service has one clear purpose
-- **Easier testing**: Smaller, focused services are easier to test
+- **Easier testing**: Smaller, focused services are easier to test (ContactWorkflowService: 19/19 tests passing)
 - **Better maintainability**: Changes to one workflow type don't affect others
+- **File Size Management**: ContactWorkflowService reduced from 1,727 to 719 lines
 - **Improved reusability**: Services can be used independently
 - **Clear boundaries**: Well-defined interfaces and responsibilities
 

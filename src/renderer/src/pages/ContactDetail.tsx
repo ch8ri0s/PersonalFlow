@@ -34,7 +34,18 @@ import {
   AvatarFallback,
   AvatarImage,
   Badge,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
 } from '../ui';
+import { EmptyState } from '../components/ui/EmptyState';
+import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
 import {
   DetailPageHeader,
   EntityCard,
@@ -60,6 +71,7 @@ const ContactDetail: React.FC = () => {
   const [company, setCompany] = useState<Company | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Navigation using custom hook
   const { navigateToPrevious, navigateToNext, hasPrevious, hasNext } =
@@ -138,7 +150,7 @@ const ContactDetail: React.FC = () => {
     logger.info('Edit contact:', { contactId: id });
   };
 
-  const handleDelete = async () => {
+  const handleDeleteConfirm = async () => {
     if (!id) return;
 
     try {
@@ -146,6 +158,8 @@ const ContactDetail: React.FC = () => {
       navigate('/contacts');
     } catch (err) {
       logger.error('Failed to delete contact:', { error: err });
+    } finally {
+      setDeleteDialogOpen(false);
     }
   };
 
@@ -175,23 +189,18 @@ const ContactDetail: React.FC = () => {
         onRetry={() => window.location.reload()}
         onBack={handleBack}
         showDetails={process.env.NODE_ENV === 'development'}
+        data-testid="contact-detail-error-state"
       />
     );
   }
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <div className="text-muted-foreground">
-          {t('contacts.loadingDetails')}
-        </div>
-      </div>
-    );
+    return <ContactDetailSkeleton />;
   }
 
   if (!contact) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 space-y-4">
+      <div className="flex flex-col items-center justify-center h-96 space-y-4" data-testid="contact-detail-not-found">
         <div className="text-muted-foreground">{t('contacts.notFound')}</div>
       </div>
     );
@@ -221,7 +230,7 @@ const ContactDetail: React.FC = () => {
         });
       }}
     >
-      <div className="flex flex-col h-full">
+      <div className="flex flex-col h-full" data-testid="contact-detail-page">
         {/* Header */}
         <DetailPageHeader
           backLabel={t('contacts.backToContacts')}
@@ -231,38 +240,43 @@ const ContactDetail: React.FC = () => {
               label: t('contacts.addNote'),
               icon: <FileText className="mr-2 h-4 w-4" />,
               onClick: openAddNoteDialog,
+              'data-testid': 'contact-add-note-button',
             },
             {
               label: t('contacts.addTag'),
               icon: <TagIcon className="mr-2 h-4 w-4" />,
               onClick: handleAddTag,
+              'data-testid': 'contact-add-tag-button',
             },
             {
               label: t('common.delete'),
               icon: <Trash2 className="mr-2 h-4 w-4" />,
-              onClick: handleDelete,
+              onClick: () => setDeleteDialogOpen(true),
               variant: 'outline',
               className: 'text-destructive hover:text-destructive',
+              'data-testid': 'contact-delete-button',
             },
             {
               label: t('contacts.editContact'),
               icon: <Edit className="mr-2 h-4 w-4" />,
               onClick: handleEdit,
+              'data-testid': 'contact-edit-button',
             },
           ]}
           onPrevious={navigateToPrevious}
           onNext={navigateToNext}
           hasPrevious={hasPrevious}
           hasNext={hasNext}
+          data-testid="contact-detail-header"
         >
           <EntityCard
             avatar={
-              <Avatar className="h-16 w-16">
+              <Avatar className="h-16 w-16" data-testid="contact-avatar">
                 <AvatarImage
                   src={contact.avatarUrl || undefined}
                   alt={fullName}
                 />
-                <AvatarFallback className="text-lg bg-muted">
+                <AvatarFallback className="text-lg bg-muted" data-testid="contact-avatar-fallback">
                   {getInitials(contact)}
                 </AvatarFallback>
               </Avatar>
@@ -271,25 +285,26 @@ const ContactDetail: React.FC = () => {
             status="active"
             subtitle={subtitle}
             tags={contact.tags || []}
+            data-testid="contact-entity-card"
           />
         </DetailPageHeader>
 
         {/* Tabs */}
-        <div className="flex-1 overflow-auto p-6">
-          <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-3 mb-6">
-              <TabsTrigger value="information">
+        <div className="flex-1 overflow-auto p-6" data-testid="contact-detail-content">
+          <Tabs value={activeTab} onValueChange={setActiveTab} data-testid="contact-detail-tabs">
+            <TabsList className="grid w-full grid-cols-3 mb-6" data-testid="contact-tabs-list">
+              <TabsTrigger value="information" data-testid="contact-tab-information">
                 {t('contacts.information')}
               </TabsTrigger>
-              <TabsTrigger value="company">{t('contacts.company')}</TabsTrigger>
-              <TabsTrigger value="notes">
+              <TabsTrigger value="company" data-testid="contact-tab-company">{t('contacts.company')}</TabsTrigger>
+              <TabsTrigger value="notes" data-testid="contact-tab-notes">
                 {t('contacts.notes')} ({notes.length})
               </TabsTrigger>
             </TabsList>
 
             {/* Information Tab */}
-            <TabsContent value="information" className="space-y-6">
-              <Card>
+            <TabsContent value="information" className="space-y-6" data-testid="contact-information-tab">
+              <Card data-testid="contact-information-card">
                 <CardHeader>
                   <h2 className="text-lg font-semibold">
                     {t('forms.contactInformation')}
@@ -304,12 +319,13 @@ const ContactDetail: React.FC = () => {
                     legacyEmail={contact.email}
                     legacyPhone={contact.phone}
                     t={t}
+                    data-testid="contact-methods-list"
                   />
 
                   {/* Location */}
                   {contact.location && (
-                    <div className="flex items-start space-x-3">
-                      <MapPin className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <div className="flex items-start space-x-3" data-testid="contact-location">
+                      <MapPin className="h-5 w-5 text-muted-foreground mt-0.5" aria-hidden="true" />
                       <div>
                         <p className="text-sm font-medium text-muted-foreground">
                           {t('companies.location')}
@@ -321,7 +337,7 @@ const ContactDetail: React.FC = () => {
 
                   {/* Bio */}
                   {contact.bio && (
-                    <div>
+                    <div data-testid="contact-bio">
                       <p className="text-sm font-medium text-muted-foreground mb-2">
                         {t('contacts.bio')}
                       </p>
@@ -331,13 +347,13 @@ const ContactDetail: React.FC = () => {
 
                   {/* Tags */}
                   {contact.tags && contact.tags.length > 0 && (
-                    <div>
+                    <div data-testid="contact-tags-section">
                       <p className="text-sm font-medium text-muted-foreground mb-2">
                         {t('contacts.tags')}
                       </p>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-2" data-testid="contact-tags-list">
                         {contact.tags.map((tag: string, index: number) => (
-                          <Badge key={index} variant="outline">
+                          <Badge key={index} variant="outline" data-testid={`contact-tag-${index}`}>
                             {tag}
                           </Badge>
                         ))}
@@ -348,20 +364,20 @@ const ContactDetail: React.FC = () => {
               </Card>
 
               {/* Employment History */}
-              <EmploymentHistoryCard contactId={id || ''} t={t} />
+              <EmploymentHistoryCard contactId={id || ''} t={t} data-testid="contact-employment-history" />
 
               {/* Interaction Timeline */}
-              <InteractionTimeline contactId={id || ''} t={t} />
+              <InteractionTimeline contactId={id || ''} t={t} data-testid="contact-interaction-timeline" />
 
               {/* Metadata */}
-              <Card>
+              <Card data-testid="contact-metadata-card">
                 <CardHeader>
                   <h2 className="text-lg font-semibold">
                     {t('contacts.metadata')}
                   </h2>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <div>
+                  <div data-testid="contact-created-at">
                     <p className="text-sm font-medium text-muted-foreground">
                       {t('contacts.created')}
                     </p>
@@ -371,7 +387,7 @@ const ContactDetail: React.FC = () => {
                         : 'Unknown'}
                     </p>
                   </div>
-                  <div>
+                  <div data-testid="contact-updated-at">
                     <p className="text-sm font-medium text-muted-foreground">
                       {t('contacts.lastUpdated')}
                     </p>
@@ -386,9 +402,9 @@ const ContactDetail: React.FC = () => {
             </TabsContent>
 
             {/* Company Tab */}
-            <TabsContent value="company">
+            <TabsContent value="company" data-testid="contact-company-tab">
               {company ? (
-                <Card>
+                <Card data-testid="contact-company-card">
                   <CardHeader>
                     <div className="flex items-center justify-between">
                       <h2 className="text-lg font-semibold">
@@ -398,14 +414,16 @@ const ContactDetail: React.FC = () => {
                         variant="ghost"
                         size="sm"
                         onClick={() => navigate(`/companies/${company.id}`)}
+                        data-testid="contact-company-view-profile-button"
+                        aria-label={t('contacts.viewFullProfile')}
                       >
                         {t('contacts.viewFullProfile')}
                       </Button>
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="flex items-start space-x-3">
-                      <Building2 className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <div className="flex items-start space-x-3" data-testid="contact-company-name">
+                      <Building2 className="h-5 w-5 text-muted-foreground mt-0.5" aria-hidden="true" />
                       <div>
                         <p className="text-sm font-medium text-muted-foreground">
                           {t('contacts.companyName')}
@@ -413,6 +431,7 @@ const ContactDetail: React.FC = () => {
                         <Link
                           to={`/companies/${company.id}`}
                           className="text-lg font-semibold text-primary hover:underline"
+                          data-testid="contact-company-link"
                         >
                           {company.name}
                         </Link>
@@ -420,8 +439,8 @@ const ContactDetail: React.FC = () => {
                     </div>
 
                     {contact.jobTitle && (
-                      <div className="flex items-start space-x-3">
-                        <Briefcase className="h-5 w-5 text-muted-foreground mt-0.5" />
+                      <div className="flex items-start space-x-3" data-testid="contact-company-position">
+                        <Briefcase className="h-5 w-5 text-muted-foreground mt-0.5" aria-hidden="true" />
                         <div>
                           <p className="text-sm font-medium text-muted-foreground">
                             {t('contacts.position')}
@@ -432,7 +451,7 @@ const ContactDetail: React.FC = () => {
                     )}
 
                     {company.industry && (
-                      <div>
+                      <div data-testid="contact-company-industry">
                         <p className="text-sm font-medium text-muted-foreground mb-2">
                           {t('companies.industry')}
                         </p>
@@ -441,7 +460,7 @@ const ContactDetail: React.FC = () => {
                     )}
 
                     {company.description && (
-                      <div>
+                      <div data-testid="contact-company-description">
                         <p className="text-sm font-medium text-muted-foreground mb-2">
                           {t('contacts.about')}
                         </p>
@@ -453,23 +472,26 @@ const ContactDetail: React.FC = () => {
                   </CardContent>
                 </Card>
               ) : (
-                <Card>
-                  <CardContent className="text-center py-12">
-                    <Building2 className="h-12 w-12 mx-auto mb-3 text-muted-foreground/50" />
-                    <p className="text-muted-foreground">
-                      {t('contacts.noCompanyAssociated')}
-                    </p>
-                    <Button variant="outline" size="sm" className="mt-4">
-                      <UserPlus className="mr-2 h-4 w-4" />
-                      {t('contacts.linkToCompany')}
-                    </Button>
-                  </CardContent>
-                </Card>
+                <EmptyState
+                  icon={Building2}
+                  title={t('contacts.noCompanyAssociated')}
+                  description={t('contacts.noCompanyDescription')}
+                  action={{
+                    label: t('contacts.linkToCompany'),
+                    onClick: () => {
+                      // TODO: Implement link to company dialog
+                      logger.info('Link to company:', { contactId: id });
+                    },
+                    icon: UserPlus,
+                  }}
+                  size="md"
+                  data-testid="contact-no-company-empty-state"
+                />
               )}
             </TabsContent>
 
             {/* Notes Tab */}
-            <TabsContent value="notes">
+            <TabsContent value="notes" data-testid="contact-notes-tab">
               <EntityNotesTab
                 entityId={id || ''}
                 entityType="Contact"
@@ -482,10 +504,35 @@ const ContactDetail: React.FC = () => {
                 onNoteAdded={handleNoteAdded}
                 onNoteDeleted={handleNoteDeleted}
                 t={t}
+                data-testid="contact-entity-notes"
               />
             </TabsContent>
           </Tabs>
         </div>
+
+        {/* Delete Confirmation Dialog */}
+        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <AlertDialogContent data-testid="contact-delete-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('contacts.deleteContact')}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t('contacts.deleteConfirmation', { name: getDisplayName(contact) })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel data-testid="contact-delete-cancel">
+                {t('common.cancel')}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDeleteConfirm}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                data-testid="contact-delete-confirm"
+              >
+                {t('common.delete')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </ErrorBoundary>
   );

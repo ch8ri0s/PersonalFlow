@@ -142,6 +142,8 @@ async function fetchRelatedEntities(
   relatedType: string
 ): Promise<Entity[]> {
   try {
+    // Query without is_deleted check since that column doesn't exist yet
+    // The schema uses is_current for soft deletes
     const query = `
       SELECT e.*
       FROM entities e
@@ -150,8 +152,7 @@ async function fetchRelatedEntities(
         (r.to_entity_id = ? AND r.from_entity_id = e.id)
       )
       WHERE e.type = ?
-        AND (e.is_deleted IS NULL OR e.is_deleted = 0)
-        AND (r.is_deleted IS NULL OR r.is_deleted = 0)
+        AND r.is_current = 1
     `;
 
     return await db.all<Entity>(query, [entityId, entityId, relatedType]);

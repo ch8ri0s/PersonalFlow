@@ -4,6 +4,7 @@
  * Migrates 19 contacts, 3 companies, 10 contact methods, and 15 tags
  * from legacy relational schema to Knowledge Graph entities and relations.
  */
+/* eslint-disable no-console, max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 
 import * as Database from 'better-sqlite3';
 import { join } from 'path';

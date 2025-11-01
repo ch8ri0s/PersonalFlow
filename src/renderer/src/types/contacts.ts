@@ -125,67 +125,9 @@ export function convertMeetingIDsToContactMeetingIds(
   }));
 }
 
-// Convert backend snake_case to frontend camelCase
-// eslint-disable-next-line complexity
-export function mapDBContactToUIContact(dbContact: DBContact): Contact {
-  return {
-    id: dbContact.id,
-    firstName: dbContact.first_name,
-    lastName: dbContact.last_name || '',
-    email: dbContact.email ?? undefined,
-    phone: dbContact.phone ?? undefined,
-    company: dbContact.company ?? undefined,
-    jobTitle: dbContact.job_title ?? undefined,
-    notes: dbContact.notes ?? undefined,
-    linkedin: dbContact.linkedin ?? undefined,
-    twitter: dbContact.twitter ?? undefined,
-    website: dbContact.website ?? undefined,
-    description: dbContact.description ?? undefined,
-    avatarUrl: dbContact.avatar_url ?? undefined,
-    createdAt: dbContact.created_at,
-    updatedAt: dbContact.updated_at,
-    lastContacted: dbContact.last_contacted ?? undefined,
-    tags: dbContact.tags || [],
-    // Convert nested arrays from snake_case to camelCase
-    emails: (dbContact.emails || []).map((e) => ({
-      id: e.id,
-      contactId: e.contact_id,
-      email: e.email,
-      type: e.type,
-      isPrimary: e.is_primary,
-      createdAt: e.created_at,
-    })),
-    phones: (dbContact.phones || []).map((p) => ({
-      id: p.id,
-      contactId: p.contact_id,
-      phone: p.phone,
-      type: p.type,
-      isWhatsapp: p.is_whatsapp,
-      isPrimary: p.is_primary,
-      createdAt: p.created_at,
-    })),
-    meetingIds: (dbContact.meeting_ids || []).map((m) => ({
-      id: m.id,
-      contactId: m.contact_id,
-      platform: m.platform,
-      meetingId: m.meeting_id,
-      isPrimary: m.is_primary,
-      createdAt: m.created_at,
-    })),
-    addresses: (dbContact.addresses || []).map((a) => ({
-      id: a.id,
-      contactId: a.contact_id,
-      street: a.street,
-      city: a.city,
-      state: a.state,
-      postalCode: a.postal_code,
-      country: a.country,
-      type: a.type,
-      isPrimary: a.is_primary,
-      createdAt: a.created_at,
-    })),
-  };
-}
+// REMOVED: mapDBContactToUIContact function
+// IPC handlers now handle snake_case to camelCase transformation via transformEntityToContact
+// No manual transformation needed in frontend code
 
 export interface ContactUpdateResponse {
   success: boolean;

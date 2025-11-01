@@ -23,7 +23,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
 }) => {
   if (!contact) return null;
 
-  const contactFullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unnamed Contact';
+  const contactFullName = `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
   const address = contact.address ? contact.address.split(',') : [];
   
   return (
@@ -99,7 +99,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
             <div className="field-content">
               <div className="field-label">Job title</div>
               <div className="field-value">
-                {contact.job_title || 'No job title'}
+                {contact.jobTitle || 'No job title'}
               </div>
             </div>
           </div>

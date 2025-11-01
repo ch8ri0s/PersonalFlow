@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import ConfirmationModal from '../../ui/ConfirmationModal';
 
 interface ContactDeleteModalProps {
@@ -23,6 +24,8 @@ export const ContactDeleteModal: React.FC<ContactDeleteModalProps> = ({
   onClose,
   onConfirm,
 }) => {
+  const { t } = useTranslation();
+
   if (!isOpen) {
     return null;
   }
@@ -31,34 +34,29 @@ export const ContactDeleteModal: React.FC<ContactDeleteModalProps> = ({
     if (hasRelatedData) {
       return (
         <>
-          Are you sure you want to delete <strong>{contactName}</strong>?
+          {t('contacts.deleteModalMessage', { name: contactName })}
           <span className="block text-sm text-orange-600 dark:text-orange-400 mt-2">
-            ⚠️ This contact has related data (notes, reminders, or
-            relationships) that will also be deleted.
+            ⚠️ {t('contacts.deleteModalWithRelated')}
           </span>
         </>
       );
     }
 
-    return (
-      <>
-        Are you sure you want to delete <strong>{contactName}</strong>?
-      </>
-    );
+    return <>{t('contacts.deleteModalMessage', { name: contactName })}</>;
   };
 
   return (
     <ConfirmationModal
       isOpen={isOpen}
-      title="Delete Contact"
+      title={t('contacts.deleteModalTitle')}
       message={getDeleteMessage()}
-      confirmText="Delete Contact"
-      cancelText="Cancel"
+      confirmText={t('contacts.deleteModalConfirm')}
+      cancelText={t('common.cancel')}
       onConfirm={onConfirm}
       onClose={onClose}
       variant="danger"
       isLoading={isDeleting}
-      loadingText="Deleting..."
+      loadingText={t('contacts.deleting')}
     />
   );
 };

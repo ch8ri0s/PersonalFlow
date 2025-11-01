@@ -1,4 +1,5 @@
 import React, { FC } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Card,
   CardContent,
@@ -27,6 +28,8 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   onSettingsChange,
   onLanguageChange,
 }) => {
+  const { t } = useTranslation();
+
   const handleLanguageChange = async (value: string) => {
     const language = value as 'en' | 'fr';
     if (onLanguageChange) {
@@ -53,8 +56,8 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
       </CardHeader>
       <CardContent className="space-y-4">
         <SettingsRow
-          label="Language"
-          description="Select your preferred language"
+          label={t('settings.language')}
+          description={t('settings.language')}
         >
           <SettingsSelect
             value={settings.language}
@@ -70,8 +73,8 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
         <Separator />
 
         <SettingsRow
-          label="Table Pagination"
-          description="Number of items per page in tables"
+          label={t('settings.tablePagination')}
+          description={t('settings.tablePaginationDescription')}
         >
           <SettingsSelect
             value={settings.contactsPerPage.toString()}

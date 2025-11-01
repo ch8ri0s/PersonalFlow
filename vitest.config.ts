@@ -103,6 +103,7 @@ export default defineConfig({
             'tests/unit/utils/**/*.{test,spec}.{js,ts}',
             'tests/unit/repositories/**/*.{test,spec}.{js,ts}',
             'tests/unit/database/**/*.{test,spec}.{js,ts}',
+            'tests/unit/security/**/*.{test,spec}.{js,ts}',
             'tests/integration/**/*.{test,spec}.{js,ts}',
             'tests/performance/**/*.perf.test.{js,ts}',
             'src/services/**/*.{test,spec}.{js,ts}',

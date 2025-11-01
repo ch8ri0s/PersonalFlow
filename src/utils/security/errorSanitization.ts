@@ -38,20 +38,25 @@ export function sanitizeErrorForDisplay(error: Error, isProduction: boolean = pr
 
   // In production, sanitize sensitive information
 
-  // Remove file paths (Windows and Unix)
-  message = message.replace(/[A-Za-z]:\\[\w\\/\-_.]+/g, '[path]')
-  message = message.replace(/\/[\w\\/\-_.]+/g, '[path]')
+  // Remove internal module names first (before file path removal)
+  message = message.replace(/node_modules[/\\][\w\\/\-_.@]+/g, '[module]')
 
-  // Remove line/column numbers
-  message = message.replace(/:\d+:\d+/g, '')
+  // Remove file paths (Windows and Unix)
+  message = message.replace(/[A-Za-z]:[/\\][\w\\/\-_.]+/g, '[path]')
+  message = message.replace(/\/[\w\\/\-_.]+/g, '[path]')
 
   // Remove stack trace references
   message = message.replace(/at\s+[\w.<>]+\s+\([^)]+\)/g, '')
 
-  // Remove internal module names
-  message = message.replace(/node_modules\/[\w\\/\-_.@]+/g, '[module]')
+  // Remove line/column numbers (after path removal)
+  message = message.replace(/:\d+:\d+/g, '')
+  message = message.replace(/:\d+/g, '')
 
-  // Map common technical errors to user-friendly messages
+  // Map common technical errors to user-friendly messages based on error name
+  if (error.name === 'TypeError' || error.name === 'ReferenceError' || error.name === 'SyntaxError') {
+    return 'An unexpected error occurred'
+  }
+
   const errorMappings: Record<string, string> = {
     'Cannot read property': 'An unexpected data error occurred',
     'Cannot read properties of undefined': 'An unexpected data error occurred',
@@ -59,10 +64,7 @@ export function sanitizeErrorForDisplay(error: Error, isProduction: boolean = pr
     'undefined is not an object': 'An unexpected data error occurred',
     'null is not an object': 'An unexpected data error occurred',
     'NetworkError': 'A network error occurred. Please check your connection.',
-    'Failed to fetch': 'Unable to connect to the server. Please check your connection.',
-    'TypeError': 'An unexpected error occurred',
-    'ReferenceError': 'An unexpected error occurred',
-    'SyntaxError': 'An unexpected error occurred'
+    'Failed to fetch': 'Unable to connect to the server. Please check your connection.'
   }
 
   // Apply error mappings
@@ -132,10 +134,11 @@ export function hashErrorForReporting(error: Error): string {
   // Create normalized error signature
   let signature = error.name + ':' + error.message
 
-  // Remove variable parts (numbers, IDs, timestamps)
-  signature = signature.replace(/\d+/g, 'N')
+  // Remove variable parts (UUIDs, emails first, then numbers to preserve patterns)
   signature = signature.replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/gi, 'UUID')
   signature = signature.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, 'EMAIL')
+  // Replace numbers last to avoid interfering with UUID/email patterns
+  signature = signature.replace(/\d+/g, 'N')
 
   // Simple hash function
   let hash = 0

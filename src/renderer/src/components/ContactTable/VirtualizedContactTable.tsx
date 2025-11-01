@@ -202,9 +202,9 @@ export const VirtualizedContactTable: React.FC<
               >
                 {displayName}
               </Link>
-              {contact.display_name && contact.display_name !== displayName && (
+              {contact.displayName && contact.displayName !== displayName && (
                 <span className="text-xs text-muted-foreground">
-                  "{contact.display_name}"
+                  "{contact.displayName}"
                 </span>
               )}
             </div>

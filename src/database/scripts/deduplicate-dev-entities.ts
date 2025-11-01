@@ -4,6 +4,7 @@
  * Identifies and merges duplicate entities based on type and name,
  * preserving the oldest entity and migrating all relationships.
  */
+/* eslint-disable no-console, max-lines-per-function */
 
 import * as Database from 'better-sqlite3';
 import { join } from 'path';

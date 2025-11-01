@@ -19,6 +19,12 @@
 
 import React, { Component, ErrorInfo, ReactNode } from 'react'
 import { logger } from '../../utils/logger'
+import {
+  sanitizeErrorForDisplay,
+  sanitizeComponentStack,
+  getSafeErrorContext,
+  isSafeToDisplay
+} from '../../../../utils/security'
 
 export interface ErrorBoundaryProps {
   children: ReactNode
@@ -26,6 +32,7 @@ export interface ErrorBoundaryProps {
   onError?: (error: Error, errorInfo: ErrorInfo) => void
   resetKeys?: Array<string | number>
   onReset?: () => void
+  reportError?: (error: Error, errorInfo: ErrorInfo, context: Record<string, any>) => void
 }
 
 export interface ErrorBoundaryState {
@@ -52,18 +59,28 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    // Get safe error context for reporting
+    const safeContext = getSafeErrorContext(error, errorInfo)
+
+    // Log error with sanitized information
     logger.error('ErrorBoundary caught an error', {
-      error: error.toString(),
-      componentStack: errorInfo.componentStack,
-      errorInfo
+      ...safeContext,
+      fullError: process.env.NODE_ENV === 'development' ? error.toString() : undefined,
+      componentStack: process.env.NODE_ENV === 'development' ? errorInfo.componentStack : undefined
     })
 
     this.setState({
       errorInfo
     })
 
+    // Call custom error handler if provided
     if (this.props.onError) {
       this.props.onError(error, errorInfo)
+    }
+
+    // Call reporting callback if provided
+    if (this.props.reportError) {
+      this.props.reportError(error, errorInfo, safeContext)
     }
   }
 
@@ -135,18 +152,32 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             {error && (
               <div className="mb-4 p-3 bg-destructive/5 rounded border border-destructive/20">
                 <p className="text-sm font-mono text-destructive break-all">
-                  {error.toString()}
+                  {isSafeToDisplay(error)
+                    ? sanitizeErrorForDisplay(error)
+                    : 'An error occurred. Please try again.'}
                 </p>
               </div>
+            )}
+
+            {process.env.NODE_ENV === 'development' && error && (
+              <details className="mb-4">
+                <summary className="text-sm font-medium text-muted-foreground cursor-pointer hover:text-foreground">
+                  Full Error Details (Development Only)
+                </summary>
+                <pre className="mt-2 p-3 bg-muted rounded text-xs overflow-auto max-h-40">
+                  {error.toString()}
+                  {error.stack && '\n\n' + error.stack}
+                </pre>
+              </details>
             )}
 
             {process.env.NODE_ENV === 'development' && errorInfo && (
               <details className="mb-4">
                 <summary className="text-sm font-medium text-muted-foreground cursor-pointer hover:text-foreground">
-                  Error Details
+                  Component Stack (Development Only)
                 </summary>
                 <pre className="mt-2 p-3 bg-muted rounded text-xs overflow-auto max-h-40">
-                  {errorInfo.componentStack}
+                  {sanitizeComponentStack(errorInfo.componentStack, false)}
                 </pre>
               </details>
             )}

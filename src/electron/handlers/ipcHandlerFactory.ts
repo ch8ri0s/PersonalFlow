@@ -4,7 +4,7 @@
  * Eliminates code duplication across handlers
  */
 
-import { ipcMain, IpcMainInvokeEvent } from 'electron';
+import { ipcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import type { ServiceResult } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
@@ -16,6 +16,15 @@ import { UserSessionManager } from '../../utils/userSessionManager';
 // Import metrics and logging
 import { trackIPCRequest } from '../../utils/metrics';
 import { logIPC, structuredLogger } from '../../utils/logging';
+
+// Import security configuration
+import {
+  defaultIPCSecurityConfig,
+  isChannelWhitelisted,
+  calculatePayloadSize,
+  requiresAudit,
+  IPCSecurityConfig
+} from './securityConfig';
 
 export interface RateLimitConfig {
   maxRequests: number;
@@ -44,9 +53,19 @@ export class IPCHandlerFactory {
   private rateLimits = new Map<string, Map<string, RateLimitEntry>>();
   private registeredChannels = new Set<string>();
   private userSessionManager: UserSessionManager;
+  private securityConfig: IPCSecurityConfig;
 
-  constructor(userSessionManager: UserSessionManager) {
+  constructor(userSessionManager: UserSessionManager, securityConfig?: IPCSecurityConfig) {
     this.userSessionManager = userSessionManager;
+    this.securityConfig = securityConfig || defaultIPCSecurityConfig;
+  }
+
+  /**
+   * Update security configuration
+   */
+  public setSecurityConfig(config: Partial<IPCSecurityConfig>): void {
+    this.securityConfig = { ...this.securityConfig, ...config };
+    logger.info('IPC security configuration updated', { config });
   }
 
   /**
@@ -89,7 +108,51 @@ export class IPCHandlerFactory {
         });
 
         try {
-          // 1. Rate limiting
+          // 1. Channel whitelist validation
+          if (!isChannelWhitelisted(channel, this.securityConfig.channelWhitelist)) {
+            logger.warn(`Blocked non-whitelisted IPC channel: ${channel}`, {
+              requestId: requestContext.requestId,
+              correlationId: requestContext.correlationId,
+            });
+            return {
+              success: false,
+              error: 'Access denied: Invalid channel',
+              code: 'FORBIDDEN',
+              correlationId: requestContext.correlationId,
+              requestId: requestContext.requestId,
+            };
+          }
+
+          // 2. Payload size validation
+          const payloadSize = calculatePayloadSize(params);
+          if (payloadSize > this.securityConfig.maxPayloadSize) {
+            logger.warn(`Payload size limit exceeded for ${channel}`, {
+              requestId: requestContext.requestId,
+              correlationId: requestContext.correlationId,
+              payloadSize,
+              maxSize: this.securityConfig.maxPayloadSize,
+            });
+            return {
+              success: false,
+              error: `Payload too large: ${Math.round(payloadSize / 1024)}KB exceeds ${Math.round(this.securityConfig.maxPayloadSize / 1024)}KB limit`,
+              code: 'PAYLOAD_TOO_LARGE',
+              correlationId: requestContext.correlationId,
+              requestId: requestContext.requestId,
+            };
+          }
+
+          // 3. Audit logging for sensitive operations
+          if (requiresAudit(channel, this.securityConfig.auditSensitiveChannels)) {
+            logger.info(`[AUDIT] Sensitive operation: ${channel}`, {
+              requestId: requestContext.requestId,
+              correlationId: requestContext.correlationId,
+              userId: requestContext.userId,
+              timestamp: requestContext.timestamp,
+              params: this.sanitizeParams(params),
+            });
+          }
+
+          // 4. Rate limiting
           if (rateLimit) {
             const rateLimitResult = this.checkRateLimit(
               channel,
@@ -108,7 +171,7 @@ export class IPCHandlerFactory {
             }
           }
 
-          // 2. Authentication check
+          // 5. Authentication check
           if (requireAuth && !this.isAuthenticated(event)) {
             logger.warn(`Unauthorized access attempt to ${channel}`, {
               requestId: requestContext.requestId,

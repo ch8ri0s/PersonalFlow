@@ -1,0 +1,221 @@
+/**
+ * Error Sanitization Utilities
+ * Security functions for sanitizing error messages before displaying to users
+ *
+ * @module security/errorSanitization
+ */
+
+import { sanitizeHTML } from './inputSanitization'
+
+// ErrorInfo type for React error boundaries
+interface ErrorInfo {
+  componentStack?: string;
+}
+
+/**
+ * Sanitize error message for display to users
+ * Removes file paths, internal implementation details in production
+ *
+ * @param error - Error object to sanitize
+ * @param isProduction - Whether in production mode
+ * @returns Sanitized error message safe for display
+ * @example
+ * sanitizeErrorForDisplay(new Error('/app/src/component.ts:42: undefined'))
+ * // Production: 'An unexpected error occurred'
+ * // Development: Shows full error
+ */
+export function sanitizeErrorForDisplay(error: Error, isProduction: boolean = process.env.NODE_ENV === 'production'): string {
+  if (!error || !(error instanceof Error)) {
+    return 'An unexpected error occurred'
+  }
+
+  let message = error.message
+
+  // In development, show full error
+  if (!isProduction) {
+    return sanitizeHTML(message)
+  }
+
+  // In production, sanitize sensitive information
+
+  // Remove file paths (Windows and Unix)
+  message = message.replace(/[A-Za-z]:\\[\w\\/\-_.]+/g, '[path]')
+  message = message.replace(/\/[\w\\/\-_.]+/g, '[path]')
+
+  // Remove line/column numbers
+  message = message.replace(/:\d+:\d+/g, '')
+
+  // Remove stack trace references
+  message = message.replace(/at\s+[\w.<>]+\s+\([^)]+\)/g, '')
+
+  // Remove internal module names
+  message = message.replace(/node_modules\/[\w\\/\-_.@]+/g, '[module]')
+
+  // Map common technical errors to user-friendly messages
+  const errorMappings: Record<string, string> = {
+    'Cannot read property': 'An unexpected data error occurred',
+    'Cannot read properties of undefined': 'An unexpected data error occurred',
+    'Cannot read properties of null': 'An unexpected data error occurred',
+    'undefined is not an object': 'An unexpected data error occurred',
+    'null is not an object': 'An unexpected data error occurred',
+    'NetworkError': 'A network error occurred. Please check your connection.',
+    'Failed to fetch': 'Unable to connect to the server. Please check your connection.',
+    'TypeError': 'An unexpected error occurred',
+    'ReferenceError': 'An unexpected error occurred',
+    'SyntaxError': 'An unexpected error occurred'
+  }
+
+  // Apply error mappings
+  for (const [pattern, userMessage] of Object.entries(errorMappings)) {
+    if (message.includes(pattern)) {
+      return userMessage
+    }
+  }
+
+  // If message is too technical, use generic message
+  if (message.includes('Uncaught') || message.includes('Promise') || message.length > 200) {
+    return 'An unexpected error occurred. Please try again.'
+  }
+
+  // Sanitize HTML in final message
+  return sanitizeHTML(message)
+}
+
+/**
+ * Sanitize component stack trace for display
+ * Removes file paths and sensitive information
+ *
+ * @param stack - Component stack string
+ * @param isProduction - Whether in production mode
+ * @returns Sanitized stack trace
+ * @example
+ * sanitizeComponentStack('at Component (/app/src/App.tsx:42)')
+ * // Production: 'at Component'
+ */
+export function sanitizeComponentStack(stack: string, isProduction: boolean = process.env.NODE_ENV === 'production'): string {
+  if (!stack || typeof stack !== 'string') {
+    return ''
+  }
+
+  // In development, show full stack
+  if (!isProduction) {
+    return sanitizeHTML(stack)
+  }
+
+  // In production, remove file paths but keep component names
+  let sanitized = stack
+
+  // Remove file paths but keep component hierarchy
+  sanitized = sanitized.replace(/\s+\([^)]+\)/g, '')
+
+  // Remove line numbers
+  sanitized = sanitized.replace(/:\d+:\d+/g, '')
+
+  return sanitizeHTML(sanitized)
+}
+
+/**
+ * Hash error for reporting and grouping
+ * Creates consistent hash for grouping similar errors
+ *
+ * @param error - Error object to hash
+ * @returns Hash string for error grouping
+ * @example
+ * hashErrorForReporting(new Error('Connection failed'))
+ * // Returns: consistent hash for this error type
+ */
+export function hashErrorForReporting(error: Error): string {
+  if (!error || !(error instanceof Error)) {
+    return ''
+  }
+
+  // Create normalized error signature
+  let signature = error.name + ':' + error.message
+
+  // Remove variable parts (numbers, IDs, timestamps)
+  signature = signature.replace(/\d+/g, 'N')
+  signature = signature.replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/gi, 'UUID')
+  signature = signature.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, 'EMAIL')
+
+  // Simple hash function
+  let hash = 0
+  for (let i = 0; i < signature.length; i++) {
+    const char = signature.charCodeAt(i)
+    hash = ((hash << 5) - hash) + char
+    hash = hash & hash // Convert to 32bit integer
+  }
+
+  return Math.abs(hash).toString(36)
+}
+
+/**
+ * Extract safe error context for reporting
+ * Removes sensitive data but preserves useful debugging info
+ *
+ * @param error - Error object
+ * @param errorInfo - React ErrorInfo object
+ * @returns Safe error context for reporting
+ * @example
+ * getSafeErrorContext(error, errorInfo)
+ * // Returns: { errorType, message, hash, timestamp }
+ */
+export function getSafeErrorContext(error: Error, errorInfo?: ErrorInfo): Record<string, any> {
+  const context: Record<string, any> = {
+    errorType: error?.name || 'Error',
+    message: sanitizeErrorForDisplay(error, true),
+    hash: hashErrorForReporting(error),
+    timestamp: new Date().toISOString()
+  }
+
+  // Add component stack if available (sanitized)
+  if (errorInfo?.componentStack) {
+    context.componentHierarchy = sanitizeComponentStack(errorInfo.componentStack, true)
+      .split('\n')
+      .filter(line => line.trim())
+      .slice(0, 5) // Only top 5 components
+      .join(' > ')
+  }
+
+  return context
+}
+
+/**
+ * Check if error is safe to display to user
+ * Some errors contain sensitive information and should be hidden
+ *
+ * @param error - Error object to check
+ * @returns True if safe to display, false if should be hidden
+ * @example
+ * isSafeToDisplay(new Error('Connection failed')) // true
+ * isSafeToDisplay(new Error('API key invalid: sk_test_123')) // false
+ */
+export function isSafeToDisplay(error: Error): boolean {
+  if (!error || !(error instanceof Error)) {
+    return false
+  }
+
+  const message = error.message.toLowerCase()
+
+  // Patterns that indicate sensitive data
+  const sensitivePatterns = [
+    'password',
+    'token',
+    'api key',
+    'api_key',
+    'secret',
+    'credential',
+    'authorization',
+    'bearer',
+    'jwt',
+    'session',
+    'cookie'
+  ]
+
+  for (const pattern of sensitivePatterns) {
+    if (message.includes(pattern)) {
+      return false
+    }
+  }
+
+  return true
+}

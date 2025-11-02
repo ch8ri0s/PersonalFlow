@@ -289,6 +289,7 @@
     "react-i18next": "^16.0.0",
     "react-icons": "^5.5.0",
     "react-router-dom": "^7.6.3",
+    "sqlite-vec": "^0.1.7-alpha.2",
     "sqlite3": "^5.1.7",
     "tailwind-merge": "^3.3.0",
     "umzug": "^3.8.2",

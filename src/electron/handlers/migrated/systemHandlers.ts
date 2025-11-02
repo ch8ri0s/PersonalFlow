@@ -119,13 +119,17 @@ export function registerSystemHandlers(
         }
 
         // Use the entity service search method to get entities by type
-        const result = await services.kgEntityService.queryEntities({
-          type: params.type,
-          limit: params.limit || 100,
-          offset: params.offset || 0,
-          orderBy: params.sort?.[0]?.field,
-          orderDirection: params.sort?.[0]?.direction,
-        });
+        const result = await services.kgEntityService.queryEntities(
+          {
+            type: params.type,
+          },
+          {
+            limit: params.limit || 100,
+            offset: params.offset || 0,
+            order_by: params.sort?.[0]?.field,
+            order_direction: params.sort?.[0]?.direction,
+          }
+        );
 
         // Transform Contact and Company entities to include camelCase properties
         if (result.success && result.data?.entities && services.db) {

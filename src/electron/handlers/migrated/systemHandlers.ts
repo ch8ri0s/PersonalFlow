@@ -118,6 +118,9 @@ export function registerSystemHandlers(
           return { success: false, error: 'Entity service not available' };
         }
 
+        // DEBUG: Log the incoming parameters
+        logger.info('kg:entity:getByType params:', params);
+
         // Use the entity service search method to get entities by type
         const result = await services.kgEntityService.queryEntities(
           {
@@ -130,6 +133,13 @@ export function registerSystemHandlers(
             order_direction: params.sort?.[0]?.direction,
           }
         );
+
+        // DEBUG: Log how many entities were returned
+        logger.info('kg:entity:getByType result:', {
+          success: result.success,
+          count: result.data?.entities?.length,
+          total: result.data?.total
+        });
 
         // Transform Contact and Company entities to include camelCase properties
         if (result.success && result.data?.entities && services.db) {

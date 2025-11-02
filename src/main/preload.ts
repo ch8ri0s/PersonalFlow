@@ -49,14 +49,21 @@ const entityAPI = {
     ipcRenderer.invoke('kg:entity:delete', params),
   search: (params: { query: any }) =>
     ipcRenderer.invoke('kg:entity:search', params.query),
-  getByType: (params: { type: string; filters?: any }) =>
-    ipcRenderer.invoke('kg:entity:getByType', params),
+  getByType: (params: {
+    type: string;
+    filters?: any;
+    sort?: any;
+    limit?: number;
+    offset?: number;
+  }) => ipcRenderer.invoke('kg:entity:getByType', params),
   query: (params: {
     type?: string;
     filters?: any;
     limit?: number;
     offset?: number;
   }) => ipcRenderer.invoke('kg:entity:query', params),
+  navigation: (params: { currentId: string; type?: string }) =>
+    ipcRenderer.invoke('kg:entity:navigation', params),
 };
 
 const relationAPI = {

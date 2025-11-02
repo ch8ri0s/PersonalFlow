@@ -28,7 +28,6 @@ import { registerSystemHandlers as registerSystemHandlersFactory } from './migra
 import { registerUpdateHandlers } from './migrated/updateHandlers';
 import { registerMetricsHandlers } from './migrated/metricsHandlers';
 import { registerCompanyHandlers } from './migrated/companyHandlers';
-import { registerSimpleUpdateHandlers } from './simpleUpdateHandlers';
 import { registerConnectorHandlers } from './migrated/connectorHandlers';
 
 let factory: IPCHandlerFactory | null = null;

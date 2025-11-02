@@ -27,24 +27,20 @@ export class AppleContactsConnector extends BaseDataConnector {
   readonly metadata: ConnectorMetadata = {
     name: 'apple_contacts',
     displayName: 'Apple Contacts',
-    description: 'Sync contacts with macOS Contacts app',
-    sourceType: 'system',
-    authMethod: 'permission',
+    description: 'Sync contacts with macOS Contacts app (macOS only)',
+    sourceType: 'crm', // Closest match - local contact management
+    authMethod: 'none', // Uses macOS system permissions, not standard auth
     version: '1.0.0',
     requiredCredentials: [], // No credentials needed, just permission
-    optionalSettings: ['auto_sync', 'sync_direction'],
     capabilities: {
       supportsIncrementalSync: true,
       supportsRealTimeSync: true,
       supportsBidirectionalSync: true,
       supportsPagination: false, // Loads all contacts
       supportsRemoteSearch: false,
-      supportsWebhooks: false,
       hasRateLimits: false, // Local system access, no rate limits
     },
     icon: 'system',
-    requiredPermissions: ['contacts'],
-    platformRestrictions: ['darwin'], // macOS only
   };
 
   constructor(appleSyncService: AppleContactsSyncService) {
@@ -58,24 +54,33 @@ export class AppleContactsConnector extends BaseDataConnector {
   async validate(config: ConnectorConfig): Promise<ValidationResult> {
     const result: ValidationResult = {
       valid: true,
-      errors: [],
-      warnings: [],
     };
+
+    const errors: string[] = [];
+    const warnings: string[] = [];
 
     // Check platform
     if (process.platform !== 'darwin') {
       result.valid = false;
-      result.errors.push('Apple Contacts is only available on macOS');
+      errors.push('Apple Contacts is only available on macOS');
+      result.errors = errors;
       return result;
     }
 
     // Check if service is available
     const status = await this.appleSyncService.getStatus();
     if (!status.success) {
-      result.warnings.push('Unable to check Apple Contacts availability');
+      warnings.push('Unable to check Apple Contacts availability');
     } else if (!status.data?.available) {
       result.valid = false;
-      result.errors.push(status.data?.reason || 'Apple Contacts not available');
+      errors.push(status.data?.reason || 'Apple Contacts not available');
+    }
+
+    if (errors.length > 0) {
+      result.errors = errors;
+    }
+    if (warnings.length > 0) {
+      result.warnings = warnings;
     }
 
     return result;
@@ -161,11 +166,11 @@ export class AppleContactsConnector extends BaseDataConnector {
         success: true,
         data: {
           healthy: isHealthy || false,
-          latency: 0, // Local system, negligible latency
+          responseTime: 0, // Local system, negligible latency
           message: isHealthy
             ? 'Connected to Apple Contacts'
             : statusResult.data?.reason || 'Not connected',
-          lastChecked: new Date(),
+          lastCheck: new Date(),
         },
       };
     } catch (error) {
@@ -203,6 +208,7 @@ export class AppleContactsConnector extends BaseDataConnector {
         success: true,
         data: {
           items: [], // Contacts are stored in KG, not returned directly
+          itemCount: syncResult.data?.total_processed || 0,
           hasMore: false, // Apple Contacts loads all at once
           syncedAt: new Date(),
           metadata: {

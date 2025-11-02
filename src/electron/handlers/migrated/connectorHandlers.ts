@@ -19,8 +19,8 @@ let analyticsService: ConnectorAnalyticsService | null = null;
  */
 const ConnectorConfigSchema = z.object({
   connectorName: z.string().min(1),
-  credentials: z.record(z.string()),
-  settings: z.record(z.any()).optional(),
+  credentials: z.record(z.string(), z.string()),
+  settings: z.record(z.string(), z.any()).optional(),
   integrationId: z.string().optional(),
 });
 
@@ -29,7 +29,7 @@ const SyncOptionsSchema = z.object({
   since: z.string().datetime().optional(),
   limit: z.number().positive().optional(),
   cursor: z.string().optional(),
-  query: z.record(z.any()).optional(),
+  query: z.record(z.string(), z.any()).optional(),
 });
 
 const ConnectorNameSchema = z.object({
@@ -38,7 +38,7 @@ const ConnectorNameSchema = z.object({
 
 const ConnectorAuthSchema = z.object({
   name: z.string().min(1),
-  credentials: z.record(z.string()),
+  credentials: z.record(z.string(), z.string()),
 });
 
 const ConnectorCheckSchema = z.object({
@@ -53,7 +53,7 @@ const ConnectorSyncSchema = z.object({
     since: z.date().optional(),
     limit: z.number().positive().optional(),
     cursor: z.string().optional(),
-    query: z.record(z.any()).optional(),
+    query: z.record(z.string(), z.any()).optional(),
   }),
 });
 
@@ -141,8 +141,10 @@ export function registerConnectorHandlers(
     channel: 'connector:validate',
     schema: ConnectorConfigSchema,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (config) => {
-      return await connectorRegistry.validateConfig(config);
+    handler: async (config: z.infer<typeof ConnectorConfigSchema>) => {
+      // Cast to ConnectorConfig since Zod has already validated the types
+      const validConfig = config as any as import('../../../services/kg/integrations/connectors/types').ConnectorConfig;
+      return await connectorRegistry.validateConfig(validConfig);
     },
   });
 
@@ -151,7 +153,7 @@ export function registerConnectorHandlers(
     channel: 'connector:authenticate',
     schema: ConnectorAuthSchema,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params) => {
+    handler: async (params: z.infer<typeof ConnectorAuthSchema>) => {
       const connector = connectorRegistry.getConnector(params.name);
       if (!connector) {
         return {
@@ -160,7 +162,8 @@ export function registerConnectorHandlers(
         };
       }
 
-      return await connector.authenticate(params.credentials);
+      // Cast credentials since Zod has validated Record<string, string>
+      return await connector.authenticate(params.credentials as Record<string, string>);
     },
   });
 

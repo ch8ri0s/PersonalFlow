@@ -193,14 +193,14 @@ export const ConnectorAnalyticsDashboard: FC = () => {
 
       const analyticsResult = await window.electron.invoke('connector:get-all-analytics', {});
       if (analyticsResult.success && analyticsResult.data) {
-        const map = new Map(Object.entries(analyticsResult.data));
+        const map = new Map(Object.entries(analyticsResult.data) as [string, ConnectorAnalytics][]);
         setAnalyticsMap(map);
         logger.info('[Analytics Dashboard] Loaded analytics for connectors:', Array.from(map.keys()));
       }
 
       const healthResult = await window.electron.invoke('connector:get-all-health', {});
       if (healthResult.success && healthResult.data) {
-        const map = new Map(Object.entries(healthResult.data));
+        const map = new Map(Object.entries(healthResult.data) as [string, ConnectorHealth][]);
         setHealthMap(map);
       }
 

@@ -49,7 +49,7 @@ export function initializeConnectors(
 
     // Log registry statistics
     const stats = connectorRegistry.getStats();
-    logger.info(`📊 Connector registry initialized: ${stats.totalConnectors} connectors registered`);
+    logger.info(`📊 Connector registry initialized: ${stats.total} connectors registered`);
     logger.info(`   By type: ${Object.entries(stats.bySourceType).map(([type, count]) => `${type}=${count}`).join(', ')}`);
   } catch (error) {
     logger.error('Failed to initialize connectors:', error as Error);

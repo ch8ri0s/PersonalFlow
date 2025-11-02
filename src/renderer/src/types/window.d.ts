@@ -316,10 +316,16 @@ interface KGApi {
   [key: string]: any;
 }
 
+// Electron API for connector operations
+interface ElectronConnectorAPI {
+  invoke: (channel: string, params?: any) => Promise<any>;
+}
+
 // Declare window interface - Pure KG-first
 declare global {
   interface Window {
     kg: KGApi;
+    electron: ElectronConnectorAPI;
   }
 }
 

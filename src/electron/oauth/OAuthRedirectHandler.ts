@@ -236,7 +236,7 @@ export class OAuthRedirectHandler {
       const callbackData: OAuthCallbackData = {
         code: code || '',
         state,
-        error,
+        error: error || undefined,
         error_description: errorDescription || undefined,
       };
 
@@ -319,7 +319,7 @@ export class OAuthRedirectHandler {
       const callbackData: OAuthCallbackData = {
         code: code || '',
         state,
-        error,
+        error: error || undefined,
         error_description: errorDescription || undefined,
       };
 

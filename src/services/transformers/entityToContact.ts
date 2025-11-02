@@ -66,7 +66,19 @@ export async function transformEntityToContact(
   entity: Entity,
   db: DatabaseService
 ): Promise<Contact> {
-  const properties = (entity.properties as any) || {};
+  // Parse properties if it's a JSON string (EntityService returns string, not object)
+  let properties: any = {};
+  if (typeof entity.properties === 'string') {
+    try {
+      properties = JSON.parse(entity.properties);
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('Failed to parse entity properties:', error);
+      properties = {};
+    }
+  } else {
+    properties = (entity.properties as any) || {};
+  }
 
   // Fetch related entities (emails, phones, etc.)
   const emailRows = await fetchRelatedEntities(db, entity.id, 'Email');

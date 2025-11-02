@@ -134,13 +134,6 @@ export function registerSystemHandlers(
           }
         );
 
-        // DEBUG: Log how many entities were returned
-        logger.info('kg:entity:getByType result:', {
-          success: result.success,
-          count: result.data?.entities?.length,
-          total: result.data?.total
-        });
-
         // Transform Contact and Company entities to include camelCase properties
         if (result.success && result.data?.entities && services.db) {
           if (params.type === 'Contact') {

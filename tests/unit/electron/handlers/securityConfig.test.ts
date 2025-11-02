@@ -224,5 +224,16 @@ describe('securityConfig', () => {
       expect(isChannelWhitelisted('linkedin:sync', whitelist)).toBe(true)
       expect(isChannelWhitelisted('mac-contacts:import', whitelist)).toBe(true)
     })
+
+    it('should allow all Knowledge Graph channels with kg: prefix', () => {
+      const whitelist = defaultIPCSecurityConfig.channelWhitelist
+
+      expect(isChannelWhitelisted('kg:entity:create', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('kg:entity:get', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('kg:relation:create', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('kg:search:query', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('kg:search:companyDashboard', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('kg:system:isReady', whitelist)).toBe(true)
+    })
   })
 })

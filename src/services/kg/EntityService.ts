@@ -59,12 +59,9 @@ export interface Entity {
   // Knowledge Graph metadata
   confidence?: number;
   source?: string;
-  source_metadata?: Record<string, any>;
 
   // Encryption
-  is_encrypted?: boolean;
-  encryption_key_id?: string;
-  encrypted_properties?: Buffer;
+  encrypted_properties?: string;  // TEXT in DB, not Buffer
 
   // Temporal
   valid_from?: Date;
@@ -126,6 +123,8 @@ export interface QueryEntityOptions {
   is_current?: boolean;
   limit?: number;
   offset?: number;
+  orderBy?: string;
+  orderDirection?: 'asc' | 'desc';
 }
 
 export interface ContactListItem {
@@ -625,6 +624,7 @@ export class EntityService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
+        const startTime = performance.now();
         const db = (this.db as any).db;
 
         // 1. Fetch existing entity BEFORE transaction
@@ -721,7 +721,7 @@ export class EntityService extends BaseService {
           this.entityCache.set(options.id, updatedEntity);
 
           // Track KG operation
-          trackKGOperation('update', updatedEntity.type, performance.now() - Date.now());
+          trackKGOperation('update', updatedEntity.type, performance.now() - startTime);
 
           // 10. ✅ Refresh contact list cache if Contact entity (async, non-blocking)
           if (updatedEntity.type === 'Contact') {
@@ -951,7 +951,24 @@ export class EntityService extends BaseService {
           }
         }
 
-        query += ' ORDER BY created_at DESC';
+        // Add ORDER BY clause with security validation
+        const orderBy = options.orderBy || 'created_at';
+        const orderDirection = options.orderDirection || 'desc';
+
+        // SECURITY: Allowlist of valid column names to prevent SQL injection
+        const ALLOWED_ORDER_COLUMNS = new Set([
+          'id', 'type', 'name', 'created_at', 'updated_at', 'confidence', 'source'
+        ]);
+
+        if (!ALLOWED_ORDER_COLUMNS.has(orderBy)) {
+          throw new Error(`Invalid ORDER BY column: ${orderBy}. Only allowed columns can be used for sorting.`);
+        }
+
+        if (orderDirection !== 'asc' && orderDirection !== 'desc') {
+          throw new Error(`Invalid ORDER BY direction: ${orderDirection}. Must be 'asc' or 'desc'.`);
+        }
+
+        query += ` ORDER BY ${orderBy} ${orderDirection.toUpperCase()}`;
 
         query += ' LIMIT ?';
         params.push(limit);
@@ -1594,11 +1611,6 @@ export class EntityService extends BaseService {
       embedding: row.embedding,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
-      is_encrypted: Boolean(row.is_encrypted),
-      encryption_key_id: row.encryption_key_id,
       encrypted_properties: row.encrypted_properties,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
@@ -1641,6 +1653,86 @@ export class EntityService extends BaseService {
       const entity = this.rowToEntity(row);
       this.entityCache.set(entity.id, entity);
     });
+  }
+
+  /**
+   * Get navigation info for an entity (previous and next IDs)
+   * Optimized for cursor-based navigation without loading all entities
+   */
+  async getEntityNavigation(
+    currentId: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
+    return safeExecute(
+      async () => {
+        const startTime = performance.now();
+
+        // Get current entity to determine its type if not provided
+        let type = entityType;
+        if (!type) {
+          const currentEntity = await this.getEntity(currentId);
+          if (!currentEntity.success || !currentEntity.data) {
+            return { previousId: undefined, nextId: undefined };
+          }
+          type = currentEntity.data.type;
+        }
+
+        // Get previous entity ID (ordered by created_at DESC, then by id for consistency)
+        const prevStmt = this.prepare(`
+          SELECT id FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND (created_at < (SELECT created_at FROM entities WHERE id = ?)
+                 OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id < ?))
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1
+        `);
+
+        const prevRow = prevStmt.get(type, currentId, currentId, currentId) as any;
+        const previousId = prevRow?.id;
+
+        // Get next entity ID (ordered by created_at ASC, then by id for consistency)
+        const nextStmt = this.prepare(`
+          SELECT id FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND (created_at > (SELECT created_at FROM entities WHERE id = ?)
+                 OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id > ?))
+          ORDER BY created_at ASC, id ASC
+          LIMIT 1
+        `);
+
+        const nextRow = nextStmt.get(type, currentId, currentId, currentId) as any;
+        const nextId = nextRow?.id;
+
+        const duration = performance.now() - startTime;
+
+        // Track navigation query performance as a query operation
+        trackKGOperation('query', type || 'unknown', duration);
+
+        logService.debug(
+          'Entity navigation query completed',
+          undefined as any,
+          {
+            service: 'EntityService',
+            operation: 'getEntityNavigation',
+            entityId: currentId,
+            entityType: type,
+            performance: { duration },
+            metadata: {
+              has_previous: !!previousId,
+              has_next: !!nextId,
+            },
+          }
+        );
+
+        return { previousId, nextId };
+      },
+      {
+        context: 'getEntityNavigation',
+        additionalData: { entityId: currentId, entityType },
+      }
+    );
   }
 
   // Batch Operations

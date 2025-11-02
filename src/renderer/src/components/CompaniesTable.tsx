@@ -23,7 +23,7 @@ function getStoredCalculations(): { [key: string]: string } {
       return {
         name: 'none',
         industry: 'none',
-        contact_count: 'none',
+        contactCount: 'none',
         website: 'none',
       };
     }
@@ -32,7 +32,7 @@ function getStoredCalculations(): { [key: string]: string } {
     return calculations || {
       name: 'none',
       industry: 'none',
-      contact_count: 'none',
+      contactCount: 'none',
       website: 'none',
     };
   } catch (e) {
@@ -40,7 +40,7 @@ function getStoredCalculations(): { [key: string]: string } {
     return {
       name: 'none',
       industry: 'none',
-      contact_count: 'none',
+      contactCount: 'none',
       website: 'none',
     };
   }
@@ -65,9 +65,9 @@ interface Company {
   sector?: string;
   website?: string;
   location?: string;
-  contact_count: number;
-  created_at: string;
-  updated_at: string;
+  contactCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 interface CompaniesTableProps {
@@ -159,7 +159,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const [searchValue, setSearchValue] = useState('');
   const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
   const debounceRef = useRef<number | undefined>(undefined);
-  const [sortField, setSortField] = useState<string>('contact_count');
+  const [sortField, setSortField] = useState<string>('contactCount');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 20;
@@ -213,7 +213,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const columns: TableColumn[] = [
     { id: 'name', label: 'Company', sortable: true },
     { id: 'industry', label: 'Industry/Sector', sortable: true },
-    { id: 'contact_count', label: 'Contacts', sortable: true },
+    { id: 'contactCount', label: 'Contacts', sortable: true },
     { id: 'website', label: 'Website', sortable: false },
     { id: 'actions', label: '', sortable: false, width: '16' },
   ];
@@ -351,7 +351,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const handleContactCountClick = (company: Company) => {
     // Track analytics for viewing company contacts
     analytics.trackCompanyAction('view_contacts', company.id, {
-      contactCount: company.contact_count,
+      contactCount: company.contactCount,
       companyName: company.name
     });
     
@@ -490,13 +490,13 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                       <div 
                         className={cn(
                           "flex items-center text-sm text-foreground",
-                          company.contact_count > 0 && "cursor-pointer hover:text-blue-primary transition-colors"
+                          company.contactCount > 0 && "cursor-pointer hover:text-blue-primary transition-colors"
                         )}
-                        onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
-                        onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
+                        onClick={() => company.contactCount > 0 && handleContactCountClick(company)}
+                        onMouseEnter={() => company.contactCount > 0 && loadContactNamesForTooltip(company.id)}
                       >
                         <Users className="h-4 w-4 mr-1 text-muted-foreground" />
-                        {company.contact_count}
+                        {company.contactCount}
                       </div>
                     </TooltipTrigger>
                     <TooltipContent className="max-w-xs">

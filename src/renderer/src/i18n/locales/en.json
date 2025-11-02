@@ -123,7 +123,12 @@
     "errorLoadingDetails": "Failed to load contact details",
     "errorOccurred": "An unexpected error occurred",
     "information": "Information",
-    "noTitle": "No title"
+    "noTitle": "No title",
+    "noContactMethods": "No contact methods available",
+    "employmentHistory": "Employment History",
+    "noEmploymentHistory": "No employment history available",
+    "interactionTimeline": "Interaction Timeline",
+    "noInteractions": "No interactions recorded"
   },
   "companies": {
     "title": "Company Tracking AI Agent",

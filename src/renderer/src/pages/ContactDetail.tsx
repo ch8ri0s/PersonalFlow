@@ -74,12 +74,18 @@ const ContactDetail: React.FC = () => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Navigation using custom hook
-  const { navigateToPrevious, navigateToNext, hasPrevious, hasNext } =
-    useEntityNavigation({
-      entityType: 'Contact',
-      currentEntityId: id,
-      basePath: '/contacts',
-    });
+  const {
+    navigateToPrevious,
+    navigateToNext,
+    hasPrevious,
+    hasNext,
+    currentPosition,
+    totalItems,
+  } = useEntityNavigation({
+    entityType: 'Contact',
+    currentEntityId: id,
+    basePath: '/contacts',
+  });
 
   // Notes management using custom hook
   const {
@@ -267,6 +273,8 @@ const ContactDetail: React.FC = () => {
           onNext={navigateToNext}
           hasPrevious={hasPrevious}
           hasNext={hasNext}
+          currentPosition={currentPosition}
+          totalItems={totalItems}
           data-testid="contact-detail-header"
         >
           <EntityCard

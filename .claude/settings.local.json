@@ -35,7 +35,9 @@
       "Bash(npx playwright test:*)",
       "Bash(tee:*)",
       "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest run:*)",
-      "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest:*)"
+      "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest:*)",
+      "Bash(cat:*)",
+      "Bash(python3:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

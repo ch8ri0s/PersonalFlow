@@ -267,7 +267,7 @@ export function useSettingsLogic(
     async (category: string, key: string, template: string) => {
       try {
         // Save to settings via IPC
-        const result = await window.kg.invoke('settings:update', {
+        const result = await window.kg.invoke('kg:settings:update', {
           [`ai_prompts_${category}_${key}`]: template,
         });
 
@@ -307,7 +307,7 @@ export function useSettingsLogic(
   const handleResetPrompts = useCallback(async () => {
     try {
       // Reset to defaults via IPC (delete custom prompt settings)
-      const result = await window.kg.invoke('settings:update', {
+      const result = await window.kg.invoke('kg:settings:update', {
         ai_prompts_reset: true,
       });
 

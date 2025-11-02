@@ -117,6 +117,13 @@ export const VirtualizedContactTable: React.FC<
   };
 
   const getDisplayName = (contact: Contact): string => {
+    // Prefer displayName (from entity.name) over firstName/lastName
+    // entity.name is populated during creation and contains the canonical name
+    if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
+      return contact.displayName;
+    }
+
+    // Fallback to firstName/lastName if displayName is missing
     const firstName = contact.firstName || '';
     const lastName = contact.lastName || '';
     return `${firstName} ${lastName}`.trim() || 'Unnamed Contact';
@@ -480,7 +487,7 @@ export const VirtualizedContactTable: React.FC<
             // Save page size changes to settings using IPC
             if (settings.pageSize && settings.pageSize !== pageSize) {
               try {
-                await window.kg.invoke('settings:update', {
+                await window.kg.invoke('kg:settings:update', {
                   contactsPerPage: settings.pageSize,
                 });
                 setPageSize(settings.pageSize);

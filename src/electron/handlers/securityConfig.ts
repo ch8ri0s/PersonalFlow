@@ -22,8 +22,12 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     // System channels
     'system:*',
     'app:*',
+    'kg:system:*',
 
-    // Entity operations
+    // Knowledge Graph operations (all KG handlers use kg: prefix)
+    'kg:*',
+
+    // Legacy entity operations (for backward compatibility)
     'entity:*',
     'relation:*',
     'search:*',

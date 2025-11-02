@@ -11,6 +11,7 @@ export interface BaseEntity {
 export interface Contact extends BaseEntity {
   firstName?: string;
   lastName?: string;
+  displayName?: string;
   email?: string;
   phone?: string;
   position?: string;

@@ -41,18 +41,21 @@ export default defineConfig({
     teardownTimeout: 10000,
     maxConcurrency: process.env.CI ? 1 : 5,
 
-    // Worker configuration - disable pooling for better-sqlite3 compatibility
+    // Worker configuration - optimized for 16GB RAM with better-sqlite3 compatibility
     pool: 'forks',
     poolOptions: {
       forks: {
-        singleFork: true, // Run all tests in single process for database operations
-        isolate: false,
+        singleFork: false, // Allow multiple workers for better memory management
+        isolate: true, // Isolate test environments to prevent memory accumulation
         minForks: 1,
-        maxForks: 1,
+        maxForks: 2, // Limit to 2 workers to control memory usage on 16GB RAM
+        execArgv: ['--max-old-space-size=4096'], // 4GB per worker
+        // @ts-ignore - memoryLimit is a valid option
+        memoryLimit: 3 * 1024 * 1024 * 1024, // Restart worker at 3GB to prevent memory leaks
       },
     },
-    isolate: false,
-    fileParallelism: false,
+    isolate: true, // Enable isolation for better cleanup
+    fileParallelism: true, // Enable parallel file execution with controlled concurrency
 
     // Coverage configuration
     coverage: {
@@ -163,6 +166,14 @@ export default defineConfig({
       '@tests': resolve(__dirname, './tests'),
       '@utils': resolve(__dirname, './src/utils'),
       '@database': resolve(__dirname, './src/database'),
+      // Renderer-specific aliases for frontend tests
+      '@renderer': resolve(__dirname, './src/renderer/src'),
+      '@renderer/components': resolve(__dirname, './src/renderer/src/components'),
+      '@renderer/hooks': resolve(__dirname, './src/renderer/src/hooks'),
+      '@renderer/utils': resolve(__dirname, './src/renderer/src/utils'),
+      '@renderer/ui': resolve(__dirname, './src/renderer/src/ui'),
+      '@renderer/pages': resolve(__dirname, './src/renderer/src/pages'),
+      '@renderer/i18n': resolve(__dirname, './src/renderer/src/i18n'),
       // Handle CSS and asset imports
       '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
       // Mock electron-store

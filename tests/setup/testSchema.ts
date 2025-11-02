@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS relations (
   confidence REAL DEFAULT 1.0,
   source TEXT,
   is_current INTEGER DEFAULT 1,
+  valid_from DATETIME,
+  valid_to DATETIME,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   deleted_at DATETIME,

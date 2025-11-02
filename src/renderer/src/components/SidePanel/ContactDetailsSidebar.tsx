@@ -23,7 +23,9 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
 }) => {
   if (!contact) return null;
 
-  const contactFullName = `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
+  const contactFullName = contact.displayName && contact.displayName !== 'Unnamed Contact'
+    ? contact.displayName
+    : `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
   const address = contact.address ? contact.address.split(',') : [];
   
   return (

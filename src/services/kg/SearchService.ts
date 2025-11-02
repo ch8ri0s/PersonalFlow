@@ -1548,11 +1548,6 @@ export class SearchService extends BaseService {
       embedding: row.embedding,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
-      is_encrypted: Boolean(row.is_encrypted),
-      encryption_key_id: row.encryption_key_id,
       encrypted_properties: row.encrypted_properties,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
@@ -1565,18 +1560,18 @@ export class SearchService extends BaseService {
   }
 
   private rowToRelation(row: any): Relation {
+    const properties = row.properties ? JSON.parse(row.properties) : {};
+
     return {
       id: row.id,
       from_entity_id: row.from_entity_id,
       to_entity_id: row.to_entity_id,
       relation_type: row.relation_type,
-      properties: row.properties ? JSON.parse(row.properties) : undefined,
-      strength: row.strength,
+      properties,
+      strength: properties.strength,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
+      source_metadata: properties.source_metadata,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
       is_current: Boolean(row.is_current),

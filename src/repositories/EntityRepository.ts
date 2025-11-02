@@ -41,9 +41,6 @@ export class EntityRepository
       properties: data.properties,
       confidence: data.confidence ?? 1.0,
       source: data.source ?? 'manual',
-      source_metadata: data.source_metadata ?? {},
-      is_encrypted: data.is_encrypted ?? false,
-      encryption_key_id: data.encryption_key_id ?? '',
       encrypted_properties: data.encrypted_properties,
       embedding: data.embedding,
       is_current: true,
@@ -58,12 +55,6 @@ export class EntityRepository
       if (entity.properties) {
         SecurityValidator.validateJSON(entity.properties, 'entity.properties');
       }
-      if (entity.source_metadata) {
-        SecurityValidator.validateJSON(
-          entity.source_metadata,
-          'entity.source_metadata'
-        );
-      }
     } catch (error) {
       throw new ValidationError(
         `Invalid JSON data: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -73,23 +64,21 @@ export class EntityRepository
 
     const sql = `
       INSERT INTO entities (
-        id, type, name, properties, confidence, source, source_metadata,
-        is_encrypted, encryption_key_id, encrypted_properties, embedding,
+        id, type, name, properties, confidence, source,
+        encrypted_properties, embedding,
         is_current, created_at, updated_at, created_by, updated_by
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?,
+        ?, ?,
         ?, ?, ?, ?, ?
       )
     `;
 
     // Safely stringify JSON fields
     let propertiesJson: string;
-    let sourceMetadataJson: string;
 
     try {
       propertiesJson = JSON.stringify(entity.properties);
-      sourceMetadataJson = JSON.stringify(entity.source_metadata);
     } catch (error) {
       throw new ValidationError(
         `Failed to serialize entity data: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -104,9 +93,6 @@ export class EntityRepository
       propertiesJson,
       entity.confidence,
       entity.source,
-      sourceMetadataJson,
-      entity.is_encrypted ? 1 : 0,
-      entity.encryption_key_id,
       entity.encrypted_properties,
       entity.embedding,
       entity.is_current ? 1 : 0,
@@ -178,9 +164,6 @@ export class EntityRepository
       'properties',
       'confidence',
       'source',
-      'source_metadata',
-      'is_encrypted',
-      'encryption_key_id',
       'encrypted_properties',
       'embedding',
     ]);
@@ -203,7 +186,7 @@ export class EntityRepository
     // Build SET clause with validated field names
     const setClause = updateFields
       .map((field) => {
-        if (field === 'properties' || field === 'source_metadata') {
+        if (field === 'properties') {
           return `${field} = ?`;
         }
         return `${field} = ?`;
@@ -212,7 +195,7 @@ export class EntityRepository
 
     const updateParams = updateFields.map((field) => {
       const value = data[field as keyof EntityUpdateData];
-      if (field === 'properties' || field === 'source_metadata') {
+      if (field === 'properties') {
         // Validate JSON before stringifying
         if (value !== null && value !== undefined) {
           try {
@@ -226,9 +209,6 @@ export class EntityRepository
           }
         }
         return value;
-      }
-      if (field === 'is_encrypted') {
-        return value ? 1 : 0;
       }
       return value;
     });
@@ -599,12 +579,6 @@ export class EntityRepository
           : row.properties,
       confidence: row.confidence,
       source: row.source,
-      source_metadata:
-        typeof row.source_metadata === 'string'
-          ? JSON.parse(row.source_metadata)
-          : row.source_metadata || {},
-      is_encrypted: Boolean(row.is_encrypted),
-      encryption_key_id: row.encryption_key_id || '',
       encrypted_properties: row.encrypted_properties,
       embedding: row.embedding,
       is_current: Boolean(row.is_current),

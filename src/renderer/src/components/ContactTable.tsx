@@ -411,7 +411,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
           }}
           title={t('contacts.deleteModalTitle')}
           message={t('contacts.deleteConfirmation', {
-            name: `${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}`,
+            name: actions.deleteModalContact.displayName && actions.deleteModalContact.displayName !== 'Unnamed Contact'
+              ? actions.deleteModalContact.displayName
+              : `${actions.deleteModalContact.firstName || ''} ${actions.deleteModalContact.lastName || ''}`.trim() || 'Unnamed Contact',
           })}
           confirmText={t('common.delete')}
         />

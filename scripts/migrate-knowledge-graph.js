@@ -13,38 +13,24 @@
 
 import { join } from 'path';
 import { DatabaseService } from '../src/services/DatabaseService.js';
-import { runKnowledgeGraphMigration } from '../src/database/knowledgeGraphMigrator.js';
 import { logger } from '../src/utils/logger.js';
 
 async function main() {
-  console.log('🧠 Starting Knowledge Graph Migration...\n');
-  
-  try {
-    // Initialize database service
-    const dbService = new DatabaseService();
-    await dbService.initialize();
-    
-    console.log('✅ Database service initialized');
-    
-    // First, run the schema migration (should already be done via normal migration process)
-    console.log('📋 Schema migration should be run first via: npm run migration:up');
-    console.log('    This creates the entities, observations, and relations tables\n');
-    
-    // Run the data migration
-    console.log('🔄 Starting data migration...');
-    await runKnowledgeGraphMigration(dbService);
-    
-    console.log('\n🎉 Knowledge Graph Migration completed successfully!');
-    console.log('\nNext steps:');
-    console.log('  1. Implement the KnowledgeGraphService');
-    console.log('  2. Enhance AI services to extract observations');  
-    console.log('  3. Update relationship graph to use new entities');
-    console.log('  4. Add knowledge graph features to UI\n');
-    
-  } catch (error) {
-    console.error('❌ Knowledge Graph Migration failed:', error);
-    process.exit(1);
-  }
+  console.log('🧠 Knowledge Graph Migration (DEPRECATED)\n');
+  console.log('⚠️  This script is deprecated and has been removed.');
+  console.log('');
+  console.log('The Knowledge Graph migration is now handled by managed migrations.');
+  console.log('');
+  console.log('To run migrations, use:');
+  console.log('  npm run migration:up');
+  console.log('');
+  console.log('The legacy knowledgeGraphMigrator has been removed due to schema');
+  console.log('mismatches (it referenced non-existent entity_relations table).');
+  console.log('');
+  console.log('All data migration should now be handled through the managed');
+  console.log('migration system in src/database/migrations/\n');
+
+  process.exit(0);
 }
 
 // Add to package.json scripts:

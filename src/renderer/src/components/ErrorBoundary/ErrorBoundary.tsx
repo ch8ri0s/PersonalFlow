@@ -60,7 +60,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     // Get safe error context for reporting
-    const safeContext = getSafeErrorContext(error, errorInfo)
+    const safeContext = getSafeErrorContext(error, {
+      ...errorInfo,
+      componentStack: errorInfo.componentStack ?? undefined
+    })
 
     // Log error with sanitized information
     logger.error('ErrorBoundary caught an error', {
@@ -177,7 +180,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   Component Stack (Development Only)
                 </summary>
                 <pre className="mt-2 p-3 bg-muted rounded text-xs overflow-auto max-h-40">
-                  {sanitizeComponentStack(errorInfo.componentStack, false)}
+                  {sanitizeComponentStack(errorInfo.componentStack ?? '', false)}
                 </pre>
               </details>
             )}

@@ -9,6 +9,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useEntityNavigation } from '../../hooks/useEntityNavigation';
 import {
   ArrowLeft,
   UserPlus,
@@ -84,39 +85,19 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  // Navigation state
-  const [allCompanyIds, setAllCompanyIds] = useState<string[]>([]);
-  const [currentIndex, setCurrentIndex] = useState<number>(-1);
-
-  // Fetch all company IDs for navigation
-  useEffect(() => {
-    const fetchAllCompanyIds = async () => {
-      try {
-        const searchResponse = await window.kg.entity.query({
-          type: 'Company',
-          limit: 1000,
-        });
-
-        if (searchResponse.success && searchResponse.data) {
-          const ids = searchResponse.data.map((entity: any) => entity.id);
-          setAllCompanyIds(ids);
-
-          // Find current company's index
-          if (company?.id) {
-            const idx = ids.indexOf(company.id);
-            setCurrentIndex(idx);
-          }
-        }
-      } catch (err) {
-        // Failed to fetch company IDs for navigation - non-critical
-        // Navigation will be disabled but detail page still works
-      }
-    };
-
-    if (company?.id) {
-      fetchAllCompanyIds();
-    }
-  }, [company?.id]);
+  // Use unified navigation hook
+  const {
+    navigateToPrevious,
+    navigateToNext,
+    hasPrevious,
+    hasNext,
+    currentPosition,
+    totalItems,
+  } = useEntityNavigation({
+    entityType: 'Company',
+    currentEntityId: company?.id,
+    basePath: '/companies',
+  });
 
   const handleBack = () => {
     navigate('/companies');
@@ -171,20 +152,6 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
     // TODO: Implement add tag functionality
     if (company?.id) {
       // Add tag dialog would open here
-    }
-  };
-
-  const navigateToPrevious = () => {
-    if (currentIndex > 0) {
-      const prevId = allCompanyIds[currentIndex - 1];
-      navigate(`/companies/${prevId}`);
-    }
-  };
-
-  const navigateToNext = () => {
-    if (currentIndex < allCompanyIds.length - 1) {
-      const nextId = allCompanyIds[currentIndex + 1];
-      navigate(`/companies/${nextId}`);
     }
   };
 
@@ -273,8 +240,10 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
         ]}
         onPrevious={navigateToPrevious}
         onNext={navigateToNext}
-        hasPrevious={currentIndex > 0}
-        hasNext={currentIndex < allCompanyIds.length - 1}
+        hasPrevious={hasPrevious}
+        hasNext={hasNext}
+        currentPosition={currentPosition}
+        totalItems={totalItems}
         data-testid="company-detail-header"
       >
         <EntityCard
@@ -488,7 +457,9 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                     data-testid="company-contacts-list"
                   >
                     {contacts.map((contact, index) => {
-                      const contactName = `${contact.firstName} ${contact.lastName}`;
+                      const contactName = contact.displayName && contact.displayName !== 'Unnamed Contact'
+                        ? contact.displayName
+                        : `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
                       const contactTitle =
                         contact.position || t('contacts.noTitle');
                       const hasEmail = contact.email ? 'has email' : '';
@@ -526,7 +497,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                             </div>
                             <div>
                               <p className="font-medium">
-                                {contact.firstName} {contact.lastName}
+                                {contactName}
                               </p>
                               {contact.position && (
                                 <p className="text-sm text-muted-foreground">

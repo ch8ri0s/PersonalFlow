@@ -483,8 +483,7 @@ describe('RelationshipService', () => {
         from_entity_id: 'contact-123',
         to_entity_id: 'email-456',
         relation_type: 'has_email',
-        properties: '{"is_primary":true,"type":"work"}',
-        strength: 0.8,
+        properties: '{"is_primary":true,"type":"work","strength":0.8}',
         confidence: 0.9,
         is_current: 1,
         created_at: '2024-01-01T00:00:00.000Z',
@@ -498,6 +497,7 @@ describe('RelationshipService', () => {
       expect(result.data?.properties).toEqual({
         is_primary: true,
         type: 'work',
+        strength: 0.8,
       });
       expect(result.data?.strength).toBe(0.8);
       expect(result.data?.confidence).toBe(0.9);
@@ -518,7 +518,7 @@ describe('RelationshipService', () => {
       const result = await relationshipService.getRelation('rel-123');
 
       expect(result.success).toBe(true);
-      expect(result.data?.properties).toBeUndefined();
+      expect(result.data?.properties).toEqual({});
     });
 
     it('should handle malformed JSON properties', async () => {

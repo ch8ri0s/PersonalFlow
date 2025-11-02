@@ -73,6 +73,26 @@ export function registerEntityHandlers(
         };
       }
 
+      // Transform Company entities to include camelCase properties
+      if (
+        result.success &&
+        result.data &&
+        result.data.type === 'Company' &&
+        services.db
+      ) {
+        const { transformEntityToCompany } = await import(
+          '../../../services/transformers/entityToCompany.js'
+        );
+        const transformedCompany = await transformEntityToCompany(
+          result.data,
+          services.db as any
+        );
+        return {
+          ...result,
+          data: transformedCompany,
+        };
+      }
+
       return result;
     },
   });
@@ -138,16 +158,25 @@ export function registerEntityHandlers(
 
       const result = await services.kgEntityService.searchEntities(params);
 
-      // Transform Contact entities to include emails/phones with camelCase
+      // Transform Contact and Company entities to include proper camelCase
       if (result.success && result.data?.entities && services.db) {
         const { transformEntityToContact } = await import(
           '../../../services/transformers/entityToContact.js'
+        );
+        const { transformEntityToCompany } = await import(
+          '../../../services/transformers/entityToCompany.js'
         );
 
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {
             if (entity.type === 'Contact') {
               return await transformEntityToContact(
+                entity,
+                services.db! as any
+              );
+            }
+            if (entity.type === 'Company') {
+              return await transformEntityToCompany(
                 entity,
                 services.db! as any
               );
@@ -191,16 +220,25 @@ export function registerEntityHandlers(
         params.ids
       );
 
-      // Transform Contact entities to include emails/phones with camelCase
+      // Transform Contact and Company entities to include proper camelCase
       if (result.success && result.data && services.db) {
         const { transformEntityToContact } = await import(
           '../../../services/transformers/entityToContact.js'
+        );
+        const { transformEntityToCompany } = await import(
+          '../../../services/transformers/entityToCompany.js'
         );
 
         const transformedEntities = await Promise.all(
           result.data.map(async (entity: any) => {
             if (entity.type === 'Contact') {
               return await transformEntityToContact(
+                entity,
+                services.db! as any
+              );
+            }
+            if (entity.type === 'Company') {
+              return await transformEntityToCompany(
                 entity,
                 services.db! as any
               );
@@ -237,16 +275,25 @@ export function registerEntityHandlers(
 
       const result = await services.kgEntityService.queryEntities(params);
 
-      // Transform Contact entities to include emails/phones with camelCase
+      // Transform Contact and Company entities to include proper camelCase
       if (result.success && result.data?.entities && services.db) {
         const { transformEntityToContact } = await import(
           '../../../services/transformers/entityToContact.js'
+        );
+        const { transformEntityToCompany } = await import(
+          '../../../services/transformers/entityToCompany.js'
         );
 
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {
             if (entity.type === 'Contact') {
               return await transformEntityToContact(
+                entity,
+                services.db! as any
+              );
+            }
+            if (entity.type === 'Company') {
+              return await transformEntityToCompany(
                 entity,
                 services.db! as any
               );
@@ -265,6 +312,32 @@ export function registerEntityHandlers(
       }
 
       return result;
+    },
+  });
+
+  // Entity Navigation - Get previous and next entity IDs for efficient navigation
+  factory.register({
+    channel: 'kg:entity:navigation',
+    schema: schemas.entity.navigation,
+    rateLimit: { maxRequests: 1000, windowMs: 60000 }, // High limit for navigation
+    handler: async (params) => {
+      logger.debug('Getting entity navigation', {
+        currentId: params.currentId,
+        type: params.type,
+      });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgEntityService.getEntityNavigation(
+        params.currentId,
+        params.type as any
+      );
     },
   });
 

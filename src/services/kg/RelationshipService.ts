@@ -64,6 +64,7 @@ export interface CreateRelationOptions {
   to: string; // to_entity_id
   type: RelationType | string;
   properties?: Record<string, any>;
+  strength?: number; // Stored in properties JSON
   confidence?: number;
   source?: string;
   userId?: string;
@@ -176,12 +177,23 @@ export class RelationshipService extends BaseService {
           throw new Error(`Foreign key constraint failed: to_entity_id ${options.to} does not exist`);
         }
 
+        // Merge properties with strength
+        const properties = {
+          ...(options.properties || {}),
+        };
+
+        // Store strength in properties if provided
+        if (options.strength !== undefined) {
+          properties.strength = options.strength;
+        }
+
         const relation: Relation = {
           id,
           from_entity_id: options.from,
           to_entity_id: options.to,
           relation_type: options.type,
-          properties: options.properties,
+          properties,
+          strength: options.strength, // Set for interface compatibility
           confidence: options.confidence || 1.0,
           source: options.source || 'manual',
           created_at: now,
@@ -209,12 +221,12 @@ export class RelationshipService extends BaseService {
           relation.from_entity_id,
           relation.to_entity_id,
           relation.relation_type,
-          JSON.stringify(relation.properties || {}),
+          JSON.stringify(properties),
           relation.confidence,
           relation.source,
           1, // is_current
           null, // valid_from
-          null, // valid_to
+          null, // valid_to,
           relation.created_at?.toISOString() || new Date().toISOString(),
           relation.updated_at?.toISOString() || new Date().toISOString(),
           relation.created_by
@@ -340,17 +352,29 @@ export class RelationshipService extends BaseService {
 
         const existing = existingResult.data;
 
-        // Merge properties
-        const updatedProperties = updates.properties
-          ? { ...existing.properties, ...updates.properties }
-          : existing.properties;
+        // Merge properties - include strength in properties JSON
+        const updatedProperties = {
+          ...(existing.properties || {}),
+          ...(updates.properties || {}),
+        };
+
+        // Store strength in properties if provided
+        if (updates.strength !== undefined) {
+          updatedProperties.strength = updates.strength;
+        } else if (existing.strength !== undefined) {
+          updatedProperties.strength = existing.strength;
+        }
+
+        // Store source_metadata in properties if it exists
+        if (existing.source_metadata) {
+          updatedProperties.source_metadata = existing.source_metadata;
+        }
 
         const stmt = this.prepare(`
           UPDATE relations
           SET
             properties = ?,
             valid_to = ?,
-            strength = ?,
             confidence = ?,
             updated_at = ?,
             created_by = ?
@@ -360,7 +384,6 @@ export class RelationshipService extends BaseService {
         stmt.run(
           JSON.stringify(updatedProperties),
           updates.valid_to || existing.valid_to || null,
-          updates.strength !== undefined ? updates.strength : existing.strength,
           updates.confidence !== undefined
             ? updates.confidence
             : existing.confidence,
@@ -1539,18 +1562,18 @@ export class RelationshipService extends BaseService {
   // General helper methods
 
   private rowToRelation(row: any): Relation {
+    const properties = row.properties ? JSON.parse(row.properties) : {};
+
     return {
       id: row.id,
       from_entity_id: row.from_entity_id,
       to_entity_id: row.to_entity_id,
       relation_type: row.relation_type,
-      properties: row.properties ? JSON.parse(row.properties) : undefined,
-      strength: row.strength,
+      properties,
+      strength: properties.strength,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
+      source_metadata: properties.source_metadata,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
       is_current: Boolean(row.is_current),
@@ -1561,17 +1584,17 @@ export class RelationshipService extends BaseService {
   }
 
   private rowToEntity(row: any): any {
+    const properties = row.properties ? JSON.parse(row.properties) : {};
+
     return {
       id: row.id,
       type: row.type,
       name: row.name,
-      properties: row.properties ? JSON.parse(row.properties) : {},
+      properties,
       embedding: row.embedding,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
+      source_metadata: properties.source_metadata,
       is_encrypted: Boolean(row.is_encrypted),
       encryption_key_id: row.encryption_key_id,
       encrypted_properties: row.encrypted_properties,

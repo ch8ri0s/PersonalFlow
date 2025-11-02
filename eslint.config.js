@@ -242,7 +242,6 @@ export default [
       'release/**/*',
       'src/database/migrations/',
       'src/database/migrations/**/*',
-      'src/database/knowledgeGraphMigrator.ts',
       'src/electron/preload',
       'src/electron/preload/**/*',
       'src/utils/validation.ts',

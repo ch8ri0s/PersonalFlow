@@ -29,6 +29,8 @@ interface DetailPageHeaderProps {
   onNext?: () => void;
   hasPrevious?: boolean;
   hasNext?: boolean;
+  currentPosition?: number;
+  totalItems?: number;
 
   // Content (passed as children)
   children: React.ReactNode;
@@ -45,6 +47,8 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
   onNext,
   hasPrevious = true,
   hasNext = true,
+  currentPosition,
+  totalItems,
   children,
   'data-testid': dataTestId,
 }) => {
@@ -95,6 +99,11 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </Button>
+              {currentPosition !== undefined && totalItems !== undefined && (
+                <span className="text-sm text-muted-foreground px-2" data-testid="entity-position-indicator">
+                  {currentPosition} of {totalItems}
+                </span>
+              )}
               <Button
                 variant="ghost"
                 size="icon"

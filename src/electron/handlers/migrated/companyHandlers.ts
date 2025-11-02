@@ -319,6 +319,7 @@ export function registerCompanyHandlers(
       };
 
       for (let i = 0; i < companyIds.length; i++) {
+        // eslint-disable-next-line security/detect-object-injection
         const companyId = companyIds[i];
 
         sendToAllWindows('company:bulkEnrichmentProgress', {

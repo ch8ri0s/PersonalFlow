@@ -20,7 +20,7 @@ export function registerContactCRUDHandlers(
     channel: 'kg:workflow:createContact',
     schema: schemas.workflow.createContact,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
       logger.debug('Workflow: Creating contact', {
         hasData: !!params.contact_data,
@@ -45,6 +45,7 @@ export function registerContactCRUDHandlers(
     channel: 'kg:workflow:updateContact',
     schema: schemas.workflow.updateContact,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    // eslint-disable-next-line complexity
     handler: async (params: any) => {
       logger.debug('Workflow: Updating contact', {
         contactId: params.contactId,
@@ -112,7 +113,8 @@ export function registerContactCRUDHandlers(
         logger.error('Payload size exceeds limit', { size: payloadSize });
         return {
           success: false,
-          error: 'Contact data is too large. Please reduce the size of notes or other fields.',
+          error:
+            'Contact data is too large. Please reduce the size of notes or other fields.',
         };
       }
 

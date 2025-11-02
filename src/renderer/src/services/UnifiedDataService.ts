@@ -192,6 +192,9 @@ class UnifiedDataService {
           : await window.kg.entity.getByType({
               type: entityType,
               filters: query.filters,
+              sort: query.sort,
+              limit: query.limit,
+              offset: query.offset,
             });
 
       case 'create':
@@ -536,6 +539,9 @@ class UnifiedDataService {
     if (query.id) parts.push(query.id as string);
     if (query.filters) parts.push(JSON.stringify(query.filters));
     if (query.relations) parts.push(query.relations.join(','));
+    if (query.sort) parts.push(JSON.stringify(query.sort));
+    if (query.limit) parts.push(`limit:${query.limit}`);
+    if (query.offset) parts.push(`offset:${query.offset}`);
 
     return parts.join(':');
   }

@@ -38,6 +38,12 @@ export const Dashboard: React.FC = () => {
     limit: 5,
   });
 
+  // DEBUG: Log what we're actually receiving
+  console.log('Dashboard recentContacts:', {
+    count: recentContacts?.length,
+    data: recentContacts?.map(c => ({ id: c.id, name: c.firstName + ' ' + c.lastName }))
+  });
+
   // Use unified data interface for all contacts count
   const { data: allContacts } = useUnifiedData({
     entityType: 'contact',

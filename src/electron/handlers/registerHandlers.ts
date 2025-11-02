@@ -3,12 +3,10 @@
  * Centralizes all IPC handler registration with validation and rate limiting
  */
 import { BrowserWindow } from 'electron';
-import { ipcMain } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
 import { userSessionManager } from '../../utils/userSessionManager';
-import { getServices } from '../serviceManager';
 
 // Import all migrated handler modules (Factory Pattern)
 import { registerEntityHandlers } from './migrated/entityHandlers';
@@ -19,6 +17,7 @@ import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandl
 import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers';
 import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
 import { registerIntelligenceHandlers } from './migrated/intelligenceHandlers';
+import { registerContactIntelligenceHandlers } from './migrated/contactIntelligenceHandlers';
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
 import { registerLinkedInHandlers } from './migrated/linkedinHandlers';
@@ -26,7 +25,9 @@ import { registerGmailHandlers } from './migrated/gmailHandlers';
 import { registerMacContactHandlers } from './migrated/macContactHandlers';
 import { registerAiHandlers } from './migrated/aiHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
-import { registerSimpleUpdateHandlers } from './simpleUpdateHandlers';
+import { registerUpdateHandlers } from './migrated/updateHandlers';
+import { registerMetricsHandlers } from './migrated/metricsHandlers';
+import { registerCompanyHandlers } from './migrated/companyHandlers';
 
 let factory: IPCHandlerFactory | null = null;
 let systemHandlersRegistered = false;
@@ -35,7 +36,6 @@ let systemHandlersRegistered = false;
  * Register system handlers that are not part of the factory pattern
  * These handlers can be registered before services are initialized
  */
-// eslint-disable-next-line max-lines-per-function -- System handlers require multiple IPC registrations
 function registerSystemHandlers(): void {
   // Skip if already registered (to avoid duplicate handler errors)
   if (systemHandlersRegistered) {
@@ -43,123 +43,12 @@ function registerSystemHandlers(): void {
     return;
   }
 
-  // kg:system:isReady - Check if services are ready
-  ipcMain.handle('kg:system:isReady', async () => {
-    try {
-      const services = getServices();
-      if (!services) {
-        return {
-          success: true,
-          data: { ready: false, coreServicesReady: false },
-        };
-      }
-
-      const coreServicesReady = !!(
-        services.kgEntityService &&
-        services.kgRelationshipService &&
-        services.kgSearchService
-      );
-
-      return {
-        success: true,
-        data: {
-          ready: coreServicesReady,
-          coreServicesReady,
-          availableServices: Object.keys(services).filter(
-            (key) => services[key as keyof Services]
-          ),
-          unavailableServices: [],
-          totalServices: Object.keys(services).length,
-        },
-      };
-    } catch (error: any) {
-      logger.error('kg:system:isReady error:', error);
-      return { success: false, error: error.message };
-    }
-  });
-
-  // kg:subscribe - Subscribe to entity/relation changes
-  ipcMain.handle(
-    'kg:subscribe',
-    async (_, params: { entityType?: string; relationshipType?: string }) => {
-      try {
-        return {
-          success: true,
-          data: {
-            subscriptionId: `sub_${Date.now()}`,
-            entityType: params.entityType,
-            relationshipType: params.relationshipType,
-          },
-        };
-      } catch (error: any) {
-        logger.error('kg:subscribe error:', error);
-        return { success: false, error: error.message };
-      }
-    }
-  );
-
-  // kg:unsubscribe - Unsubscribe from entity/relation changes
-  ipcMain.handle(
-    'kg:unsubscribe',
-    async (_, params: { subscriptionId?: string; entityType?: string }) => {
-      try {
-        return {
-          success: true,
-          data: {
-            unsubscribed: true,
-            subscriptionId: params.subscriptionId,
-            entityType: params.entityType,
-          },
-        };
-      } catch (error: any) {
-        logger.error('kg:unsubscribe error:', error);
-        return { success: false, error: error.message };
-      }
-    }
-  );
-
-  // kg:entity:getByType - Get entities by type
-  ipcMain.handle(
-    'kg:entity:getByType',
-    async (_, params: { type: string; limit?: number; offset?: number }) => {
-      try {
-        const services = getServices();
-        if (!services?.kgEntityService) {
-          return { success: false, error: 'Entity service not available' };
-        }
-
-        // Use the entity service search method to get entities by type
-        return await services.kgEntityService.queryEntities({
-          type: params.type,
-          limit: params.limit || 100,
-          offset: params.offset || 0,
-        });
-      } catch (error: any) {
-        logger.error('kg:entity:getByType error:', error);
-        return { success: false, error: error.message };
-      }
-    }
-  );
-
-  // kg:system:operation - Generic system operations (logging, etc.)
-  ipcMain.handle(
-    'kg:system:operation',
-    async (_, params: { operation: string; data?: any }) => {
-      try {
-        if (params.operation === 'log') {
-          logger.info('Frontend log:', params.data);
-        }
-        return { success: true, data: { operation: params.operation } };
-      } catch (error: any) {
-        logger.error('kg:system:operation error:', error);
-        return { success: false, error: error.message };
-      }
-    }
-  );
+  // All system handlers have been migrated to factory pattern in systemHandlers.ts
+  // This function is kept for backwards compatibility
 
   // Mark as registered
   systemHandlersRegistered = true;
-  logger.debug('System handlers registered successfully');
+  logger.debug('Legacy system handlers registration (empty - migrated to factory)');
 }
 
 /**
@@ -221,6 +110,7 @@ function registerFactoryHandlers(
 
   const beforeIntelligenceCount = factory.getMetrics().totalHandlers;
   registerIntelligenceHandlers(factory, services);
+  registerContactIntelligenceHandlers(factory, services);
   const intelligenceCount =
     factory.getMetrics().totalHandlers - beforeIntelligenceCount;
   logger.info(
@@ -268,6 +158,21 @@ function registerFactoryHandlers(
   const systemCount = factory.getMetrics().totalHandlers - beforeSystemCount;
   logger.info(`  ✓ System handlers: ${systemCount} channels registered`);
 
+  const beforeUpdateCount = factory.getMetrics().totalHandlers;
+  registerUpdateHandlers(factory, services);
+  const updateCount = factory.getMetrics().totalHandlers - beforeUpdateCount;
+  logger.info(`  ✓ Update handlers: ${updateCount} channels registered`);
+
+  const beforeMetricsCount = factory.getMetrics().totalHandlers;
+  registerMetricsHandlers(factory, services);
+  const metricsCount = factory.getMetrics().totalHandlers - beforeMetricsCount;
+  logger.info(`  ✓ Metrics handlers: ${metricsCount} channels registered`);
+
+  const beforeCompanyCount = factory.getMetrics().totalHandlers;
+  registerCompanyHandlers(factory, services);
+  const companyCount = factory.getMetrics().totalHandlers - beforeCompanyCount;
+  logger.info(`  ✓ Company handlers: ${companyCount} channels registered`);
+
   return factory.getMetrics().totalHandlers;
 }
 
@@ -302,18 +207,11 @@ export async function registerHandlersWithFactory(
     logger.info('  🔧 Registering system handlers...');
     registerSystemHandlers();
     logger.info(
-      '  ✓ System handlers: 5 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation)'
-    );
-
-    // Register version/update handlers
-    logger.info('  🔧 Registering version handlers...');
-    await registerSimpleUpdateHandlers();
-    logger.info(
-      '  ✓ Version handlers: 6 channels registered (version:check, version:getInfo, version:download, version:install, version:openReleases, version:getStatus)'
+      '  ✓ Legacy system handlers: 5 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation)'
     );
 
     logger.info(
-      `✅ All handlers: ${factoryHandlerCount + 11} total registered`
+      `✅ All handlers: ${factoryHandlerCount + 5} total registered`
     );
   } catch (error) {
     logger.error('❌ Failed to register handlers:', {

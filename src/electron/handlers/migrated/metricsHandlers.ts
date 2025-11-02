@@ -4,6 +4,7 @@
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
+import { schemas } from '../../validation/schemas';
 import { metrics } from '../../../services/MetricsCollectionService';
 import { logger } from '../../../utils/logger';
 
@@ -15,7 +16,7 @@ export function registerMetricsHandlers(
   // ===== GET ALL METRICS =====
   factory.register({
     channel: 'metrics:getAll',
-    schema: undefined,
+    schema: schemas.metrics.getAll,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
     handler: async () => {
       try {
@@ -46,7 +47,7 @@ export function registerMetricsHandlers(
   // ===== EXPORT METRICS IN PROMETHEUS FORMAT =====
   factory.register({
     channel: 'metrics:exportPrometheus',
-    schema: undefined,
+    schema: schemas.metrics.exportPrometheus,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async () => {
       try {
@@ -79,7 +80,7 @@ export function registerMetricsHandlers(
   // ===== EXPORT METRICS AS JSON =====
   factory.register({
     channel: 'metrics:exportJSON',
-    schema: undefined,
+    schema: schemas.metrics.exportJSON,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async () => {
       try {
@@ -110,7 +111,7 @@ export function registerMetricsHandlers(
   // ===== GET SPECIFIC METRIC =====
   factory.register({
     channel: 'metrics:get',
-    schema: undefined,
+    schema: schemas.metrics.get,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
     handler: async (params: any) => {
       try {
@@ -142,7 +143,7 @@ export function registerMetricsHandlers(
   // ===== RESET ALL METRICS =====
   factory.register({
     channel: 'metrics:reset',
-    schema: undefined,
+    schema: schemas.metrics.reset,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async () => {
       try {
@@ -174,7 +175,7 @@ export function registerMetricsHandlers(
   // ===== RESET SPECIFIC METRIC =====
   factory.register({
     channel: 'metrics:resetMetric',
-    schema: undefined,
+    schema: schemas.metrics.resetMetric,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
     handler: async (params: any) => {
       try {
@@ -208,7 +209,7 @@ export function registerMetricsHandlers(
   // ===== GET METRICS SUMMARY =====
   factory.register({
     channel: 'metrics:getSummary',
-    schema: undefined,
+    schema: schemas.metrics.getSummary,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
     handler: async () => {
       try {

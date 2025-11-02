@@ -4,6 +4,7 @@
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
+import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 export function registerContactIntelligenceHandlers(
@@ -13,7 +14,7 @@ export function registerContactIntelligenceHandlers(
   // ===== AUTO-TAG CONTACT =====
   factory.register({
     channel: 'contact:autoTag',
-    schema: undefined, // No schema for flexible input
+    schema: schemas.contactIntelligence.autoTag,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
     // eslint-disable-next-line complexity
     handler: async (params: any) => {
@@ -81,7 +82,7 @@ export function registerContactIntelligenceHandlers(
   // ===== ENHANCE CONTACT (Alias for enrichEntity) =====
   factory.register({
     channel: 'contact:enhance',
-    schema: undefined, // No schema for flexible input
+    schema: schemas.contactIntelligence.enhance,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute (expensive)
     handler: async (params: any) => {
       logger.debug('Intelligence: Enhancing contact', {

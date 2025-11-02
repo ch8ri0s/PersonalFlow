@@ -128,6 +128,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
   /**
    * Build WHERE clause from filters
    */
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- Complex filtering logic requires multiple conditions
   private buildWhereClause(filters: EntityQueryFilter): {
     sql: string;
     params: any[];
@@ -185,7 +186,8 @@ export class EntityQueryBuilder extends BaseServiceDB {
       params.push(filters.confidence_max);
     }
 
-    const sql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const sql =
+      conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     return { sql, params };
   }
 
@@ -221,5 +223,78 @@ export class EntityQueryBuilder extends BaseServiceDB {
 
   getCacheStats(): { size: number } {
     return { size: this.statementCache.size };
+  }
+
+  /**
+   * Get navigation info for an entity (previous and next IDs)
+   * Optimized for cursor-based navigation without loading all entities
+   */
+  async getEntityNavigation(
+    currentId: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
+    return safeExecute(
+      async () => {
+        // Get current entity to determine its type if not provided
+        let type = entityType;
+        if (!type) {
+          const stmt = this.db.prepare(
+            'SELECT type FROM entities WHERE id = ?'
+          );
+          const currentRow = stmt.get(currentId) as any;
+          if (!currentRow) {
+            return { previousId: undefined, nextId: undefined };
+          }
+          type = currentRow.type;
+        }
+
+        // Get previous entity ID (ordered by created_at DESC, then by id for consistency)
+        const prevStmt = this.db.prepare(`
+          SELECT id FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND (created_at < (SELECT created_at FROM entities WHERE id = ?)
+                 OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id < ?))
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1
+        `);
+
+        const prevRow = prevStmt.get(
+          type,
+          currentId,
+          currentId,
+          currentId
+        ) as any;
+        const previousId = prevRow?.id;
+
+        // Get next entity ID (ordered by created_at ASC, then by id for consistency)
+        const nextStmt = this.db.prepare(`
+          SELECT id FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND (created_at > (SELECT created_at FROM entities WHERE id = ?)
+                 OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id > ?))
+          ORDER BY created_at ASC, id ASC
+          LIMIT 1
+        `);
+
+        const nextRow = nextStmt.get(
+          type,
+          currentId,
+          currentId,
+          currentId
+        ) as any;
+        const nextId = nextRow?.id;
+
+        return {
+          previousId,
+          nextId,
+        };
+      },
+      {
+        operation: 'getEntityNavigation',
+        context: 'EntityQueryBuilder',
+      }
+    );
   }
 }

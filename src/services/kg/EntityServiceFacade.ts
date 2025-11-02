@@ -41,8 +41,9 @@ import { EntityValidationService } from './validation/EntityValidationService';
  * - ContactListService: Contact list management
  * - EntityValidationService: Validation
  */
- 
+
 export class EntityServiceFacade extends BaseService {
+  // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
     db: DatabaseService,
     private entityCRUD: EntityCRUDService,
@@ -62,7 +63,14 @@ export class EntityServiceFacade extends BaseService {
   // ==================== CRUD Operations ====================
 
   async createEntity(
-    typeOrOptions: EntityType | { type: EntityType; name?: string; data: EntityCreateData; userId?: string },
+    typeOrOptions:
+      | EntityType
+      | {
+          type: EntityType;
+          name?: string;
+          data: EntityCreateData;
+          userId?: string;
+        },
     data?: EntityCreateData
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:
@@ -82,7 +90,9 @@ export class EntityServiceFacade extends BaseService {
   }
 
   async updateEntity(
-    idOrOptions: string | { id: string; data: EntityUpdateData; userId?: string },
+    idOrOptions:
+      | string
+      | { id: string; data: EntityUpdateData; userId?: string },
     updates?: EntityUpdateData
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:
@@ -202,5 +212,18 @@ export class EntityServiceFacade extends BaseService {
     updates: Record<string, any>
   ): Record<string, any> {
     return this.entityValidation.mergeEntityData(existing, updates);
+  }
+
+  // ==================== Navigation Operations ====================
+
+  /**
+   * Get navigation info for an entity (previous and next IDs)
+   * Delegates to EntityQueryBuilder for efficient cursor-based navigation
+   */
+  async getEntityNavigation(
+    currentId: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
+    return this.entityQuery.getEntityNavigation(currentId, entityType);
   }
 }

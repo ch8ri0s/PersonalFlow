@@ -589,6 +589,235 @@ console.log(summary.data);
 3. Avoid logging in tight loops
 4. Reduce metric label cardinality
 
+## Opik LLM Observability Integration
+
+### Overview
+
+OpikService provides specialized tracking for LLM and AI/ML operations with REST API integration to Opik server.
+
+### Pattern: Track LLM Operations
+
+```typescript
+import { OpikService } from '@/services/kg/integrations/OpikService';
+
+class IntelligenceService extends BaseService {
+  private opikService: OpikService;
+
+  async extractEntities(text: string): Promise<Entity[]> {
+    // Start Opik trace
+    const traceId = await this.opikService.startTrace(
+      'entity_extraction',
+      { text, types: ['Contact', 'Company'] },
+      { provider: 'transformers.js', model: 'flan-t5-base' }
+    );
+
+    try {
+      // Perform AI operation
+      const entities = await this.transformersService.extract(text);
+
+      // End trace with results
+      await this.opikService.endTrace(traceId, {
+        entities: entities.map(e => ({ type: e.type, name: e.name })),
+        count: entities.length
+      });
+
+      return entities;
+    } catch (error) {
+      // End trace with error
+      await this.opikService.endTrace(traceId, null, (error as Error).message);
+      throw error;
+    }
+  }
+}
+```
+
+### Pattern: Track Vector Operations
+
+```typescript
+async generateEmbedding(text: string): Promise<Buffer> {
+  const startTime = performance.now();
+
+  try {
+    const embedding = await this.transformersService.generateEmbedding(text);
+    const duration = performance.now() - startTime;
+
+    // Track vector generation
+    await this.opikService.trackVectorOperation('generate', 'Contact', {
+      dimensions: 384,
+      model: 'all-MiniLM-L6-v2',
+      duration_ms: duration
+    });
+
+    return embedding;
+  } catch (error) {
+    // Errors are automatically tracked in the trace
+    throw error;
+  }
+}
+```
+
+### Pattern: Track Search Operations
+
+```typescript
+async semanticSearch(query: string, limit: number = 20): Promise<Entity[]> {
+  const startTime = performance.now();
+
+  try {
+    const results = await this.searchService.semanticSearch(query, limit);
+    const duration = performance.now() - startTime;
+
+    // Track search operation
+    await this.opikService.trackSearchOperation(
+      'semantic',
+      { query, limit },
+      results.length,
+      duration
+    );
+
+    return results;
+  } catch (error) {
+    throw error;
+  }
+}
+```
+
+### Pattern: Complex Operations with Spans
+
+```typescript
+async complexAIWorkflow(data: any): Promise<any> {
+  // Start main trace
+  const traceId = await this.opikService.startTrace('ai_workflow', { data });
+
+  try {
+    // Step 1: Entity extraction
+    const extractSpan = await this.opikService.startSpan(
+      traceId,
+      'entity_extraction'
+    );
+    const entities = await this.extractEntities(data.text);
+    await this.opikService.endSpan(extractSpan);
+
+    // Step 2: Relationship inference
+    const inferSpan = await this.opikService.startSpan(
+      traceId,
+      'relationship_inference'
+    );
+    const relations = await this.inferRelationships(entities);
+    await this.opikService.endSpan(inferSpan);
+
+    // Step 3: Vector generation
+    const vectorSpan = await this.opikService.startSpan(traceId, 'vectorization');
+    const embeddings = await this.generateEmbeddings(entities);
+    await this.opikService.endSpan(vectorSpan);
+
+    // Complete trace
+    await this.opikService.endTrace(traceId, {
+      entities_count: entities.length,
+      relations_count: relations.length
+    });
+
+    return { entities, relations, embeddings };
+  } catch (error) {
+    await this.opikService.endTrace(traceId, null, (error as Error).message);
+    throw error;
+  }
+}
+```
+
+### OpikService Configuration
+
+```typescript
+// Initialization (in service manager)
+const opikService = new OpikService(entityService, settingsService);
+await opikService.initialize();
+
+// Check if enabled
+if (opikService.isEnabled()) {
+  console.log('Opik observability is active');
+}
+
+// Get metrics
+const metrics = opikService.getMetrics();
+console.log(`Active traces: ${metrics.active_traces}`);
+```
+
+### Privacy & Consent
+
+OpikService automatically manages consent:
+
+```typescript
+// Consent is auto-created on initialization if API key present
+// User can revoke consent
+await opikService.revokeConsent();
+
+// After revocation, no traces are sent
+const traceId = await opikService.startTrace('test', {});
+// traceId === 'no-consent'
+```
+
+### Best Practices
+
+1. **Descriptive Trace Names**: Use clear, searchable names
+   ```typescript
+   // ❌ Bad
+   await opikService.startTrace('op1', data);
+
+   // ✅ Good
+   await opikService.startTrace('contact_deduplication_analysis', data);
+   ```
+
+2. **Include Relevant Metadata**: Helps with debugging
+   ```typescript
+   await opikService.startTrace('entity_extraction', input, {
+     provider: 'transformers.js',
+     model: 'flan-t5-base',
+     entity_types: ['Contact', 'Company'],
+     source: 'linkedin_profile'
+   });
+   ```
+
+3. **Always End Traces**: Use try-finally pattern
+   ```typescript
+   const traceId = await opikService.startTrace('operation', data);
+   try {
+     const result = await performOperation();
+     await opikService.endTrace(traceId, result);
+   } catch (error) {
+     await opikService.endTrace(traceId, null, error.message);
+     throw error;
+   }
+   ```
+
+4. **Flush on Shutdown**: Don't lose traces
+   ```typescript
+   process.on('SIGTERM', async () => {
+     await opikService.flush();
+   });
+   ```
+
+### Error Handling
+
+OpikService handles errors gracefully:
+
+- **Network errors**: Automatic retry (3 attempts with exponential backoff)
+- **Rate limits**: Respects retry-after headers
+- **Auth errors**: Logs and throws immediately (no retry)
+- **Server errors**: Retries with backoff
+
+### Troubleshooting
+
+**Traces not appearing in dashboard**:
+1. Check API key is configured
+2. Verify endpoint is correct
+3. Check consent is granted: `await opikService.hasOpikConsent()`
+4. Review logs for errors
+
+**See Also**:
+- [OpikService Implementation Guide](./opik-service-implementation.md)
+- [OpikService API Reference](./opik-service-api-reference.md)
+
+---
+
 ## Summary Checklist
 
 - [ ] Add imports to service/handler files
@@ -602,6 +831,9 @@ console.log(summary.data);
 - [ ] Test metrics are recorded
 - [ ] Configure production settings (disable validation)
 - [ ] Set up periodic metrics reporting
+- [ ] **Add Opik tracing for LLM operations**
+- [ ] **Configure OpikService with API key**
+- [ ] **Verify Opik consent is granted**
 
 ## Next Steps
 

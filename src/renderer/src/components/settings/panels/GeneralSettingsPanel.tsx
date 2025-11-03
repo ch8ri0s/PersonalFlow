@@ -49,9 +49,9 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   return (
     <Card data-testid="general-panel">
       <CardHeader>
-        <CardTitle className="text-foreground">Application Settings</CardTitle>
+        <CardTitle className="text-foreground">{t('settings.applicationSettings')}</CardTitle>
         <CardDescription>
-          Customize your application preferences
+          {t('settings.customizePreferences')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

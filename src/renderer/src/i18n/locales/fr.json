@@ -327,7 +327,14 @@
     "contactInformation": "Informations de contact",
     "additionalInformation": "Informations supplémentaires",
     "validEmails": "Veuillez entrer des adresses e-mail valides",
-    "validPhones": "Veuillez entrer des numéros de téléphone valides"
+    "validPhones": "Veuillez entrer des numéros de téléphone valides",
+    "firstNamePlaceholder": "Prénom",
+    "lastNamePlaceholder": "Nom de famille",
+    "emailPlaceholder": "Adresse e-mail",
+    "companyPlaceholder": "Nom de l'entreprise",
+    "jobTitlePlaceholder": "Titre du poste",
+    "phonePlaceholder": "Numéro de téléphone",
+    "additionalNotesPlaceholder": "Notes supplémentaires"
   },
   "messages": {
     "contactCreated": "Contact créé avec succès",
@@ -649,7 +656,20 @@
     "loadMore": "Charger Plus",
     "resetBlacklist": "Réinitialiser la Liste Noire ({{count}} rejetés)",
     "suggestionDismissed": "Suggestion rejetée",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "addContacts": "Ajouter {{count}} Contacts",
+    "addingContacts": "Ajout en cours...",
+    "addAll": "Tout Ajouter ({{count}})",
+    "reviewAndEdit": "Examinez et modifiez les détails des contacts ci-dessous. {{included}} sur {{total}} contacts seront ajoutés.",
+    "addedFromGmail": "Ajouté depuis Gmail ({{frequency}} interactions, dernier contact : {{date}})",
+    "firstNameEmailRequired": "{{name}} : Le prénom et l'e-mail sont requis",
+    "someContactsFailed": "Certains contacts n'ont pas pu être ajoutés :\\n{{errors}}",
+    "failedToAddContacts": "Échec de l'ajout des contacts. Veuillez réessayer.",
+    "duplicatesTab": "Doublons ({{count}})",
+    "gmailSuggestionsTab": "Suggestions Gmail ({{count}})",
+    "foundPotentialDuplicatesAlert": "{{count}} doublon(s) potentiel(s) trouvé(s).",
+    "foundNewSuggestionsAlert": "{{count}} nouvelle(s) suggestion(s) de contact trouvée(s) depuis Gmail.",
+    "gmailContactSuggestionNote": "Suggestion de contact Gmail - {{frequency}} interactions, dernier contact : {{date}}"
   },
   "errors": {
     "somethingWentWrong": "Quelque chose s'est mal passé",

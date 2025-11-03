@@ -9,6 +9,7 @@ import {
   AlertDescription,
 } from '../../ui';
 import { withComponentErrorHandling } from '../../../../utils/errorHandling';
+import { useTranslation } from '../../hooks/useTranslation';
 
 // Import decomposed components
 import DuplicateContactsPanel from './DuplicateContactsPanel';
@@ -38,6 +39,9 @@ interface ContactIntelligencePanelProps {
 const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   selectedContactId,
 }) => {
+  // Translation hook
+  const { tIntelligence } = useTranslation();
+
   // Custom hooks for business logic
   const contactEnhancement = useContactEnhancement();
   const gmailSuggestions = useGmailSuggestions();
@@ -74,7 +78,10 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       company: suggestion.additionalData?.company || '',
       jobTitle: '',
       linkedinUrl: '',
-      notes: `Gmail contact suggestion - ${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()}`,
+      notes: tIntelligence('gmailContactSuggestionNote', {
+        frequency: suggestion.frequency,
+        date: new Date(suggestion.lastContact).toLocaleDateString(),
+      }),
     };
 
     modalState.openStandardContactModal(contactFormData);
@@ -202,10 +209,14 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       <Tabs defaultValue="duplicates" className="w-full flex flex-col h-full">
         <TabsList className="grid w-full grid-cols-2 m-4 mb-0">
           <TabsTrigger value="duplicates" className="flex items-center gap-2">
-            Duplicates ({duplicateDetection.duplicates?.length || 0})
+            {tIntelligence('duplicatesTab', {
+              count: duplicateDetection.duplicates?.length || 0,
+            })}
           </TabsTrigger>
           <TabsTrigger value="gmail" className="flex items-center gap-2">
-            Gmail Suggestions ({gmailSuggestions.suggestions?.length || 0})
+            {tIntelligence('gmailSuggestionsTab', {
+              count: gmailSuggestions.suggestions?.length || 0,
+            })}
           </TabsTrigger>
         </TabsList>
 
@@ -272,15 +283,16 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           <AlertDescription>
             {(duplicateDetection.duplicates?.length || 0) > 0 && (
               <span>
-                Found {duplicateDetection.duplicates.length} potential duplicate
-                {duplicateDetection.duplicates.length !== 1 ? 's' : ''}.{' '}
+                {tIntelligence('foundPotentialDuplicatesAlert', {
+                  count: duplicateDetection.duplicates.length,
+                })}{' '}
               </span>
             )}
             {(gmailSuggestions.suggestions?.length || 0) > 0 && (
               <span>
-                Found {gmailSuggestions.suggestions.length} new contact
-                suggestion{gmailSuggestions.suggestions.length !== 1 ? 's' : ''}{' '}
-                from Gmail.
+                {tIntelligence('foundNewSuggestionsAlert', {
+                  count: gmailSuggestions.suggestions.length,
+                })}
               </span>
             )}
           </AlertDescription>

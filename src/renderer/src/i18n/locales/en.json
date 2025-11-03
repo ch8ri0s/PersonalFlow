@@ -506,7 +506,14 @@
     "contactInformation": "Contact Information",
     "additionalInformation": "Additional Information",
     "validEmails": "Please enter valid email addresses",
-    "validPhones": "Please enter valid phone numbers"
+    "validPhones": "Please enter valid phone numbers",
+    "firstNamePlaceholder": "First name",
+    "lastNamePlaceholder": "Last name",
+    "emailPlaceholder": "Email address",
+    "companyPlaceholder": "Company name",
+    "jobTitlePlaceholder": "Job title",
+    "phonePlaceholder": "Phone number",
+    "additionalNotesPlaceholder": "Additional notes"
   },
   "messages": {
     "contactCreated": "Contact created successfully",
@@ -656,7 +663,20 @@
     "loadMore": "Load More",
     "resetBlacklist": "Reset Blacklist ({{count}} dismissed)",
     "suggestionDismissed": "Suggestion dismissed",
-    "undo": "Undo"
+    "undo": "Undo",
+    "addContacts": "Add {{count}} Contacts",
+    "addingContacts": "Adding...",
+    "addAll": "Add All ({{count}})",
+    "reviewAndEdit": "Review and edit contact details below. {{included}} of {{total}} contacts will be added.",
+    "addedFromGmail": "Added from Gmail ({{frequency}} interactions, last contact: {{date}})",
+    "firstNameEmailRequired": "{{name}}: First name and email are required",
+    "someContactsFailed": "Some contacts could not be added:\\n{{errors}}",
+    "failedToAddContacts": "Failed to add contacts. Please try again.",
+    "duplicatesTab": "Duplicates ({{count}})",
+    "gmailSuggestionsTab": "Gmail Suggestions ({{count}})",
+    "foundPotentialDuplicatesAlert": "Found {{count}} potential duplicate(s).",
+    "foundNewSuggestionsAlert": "Found {{count}} new contact suggestion(s) from Gmail.",
+    "gmailContactSuggestionNote": "Gmail contact suggestion - {{frequency}} interactions, last contact: {{date}}"
   },
   "errors": {
     "somethingWentWrong": "Something went wrong",

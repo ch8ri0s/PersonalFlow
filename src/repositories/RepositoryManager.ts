@@ -6,14 +6,17 @@
 import type { DatabaseService } from '../types/services';
 import { EntityRepository } from './EntityRepository';
 import { RelationRepository } from './RelationRepository';
+import { SqliteVecRepository } from './vector/SqliteVecRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
+import { IVectorRepository } from './interfaces/IVectorRepository';
 import { logger } from '../utils/logger';
 
 export class RepositoryManager {
   private db: DatabaseService;
   private entityRepository?: IEntityRepository;
   private relationRepository?: IRelationRepository;
+  private vectorRepository?: IVectorRepository;
   private initialized = false;
 
   constructor(db: DatabaseService) {
@@ -35,6 +38,14 @@ export class RepositoryManager {
       // Initialize repositories
       this.entityRepository = new EntityRepository(this.db);
       this.relationRepository = new RelationRepository(this.db);
+
+      // Initialize vector repository if vector search is enabled
+      if (this.db.isVectorSearchEnabled && this.db.isVectorSearchEnabled()) {
+        this.vectorRepository = new SqliteVecRepository(this.db);
+        logger.info('Vector repository initialized successfully');
+      } else {
+        logger.info('Vector search not available, vector repository not initialized');
+      }
 
       this.initialized = true;
       logger.info('RepositoryManager initialized successfully');
@@ -67,6 +78,15 @@ export class RepositoryManager {
   }
 
   /**
+   * Get vector repository
+   * Returns null if vector search is not available (graceful degradation)
+   */
+  getVectorRepository(): IVectorRepository | null {
+    this.ensureInitialized();
+    return this.vectorRepository || null;
+  }
+
+  /**
    * Get all performance metrics from repositories
    */
   getAllPerformanceMetrics() {
@@ -78,6 +98,10 @@ export class RepositoryManager {
 
     if (this.relationRepository) {
       metrics.relation = this.relationRepository.getPerformanceMetrics();
+    }
+
+    if (this.vectorRepository) {
+      metrics.vector = this.vectorRepository.getPerformanceMetrics();
     }
 
     return metrics;
@@ -93,6 +117,10 @@ export class RepositoryManager {
 
     if (this.relationRepository) {
       this.relationRepository.resetPerformanceMetrics();
+    }
+
+    if (this.vectorRepository) {
+      this.vectorRepository.resetPerformanceMetrics();
     }
   }
 
@@ -110,6 +138,7 @@ export class RepositoryManager {
     this.initialized = false;
     this.entityRepository = undefined;
     this.relationRepository = undefined;
+    this.vectorRepository = undefined;
     logger.info('RepositoryManager shutdown completed');
   }
 

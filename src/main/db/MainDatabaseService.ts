@@ -4,6 +4,7 @@
  */
 
 import type BetterSqlite3 from 'better-sqlite3';
+import * as sqliteVec from 'sqlite-vec';
 import { getDatabaseConstructor } from '../../database/sqliteLoader';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
@@ -109,6 +110,7 @@ export class MainDatabaseService {
   private dbPath: string;
   private transactionDepth = 0;
   private savepoints: string[] = [];
+  private vectorSearchEnabled = false;
 
   // LRU cache for prepared statements (500 max size)
   private statementCache = new LRUCache<string, BetterSqlite3.Statement>(500);
@@ -140,7 +142,23 @@ export class MainDatabaseService {
       this._db.pragma('journal_mode = WAL');
       this._db.pragma('foreign_keys = ON');
 
-      logger.info('Database initialized successfully', { path: this.dbPath });
+      // Load sqlite-vec extension for vector search
+      try {
+        sqliteVec.load(this._db);
+        this.vectorSearchEnabled = true;
+        logger.info('sqlite-vec extension loaded successfully');
+      } catch (vecError) {
+        this.vectorSearchEnabled = false;
+        logger.warn('Failed to load sqlite-vec extension, vector search will be disabled', {
+          error: vecError instanceof Error ? vecError.message : String(vecError),
+        });
+        // Continue without vector search - graceful degradation
+      }
+
+      logger.info('Database initialized successfully', {
+        path: this.dbPath,
+        vectorSearchEnabled: this.vectorSearchEnabled,
+      });
 
       // Run pending migrations automatically
       await this.runMigrations();
@@ -533,6 +551,14 @@ export class MainDatabaseService {
   // Check if database is initialized
   isInitialized(): boolean {
     return this._db !== null;
+  }
+
+  /**
+   * Check if vector search is enabled
+   * Returns true if sqlite-vec extension loaded successfully
+   */
+  isVectorSearchEnabled(): boolean {
+    return this.vectorSearchEnabled;
   }
 }
 

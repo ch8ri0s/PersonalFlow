@@ -24,14 +24,6 @@ const ConnectorConfigSchema = z.object({
   integrationId: z.string().optional(),
 });
 
-const SyncOptionsSchema = z.object({
-  integrationId: z.string().min(1),
-  since: z.string().datetime().optional(),
-  limit: z.number().positive().optional(),
-  cursor: z.string().optional(),
-  query: z.record(z.string(), z.any()).optional(),
-});
-
 const ConnectorNameSchema = z.object({
   name: z.string().min(1),
 });
@@ -61,18 +53,12 @@ const ConnectorSourceTypeSchema = z.object({
   sourceType: z.string().min(1),
 });
 
-const ConnectorAnalyticsSchema = z.object({
-  name: z.string().min(1),
-  limit: z.number().positive().optional(),
-  days: z.number().positive().optional(),
-});
-
 /**
  * Register connector IPC handlers with factory pattern
  * @param factory IPC handler factory
  * @param services Service manager
  */
-/* eslint-disable max-lines-per-function, complexity */
+// eslint-disable-next-line max-lines-per-function
 export function registerConnectorHandlers(
   factory: IPCHandlerFactory,
   services: Services

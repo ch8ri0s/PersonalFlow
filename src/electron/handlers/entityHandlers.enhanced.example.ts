@@ -24,6 +24,7 @@ import { logIPC, structuredLogger } from '../../utils/logging';
  *
  * Pattern 1: Using withIPCMetrics wrapper (Recommended)
  */
+// eslint-disable-next-line max-lines-per-function
 export function registerEntityHandlersEnhanced(): void {
   /**
    * Create entity handler with automatic metrics
@@ -90,7 +91,7 @@ export function registerEntityHandlersEnhanced(): void {
    */
   ipcMain.handle('entity:get', async (event: IpcMainInvokeEvent, params: { id: string }) => {
     const context = createRequestContext('ipc:entity:get');
-    const startTime = performance.now();
+    const startTime = Date.now();
 
     logIPC.request('Entity get request', context, {
       channel: 'entity:get',
@@ -108,7 +109,7 @@ export function registerEntityHandlersEnhanced(): void {
         data: null,
       };
 
-      const duration = performance.now() - startTime;
+      const duration = Date.now() - startTime;
 
       // Track IPC metrics manually
       trackIPCRequest('entity:get', duration, 'success');
@@ -123,7 +124,7 @@ export function registerEntityHandlersEnhanced(): void {
 
       return result;
     } catch (error) {
-      const duration = performance.now() - startTime;
+      const duration = Date.now() - startTime;
 
       // Track error
       trackIPCRequest('entity:get', duration, 'error');

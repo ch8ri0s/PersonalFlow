@@ -4,7 +4,7 @@
  * Identifies and merges duplicate entities based on type and name,
  * preserving the oldest entity and migrating all relationships.
  */
-/* eslint-disable no-console, max-lines-per-function */
+/* eslint-disable no-console, max-lines-per-function, @typescript-eslint/no-unused-vars */
 
 import * as Database from 'better-sqlite3';
 import { join } from 'path';
@@ -148,7 +148,7 @@ async function deduplicateDevEntities(dryRun: boolean = false) {
     let relationsRemoved = 0;
     for (const dup of duplicateRelations) {
       const ids = dup.ids.split('|');
-      const keepId = ids[0];
+      const _keepId = ids[0]; // Keep first relation, remove duplicates
       const removeIds = ids.slice(1);
 
       db.prepare(`

@@ -40,8 +40,12 @@ export class RepositoryManager {
       this.relationRepository = new RelationRepository(this.db);
 
       // Initialize vector repository if vector search is enabled
-      if (this.db.isVectorSearchEnabled && this.db.isVectorSearchEnabled()) {
-        this.vectorRepository = new SqliteVecRepository(this.db);
+      // Check if database service has vector search support
+      const hasVectorSearch = typeof (this.db as any).isVectorSearchEnabled === 'function'
+        && (this.db as any).isVectorSearchEnabled();
+
+      if (hasVectorSearch) {
+        this.vectorRepository = new SqliteVecRepository(this.db as any);
         logger.info('Vector repository initialized successfully');
       } else {
         logger.info('Vector search not available, vector repository not initialized');

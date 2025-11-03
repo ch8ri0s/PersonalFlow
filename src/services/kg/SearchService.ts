@@ -379,15 +379,77 @@ export class SearchService extends BaseService {
    * Vector-based semantic search implementation
    */
   private async vectorSemanticSearch(
-    _options: SemanticSearchOptions
+    options: SemanticSearchOptions
   ): Promise<SearchResult[]> {
-    // Vector search temporarily disabled until TransformersService integration is complete
-    // TODO: Integrate with TransformersService for embeddings
-    // When re-enabled, this will:
-    // 1. Generate query embedding
-    // 2. Search for similar entities
-    // 3. Return ranked results with similarity scores
-    return [];
+    // Check if required services are available
+    if (!this.transformersService || !this.vectorRepository) {
+      logger.warn('Vector search dependencies not available, falling back to keyword search');
+      return [];
+    }
+
+    try {
+      // 1. Generate query embedding using TransformersService
+      const embeddingResult = await this.transformersService.generateEmbedding(options.query);
+
+      if (!embeddingResult.success || !embeddingResult.data) {
+        logger.warn('Failed to generate embedding for query', { query: options.query });
+        return [];
+      }
+
+      const queryEmbedding = embeddingResult.data.embedding;
+
+      // 2. Search for similar entities using VectorRepository
+      const vectorResults = await this.vectorRepository.searchSimilar(queryEmbedding, {
+        limit: options.limit || 20,
+        distanceThreshold: options.similarity_threshold ? 1 / options.similarity_threshold - 1 : undefined,
+        entityType: options.entity_types?.[0], // Use first type if multiple specified
+      });
+
+      // 3. Hydrate entities and build SearchResult objects
+      const results: SearchResult[] = [];
+
+      for (const vectorResult of vectorResults) {
+        const entity = await this.getEntityById(vectorResult.id);
+
+        if (!entity) {
+          logger.warn('Entity not found for vector result', { id: vectorResult.id });
+          continue;
+        }
+
+        // Filter by entity type if multiple types specified
+        if (options.entity_types && options.entity_types.length > 0) {
+          if (!options.entity_types.includes(entity.type as EntityType)) {
+            continue;
+          }
+        }
+
+        // Include relations if requested
+        let relations: Relation[] | undefined;
+        if (options.include_relations) {
+          relations = await this.getEntityRelations(entity.id);
+        }
+
+        results.push({
+          entity,
+          similarity: vectorResult.similarity ?? 0,
+          score: (vectorResult.similarity ?? 0) * 100, // Convert to 0-100 scale
+          relations,
+        });
+      }
+
+      logger.info('Vector semantic search completed', {
+        query: options.query,
+        resultCount: results.length,
+        avgSimilarity: results.length > 0
+          ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+          : 0,
+      });
+
+      return results;
+    } catch (error) {
+      logger.error('Vector semantic search failed', error as Error);
+      return [];
+    }
   }
 
   /**
@@ -831,32 +893,120 @@ export class SearchService extends BaseService {
     threshold: number,
     maxResults: number
   ): Promise<SearchResult[]> {
-    if (!this.vectorService) return [];
+    // Check if required services are available
+    if (!this.transformersService || !this.vectorRepository) {
+      logger.warn('Vector duplicate detection dependencies not available');
+      return [];
+    }
 
-    // Create a temporary entity for embedding generation (will be used when TransformersService is integrated)
-    // Currently unused but kept for future vector-based duplicate detection
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const _tempEntity: Entity = {
-      id: 'temp-' + Date.now(),
-      type: entityType,
-      name: properties.name || properties.full_name || 'Unknown',
-      properties,
-      confidence: 1.0,
-      source: 'duplicate_check',
-      is_current: true,
-    };
+    try {
+      // 1. Create searchable text from entity properties
+      const searchText = this.createSearchTextFromProperties(entityType, properties);
 
-    // Vector duplicate detection temporarily disabled
-    // TODO: Integrate with TransformersService for duplicate detection using _tempEntity
-    // For now, use SQL-based duplicate detection
-    const result = await this.findDuplicates({
-      entity_type: entityType,
-      properties,
-      similarity_threshold: threshold,
-      max_results: maxResults,
-    });
+      if (!searchText) {
+        logger.warn('Could not create search text for duplicate detection', { entityType, properties });
+        return [];
+      }
 
-    return result.data || [];
+      // 2. Generate embedding for the entity
+      const embeddingResult = await this.transformersService.generateEmbedding(searchText);
+
+      if (!embeddingResult.success || !embeddingResult.data) {
+        logger.warn('Failed to generate embedding for duplicate detection', { entityType });
+        return [];
+      }
+
+      const queryEmbedding = embeddingResult.data.embedding;
+
+      // 3. Search for similar entities using VectorRepository
+      // Convert similarity threshold to distance threshold
+      // similarity = 1 / (1 + distance)
+      // distance = (1 / similarity) - 1
+      const distanceThreshold = threshold > 0 ? (1 / threshold) - 1 : undefined;
+
+      const vectorResults = await this.vectorRepository.searchSimilar(queryEmbedding, {
+        limit: maxResults * 2, // Get more results to filter by type
+        distanceThreshold,
+        entityType, // Filter by entity type
+      });
+
+      // 4. Hydrate entities and build SearchResult objects
+      const results: SearchResult[] = [];
+
+      for (const vectorResult of vectorResults) {
+        const entity = await this.getEntityById(vectorResult.id);
+
+        if (!entity) {
+          continue;
+        }
+
+        // Ensure entity type matches
+        if (entity.type !== entityType) {
+          continue;
+        }
+
+        // Check if similarity meets threshold
+        const similarity = vectorResult.similarity ?? 0;
+        if (similarity >= threshold) {
+          // Identify which fields match
+          const matchingFields = this.identifyMatchingFields(properties, entity.properties);
+
+          results.push({
+            entity,
+            similarity,
+            score: similarity * 100,
+            highlights: matchingFields,
+          });
+        }
+      }
+
+      logger.info('Vector duplicate detection completed', {
+        entityType,
+        resultCount: results.length,
+        avgSimilarity: results.length > 0
+          ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+          : 0,
+      });
+
+      // Sort by similarity descending and return top results
+      return results
+        .sort((a, b) => (b.similarity || 0) - (a.similarity || 0))
+        .slice(0, maxResults);
+    } catch (error) {
+      logger.error('Vector duplicate detection failed', error as Error);
+      return [];
+    }
+  }
+
+  /**
+   * Create searchable text from entity properties for embedding generation
+   */
+  private createSearchTextFromProperties(entityType: EntityType, properties: Record<string, any>): string {
+    // Build text representation based on entity type
+    const parts: string[] = [];
+
+    if (entityType === 'Contact') {
+      if (properties.first_name) parts.push(properties.first_name);
+      if (properties.last_name) parts.push(properties.last_name);
+      if (properties.job_title) parts.push(properties.job_title);
+      if (properties.company) parts.push(properties.company);
+      if (properties.bio) parts.push(properties.bio);
+    } else if (entityType === 'Company') {
+      if (properties.name) parts.push(properties.name);
+      if (properties.description) parts.push(properties.description);
+      if (properties.industry) parts.push(properties.industry);
+      if (properties.location) parts.push(properties.location);
+    } else {
+      // Generic approach for other entity types
+      if (properties.name) parts.push(properties.name);
+      Object.values(properties).forEach((value) => {
+        if (typeof value === 'string' && value.length > 0 && value.length < 200) {
+          parts.push(value);
+        }
+      });
+    }
+
+    return parts.join(' ').trim();
   }
 
   /**

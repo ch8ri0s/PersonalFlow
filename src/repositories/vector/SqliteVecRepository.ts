@@ -74,7 +74,7 @@ export class SqliteVecRepository implements IVectorRepository {
       sql += ` ORDER BY distance ASC LIMIT ?`;
       params.push(limit);
 
-      const results = await this.db.query<{ id: string; distance: number }>(sql, params);
+      const results = await this.db.query(sql, params) as Array<{ id: string; distance: number }>;
 
       // Update metrics
       const duration = performance.now() - startTime;
@@ -140,9 +140,9 @@ export class SqliteVecRepository implements IVectorRepository {
 
   async getIndexedCount(): Promise<number> {
     try {
-      const result = await this.db.query<{ count: number }>(
+      const result = await this.db.query(
         'SELECT COUNT(*) as count FROM entities WHERE embedding IS NOT NULL AND is_current = 1'
-      );
+      ) as Array<{ count: number }>;
       return result[0]?.count || 0;
     } catch (error) {
       logger.error('Failed to get indexed count', error as Error);
@@ -152,10 +152,10 @@ export class SqliteVecRepository implements IVectorRepository {
 
   async isIndexed(id: string): Promise<boolean> {
     try {
-      const result = await this.db.query<{ count: number }>(
+      const result = await this.db.query(
         'SELECT COUNT(*) as count FROM entities WHERE id = ? AND embedding IS NOT NULL',
         [id]
-      );
+      ) as Array<{ count: number }>;
       return (result[0]?.count || 0) > 0;
     } catch (error) {
       logger.error('Failed to check if entity is indexed', error as Error);
@@ -179,7 +179,7 @@ export class SqliteVecRepository implements IVectorRepository {
   async healthCheck(): Promise<boolean> {
     try {
       // Check if sqlite-vec is loaded by calling vec_version()
-      const result = await this.db.query<{ version: string }>('SELECT vec_version() as version');
+      const result = await this.db.query('SELECT vec_version() as version') as Array<{ version: string }>;
       return !!result[0]?.version;
     } catch (error) {
       logger.warn('sqlite-vec health check failed', error as Error);

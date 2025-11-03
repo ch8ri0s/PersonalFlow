@@ -152,6 +152,7 @@ async function initializeCoreKgServices(db: MainDatabaseService): Promise<{
   await kgRelationshipService.initialize();
   logger.info('RelationshipService initialized');
 
+  // SearchService will be initialized later with TransformersService and VectorRepository
   const kgSearchService = new SearchService(db as any);
   await kgSearchService.initialize();
   logger.info('SearchService initialized');

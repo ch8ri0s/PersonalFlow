@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../ui';
+import { useTranslation } from '../../../hooks/useTranslation';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -45,6 +46,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   onSettingsChange,
   onDeleteAllData,
 }) => {
+  const { tSettings, tCommon } = useTranslation();
   const [analyticsStatus, setAnalyticsStatus] =
     useState<AnalyticsPrivacyStatus | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -112,7 +114,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
       await onDeleteAllData();
       setDeleteResult({
         success: true,
-        message: 'All application data deleted successfully.',
+        message: tSettings('allDataDeletedSuccess'),
       });
     } catch (error) {
       setDeleteResult({
@@ -141,10 +143,10 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5" />
-            Data Privacy
+            {tSettings('dataPrivacy')}
           </CardTitle>
           <CardDescription>
-            Manage your data privacy settings and security preferences
+            {tSettings('managePrivacySettings')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -152,11 +154,10 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           <div className="flex items-center justify-between">
             <div className="space-y-1">
               <Label className="text-sm font-medium">
-                Send Debug Traces & Analytics
+                {tSettings('sendDebugTraces')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                Allow sending anonymous debug traces, usage analytics, and AI
-                model performance data to help improve the application
+                {tSettings('allowDebugTracesDesc')}
               </p>
             </div>
             <Switch
@@ -169,11 +170,10 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           <div className="flex items-center justify-between">
             <div className="space-y-1">
               <Label className="text-sm font-medium">
-                Enable LLM Observability (Opik)
+                {tSettings('enableLLMObservability')}
               </Label>
               <p className="text-sm text-muted-foreground">
-                Send local LLM performance metrics to Opik for debugging and
-                monitoring. Requires OPIK_API_KEY environment variable.
+                {tSettings('opikDescription')}
               </p>
             </div>
             <Switch
@@ -188,15 +188,15 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
             <Alert>
               <Info className="h-4 w-4" />
               <AlertDescription>
-                <strong>Data being collected:</strong>
+                <strong>{tSettings('dataBeingCollected')}</strong>
                 <ul className="mt-2 ml-4 list-disc text-sm space-y-1">
-                  <li>Anonymous usage patterns (PostHog Analytics)</li>
-                  <li>LLM performance metrics (Opik tracing)</li>
-                  <li>Contact creation operation statistics</li>
-                  <li>Error reports and performance data</li>
+                  <li>{tSettings('anonymousUsagePatterns')}</li>
+                  <li>{tSettings('llmPerformanceMetrics')}</li>
+                  <li>{tSettings('contactCreationStats')}</li>
+                  <li>{tSettings('errorReportsPerformance')}</li>
                 </ul>
                 <p className="mt-2 font-medium">
-                  No personal contact data is ever sent externally.
+                  {tSettings('noPersonalDataSent')}
                 </p>
 
                 {/* Analytics Privacy Status - Only show when consent is given */}
@@ -205,21 +205,21 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                     <div className="flex items-center gap-2 mb-3">
                       <Activity className="h-4 w-4" />
                       <span className="text-sm font-medium">
-                        Privacy-Compliant Analytics Status
+                        {tSettings('privacyCompliantAnalytics')}
                       </span>
                     </div>
 
                     <div className="space-y-2 text-sm">
                       <div className="flex items-center justify-between">
-                        <span>Events (24h):</span>
-                        <span>{analyticsStatus.localEventsCount} pending</span>
+                        <span>{tSettings('events24h')}</span>
+                        <span>{tSettings('eventsPending', { count: analyticsStatus.localEventsCount })}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Data Retention:</span>
-                        <span>{analyticsStatus.dataRetentionDays} days</span>
+                        <span>{tSettings('dataRetentionLabel')}</span>
+                        <span>{tSettings('dataRetentionDays', { days: analyticsStatus.dataRetentionDays })}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Consent Given:</span>
+                        <span>{tSettings('consentGivenLabel')}</span>
                         <span className="text-muted-foreground">
                           {formatDate(analyticsStatus.consentDate)}
                         </span>
@@ -237,11 +237,10 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               <div className="space-y-1">
                 <Label className="flex items-center gap-2 text-destructive">
                   <Trash2 className="h-4 w-4" />
-                  Delete All Application Data
+                  {tSettings('deleteAllAppData')}
                 </Label>
                 <p className="text-sm text-muted-foreground">
-                  Permanently delete all your local data, contacts, settings,
-                  and monitoring data. This action cannot be undone.
+                  {tSettings('deleteAllDataDesc')}
                 </p>
               </div>
               <Button
@@ -250,7 +249,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 size="sm"
                 data-testid="delete-all-data-button"
               >
-                Delete All Data
+                {tSettings('deleteAllData')}
               </Button>
             </div>
           </div>
@@ -259,10 +258,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           <Alert>
             <Info className="h-4 w-4" />
             <AlertDescription>
-              PersonalFlow respects your privacy. All your contacts and personal
-              data remain encrypted on your device. Optional analytics contain
-              only anonymous usage patterns and AI performance metrics to help
-              us improve the app.
+              {tSettings('privacyNotice')}
             </AlertDescription>
           </Alert>
         </CardContent>
@@ -274,19 +270,18 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive" />
-              Confirm Data Deletion
+              {tSettings('confirmDataDeletion')}
             </DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete all application data? This will
-              permanently remove:
+              {tSettings('areYouSureDeleteAll')}
               <ul className="mt-2 ml-4 list-disc text-sm">
-                <li>All contacts and personal information</li>
-                <li>Application settings and preferences</li>
-                <li>AI monitoring and analytics data</li>
-                <li>Cache and temporary files</li>
+                <li>{tSettings('allContactsPersonalInfo')}</li>
+                <li>{tSettings('appSettingsPreferences')}</li>
+                <li>{tSettings('aiMonitoringAnalytics')}</li>
+                <li>{tSettings('cacheTemporaryFiles')}</li>
               </ul>
               <strong className="block mt-2">
-                This action cannot be undone.
+                {tSettings('actionCannotBeUndone')}
               </strong>
             </DialogDescription>
           </DialogHeader>
@@ -297,7 +292,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               disabled={isDeleting}
               data-testid="cancel-delete-button"
             >
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button
               variant="destructive"
@@ -305,7 +300,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               disabled={isDeleting}
               data-testid="confirm-delete-button"
             >
-              {isDeleting ? 'Deleting...' : 'Delete All Data'}
+              {isDeleting ? tSettings('deleting') : tSettings('deleteAllData')}
             </Button>
           </DialogFooter>
           {deleteResult && (
@@ -314,14 +309,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 <Alert data-testid="success-message">
                   <Info className="h-4 w-4" />
                   <AlertDescription>
-                    {deleteResult.message || 'Data deleted successfully.'}
+                    {deleteResult.message || tSettings('dataDeletedSuccess')}
                   </AlertDescription>
                 </Alert>
               ) : (
                 <Alert data-testid="error-message">
                   <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
-                    Error: {deleteResult.error}
+                    {tCommon('error')}: {deleteResult.error}
                   </AlertDescription>
                 </Alert>
               )}

@@ -669,7 +669,8 @@
     "gmailSuggestionsTab": "Suggestions Gmail ({{count}})",
     "foundPotentialDuplicatesAlert": "{{count}} doublon(s) potentiel(s) trouvé(s).",
     "foundNewSuggestionsAlert": "{{count}} nouvelle(s) suggestion(s) de contact trouvée(s) depuis Gmail.",
-    "gmailContactSuggestionNote": "Suggestion de contact Gmail - {{frequency}} interactions, dernier contact : {{date}}"
+    "gmailContactSuggestionNote": "Suggestion de contact Gmail - {{frequency}} interactions, dernier contact : {{date}}",
+    "refresh": "Actualiser"
   },
   "errors": {
     "somethingWentWrong": "Quelque chose s'est mal passé",

@@ -301,6 +301,14 @@ These services provide specialized functionality used by the core services:
    - Transaction isolation
    - Deadlock prevention
 
+6. **OpikService** - LLM Observability and Tracing
+   - LLM operation tracking and monitoring
+   - Trace and span management
+   - REST API integration with Opik server
+   - Automatic retry with exponential backoff
+   - Privacy-compliant consent tracking
+   - Performance metrics for AI/ML workflows
+
 ## Service Initialization Order
 
 Services must be initialized in dependency order:
@@ -316,8 +324,9 @@ Services must be initialized in dependency order:
 8. HTMLParserService (content processing)
 9. IntelligenceService (depends on all above)
 10. SettingsService (depends on EntityService)
-11. UserService (depends on EntityService)
-12. WorkflowService (orchestrates all services)
+11. OpikService (depends on EntityService, SettingsService for consent tracking)
+12. UserService (depends on EntityService)
+13. WorkflowService (orchestrates all services)
 ```
 
 ---
@@ -371,6 +380,15 @@ All IPC channels follow the `kg:service:method` pattern:
 'kg:intelligence:enrich' → IntelligenceService.enrichContactData()
 'kg:intelligence:suggest' → IntelligenceService.suggestConnections()
 'kg:intelligence:observe' → IntelligenceService.addObservation()
+
+// Opik observability operations
+'kg:opik:startTrace' → OpikService.startTrace()
+'kg:opik:endTrace' → OpikService.endTrace()
+'kg:opik:trackLLM' → OpikService.trackLLMCall()
+'kg:opik:trackVector' → OpikService.trackVectorOperation()
+'kg:opik:trackSearch' → OpikService.trackSearchOperation()
+'kg:opik:getMetrics' → OpikService.getMetrics()
+'kg:opik:revokeConsent' → OpikService.revokeConsent()
 ```
 
 ---

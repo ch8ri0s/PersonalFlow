@@ -9,7 +9,6 @@ export { Sidebar } from './sidebar';
 // Export contact-related components
 export { default as ContactList } from './ContactList';
 export { AddContactModal } from './AddContactModal';
-export { EditContactModal } from './EditContactModal';
 
 // Export company-related components
 export { default as CompaniesTable } from './CompaniesTable';

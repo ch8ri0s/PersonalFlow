@@ -11,6 +11,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useEntityNavigation } from '../hooks/useEntityNavigation';
 import { useEntityNotes } from '../hooks/useEntityNotes';
+import { StreamlinedContactModal } from '../components/contact/StreamlinedContactModal';
 import {
   UserPlus,
   Edit,
@@ -42,7 +43,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '../ui';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
@@ -72,6 +72,7 @@ const ContactDetail: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   // Navigation using custom hook
   const {
@@ -152,8 +153,8 @@ const ContactDetail: React.FC = () => {
   };
 
   const handleEdit = () => {
-    // TODO: Open edit modal
-    logger.info('Edit contact:', { contactId: id });
+    setIsEditModalOpen(true);
+    logger.info('Opening edit modal for contact:', { contactId: id });
   };
 
   const handleDeleteConfirm = async () => {
@@ -206,7 +207,10 @@ const ContactDetail: React.FC = () => {
 
   if (!contact) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 space-y-4" data-testid="contact-detail-not-found">
+      <div
+        className="flex flex-col items-center justify-center h-96 space-y-4"
+        data-testid="contact-detail-not-found"
+      >
         <div className="text-muted-foreground">{t('contacts.notFound')}</div>
       </div>
     );
@@ -284,7 +288,10 @@ const ContactDetail: React.FC = () => {
                   src={contact.avatarUrl || undefined}
                   alt={fullName}
                 />
-                <AvatarFallback className="text-lg bg-muted" data-testid="contact-avatar-fallback">
+                <AvatarFallback
+                  className="text-lg bg-muted"
+                  data-testid="contact-avatar-fallback"
+                >
                   {getInitials(contact)}
                 </AvatarFallback>
               </Avatar>
@@ -298,20 +305,39 @@ const ContactDetail: React.FC = () => {
         </DetailPageHeader>
 
         {/* Tabs */}
-        <div className="flex-1 overflow-auto p-6" data-testid="contact-detail-content">
-          <Tabs value={activeTab} onValueChange={setActiveTab} data-testid="contact-detail-tabs">
-            <TabsList className="grid w-full grid-cols-3 mb-6" data-testid="contact-tabs-list">
-              <TabsTrigger value="information" data-testid="contact-tab-information">
+        <div
+          className="flex-1 overflow-auto p-6"
+          data-testid="contact-detail-content"
+        >
+          <Tabs
+            value={activeTab}
+            onValueChange={setActiveTab}
+            data-testid="contact-detail-tabs"
+          >
+            <TabsList
+              className="grid w-full grid-cols-3 mb-6"
+              data-testid="contact-tabs-list"
+            >
+              <TabsTrigger
+                value="information"
+                data-testid="contact-tab-information"
+              >
                 {t('contacts.information')}
               </TabsTrigger>
-              <TabsTrigger value="company" data-testid="contact-tab-company">{t('contacts.company')}</TabsTrigger>
+              <TabsTrigger value="company" data-testid="contact-tab-company">
+                {t('contacts.company')}
+              </TabsTrigger>
               <TabsTrigger value="notes" data-testid="contact-tab-notes">
                 {t('contacts.notes')} ({notes.length})
               </TabsTrigger>
             </TabsList>
 
             {/* Information Tab */}
-            <TabsContent value="information" className="space-y-6" data-testid="contact-information-tab">
+            <TabsContent
+              value="information"
+              className="space-y-6"
+              data-testid="contact-information-tab"
+            >
               <Card data-testid="contact-information-card">
                 <CardHeader>
                   <h2 className="text-lg font-semibold">
@@ -332,8 +358,14 @@ const ContactDetail: React.FC = () => {
 
                   {/* Location */}
                   {contact.location && (
-                    <div className="flex items-start space-x-3" data-testid="contact-location">
-                      <MapPin className="h-5 w-5 text-muted-foreground mt-0.5" aria-hidden="true" />
+                    <div
+                      className="flex items-start space-x-3"
+                      data-testid="contact-location"
+                    >
+                      <MapPin
+                        className="h-5 w-5 text-muted-foreground mt-0.5"
+                        aria-hidden="true"
+                      />
                       <div>
                         <p className="text-sm font-medium text-muted-foreground">
                           {t('companies.location')}
@@ -359,9 +391,16 @@ const ContactDetail: React.FC = () => {
                       <p className="text-sm font-medium text-muted-foreground mb-2">
                         {t('contacts.tags')}
                       </p>
-                      <div className="flex flex-wrap gap-2" data-testid="contact-tags-list">
+                      <div
+                        className="flex flex-wrap gap-2"
+                        data-testid="contact-tags-list"
+                      >
                         {contact.tags.map((tag: string, index: number) => (
-                          <Badge key={index} variant="outline" data-testid={`contact-tag-${index}`}>
+                          <Badge
+                            key={index}
+                            variant="outline"
+                            data-testid={`contact-tag-${index}`}
+                          >
                             {tag}
                           </Badge>
                         ))}
@@ -372,10 +411,18 @@ const ContactDetail: React.FC = () => {
               </Card>
 
               {/* Employment History */}
-              <EmploymentHistoryCard contactId={id || ''} t={t} data-testid="contact-employment-history" />
+              <EmploymentHistoryCard
+                contactId={id || ''}
+                t={t}
+                data-testid="contact-employment-history"
+              />
 
               {/* Interaction Timeline */}
-              <InteractionTimeline contactId={id || ''} t={t} data-testid="contact-interaction-timeline" />
+              <InteractionTimeline
+                contactId={id || ''}
+                t={t}
+                data-testid="contact-interaction-timeline"
+              />
 
               {/* Metadata */}
               <Card data-testid="contact-metadata-card">
@@ -430,8 +477,14 @@ const ContactDetail: React.FC = () => {
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="flex items-start space-x-3" data-testid="contact-company-name">
-                      <Building2 className="h-5 w-5 text-muted-foreground mt-0.5" aria-hidden="true" />
+                    <div
+                      className="flex items-start space-x-3"
+                      data-testid="contact-company-name"
+                    >
+                      <Building2
+                        className="h-5 w-5 text-muted-foreground mt-0.5"
+                        aria-hidden="true"
+                      />
                       <div>
                         <p className="text-sm font-medium text-muted-foreground">
                           {t('contacts.companyName')}
@@ -447,8 +500,14 @@ const ContactDetail: React.FC = () => {
                     </div>
 
                     {contact.jobTitle && (
-                      <div className="flex items-start space-x-3" data-testid="contact-company-position">
-                        <Briefcase className="h-5 w-5 text-muted-foreground mt-0.5" aria-hidden="true" />
+                      <div
+                        className="flex items-start space-x-3"
+                        data-testid="contact-company-position"
+                      >
+                        <Briefcase
+                          className="h-5 w-5 text-muted-foreground mt-0.5"
+                          aria-hidden="true"
+                        />
                         <div>
                           <p className="text-sm font-medium text-muted-foreground">
                             {t('contacts.position')}
@@ -524,7 +583,9 @@ const ContactDetail: React.FC = () => {
             <AlertDialogHeader>
               <AlertDialogTitle>{t('contacts.deleteContact')}</AlertDialogTitle>
               <AlertDialogDescription>
-                {t('contacts.deleteConfirmation', { name: getDisplayName(contact) })}
+                {t('contacts.deleteConfirmation', {
+                  name: getDisplayName(contact),
+                })}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -541,6 +602,47 @@ const ContactDetail: React.FC = () => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        {/* Edit Contact Modal */}
+        {isEditModalOpen && contact && (
+          <StreamlinedContactModal
+            open={isEditModalOpen}
+            onOpenChange={(open) => {
+              if (!open) {
+                setIsEditModalOpen(false);
+              }
+            }}
+            onSuccess={(result) => {
+              logger.info('Contact updated successfully', { result });
+              setIsEditModalOpen(false);
+              // Refetch contact details
+              window.kg.entity.get({ id: id! }).then((response) => {
+                if (response.success && response.data) {
+                  setContact(response.data as Contact);
+                }
+              });
+            }}
+            mode="simple"
+            isEditMode={true}
+            contactId={contact.id}
+            initialData={{
+              firstName: contact.firstName,
+              lastName: contact.lastName,
+              jobTitle: contact.jobTitle || undefined,
+              company: contact.company || undefined,
+              notes: contact.notes || undefined,
+              emails: contact.emails?.map((e: any) => ({
+                value: e.email,
+                isPrimary: e.isPrimary,
+              })),
+              phones: contact.phones?.map((p: any) => ({
+                value: p.phone,
+                isPrimary: p.isPrimary,
+              })),
+              linkedinUrl: contact.linkedin || undefined,
+            }}
+          />
+        )}
       </div>
     </ErrorBoundary>
   );

@@ -15,6 +15,8 @@ import type { Entity, EntityType } from './EntityService';
 import type { Relation } from './RelationshipService';
 import type { OpikService } from './integrations/OpikService';
 import { RequestContext } from '../../types/RequestContext';
+import type { TransformersService } from './TransformersService';
+import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 
 // Import metrics and logging
 import { trackSearchOperation } from '../../utils/metrics';
@@ -105,6 +107,8 @@ export interface CompanyDashboardItem {
 export class SearchService extends BaseService {
   private vectorService?: VectorService;
   private opikService?: OpikService;
+  private transformersService?: TransformersService;
+  private vectorRepository?: IVectorRepository;
   private stmtCache: Map<string, any> = new Map();
   private allowedOrderColumns: Set<string> = new Set([
     'name',
@@ -118,11 +122,15 @@ export class SearchService extends BaseService {
   constructor(
     db: DatabaseService,
     vectorService?: VectorService,
-    opikService?: OpikService
+    opikService?: OpikService,
+    transformersService?: TransformersService,
+    vectorRepository?: IVectorRepository
   ) {
     super('SearchService', db);
     this.vectorService = vectorService;
     this.opikService = opikService;
+    this.transformersService = transformersService;
+    this.vectorRepository = vectorRepository;
   }
 
   protected async initializeService(): Promise<void> {

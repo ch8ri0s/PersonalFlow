@@ -68,7 +68,10 @@ interface UseConnectorsReturn {
   isConnected: (connectorName: string) => boolean;
 
   // Actions
-  connect: (connectorName: string, credentials?: Record<string, string>) => Promise<void>;
+  connect: (
+    connectorName: string,
+    credentials?: Record<string, string>
+  ) => Promise<void>;
   disconnect: (connectorName: string) => Promise<void>;
   testConnection: (connectorName: string) => Promise<boolean>;
   refresh: (connectorName: string) => Promise<void>;
@@ -86,11 +89,16 @@ interface UseConnectorsReturn {
  * Hook for managing all data connectors
  * Provides unified interface for connector discovery, authentication, and monitoring
  */
+// eslint-disable-next-line max-lines-per-function -- Complex hook managing connector lifecycle requires multiple callbacks
 export const useConnectors = (): UseConnectorsReturn => {
   const [connectors, setConnectors] = useState<ConnectorMetadata[]>([]);
   const [stats, setStats] = useState<ConnectorStats | null>(null);
-  const [statuses, setStatuses] = useState<Map<string, ConnectorStatus>>(new Map());
-  const [analytics, setAnalytics] = useState<Map<string, ConnectorAnalytics>>(new Map());
+  const [statuses, setStatuses] = useState<Map<string, ConnectorStatus>>(
+    new Map()
+  );
+  const [analytics, setAnalytics] = useState<Map<string, ConnectorAnalytics>>(
+    new Map()
+  );
   const [isLoading, setIsLoading] = useState(false);
 
   const toast = useToast();
@@ -107,7 +115,10 @@ export const useConnectors = (): UseConnectorsReturn => {
         logger.info('[useConnectors] Loaded connectors:', result.data);
         setConnectors(result.data);
       } else {
-        logger.error('[useConnectors] Failed to load connectors:', result.error);
+        logger.error(
+          '[useConnectors] Failed to load connectors:',
+          result.error
+        );
       }
     } catch (error) {
       logger.error('[useConnectors] Error loading connectors:', error as Error);
@@ -132,37 +143,47 @@ export const useConnectors = (): UseConnectorsReturn => {
   /**
    * Load status for a specific connector
    */
-  const loadStatus = useCallback(async (connectorName: string, integrationId?: string) => {
-    try {
-      // For now, use legacy handlers until all services are migrated
-      let result;
+  const loadStatus = useCallback(
+    async (connectorName: string, integrationId?: string) => {
+      try {
+        // Use unified connector API for all connectors
+        if (!integrationId) {
+          logger.debug(
+            `[useConnectors] No integration ID provided for ${connectorName}`
+          );
+          return;
+        }
 
-      if (connectorName === 'gmail') {
-        result = await window.kg.invoke('gmail:getStatus', {});
-      } else if (connectorName === 'linkedin') {
-        result = await window.kg.invoke('linkedin:getStatus', {});
-      } else if (integrationId) {
-        result = await window.electron.invoke('connector:is-authenticated', {
-          name: connectorName,
-          integrationId,
-        });
+        const result = await window.electron.invoke(
+          'connector:is-authenticated',
+          {
+            name: connectorName,
+            integrationId,
+          }
+        );
+
+        if (result && result.success) {
+          const status: ConnectorStatus = {
+            connectorName,
+            connected: result.data?.connected || result.data === true,
+            integrationId,
+            userEmail: result.data?.email,
+            lastSync: result.data?.lastSync
+              ? new Date(result.data.lastSync)
+              : undefined,
+          };
+
+          setStatuses((prev) => new Map(prev).set(connectorName, status));
+        }
+      } catch (error) {
+        logger.error(
+          `[useConnectors] Error loading status for ${connectorName}:`,
+          error as Error
+        );
       }
-
-      if (result && result.success) {
-        const status: ConnectorStatus = {
-          connectorName,
-          connected: result.data?.connected || result.data === true,
-          integrationId,
-          userEmail: result.data?.email,
-          lastSync: result.data?.lastSync ? new Date(result.data.lastSync) : undefined,
-        };
-
-        setStatuses((prev) => new Map(prev).set(connectorName, status));
-      }
-    } catch (error) {
-      logger.error(`[useConnectors] Error loading status for ${connectorName}:`, error as Error);
-    }
-  }, []);
+    },
+    []
+  );
 
   /**
    * Load analytics for a specific connector
@@ -176,8 +197,10 @@ export const useConnectors = (): UseConnectorsReturn => {
       if (result.success && result.data) {
         setAnalytics((prev) => new Map(prev).set(connectorName, result.data));
       }
-    } catch (error) {
-      logger.debug(`[useConnectors] Analytics not available for ${connectorName}`);
+    } catch {
+      logger.debug(
+        `[useConnectors] Analytics not available for ${connectorName}`
+      );
     }
   }, []);
 
@@ -187,10 +210,7 @@ export const useConnectors = (): UseConnectorsReturn => {
   const loadAll = useCallback(async () => {
     setIsLoading(true);
     try {
-      await Promise.all([
-        loadConnectors(),
-        loadStats(),
-      ]);
+      await Promise.all([loadConnectors(), loadStats()]);
 
       // Load status for each discovered connector
       const statusPromises = connectors.map((connector) =>
@@ -219,30 +239,24 @@ export const useConnectors = (): UseConnectorsReturn => {
         // Update loading state
         setStatuses((prev) => {
           const updated = new Map(prev);
-          const current = updated.get(connectorName) || { connectorName, connected: false };
+          const current = updated.get(connectorName) || {
+            connectorName,
+            connected: false,
+          };
           updated.set(connectorName, { ...current, isLoading: true });
           return updated;
         });
 
-        let result;
-
-        if (credentials) {
-          // Use connector API
-          result = await window.electron.invoke('connector:authenticate', {
-            name: connectorName,
-            credentials,
-          });
-        } else {
-          // Use legacy OAuth flow
-          if (connectorName === 'gmail') {
-            result = await window.kg.invoke('gmail:startOAuth', {});
-          } else if (connectorName === 'linkedin') {
-            result = await window.kg.invoke('linkedin:startOAuth', {});
-          }
-        }
+        // Use unified connector API for all connectors
+        const result = await window.electron.invoke('connector:authenticate', {
+          name: connectorName,
+          credentials,
+        });
 
         if (result && result.success) {
-          logger.info(`[useConnectors] ${connectorName} connected successfully`);
+          logger.info(
+            `[useConnectors] ${connectorName} connected successfully`
+          );
           await loadStatus(connectorName, result.data?.integration_id);
 
           toast.success(`${connectorName} connected`, {
@@ -252,12 +266,18 @@ export const useConnectors = (): UseConnectorsReturn => {
           throw new Error(result?.error || 'Connection failed');
         }
       } catch (error) {
-        logger.error(`[useConnectors] Failed to connect ${connectorName}:`, error as Error);
+        logger.error(
+          `[useConnectors] Failed to connect ${connectorName}:`,
+          error as Error
+        );
 
         // Update error state
         setStatuses((prev) => {
           const updated = new Map(prev);
-          const current = updated.get(connectorName) || { connectorName, connected: false };
+          const current = updated.get(connectorName) || {
+            connectorName,
+            connected: false,
+          };
           updated.set(connectorName, {
             ...current,
             isLoading: false,
@@ -324,10 +344,15 @@ export const useConnectors = (): UseConnectorsReturn => {
           throw new Error(result?.error || 'Disconnection failed');
         }
       } catch (error) {
-        logger.error(`[useConnectors] Failed to disconnect ${connectorName}:`, error as Error);
+        logger.error(
+          `[useConnectors] Failed to disconnect ${connectorName}:`,
+          error as Error
+        );
         toast.error(`Failed to disconnect ${connectorName}`, {
           description:
-            error instanceof Error ? error.message : 'An unexpected error occurred',
+            error instanceof Error
+              ? error.message
+              : 'An unexpected error occurred',
         });
         throw error;
       }
@@ -346,14 +371,20 @@ export const useConnectors = (): UseConnectorsReturn => {
           return false;
         }
 
-        const result = await window.electron.invoke('connector:test-connection', {
-          name: connectorName,
-          integrationId: status.integrationId,
-        });
+        const result = await window.electron.invoke(
+          'connector:test-connection',
+          {
+            name: connectorName,
+            integrationId: status.integrationId,
+          }
+        );
 
         return result.success && result.data?.healthy;
       } catch (error) {
-        logger.error(`[useConnectors] Connection test failed for ${connectorName}:`, error as Error);
+        logger.error(
+          `[useConnectors] Connection test failed for ${connectorName}:`,
+          error as Error
+        );
         return false;
       }
     },
@@ -375,10 +406,15 @@ export const useConnectors = (): UseConnectorsReturn => {
           description: 'Integration status has been updated',
         });
       } catch (error) {
-        logger.error(`[useConnectors] Failed to refresh ${connectorName}:`, error as Error);
+        logger.error(
+          `[useConnectors] Failed to refresh ${connectorName}:`,
+          error as Error
+        );
         toast.error(`Failed to refresh ${connectorName}`, {
           description:
-            error instanceof Error ? error.message : 'An unexpected error occurred',
+            error instanceof Error
+              ? error.message
+              : 'An unexpected error occurred',
         });
         throw error;
       }

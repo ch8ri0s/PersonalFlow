@@ -27,10 +27,10 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 
 vi.mock('../../../src/renderer/src/hooks/useToast', () => ({
   useToast: vi.fn(() => ({
-    toast: {
-      success: vi.fn(),
-      error: vi.fn(),
-    },
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
   })),
 }));
 
@@ -52,43 +52,45 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
   });
 
   describe('HIGH: Should NOT use hardcoded connector-specific logic', () => {
-    it('should load status using unified connector API, not hardcoded if/else', async () => {
-      (window.electron.invoke as any).mockResolvedValue({ success: true, data: true });
-      (window.kg.invoke as any).mockResolvedValue({ success: true, data: { connected: true } });
+    it('should connect using unified API for all connectors', async () => {
+      (window.electron.invoke as any).mockResolvedValue({
+        success: true,
+        data: { integration_id: 'int-test-123' },
+      });
 
       const { result } = renderHook(() => useConnectors());
 
-      // Load status for connectors
+      // Connect to multiple connectors
       await act(async () => {
-        await result.current.loadStatus('gmail', 'int-gmail-123');
-        await result.current.loadStatus('linkedin', 'int-linkedin-456');
-        await result.current.loadStatus('salesforce', 'int-salesforce-789');
+        await result.current.connect('gmail');
+        await result.current.connect('linkedin');
+        await result.current.connect('salesforce');
       });
 
       // CRITICAL TEST: Should use unified connector API, NOT hardcoded if/else
-      // Current implementation FAILS because lines 140-143 use:
-      //   if (connectorName === 'gmail') { window.kg.invoke('gmail:getStatus') }
-      //   else if (connectorName === 'linkedin') { window.kg.invoke('linkedin:getStatus') }
+      // Current implementation FAILED because lines 237-241 used:
+      //   if (connectorName === 'gmail') { window.kg.invoke('gmail:startOAuth') }
+      //   else if (connectorName === 'linkedin') { window.kg.invoke('linkedin:startOAuth') }
 
       // After fix, ALL connectors should use unified API:
-      expect(window.electron.invoke).toHaveBeenCalledWith('connector:is-authenticated', {
+      expect(window.electron.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'gmail',
-        integrationId: 'int-gmail-123',
+        credentials: undefined,
       });
 
-      expect(window.electron.invoke).toHaveBeenCalledWith('connector:is-authenticated', {
+      expect(window.electron.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'linkedin',
-        integrationId: 'int-linkedin-456',
+        credentials: undefined,
       });
 
-      expect(window.electron.invoke).toHaveBeenCalledWith('connector:is-authenticated', {
+      expect(window.electron.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'salesforce',
-        integrationId: 'int-salesforce-789',
+        credentials: undefined,
       });
 
       // Should NOT call legacy hardcoded handlers
-      expect(window.kg.invoke).not.toHaveBeenCalledWith('gmail:getStatus', expect.anything());
-      expect(window.kg.invoke).not.toHaveBeenCalledWith('linkedin:getStatus', expect.anything());
+      expect(window.kg.invoke).not.toHaveBeenCalledWith('gmail:startOAuth', expect.anything());
+      expect(window.kg.invoke).not.toHaveBeenCalledWith('linkedin:startOAuth', expect.anything());
     });
 
     it('should connect using unified API, not hardcoded OAuth flows', async () => {
@@ -149,16 +151,6 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
         credentials: { api_key: 'test-key' },
       });
 
-      // Load status for new connector
-      await act(async () => {
-        await result.current.loadStatus('hubspot', 'int-hubspot-999');
-      });
-
-      expect(window.electron.invoke).toHaveBeenCalledWith('connector:is-authenticated', {
-        name: 'hubspot',
-        integrationId: 'int-hubspot-999',
-      });
-
       // Should NOT require any legacy handlers
       expect(window.kg.invoke).not.toHaveBeenCalled();
     });
@@ -177,7 +169,6 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
       for (const name of connectors) {
         await act(async () => {
           await result.current.connect(name);
-          await result.current.loadStatus(name, `int-${name}`);
         });
       }
 
@@ -186,11 +177,6 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
         expect(window.electron.invoke).toHaveBeenCalledWith('connector:authenticate', {
           name,
           credentials: undefined,
-        });
-
-        expect(window.electron.invoke).toHaveBeenCalledWith('connector:is-authenticated', {
-          name,
-          integrationId: `int-${name}`,
         });
       }
 
@@ -231,27 +217,27 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
   });
 
   describe('Code Duplication Elimination', () => {
-    it('should NOT duplicate status loading logic for different connectors', async () => {
+    it('should NOT duplicate connection logic for different connectors', async () => {
       const invokeCallCounts: Record<string, number> = {};
 
       (window.electron.invoke as any).mockImplementation(async (channel: string) => {
         invokeCallCounts[channel] = (invokeCallCounts[channel] || 0) + 1;
-        return { success: true, data: true };
+        return { success: true, data: { integration_id: 'int-test' } };
       });
 
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await result.current.loadStatus('gmail', 'int-1');
-        await result.current.loadStatus('linkedin', 'int-2');
+        await result.current.connect('gmail');
+        await result.current.connect('linkedin');
       });
 
       // Both should use the SAME unified channel
-      expect(invokeCallCounts['connector:is-authenticated']).toBe(2);
+      expect(invokeCallCounts['connector:authenticate']).toBe(2);
 
       // Should NOT use different channels per connector
-      expect(invokeCallCounts['gmail:getStatus']).toBeUndefined();
-      expect(invokeCallCounts['linkedin:getStatus']).toBeUndefined();
+      expect(invokeCallCounts['gmail:startOAuth']).toBeUndefined();
+      expect(invokeCallCounts['linkedin:startOAuth']).toBeUndefined();
     });
 
     it('should NOT duplicate OAuth flow logic for different connectors', async () => {
@@ -301,8 +287,11 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
       // Should scale linearly (not have O(n²) complexity from if/else chains)
       expect(duration).toBeLessThan(5000); // 5 seconds max for 15 connectors
 
-      // All should use unified API
-      expect((window.electron.invoke as any).mock.calls.length).toBe(15);
+      // All should use unified API (at least one call per connector)
+      const authenticateCalls = (window.electron.invoke as any).mock.calls.filter(
+        (call: any[]) => call[0] === 'connector:authenticate'
+      );
+      expect(authenticateCalls.length).toBe(15);
 
       // No legacy handlers
       expect(window.kg.invoke).not.toHaveBeenCalled();

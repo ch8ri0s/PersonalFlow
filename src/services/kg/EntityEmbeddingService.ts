@@ -451,4 +451,238 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
       isAvailable: this.isAvailable(),
     };
   }
+
+  /**
+   * Update embedding status for an entity
+   * @param entityId - Entity ID
+   * @param status - New status ('none' | 'pending' | 'ready' | 'failed')
+   */
+  async updateEmbeddingStatus(
+    entityId: string,
+    status: 'none' | 'pending' | 'ready' | 'failed'
+  ): Promise<void> {
+    try {
+      const stmt = (this.db as any).db.prepare(`
+        UPDATE entities
+        SET embedding_status = ?,
+            updated_at = ?
+        WHERE id = ?
+      `);
+
+      stmt.run(status, new Date().toISOString(), entityId);
+
+      logger.debug('Embedding status updated', {
+        entityId,
+        status,
+      });
+    } catch (error) {
+      logger.error('Failed to update embedding status', error as Error, {
+        entityId,
+        status,
+      });
+    }
+  }
+
+  /**
+   * Track embedding generation error for debugging and retry
+   * @param entityId - Entity ID
+   * @param entityType - Entity type
+   * @param error - Error that occurred
+   */
+  async trackEmbeddingError(
+    entityId: string,
+    entityType: EntityType,
+    error: Error
+  ): Promise<void> {
+    try {
+      const db = (this.db as any).db;
+
+      // Check if error entry already exists
+      const existingStmt = db.prepare(`
+        SELECT id, attempt_count FROM embeddings_errors
+        WHERE entity_id = ?
+      `);
+
+      const existing = existingStmt.get(entityId) as any;
+
+      if (existing) {
+        // Update existing error entry
+        const updateStmt = db.prepare(`
+          UPDATE embeddings_errors
+          SET error_message = ?,
+              error_stack = ?,
+              attempt_count = ?,
+              last_attempt_at = CURRENT_TIMESTAMP
+          WHERE entity_id = ?
+        `);
+
+        updateStmt.run(
+          error.message,
+          error.stack || null,
+          existing.attempt_count + 1,
+          entityId
+        );
+
+        logger.debug('Embedding error updated', {
+          entityId,
+          attemptCount: existing.attempt_count + 1,
+        });
+      } else {
+        // Create new error entry
+        const insertStmt = db.prepare(`
+          INSERT INTO embeddings_errors (
+            id, entity_id, entity_type, error_message, error_stack,
+            attempt_count, created_at, last_attempt_at
+          ) VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        `);
+
+        const errorId = `emb-err-${entityId}-${Date.now()}`;
+        insertStmt.run(
+          errorId,
+          entityId,
+          entityType,
+          error.message,
+          error.stack || null
+        );
+
+        logger.debug('Embedding error tracked', {
+          entityId,
+          entityType,
+          errorId,
+        });
+      }
+    } catch (trackError) {
+      logger.error('Failed to track embedding error', trackError as Error, {
+        entityId,
+        entityType,
+        originalError: error.message,
+      });
+    }
+  }
+
+  /**
+   * Get embedding metrics for monitoring
+   */
+  async getEmbeddingMetrics(): Promise<{
+    totalGenerated: number;
+    totalFailed: number;
+    failureRate: number;
+    pendingCount: number;
+  }> {
+    try {
+      const db = (this.db as any).db;
+
+      // Count entities by status
+      const statusStmt = db.prepare(`
+        SELECT
+          COUNT(CASE WHEN embedding_status = 'ready' THEN 1 END) as ready_count,
+          COUNT(CASE WHEN embedding_status = 'failed' THEN 1 END) as failed_count,
+          COUNT(CASE WHEN embedding_status = 'pending' THEN 1 END) as pending_count
+        FROM entities
+        WHERE type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
+      `);
+
+      const statusResult = statusStmt.get() as any;
+
+      const totalGenerated = statusResult.ready_count || 0;
+      const totalFailed = statusResult.failed_count || 0;
+      const pendingCount = statusResult.pending_count || 0;
+      const total = totalGenerated + totalFailed;
+
+      const failureRate = total > 0 ? (totalFailed / total) * 100 : 0;
+
+      return {
+        totalGenerated,
+        totalFailed,
+        failureRate: Math.round(failureRate * 100) / 100,
+        pendingCount,
+      };
+    } catch (error) {
+      logger.error('Failed to get embedding metrics', error as Error);
+      return {
+        totalGenerated: 0,
+        totalFailed: 0,
+        failureRate: 0,
+        pendingCount: 0,
+      };
+    }
+  }
+
+  /**
+   * Get entities with failed embeddings for retry
+   * @param limit - Maximum number of failed entities to return
+   */
+  async getFailedEmbeddings(limit = 100): Promise<Entity[]> {
+    try {
+      const stmt = (this.db as any).db.prepare(`
+        SELECT e.*
+        FROM entities e
+        LEFT JOIN embeddings_errors ee ON e.id = ee.entity_id
+        WHERE e.embedding_status = 'failed'
+          AND e.is_current = 1
+          AND e.type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
+        ORDER BY COALESCE(ee.attempt_count, 0) ASC, e.created_at DESC
+        LIMIT ?
+      `);
+
+      const rows = stmt.all(limit) as any[];
+
+      // Convert rows to Entity objects
+      return rows.map((row) => ({
+        id: row.id,
+        type: row.type,
+        name: row.name,
+        properties: JSON.parse(row.properties || '{}'),
+        embedding: row.embedding,
+        confidence: row.confidence,
+        source: row.source,
+        is_current: Boolean(row.is_current),
+        created_at: row.created_at ? new Date(row.created_at) : undefined,
+        updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+        created_by: row.created_by,
+        updated_by: row.updated_by,
+      }));
+    } catch (error) {
+      logger.error('Failed to get failed embeddings', error as Error);
+      return [];
+    }
+  }
+
+  /**
+   * Retry failed embeddings (background job)
+   */
+  async retryFailedEmbeddings(): Promise<{
+    attempted: number;
+    succeeded: number;
+    failed: number;
+  }> {
+    const failedEntities = await this.getFailedEmbeddings(100);
+
+    const result = {
+      attempted: failedEntities.length,
+      succeeded: 0,
+      failed: 0,
+    };
+
+    logger.info('Retrying failed embeddings', {
+      count: failedEntities.length,
+    });
+
+    for (const entity of failedEntities) {
+      try {
+        // Queue for retry with low priority
+        await this.queueEmbeddingGeneration(entity, 'low');
+        result.succeeded++;
+      } catch (error) {
+        logger.error('Failed to queue embedding retry', error as Error, {
+          entityId: entity.id,
+        });
+        result.failed++;
+      }
+    }
+
+    logger.info('Failed embeddings retry completed', result);
+
+    return result;
+  }
 }

@@ -26,7 +26,8 @@ export interface Services {
   postHogAnalyticsService: any | null; // PostHog analytics integration
   gmailService: any | null; // Gmail integration
   linkedInService: any | null; // LinkedIn integration
-  analyticsService: any | null; // Analytics service
+  analyticsService: any | null; // Analytics service (general)
+  connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
 }
 
 /**

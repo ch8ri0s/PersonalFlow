@@ -8,11 +8,7 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
 import { connectorRegistry } from '../../../services/kg/integrations/connectors';
-import { ConnectorAnalyticsService } from '../../../services/kg/integrations/connectors/ConnectorAnalyticsService';
 import type { SyncOptions } from '../../../services/kg/integrations/connectors/types';
-
-// Analytics service instance (will be initialized when handlers are registered)
-let analyticsService: ConnectorAnalyticsService | null = null;
 
 /**
  * Zod schemas for request validation
@@ -65,13 +61,8 @@ export function registerConnectorHandlers(
 ): void {
   logger.info('Registering connector IPC handlers with factory');
 
-  // Initialize analytics service if database provided
-  if (services.db && !analyticsService) {
-    analyticsService = new ConnectorAnalyticsService(services.db);
-    analyticsService.initialize().catch(error => {
-      logger.error('Failed to initialize analytics service:', error);
-    });
-  }
+  // Get analytics service from dependency injection
+  const analyticsService = services.connectorAnalytics;
 
   // Connector: List all connectors
   factory.register({
@@ -93,7 +84,9 @@ export function registerConnectorHandlers(
     schema: ConnectorSourceTypeSchema,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      const connectors = connectorRegistry.listConnectorsByType(params.sourceType);
+      const connectors = connectorRegistry.listConnectorsByType(
+        params.sourceType
+      );
       return {
         success: true,
         data: connectors,
@@ -129,7 +122,8 @@ export function registerConnectorHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (config: z.infer<typeof ConnectorConfigSchema>) => {
       // Cast to ConnectorConfig since Zod has already validated the types
-      const validConfig = config as any as import('../../../services/kg/integrations/connectors/types').ConnectorConfig;
+      const validConfig =
+        config as any as import('../../../services/kg/integrations/connectors/types').ConnectorConfig;
       return await connectorRegistry.validateConfig(validConfig);
     },
   });
@@ -149,7 +143,9 @@ export function registerConnectorHandlers(
       }
 
       // Cast credentials since Zod has validated Record<string, string>
-      return await connector.authenticate(params.credentials as Record<string, string>);
+      return await connector.authenticate(
+        params.credentials as Record<string, string>
+      );
     },
   });
 
@@ -167,7 +163,9 @@ export function registerConnectorHandlers(
         };
       }
 
-      const authenticated = await connector.isAuthenticated(params.integrationId);
+      const authenticated = await connector.isAuthenticated(
+        params.integrationId
+      );
       return {
         success: true,
         data: authenticated,
@@ -388,7 +386,10 @@ export function registerConnectorHandlers(
         };
       }
 
-      const syncs = await analyticsService.getRecentSyncs(params.name, params.limit);
+      const syncs = await analyticsService.getRecentSyncs(
+        params.name,
+        params.limit
+      );
       return {
         success: true,
         data: syncs,
@@ -412,7 +413,10 @@ export function registerConnectorHandlers(
         };
       }
 
-      const trends = await analyticsService.getPerformanceTrends(params.name, params.days);
+      const trends = await analyticsService.getPerformanceTrends(
+        params.name,
+        params.days
+      );
       return {
         success: true,
         data: trends,
@@ -421,11 +425,4 @@ export function registerConnectorHandlers(
   });
 
   logger.info('Connector IPC handlers registered with factory');
-}
-
-/**
- * Export analytics service for recording sync events
- */
-export function getAnalyticsService(): ConnectorAnalyticsService | null {
-  return analyticsService;
 }

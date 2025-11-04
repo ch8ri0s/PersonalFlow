@@ -5,30 +5,24 @@
  */
 
 import { logger } from '../../../../utils/logger';
-import type { IDataConnector, ConnectorMetadata, ConnectorConfig, ValidationResult } from './types';
+import type {
+  IDataConnector,
+  ConnectorMetadata,
+  ConnectorConfig,
+  ValidationResult,
+} from './types';
 import type { ServiceResult } from '../../../../types/services';
 
 /**
  * ConnectorRegistry manages all available data connectors
- * Singleton pattern ensures consistent connector management across the application
+ * Uses dependency injection pattern for better testability and flexibility
  */
 export class ConnectorRegistry {
-  private static instance: ConnectorRegistry | null = null;
   private connectors: Map<string, IDataConnector> = new Map();
   private initialized = false;
 
-  private constructor() {
-    // Private constructor for singleton
-  }
-
-  /**
-   * Get the singleton instance
-   */
-  static getInstance(): ConnectorRegistry {
-    if (!ConnectorRegistry.instance) {
-      ConnectorRegistry.instance = new ConnectorRegistry();
-    }
-    return ConnectorRegistry.instance;
+  constructor() {
+    // Public constructor for dependency injection
   }
 
   /**
@@ -91,7 +85,9 @@ export class ConnectorRegistry {
    * List all available connectors
    */
   listConnectors(): ConnectorMetadata[] {
-    return Array.from(this.connectors.values()).map((connector) => connector.metadata);
+    return Array.from(this.connectors.values()).map(
+      (connector) => connector.metadata
+    );
   }
 
   /**
@@ -106,16 +102,23 @@ export class ConnectorRegistry {
   /**
    * Get connectors supporting specific capabilities
    */
-  findConnectorsByCapability(capability: keyof ConnectorMetadata['capabilities']): ConnectorMetadata[] {
-    return Array.from(this.connectors.values())
-      .filter((connector) => connector.metadata.capabilities[capability])
-      .map((connector) => connector.metadata);
+  findConnectorsByCapability(
+    capability: keyof ConnectorMetadata['capabilities']
+  ): ConnectorMetadata[] {
+    return (
+      Array.from(this.connectors.values())
+        // eslint-disable-next-line security/detect-object-injection -- capability is type-safe enum
+        .filter((connector) => connector.metadata.capabilities[capability])
+        .map((connector) => connector.metadata)
+    );
   }
 
   /**
    * Validate a connector configuration
    */
-  async validateConfig(config: ConnectorConfig): Promise<ServiceResult<ValidationResult>> {
+  async validateConfig(
+    config: ConnectorConfig
+  ): Promise<ServiceResult<ValidationResult>> {
     try {
       const connector = this.getConnector(config.connectorName);
       if (!connector) {
@@ -160,7 +163,9 @@ export class ConnectorRegistry {
     for (const connector of connectors) {
       const { sourceType, authMethod, capabilities } = connector.metadata;
 
+      // eslint-disable-next-line security/detect-object-injection -- sourceType and authMethod are controlled enum values
       bySourceType[sourceType] = (bySourceType[sourceType] || 0) + 1;
+      // eslint-disable-next-line security/detect-object-injection -- sourceType and authMethod are controlled enum values
       byAuthMethod[authMethod] = (byAuthMethod[authMethod] || 0) + 1;
 
       if (capabilities.supportsRealTimeSync) withRealTimeSync++;
@@ -183,14 +188,8 @@ export class ConnectorRegistry {
     this.connectors.clear();
     logger.info('Cleared all connectors from registry');
   }
-
-  /**
-   * Reset singleton instance (for testing)
-   */
-  static reset(): void {
-    ConnectorRegistry.instance = null;
-  }
 }
 
-// Export singleton instance
-export const connectorRegistry = ConnectorRegistry.getInstance();
+// Export a default instance for backward compatibility
+// Applications should inject their own instance instead
+export const connectorRegistry = new ConnectorRegistry();

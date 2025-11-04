@@ -754,6 +754,7 @@
     "confirmMerge": "Confirm Merge"
   },
   "errors": {
+    "error": "Error:",
     "somethingWentWrong": "Something went wrong",
     "unexpectedError": "An unexpected error occurred",
     "errorOccurredTryAgain": "An error occurred. Please try again.",

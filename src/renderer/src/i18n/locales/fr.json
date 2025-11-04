@@ -747,6 +747,7 @@
     "confirmMerge": "Confirmer la Fusion"
   },
   "errors": {
+    "error": "Erreur :",
     "somethingWentWrong": "Quelque chose s'est mal passé",
     "unexpectedError": "Une erreur inattendue s'est produite",
     "errorOccurredTryAgain": "Une erreur s'est produite. Veuillez réessayer.",

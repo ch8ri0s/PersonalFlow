@@ -138,7 +138,8 @@ export class MainDatabaseService {
       const DatabaseConstructor = getDatabaseConstructor();
       this._db = new DatabaseConstructor(this.dbPath);
       this._db.pragma('journal_mode = WAL');
-      this._db.pragma('foreign_keys = ON');
+      // TODO: Explicitly disable foreign keys to test TDD workflow
+      this._db.pragma('foreign_keys = OFF');
 
       logger.info('Database initialized successfully', { path: this.dbPath });
 

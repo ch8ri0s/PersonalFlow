@@ -1,3 +1,7 @@
+/* eslint-disable max-lines-per-function */
+/* eslint-disable complexity */
+/* eslint-disable security/detect-object-injection */
+/* global performance */
 /**
  * EntityCRUDService - Core CRUD Operations
  *
@@ -12,9 +16,8 @@
 import { BaseService } from '../BaseService';
 import { ValidationService } from './ValidationService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
-import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
-import { trackKGOperation, trackCacheMetrics } from '../../utils/metrics';
+import { trackKGOperation } from '../../utils/metrics';
 import { logService, structuredLogger } from '../../utils/logging';
 import { RequestContext } from '../../types/RequestContext';
 import { LRUCache } from 'lru-cache';

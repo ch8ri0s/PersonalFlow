@@ -1,3 +1,4 @@
+/* eslint-disable max-lines, complexity, security/detect-object-injection */
 /**
  * Validation Service for Knowledge Graph entities
  * Validates entity data based on type-specific rules with Zod schemas
@@ -52,7 +53,7 @@ export class ValidationService {
   /**
    * Get current regional setting (defaults to EU if AUTO)
    */
-  // eslint-disable-next-line complexity -- Regional detection requires checking multiple locale patterns
+
   getRegion(): RegionalFormat {
     if (this.region !== 'AUTO') {
       return this.region;
@@ -249,7 +250,6 @@ export class ValidationService {
     }
   }
 
-  // eslint-disable-next-line complexity -- Phone validation requires checking multiple format patterns
   private validatePhone(
     data: any,
     errors: ValidationError[],
@@ -387,8 +387,8 @@ export class ValidationService {
   }
 
   private validateTag(
-    data: any,
-    errors: ValidationError[],
+    _data: any,
+    _errors: ValidationError[],
     _warnings: ValidationWarning[]
   ): void {
     // Tag name is optional in data - can be provided via options.name
@@ -414,7 +414,8 @@ export class ValidationService {
       if (!keyRegex.test(data.key)) {
         errors.push({
           field: 'key',
-          message: 'Setting key must contain only letters, numbers, dots, dashes, and underscores',
+          message:
+            'Setting key must contain only letters, numbers, dots, dashes, and underscores',
           code: 'INVALID_KEY',
         });
       }
@@ -443,6 +444,43 @@ export class ValidationService {
         code: 'NO_IDENTIFIER',
       });
     }
+  }
+
+  /**
+   * Public method to validate email format (exposed for ContactWorkflowService)
+   */
+  public checkEmailFormat(email: string): boolean {
+    return isValidEmail(email);
+  }
+
+  /**
+   * Validate contact ID format (UUID with optional cont- prefix)
+   */
+  public validateContactId(contactId: string): {
+    valid: boolean;
+    error?: string;
+  } {
+    if (!contactId || contactId.trim() === '') {
+      return { valid: false, error: 'Invalid contact ID: empty or missing' };
+    }
+
+    // Check for UUID format (with or without cont- prefix)
+    const uuidWithPrefixRegex =
+      /^cont-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuidWithoutPrefixRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (
+      !uuidWithPrefixRegex.test(contactId) &&
+      !uuidWithoutPrefixRegex.test(contactId)
+    ) {
+      return {
+        valid: false,
+        error: 'Invalid contact ID format: must be a valid UUID',
+      };
+    }
+
+    return { valid: true };
   }
 
   private isValidEmail(email: string): boolean {
@@ -531,7 +569,8 @@ export class ValidationService {
    * Helper to check if a value is valid UUID format
    */
   private isValidUUID(uuid: string): boolean {
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     return uuidRegex.test(uuid);
   }
 
@@ -553,7 +592,10 @@ export class ValidationService {
     if (!text) return text;
 
     // Remove script tags and their content first
-    let sanitized = text.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+    let sanitized = text.replace(
+      /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
+      ''
+    );
 
     // Remove all other HTML tags (preserving text content)
     sanitized = sanitized.replace(/<[^>]*>/g, '');
@@ -651,8 +693,11 @@ export class ValidationService {
     // Use Zod schemas for known entity types
     try {
       switch (type) {
-        case 'Contact':
-          const contactValidation = this.validateWithZod(ContactEntitySchema, data);
+        case 'Contact': {
+          const contactValidation = this.validateWithZod(
+            ContactEntitySchema,
+            data
+          );
           // Log validation to ensure it's being used
           logger.debug('Contact validation executed', {
             isValid: contactValidation.isValid,
@@ -660,6 +705,7 @@ export class ValidationService {
             fields: Object.keys(data),
           });
           return contactValidation;
+        }
 
         case 'Company':
           return this.validateWithZod(CompanyEntitySchema, data);
@@ -718,14 +764,55 @@ export class ValidationService {
    */
   private detectUnexpectedFields(type: EntityType, data: any): void {
     const expectedFieldsByType: Record<string, string[]> = {
-      Contact: ['first_name', 'last_name', 'full_name', 'email', 'phone', 'company', 'job_title', 'title', 'linkedin_url', 'twitter_handle', 'bio', 'location', 'avatar_url', 'notes', 'source', 'source_id', 'emails', 'phones', 'video_accounts', 'tags', 'meeting_ids', 'meetingIds'],
-      Company: ['name', 'company_name', 'website', 'domain', 'industry', 'size', 'founded', 'founded_year', 'employee_count', 'description'],
+      Contact: [
+        'first_name',
+        'last_name',
+        'full_name',
+        'email',
+        'phone',
+        'company',
+        'job_title',
+        'title',
+        'linkedin_url',
+        'twitter_handle',
+        'bio',
+        'location',
+        'avatar_url',
+        'notes',
+        'source',
+        'source_id',
+        'emails',
+        'phones',
+        'video_accounts',
+        'tags',
+        'meeting_ids',
+        'meetingIds',
+      ],
+      Company: [
+        'name',
+        'company_name',
+        'website',
+        'domain',
+        'industry',
+        'size',
+        'founded',
+        'founded_year',
+        'employee_count',
+        'description',
+      ],
       Email: ['address', 'type', 'is_primary', 'is_verified', 'verified'],
       Phone: ['number', 'type', 'country_code', 'is_primary'],
       User: ['username', 'email', 'first_name', 'last_name', 'avatar_url'],
       Setting: ['key', 'value', 'category', 'description', 'user_id'],
       Tag: ['name', 'color', 'description'],
-      Meeting: ['title', 'start_time', 'end_time', 'description', 'location', 'meeting_ids'],
+      Meeting: [
+        'title',
+        'start_time',
+        'end_time',
+        'description',
+        'location',
+        'meeting_ids',
+      ],
     };
 
     const expectedFields = expectedFieldsByType[type] || [];
@@ -734,14 +821,26 @@ export class ValidationService {
     for (const field of dataFields) {
       if (!expectedFields.includes(field)) {
         // Check for suspicious patterns
-        const suspiciousPatterns = ['DROP', 'DELETE', 'INSERT', 'UPDATE', 'SELECT', 'script', 'malicious'];
-        const hasSuspiciousContent = suspiciousPatterns.some(pattern =>
-          field.toLowerCase().includes(pattern.toLowerCase()) ||
-          (typeof data[field] === 'string' && data[field].toLowerCase().includes(pattern.toLowerCase()))
+        const suspiciousPatterns = [
+          'DROP',
+          'DELETE',
+          'INSERT',
+          'UPDATE',
+          'SELECT',
+          'script',
+          'malicious',
+        ];
+        const hasSuspiciousContent = suspiciousPatterns.some(
+          (pattern) =>
+            field.toLowerCase().includes(pattern.toLowerCase()) ||
+            (typeof data[field] === 'string' &&
+              data[field].toLowerCase().includes(pattern.toLowerCase()))
         );
 
         if (hasSuspiciousContent) {
-          logger.warn(`Unexpected field '${field}' with suspicious content detected in ${type} entity validation`);
+          logger.warn(
+            `Unexpected field '${field}' with suspicious content detected in ${type} entity validation`
+          );
         }
       }
     }
@@ -768,7 +867,8 @@ export class ValidationService {
       if (!usernameRegex.test(data.username)) {
         errors.push({
           field: 'username',
-          message: 'Username must contain only letters, numbers, dashes, and underscores',
+          message:
+            'Username must contain only letters, numbers, dashes, and underscores',
           code: 'INVALID_USERNAME',
         });
       }

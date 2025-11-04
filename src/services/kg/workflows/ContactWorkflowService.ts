@@ -369,14 +369,17 @@ export class ContactWorkflowService extends BaseService {
               error: contactResult.error,
               fullResult: contactResult,
             });
-            throw new DatabaseError(`Failed to create contact entity: ${contactResult.error || 'Unknown error'}`, {
-              contactData: {
-                firstName: contact_data.first_name,
-                lastName: contact_data.last_name,
-              },
-              operation: 'createContact',
-              error: contactResult.error,
-            });
+            throw new DatabaseError(
+              `Failed to create contact entity: ${contactResult.error || 'Unknown error'}`,
+              {
+                contactData: {
+                  firstName: contact_data.first_name,
+                  lastName: contact_data.last_name,
+                },
+                operation: 'createContact',
+                error: contactResult.error,
+              }
+            );
           }
 
           result.contact = contactResult.data;
@@ -387,10 +390,11 @@ export class ContactWorkflowService extends BaseService {
               traceId!,
               'create_relations'
             );
-            const relations = await this.contactRelationService.createContactRelations(
-              result.contact,
-              user_id
-            );
+            const relations =
+              await this.contactRelationService.createContactRelations(
+                result.contact,
+                user_id
+              );
             result.created_relations = relations;
             await this.opikService?.endSpan(relationsSpan!);
           }
@@ -438,6 +442,121 @@ export class ContactWorkflowService extends BaseService {
     );
 
     try {
+      // PHASE 1: ALL VALIDATION (before transaction)
+      // Normalize options to handle null/undefined arrays
+      const normalizedOptions = {
+        ...options,
+        add_emails: options.add_emails || [],
+        add_phones: options.add_phones || [],
+        add_video_accounts: options.add_video_accounts || [],
+        remove_emails: options.remove_emails || [],
+        remove_phones: options.remove_phones || [],
+        remove_video_accounts: options.remove_video_accounts || [],
+        update_emails: options.update_emails || [],
+        update_phones: options.update_phones || [],
+        update_video_accounts: options.update_video_accounts || [],
+      };
+
+      // Validate contactId format first
+      const idValidation = this.validationService.validateContactId(contactId);
+      if (!idValidation.valid) {
+        await this.opikService?.endTrace(
+          traceId!,
+          undefined,
+          idValidation.error
+        );
+        return {
+          success: false,
+          error: idValidation.error!,
+          data: undefined,
+        };
+      }
+
+      // Validate email addresses in add_emails
+      if (normalizedOptions.add_emails.length > 0) {
+        for (const emailData of normalizedOptions.add_emails) {
+          if (
+            !emailData.address ||
+            !this.validationService.checkEmailFormat(emailData.address)
+          ) {
+            await this.opikService?.endTrace(
+              traceId!,
+              undefined,
+              `Invalid email address: ${emailData.address}`
+            );
+            return {
+              success: false,
+              error: `Invalid email address: ${emailData.address || 'missing'}`,
+              data: undefined,
+            };
+          }
+        }
+      }
+
+      // Validate phone numbers in add_phones
+      if (normalizedOptions.add_phones.length > 0) {
+        for (const phoneData of normalizedOptions.add_phones) {
+          const phoneValidation = await this.validationService.validateEntity(
+            'Phone',
+            phoneData
+          );
+          if (!phoneValidation.success) {
+            await this.opikService?.endTrace(
+              traceId!,
+              undefined,
+              `Invalid phone number: ${phoneValidation.error}`
+            );
+            return {
+              success: false,
+              error: `Invalid phone number: ${phoneValidation.error}`,
+              data: undefined,
+            };
+          }
+        }
+      }
+
+      // Validate video platform types in add_video_accounts
+      if (normalizedOptions.add_video_accounts.length > 0) {
+        const validPlatforms = [
+          'zoom',
+          'teams',
+          'google_meet',
+          'webex',
+          'other',
+        ];
+        for (const videoData of normalizedOptions.add_video_accounts) {
+          if (!validPlatforms.includes(videoData.platform)) {
+            await this.opikService?.endTrace(
+              traceId!,
+              undefined,
+              `Invalid video platform: ${videoData.platform}`
+            );
+            return {
+              success: false,
+              error: `Invalid video platform: ${videoData.platform}. Must be one of: ${validPlatforms.join(', ')}`,
+              data: undefined,
+            };
+          }
+        }
+      }
+
+      // Check for duplicate primary email
+      const primaryEmailValidation = await this.validatePrimaryEmailAddition(
+        contactId,
+        normalizedOptions.add_emails,
+        traceId
+      );
+      if (!primaryEmailValidation.valid) {
+        return {
+          success: false,
+          error: primaryEmailValidation.error!,
+          data: undefined,
+        };
+      }
+
+      // PHASE 2: Transaction (all validation passed)
+      // Use normalizedOptions instead of options
+      const updatedOptions = normalizedOptions;
       // Use TransactionManager for atomic updates
       const result = await this.transactionManager.withTransaction(
         async (_tx) => {
@@ -452,7 +571,7 @@ export class ContactWorkflowService extends BaseService {
           };
 
           // 1. Update contact entity properties if provided
-          if (options.contact_data) {
+          if (updatedOptions.contact_data) {
             const updateSpan = await this.opikService?.startSpan(
               traceId!,
               'update_contact_entity'
@@ -460,8 +579,8 @@ export class ContactWorkflowService extends BaseService {
 
             const contactUpdate = await this.entityService.updateEntity({
               id: contactId,
-              data: options.contact_data,
-              userId: options.user_id,
+              data: updatedOptions.contact_data,
+              userId: updatedOptions.user_id,
             });
 
             await this.opikService?.endSpan(updateSpan!);
@@ -506,40 +625,53 @@ export class ContactWorkflowService extends BaseService {
           );
 
           // Add new emails
-          if (options.add_emails) {
-            for (const emailData of options.add_emails) {
-              const emailEntity = await this.contactRelationService.createEmailEntity(
-                emailData,
-                options.user_id
-              );
+          if (
+            updatedOptions.add_emails &&
+            updatedOptions.add_emails.length > 0
+          ) {
+            for (const emailData of updatedOptions.add_emails) {
+              const emailEntity =
+                await this.contactRelationService.createEmailEntity(
+                  emailData,
+                  updatedOptions.user_id
+                );
               updateResult.entities_added.push(emailEntity);
 
-              const relation = await this.contactRelationService.createContactRelation(
-                contactId,
-                emailEntity.id,
-                'has_email',
-                {
-                  is_primary: emailData.is_primary || false,
-                  type: emailData.type || 'work',
-                },
-                options.user_id
-              );
+              const relation =
+                await this.contactRelationService.createContactRelation(
+                  contactId,
+                  emailEntity.id,
+                  'has_email',
+                  {
+                    is_primary: emailData.is_primary || false,
+                    type: emailData.type || 'work',
+                  },
+                  updatedOptions.user_id
+                );
               updateResult.relations_added.push(relation);
             }
           }
 
           // Remove emails
-          if (options.remove_emails) {
-            for (const emailId of options.remove_emails) {
-              await this.contactRelationService.removeContactRelation(contactId, emailId, 'has_email');
+          if (
+            updatedOptions.remove_emails &&
+            updatedOptions.remove_emails.length > 0
+          ) {
+            for (const emailId of updatedOptions.remove_emails) {
+              await this.contactRelationService.removeContactRelation(
+                contactId,
+                emailId,
+                'has_email'
+              );
               updateResult.relations_removed.push(emailId);
 
               // Check if email is orphaned (no other relationships)
-              const isOrphaned = await this.contactRelationService.isEntityOrphaned(emailId);
+              const isOrphaned =
+                await this.contactRelationService.isEntityOrphaned(emailId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: emailId,
-                  userId: options.user_id,
+                  userId: updatedOptions.user_id,
                 });
                 updateResult.entities_removed.push(emailId);
               }
@@ -547,8 +679,11 @@ export class ContactWorkflowService extends BaseService {
           }
 
           // Update email properties
-          if (options.update_emails) {
-            for (const emailUpdate of options.update_emails) {
+          if (
+            updatedOptions.update_emails &&
+            updatedOptions.update_emails.length > 0
+          ) {
+            for (const emailUpdate of updatedOptions.update_emails) {
               await this.contactRelationService.updateContactRelationProperties(
                 contactId,
                 emailUpdate.id,
@@ -568,39 +703,52 @@ export class ContactWorkflowService extends BaseService {
           );
 
           // Add new phones
-          if (options.add_phones) {
-            for (const phoneData of options.add_phones) {
-              const phoneEntity = await this.contactRelationService.createPhoneEntity(
-                phoneData,
-                options.user_id
-              );
+          if (
+            updatedOptions.add_phones &&
+            updatedOptions.add_phones.length > 0
+          ) {
+            for (const phoneData of updatedOptions.add_phones) {
+              const phoneEntity =
+                await this.contactRelationService.createPhoneEntity(
+                  phoneData,
+                  updatedOptions.user_id
+                );
               updateResult.entities_added.push(phoneEntity);
 
-              const relation = await this.contactRelationService.createContactRelation(
-                contactId,
-                phoneEntity.id,
-                'has_phone',
-                {
-                  is_primary: phoneData.is_primary || false,
-                  type: phoneData.type || 'work',
-                },
-                options.user_id
-              );
+              const relation =
+                await this.contactRelationService.createContactRelation(
+                  contactId,
+                  phoneEntity.id,
+                  'has_phone',
+                  {
+                    is_primary: phoneData.is_primary || false,
+                    type: phoneData.type || 'work',
+                  },
+                  updatedOptions.user_id
+                );
               updateResult.relations_added.push(relation);
             }
           }
 
           // Remove phones
-          if (options.remove_phones) {
-            for (const phoneId of options.remove_phones) {
-              await this.contactRelationService.removeContactRelation(contactId, phoneId, 'has_phone');
+          if (
+            updatedOptions.remove_phones &&
+            updatedOptions.remove_phones.length > 0
+          ) {
+            for (const phoneId of updatedOptions.remove_phones) {
+              await this.contactRelationService.removeContactRelation(
+                contactId,
+                phoneId,
+                'has_phone'
+              );
               updateResult.relations_removed.push(phoneId);
 
-              const isOrphaned = await this.contactRelationService.isEntityOrphaned(phoneId);
+              const isOrphaned =
+                await this.contactRelationService.isEntityOrphaned(phoneId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: phoneId,
-                  userId: options.user_id,
+                  userId: updatedOptions.user_id,
                 });
                 updateResult.entities_removed.push(phoneId);
               }
@@ -608,8 +756,11 @@ export class ContactWorkflowService extends BaseService {
           }
 
           // Update phone properties
-          if (options.update_phones) {
-            for (const phoneUpdate of options.update_phones) {
+          if (
+            updatedOptions.update_phones &&
+            updatedOptions.update_phones.length > 0
+          ) {
+            for (const phoneUpdate of updatedOptions.update_phones) {
               await this.contactRelationService.updateContactRelationProperties(
                 contactId,
                 phoneUpdate.id,
@@ -629,31 +780,39 @@ export class ContactWorkflowService extends BaseService {
           );
 
           // Add new video accounts
-          if (options.add_video_accounts) {
-            for (const videoData of options.add_video_accounts) {
-              const videoEntity = await this.contactRelationService.createVideoAccountEntity(
-                videoData,
-                options.user_id
-              );
+          if (
+            updatedOptions.add_video_accounts &&
+            updatedOptions.add_video_accounts.length > 0
+          ) {
+            for (const videoData of updatedOptions.add_video_accounts) {
+              const videoEntity =
+                await this.contactRelationService.createVideoAccountEntity(
+                  videoData,
+                  updatedOptions.user_id
+                );
               updateResult.entities_added.push(videoEntity);
 
-              const relation = await this.contactRelationService.createContactRelation(
-                contactId,
-                videoEntity.id,
-                'has_video_account',
-                {
-                  is_primary: videoData.is_primary || false,
-                  type: videoData.type || 'work',
-                },
-                options.user_id
-              );
+              const relation =
+                await this.contactRelationService.createContactRelation(
+                  contactId,
+                  videoEntity.id,
+                  'has_video_account',
+                  {
+                    is_primary: videoData.is_primary || false,
+                    type: videoData.type || 'work',
+                  },
+                  updatedOptions.user_id
+                );
               updateResult.relations_added.push(relation);
             }
           }
 
           // Remove video accounts
-          if (options.remove_video_accounts) {
-            for (const videoId of options.remove_video_accounts) {
+          if (
+            updatedOptions.remove_video_accounts &&
+            updatedOptions.remove_video_accounts.length > 0
+          ) {
+            for (const videoId of updatedOptions.remove_video_accounts) {
               await this.contactRelationService.removeContactRelation(
                 contactId,
                 videoId,
@@ -661,11 +820,12 @@ export class ContactWorkflowService extends BaseService {
               );
               updateResult.relations_removed.push(videoId);
 
-              const isOrphaned = await this.contactRelationService.isEntityOrphaned(videoId);
+              const isOrphaned =
+                await this.contactRelationService.isEntityOrphaned(videoId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: videoId,
-                  userId: options.user_id,
+                  userId: updatedOptions.user_id,
                 });
                 updateResult.entities_removed.push(videoId);
               }
@@ -673,8 +833,11 @@ export class ContactWorkflowService extends BaseService {
           }
 
           // Update video account properties
-          if (options.update_video_accounts) {
-            for (const videoUpdate of options.update_video_accounts) {
+          if (
+            updatedOptions.update_video_accounts &&
+            updatedOptions.update_video_accounts.length > 0
+          ) {
+            for (const videoUpdate of updatedOptions.update_video_accounts) {
               // Update entity properties
               await this.entityService.updateEntity({
                 id: videoUpdate.id,
@@ -682,7 +845,7 @@ export class ContactWorkflowService extends BaseService {
                   personal_link: videoUpdate.personal_link,
                   display_name: videoUpdate.display_name,
                 },
-                userId: options.user_id,
+                userId: updatedOptions.user_id,
               });
 
               // Update relation properties
@@ -718,5 +881,69 @@ export class ContactWorkflowService extends BaseService {
         data: undefined,
       };
     }
+  }
+
+  /**
+   * Check if contact already has a primary email
+   * Used to prevent duplicate primary emails
+   */
+  private async checkForDuplicatePrimaryEmail(
+    contactId: string
+  ): Promise<boolean> {
+    try {
+      const relationsResult = await this.relationshipService.queryRelations({
+        from_entity_id: contactId,
+      });
+
+      if (relationsResult.success && relationsResult.data) {
+        const emailRelations = relationsResult.data.filter(
+          (r: any) =>
+            r.relation_type === 'has_email' && r.properties?.is_primary === true
+        );
+        return emailRelations.length > 0;
+      }
+
+      return false;
+    } catch (error) {
+      logger.error('Error checking for duplicate primary email', {
+        contactId,
+        error,
+      });
+      return false; // Fail open to avoid blocking legitimate operations
+    }
+  }
+
+  /**
+   * Validate that adding primary emails won't create duplicates
+   */
+  private async validatePrimaryEmailAddition(
+    contactId: string,
+    addEmails: ContactUpdateOptions['add_emails'],
+    traceId?: string
+  ): Promise<{ valid: boolean; error?: string }> {
+    if (!addEmails || addEmails.length === 0) {
+      return { valid: true };
+    }
+
+    const hasPrimaryEmail = addEmails.some((email) => email.is_primary);
+    if (!hasPrimaryEmail) {
+      return { valid: true };
+    }
+
+    const hasPrimary = await this.checkForDuplicatePrimaryEmail(contactId);
+    if (hasPrimary) {
+      await this.opikService?.endTrace(
+        traceId!,
+        undefined,
+        'Cannot add primary email: primary email already exists'
+      );
+      return {
+        valid: false,
+        error:
+          'Cannot add primary email: primary email already exists for this contact',
+      };
+    }
+
+    return { valid: true };
   }
 }

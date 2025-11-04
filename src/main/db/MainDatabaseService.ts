@@ -138,8 +138,7 @@ export class MainDatabaseService {
       const DatabaseConstructor = getDatabaseConstructor();
       this._db = new DatabaseConstructor(this.dbPath);
       this._db.pragma('journal_mode = WAL');
-      // TODO: Explicitly disable foreign keys to test TDD workflow
-      this._db.pragma('foreign_keys = OFF');
+      this._db.pragma('foreign_keys = ON');
 
       logger.info('Database initialized successfully', { path: this.dbPath });
 
@@ -184,6 +183,14 @@ export class MainDatabaseService {
 
   async close(): Promise<void> {
     if (this._db) {
+      // Perform WAL checkpoint (TRUNCATE) to merge WAL into main database
+      try {
+        this._db.pragma('wal_checkpoint(TRUNCATE)');
+        logger.debug('WAL checkpoint completed');
+      } catch (error) {
+        logger.warn('Failed to checkpoint WAL on close', error as Error);
+      }
+
       this._db.close();
       this._db = null;
       logger.info('Database closed');

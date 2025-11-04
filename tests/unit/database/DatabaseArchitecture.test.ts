@@ -12,11 +12,14 @@
  * - Migration tracking
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { join } from 'path';
 import { homedir, tmpdir } from 'os';
 import Database from 'better-sqlite3';
 import { existsSync, unlinkSync } from 'fs';
+import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
+import { paths } from '../../../src/electron/appSetup';
+import { getMigrationDbPath } from '../../../src/database/migrationCli';
 
 describe('Database Architecture - Path Configuration', () => {
   describe('Canonical Database Paths', () => {
@@ -25,8 +28,9 @@ describe('Database Architecture - Path Configuration', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
 
-      // Import paths (dynamic to pick up env change)
-      const { paths } = require('../../../src/electron/appSetup');
+      // Re-import paths to pick up env change
+      vi.resetModules();
+      const { paths: freshPaths } = require('../../../src/electron/appSetup');
 
       const expectedPath = join(
         homedir(),
@@ -36,17 +40,19 @@ describe('Database Architecture - Path Configuration', () => {
         'database.db'
       );
 
-      expect(paths.dbPath).toBe(expectedPath);
+      expect(freshPaths.dbPath).toBe(expectedPath);
 
       // Cleanup
       process.env.NODE_ENV = originalEnv;
+      vi.resetModules();
     });
 
     it('should use database-dev.db for development environment', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'development';
 
-      const { paths } = require('../../../src/electron/appSetup');
+      vi.resetModules();
+      const { paths: freshPaths } = require('../../../src/electron/appSetup');
 
       const expectedPath = join(
         homedir(),
@@ -56,9 +62,10 @@ describe('Database Architecture - Path Configuration', () => {
         'database-dev.db'
       );
 
-      expect(paths.dbPath).toBe(expectedPath);
+      expect(freshPaths.dbPath).toBe(expectedPath);
 
       process.env.NODE_ENV = originalEnv;
+      vi.resetModules();
     });
 
     it('should support custom DB_PATH override for migrations', () => {
@@ -66,16 +73,12 @@ describe('Database Architecture - Path Configuration', () => {
       process.env.DB_PATH = customPath;
 
       // Migration CLI should respect DB_PATH
-      const { getMigrationDbPath } = require('../../../src/database/migrationCli');
-
       expect(getMigrationDbPath()).toBe(customPath);
 
       delete process.env.DB_PATH;
     });
 
     it('should use correct case-sensitive path (PersonalFlow not personalflow)', () => {
-      const { paths } = require('../../../src/electron/appSetup');
-
       expect(paths.dbPath).toContain('PersonalFlow');
       expect(paths.dbPath).not.toContain('personalflow');
     });
@@ -101,8 +104,6 @@ describe('Database Architecture - MainDatabaseService', () => {
 
   describe('Initialization', () => {
     it('should initialize with WAL mode enabled', async () => {
-      const { MainDatabaseService } = require('../../../src/main/db/MainDatabaseService');
-
       db = new MainDatabaseService(testDbPath);
       await db.initialize();
 
@@ -112,7 +113,6 @@ describe('Database Architecture - MainDatabaseService', () => {
     });
 
     it('should enable foreign key constraints', async () => {
-      const { MainDatabaseService } = require('../../../src/main/db/MainDatabaseService');
 
       db = new MainDatabaseService(testDbPath);
       await db.initialize();
@@ -123,7 +123,6 @@ describe('Database Architecture - MainDatabaseService', () => {
     });
 
     it('should create WAL auxiliary files (-shm and -wal)', async () => {
-      const { MainDatabaseService } = require('../../../src/main/db/MainDatabaseService');
 
       db = new MainDatabaseService(testDbPath);
       await db.initialize();
@@ -139,7 +138,6 @@ describe('Database Architecture - MainDatabaseService', () => {
 
     it('should use injected path over default path', async () => {
       const customPath = join(tmpdir(), 'custom-db.db');
-      const { MainDatabaseService } = require('../../../src/main/db/MainDatabaseService');
 
       db = new MainDatabaseService(customPath);
       await db.initialize();
@@ -154,8 +152,6 @@ describe('Database Architecture - MainDatabaseService', () => {
     });
 
     it('should fall back to canonical path when no path provided', async () => {
-      const { MainDatabaseService } = require('../../../src/main/db/MainDatabaseService');
-      const { paths } = require('../../../src/electron/appSetup');
 
       // Create instance without custom path
       const dbService = new MainDatabaseService();
@@ -166,7 +162,6 @@ describe('Database Architecture - MainDatabaseService', () => {
 
   describe('Database Operations', () => {
     it('should support concurrent reads while writing (WAL benefit)', async () => {
-      const { MainDatabaseService } = require('../../../src/main/db/MainDatabaseService');
 
       db = new MainDatabaseService(testDbPath);
       await db.initialize();
@@ -194,7 +189,6 @@ describe('Database Architecture - MainDatabaseService', () => {
     });
 
     it('should perform WAL checkpoint on graceful shutdown', async () => {
-      const { MainDatabaseService } = require('../../../src/main/db/MainDatabaseService');
 
       db = new MainDatabaseService(testDbPath);
       await db.initialize();

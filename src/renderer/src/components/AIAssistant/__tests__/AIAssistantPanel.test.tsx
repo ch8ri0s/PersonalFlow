@@ -14,9 +14,38 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import AIAssistantPanel from '../AIAssistantPanel';
+
+// Mock all child components to avoid complex rendering issues
+vi.mock('../../ContactIntelligence/ContactIntelligencePanel', () => ({
+  default: () => <div data-testid="contact-intelligence-panel">Mock Contact Intelligence</div>,
+}));
+
+vi.mock('../panels/CompanyIntelligencePanel', () => ({
+  default: () => <div data-testid="company-intelligence-panel">Mock Company Intelligence</div>,
+}));
+
+vi.mock('../panels/ReportInsightsPanel', () => ({
+  default: () => <div data-testid="report-insights-panel">Mock Report Insights</div>,
+}));
+
+vi.mock('../components/AIContextualChat', () => ({
+  default: () => <div data-testid="ai-contextual-chat">Mock AI Chat</div>,
+}));
+
+vi.mock('../components/AIProcessingDashboard', () => ({
+  default: () => <div data-testid="ai-processing-dashboard">Mock AI Processing</div>,
+}));
+
+vi.mock('../ui/AIContextBar', () => ({
+  default: () => <div data-testid="ai-context-bar">Mock Context Bar</div>,
+}));
+
+vi.mock('../ui/ResizeHandle', () => ({
+  default: ({ onResize }: any) => <div data-testid="resize-handle" onClick={() => onResize(450)}>Resize</div>,
+}));
 
 // Mock logger
 vi.mock('../../../utils/logger', () => ({

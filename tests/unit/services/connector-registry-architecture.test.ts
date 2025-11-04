@@ -125,13 +125,13 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       registry2.register(mockConnector2);
 
       // Each registry should have different connectors
-      const connectors1 = registry1.getAll();
-      const connectors2 = registry2.getAll();
+      const connectors1 = registry1.listConnectors();
+      const connectors2 = registry2.listConnectors();
 
       expect(connectors1.length).toBe(1);
       expect(connectors2.length).toBe(1);
-      expect(connectors1[0].metadata.name).toBe('test-connector-1');
-      expect(connectors2[0].metadata.name).toBe('test-connector-2');
+      expect(connectors1[0].name).toBe('test-connector-1');
+      expect(connectors2[0].name).toBe('test-connector-2');
     });
   });
 
@@ -145,7 +145,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
         constructor(private registry: ConnectorRegistry) {}
 
         getConnectorCount(): number {
-          return this.registry.getAll().length;
+          return this.registry.listConnectors().length;
         }
       }
 
@@ -167,11 +167,11 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
         initialize: vi.fn(),
         register: vi.fn(),
         getConnector: vi.fn(),
-        getAll: vi.fn().mockReturnValue([]),
+        listConnectors: vi.fn().mockReturnValue([]),
         unregister: vi.fn(),
-        getBySourceType: vi.fn(),
-        validate: vi.fn(),
-        getCapabilities: vi.fn(),
+        listConnectorsByType: vi.fn(),
+        validateConfig: vi.fn(),
+        getStats: vi.fn(),
       };
 
       class ServiceUsingRegistry {
@@ -179,7 +179,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
 
         async setup() {
           await this.registry.initialize();
-          return this.registry.getAll();
+          return this.registry.listConnectors();
         }
       }
 
@@ -187,7 +187,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       await service.setup();
 
       expect(mockRegistry.initialize).toHaveBeenCalled();
-      expect(mockRegistry.getAll).toHaveBeenCalled();
+      expect(mockRegistry.listConnectors).toHaveBeenCalled();
     });
 
     it('should support multiple registries in the same process', async () => {
@@ -248,8 +248,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       userRegistry.register(mockUserConnector);
       adminRegistry.register(mockAdminConnector);
 
-      expect(userRegistry.getAll().length).toBe(1);
-      expect(adminRegistry.getAll().length).toBe(1);
+      expect(userRegistry.listConnectors().length).toBe(1);
+      expect(adminRegistry.listConnectors().length).toBe(1);
       expect(userRegistry.getConnector('gmail')).toBeDefined();
       expect(adminRegistry.getConnector('admin-api')).toBeDefined();
     });
@@ -297,7 +297,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       };
 
       registry1.register(mockConnector);
-      expect(registry1.getAll().length).toBe(1);
+      expect(registry1.listConnectors().length).toBe(1);
 
       // Second test (should start fresh)
       vi.resetModules();
@@ -310,7 +310,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       await registry2.initialize();
 
       // Should start empty (NOT have test-1 from previous test)
-      expect(registry2.getAll().length).toBe(0);
+      expect(registry2.listConnectors().length).toBe(0);
     });
 
     it('should allow parallel test execution', async () => {
@@ -323,7 +323,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
           // @ts-expect-error - Testing constructor access
           const registry = new ConnectorRegistry();
           await registry.initialize();
-          return registry.getAll().length;
+          return registry.listConnectors().length;
         })(),
         (async () => {
           vi.resetModules();
@@ -333,7 +333,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
           // @ts-expect-error - Testing constructor access
           const registry = new ConnectorRegistry();
           await registry.initialize();
-          return registry.getAll().length;
+          return registry.listConnectors().length;
         })(),
       ]);
 
@@ -355,7 +355,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       // Should be able to use before initialization (graceful handling)
       // OR clear error message about initialization required
 
-      expect(registry.getAll()).toBeDefined();
+      expect(registry.listConnectors()).toBeDefined();
     });
 
     it('should allow cleanup/disposal', async () => {
@@ -402,7 +402,7 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       // Should be able to clean up
       // (Not through static reset(), but through instance method or just letting it be GC'd)
 
-      expect(registry.getAll().length).toBe(1);
+      expect(registry.listConnectors().length).toBe(1);
     });
   });
 });

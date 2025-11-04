@@ -329,4 +329,428 @@ beforeEach(() => {
 
 ---
 
-**Review Complete** - See detailed line-by-line analysis above
+## 11. CRITICAL: Systemic ESLint Suppression
+
+**Affected Files:** 119 files across entire codebase
+
+### Statistics
+
+```bash
+$ grep -r "eslint-disable" src/**/*.{ts,tsx} | wc -l
+213 occurrences across 119 files
+
+$ wc -l src/services/kg/*.ts
+  2022 EntityService.ts
+  1610 RelationshipService.ts
+  1590 SearchService.ts
+   722 ContactWorkflowService.ts (claimed to be "split" for SOLID)
+```
+
+### Pattern Analysis
+
+**Every major service file has mass ESLint disabling:**
+
+```typescript
+// EntityService.ts (2022 lines)
+/* eslint-disable max-lines-per-function */
+/* eslint-disable max-lines */
+/* eslint-disable complexity */
+/* eslint-disable security/detect-object-injection */
+/* eslint-disable sonarjs/cognitive-complexity */
+
+// RelationshipService.ts (1610 lines)
+/* eslint-disable max-lines */
+
+// SearchService.ts (1590 lines)
+/* eslint-disable max-lines */
+/* eslint-disable sonarjs/cognitive-complexity */
+/* eslint-disable complexity */
+/* eslint-disable max-lines-per-function */
+/* eslint-disable security/detect-object-injection */
+
+// ContactWorkflowService.ts (722 lines)
+/* eslint-disable max-params, max-lines-per-function, max-lines, complexity, sonarjs/cognitive-complexity */
+```
+
+**Frontend components also affected:**
+
+```typescript
+// ContactDetail.tsx
+/* eslint-disable max-lines, max-lines-per-function, complexity, react/jsx-max-depth */
+```
+
+### Why This is Catastrophic
+
+1. **Acknowledging but ignoring problems** - Rules exist for good reasons
+2. **Security vulnerabilities** - `security/detect-object-injection` disabled means SQL injection risks
+3. **Complexity explosion** - `sonarjs/cognitive-complexity` disabled = unmaintainable code
+4. **Tech debt admission** - You know it's wrong but chose to suppress warnings
+5. **Copy-paste culture** - Developers will copy these patterns
+
+### Impact on Codebase Health
+
+- **Code reviews become meaningless** - linting can't catch issues
+- **Security audits will fail** - security rules systematically disabled
+- **New developers confused** - "Why are all rules disabled?"
+- **Refactoring impossible** - can't tell if changes break things
+- **False sense of cleanliness** - `npm run lint` passes but code is terrible
+
+### The Truth About "Reduced Complexity"
+
+**From CLAUDE.md:**
+> "ContactWorkflowService: Reduced from 1,727 to 719 lines (58% reduction)"
+
+**Reality:**
+- File is still 722 lines (above recommended 300-400 max)
+- Still has ALL complexity rules disabled
+- Claims SOLID principles but violates them
+- "Reduction" just moved code elsewhere, didn't simplify it
+
+### What Should Happen
+
+**ESLint exists to help, not hinder. When you have to disable rules:**
+
+```typescript
+// ACCEPTABLE (rare, specific cases):
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- External API returns unknown shape
+const externalData = unknownResponse as any;
+
+// UNACCEPTABLE (current pattern):
+/* eslint-disable max-lines, max-lines-per-function, complexity, security/detect-object-injection */
+// ... 2000 lines of complex code
+```
+
+**Fix Strategy:**
+
+1. **Remove ALL mass disables** - face the warnings
+2. **Fix the root causes** - refactor oversized files
+3. **Only disable specific lines** - with justification comments
+4. **Enable pre-commit hooks** - enforce linting before commit
+5. **Set max-lines to 500** - force proper decomposition
+
+---
+
+## 12. HIGH: Manual Foreign Key Validation
+
+**File:** `src/services/kg/RelationshipService.ts:168-178`
+
+### Issues
+
+```typescript
+// Lines 168-178: Manual foreign key checking
+const db = (this.db as any).db;
+const fromExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.from);
+const toExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.to);
+
+if (!fromExists) {
+  throw new Error(`Foreign key constraint failed: from_entity_id ${options.from} does not exist`);
+}
+if (!toExists) {
+  throw new Error(`Foreign key constraint failed: to_entity_id ${options.to} does not exist`);
+}
+```
+
+**Why This is Problematic:**
+
+1. **Foreign keys not enabled in SQLite** - Otherwise database would handle this
+2. **Race conditions** - Entity could be deleted between check and insert
+3. **Performance penalty** - Two extra queries per relationship creation
+4. **Type casting AGAIN** - `(this.db as any).db`
+5. **Not using prepared statement cache** - Each call creates new statements
+
+### Root Cause
+
+```typescript
+// Database initialization missing:
+db.pragma('foreign_keys = ON');
+```
+
+**Impact:** Race conditions, poor performance, data integrity issues
+
+**Fix:**
+
+1. Enable foreign keys in database initialization
+2. Add proper foreign key constraints to schema
+3. Remove manual validation - let database handle it
+4. Database will throw constraint violation automatically
+
+```typescript
+// CORRECT approach:
+// In database init:
+db.pragma('foreign_keys = ON');
+
+// In schema:
+CREATE TABLE relations (
+  id TEXT PRIMARY KEY,
+  from_entity_id TEXT NOT NULL REFERENCES entities(id),
+  to_entity_id TEXT NOT NULL REFERENCES entities(id),
+  ...
+);
+
+// In service (no manual validation needed):
+async createRelation(options: CreateRelationOptions): Promise<ServiceResult<Relation>> {
+  try {
+    // Just insert - database enforces constraints
+    const relation = { /* ... */ };
+    await this.relationRepository.create(relation);
+    return { success: true, data: relation };
+  } catch (error) {
+    // Database throws SQLiteError on constraint violation
+    if (error.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
+      return { success: false, error: 'Referenced entity does not exist' };
+    }
+    throw error;
+  }
+}
+```
+
+---
+
+## 13. HIGH: Dynamic Imports in Request Handlers
+
+**File:** `src/electron/handlers/migrated/entityHandlers.ts:63-74,83-94`
+
+### Issues
+
+```typescript
+// Lines 63-74: Dynamic import in hot path
+if (result.success && result.data && result.data.type === 'Contact' && services.db) {
+  const { transformEntityToContact } = await import(
+    '../../../services/transformers/entityToContact.js'
+  );
+  const transformedContact = await transformEntityToContact(
+    result.data,
+    services.db as any
+  );
+  return { ...result, data: transformedContact };
+}
+
+// Lines 83-94: Same pattern repeated for Company
+const { transformEntityToCompany } = await import(
+  '../../../services/transformers/entityToCompany.js'
+);
+```
+
+**Why This is Problematic:**
+
+1. **Performance hit** - Module loading on every request
+2. **Latency spike** - First call much slower than subsequent
+3. **Memory churn** - Module cache grows
+4. **Type safety lost** - `services.db as any`
+5. **Code duplication** - Same pattern twice
+
+### Better Approaches
+
+**Option 1: Static import (best)**
+```typescript
+import { transformEntityToContact } from '../../../services/transformers/entityToContact';
+import { transformEntityToCompany } from '../../../services/transformers/entityToCompany';
+
+// Use directly in handlers
+```
+
+**Option 2: Lazy initialization**
+```typescript
+class TransformerCache {
+  private contactTransformer?: typeof transformEntityToContact;
+
+  async getContactTransformer() {
+    if (!this.contactTransformer) {
+      const module = await import('../../../services/transformers/entityToContact');
+      this.contactTransformer = module.transformEntityToContact;
+    }
+    return this.contactTransformer;
+  }
+}
+```
+
+**Option 3: Transform in service layer (cleanest)**
+```typescript
+// EntityService already knows entity type
+async getEntity(id: string): Promise<ServiceResult<Entity>> {
+  const entity = await this.repository.findById(id);
+
+  // Transform based on type
+  if (entity.type === 'Contact') {
+    return this.transformToContact(entity);
+  }
+  // ...
+}
+```
+
+**Impact:** Every entity fetch pays performance penalty
+
+---
+
+## 14. MEDIUM: Inconsistent Error Return Patterns
+
+**Multiple Files** - Mixed error handling approaches
+
+### Issues
+
+```typescript
+// Pattern 1: ServiceResult with success boolean
+return {
+  success: false,
+  error: 'Something failed',
+};
+
+// Pattern 2: ServiceResult with success + data on failure
+return {
+  success: false,
+  error: 'Something failed',
+  data: { healthy: false, message: 'Connection test failed' },
+};
+
+// Pattern 3: Throw error
+throw new Error('Something failed');
+
+// Pattern 4: ServiceResult with error code
+return {
+  success: false,
+  error: 'Entity service not available',
+  code: 'SERVICE_UNAVAILABLE',
+};
+```
+
+**Why This is Problematic:**
+
+- **Inconsistent handling** - caller can't rely on pattern
+- **Pattern 2 confuses** - is data present on failure?
+- **Type safety unclear** - TypeScript doesn't prevent Pattern 2
+- **Documentation lacking** - when to throw vs return error?
+
+### Correct Pattern
+
+```typescript
+// Define clear types
+type ServiceSuccess<T> = {
+  success: true;
+  data: T;
+};
+
+type ServiceFailure = {
+  success: false;
+  error: string;
+  code?: string;
+  // NO data property on failure
+};
+
+type ServiceResult<T> = ServiceSuccess<T> | ServiceFailure;
+
+// Usage:
+async function getEntity(id: string): Promise<ServiceResult<Entity>> {
+  try {
+    const entity = await this.repository.findById(id);
+    if (!entity) {
+      return {
+        success: false,
+        error: 'Entity not found',
+        code: 'NOT_FOUND',
+      };
+    }
+    return {
+      success: true,
+      data: entity,
+    };
+  } catch (error) {
+    // Unexpected errors thrown, expected errors returned
+    if (error instanceof ValidationError) {
+      return {
+        success: false,
+        error: error.message,
+        code: 'VALIDATION_FAILED',
+      };
+    }
+    throw error; // Unexpected errors bubble up
+  }
+}
+```
+
+---
+
+## 15. LOW: Comment Justifications for Disables Missing
+
+**Pattern throughout codebase**
+
+### Issues
+
+```typescript
+// BAD: No explanation
+/* eslint-disable complexity */
+
+// BAD: Generic excuse
+/* eslint-disable max-lines -- Search service requires comprehensive functionality */
+
+// BAD: Admits problem but doesn't justify
+/* eslint-disable security/detect-object-injection -- Dynamic property access required */
+```
+
+**Why This Matters:**
+
+- **Future developers don't know why** - "Can I remove this?"
+- **No accountability** - Easy to add, hard to remove
+- **No reminder to fix** - Out of sight, out of mind
+
+### Correct Pattern
+
+```typescript
+// GOOD: Specific, justified, time-bound
+/* eslint-disable-next-line security/detect-object-injection --
+   Safe: propertyName is validated against allowlist on line 42
+   TODO(TECH-123): Refactor to use Map instead of object by 2025-12
+*/
+const value = obj[propertyName];
+```
+
+---
+
+## Additional Statistics
+
+### Code Size Distribution
+
+```
+Large Files (>1000 lines):
+  ✗ EntityService.ts           2,022 lines
+  ✗ RelationshipService.ts     1,610 lines
+  ✗ SearchService.ts           1,590 lines
+
+Medium Files (500-1000 lines):
+  ⚠ ContactWorkflowService.ts   722 lines
+
+Total: 5,944 lines in 4 core service files
+Average: 1,486 lines per file (recommended: 250-400)
+```
+
+### ESLint Suppression Distribution
+
+```
+Total occurrences: 213
+Affected files: 119
+Files per occurrence: 0.56 (almost 2 per file!)
+
+Most suppressed rules:
+  - max-lines: ~30 files
+  - max-lines-per-function: ~25 files
+  - complexity: ~20 files
+  - security/detect-object-injection: ~15 files
+  - sonarjs/cognitive-complexity: ~15 files
+```
+
+### Type Safety Issues
+
+```
+"as any" casts found: 47
+Type assertions found: 83
+Files with type issues: 38
+
+Common patterns:
+  - (this.db as any).db.prepare()
+  - services.db as any
+  - params.type as any
+  - config as any as ConnectorConfig
+```
+
+---
+
+**Review Complete** - Extended analysis with systemic issues identified

@@ -26,6 +26,21 @@ const dbPath =
   );
 
 /**
+ * Get the migration database path (respects DB_PATH override)
+ * Exported for testing purposes
+ */
+export function getMigrationDbPath(): string {
+  return process.env.DB_PATH ||
+    join(
+      homedir(),
+      'Library',
+      'Application Support',
+      'PersonalFlow',
+      'database.db'
+    );
+}
+
+/**
  * Main CLI entry point
  */
 async function main() {

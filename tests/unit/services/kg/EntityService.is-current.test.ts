@@ -89,12 +89,15 @@ describe('EntityService - is_current Filtering Fix', () => {
       // Soft delete it (set is_current = 0)
       db.prepare('UPDATE entities SET is_current = 0 WHERE id = ?').run(entityId);
 
+      // Clear cache to force database query (simulates cache expiry)
+      entityService.clearEntityCache();
+
       // Try to fetch it with getEntity
       const getResult = await entityService.getEntity(entityId);
 
       // SHOULD return null because entity is deleted (is_current = 0)
-      // If this PASSES, EntityService is filtering correctly
-      // If this FAILS, EntityService is broken (application-level filtering)
+      // If this PASSES, EntityService is filtering correctly via SQL WHERE clause
+      // If this FAILS, EntityService is using application-level filtering (wrong)
       expect(getResult.success).toBe(true);
       expect(getResult.data).toBeNull();
     });
@@ -132,12 +135,16 @@ describe('EntityService - is_current Filtering Fix', () => {
       // Delete entity2
       db.prepare('UPDATE entities SET is_current = 0 WHERE id = ?').run(id2);
 
+      // Clear cache to force database query
+      entityService.clearEntityCache();
+
       // Batch get both entities
       const batchResult = await entityService.getEntitiesByIds([id1, id2]);
 
       expect(batchResult.success).toBe(true);
 
-      // Should only return the active entity
+      // Should only return the active entity (database filtered it)
+      // If this PASSES, WHERE clause filtering works correctly
       // If this FAILS, application-level filtering is being used (WRONG)
       expect(batchResult.data?.length).toBe(1);
       expect(batchResult.data?.[0].id).toBe(id1);

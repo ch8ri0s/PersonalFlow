@@ -14,6 +14,8 @@ import type { ServiceResult, DatabaseService } from '../../types/services';
 import type { Entity, EntityType } from './EntityService';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
+import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
+import type { IEntityEmbeddingService } from './interfaces/IEntityEmbeddingService';
 import { logger } from '../../utils/logger';
 
 export interface EmbeddingGenerationOptions {
@@ -38,9 +40,10 @@ export interface EmbeddingGenerationResult {
  * - Eventual consistency: Embeddings may be generated asynchronously
  * - Graceful degradation: App functions without embeddings if services unavailable
  */
-export class EntityEmbeddingService extends BaseService {
+export class EntityEmbeddingService extends BaseService implements IEntityEmbeddingService {
   private transformersService?: TransformersService;
   private vectorRepository?: IVectorRepository;
+  private entityRepository?: IEntityRepository;
 
   // Track embedding queue for async processing
   private embeddingQueue: EmbeddingGenerationOptions[] = [];
@@ -49,11 +52,13 @@ export class EntityEmbeddingService extends BaseService {
   constructor(
     db: DatabaseService,
     transformersService?: TransformersService,
-    vectorRepository?: IVectorRepository
+    vectorRepository?: IVectorRepository,
+    entityRepository?: IEntityRepository
   ) {
     super('EntityEmbeddingService', db);
     this.transformersService = transformersService;
     this.vectorRepository = vectorRepository;
+    this.entityRepository = entityRepository;
   }
 
   protected async initializeService(): Promise<void> {
@@ -237,19 +242,27 @@ export class EntityEmbeddingService extends BaseService {
         };
       }
 
-      // Store embedding in database
+      // Store embedding in database using Repository pattern
       const buffer = Buffer.from(embeddingResult.data.embedding.buffer);
 
-      // Use direct database update for now
-      // TODO: Refactor to use EntityRepository.updateEmbedding()
-      const stmt = (this.db as any).db.prepare(`
-        UPDATE entities
-        SET embedding = ?,
-            updated_at = ?
-        WHERE id = ?
-      `);
-
-      stmt.run(buffer, new Date().toISOString(), entity.id);
+      if (this.entityRepository) {
+        // Use EntityRepository for proper abstraction
+        const updated = await this.entityRepository.updateEmbedding(entity.id, buffer);
+        if (!updated) {
+          logger.warn('Failed to update embedding in database', {
+            entityId: entity.id,
+          });
+        }
+      } else {
+        // Fallback to direct database update if repository not available
+        const stmt = (this.db as any).db.prepare(`
+          UPDATE entities
+          SET embedding = ?,
+              updated_at = ?
+          WHERE id = ?
+        `);
+        stmt.run(buffer, new Date().toISOString(), entity.id);
+      }
 
       // Update in-memory entity
       entity.embedding = buffer;
@@ -347,15 +360,24 @@ export class EntityEmbeddingService extends BaseService {
           if (embeddingResult.success && embeddingResult.data) {
             const buffer = Buffer.from(embeddingResult.data.embedding.buffer);
 
-            // Store in database
-            const stmt = (this.db as any).db.prepare(`
-              UPDATE entities
-              SET embedding = ?,
-                  updated_at = ?
-              WHERE id = ?
-            `);
-
-            stmt.run(buffer, new Date().toISOString(), item.entityId);
+            // Store in database using Repository pattern
+            if (this.entityRepository) {
+              const updated = await this.entityRepository.updateEmbedding(item.entityId, buffer);
+              if (!updated) {
+                logger.warn('Failed to update queued embedding in database', {
+                  entityId: item.entityId,
+                });
+              }
+            } else {
+              // Fallback to direct database update
+              const stmt = (this.db as any).db.prepare(`
+                UPDATE entities
+                SET embedding = ?,
+                    updated_at = ?
+                WHERE id = ?
+              `);
+              stmt.run(buffer, new Date().toISOString(), item.entityId);
+            }
 
             logger.debug('Background embedding generated', {
               entityId: item.entityId,

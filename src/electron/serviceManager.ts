@@ -187,18 +187,20 @@ async function initializeIntelligenceServices(
   await transformersService.initialize();
   logger.info('TransformersService initialized with upgraded Flan-T5-base model');
 
-  // Initialize RepositoryManager to access VectorRepository
+  // Initialize RepositoryManager to access VectorRepository and EntityRepository
   const repositoryManager = new RepositoryManager(db as any);
   await repositoryManager.initialize();
   logger.info('RepositoryManager initialized');
 
   const vectorRepository = repositoryManager.getVectorRepository();
+  const entityRepository = repositoryManager.getEntityRepository();
 
   // Initialize EntityEmbeddingService for orchestrating embedding generation
   const entityEmbeddingService = new EntityEmbeddingService(
     db as any,
     transformersService,
-    vectorRepository || undefined
+    vectorRepository || undefined,
+    entityRepository
   );
   await entityEmbeddingService.initialize();
   logger.info('EntityEmbeddingService initialized' + (vectorRepository ? ' with vector search support' : ''));
@@ -513,8 +515,14 @@ export async function initializeServices(): Promise<Services> {
     );
 
     // Phase 4.5: Inject EntityEmbeddingService into EntityService (after initialization)
-    (kgEntityService as any).entityEmbeddingService = entityEmbeddingService;
-    logger.info('EntityEmbeddingService injected into EntityService');
+    // Use proper setter method instead of direct property assignment
+    if (typeof (kgEntityService as any).setEntityEmbeddingService === 'function') {
+      (kgEntityService as any).setEntityEmbeddingService(entityEmbeddingService);
+    } else {
+      // Fallback for EntityServiceFacade (doesn't have setter yet)
+      (kgEntityService as any).entityEmbeddingService = entityEmbeddingService;
+      logger.info('EntityEmbeddingService injected into EntityService (fallback mode)');
+    }
 
     // Phase 5: User services
     const { kgSettingsService, kgUserService } = await initializeUserServices(

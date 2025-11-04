@@ -11,6 +11,7 @@
 
 import { BaseService } from '../BaseService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
+import type { IEntityEmbeddingService } from './interfaces/IEntityEmbeddingService';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { ValidationService } from './ValidationService';
@@ -182,7 +183,7 @@ export interface ContactListOptions {
 export class EntityService extends BaseService {
   private validationService: ValidationService;
   private stmtCache: Map<string, any> = new Map();
-  private entityEmbeddingService?: any; // EntityEmbeddingService (avoid circular import)
+  private entityEmbeddingService?: IEntityEmbeddingService;
 
   // Application-level LRU cache for entities
   private entityCache: LRUCache<string, Entity>;
@@ -238,7 +239,7 @@ export class EntityService extends BaseService {
     'confidence',
   ]);
 
-  constructor(db: DatabaseService, entityEmbeddingService?: any) {
+  constructor(db: DatabaseService, entityEmbeddingService?: IEntityEmbeddingService) {
     super('EntityService', db);
     this.validationService = new ValidationService();
     this.entityEmbeddingService = entityEmbeddingService;
@@ -255,6 +256,18 @@ export class EntityService extends BaseService {
   protected async initializeService(): Promise<void> {
     // Entity service specific initialization if needed
     // For now, just ensure database is ready
+  }
+
+  /**
+   * Set the entity embedding service (post-initialization injection)
+   * Used to resolve circular dependency between EntityService and EntityEmbeddingService
+   */
+  setEntityEmbeddingService(service: IEntityEmbeddingService): void {
+    if (this.entityEmbeddingService) {
+      logger.warn('EntityEmbeddingService already set, overwriting');
+    }
+    this.entityEmbeddingService = service;
+    logger.info('EntityEmbeddingService injected into EntityService');
   }
 
   /**

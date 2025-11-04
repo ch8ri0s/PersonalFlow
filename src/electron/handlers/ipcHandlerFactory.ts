@@ -4,7 +4,7 @@
  * Eliminates code duplication across handlers
  */
 
-import { ipcMain, IpcMainInvokeEvent, WebContents } from 'electron';
+import { ipcMain, IpcMainInvokeEvent } from 'electron';
 import type { ServiceResult } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
@@ -91,7 +91,7 @@ export class IPCHandlerFactory {
 
     ipcMain.handle(
       channel,
-      // eslint-disable-next-line complexity, max-lines-per-function -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
+      // eslint-disable-next-line complexity, max-lines-per-function, sonarjs/cognitive-complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
       async (event: IpcMainInvokeEvent, params: unknown) => {
         const startTime = Date.now();
 

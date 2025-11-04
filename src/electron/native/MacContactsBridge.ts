@@ -380,6 +380,45 @@ export class MacContactsBridge {
   }
 
   /**
+   * Escape strings for safe use in AppleScript
+   * Prevents script injection by escaping quotes and backslashes
+   */
+  private escapeAppleScriptString(str: string): string {
+    if (!str) return '';
+    return str
+      .replace(/\\/g, '\\\\')  // Escape backslashes first
+      .replace(/"/g, '\\"')    // Escape double quotes
+      .replace(/\n/g, '\\n')   // Escape newlines
+      .replace(/\r/g, '\\r');  // Escape carriage returns
+  }
+
+  /**
+   * Build AppleScript commands for adding emails to a contact
+   */
+  private buildEmailScript(emails: Array<{ label: string; value: string }>): string {
+    if (!emails || emails.length === 0) return '';
+
+    return emails.map(email => {
+      const label = this.escapeAppleScriptString(email.label || 'work');
+      const value = this.escapeAppleScriptString(email.value);
+      return `      make new email at end of emails of newPerson with properties {label:"${label}", value:"${value}"}`;
+    }).join('\n');
+  }
+
+  /**
+   * Build AppleScript commands for adding phones to a contact
+   */
+  private buildPhoneScript(phones: Array<{ label: string; value: string }>): string {
+    if (!phones || phones.length === 0) return '';
+
+    return phones.map(phone => {
+      const label = this.escapeAppleScriptString(phone.label || 'work');
+      const value = this.escapeAppleScriptString(phone.value);
+      return `      make new phone at end of phones of newPerson with properties {label:"${label}", value:"${value}"}`;
+    }).join('\n');
+  }
+
+  /**
    * Parse AppleScript contact output into MacContact objects
    * Format: id|firstName|lastName|middleName|org|title|dept|note|emails|phones
    * Each field separated by |, emails/phones are comma-separated label:value pairs
@@ -461,6 +500,7 @@ export class MacContactsBridge {
 
   /**
    * Get contact by identifier
+   * Uses AppleScript to fetch a single contact by Apple identifier
    */
   async getContactById(identifier: string): Promise<MacContact | null> {
     if (!this.initialized) {
@@ -468,12 +508,116 @@ export class MacContactsBridge {
     }
 
     try {
-      // TODO: Implement contact fetch by ID
-      // This would use CNContactStore.unifiedContact(withIdentifier:)
-
       logger.info('Fetching contact by ID:', { identifier });
 
-      return null;
+      // Escape identifier to prevent injection
+      const escapedId = this.escapeAppleScriptString(identifier);
+
+      // AppleScript to get single contact by ID
+      const script = `
+        tell application "Contacts"
+          try
+            set thePerson to person id "${escapedId}"
+            set contactLine to ""
+
+            -- Add ID (required)
+            set contactLine to contactLine & id of thePerson & "|"
+
+            -- Add names (handle missing values)
+            if first name of thePerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & first name of thePerson & "|"
+            end if
+
+            if last name of thePerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & last name of thePerson & "|"
+            end if
+
+            if middle name of thePerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & middle name of thePerson & "|"
+            end if
+
+            -- Add organization details
+            if organization of thePerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & organization of thePerson & "|"
+            end if
+
+            if job title of thePerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & job title of thePerson & "|"
+            end if
+
+            if department of thePerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & department of thePerson & "|"
+            end if
+
+            -- Add note
+            if note of thePerson is missing value then
+              set contactLine to contactLine & "|"
+            else
+              set contactLine to contactLine & note of thePerson & "|"
+            end if
+
+            -- Add emails (comma-separated)
+            set emailStr to ""
+            repeat with anEmail in emails of thePerson
+              if emailStr is not "" then set emailStr to emailStr & ","
+              set emailStr to emailStr & (label of anEmail & ":" & value of anEmail)
+            end repeat
+            set contactLine to contactLine & emailStr & "|"
+
+            -- Add phones (comma-separated)
+            set phoneStr to ""
+            repeat with aPhone in phones of thePerson
+              if phoneStr is not "" then set phoneStr to phoneStr & ","
+              set phoneStr to phoneStr & (label of aPhone & ":" & value of aPhone)
+            end repeat
+            set contactLine to contactLine & phoneStr
+
+            return contactLine
+          on error errMsg
+            return "ERROR:" & errMsg
+          end try
+        end tell
+      `;
+
+      const { stdout, stderr } = await this.executeAppleScript(script);
+
+      if (stderr) {
+        logger.warn('AppleScript stderr while fetching contact by ID:', { stderr });
+      }
+
+      const result = stdout.trim();
+
+      // Check for error
+      if (result.startsWith('ERROR:')) {
+        const errorMsg = result.substring(6);
+        if (errorMsg.includes("Can't get person id")) {
+          logger.info(`Contact not found with ID: ${identifier}`);
+          return null;
+        }
+        throw new Error(`AppleScript error: ${errorMsg}`);
+      }
+
+      // Parse the result (single line)
+      const contacts = this.parseAppleScriptContacts(result);
+
+      if (contacts.length === 0) {
+        return null;
+      }
+
+      logger.info(`Fetched contact ${identifier} from macOS Contacts`);
+      return contacts[0];
     } catch (error) {
       logger.error('Failed to get contact by ID:', error as Error);
       return null;
@@ -482,20 +626,80 @@ export class MacContactsBridge {
 
   /**
    * Create new contact in macOS Contacts
+   * Uses AppleScript to create a contact with all provided fields
    */
+  // eslint-disable-next-line complexity
   async createContact(contact: Partial<MacContact>): Promise<MacContact> {
     if (!this.initialized) {
       await this.initialize();
     }
 
     try {
-      // TODO: Implement contact creation
-      // This would use CNSaveRequest.add(_:toContainerWithIdentifier:)
-
       logger.info('Creating contact in macOS Contacts:', contact);
 
-      // Placeholder
-      throw new Error('Not implemented');
+      // Build AppleScript for contact creation
+      const nameFields: string[] = [];
+      if (contact.givenName) {
+        nameFields.push(`first name:"${this.escapeAppleScriptString(contact.givenName)}"`);
+      }
+      if (contact.familyName) {
+        nameFields.push(`last name:"${this.escapeAppleScriptString(contact.familyName)}"`);
+      }
+      if (contact.middleName) {
+        nameFields.push(`middle name:"${this.escapeAppleScriptString(contact.middleName)}"`);
+      }
+      if (contact.organizationName) {
+        nameFields.push(`organization:"${this.escapeAppleScriptString(contact.organizationName)}"`);
+      }
+      if (contact.jobTitle) {
+        nameFields.push(`job title:"${this.escapeAppleScriptString(contact.jobTitle)}"`);
+      }
+      if (contact.departmentName) {
+        nameFields.push(`department:"${this.escapeAppleScriptString(contact.departmentName)}"`);
+      }
+      if (contact.note) {
+        nameFields.push(`note:"${this.escapeAppleScriptString(contact.note)}"`);
+      }
+
+      const properties = nameFields.length > 0 ? `with properties {${nameFields.join(', ')}}` : '';
+
+      const emailScript = this.buildEmailScript(contact.emailAddresses || []);
+      const phoneScript = this.buildPhoneScript(contact.phoneNumbers || []);
+
+      const script = `
+        tell application "Contacts"
+          set newPerson to make new person ${properties}
+${emailScript}
+${phoneScript}
+          save
+          return id of newPerson
+        end tell
+      `;
+
+      const { stdout, stderr } = await this.executeAppleScript(script, {
+        timeout: 30000
+      });
+
+      if (stderr) {
+        logger.warn('AppleScript stderr during contact creation:', { stderr });
+      }
+
+      const newContactId = stdout.trim();
+
+      if (!newContactId) {
+        throw new Error('Failed to create contact - no ID returned');
+      }
+
+      logger.info('Contact created successfully:', { id: newContactId });
+
+      // Fetch the created contact to return complete data
+      const createdContact = await this.getContactById(newContactId);
+
+      if (!createdContact) {
+        throw new Error('Failed to fetch created contact');
+      }
+
+      return createdContact;
     } catch (error) {
       logger.error('Failed to create contact:', error as Error);
       throw error;
@@ -504,7 +708,10 @@ export class MacContactsBridge {
 
   /**
    * Update existing contact in macOS Contacts
+   * Uses AppleScript to update contact fields
+   * Strategy: Full replacement for contact methods (emails/phones)
    */
+  // eslint-disable-next-line complexity, max-lines-per-function
   async updateContact(
     identifier: string,
     updates: Partial<MacContact>
@@ -514,16 +721,100 @@ export class MacContactsBridge {
     }
 
     try {
-      // TODO: Implement contact update
-      // This would use CNSaveRequest.update(_:)
-
       logger.info('Updating contact in macOS Contacts:', {
         identifier,
         updates,
       });
 
-      // Placeholder
-      throw new Error('Not implemented');
+      // Verify contact exists
+      const existing = await this.getContactById(identifier);
+      if (!existing) {
+        throw new Error(`Contact not found with ID: ${identifier}`);
+      }
+
+      const escapedId = this.escapeAppleScriptString(identifier);
+
+      // Build update commands
+      const updateCommands: string[] = [];
+
+      if (updates.givenName !== undefined) {
+        updateCommands.push(`set first name of thePerson to "${this.escapeAppleScriptString(updates.givenName)}"`);
+      }
+      if (updates.familyName !== undefined) {
+        updateCommands.push(`set last name of thePerson to "${this.escapeAppleScriptString(updates.familyName)}"`);
+      }
+      if (updates.middleName !== undefined) {
+        updateCommands.push(`set middle name of thePerson to "${this.escapeAppleScriptString(updates.middleName)}"`);
+      }
+      if (updates.organizationName !== undefined) {
+        updateCommands.push(`set organization of thePerson to "${this.escapeAppleScriptString(updates.organizationName)}"`);
+      }
+      if (updates.jobTitle !== undefined) {
+        updateCommands.push(`set job title of thePerson to "${this.escapeAppleScriptString(updates.jobTitle)}"`);
+      }
+      if (updates.departmentName !== undefined) {
+        updateCommands.push(`set department of thePerson to "${this.escapeAppleScriptString(updates.departmentName)}"`);
+      }
+      if (updates.note !== undefined) {
+        updateCommands.push(`set note of thePerson to "${this.escapeAppleScriptString(updates.note)}"`);
+      }
+
+      // Handle emails - full replacement strategy
+      if (updates.emailAddresses !== undefined) {
+        updateCommands.push('delete every email of thePerson');
+        if (updates.emailAddresses.length > 0) {
+          for (const email of updates.emailAddresses) {
+            const label = this.escapeAppleScriptString(email.label || 'work');
+            const value = this.escapeAppleScriptString(email.value);
+            updateCommands.push(`make new email at end of emails of thePerson with properties {label:"${label}", value:"${value}"}`);
+          }
+        }
+      }
+
+      // Handle phones - full replacement strategy
+      if (updates.phoneNumbers !== undefined) {
+        updateCommands.push('delete every phone of thePerson');
+        if (updates.phoneNumbers.length > 0) {
+          for (const phone of updates.phoneNumbers) {
+            const label = this.escapeAppleScriptString(phone.label || 'work');
+            const value = this.escapeAppleScriptString(phone.value);
+            updateCommands.push(`make new phone at end of phones of thePerson with properties {label:"${label}", value:"${value}"}`);
+          }
+        }
+      }
+
+      if (updateCommands.length === 0) {
+        logger.info('No updates to apply');
+        return existing;
+      }
+
+      const script = `
+        tell application "Contacts"
+          set thePerson to person id "${escapedId}"
+          ${updateCommands.join('\n          ')}
+          save
+          return id of thePerson
+        end tell
+      `;
+
+      const { stdout, stderr } = await this.executeAppleScript(script, {
+        timeout: 30000
+      });
+
+      if (stderr) {
+        logger.warn('AppleScript stderr during contact update:', { stderr });
+      }
+
+      const result = stdout.trim();
+      logger.info('Contact updated successfully:', { id: result });
+
+      // Fetch updated contact
+      const updatedContact = await this.getContactById(identifier);
+      if (!updatedContact) {
+        throw new Error('Failed to fetch updated contact');
+      }
+
+      return updatedContact;
     } catch (error) {
       logger.error('Failed to update contact:', error as Error);
       throw error;
@@ -532,6 +823,8 @@ export class MacContactsBridge {
 
   /**
    * Delete contact from macOS Contacts
+   * Uses AppleScript to permanently delete a contact
+   * WARNING: This operation is irreversible
    */
   async deleteContact(identifier: string): Promise<void> {
     if (!this.initialized) {
@@ -539,13 +832,45 @@ export class MacContactsBridge {
     }
 
     try {
-      // TODO: Implement contact deletion
-      // This would use CNSaveRequest.delete(_:)
-
       logger.info('Deleting contact from macOS Contacts:', { identifier });
 
-      // Placeholder
-      throw new Error('Not implemented');
+      // Verify contact exists before deletion (safety check)
+      const existing = await this.getContactById(identifier);
+      if (!existing) {
+        logger.warn(`Contact not found with ID: ${identifier}, skipping deletion`);
+        return;
+      }
+
+      const escapedId = this.escapeAppleScriptString(identifier);
+
+      const script = `
+        tell application "Contacts"
+          try
+            delete person id "${escapedId}"
+            save
+            return "success"
+          on error errMsg
+            return "ERROR:" & errMsg
+          end try
+        end tell
+      `;
+
+      const { stdout, stderr } = await this.executeAppleScript(script, {
+        timeout: 30000
+      });
+
+      if (stderr) {
+        logger.warn('AppleScript stderr during contact deletion:', { stderr });
+      }
+
+      const result = stdout.trim();
+
+      if (result.startsWith('ERROR:')) {
+        const errorMsg = result.substring(6);
+        throw new Error(`AppleScript error: ${errorMsg}`);
+      }
+
+      logger.info('Contact deleted successfully:', { id: identifier });
     } catch (error) {
       logger.error('Failed to delete contact:', error as Error);
       throw error;

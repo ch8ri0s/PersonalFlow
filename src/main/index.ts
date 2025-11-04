@@ -241,10 +241,26 @@ async function initializeServicesAndHandlers(
     logger.info('App security initialized successfully (simplified for single-user desktop app)');
     logger.info('Services are now available to IPC handlers');
 
-    // Phase 4: Log platform-specific status
+    // Phase 4: Initialize data connectors
+    if (services!.kgEntityService && services!.kgSettingsService) {
+      try {
+        const { initializeConnectors } = await import('../electron/connectorInit');
+        initializeConnectors(
+          services!.kgEntityService,
+          services!.kgSettingsService,
+          services!.appleSyncService // Pass Apple Sync Service for macOS
+        );
+        logger.info('✅ Data connectors initialized successfully');
+      } catch (error) {
+        logger.error('Failed to initialize connectors:', error as Error);
+        // Don't fail startup if connectors fail to initialize
+      }
+    }
+
+    // Phase 5: Log platform-specific status
     await logAppleContactsStatus(services!);
 
-    // Phase 5: Notify renderer
+    // Phase 6: Notify renderer
     notifyRendererServicesReady(mainWindow);
 
     return true;

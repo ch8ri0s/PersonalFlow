@@ -4,6 +4,7 @@
  * Seeds a clean Knowledge Graph database with test data for unit/integration tests.
  * Includes duplicate scenarios for testing deduplication logic.
  */
+/* eslint-disable no-console */
 
 import * as Database from 'better-sqlite3';
 import { join } from 'path';
@@ -19,10 +20,6 @@ interface TestContact {
   first_name: string;
   last_name: string;
   bio?: string;
-}
-
-interface TestEmail {
-  address: string;
 }
 
 interface TestCompany {

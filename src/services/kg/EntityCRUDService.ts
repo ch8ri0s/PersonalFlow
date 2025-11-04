@@ -259,9 +259,9 @@ export class EntityCRUDService extends BaseService {
       async () => {
         const startTime = performance.now();
 
-        // Check cache first
+        // Check cache first (but verify is_current)
         const cached = this.entityCache.get(id);
-        if (cached) {
+        if (cached && cached.is_current) {
           this.cacheHits++;
           logService.debug('Entity cache hit', reqContext, {
             service: 'EntityCRUDService',
@@ -290,6 +290,16 @@ export class EntityCRUDService extends BaseService {
         }
 
         const entity = this.rowToEntity(row);
+
+        // Double-check is_current (defensive programming)
+        if (!entity.is_current) {
+          logService.warn('Database returned non-current entity', reqContext, {
+            service: 'EntityCRUDService',
+            operation: 'getEntity',
+            entityId: id,
+          });
+          return null;
+        }
 
         // Store in cache
         this.entityCache.set(id, entity);
@@ -477,6 +487,9 @@ export class EntityCRUDService extends BaseService {
         const entity = this.entityCache.get(id);
         const entityType = entity?.type || 'Unknown';
 
+        // Invalidate cache BEFORE database update to prevent stale reads
+        this.entityCache.delete(id);
+
         // Use transaction for atomicity
         return db.transaction(() => {
           const now = new Date().toISOString();
@@ -509,9 +522,6 @@ export class EntityCRUDService extends BaseService {
           `);
 
           relationStmt.run(0, now, now, id, id);
-
-          // Invalidate entity cache after successful delete
-          this.entityCache.delete(id);
 
           const duration = performance.now() - startTime;
           trackKGOperation('delete', entityType as EntityType, duration);

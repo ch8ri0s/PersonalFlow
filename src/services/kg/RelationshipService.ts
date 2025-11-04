@@ -137,7 +137,7 @@ export class RelationshipService extends BaseService {
    */
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
-      const stmt = (this.db as any).db.prepare(sql);
+      const stmt = this.db.db.prepare(sql);
       this.stmtCache.set(sql, stmt);
     }
     return this.stmtCache.get(sql)!;
@@ -166,7 +166,7 @@ export class RelationshipService extends BaseService {
         const now = new Date();
 
         // Validate that both entities exist (enforces referential integrity)
-        const db = (this.db as any).db;
+        const db = this.db.db;
         const fromExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.from);
         const toExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.to);
 
@@ -450,7 +450,7 @@ export class RelationshipService extends BaseService {
         }
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
-        const db = (this.db as any).db;
+        const db = this.db.db;
         const stmt = db.prepare(query);
         const rows = stmt.all(...params) as any[];
 
@@ -497,7 +497,7 @@ export class RelationshipService extends BaseService {
         }
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
-        const db = (this.db as any).db;
+        const db = this.db.db;
         const stmt = db.prepare(query);
         const rows = stmt.all(...params) as any[];
 
@@ -571,7 +571,7 @@ export class RelationshipService extends BaseService {
 
         // Fetch the actual entities
         const entities: any[] = [];
-        const db = (this.db as any).db;
+        const db = this.db.db;
 
         for (const id of relatedEntityIds) {
           // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
@@ -786,7 +786,7 @@ export class RelationshipService extends BaseService {
         );
 
         // Execute single query to get all relations
-        const db = (this.db as any).db;
+        const db = this.db.db;
         const stmt = db.prepare(cteQuery);
         const rows = stmt.all(...params) as any[];
 
@@ -838,7 +838,7 @@ export class RelationshipService extends BaseService {
         const direction = options.direction || 'both';
 
         // Validate and get root entity
-        const db = (this.db as any).db;
+        const db = this.db.db;
         const stmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
         const rootRow = stmt.get(options.entity_id) as any;
 
@@ -1196,7 +1196,7 @@ export class RelationshipService extends BaseService {
         // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
         // Solution: Query without is_current filter, then filter in application code
         // Bypass cache for dynamic query
-        const db = (this.db as any).db;
+        const db = this.db.db;
         const stmt = db.prepare(`
           SELECT COUNT(*) as count FROM relations
           WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
@@ -1314,7 +1314,7 @@ export class RelationshipService extends BaseService {
     query += ' ORDER BY from_entity_id, created_at DESC';
 
     // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
-    const db = (this.db as any).db;
+    const db = this.db.db;
     const stmt = db.prepare(query);
     const rows = stmt.all(...params) as any[];
 

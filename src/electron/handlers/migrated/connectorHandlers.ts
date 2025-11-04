@@ -121,9 +121,11 @@ export function registerConnectorHandlers(
     schema: ConnectorConfigSchema,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (config: z.infer<typeof ConnectorConfigSchema>) => {
-      // Cast to ConnectorConfig since Zod has already validated the types
-      const validConfig =
-        config as any as import('../../../services/kg/integrations/connectors/types').ConnectorConfig;
+      // Use type guard to safely convert Zod result to ConnectorConfig
+      const { toConnectorConfig } = await import(
+        '../../../services/kg/integrations/connectors/typeGuards'
+      );
+      const validConfig = toConnectorConfig(config);
       return await connectorRegistry.validateConfig(validConfig);
     },
   });

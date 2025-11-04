@@ -84,8 +84,14 @@ export class GmailService {
    * - Uses custom URI scheme or loopback redirect (Section 7.1, 8.3)
    * - Does not use client_secret (Section 8.5)
    * - Secure state parameter (Section 5.3.5)
+   *
+   * @param credentials - OAuth credentials (client_id, optional client_secret, redirect_uri)
    */
-  async startOAuthFlow(): Promise<
+  async startOAuthFlow(credentials?: {
+    client_id?: string;
+    client_secret?: string;
+    redirect_uri?: string;
+  }): Promise<
     ServiceResult<{
       auth_url: string;
       state: string;
@@ -94,7 +100,7 @@ export class GmailService {
   > {
     try {
       // Get OAuth config for Gmail
-      const config = this.getOAuthConfig();
+      const config = this.getOAuthConfig(credentials);
 
       // Create or update Integration entity
       const integration = await this.createIntegrationEntity(config);
@@ -117,7 +123,7 @@ export class GmailService {
       // Start loopback server with dynamic port
       const redirectUri = await this.redirectHandler.startLoopbackServer({
         port: 0, // Dynamic port assignment
-        host: '127.0.0.1'
+        host: '127.0.0.1',
       });
 
       // Register callback handler
@@ -125,7 +131,7 @@ export class GmailService {
         if (callbackData.error) {
           logger.error('OAuth callback error:', {
             error: callbackData.error,
-            description: callbackData.error_description
+            description: callbackData.error_description,
           });
           return;
         }
@@ -135,7 +141,7 @@ export class GmailService {
       // Update config with RFC 8252 compliant redirect URI
       const rfc8252Config = {
         ...config,
-        redirect_uri: redirectUri
+        redirect_uri: redirectUri,
       };
 
       // Build OAuth URL with PKCE
@@ -145,7 +151,7 @@ export class GmailService {
       await shell.openExternal(authUrl);
       logger.info('Gmail OAuth URL opened in system browser (RFC 8252)', {
         authUrl: authUrl.substring(0, 100) + '...',
-        redirectUri
+        redirectUri,
       });
 
       return {
@@ -467,7 +473,11 @@ export class GmailService {
 
   // Private helper methods
 
-  private getOAuthConfig(): OAuthConfig {
+  private getOAuthConfig(credentials?: {
+    client_id?: string;
+    client_secret?: string;
+    redirect_uri?: string;
+  }): OAuthConfig {
     // RFC 8252 Compliant Configuration for Google OAuth
     // Google requires loopback interface (http://127.0.0.1:PORT)
     // Custom URI schemes are NOT supported by Google
@@ -475,11 +485,11 @@ export class GmailService {
 
     return {
       provider: 'gmail',
-      client_id: process.env.GOOGLE_CLIENT_ID || '',
+      client_id: credentials?.client_id || process.env.GOOGLE_CLIENT_ID || '',
       // RFC 8252 Section 8.5: Native apps SHOULD NOT use client_secret
       // PKCE provides sufficient security without client secrets
-      // client_secret intentionally omitted
-      redirect_uri: '', // Will be set dynamically to http://127.0.0.1:PORT
+      client_secret: credentials?.client_secret,
+      redirect_uri: credentials?.redirect_uri || '', // Will be set dynamically to http://127.0.0.1:PORT
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/contacts.readonly',

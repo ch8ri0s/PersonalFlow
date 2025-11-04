@@ -273,7 +273,7 @@ describe('Type Safety - Service Interfaces', () => {
   it('should have DatabaseService interface with properly typed db property', () => {
     const filePath = join(
       __dirname,
-      '../../../src/types/serviceManager.ts'
+      '../../../src/types/services.ts'
     );
     const content = readFileSync(filePath, 'utf-8');
 
@@ -347,7 +347,7 @@ describe('Type Safety - SecureConfigService', () => {
   it('should have SecureConfigService constructor accept DatabaseService', () => {
     const filePath = join(
       __dirname,
-      '../../../src/services/SecureConfigService.ts'
+      '../../../src/services/kg/SecureConfigService.ts'
     );
     const content = readFileSync(filePath, 'utf-8');
 

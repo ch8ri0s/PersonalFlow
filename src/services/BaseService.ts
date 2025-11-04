@@ -420,10 +420,10 @@ export abstract class DatabaseService extends BaseService {
     return monitoredExecute(
       sql,
       () => {
-        if (!(this.db as any)?.db?.prepare) {
+        if (!this.db?.db?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = (this.db as any).db.prepare(sql);
+        const stmt = this.db.db.prepare(sql);
         return stmt.all(...params);
       },
       params
@@ -437,10 +437,10 @@ export abstract class DatabaseService extends BaseService {
     return monitoredExecute(
       sql,
       () => {
-        if (!(this.db as any)?.db?.prepare) {
+        if (!this.db?.db?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = (this.db as any).db.prepare(sql);
+        const stmt = this.db.db.prepare(sql);
         return stmt.get(...params) || null;
       },
       params
@@ -457,10 +457,10 @@ export abstract class DatabaseService extends BaseService {
     return monitoredExecute(
       sql,
       () => {
-        if (!(this.db as any)?.db?.prepare) {
+        if (!this.db?.db?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = (this.db as any).db.prepare(sql);
+        const stmt = this.db.db.prepare(sql);
         return stmt.run(...params);
       },
       params

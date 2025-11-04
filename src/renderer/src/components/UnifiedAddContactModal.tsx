@@ -7,6 +7,7 @@ import { AnimatePresence } from 'framer-motion';
 import { UnifiedContactModalProps } from '../types/UnifiedContactModal';
 import { logger } from '../utils/logger';
 import { MergeContactDialog } from './MergeContactDialog';
+import { useTranslation } from '../hooks/useTranslation';
 
 // Import the new sections
 import { BasicInfoSection } from './UnifiedAddContactModal/sections/BasicInfoSection';
@@ -41,6 +42,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 }) => {
   const _modalRef = useRef<HTMLDivElement>(null);
   const firstInputRef = useRef<HTMLInputElement | null>(null);
+  const { tContacts, tCommon } = useTranslation();
 
   // Use the new modal state hook
   const {
@@ -141,14 +143,14 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
   // Rely on Dialog's open prop; no early return needed
 
-  const modalTitle = mode === 'edit' ? 'Edit Contact' : 'Add New Contact';
+  const modalTitle = mode === 'edit' ? tContacts('editContact') : tContacts('addNewContact');
   const submitText = modalState.isSubmitting
-    ? 'Saving...'
+    ? tContacts('saving')
     : isCheckingDuplicates
-      ? 'Checking for duplicates...'
+      ? tContacts('checkingDuplicates')
       : mode === 'edit'
-        ? 'Update Contact'
-        : 'Add Contact';
+        ? tContacts('updateContact')
+        : tContacts('addContact');
 
   return (
     <Dialog
@@ -170,8 +172,8 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 </DialogTitle>
                 <DialogDescription className="text-muted-foreground">
                   {mode === 'edit'
-                    ? 'Update the contact information below.'
-                    : 'Fill the form to add a new contact to your network.'}
+                    ? tContacts('updateContactInfo')
+                    : tContacts('fillFormToAdd')}
                 </DialogDescription>
               </div>
             </div>
@@ -188,7 +190,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                   <div className="space-y-6">
                     <div>
                       <h3 className="text-lg font-medium mb-4 text-foreground">
-                        Basic Information
+                        {tContacts('basicInformation')}
                       </h3>
                       <BasicInfoSection
                         formData={modalState.formData}
@@ -205,7 +207,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                   <div className="space-y-6">
                     <div>
                       <h3 className="text-lg font-medium mb-4 text-foreground">
-                        Communication
+                        {tContacts('communication')}
                       </h3>
                       <ContactMethodsSection
                         emails={modalState.formData.emails}
@@ -231,7 +233,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                   <div className="space-y-6">
                     <div>
                       <h3 className="text-lg font-medium mb-4 text-foreground">
-                        Notes
+                        {tContacts('notes')}
                       </h3>
                       <NotesSection
                         notes={modalState.formData.notes || ''}
@@ -259,7 +261,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                         htmlFor="addAnother"
                         className="text-sm text-foreground"
                       >
-                        Add another contact after this one
+                        {tContacts('addAnotherAfterSaving')}
                       </label>
                     </div>
                   )}
@@ -270,7 +272,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                       onClick={handleClose}
                       disabled={modalState.isSubmitting || isCheckingDuplicates}
                     >
-                      Cancel
+                      {tCommon('cancel')}
                     </Button>
 
                     <Button

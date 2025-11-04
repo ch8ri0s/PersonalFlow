@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface CompanyAnalysis {
   financialHealth?: 'strong' | 'moderate' | 'weak';
@@ -17,6 +18,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
   analyses,
   industriesCount,
 }) => {
+  const { tCompanies } = useTranslation();
   const strongHealthCount = analyses.filter((a) => a.financialHealth === 'strong').length;
 
   return (
@@ -27,7 +29,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
             {totalCompanies}
           </div>
           <div className="text-xs text-muted-foreground">
-            Total Companies
+            {tCompanies('totalCompanies')}
           </div>
         </div>
         <div className="text-center">
@@ -35,7 +37,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
             {analyzedCount}
           </div>
           <div className="text-xs text-muted-foreground">
-            Analyzed
+            {tCompanies('analyzed')}
           </div>
         </div>
         <div className="text-center">
@@ -43,7 +45,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
             {strongHealthCount}
           </div>
           <div className="text-xs text-muted-foreground">
-            Strong Health
+            {tCompanies('strongHealth')}
           </div>
         </div>
         <div className="text-center">
@@ -51,7 +53,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
             {industriesCount}
           </div>
           <div className="text-xs text-muted-foreground">
-            Industries
+            {tCompanies('industries')}
           </div>
         </div>
       </div>

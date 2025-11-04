@@ -10,6 +10,7 @@ import {
   Badge,
 } from '../../../ui';
 import { IntegrationsPanelProps, IntegrationService } from '../types';
+import { useTranslation } from '../../../hooks/useTranslation';
 
 /* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 const IntegrationCard: FC<{
@@ -19,6 +20,7 @@ const IntegrationCard: FC<{
   onRefresh: (serviceId: string) => void;
   onViewContacts?: (serviceId: string) => void;
 }> = ({ service, onConnect, onDisconnect, onRefresh, onViewContacts }) => {
+  const { tCompanies, tSettings, tCommon } = useTranslation();
   const {
     id,
     name,
@@ -37,7 +39,7 @@ const IntegrationCard: FC<{
             <Icon className="h-5 w-5" />
             {name}
             <Badge variant="outline" className="ml-auto">
-              Coming Soon
+              {tCommon('comingSoon')}
             </Badge>
           </CardTitle>
           <CardDescription>{description}</CardDescription>
@@ -46,7 +48,7 @@ const IntegrationCard: FC<{
           <div className="text-center py-8">
             <Icon className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
             <p className="text-lg font-medium text-muted-foreground mb-2">
-              Coming soon
+              {tCommon('comingSoon')}
             </p>
             <p className="text-sm text-muted-foreground">
               {name} integration will be available in a future update
@@ -59,20 +61,20 @@ const IntegrationCard: FC<{
 
   const statusLine = status.connected
     ? (status as any).email
-      ? `Connected as ${(status as any).email}`
-      : 'Connected'
+      ? tCompanies('connectedAs', { email: (status as any).email })
+      : tSettings('connected')
     : status.error
       ? `Error: ${status.error}`
-      : `Not connected to ${name}`;
+      : tCompanies('notConnectedTo', { name });
 
   const lastSyncLine =
     status.connected && status.lastSync
-      ? `Last sync: ${status.lastSync.toLocaleString()}`
+      ? tCompanies('lastSyncTime', { date: status.lastSync.toLocaleString() })
       : null;
 
   const consentLine =
     status.connected && status.lastSync && id === 'macContacts'
-      ? `Access granted: ${status.lastSync.toLocaleString()}`
+      ? tCompanies('accessGranted', { date: status.lastSync.toLocaleString() })
       : null;
 
   return (
@@ -107,7 +109,7 @@ const IntegrationCard: FC<{
                 aria-label={`View ${name} contacts (Debug)`}
                 data-testid={`${id}-view-contacts-button`}
               >
-                View Contacts
+                {tCompanies('viewContacts')}
               </Button>
             )}
             <Button
@@ -116,13 +118,13 @@ const IntegrationCard: FC<{
               size="sm"
               disabled={isLoading}
               className="text-muted-foreground hover:text-foreground"
-              aria-label={`Refresh ${name} connection`}
+              aria-label={tCompanies('refreshConnection', { name })}
               data-testid={`${id}-refresh-button`}
             >
               {isLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                'Refresh'
+                tCommon('refresh')
               )}
             </Button>
             <Button
@@ -131,20 +133,20 @@ const IntegrationCard: FC<{
               size="sm"
               disabled={isLoading}
               className="text-destructive border-destructive hover:bg-destructive/10"
-              aria-label={`Remove ${name} connection`}
+              aria-label={tCompanies('removeConnection', { name })}
               data-testid={`${id}-remove-button`}
             >
               {isLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Removing...
+                  {tCompanies('removing')}
                 </>
               ) : (
-                'Remove'
+                tCompanies('remove')
               )}
             </Button>
             <Badge className="btn-blue" data-testid={`${id}-status-badge`}>
-              Connected
+              {tSettings('connected')}
             </Badge>
           </>
         ) : (
@@ -154,16 +156,16 @@ const IntegrationCard: FC<{
             size="sm"
             disabled={isLoading}
             className="border-blue text-blue hover:bg-blue-accent"
-            aria-label={`Connect to ${name}`}
+            aria-label={tCompanies('connectTo', { name })}
             data-testid={`${id}-connect-button`}
           >
             {isLoading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Connecting...
+                {tCompanies('connecting')}
               </>
             ) : (
-              'Connect'
+              tSettings('connect')
             )}
           </Button>
         )}
@@ -177,6 +179,8 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   actions,
   onShowMessage,
 }) => {
+  const { tCompanies } = useTranslation();
+
   const handleConnect = async (serviceId: string) => {
     try {
       await actions.onConnect(serviceId);
@@ -184,7 +188,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
-        `Failed to connect to ${service?.name || 'service'}`
+        tCompanies('failedToConnect', { service: service?.name || 'service' })
       );
     }
   };
@@ -196,7 +200,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
-        `Failed to disconnect from ${service?.name || 'service'}`
+        tCompanies('failedToDisconnect', { service: service?.name || 'service' })
       );
     }
   };
@@ -207,13 +211,13 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'success',
-        `${service?.name || 'Service'} connection refreshed`
+        tCompanies('connectionRefreshed', { service: service?.name || 'Service' })
       );
     } catch {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
-        `Failed to refresh ${service?.name || 'service'} connection`
+        tCompanies('failedToRefresh', { service: service?.name || 'service' })
       );
     }
   };
@@ -226,7 +230,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         console.log('Apple Contacts:', result.data);
         onShowMessage(
           'success',
-          `Found ${result.data.contacts.length} contacts (see console)`
+          tCompanies('foundContacts', { count: result.data.contacts.length })
         );
       } else {
         throw new Error(result.error || 'Failed to view contacts');
@@ -235,7 +239,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
-        `Failed to view ${service?.name || 'service'} contacts`
+        tCompanies('failedToView', { service: service?.name || 'service' })
       );
     }
   };
@@ -243,8 +247,8 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   return (
     <Card data-testid="integrations-panel">
       <CardHeader>
-        <CardTitle className="text-foreground">Connected Services</CardTitle>
-        <CardDescription>Manage your third-party integrations</CardDescription>
+        <CardTitle className="text-foreground">{tCompanies('connectedServices')}</CardTitle>
+        <CardDescription>{tCompanies('manageIntegrations')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {services.map((service) => (

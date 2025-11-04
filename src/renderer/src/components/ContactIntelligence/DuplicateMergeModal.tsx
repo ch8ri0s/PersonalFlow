@@ -27,6 +27,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '../../ui';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface ContactMergeData {
   id: string;
@@ -83,6 +84,7 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
   onConfirmMerge,
   loading = false,
 }) => {
+  const { tIntelligence, tContacts, tCommon } = useTranslation();
   const [customMerge, setCustomMerge] = useState<any>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -173,7 +175,7 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
           <span className="font-medium capitalize">{field}</span>
           {isConflict && (
             <Badge variant="destructive" className="text-xs">
-              Conflict
+              {tIntelligence('conflictBadge')}
             </Badge>
           )}
         </div>
@@ -190,13 +192,13 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
           >
             <CardContent className="p-3">
               <div className="text-xs text-[var(--color-gray-500)] mb-1">
-                Primary Contact
+                {tIntelligence('primaryContact')}
               </div>
               <div className="text-sm font-medium truncate">
                 {primaryValue || '—'}
               </div>
               <div className="text-xs text-[var(--color-gray-400)] mt-1">
-                Created: {formatDate(primaryContact.created_at)}
+                {tIntelligence('createdDate', { date: formatDate(primaryContact.created_at) })}
               </div>
             </CardContent>
           </Card>
@@ -212,13 +214,13 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
           >
             <CardContent className="p-3">
               <div className="text-xs text-[var(--color-gray-500)] mb-1">
-                Duplicate Contact
+                {tIntelligence('duplicateContact')}
               </div>
               <div className="text-sm font-medium truncate">
                 {duplicateValue || '—'}
               </div>
               <div className="text-xs text-[var(--color-gray-400)] mt-1">
-                Created: {formatDate(duplicateContact.created_at)}
+                {tIntelligence('createdDate', { date: formatDate(duplicateContact.created_at) })}
               </div>
             </CardContent>
           </Card>
@@ -234,13 +236,13 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
             <CardContent className="p-3">
               <div className="text-xs text-[var(--color-gray-500)] mb-1 flex items-center gap-1">
                 <Check className="h-3 w-3" />
-                Suggested
+                {tIntelligence('suggested')}
               </div>
               <div className="text-sm font-medium truncate">
                 {selectedValue || '—'}
               </div>
               <div className="text-xs text-[var(--color-gray-400)] mt-1">
-                AI Suggestion
+                {tIntelligence('aiSuggestion')}
               </div>
             </CardContent>
           </Card>
@@ -257,11 +259,14 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
             <div className="p-2 bg-[var(--color-warning-100)] dark:bg-[var(--color-warning-600)]/30 rounded-lg">
               <Merge className="h-5 w-5 text-[var(--color-warning-600)] dark:text-[var(--color-warning-400)]" />
             </div>
-            <span>Merge Duplicate Contacts</span>
+            <span>{tIntelligence('mergeDuplicateContacts')}</span>
           </DialogTitle>
           <DialogDescription>
-            {confidence}% confidence match • {conflictFields.length} conflict
-            {conflictFields.length !== 1 ? 's' : ''}
+            {tIntelligence('confidenceMatchConflicts', {
+              confidence,
+              count: conflictFields.length,
+              s: conflictFields.length !== 1 ? 's' : ''
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -270,10 +275,11 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
             <Alert className="mb-6">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                Found {conflictFields.length} conflicting field
-                {conflictFields.length !== 1 ? 's' : ''}:{' '}
-                {conflictFields.join(', ')}. Please review and select the
-                correct values below.
+                {tIntelligence('foundConflictingFields', {
+                  count: conflictFields.length,
+                  s: conflictFields.length !== 1 ? 's' : '',
+                  fields: conflictFields.join(', ')
+                })} {tIntelligence('reviewSelectCorrectValues')}
               </AlertDescription>
             </Alert>
           )}
@@ -285,29 +291,29 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                 <CardHeader>
                   <CardTitle className="text-base flex items-center gap-2">
                     <User className="h-4 w-4" />
-                    Primary Contact
+                    {tIntelligence('primaryContact')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2 text-sm">
                     <div>
-                      <strong>Name:</strong> {primaryContact.name}
+                      <strong>{tContacts('firstName')}:</strong> {primaryContact.name}
                     </div>
                     <div>
-                      <strong>Email:</strong> {primaryContact.email}
+                      <strong>{tContacts('email')}:</strong> {primaryContact.email}
                     </div>
                     {primaryContact.phone && (
                       <div>
-                        <strong>Phone:</strong> {primaryContact.phone}
+                        <strong>{tContacts('phone')}:</strong> {primaryContact.phone}
                       </div>
                     )}
                     {primaryContact.company && (
                       <div>
-                        <strong>Company:</strong> {primaryContact.company}
+                        <strong>{tContacts('company')}:</strong> {primaryContact.company}
                       </div>
                     )}
                     <div className="text-xs text-[var(--color-gray-500)] mt-2">
-                      Created: {formatDate(primaryContact.created_at)}
+                      {tIntelligence('createdDate', { date: formatDate(primaryContact.created_at) })}
                     </div>
                   </div>
                 </CardContent>
@@ -317,29 +323,29 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                 <CardHeader>
                   <CardTitle className="text-base flex items-center gap-2">
                     <User className="h-4 w-4" />
-                    Duplicate Contact
+                    {tIntelligence('duplicateContact')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2 text-sm">
                     <div>
-                      <strong>Name:</strong> {duplicateContact.name}
+                      <strong>{tContacts('firstName')}:</strong> {duplicateContact.name}
                     </div>
                     <div>
-                      <strong>Email:</strong> {duplicateContact.email}
+                      <strong>{tContacts('email')}:</strong> {duplicateContact.email}
                     </div>
                     {duplicateContact.phone && (
                       <div>
-                        <strong>Phone:</strong> {duplicateContact.phone}
+                        <strong>{tContacts('phone')}:</strong> {duplicateContact.phone}
                       </div>
                     )}
                     {duplicateContact.company && (
                       <div>
-                        <strong>Company:</strong> {duplicateContact.company}
+                        <strong>{tContacts('company')}:</strong> {duplicateContact.company}
                       </div>
                     )}
                     <div className="text-xs text-[var(--color-gray-500)] mt-2">
-                      Created: {formatDate(duplicateContact.created_at)}
+                      {tIntelligence('createdDate', { date: formatDate(duplicateContact.created_at) })}
                     </div>
                   </div>
                 </CardContent>
@@ -351,13 +357,13 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
             {/* Field-by-field comparison */}
             <div className="space-y-6">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-medium">Field Comparison</h3>
+                <h3 className="text-lg font-medium">{tIntelligence('fieldComparison')}</h3>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setShowAdvanced(!showAdvanced)}
                 >
-                  {showAdvanced ? 'Simple View' : 'Advanced View'}
+                  {showAdvanced ? tIntelligence('simpleView') : tIntelligence('advancedView')}
                 </Button>
               </div>
 
@@ -369,7 +375,7 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
             {showAdvanced && (
               <div className="space-y-4">
                 <Separator />
-                <h3 className="text-lg font-medium">Advanced Options</h3>
+                <h3 className="text-lg font-medium">{tIntelligence('advancedOptions')}</h3>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Card>
@@ -377,18 +383,18 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                       <div className="flex items-center gap-2 mb-2">
                         <Calendar className="h-4 w-4" />
                         <span className="font-medium">
-                          History Preservation
+                          {tIntelligence('historyPreservation')}
                         </span>
                       </div>
                       <p className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-3">
-                        Keep interaction history from both contacts
+                        {tIntelligence('keepInteractionHistory')}
                       </p>
                       <Badge
                         variant={
                           suggestedMerge.keepHistory ? 'default' : 'outline'
                         }
                       >
-                        {suggestedMerge.keepHistory ? 'Enabled' : 'Disabled'}
+                        {suggestedMerge.keepHistory ? tIntelligence('enabled') : tIntelligence('disabled')}
                       </Badge>
                     </CardContent>
                   </Card>
@@ -397,12 +403,12 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                     <CardContent className="p-4">
                       <div className="flex items-center gap-2 mb-2">
                         <Merge className="h-4 w-4" />
-                        <span className="font-medium">Merge Strategy</span>
+                        <span className="font-medium">{tIntelligence('mergeStrategy')}</span>
                       </div>
                       <p className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-3">
-                        How to handle conflicting data
+                        {tIntelligence('handleConflictingData')}
                       </p>
-                      <Badge variant="default">Smart Merge</Badge>
+                      <Badge variant="default">{tIntelligence('smartMerge')}</Badge>
                     </CardContent>
                   </Card>
                 </div>
@@ -413,8 +419,7 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
 
         <DialogFooter className="items-center justify-between border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] mt-4 pt-4">
           <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
-            This action cannot be undone. The duplicate contact will be
-            permanently removed.
+            {tIntelligence('mergeWarning')}
           </div>
           <div className="flex gap-3">
             <Button
@@ -422,18 +427,18 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
               onClick={() => onOpenChange(false)}
               disabled={loading}
             >
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button onClick={handleConfirmMerge} disabled={loading}>
               {loading ? (
                 <>
                   <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" />
-                  Merging...
+                  {tIntelligence('merging')}
                 </>
               ) : (
                 <>
                   <Merge className="h-4 w-4 mr-2" />
-                  Confirm Merge
+                  {tIntelligence('confirmMerge')}
                 </>
               )}
             </Button>

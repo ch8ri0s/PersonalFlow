@@ -7,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../ui';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface CompanyFiltersProps {
   searchTerm: string;
@@ -23,11 +24,13 @@ const CompanyFilters: React.FC<CompanyFiltersProps> = ({
   onSearchChange,
   onIndustryChange,
 }) => {
+  const { tCompanies } = useTranslation();
+
   return (
     <div className="flex gap-3">
       <div className="flex-1">
         <Input
-          placeholder="Search companies..."
+          placeholder={tCompanies('searchCompanies')}
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
           className="w-full"
@@ -35,10 +38,10 @@ const CompanyFilters: React.FC<CompanyFiltersProps> = ({
       </div>
       <Select value={selectedIndustry} onValueChange={onIndustryChange}>
         <SelectTrigger className="w-40">
-          <SelectValue placeholder="Industry" />
+          <SelectValue placeholder={tCompanies('industry')} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">All Industries</SelectItem>
+          <SelectItem value="all">{tCompanies('allIndustries')}</SelectItem>
           {industries.map((industry) => (
             <SelectItem key={industry} value={industry}>
               {industry}

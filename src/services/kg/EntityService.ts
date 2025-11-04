@@ -20,6 +20,7 @@ import { RequestContext } from '../../types/RequestContext';
 // Import metrics and logging
 import { trackKGOperation, trackCacheMetrics } from '../../utils/metrics';
 import { logService, structuredLogger } from '../../utils/logging';
+import { logger } from '../../utils/logger';
 
 // Entity types following KG architecture
 export type EntityType =
@@ -181,6 +182,7 @@ export interface ContactListOptions {
 export class EntityService extends BaseService {
   private validationService: ValidationService;
   private stmtCache: Map<string, any> = new Map();
+  private entityEmbeddingService?: any; // EntityEmbeddingService (avoid circular import)
 
   // Application-level LRU cache for entities
   private entityCache: LRUCache<string, Entity>;
@@ -236,9 +238,10 @@ export class EntityService extends BaseService {
     'confidence',
   ]);
 
-  constructor(db: DatabaseService) {
+  constructor(db: DatabaseService, entityEmbeddingService?: any) {
     super('EntityService', db);
     this.validationService = new ValidationService();
+    this.entityEmbeddingService = entityEmbeddingService;
 
     // Configure LRU cache
     this.entityCache = new LRUCache({
@@ -383,6 +386,20 @@ export class EntityService extends BaseService {
         // Populate cache after successful insert
         this.entityCache.set(entity.id, entity);
 
+        // ✅ NEW: Generate embedding for searchable entities (non-blocking)
+        if (this.entityEmbeddingService) {
+          try {
+            await this.entityEmbeddingService.generateAndStoreEmbedding(entity);
+          } catch (embeddingError) {
+            // Non-blocking: entity creation succeeds even if embedding fails
+            logger.warn('Failed to generate embedding for entity, continuing without it', {
+              entityId: entity.id,
+              entityType: entity.type,
+              error: embeddingError instanceof Error ? embeddingError.message : String(embeddingError),
+            });
+          }
+        }
+
         const duration = performance.now() - startTime;
 
         // Track KG-specific metrics
@@ -402,6 +419,7 @@ export class EntityService extends BaseService {
           metadata: {
             cached: true,
             cacheSize: this.entityCache.size,
+            embeddingGenerated: !!entity.embedding,
           },
         });
 
@@ -715,6 +733,30 @@ export class EntityService extends BaseService {
           // 9. ✅ Repopulate cache with fresh data
           this.entityCache.set(options.id, updatedEntity);
 
+          // ✅ NEW: Regenerate embedding if searchable fields changed
+          if (this.entityEmbeddingService && options.data) {
+            const fieldsChanged = this.entityEmbeddingService.hasSearchableFieldsChanged(
+              existing,
+              options.data
+            );
+
+            if (fieldsChanged) {
+              try {
+                await this.entityEmbeddingService.generateAndStoreEmbedding(updatedEntity);
+                logger.info('Embedding regenerated after entity update', {
+                  entityId: updatedEntity.id,
+                  entityType: updatedEntity.type,
+                });
+              } catch (embeddingError) {
+                // Non-blocking: entity update succeeds even if embedding regeneration fails
+                logger.warn('Failed to regenerate embedding after entity update', {
+                  entityId: updatedEntity.id,
+                  error: embeddingError instanceof Error ? embeddingError.message : String(embeddingError),
+                });
+              }
+            }
+          }
+
           // Track KG operation
           trackKGOperation('update', updatedEntity.type, performance.now() - startTime);
 
@@ -741,6 +783,7 @@ export class EntityService extends BaseService {
             entityType: updatedEntity.type,
             metadata: {
               cacheInvalidated: true,
+              embeddingRegenerated: !!updatedEntity.embedding,
             },
           });
 

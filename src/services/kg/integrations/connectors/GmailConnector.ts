@@ -27,7 +27,8 @@ export class GmailConnector extends BaseDataConnector {
   readonly metadata: ConnectorMetadata = {
     name: 'gmail',
     displayName: 'Gmail',
-    description: 'Gmail email and contacts integration with RFC 8252 compliant OAuth2 (PKCE, no client_secret)',
+    description:
+      'Gmail email and contacts integration with RFC 8252 compliant OAuth2 (PKCE, no client_secret)',
     sourceType: 'email',
     authMethod: 'oauth2',
     // RFC 8252: Native apps SHOULD NOT use client_secret
@@ -58,22 +59,16 @@ export class GmailConnector extends BaseDataConnector {
     credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
-      // Set environment variables for OAuth config
-      if (credentials.client_id) {
-        process.env.GOOGLE_CLIENT_ID = credentials.client_id;
-      }
-      if (credentials.client_secret) {
-        process.env.GOOGLE_CLIENT_SECRET = credentials.client_secret;
-      }
-      if (credentials.redirect_uri) {
-        process.env.GOOGLE_REDIRECT_URI = credentials.redirect_uri;
-      }
-
       // Initialize service if needed
       await this.gmailService.initialize();
 
-      // Start OAuth flow
-      const result = await this.gmailService.startOAuthFlow();
+      // Start OAuth flow - pass credentials directly without environment mutation
+      const result = await this.gmailService.startOAuthFlow({
+        client_id: credentials.client_id,
+        client_secret: credentials.client_secret,
+        redirect_uri: credentials.redirect_uri,
+      });
+
       if (!result.success || !result.data) {
         return {
           success: false,
@@ -167,7 +162,7 @@ export class GmailConnector extends BaseDataConnector {
   /**
    * Extract contacts from Gmail data
    */
-  async extractContacts(data: any[]): Promise<ContactData[]> {
+  async extractContacts(_data: any[]): Promise<ContactData[]> {
     try {
       // Fetch contacts from People API
       // For now, use the first integration found
@@ -222,7 +217,7 @@ export class GmailConnector extends BaseDataConnector {
    * Get Gmail API rate limit information
    */
   async getRateLimitInfo(
-    integrationId: string
+    _integrationId: string
   ): Promise<ServiceResult<RateLimitInfo>> {
     // Gmail API rate limits:
     // - 250 quota units per user per second

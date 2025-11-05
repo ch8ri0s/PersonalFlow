@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { Plus, Download, Upload, ChevronDown } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../../ui';
 import {
   DropdownMenu,
@@ -17,30 +18,20 @@ import { useTranslation } from '../../hooks/useTranslation';
 interface ContactActionsProps {
   onAddContact: () => void;
   onExport: () => void;
-  onImport: (file: File) => void;
+  onImport?: (file: File) => void; // Made optional since we're using navigate
   disabled?: boolean;
 }
 
 export const ContactActions: React.FC<ContactActionsProps> = ({
   onAddContact,
   onExport,
-  onImport,
   disabled = false,
 }) => {
   const { tContacts, tCommon } = useTranslation();
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
 
   const handleImportClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      onImport(file);
-      // Reset input
-      event.target.value = '';
-    }
+    navigate('/import-contacts');
   };
 
   return (
@@ -79,15 +70,6 @@ export const ContactActions: React.FC<ContactActionsProps> = ({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".csv,.json"
-        onChange={handleFileChange}
-        style={{ display: 'none' }}
-        aria-label="Import contacts file"
-      />
     </div>
   );
 };

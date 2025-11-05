@@ -62,7 +62,7 @@ interface ImportResult {
   completed_at: string;
 }
 
-export const ImportContacts: React.FC = () => {
+const ImportContacts: React.FC = () => {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState<ImportStep>('upload');
   const [session, setSession] = useState<ImportSession | null>(null);
@@ -389,3 +389,5 @@ export const ImportContacts: React.FC = () => {
     </div>
   );
 };
+
+export default ImportContacts;

@@ -399,12 +399,40 @@ export class EntityService extends BaseService {
         // Populate cache after successful insert
         this.entityCache.set(entity.id, entity);
 
-        // ✅ NEW: Generate embedding for searchable entities (non-blocking)
-        if (this.entityEmbeddingService) {
+        // ✅ Phase 1B: Generate embedding with status tracking
+        if (this.entityEmbeddingService && this.entityEmbeddingService.shouldGenerateEmbedding(entity.type)) {
           try {
-            await this.entityEmbeddingService.generateAndStoreEmbedding(entity);
+            // Set status to pending before generation
+            await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'pending');
+
+            // Generate embedding synchronously
+            const result = await this.entityEmbeddingService.generateAndStoreEmbedding(entity);
+
+            if (result.success && result.data?.embeddingGenerated) {
+              // Mark as ready on success
+              await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'ready');
+              logger.debug('Embedding generated successfully', {
+                entityId: entity.id,
+                entityType: entity.type,
+              });
+            } else {
+              // Mark as failed if generation didn't happen
+              await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'failed');
+              logger.warn('Embedding generation did not complete', {
+                entityId: entity.id,
+                error: result.error,
+              });
+            }
           } catch (embeddingError) {
             // Non-blocking: entity creation succeeds even if embedding fails
+            // Track the error and mark status as failed
+            await this.entityEmbeddingService.trackEmbeddingError(
+              entity.id,
+              entity.type,
+              embeddingError as Error
+            );
+            await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'failed');
+
             logger.warn('Failed to generate embedding for entity, continuing without it', {
               entityId: entity.id,
               entityType: entity.type,
@@ -746,7 +774,7 @@ export class EntityService extends BaseService {
           // 9. ✅ Repopulate cache with fresh data
           this.entityCache.set(options.id, updatedEntity);
 
-          // ✅ NEW: Regenerate embedding if searchable fields changed
+          // ✅ Phase 1B: Regenerate embedding with status tracking if searchable fields changed
           if (this.entityEmbeddingService && options.data) {
             const fieldsChanged = this.entityEmbeddingService.hasSearchableFieldsChanged(
               existing,
@@ -755,13 +783,37 @@ export class EntityService extends BaseService {
 
             if (fieldsChanged) {
               try {
-                await this.entityEmbeddingService.generateAndStoreEmbedding(updatedEntity);
-                logger.info('Embedding regenerated after entity update', {
-                  entityId: updatedEntity.id,
-                  entityType: updatedEntity.type,
-                });
+                // Set status to pending before regeneration
+                await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'pending');
+
+                // Regenerate embedding
+                const result = await this.entityEmbeddingService.generateAndStoreEmbedding(updatedEntity);
+
+                if (result.success && result.data?.embeddingGenerated) {
+                  // Mark as ready on success
+                  await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'ready');
+                  logger.info('Embedding regenerated after entity update', {
+                    entityId: updatedEntity.id,
+                    entityType: updatedEntity.type,
+                  });
+                } else {
+                  // Mark as failed if regeneration didn't happen
+                  await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'failed');
+                  logger.warn('Embedding regeneration did not complete', {
+                    entityId: updatedEntity.id,
+                    error: result.error,
+                  });
+                }
               } catch (embeddingError) {
                 // Non-blocking: entity update succeeds even if embedding regeneration fails
+                // Track the error and mark status as failed
+                await this.entityEmbeddingService.trackEmbeddingError(
+                  updatedEntity.id,
+                  updatedEntity.type,
+                  embeddingError as Error
+                );
+                await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'failed');
+
                 logger.warn('Failed to regenerate embedding after entity update', {
                   entityId: updatedEntity.id,
                   error: embeddingError instanceof Error ? embeddingError.message : String(embeddingError),

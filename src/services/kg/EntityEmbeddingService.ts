@@ -453,6 +453,84 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
   }
 
   /**
+   * Health check method for monitoring
+   * Addresses Quality Review CRITICAL issue: "Service appears healthy but fails on first operation"
+   *
+   * This method performs actual validation of service functionality:
+   * - Tests TransformersService with real embedding generation
+   * - Validates VectorRepository database connectivity
+   * - Checks EntityRepository embedding operations
+   * - Verifies model loading status
+   */
+  async isHealthy(): Promise<{
+    available: boolean;
+    transformersHealthy: boolean;
+    vectorRepoHealthy: boolean;
+    entityRepoHealthy: boolean;
+    modelLoaded: boolean;
+    details: string;
+  }> {
+    const health = {
+      available: false,
+      transformersHealthy: false,
+      vectorRepoHealthy: false,
+      entityRepoHealthy: false,
+      modelLoaded: false,
+      details: '',
+    };
+
+    // Check if services exist
+    if (!this.transformersService || !this.vectorRepository) {
+      health.details = 'Missing required services (TransformersService or VectorRepository)';
+      return health;
+    }
+
+    // Check TransformersService health with actual embedding generation
+    try {
+      const testResult = await this.transformersService.generateEmbedding('health check test');
+      if (testResult.success && testResult.data) {
+        health.transformersHealthy = true;
+        health.modelLoaded = true;
+      } else {
+        health.details = `TransformersService unhealthy: ${testResult.error || 'Unknown error'}`;
+        return health;
+      }
+    } catch (error) {
+      health.details = `TransformersService error: ${(error as Error).message}`;
+      return health;
+    }
+
+    // Check VectorRepository health with database query
+    try {
+      // Create test embedding buffer (all-MiniLM-L6-v2 has 384 dimensions)
+      const testBuffer = Buffer.alloc(384);
+      await this.vectorRepository.searchSimilar(testBuffer, 0.9, 1);
+      health.vectorRepoHealthy = true;
+    } catch (error) {
+      health.details = `VectorRepository unhealthy: ${(error as Error).message}`;
+      return health;
+    }
+
+    // Check EntityRepository health
+    if (this.entityRepository) {
+      try {
+        await this.entityRepository.getEmbeddingMetrics();
+        health.entityRepoHealthy = true;
+      } catch (error) {
+        health.details = `EntityRepository unhealthy: ${(error as Error).message}`;
+        return health;
+      }
+    } else {
+      health.entityRepoHealthy = false;
+      health.details = 'EntityRepository not available (using fallback mode)';
+    }
+
+    health.available = true;
+    health.details = 'All systems operational';
+    return health;
+  }
+
+  /**
    * Update embedding status for an entity
    * Uses EntityRepository for proper abstraction (Phase 1B fix)
    * @param entityId - Entity ID
@@ -574,6 +652,7 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
 
   /**
    * Get embedding metrics for monitoring
+   * Uses EntityRepository for proper abstraction (Phase 1B fix)
    */
   async getEmbeddingMetrics(): Promise<{
     totalGenerated: number;
@@ -582,33 +661,38 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     pendingCount: number;
   }> {
     try {
-      const db = (this.db as any).db;
+      if (this.entityRepository) {
+        // Use repository pattern (preferred)
+        return await this.entityRepository.getEmbeddingMetrics();
+      } else {
+        // Fallback to direct SQL if repository not available
+        const db = (this.db as any).db;
 
-      // Count entities by status
-      const statusStmt = db.prepare(`
-        SELECT
-          COUNT(CASE WHEN embedding_status = 'ready' THEN 1 END) as ready_count,
-          COUNT(CASE WHEN embedding_status = 'failed' THEN 1 END) as failed_count,
-          COUNT(CASE WHEN embedding_status = 'pending' THEN 1 END) as pending_count
-        FROM entities
-        WHERE type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
-      `);
+        const statusStmt = db.prepare(`
+          SELECT
+            COUNT(CASE WHEN embedding_status = 'ready' THEN 1 END) as ready_count,
+            COUNT(CASE WHEN embedding_status = 'failed' THEN 1 END) as failed_count,
+            COUNT(CASE WHEN embedding_status = 'pending' THEN 1 END) as pending_count
+          FROM entities
+          WHERE type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
+        `);
 
-      const statusResult = statusStmt.get() as any;
+        const statusResult = statusStmt.get() as any;
 
-      const totalGenerated = statusResult.ready_count || 0;
-      const totalFailed = statusResult.failed_count || 0;
-      const pendingCount = statusResult.pending_count || 0;
-      const total = totalGenerated + totalFailed;
+        const totalGenerated = statusResult.ready_count || 0;
+        const totalFailed = statusResult.failed_count || 0;
+        const pendingCount = statusResult.pending_count || 0;
+        const total = totalGenerated + totalFailed;
 
-      const failureRate = total > 0 ? (totalFailed / total) * 100 : 0;
+        const failureRate = total > 0 ? (totalFailed / total) * 100 : 0;
 
-      return {
-        totalGenerated,
-        totalFailed,
-        failureRate: Math.round(failureRate * 100) / 100,
-        pendingCount,
-      };
+        return {
+          totalGenerated,
+          totalFailed,
+          failureRate: Math.round(failureRate * 100) / 100,
+          pendingCount,
+        };
+      }
     } catch (error) {
       logger.error('Failed to get embedding metrics', error as Error);
       return {
@@ -622,38 +706,45 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
 
   /**
    * Get entities with failed embeddings for retry
+   * Uses EntityRepository for proper abstraction (Phase 1B fix)
    * @param limit - Maximum number of failed entities to return
    */
   async getFailedEmbeddings(limit = 100): Promise<Entity[]> {
     try {
-      const stmt = (this.db as any).db.prepare(`
-        SELECT e.*
-        FROM entities e
-        LEFT JOIN embeddings_errors ee ON e.id = ee.entity_id
-        WHERE e.embedding_status = 'failed'
-          AND e.is_current = 1
-          AND e.type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
-        ORDER BY COALESCE(ee.attempt_count, 0) ASC, e.created_at DESC
-        LIMIT ?
-      `);
+      if (this.entityRepository) {
+        // Use repository pattern (preferred)
+        return await this.entityRepository.getFailedEmbeddings(limit);
+      } else {
+        // Fallback to direct SQL if repository not available
+        const stmt = (this.db as any).db.prepare(`
+          SELECT e.*
+          FROM entities e
+          LEFT JOIN embeddings_errors ee ON e.id = ee.entity_id
+          WHERE e.embedding_status = 'failed'
+            AND e.is_current = 1
+            AND e.type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
+          ORDER BY COALESCE(ee.attempt_count, 0) ASC, e.created_at DESC
+          LIMIT ?
+        `);
 
-      const rows = stmt.all(limit) as any[];
+        const rows = stmt.all(limit) as any[];
 
-      // Convert rows to Entity objects
-      return rows.map((row) => ({
-        id: row.id,
-        type: row.type,
-        name: row.name,
-        properties: JSON.parse(row.properties || '{}'),
-        embedding: row.embedding,
-        confidence: row.confidence,
-        source: row.source,
-        is_current: Boolean(row.is_current),
-        created_at: row.created_at ? new Date(row.created_at) : undefined,
-        updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
-        created_by: row.created_by,
-        updated_by: row.updated_by,
-      }));
+        // Convert rows to Entity objects
+        return rows.map((row) => ({
+          id: row.id,
+          type: row.type,
+          name: row.name,
+          properties: JSON.parse(row.properties || '{}'),
+          embedding: row.embedding,
+          confidence: row.confidence,
+          source: row.source,
+          is_current: Boolean(row.is_current),
+          created_at: row.created_at ? new Date(row.created_at) : undefined,
+          updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+          created_by: row.created_by,
+          updated_by: row.updated_by,
+        }));
+      }
     } catch (error) {
       logger.error('Failed to get failed embeddings', error as Error);
       return [];

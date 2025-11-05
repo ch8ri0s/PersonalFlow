@@ -33,6 +33,76 @@ export interface EmbeddingGenerationResult {
 }
 
 /**
+ * Phase 1C: Enhanced queue item with retry tracking
+ */
+export interface QueuedEmbeddingItem {
+  id: string; // Unique queue item ID
+  entityId: string;
+  entityType: EntityType;
+  text: string;
+  priority: 'high' | 'normal' | 'low';
+
+  // Retry tracking
+  attempts: number;
+  maxAttempts: number;
+  lastAttemptAt?: Date;
+
+  // Metadata
+  queuedAt: Date;
+  processingStartedAt?: Date;
+}
+
+/**
+ * Phase 1C: Queue configuration
+ */
+export interface QueueConfig {
+  maxConcurrency: number; // Max parallel operations (default: 3)
+  maxRetries: number; // Max retry attempts (default: 3)
+  rateLimitPerSecond: number; // Max ops/second (default: 10)
+  retryDelayMs: number; // Initial retry delay (default: 1000)
+  retryBackoffMultiplier: number; // Backoff multiplier (default: 2)
+}
+
+/**
+ * Phase 1C: Token bucket rate limiter
+ * Ensures embedding generation doesn't overwhelm TransformersService
+ */
+class RateLimiter {
+  private tokens: number;
+  private lastRefill: number;
+  private readonly maxTokens: number;
+  private readonly refillRate: number; // tokens per second
+
+  constructor(maxTokens: number, refillRate: number) {
+    this.maxTokens = maxTokens;
+    this.refillRate = refillRate;
+    this.tokens = maxTokens;
+    this.lastRefill = Date.now();
+  }
+
+  async acquire(tokensNeeded: number = 1): Promise<void> {
+    // Refill tokens based on time elapsed
+    const now = Date.now();
+    const elapsed = (now - this.lastRefill) / 1000; // seconds
+    this.tokens = Math.min(this.maxTokens, this.tokens + elapsed * this.refillRate);
+    this.lastRefill = now;
+
+    // Wait if not enough tokens
+    if (this.tokens < tokensNeeded) {
+      const waitTime = ((tokensNeeded - this.tokens) / this.refillRate) * 1000;
+      await new Promise((resolve) => setTimeout(resolve, waitTime));
+      this.tokens = 0;
+    } else {
+      this.tokens -= tokensNeeded;
+    }
+  }
+
+  getAvailableTokens(): number {
+    return Math.floor(this.tokens);
+  }
+}
+
+/**
  * EntityEmbeddingService orchestrates embedding generation lifecycle
  *
  * Design Philosophy:
@@ -45,9 +115,26 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
   private vectorRepository?: IVectorRepository;
   private entityRepository?: IEntityRepository;
 
-  // Track embedding queue for async processing
-  private embeddingQueue: EmbeddingGenerationOptions[] = [];
+  // Phase 1C: Enhanced queue with retry tracking and priority support
+  private embeddingQueue: Map<string, QueuedEmbeddingItem> = new Map();
   private isProcessing = false;
+  private isPaused = false;
+
+  // Phase 1C: Queue configuration
+  private queueConfig: QueueConfig = {
+    maxConcurrency: 3,
+    maxRetries: 3,
+    rateLimitPerSecond: 10,
+    retryDelayMs: 1000,
+    retryBackoffMultiplier: 2,
+  };
+
+  // Phase 1C: Rate limiter instance
+  private rateLimiter: RateLimiter;
+
+  // Phase 1C: Concurrency control
+  private activeWorkers = 0;
+  private readonly MAX_WORKERS: number;
 
   constructor(
     db: DatabaseService,
@@ -59,6 +146,15 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     this.transformersService = transformersService;
     this.vectorRepository = vectorRepository;
     this.entityRepository = entityRepository;
+
+    // Initialize concurrency control
+    this.MAX_WORKERS = this.queueConfig.maxConcurrency;
+
+    // Initialize rate limiter
+    this.rateLimiter = new RateLimiter(
+      this.queueConfig.rateLimitPerSecond,
+      this.queueConfig.rateLimitPerSecond
+    );
   }
 
   protected async initializeService(): Promise<void> {
@@ -299,102 +395,180 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
   }
 
   /**
-   * Queue embedding generation for background processing
+   * Phase 1C: Queue embedding generation with retry tracking
    *
    * @param entity - Entity to generate embedding for
    * @param priority - Priority level (high/normal/low)
+   * @returns Queue item ID for tracking
    */
   async queueEmbeddingGeneration(
     entity: Entity,
     priority: 'high' | 'normal' | 'low' = 'normal'
-  ): Promise<void> {
+  ): Promise<string> {
     if (!this.isAvailable() || !this.shouldGenerateEmbedding(entity.type)) {
-      return;
+      throw new Error('Embedding generation not available');
     }
 
     const text = this.entityToSearchableText(entity);
     if (!text || text.length < 3) {
-      return;
+      throw new Error('Insufficient text for embedding');
     }
 
-    this.embeddingQueue.push({
+    const itemId = `queue-${entity.id}-${Date.now()}`;
+
+    const queueItem: QueuedEmbeddingItem = {
+      id: itemId,
       entityId: entity.id,
       entityType: entity.type,
       text,
       priority,
-    });
+      attempts: 0,
+      maxAttempts: this.queueConfig.maxRetries,
+      queuedAt: new Date(),
+    };
+
+    this.embeddingQueue.set(itemId, queueItem);
 
     logger.debug('Queued embedding generation', {
+      itemId,
       entityId: entity.id,
-      entityType: entity.type,
-      queueSize: this.embeddingQueue.length,
+      priority,
+      queueSize: this.embeddingQueue.size,
     });
 
-    // Start processing if not already running
-    if (!this.isProcessing) {
-      this.processQueue().catch((error) => {
-        logger.error('Error processing embedding queue', error as Error);
-      });
+    // Start workers if needed
+    if (this.canStartWorker()) {
+      this.startWorkers();
     }
+
+    return itemId;
   }
 
   /**
-   * Process embedding queue (background worker)
+   * Phase 1C: Process queue with concurrency control and retry logic
    */
   private async processQueue(): Promise<void> {
-    if (this.isProcessing) {
-      return;
-    }
-
-    this.isProcessing = true;
+    this.activeWorkers++;
 
     try {
-      while (this.embeddingQueue.length > 0) {
-        const item = this.embeddingQueue.shift();
+      while (this.embeddingQueue.size > 0 && !this.isPaused) {
+        // Get next item by priority
+        const item = this.getNextQueueItem();
         if (!item) break;
 
+        // Apply rate limiting
+        await this.rateLimiter.acquire();
+
+        // Mark processing started
+        item.processingStartedAt = new Date();
+        item.attempts++;
+
         try {
+          // Update status to pending
+          await this.updateEmbeddingStatus(item.entityId, 'pending');
+
           // Generate embedding
           const embeddingResult = await this.transformersService!.generateEmbedding(item.text);
 
           if (embeddingResult.success && embeddingResult.data) {
+            // Store embedding
             const buffer = Buffer.from(embeddingResult.data.embedding.buffer);
 
-            // Store in database using Repository pattern
             if (this.entityRepository) {
-              const updated = await this.entityRepository.updateEmbedding(item.entityId, buffer);
-              if (!updated) {
-                logger.warn('Failed to update queued embedding in database', {
-                  entityId: item.entityId,
-                });
-              }
+              await this.entityRepository.updateEmbedding(item.entityId, buffer);
             } else {
-              // Fallback to direct database update
               const stmt = (this.db as any).db.prepare(`
-                UPDATE entities
-                SET embedding = ?,
-                    updated_at = ?
-                WHERE id = ?
+                UPDATE entities SET embedding = ?, updated_at = ? WHERE id = ?
               `);
               stmt.run(buffer, new Date().toISOString(), item.entityId);
             }
 
-            logger.debug('Background embedding generated', {
+            // Update status to ready
+            await this.updateEmbeddingStatus(item.entityId, 'ready');
+
+            // Remove from queue on success
+            this.embeddingQueue.delete(item.id);
+
+            logger.info('Queue embedding generated successfully', {
               entityId: item.entityId,
-              entityType: item.entityType,
+              attempts: item.attempts,
             });
+          } else {
+            // Handle failure
+            await this.handleQueueItemFailure(item, embeddingResult.error);
           }
         } catch (error) {
-          logger.error('Error processing queued embedding', error as Error, {
-            entityId: item.entityId,
-          });
+          // Handle exception
+          await this.handleQueueItemFailure(item, (error as Error).message);
         }
 
-        // Small delay to prevent CPU starvation
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        // Small delay between items
+        await new Promise((resolve) => setTimeout(resolve, 50));
       }
     } finally {
-      this.isProcessing = false;
+      this.activeWorkers--;
+    }
+  }
+
+  /**
+   * Phase 1C: Get next queue item based on priority
+   */
+  private getNextQueueItem(): QueuedEmbeddingItem | null {
+    const items = Array.from(this.embeddingQueue.values());
+
+    // Sort by priority (high > normal > low), then by queue time
+    items.sort((a, b) => {
+      const priorityOrder = { high: 0, normal: 1, low: 2 };
+      const priorityDiff = priorityOrder[a.priority] - priorityOrder[b.priority];
+
+      if (priorityDiff !== 0) return priorityDiff;
+
+      return a.queuedAt.getTime() - b.queuedAt.getTime();
+    });
+
+    return items[0] || null;
+  }
+
+  /**
+   * Phase 1C: Handle queue item failure with retry logic
+   */
+  private async handleQueueItemFailure(
+    item: QueuedEmbeddingItem,
+    errorMessage?: string
+  ): Promise<void> {
+    item.lastAttemptAt = new Date();
+
+    if (item.attempts >= item.maxAttempts) {
+      // Max retries exceeded - mark as failed
+      await this.updateEmbeddingStatus(item.entityId, 'failed');
+      await this.trackEmbeddingError(
+        item.entityId,
+        item.entityType,
+        new Error(errorMessage || 'Max retries exceeded')
+      );
+
+      this.embeddingQueue.delete(item.id);
+
+      logger.warn('Queue item failed after max retries', {
+        entityId: item.entityId,
+        attempts: item.attempts,
+        error: errorMessage,
+      });
+    } else {
+      // Calculate backoff delay
+      const delay =
+        this.queueConfig.retryDelayMs *
+        Math.pow(this.queueConfig.retryBackoffMultiplier, item.attempts - 1);
+
+      logger.debug('Queue item will retry', {
+        entityId: item.entityId,
+        attempt: item.attempts,
+        maxAttempts: item.maxAttempts,
+        retryInMs: delay,
+      });
+
+      // Keep in queue for retry (will be picked up by next worker iteration)
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 
@@ -442,14 +616,88 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
   }
 
   /**
-   * Get embedding queue statistics
+   * Phase 1C: Get detailed queue statistics
    */
-  getQueueStats() {
-    return {
-      queueSize: this.embeddingQueue.length,
-      isProcessing: this.isProcessing,
-      isAvailable: this.isAvailable(),
+  getQueueStats(): {
+    queueSize: number;
+    activeWorkers: number;
+    maxWorkers: number;
+    isProcessing: boolean;
+    isAvailable: boolean;
+    isPaused: boolean;
+    rateLimitTokens: number;
+    byPriority: { high: number; normal: number; low: number };
+    oldestItem?: Date;
+  } {
+    const items = Array.from(this.embeddingQueue.values());
+
+    const byPriority = {
+      high: items.filter((i) => i.priority === 'high').length,
+      normal: items.filter((i) => i.priority === 'normal').length,
+      low: items.filter((i) => i.priority === 'low').length,
     };
+
+    const oldestItem =
+      items.length > 0
+        ? items.reduce((oldest, item) => (item.queuedAt < oldest.queuedAt ? item : oldest))
+            .queuedAt
+        : undefined;
+
+    return {
+      queueSize: this.embeddingQueue.size,
+      activeWorkers: this.activeWorkers,
+      maxWorkers: this.MAX_WORKERS,
+      isProcessing: this.activeWorkers > 0,
+      isAvailable: this.isAvailable(),
+      isPaused: this.isPaused,
+      rateLimitTokens: this.rateLimiter.getAvailableTokens(),
+      byPriority,
+      oldestItem,
+    };
+  }
+
+  /**
+   * Phase 1C: Pause queue processing
+   */
+  pauseQueue(): void {
+    this.isPaused = true;
+    logger.info('Queue processing paused');
+  }
+
+  /**
+   * Phase 1C: Resume queue processing
+   */
+  resumeQueue(): void {
+    this.isPaused = false;
+    logger.info('Queue processing resumed');
+
+    if (this.canStartWorker()) {
+      this.startWorkers();
+    }
+  }
+
+  /**
+   * Phase 1C: Clear all pending queue items
+   */
+  clearQueue(): number {
+    const count = this.embeddingQueue.size;
+    this.embeddingQueue.clear();
+    logger.info('Queue cleared', { itemsRemoved: count });
+    return count;
+  }
+
+  /**
+   * Phase 1C: Update queue configuration at runtime
+   */
+  updateQueueConfig(config: Partial<QueueConfig>): void {
+    this.queueConfig = { ...this.queueConfig, ...config };
+
+    // Update rate limiter if rate changed
+    if (config.rateLimitPerSecond) {
+      this.rateLimiter = new RateLimiter(config.rateLimitPerSecond, config.rateLimitPerSecond);
+    }
+
+    logger.info('Queue configuration updated', this.queueConfig);
   }
 
   /**
@@ -528,6 +776,29 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     health.available = true;
     health.details = 'All systems operational';
     return health;
+  }
+
+  /**
+   * Phase 1C: Check if new worker can be spawned
+   */
+  private canStartWorker(): boolean {
+    return this.activeWorkers < this.MAX_WORKERS && this.embeddingQueue.size > 0 && !this.isPaused;
+  }
+
+  /**
+   * Phase 1C: Spawn multiple workers for parallel processing
+   */
+  private async startWorkers(): Promise<void> {
+    const workersToStart = Math.min(
+      this.MAX_WORKERS - this.activeWorkers,
+      this.embeddingQueue.size
+    );
+
+    for (let i = 0; i < workersToStart; i++) {
+      this.processQueue().catch((error) => {
+        logger.error('Worker crashed', error as Error);
+      });
+    }
   }
 
   /**

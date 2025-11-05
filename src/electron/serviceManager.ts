@@ -404,7 +404,8 @@ function createServicesObject(
   csvParserService: CSVParserService,
   columnMappingService: ColumnMappingService,
   duplicateDetectionService: DuplicateDetectionService,
-  bulkImportService: BulkImportService
+  bulkImportService: BulkImportService,
+  validationService: ValidationService
 ): Services {
   return {
     // Core Infrastructure
@@ -429,6 +430,9 @@ function createServicesObject(
     gmailService: gmailService as any,
     linkedInService: linkedinService as any,
     analyticsService: null, // TODO: Migrate to KG-based analytics
+
+    // VALIDATION SERVICE
+    validationService: validationService as any,
 
     // CSV IMPORT SERVICES
     csvParserService: csvParserService as any,
@@ -548,7 +552,8 @@ export async function initializeServices(): Promise<Services> {
       csvParserService,
       columnMappingService,
       duplicateDetectionService,
-      bulkImportService
+      bulkImportService,
+      validationService
     );
 
     initializationComplete = true;

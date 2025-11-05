@@ -79,7 +79,12 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
       }
 
       // Convert backend mappings (snake_case) to component state
-      const detectedMappings: ColumnMapping[] = result.data.mappings.map((m: any) => ({
+      // Backend returns array directly in result.data or result.data.mappings
+      const mappingsArray = Array.isArray(result.data)
+        ? result.data
+        : (result.data?.mappings || []);
+
+      const detectedMappings: ColumnMapping[] = mappingsArray.map((m: any) => ({
         csv_column_name: m.csv_column_name,
         mapped_to_field: m.mapped_to_field,
         confidence: m.confidence,
@@ -244,7 +249,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
 
       {/* Mapping table */}
       <div className="border border rounded-lg overflow-hidden">
-        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+        <table className="min-w-full divide-y divide-border">
           <thead className="bg-muted">
             <tr>
               <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -264,7 +269,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+          <tbody className="bg-card divide-y divide-border">
             {isAutoDetecting ? (
               <tr>
                 <td colSpan={5} className="px-6 py-8 text-center">
@@ -278,7 +283,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
               </tr>
             ) : (
               mappings.map((mapping) => (
-                <tr key={mapping.csv_column_name} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                <tr key={mapping.csv_column_name} className="hover:bg-muted/50">
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
                     {mapping.csv_column_name}
                   </td>
@@ -299,7 +304,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
                             e.target.value || null
                           )
                         }
-                        className="block w-full px-3 py-2 border border rounded-lg bg-white dark:bg-gray-800 text-foreground focus:ring-2 focus:ring-blue-500"
+                        className="block w-full px-3 py-2 border border rounded-lg bg-card text-foreground focus:ring-2 focus:ring-blue-500"
                         autoFocus
                       >
                         <option value="">Don't import</option>

@@ -9,7 +9,6 @@
 /* Complex graph visualization component with necessary depth for interactive features */
 
 import React, { useCallback, useMemo, memo, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   ReactFlow,
   Node,
@@ -17,8 +16,6 @@ import {
   Background,
   Controls,
   MiniMap,
-  useNodesState,
-  useEdgesState,
   ConnectionMode,
   Panel,
   Position,
@@ -36,6 +33,9 @@ import {
   DialogTitle,
   DialogDescription,
 } from '../../ui/shadcn/dialog';
+import { useGraphData, type EntityNodeData } from '../../hooks/useGraphData';
+import { useGraphInteractions } from '../../hooks/useGraphInteractions';
+import { useGraphNavigation } from '../../hooks/useGraphNavigation';
 
 // Simple custom context menu component
 interface ContextMenuProps {
@@ -122,23 +122,6 @@ const getEntityIcon = (type: string) => {
       return Users;
   }
 };
-
-// Custom Entity Node Data Interface
-interface EntityNodeData {
-  label: string;
-  entityType: string;
-  properties?: Record<string, any>;
-  relationCount?: number;
-  isCenter?: boolean;
-  worksAt?: string; // Company name for contacts
-  jobTitle?: string; // Job title at company
-  employmentStatus?: 'current' | 'former'; // Employment status
-  employees?: string[]; // Employee names for companies
-  employeesWithTitles?: Array<{ name: string; title?: string; isCurrent?: boolean }>; // Detailed employee info
-  tags?: string[]; // Tags associated with this entity
-  shouldDim?: boolean; // For dimming unrelated nodes
-  entityId?: string; // Original entity ID for navigation
-}
 
 // Custom Entity Node Component - Obsidian style (simple dots with enhanced tooltip)
 const EntityNode = memo(({ data, selected }: NodeProps & { data: EntityNodeData }) => {
@@ -323,234 +306,28 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   options = {},
   onNodeClick,
 }) => {
-  const navigate = useNavigate();
   const [selectedEntity, setSelectedEntity] = useState<EntityNodeData | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [contextMenuNode, setContextMenuNode] = useState<Node | null>(null);
-  const [contextMenuPosition, setContextMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
-  // Transform PersonalFlow GraphData to React Flow format
-  const { nodes: initialNodes, edges: initialEdges } = useMemo(() => {
-    // Build relationship maps for tooltip enrichment
-    const worksAtMap = new Map<string, string>(); // contactId -> companyName
-    const jobTitleMap = new Map<string, string>(); // contactId -> jobTitle
-    const employmentStatusMap = new Map<string, 'current' | 'former'>(); // contactId -> status
-    const employeesMap = new Map<string, string[]>(); // companyId -> [contactNames]
-    const employeesDetailedMap = new Map<string, Array<{ name: string; title?: string; isCurrent?: boolean }>>(); // companyId -> detailed employee info
-    const tagsMap = new Map<string, string[]>(); // entityId -> [tagNames]
+  // Use custom hooks for data transformation and interactions
+  const { nodes: initialNodes, edges: initialEdges, relationCounts } = useGraphData(data, options);
+  const {
+    nodes,
+    edges,
+    selectedNodeId,
+    selectedNode,
+    connectedNodes,
+    connectedEdges,
+    contextMenu,
+    handleNodeClick,
+    handleNodeContextMenu,
+    handlePaneClick,
+    closeContextMenu,
+    onNodesChange,
+    onEdgesChange,
+  } = useGraphInteractions(initialNodes, initialEdges, onNodeClick);
+  const { handleNodeDoubleClick, navigateToEntity } = useGraphNavigation();
 
-    data.edges.forEach(edge => {
-      // Process employment relationships
-      if (edge.type === 'employee_of' || edge.type === 'works_at') {
-        const contactNode = data.nodes.find(n => n.id === edge.source);
-        const companyNode = data.nodes.find(n => n.id === edge.target);
-
-        if (contactNode && companyNode) {
-          // Map contact to company name
-          worksAtMap.set(contactNode.id, companyNode.label);
-
-          // Extract job title and employment status from edge data
-          const jobTitle = edge.data?.employmentDetails?.jobTitle;
-          const isCurrent = edge.data?.isCurrent !== false;
-
-          if (jobTitle) {
-            jobTitleMap.set(contactNode.id, jobTitle);
-          }
-
-          employmentStatusMap.set(contactNode.id, isCurrent ? 'current' : 'former');
-
-          // Map company to employee details
-          const employeesDetailed = employeesDetailedMap.get(companyNode.id) || [];
-          employeesDetailed.push({
-            name: contactNode.label,
-            title: jobTitle,
-            isCurrent,
-          });
-          employeesDetailedMap.set(companyNode.id, employeesDetailed);
-
-          // Simple employee list for backward compatibility
-          const employees = employeesMap.get(companyNode.id) || [];
-          employees.push(contactNode.label);
-          employeesMap.set(companyNode.id, employees);
-        }
-      }
-
-      // Process tag relationships
-      if (edge.type === 'tagged_with') {
-        const entityNode = data.nodes.find(n => n.id === edge.source);
-        const tagNode = data.nodes.find(n => n.id === edge.target);
-
-        if (entityNode && tagNode) {
-          const tags = tagsMap.get(entityNode.id) || [];
-          tags.push(tagNode.label);
-          tagsMap.set(entityNode.id, tags);
-        }
-      }
-    });
-
-    const nodes: Node[] = data.nodes.map((node, index) => {
-      return {
-        id: node.id,
-        type: 'entity',
-        position: options.useForceLayout
-          ? { x: Math.random() * 800, y: Math.random() * 600 } // Random initial positions for force layout
-          : calculateInitialPosition(index, data.nodes.length, options.centerNodeId === node.id),
-        data: {
-          label: node.label || `${node.type} ${node.id.slice(0, 8)}`,
-          entityType: node.type,
-          properties: node.data?.entity?.properties || node.data?.properties || {},
-          relationCount: data.edges.filter(
-            e => e.source === node.id || e.target === node.id
-          ).length,
-          isCenter: options.centerNodeId === node.id,
-          // Employment information
-          worksAt: worksAtMap.get(node.id),
-          jobTitle: jobTitleMap.get(node.id),
-          employmentStatus: employmentStatusMap.get(node.id),
-          // Company employee information
-          employees: employeesMap.get(node.id),
-          employeesWithTitles: employeesDetailedMap.get(node.id),
-          // Tags
-          tags: tagsMap.get(node.id),
-          shouldDim: false, // Will be set dynamically based on selection
-          entityId: node.id, // Store original entity ID for navigation
-        },
-        // Make center node larger
-        style: {
-          zIndex: options.centerNodeId === node.id ? 10 : 1,
-        },
-      };
-    });
-
-    const edges: Edge[] = data.edges.map((edge) => {
-      // Determine if this is an employment relationship
-      const isEmployment = edge.type === 'employee_of' || edge.type === 'works_at';
-      const isCurrent = edge.data?.isCurrent !== false;
-
-      // Use subtle color from CSS variables (supports light/dark mode)
-      let edgeOpacity = edge.strength ? 0.3 + (edge.strength * 0.4) : 0.4;
-
-      // Reduce opacity for former employment relationships
-      if (isEmployment && !isCurrent) {
-        edgeOpacity = edgeOpacity * 0.5; // 50% opacity for former employment
-      }
-
-      // Determine stroke style
-      const strokeDasharray = isEmployment && !isCurrent ? '5,5' : undefined; // Dashed for former employment
-
-      // Determine stroke width (thicker for stronger relationships)
-      const strokeWidth = edge.strength ? 1 + (edge.strength * 2) : 1.5;
-
-      return {
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        label: options.showLabels ? (edge.label || edge.type.replace(/_/g, ' ')) : undefined,
-        type: 'straight', // Straight lines
-        animated: false,
-        style: {
-          stroke: 'hsl(var(--muted-foreground))',
-          strokeWidth,
-          opacity: edgeOpacity,
-          strokeDasharray, // Dashed line for former employment
-        },
-        labelStyle: {
-          fontSize: 9,
-          fill: 'hsl(var(--muted-foreground))',
-          fontWeight: 500,
-          opacity: isEmployment && !isCurrent ? 0.6 : 1, // Dimmed labels for former employment
-        },
-        labelBgStyle: {
-          fill: 'hsl(var(--background))',
-          fillOpacity: 0.9,
-        },
-      };
-    });
-
-    return { nodes, edges };
-  }, [data, options.showLabels, options.centerNodeId, options.useForceLayout]);
-
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, , onEdgesChange] = useEdgesState(initialEdges);
-
-  // Update node dimming based on selection
-  useEffect(() => {
-    if (selectedNodeId) {
-      // Find connected node IDs
-      const connectedNodeIds = new Set<string>();
-      connectedNodeIds.add(selectedNodeId);
-
-      edges.forEach(edge => {
-        if (edge.source === selectedNodeId) connectedNodeIds.add(edge.target);
-        if (edge.target === selectedNodeId) connectedNodeIds.add(edge.source);
-      });
-
-      // Update nodes with dimming state
-      setNodes((nds) =>
-        nds.map((node) => ({
-          ...node,
-          data: {
-            ...node.data,
-            shouldDim: !connectedNodeIds.has(node.id),
-          },
-        }))
-      );
-    } else {
-      // Clear dimming
-      setNodes((nds) =>
-        nds.map((node) => ({
-          ...node,
-          data: {
-            ...node.data,
-            shouldDim: false,
-          },
-        }))
-      );
-    }
-  }, [selectedNodeId, edges, setNodes]);
-
-  // Handle single node click - update selection
-  const handleNodeClick = useCallback(
-    (event: React.MouseEvent, node: Node) => {
-      setSelectedNodeId(node.id);
-
-      // Also call parent handler if provided
-      if (onNodeClick) {
-        onNodeClick(node.id);
-      }
-    },
-    [onNodeClick]
-  );
-
-  // Handle double-click - navigate to detail page
-  const handleNodeDoubleClick = useCallback(
-    (event: React.MouseEvent, node: Node) => {
-      if (!isEntityNodeData(node.data)) return;
-
-      const entityData = node.data;
-      const entityType = entityData.entityType.toLowerCase();
-      const entityId = entityData.entityId || node.id;
-
-      // Navigate based on entity type
-      if (entityType === 'contact') {
-        navigate(`/contacts/${entityId}`);
-      } else if (entityType === 'company') {
-        navigate(`/companies/${entityId}`);
-      }
-    },
-    [navigate]
-  );
-
-  // Handle context menu
-  const handleNodeContextMenu = useCallback(
-    (event: React.MouseEvent, node: Node) => {
-      event.preventDefault();
-      setContextMenuNode(node);
-      setContextMenuPosition({ x: event.clientX, y: event.clientY });
-    },
-    []
-  );
 
   // Type guard for EntityNodeData
   const isEntityNodeData = (data: any): data is EntityNodeData => {
@@ -559,43 +336,27 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
 
   // Context menu actions
   const handleViewDetails = useCallback(() => {
-    if (contextMenuNode && isEntityNodeData(contextMenuNode.data)) {
-      setSelectedEntity(contextMenuNode.data);
+    if (contextMenu.node && isEntityNodeData(contextMenu.node.data)) {
+      setSelectedEntity(contextMenu.node.data);
       setIsModalOpen(true);
-      setContextMenuNode(null);
-      setContextMenuPosition(null);
+      closeContextMenu();
     }
-  }, [contextMenuNode]);
+  }, [contextMenu.node, closeContextMenu]);
 
   const handleNavigateToEntity = useCallback(() => {
-    if (contextMenuNode && isEntityNodeData(contextMenuNode.data)) {
-      const entityData = contextMenuNode.data;
-      const entityType = entityData.entityType.toLowerCase();
-      const entityId = entityData.entityId || contextMenuNode.id;
+    if (contextMenu.node && isEntityNodeData(contextMenu.node.data)) {
+      const entityData = contextMenu.node.data;
+      const entityType = entityData.entityType;
+      const entityId = entityData.entityId || contextMenu.node.id;
 
-      if (entityType === 'contact') {
-        navigate(`/contacts/${entityId}`);
-      } else if (entityType === 'company') {
-        navigate(`/companies/${entityId}`);
-      }
-      setContextMenuNode(null);
-      setContextMenuPosition(null);
+      navigateToEntity(entityId, entityType);
+      closeContextMenu();
     }
-  }, [contextMenuNode, navigate]);
-
-  const handleCloseContextMenu = useCallback(() => {
-    setContextMenuNode(null);
-    setContextMenuPosition(null);
-  }, []);
+  }, [contextMenu.node, navigateToEntity, closeContextMenu]);
 
   // Get node color for minimap
   const getNodeColor = useCallback((node: Node) => {
     return ENTITY_COLORS[node.data.entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  }, []);
-
-  // Clear selection on pane click
-  const handlePaneClick = useCallback(() => {
-    setSelectedNodeId(null);
   }, []);
 
   return (
@@ -673,14 +434,14 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
       </ReactFlow>
 
       {/* Custom Context Menu */}
-      {contextMenuNode && contextMenuPosition && isEntityNodeData(contextMenuNode.data) && (
+      {contextMenu.node && contextMenu.position && isEntityNodeData(contextMenu.node.data) && (
         <CustomContextMenu
-          x={contextMenuPosition.x}
-          y={contextMenuPosition.y}
-          onClose={handleCloseContextMenu}
+          x={contextMenu.position.x}
+          y={contextMenu.position.y}
+          onClose={closeContextMenu}
         >
           <div className="px-3 py-2 text-sm font-semibold border-b">
-            {contextMenuNode.data.label}
+            {contextMenu.node.data.label}
           </div>
           <CustomContextMenuItem onClick={handleViewDetails}>
             <Eye className="h-4 w-4" />
@@ -800,26 +561,5 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     </div>
   );
 };
-
-// Helper function to calculate initial node positions
-function calculateInitialPosition(
-  index: number,
-  total: number,
-  isCenter: boolean
-): { x: number; y: number } {
-  if (isCenter) {
-    // Place center node in the middle
-    return { x: 400, y: 300 };
-  }
-
-  // Circular layout around center
-  const angle = (2 * Math.PI * index) / total;
-  const radius = 250 + (total > 20 ? 100 : 0); // Larger radius for bigger graphs
-
-  return {
-    x: 400 + radius * Math.cos(angle),
-    y: 300 + radius * Math.sin(angle),
-  };
-}
 
 export default ReactFlowGraph;

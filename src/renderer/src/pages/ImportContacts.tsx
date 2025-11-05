@@ -7,7 +7,11 @@
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-hot-toast';
 import { ArrowLeft, FileText, Settings, CheckCircle, Upload, Sliders, History } from 'lucide-react';
+import { PageHeader } from '../components/molecules/PageHeader';
+import { Button } from '../ui';
+import { logger } from '../utils/logger';
 import { CSVUploadZone } from '../components/BulkImport/CSVUploadZone';
 import { ColumnMappingInterface } from '../components/BulkImport/ColumnMappingInterface';
 import { ValidationResults } from '../components/BulkImport/ValidationResults';
@@ -107,8 +111,9 @@ const ImportContacts: React.FC = () => {
       // Move to mapping step
       setCurrentStep('mapping');
     } catch (error) {
-      console.error('Upload error:', error);
+      logger.error('CSV upload failed', error);
       setUploadError((error as Error).message);
+      toast.error(`Upload failed: ${(error as Error).message}`);
     } finally {
       setIsUploading(false);
     }
@@ -132,8 +137,8 @@ const ImportContacts: React.FC = () => {
       // Move to validation step
       setCurrentStep('validation');
     } catch (error) {
-      console.error('Mapping configuration error:', error);
-      alert(`Failed to save mappings: ${(error as Error).message}`);
+      logger.error('Mapping configuration failed', error);
+      toast.error(`Failed to save mappings: ${(error as Error).message}`);
     }
   };
 
@@ -179,8 +184,8 @@ const ImportContacts: React.FC = () => {
 
       setValidationResult(result.data);
     } catch (error) {
-      console.error('Validation error:', error);
-      alert(`Validation failed: ${(error as Error).message}`);
+      logger.error('Validation failed', error);
+      toast.error(`Validation failed: ${(error as Error).message}`);
     } finally {
       setIsValidating(false);
     }
@@ -195,10 +200,10 @@ const ImportContacts: React.FC = () => {
         output_path: `validation-errors-${session?.sessionId}.csv`,
       });
 
-      alert('Error report downloaded successfully!');
+      toast.success('Error report downloaded successfully!');
     } catch (error) {
-      console.error('Download error:', error);
-      alert(`Failed to download error report: ${(error as Error).message}`);
+      logger.error('Error report download failed', error);
+      toast.error(`Failed to download error report: ${(error as Error).message}`);
     }
   };
 
@@ -239,41 +244,36 @@ const ImportContacts: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="container mx-auto px-4 pb-8">
       {/* Header */}
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={() => navigate('/contacts')}
-                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                  Import Contacts from CSV
-                </h1>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  Upload a CSV file and map columns to import contacts
-                </p>
-              </div>
-            </div>
-            <button
+      <PageHeader
+        title="Import Contacts from CSV"
+        description="Upload a CSV file and map columns to import contacts"
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/contacts')}
+            >
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to Contacts
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => setShowHistory(true)}
-              className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
             >
               <History className="w-4 h-4 mr-2" />
               View History
-            </button>
+            </Button>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* Progress Steps */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6 mb-8">
+      <div className="mt-6 space-y-6">
+        <div className="rounded-lg border bg-card p-6">
           <div className="flex items-center justify-between">
             {steps.map((step, index) => {
               const Icon = step.icon;
@@ -290,8 +290,8 @@ const ImportContacts: React.FC = () => {
                           isComplete
                             ? 'bg-green-500 text-white'
                             : isActive
-                              ? 'bg-blue-500 text-white'
-                              : 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-muted text-muted-foreground'
                         }
                       `}
                     >
@@ -305,8 +305,8 @@ const ImportContacts: React.FC = () => {
                       <p
                         className={`text-sm font-medium ${
                           isActive
-                            ? 'text-gray-900 dark:text-gray-100'
-                            : 'text-gray-500 dark:text-gray-400'
+                            ? 'text-foreground'
+                            : 'text-muted-foreground'
                         }`}
                       >
                         {step.label}
@@ -319,7 +319,7 @@ const ImportContacts: React.FC = () => {
                       className={`flex-1 h-0.5 mx-4 ${
                         index < currentStepIndex
                           ? 'bg-green-500'
-                          : 'bg-gray-200 dark:bg-gray-700'
+                          : 'bg-border'
                       }`}
                     />
                   )}
@@ -330,10 +330,10 @@ const ImportContacts: React.FC = () => {
         </div>
 
         {/* Step Content */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-8">
+        <div className="rounded-lg border bg-card p-8">
           {currentStep === 'upload' && (
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">
+              <h2 className="text-lg font-semibold text-foreground mb-6">
                 Upload CSV File
               </h2>
               <CSVUploadZone

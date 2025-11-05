@@ -172,10 +172,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
           </div>
         </div>
 
-        <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex justify-between pt-4 border-t border">
           <button
             onClick={onBack}
-            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+            className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
           >
             Back
           </button>
@@ -223,16 +223,16 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
                 />
               </svg>
               <div className="absolute inset-0 flex items-center justify-center">
-                <span className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                <span className="text-2xl font-bold text-foreground">
                   {percentage}%
                 </span>
               </div>
             </div>
           </div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mt-4">
+          <h3 className="text-lg font-semibold text-foreground mt-4">
             Importing Contacts...
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             {progress
               ? `${progress.processed_rows} of ${progress.total_rows} rows processed`
               : 'Starting import...'}
@@ -242,11 +242,11 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
         {/* Progress stats */}
         {progress && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+            <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Processed</p>
-                  <p className="text-xl font-bold text-gray-900 dark:text-gray-100">
+                  <p className="text-xs text-muted-foreground">Processed</p>
+                  <p className="text-xl font-bold text-foreground">
                     {progress.processed_rows}
                   </p>
                 </div>
@@ -254,10 +254,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
               </div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+            <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Successful</p>
+                  <p className="text-xs text-muted-foreground">Successful</p>
                   <p className="text-xl font-bold text-green-600 dark:text-green-400">
                     {progress.successful_rows}
                   </p>
@@ -266,10 +266,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
               </div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+            <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Failed</p>
+                  <p className="text-xs text-muted-foreground">Failed</p>
                   <p className="text-xl font-bold text-red-600 dark:text-red-400">
                     {progress.failed_rows}
                   </p>
@@ -278,11 +278,11 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
               </div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+            <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Time Left</p>
-                  <p className="text-xl font-bold text-gray-900 dark:text-gray-100">
+                  <p className="text-xs text-muted-foreground">Time Left</p>
+                  <p className="text-xl font-bold text-foreground">
                     {getEstimatedTimeRemaining()}
                   </p>
                 </div>
@@ -340,21 +340,21 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
           <div className="w-16 h-16 bg-green-100 dark:bg-green-900 rounded-full flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="w-10 h-10 text-green-600 dark:text-green-400" />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+          <h3 className="text-lg font-semibold text-foreground">
             Import Complete!
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             Successfully imported {result.successful} of {result.total_processed} contacts
           </p>
         </div>
 
         {/* Result summary */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Total</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                <p className="text-sm text-muted-foreground">Total</p>
+                <p className="text-2xl font-bold text-foreground">
                   {result.total_processed}
                 </p>
               </div>
@@ -362,10 +362,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Successful</p>
+                <p className="text-sm text-muted-foreground">Successful</p>
                 <p className="text-2xl font-bold text-green-600 dark:text-green-400">
                   {result.successful}
                 </p>
@@ -374,10 +374,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Failed</p>
+                <p className="text-sm text-muted-foreground">Failed</p>
                 <p className="text-2xl font-bold text-red-600 dark:text-red-400">
                   {result.failed}
                 </p>
@@ -386,10 +386,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Success Rate</p>
+                <p className="text-sm text-muted-foreground">Success Rate</p>
                 <p className="text-2xl font-bold text-blue-600 dark:text-blue-400">
                   {successRate}%
                 </p>
@@ -429,20 +429,20 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
 
         {/* Error details */}
         {hasErrors && result.errors.length > 0 && (
-          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-            <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-              <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+          <div className="bg-white dark:bg-gray-800 border border rounded-lg overflow-hidden">
+            <div className="p-4 border-b border">
+              <h4 className="text-sm font-medium text-foreground">
                 Import Errors ({result.errors.length})
               </h4>
             </div>
             <div className="max-h-64 overflow-y-auto">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead className="bg-gray-50 dark:bg-gray-800 sticky top-0">
+                <thead className="bg-muted sticky top-0">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Row
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Error
                     </th>
                   </tr>
@@ -450,10 +450,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
                 <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
                   {result.errors.slice(0, 50).map((err, index) => (
                     <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
                         #{err.row_number}
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+                      <td className="px-6 py-4 text-sm text-muted-foreground">
                         {err.error}
                       </td>
                     </tr>
@@ -461,7 +461,7 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
                 </tbody>
               </table>
               {result.errors.length > 50 && (
-                <div className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                <div className="p-4 text-center text-sm text-muted-foreground">
                   Showing first 50 of {result.errors.length} errors
                 </div>
               )}
@@ -470,10 +470,10 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
         )}
 
         {/* Action buttons */}
-        <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex justify-between pt-4 border-t border">
           <button
             onClick={() => window.location.href = '/contacts'}
-            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+            className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
           >
             View Contacts
           </button>

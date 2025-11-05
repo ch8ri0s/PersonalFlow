@@ -182,6 +182,68 @@ export class CSVParserService extends BaseService {
   }
 
   /**
+   * Parse CSV content from string (for browser File API)
+   */
+  async parseCSVContent(
+    fileContent: string,
+    fileName: string,
+    maxPreviewRows: number = 5
+  ): Promise<ServiceResult<CSVParseResult>> {
+    return safeExecute(
+      async () => {
+        // Detect delimiter from content
+        const detectDelimiterResult = (content: string): CSVDelimiter => {
+          const sample = content.substring(0, 2048);
+          return detectDelimiterFromSample(sample) || ',';
+        };
+
+        const delimiter = detectDelimiterResult(fileContent);
+
+        // Parse with Papa Parse
+        const parseResult = Papa.parse<Record<string, string>>(fileContent, {
+          header: true,
+          delimiter,
+          skipEmptyLines: true,
+          dynamicTyping: false,
+          transformHeader: (header: string) => header.trim(),
+          transform: (value: string) => value.trim(),
+        });
+
+        if (parseResult.errors.length > 0) {
+          throw new Error(
+            `CSV parsing errors: ${parseResult.errors.map((e) => e.message).join('; ')}`
+          );
+        }
+
+        const totalRows = parseResult.data.length;
+        const previewRows = parseResult.data.slice(0, maxPreviewRows);
+
+        // Generate session ID
+        const sessionId = `imp-session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        const fileSize = Buffer.byteLength(fileContent, 'utf8');
+
+        const result: CSVParseResult = {
+          session_id: sessionId,
+          filename: fileName,
+          file_size: fileSize,
+          total_rows: totalRows,
+          preview_rows: previewRows,
+          detected_delimiter: delimiter,
+          detected_encoding: 'UTF-8',
+          has_header_row: true,
+        };
+
+        return result;
+      },
+      {
+        service: this.serviceName,
+        operation: 'parseCSVContent',
+        context: 'parseCSVContent',
+      }
+    );
+  }
+
+  /**
    * Validate file (size, format) (T023)
    */
   async validateFile(filePath: string): Promise<ServiceResult<boolean>> {

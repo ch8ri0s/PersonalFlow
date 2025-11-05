@@ -193,17 +193,17 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+          <h3 className="text-lg font-semibold text-foreground">
             Map CSV Columns to Fields
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             Review auto-detected mappings or manually assign fields
           </p>
         </div>
         <button
           onClick={autoDetectMappings}
           disabled={isAutoDetecting}
-          className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
+          className="inline-flex items-center px-3 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 mr-2 ${isAutoDetecting ? 'animate-spin' : ''}`} />
           Re-detect
@@ -243,23 +243,23 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
       )}
 
       {/* Mapping table */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+      <div className="border border rounded-lg overflow-hidden">
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-          <thead className="bg-gray-50 dark:bg-gray-800">
+          <thead className="bg-muted">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 CSV Column
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Sample Data
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Maps To
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Confidence
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Actions
               </th>
             </tr>
@@ -270,7 +270,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
                 <td colSpan={5} className="px-6 py-8 text-center">
                   <div className="flex items-center justify-center space-x-2">
                     <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500" />
-                    <span className="text-sm text-gray-500 dark:text-gray-400">
+                    <span className="text-sm text-muted-foreground">
                       Auto-detecting column mappings...
                     </span>
                   </div>
@@ -279,10 +279,10 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
             ) : (
               mappings.map((mapping) => (
                 <tr key={mapping.csv_column_name} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
+                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
                     {mapping.csv_column_name}
                   </td>
-                  <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+                  <td className="px-6 py-4 text-sm text-muted-foreground">
                     <div className="max-w-xs truncate">
                       {mapping.sample_values.length > 0
                         ? mapping.sample_values.join(', ')
@@ -299,7 +299,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
                             e.target.value || null
                           )
                         }
-                        className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500"
+                        className="block w-full px-3 py-2 border border rounded-lg bg-white dark:bg-gray-800 text-foreground focus:ring-2 focus:ring-blue-500"
                         autoFocus
                       >
                         <option value="">Don't import</option>
@@ -311,7 +311,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
                         ))}
                       </select>
                     ) : (
-                      <span className="text-gray-900 dark:text-gray-100">
+                      <span className="text-foreground">
                         {mapping.mapped_to_field
                           ? PERSONALFLOW_FIELDS.find((f) => f.value === mapping.mapped_to_field)
                               ?.label || mapping.mapped_to_field
@@ -377,10 +377,10 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
       </div>
 
       {/* Navigation buttons */}
-      <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
+      <div className="flex justify-between pt-4 border-t border">
         <button
           onClick={onBack}
-          className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
         >
           Back
         </button>

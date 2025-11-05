@@ -117,7 +117,7 @@ export const CSVUploadZone: React.FC<CSVUploadZoneProps> = ({
           ${
             isDragging
               ? 'border-blue-500 bg-blue-50 dark:bg-blue-950'
-              : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
+              : 'border hover:border-gray-400 dark:hover:border-gray-500'
           }
           ${isUploading ? 'opacity-50 pointer-events-none' : ''}
         `}
@@ -139,10 +139,10 @@ export const CSVUploadZone: React.FC<CSVUploadZoneProps> = ({
             <>
               <Upload className="w-12 h-12 text-gray-400" />
               <div>
-                <p className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                <p className="text-lg font-medium text-foreground">
                   Drop CSV file here or click to browse
                 </p>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                <p className="text-sm text-muted-foreground mt-1">
                   Maximum file size: 50MB
                 </p>
               </div>
@@ -151,12 +151,12 @@ export const CSVUploadZone: React.FC<CSVUploadZoneProps> = ({
             <>
               <CheckCircle className="w-12 h-12 text-green-500" />
               <div className="flex items-center space-x-3">
-                <File className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                <File className="w-5 h-5 text-muted-foreground" />
                 <div className="text-left">
-                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                  <p className="text-sm font-medium text-foreground">
                     {selectedFile.name}
                   </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                  <p className="text-xs text-muted-foreground">
                     {formatFileSize(selectedFile.size)}
                   </p>
                 </div>
@@ -166,10 +166,10 @@ export const CSVUploadZone: React.FC<CSVUploadZoneProps> = ({
         </div>
 
         {isUploading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-gray-900/80 rounded-lg">
+          <div className="absolute inset-0 flex items-center justify-center bg-background/80 rounded-lg">
             <div className="flex flex-col items-center space-y-2">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
-              <p className="text-sm text-gray-600 dark:text-gray-400">
+              <p className="text-sm text-muted-foreground">
                 Uploading and parsing CSV...
               </p>
             </div>
@@ -193,11 +193,11 @@ export const CSVUploadZone: React.FC<CSVUploadZoneProps> = ({
       )}
 
       {/* File Requirements */}
-      <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4">
-        <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
+      <div className="bg-muted rounded-lg p-4">
+        <h4 className="text-sm font-medium text-foreground mb-2">
           CSV File Requirements
         </h4>
-        <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
+        <ul className="text-sm text-muted-foreground space-y-1">
           <li>• Must be a valid CSV file (.csv extension)</li>
           <li>• Maximum file size: 50MB</li>
           <li>• Should include a header row with column names</li>

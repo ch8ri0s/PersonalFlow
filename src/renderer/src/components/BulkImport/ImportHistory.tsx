@@ -129,7 +129,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
         <div className="max-w-7xl mx-auto">
           <div className="text-center py-12">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto" />
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
+            <p className="text-sm text-muted-foreground mt-4">
               Loading import history...
             </p>
           </div>
@@ -141,21 +141,21 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* Header */}
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+      <div className="bg-white dark:bg-gray-800 border-b border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center">
+              <h1 className="text-2xl font-bold text-foreground flex items-center">
                 <FileText className="w-6 h-6 mr-3" />
                 Import History
               </h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              <p className="text-sm text-muted-foreground mt-1">
                 View past CSV imports and their results
               </p>
             </div>
             <button
               onClick={onClose}
-              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+              className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
             >
               Close
             </button>
@@ -171,7 +171,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
             className={`px-4 py-2 rounded-lg text-sm font-medium ${
               filter === 'all'
                 ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
+                : 'bg-white dark:bg-gray-800 text-foreground border border'
             }`}
           >
             All ({sessions.length})
@@ -181,7 +181,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
             className={`px-4 py-2 rounded-lg text-sm font-medium ${
               filter === 'completed'
                 ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
+                : 'bg-white dark:bg-gray-800 text-foreground border border'
             }`}
           >
             Completed ({sessions.filter((s) => s.status === 'completed').length})
@@ -191,7 +191,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
             className={`px-4 py-2 rounded-lg text-sm font-medium ${
               filter === 'failed'
                 ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'
+                : 'bg-white dark:bg-gray-800 text-foreground border border'
             }`}
           >
             Failed ({sessions.filter((s) => s.status === 'failed').length})
@@ -202,12 +202,12 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
       {/* Sessions List */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
         {filteredSessions.length === 0 ? (
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-12 text-center">
+          <div className="bg-white dark:bg-gray-800 rounded-lg border border p-12 text-center">
             <FileText className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+            <h3 className="text-lg font-semibold text-foreground mb-2">
               No Import History
             </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
+            <p className="text-sm text-muted-foreground">
               {filter === 'all'
                 ? 'Start by importing a CSV file'
                 : `No ${filter} imports found`}
@@ -218,7 +218,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
             {filteredSessions.map((session) => (
               <div
                 key={session.id}
-                className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow cursor-pointer"
+                className="bg-white dark:bg-gray-800 rounded-lg border border hover:shadow-md transition-shadow cursor-pointer"
                 onClick={() => setSelectedSession(session)}
               >
                 <div className="p-6">
@@ -226,12 +226,12 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
                     <div className="flex-1">
                       <div className="flex items-center space-x-3 mb-2">
                         <FileText className="w-5 h-5 text-gray-400" />
-                        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">
+                        <h3 className="text-base font-semibold text-foreground">
                           {session.filename}
                         </h3>
                         {getStatusBadge(session.status)}
                       </div>
-                      <div className="flex items-center space-x-4 text-sm text-gray-500 dark:text-gray-400">
+                      <div className="flex items-center space-x-4 text-sm text-muted-foreground">
                         <div className="flex items-center">
                           <Calendar className="w-4 h-4 mr-1.5" />
                           {formatDate(session.created_at)}
@@ -248,27 +248,27 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
                   </div>
 
                   {/* Statistics */}
-                  <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                  <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border">
                     <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">Total</p>
-                      <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                      <p className="text-xs text-muted-foreground">Total</p>
+                      <p className="text-lg font-semibold text-foreground">
                         {session.total_rows}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">Processed</p>
-                      <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                      <p className="text-xs text-muted-foreground">Processed</p>
+                      <p className="text-lg font-semibold text-foreground">
                         {session.processed_rows}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">Successful</p>
+                      <p className="text-xs text-muted-foreground">Successful</p>
                       <p className="text-lg font-semibold text-green-600 dark:text-green-400">
                         {session.successful_rows}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">Failed</p>
+                      <p className="text-xs text-muted-foreground">Failed</p>
                       <p className="text-lg font-semibold text-red-600 dark:text-red-400">
                         {session.failed_rows}
                       </p>
@@ -279,8 +279,8 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
                   {session.status === 'completed' && (
                     <div className="mt-4">
                       <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="text-gray-500 dark:text-gray-400">Success Rate</span>
-                        <span className="font-medium text-gray-900 dark:text-gray-100">
+                        <span className="text-muted-foreground">Success Rate</span>
+                        <span className="font-medium text-foreground">
                           {getSuccessRate(session)}%
                         </span>
                       </div>

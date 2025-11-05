@@ -84,9 +84,13 @@ const ImportContacts: React.FC = () => {
     setUploadError(null);
 
     try {
+      // Read file content in renderer process (browser File API doesn't have .path)
+      const fileContent = await file.text();
+
       // Call IPC handler to upload and parse CSV
       const result = await window.kg.invoke('bulk-import:upload-csv', {
-        file_path: file.path,
+        file_content: fileContent,
+        file_name: file.name,
         max_preview_rows: 5,
       });
 
@@ -105,7 +109,7 @@ const ImportContacts: React.FC = () => {
         totalRows: result.data.parse_result.total_rows,
         csvColumns,
         previewRows,
-        filePath: file.path, // Store for later use
+        filePath: file.name, // Store filename for display
       });
 
       // Move to mapping step

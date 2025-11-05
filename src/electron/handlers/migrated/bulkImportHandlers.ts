@@ -27,6 +27,8 @@ export function registerBulkImportHandlers(services: Services): void {
     try {
       logger.debug('[bulk-import:upload-csv] Uploading CSV file', {
         file_path: params.file_path,
+        file_name: params.file_name,
+        has_content: !!params.file_content,
       });
 
       if (!services.csvParserService) {
@@ -37,13 +39,26 @@ export function registerBulkImportHandlers(services: Services): void {
         throw new Error('Bulk Import service not available');
       }
 
-      // 1. Parse CSV file
-      const parseResult = await services.csvParserService.parseCSVFile({
-        file_path: params.file_path,
-        max_preview_rows: params.max_preview_rows || 5,
-        detect_encoding: true,
-        detect_delimiter: true,
-      });
+      // 1. Parse CSV - either from file path or content
+      let parseResult;
+      if (params.file_content && params.file_name) {
+        // Parse from content (browser File API)
+        parseResult = await services.csvParserService.parseCSVContent(
+          params.file_content,
+          params.file_name,
+          params.max_preview_rows || 5
+        );
+      } else if (params.file_path) {
+        // Parse from file path (traditional)
+        parseResult = await services.csvParserService.parseCSVFile({
+          file_path: params.file_path,
+          max_preview_rows: params.max_preview_rows || 5,
+          detect_encoding: true,
+          detect_delimiter: true,
+        });
+      } else {
+        throw new Error('Either file_content + file_name or file_path must be provided');
+      }
 
       if (!parseResult.success || !parseResult.data) {
         throw new Error(parseResult.error || 'Failed to parse CSV file');

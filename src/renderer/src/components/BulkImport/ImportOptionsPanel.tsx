@@ -64,11 +64,11 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center">
+        <h3 className="text-lg font-semibold text-foreground flex items-center">
           <Settings className="w-5 h-5 mr-2" />
           Import Options
         </h3>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+        <p className="text-sm text-muted-foreground mt-1">
           Configure how your contacts should be imported
         </p>
       </div>
@@ -96,14 +96,14 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       </div>
 
       {/* Duplicate Handling */}
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-5">
+      <div className="bg-white dark:bg-gray-800 border border rounded-lg p-5">
         <div className="flex items-start justify-between mb-3">
           <div>
-            <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 flex items-center">
+            <h4 className="text-sm font-medium text-foreground flex items-center">
               <Users className="w-4 h-4 mr-2" />
               Duplicate Handling
             </h4>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Choose how to handle contacts that already exist
             </p>
           </div>
@@ -122,10 +122,10 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
               className="mt-1 mr-3"
             />
             <div className="flex-1">
-              <div className="font-medium text-sm text-gray-900 dark:text-gray-100">
+              <div className="font-medium text-sm text-foreground">
                 Skip Duplicates (Recommended)
               </div>
-              <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <div className="text-xs text-muted-foreground mt-1">
                 {getDuplicateHandlingDescription('skip')}
               </div>
             </div>
@@ -143,10 +143,10 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
               className="mt-1 mr-3"
             />
             <div className="flex-1">
-              <div className="font-medium text-sm text-gray-900 dark:text-gray-100">
+              <div className="font-medium text-sm text-foreground">
                 Update Existing Contacts
               </div>
-              <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <div className="text-xs text-muted-foreground mt-1">
                 {getDuplicateHandlingDescription('update')}
               </div>
             </div>
@@ -164,10 +164,10 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
               className="mt-1 mr-3"
             />
             <div className="flex-1">
-              <div className="font-medium text-sm text-gray-900 dark:text-gray-100">
+              <div className="font-medium text-sm text-foreground">
                 Create Anyway (Not Recommended)
               </div>
-              <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <div className="text-xs text-muted-foreground mt-1">
                 {getDuplicateHandlingDescription('create_anyway')}
               </div>
             </div>
@@ -176,8 +176,8 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       </div>
 
       {/* Additional Options */}
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-5">
-        <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-4">
+      <div className="bg-white dark:bg-gray-800 border border rounded-lg p-5">
+        <h4 className="text-sm font-medium text-foreground mb-4">
           Additional Options
         </h4>
 
@@ -195,11 +195,11 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
             <div className="flex-1">
               <div className="flex items-center">
                 <Building2 className="w-4 h-4 mr-2 text-gray-500" />
-                <span className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                <span className="font-medium text-sm text-foreground">
                   Create Company Entities
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Automatically create or link company entities when company field is present
               </p>
             </div>
@@ -216,11 +216,11 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
             <div className="flex-1">
               <div className="flex items-center">
                 <Tag className="w-4 h-4 mr-2 text-gray-500" />
-                <span className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                <span className="font-medium text-sm text-foreground">
                   Auto-Tag Imported Contacts
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Tag all imported contacts for easy identification and filtering
               </p>
               {options.auto_tag && (
@@ -229,7 +229,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
                   value={options.tag_name}
                   onChange={(e) => setOptions({ ...options, tag_name: e.target.value })}
                   placeholder="Tag name"
-                  className="mt-2 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500"
+                  className="mt-2 w-full px-3 py-2 border border rounded-lg text-sm bg-white dark:bg-gray-800 text-foreground focus:ring-2 focus:ring-blue-500"
                 />
               )}
             </div>
@@ -239,11 +239,11 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
           <div>
             <div className="flex items-center mb-2">
               <Layers className="w-4 h-4 mr-2 text-gray-500" />
-              <label className="font-medium text-sm text-gray-900 dark:text-gray-100">
+              <label className="font-medium text-sm text-foreground">
                 Batch Size
               </label>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+            <p className="text-xs text-muted-foreground mb-2">
               Number of contacts to process at once. Larger batches are faster but use more
               memory.
             </p>
@@ -252,7 +252,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
               onChange={(e) =>
                 setOptions({ ...options, batch_size: parseInt(e.target.value) })
               }
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border rounded-lg text-sm bg-white dark:bg-gray-800 text-foreground focus:ring-2 focus:ring-blue-500"
             >
               <option value={50}>50 (Slower, less memory)</option>
               <option value={100}>100 (Recommended)</option>
@@ -280,10 +280,10 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       )}
 
       {/* Navigation */}
-      <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
+      <div className="flex justify-between pt-4 border-t border">
         <button
           onClick={onBack}
-          className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
         >
           Back
         </button>

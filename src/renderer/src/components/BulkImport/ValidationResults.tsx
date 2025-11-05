@@ -111,10 +111,10 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
       <div className="space-y-6">
         <div className="text-center py-12">
           <FileText className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+          <h3 className="text-lg font-semibold text-foreground mb-2">
             Ready to Validate Data
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+          <p className="text-sm text-muted-foreground mb-6">
             Click the button below to validate your CSV data before importing
           </p>
           <button
@@ -125,10 +125,10 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
           </button>
         </div>
 
-        <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex justify-between pt-4 border-t border">
           <button
             onClick={onBack}
-            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+            className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
           >
             Back
           </button>
@@ -142,10 +142,10 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
       <div className="space-y-6">
         <div className="text-center py-12">
           <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-500 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+          <h3 className="text-lg font-semibold text-foreground mb-2">
             Validating Data...
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <p className="text-sm text-muted-foreground">
             Checking for errors and duplicates
           </p>
         </div>
@@ -164,11 +164,11 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
     <div className="space-y-6">
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+        <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Total Rows</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+              <p className="text-sm text-muted-foreground">Total Rows</p>
+              <p className="text-2xl font-bold text-foreground">
                 {totalRows}
               </p>
             </div>
@@ -176,10 +176,10 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+        <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Valid</p>
+              <p className="text-sm text-muted-foreground">Valid</p>
               <p className="text-2xl font-bold text-green-600 dark:text-green-400">
                 {validationResult.valid_count}
               </p>
@@ -188,10 +188,10 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+        <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Errors</p>
+              <p className="text-sm text-muted-foreground">Errors</p>
               <p className="text-2xl font-bold text-red-600 dark:text-red-400">
                 {validationResult.error_count}
               </p>
@@ -200,10 +200,10 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+        <div className="bg-white dark:bg-gray-800 border border rounded-lg p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Duplicates</p>
+              <p className="text-sm text-muted-foreground">Duplicates</p>
               <p className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">
                 {validationResult.duplicate_count}
               </p>
@@ -243,15 +243,15 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
 
       {/* Error breakdown and details */}
       {hasErrors && (
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-          <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+        <div className="bg-white dark:bg-gray-800 border border rounded-lg overflow-hidden">
+          <div className="p-4 border-b border">
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              <h4 className="text-sm font-medium text-foreground">
                 Error Breakdown
               </h4>
               <button
                 onClick={onDownloadErrorReport}
-                className="inline-flex items-center px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+                className="inline-flex items-center px-3 py-1.5 border border rounded-lg text-xs font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
               >
                 <Download className="w-4 h-4 mr-1.5" />
                 Download Report
@@ -292,18 +292,18 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
           {/* Error list */}
           <div className="max-h-96 overflow-y-auto">
             <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead className="bg-gray-50 dark:bg-gray-800 sticky top-0">
+              <thead className="bg-muted sticky top-0">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Row
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Field
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Error Type
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Message
                   </th>
                 </tr>
@@ -311,21 +311,21 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
               <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredErrors.map((error, index) => (
                   <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
                       #{error.row_number}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
                       {error.field_name}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
                       <span className="inline-flex items-center">
                         {getErrorTypeIcon(error.error_type)}
-                        <span className="ml-2 text-gray-700 dark:text-gray-300">
+                        <span className="ml-2 text-foreground">
                           {getErrorTypeLabel(error.error_type)}
                         </span>
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+                    <td className="px-6 py-4 text-sm text-muted-foreground">
                       {error.error_message}
                     </td>
                   </tr>
@@ -337,10 +337,10 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
       )}
 
       {/* Navigation buttons */}
-      <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
+      <div className="flex justify-between pt-4 border-t border">
         <button
           onClick={onBack}
-          className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
         >
           Back
         </button>

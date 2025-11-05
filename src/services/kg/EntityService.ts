@@ -17,6 +17,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ValidationService } from './ValidationService';
 import { LRUCache } from 'lru-cache';
 import { RequestContext } from '../../types/RequestContext';
+import { EventEmitter } from 'events';
 
 // Import metrics and logging
 import { trackKGOperation, trackCacheMetrics } from '../../utils/metrics';
@@ -190,6 +191,9 @@ export class EntityService extends BaseService {
   private cacheHits = 0;
   private cacheMisses = 0;
 
+  // Phase 1D: Event emitter for embedding generation
+  private eventEmitter: EventEmitter;
+
   // Security allowlists for dynamic SQL components
   private readonly allowedJsonPaths = new Set([
     'first_name',
@@ -251,6 +255,10 @@ export class EntityService extends BaseService {
       updateAgeOnGet: true, // Reset TTL on access
       allowStale: false, // Don't return expired entries
     });
+
+    // Phase 1D: Initialize event emitter
+    this.eventEmitter = new EventEmitter();
+    this.eventEmitter.setMaxListeners(20); // Allow multiple listeners
   }
 
   protected async initializeService(): Promise<void> {
@@ -268,6 +276,20 @@ export class EntityService extends BaseService {
     }
     this.entityEmbeddingService = service;
     logger.info('EntityEmbeddingService injected into EntityService');
+  }
+
+  /**
+   * Phase 1D: Register event listener for embedding events
+   */
+  onEntityEvent(event: 'created' | 'updated', handler: (entity: Entity | any) => void): void {
+    this.eventEmitter.on(`entity:${event}`, handler);
+  }
+
+  /**
+   * Phase 1D: Remove event listener
+   */
+  offEntityEvent(event: 'created' | 'updated', handler: (entity: Entity | any) => void): void {
+    this.eventEmitter.off(`entity:${event}`, handler);
   }
 
   /**
@@ -399,47 +421,19 @@ export class EntityService extends BaseService {
         // Populate cache after successful insert
         this.entityCache.set(entity.id, entity);
 
-        // ✅ Phase 1B: Generate embedding with status tracking
-        if (this.entityEmbeddingService && this.entityEmbeddingService.shouldGenerateEmbedding(entity.type)) {
-          try {
-            // Set status to pending before generation
-            await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'pending');
+        // ✅ Phase 1D: Emit event for background embedding generation (non-blocking)
+        // Transaction is COMPLETE before this happens
+        setImmediate(() => {
+          this.eventEmitter.emit('entity:created', entity);
 
-            // Generate embedding synchronously
-            const result = await this.entityEmbeddingService.generateAndStoreEmbedding(entity);
+          logger.debug('Entity creation event emitted', {
+            entityId: entity.id,
+            entityType: entity.type,
+          });
+        });
 
-            if (result.success && result.data?.embeddingGenerated) {
-              // Mark as ready on success
-              await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'ready');
-              logger.debug('Embedding generated successfully', {
-                entityId: entity.id,
-                entityType: entity.type,
-              });
-            } else {
-              // Mark as failed if generation didn't happen
-              await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'failed');
-              logger.warn('Embedding generation did not complete', {
-                entityId: entity.id,
-                error: result.error,
-              });
-            }
-          } catch (embeddingError) {
-            // Non-blocking: entity creation succeeds even if embedding fails
-            // Track the error and mark status as failed
-            await this.entityEmbeddingService.trackEmbeddingError(
-              entity.id,
-              entity.type,
-              embeddingError as Error
-            );
-            await this.entityEmbeddingService.updateEmbeddingStatus(entity.id, 'failed');
-
-            logger.warn('Failed to generate embedding for entity, continuing without it', {
-              entityId: entity.id,
-              entityType: entity.type,
-              error: embeddingError instanceof Error ? embeddingError.message : String(embeddingError),
-            });
-          }
-        }
+        // Note: Entity creation completes immediately without waiting for embeddings
+        // EmbeddingService will handle generation asynchronously via event listener
 
         const duration = performance.now() - startTime;
 
@@ -774,53 +768,21 @@ export class EntityService extends BaseService {
           // 9. ✅ Repopulate cache with fresh data
           this.entityCache.set(options.id, updatedEntity);
 
-          // ✅ Phase 1B: Regenerate embedding with status tracking if searchable fields changed
-          if (this.entityEmbeddingService && options.data) {
-            const fieldsChanged = this.entityEmbeddingService.hasSearchableFieldsChanged(
-              existing,
-              options.data
-            );
+          // ✅ Phase 1D: Emit event for background embedding regeneration (non-blocking)
+          // Transaction is COMPLETE before this happens
+          if (options.data) {
+            setImmediate(() => {
+              this.eventEmitter.emit('entity:updated', { entity: updatedEntity, oldEntity: existing });
 
-            if (fieldsChanged) {
-              try {
-                // Set status to pending before regeneration
-                await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'pending');
-
-                // Regenerate embedding
-                const result = await this.entityEmbeddingService.generateAndStoreEmbedding(updatedEntity);
-
-                if (result.success && result.data?.embeddingGenerated) {
-                  // Mark as ready on success
-                  await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'ready');
-                  logger.info('Embedding regenerated after entity update', {
-                    entityId: updatedEntity.id,
-                    entityType: updatedEntity.type,
-                  });
-                } else {
-                  // Mark as failed if regeneration didn't happen
-                  await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'failed');
-                  logger.warn('Embedding regeneration did not complete', {
-                    entityId: updatedEntity.id,
-                    error: result.error,
-                  });
-                }
-              } catch (embeddingError) {
-                // Non-blocking: entity update succeeds even if embedding regeneration fails
-                // Track the error and mark status as failed
-                await this.entityEmbeddingService.trackEmbeddingError(
-                  updatedEntity.id,
-                  updatedEntity.type,
-                  embeddingError as Error
-                );
-                await this.entityEmbeddingService.updateEmbeddingStatus(updatedEntity.id, 'failed');
-
-                logger.warn('Failed to regenerate embedding after entity update', {
-                  entityId: updatedEntity.id,
-                  error: embeddingError instanceof Error ? embeddingError.message : String(embeddingError),
-                });
-              }
-            }
+              logger.debug('Entity update event emitted', {
+                entityId: updatedEntity.id,
+                entityType: updatedEntity.type,
+              });
+            });
           }
+
+          // Note: Entity update completes immediately without waiting for embeddings
+          // EmbeddingService will check if regeneration needed and handle asynchronously
 
           // Track KG operation
           trackKGOperation('update', updatedEntity.type, performance.now() - startTime);

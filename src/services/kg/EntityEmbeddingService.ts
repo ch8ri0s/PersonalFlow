@@ -779,6 +779,109 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
   }
 
   /**
+   * Phase 1D: Register as event listener for entity lifecycle events
+   * Called after EntityService is fully initialized
+   */
+  registerEntityEventListeners(entityService: any): void {
+    // Listen for entity creation events
+    entityService.onEntityEvent('created', async (entity: Entity) => {
+      await this.handleEntityCreated(entity);
+    });
+
+    // Listen for entity update events
+    entityService.onEntityEvent('updated', async (event: { entity: Entity; oldEntity: Entity }) => {
+      await this.handleEntityUpdated(event.entity, event.oldEntity);
+    });
+
+    logger.info('EntityEmbeddingService registered as event listener', {
+      events: ['entity:created', 'entity:updated'],
+    });
+  }
+
+  /**
+   * Phase 1D: Handle entity created event
+   */
+  private async handleEntityCreated(entity: Entity): Promise<void> {
+    // Check if embedding needed
+    if (!this.isAvailable() || !this.shouldGenerateEmbedding(entity.type)) {
+      logger.debug('Skipping embedding generation', {
+        entityId: entity.id,
+        entityType: entity.type,
+        reason: !this.isAvailable() ? 'service_unavailable' : 'type_not_embeddable',
+      });
+      return;
+    }
+
+    try {
+      // Set status to pending
+      await this.updateEmbeddingStatus(entity.id, 'pending');
+
+      // Queue for background processing with normal priority
+      const queueItemId = await this.queueEmbeddingGeneration(entity, 'normal');
+
+      logger.info('Entity queued for embedding generation', {
+        entityId: entity.id,
+        entityType: entity.type,
+        queueItemId,
+      });
+    } catch (error) {
+      // Track error and mark as failed
+      await this.trackEmbeddingError(entity.id, entity.type, error as Error);
+      await this.updateEmbeddingStatus(entity.id, 'failed');
+
+      logger.error('Failed to queue embedding for created entity', error as Error, {
+        entityId: entity.id,
+        entityType: entity.type,
+      });
+    }
+  }
+
+  /**
+   * Phase 1D: Handle entity updated event
+   */
+  private async handleEntityUpdated(entity: Entity, oldEntity: Entity): Promise<void> {
+    // Check if embedding needed
+    if (!this.isAvailable() || !this.shouldGenerateEmbedding(entity.type)) {
+      return;
+    }
+
+    // Check if searchable fields changed
+    const fieldsChanged = this.hasSearchableFieldsChanged(oldEntity, entity.properties);
+
+    if (!fieldsChanged) {
+      logger.debug('Skipping embedding regeneration - no searchable fields changed', {
+        entityId: entity.id,
+        entityType: entity.type,
+      });
+      return;
+    }
+
+    try {
+      // Set status to pending
+      await this.updateEmbeddingStatus(entity.id, 'pending');
+
+      // Queue for background processing with normal priority
+      const queueItemId = await this.queueEmbeddingGeneration(entity, 'normal');
+
+      logger.info('Entity queued for embedding regeneration', {
+        entityId: entity.id,
+        entityType: entity.type,
+        queueItemId,
+        reason: 'searchable_fields_changed',
+      });
+    } catch (error) {
+      // Track error and mark as failed
+      await this.trackEmbeddingError(entity.id, entity.type, error as Error);
+      await this.updateEmbeddingStatus(entity.id, 'failed');
+
+      logger.error('Failed to queue embedding for updated entity', error as Error, {
+        entityId: entity.id,
+        entityType: entity.type,
+      });
+    }
+  }
+
+  /**
    * Phase 1C: Check if new worker can be spawned
    */
   private canStartWorker(): boolean {

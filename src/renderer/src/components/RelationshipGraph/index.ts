@@ -84,5 +84,7 @@ export { GraphLegend, ENTITY_COLORS } from './GraphLegend';
 export { EntityContextMenu } from './EntityContextMenu';
 export { EntityDetailsModal } from './EntityDetailsModal';
 export { getEntityIcon } from './entityIcons';
+export { GraphEmptyState } from './GraphEmptyState';
+export { GraphLoadingState } from './GraphLoadingState';
 
 // Import CSS

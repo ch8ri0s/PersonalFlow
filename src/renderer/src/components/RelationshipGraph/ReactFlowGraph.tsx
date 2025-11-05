@@ -99,6 +99,10 @@ const EntityNode = memo(({ data, selected }: NodeProps & { data: EntityNodeData 
       }}
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
+      role="button"
+      tabIndex={0}
+      aria-label={`${data.entityType} node: ${data.label}`}
+      aria-selected={selected}
     >
       {/* Enhanced Tooltip */}
       {showTooltip && (
@@ -267,7 +271,12 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   }, []);
 
   return (
-    <div style={{ width: '100%', height: '100%' }} className="bg-background">
+    <div
+      style={{ width: '100%', height: '100%' }}
+      className="bg-background"
+      role="region"
+      aria-label="Knowledge Graph Visualization"
+    >
       <ReactFlow
               nodes={nodes}
               edges={edges}
@@ -288,6 +297,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
               }}
               proOptions={{ hideAttribution: true }}
               className="bg-background"
+              aria-label={`Graph with ${nodes.length} nodes and ${edges.length} connections`}
             >
         <Background
           className="bg-muted/30"

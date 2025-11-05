@@ -1,13 +1,29 @@
 /**
- * Graph Stats Panel
- *
- * Displays real-time statistics about the graph visualization.
- * Shows node count, edge count, and other metrics.
+ * @fileoverview GraphStatsPanel - Real-time graph visualization statistics
+ * @module components/RelationshipGraph/GraphStatsPanel
  */
 
 import React from 'react';
 import { Panel } from '@xyflow/react';
 
+/**
+ * Props for the GraphStatsPanel component
+ *
+ * @interface GraphStatsPanelProps
+ * @property {number} nodeCount - Total number of nodes in the graph
+ * @property {number} edgeCount - Total number of edges (relationships) in the graph
+ * @property {Record<string, number>} [relationCounts] - Count of each relationship type
+ * @property {string} [className] - Additional CSS classes to apply
+ *
+ * @example
+ * ```tsx
+ * <GraphStatsPanel
+ *   nodeCount={50}
+ *   edgeCount={75}
+ *   relationCounts={{ works_at: 25, tagged_with: 10 }}
+ * />
+ * ```
+ */
 export interface GraphStatsPanelProps {
   nodeCount: number;
   edgeCount: number;
@@ -15,6 +31,17 @@ export interface GraphStatsPanelProps {
   className?: string;
 }
 
+/**
+ * GraphStatsPanel Component
+ *
+ * Displays real-time statistics in the top-right corner of the graph view.
+ * Updates automatically as the graph data changes. Provides at-a-glance
+ * information about the size and complexity of the visualized network.
+ *
+ * @component
+ * @param {GraphStatsPanelProps} props - Component properties
+ * @returns {React.ReactElement} A panel displaying graph statistics
+ */
 export const GraphStatsPanel: React.FC<GraphStatsPanelProps> = ({
   nodeCount,
   edgeCount,

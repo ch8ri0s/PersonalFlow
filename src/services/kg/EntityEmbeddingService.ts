@@ -17,6 +17,7 @@ import type { IVectorRepository } from '../../repositories/interfaces/IVectorRep
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IEntityEmbeddingService } from './interfaces/IEntityEmbeddingService';
 import { logger } from '../../utils/logger';
+import { entityToSearchableText, getSearchableFields } from '../../utils/entityTextUtils';
 
 export interface EmbeddingGenerationOptions {
   entityId: string;
@@ -188,66 +189,10 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
 
   /**
    * Convert entity to searchable text for embedding generation
+   * Phase 1F: Now uses shared utility to eliminate duplication
    */
   entityToSearchableText(entity: Entity): string {
-    const parts: string[] = [];
-
-    // Always include entity name and type
-    if (entity.name) parts.push(entity.name);
-    parts.push(entity.type);
-
-    // Extract type-specific properties
-    const props = entity.properties || {};
-
-    switch (entity.type) {
-      case 'Contact':
-        if (props.first_name) parts.push(props.first_name);
-        if (props.last_name) parts.push(props.last_name);
-        if (props.email) parts.push(props.email);
-        if (props.company) parts.push(props.company);
-        if (props.job_title) parts.push(props.job_title);
-        if (props.title) parts.push(props.title);
-        if (props.bio) parts.push(props.bio);
-        if (props.notes) parts.push(props.notes);
-        break;
-
-      case 'Company':
-        if (props.name) parts.push(props.name);
-        if (props.description) parts.push(props.description);
-        if (props.industry) parts.push(props.industry);
-        if (props.location) parts.push(props.location);
-        if (props.website) parts.push(props.website);
-        break;
-
-      case 'Email':
-        if (props.address) parts.push(props.address);
-        break;
-
-      case 'Phone':
-        if (props.number) parts.push(props.number);
-        break;
-
-      case 'Meeting':
-        if (props.title) parts.push(props.title);
-        if (props.description) parts.push(props.description);
-        if (props.agenda) parts.push(props.agenda);
-        break;
-
-      case 'Note':
-        if (props.content) parts.push(props.content);
-        if (props.title) parts.push(props.title);
-        break;
-
-      default:
-        // For other types, include name and any text-like properties
-        Object.values(props).forEach((value) => {
-          if (typeof value === 'string' && value.length > 0 && value.length < 500) {
-            parts.push(value);
-          }
-        });
-    }
-
-    return parts.filter(Boolean).join(' ').trim();
+    return entityToSearchableText(entity);
   }
 
   /**
@@ -574,34 +519,13 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
 
   /**
    * Check if entity has searchable fields that changed
+   * Phase 1F: Now uses shared utility to eliminate duplication
    */
   hasSearchableFieldsChanged(
     oldEntity: Entity,
     newProperties: Record<string, any>
   ): boolean {
-    const searchableFields: Record<EntityType, string[]> = {
-      Contact: ['first_name', 'last_name', 'email', 'company', 'job_title', 'title', 'bio', 'notes'],
-      Company: ['name', 'description', 'industry', 'location', 'website'],
-      Email: ['address'],
-      Phone: ['number'],
-      Meeting: ['title', 'description', 'agenda'],
-      Note: ['content', 'title'],
-      User: ['username', 'email'],
-      Tag: ['name'],
-      SocialProfile: ['username', 'url'],
-      Call: ['notes', 'summary'],
-      Activity: ['description'],
-      Setting: [],
-      Preference: [],
-      Consent: [],
-      Integration: [],
-      SyncState: [],
-      SyncConfig: [],
-      VideoConferencePlatform: [],
-      EmailProvider: [],
-    };
-
-    const fieldsToCheck = searchableFields[oldEntity.type] || [];
+    const fieldsToCheck = getSearchableFields(oldEntity.type);
 
     for (const field of fieldsToCheck) {
       const oldValue = oldEntity.properties?.[field];

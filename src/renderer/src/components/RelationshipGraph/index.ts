@@ -86,5 +86,8 @@ export { EntityDetailsModal } from './EntityDetailsModal';
 export { getEntityIcon } from './entityIcons';
 export { GraphEmptyState } from './GraphEmptyState';
 export { GraphLoadingState } from './GraphLoadingState';
+export { GraphLayoutSelector } from './GraphLayoutSelector';
+export { GraphExportButton } from './GraphExportButton';
+export { GraphSizeWarning } from './GraphSizeWarning';
 
 // Import CSS

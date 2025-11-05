@@ -9,9 +9,15 @@
  * - Connected node highlighting
  * - Context menu support
  * - Double-click navigation
+ *
+ * Performance optimizations:
+ * - Memoized connected node calculation (O(E) where E = edges)
+ * - Memoized handler functions to prevent re-renders
+ * - Set-based lookup for O(1) node membership testing
+ * - Selective node updates for dimming (only updates data property)
  */
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import type { Node, Edge, OnNodesChange, OnEdgesChange } from '@xyflow/react';
 import { applyNodeChanges, applyEdgeChanges } from '@xyflow/react';
 
@@ -45,12 +51,12 @@ export function useGraphInteractions(
   });
 
   // Update nodes when initial nodes change
-  useMemo(() => {
+  useEffect(() => {
     setNodes(initialNodes);
   }, [initialNodes]);
 
   // Update edges when initial edges change
-  useMemo(() => {
+  useEffect(() => {
     setEdges(initialEdges);
   }, [initialEdges]);
 

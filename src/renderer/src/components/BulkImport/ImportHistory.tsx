@@ -49,7 +49,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({ onClose }) => {
   const loadHistory = async () => {
     setIsLoading(true);
     try {
-      const result = await window.electron.invoke('bulk-import:get-history', {
+      const result = await window.kg.invoke('bulk-import:get-history', {
         status: filter === 'all' ? undefined : filter,
         limit: 50,
       });

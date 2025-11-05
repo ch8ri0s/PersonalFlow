@@ -70,7 +70,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
     setAutoDetectError(null);
 
     try {
-      const result = await window.electron.invoke('bulk-import:auto-detect-mappings', {
+      const result = await window.kg.invoke('bulk-import:auto-detect-mappings', {
         csv_columns: csvColumns,
       });
 

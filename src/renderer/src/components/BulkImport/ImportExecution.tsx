@@ -81,7 +81,7 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
 
     const interval = setInterval(async () => {
       try {
-        const progressResult = await window.electron.invoke('bulk-import:get-progress', {
+        const progressResult = await window.kg.invoke('bulk-import:get-progress', {
           session_id: sessionId,
         });
 
@@ -110,7 +110,7 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
     setStartTime(Date.now());
 
     try {
-      const importResult = await window.electron.invoke('bulk-import:execute', {
+      const importResult = await window.kg.invoke('bulk-import:execute', {
         session_id: sessionId,
         file_path: filePath,
         mappings: mappings,

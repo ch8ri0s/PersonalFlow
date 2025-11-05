@@ -81,7 +81,7 @@ const ImportContacts: React.FC = () => {
 
     try {
       // Call IPC handler to upload and parse CSV
-      const result = await window.electron.invoke('bulk-import:upload-csv', {
+      const result = await window.kg.invoke('bulk-import:upload-csv', {
         file_path: file.path,
         max_preview_rows: 5,
       });
@@ -120,7 +120,7 @@ const ImportContacts: React.FC = () => {
 
     // Save to backend
     try {
-      const result = await window.electron.invoke('bulk-import:configure-mapping', {
+      const result = await window.kg.invoke('bulk-import:configure-mapping', {
         session_id: session?.sessionId,
         mappings: configuredMappings,
       });
@@ -167,7 +167,7 @@ const ImportContacts: React.FC = () => {
         }
       }
 
-      const result = await window.electron.invoke('bulk-import:validate', {
+      const result = await window.kg.invoke('bulk-import:validate', {
         session_id: session.sessionId,
         rows: transformedData,
         check_duplicates: true,
@@ -190,7 +190,7 @@ const ImportContacts: React.FC = () => {
     if (!validationResult) return;
 
     try {
-      await window.electron.invoke('bulk-import:generate-error-report', {
+      await window.kg.invoke('bulk-import:generate-error-report', {
         validation_result: validationResult,
         output_path: `validation-errors-${session?.sessionId}.csv`,
       });

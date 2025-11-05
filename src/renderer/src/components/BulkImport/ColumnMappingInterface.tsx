@@ -248,7 +248,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
       )}
 
       {/* Mapping table */}
-      <div className="border border rounded-lg overflow-hidden">
+      <div className="border border rounded-lg overflow-hidden bg-card">
         <table className="min-w-full divide-y divide-border">
           <thead className="bg-muted">
             <tr>
@@ -269,9 +269,9 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="bg-card divide-y divide-border">
+          <tbody className="bg-background divide-y divide-border">
             {isAutoDetecting ? (
-              <tr>
+              <tr className="bg-background">
                 <td colSpan={5} className="px-6 py-8 text-center">
                   <div className="flex items-center justify-center space-x-2">
                     <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500" />
@@ -283,7 +283,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
               </tr>
             ) : (
               mappings.map((mapping) => (
-                <tr key={mapping.csv_column_name} className="hover:bg-muted/50">
+                <tr key={mapping.csv_column_name} className="bg-background hover:bg-muted/50">
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
                     {mapping.csv_column_name}
                   </td>

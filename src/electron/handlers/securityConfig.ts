@@ -38,6 +38,9 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'merge-workflow:*',
     'import-workflow:*',
 
+    // Bulk Import operations (CSV import feature)
+    'bulk-import:*',
+
     // Integration channels
     'gmail:*',
     'linkedin:*',

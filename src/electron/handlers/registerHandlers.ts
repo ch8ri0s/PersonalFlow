@@ -29,6 +29,7 @@ import { registerUpdateHandlers } from './migrated/updateHandlers';
 import { registerMetricsHandlers } from './migrated/metricsHandlers';
 import { registerCompanyHandlers } from './migrated/companyHandlers';
 import { registerConnectorHandlers } from './migrated/connectorHandlers';
+import { registerBulkImportHandlers } from './migrated/bulkImportHandlers';
 
 let factory: IPCHandlerFactory | null = null;
 let systemHandlersRegistered = false;
@@ -181,6 +182,10 @@ function registerFactoryHandlers(
   logger.info(
     `  ✓ Connector handlers: ${connectorCount} channels registered`
   );
+
+  // Register Bulk Import handlers (direct registration, not factory pattern)
+  logger.info('  🔧 Registering Bulk Import handlers...');
+  registerBulkImportHandlers(services);
 
   return factory.getMetrics().totalHandlers;
 }

@@ -454,6 +454,7 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
 
   /**
    * Update embedding status for an entity
+   * Uses EntityRepository for proper abstraction (Phase 1B fix)
    * @param entityId - Entity ID
    * @param status - New status ('none' | 'pending' | 'ready' | 'failed')
    */
@@ -462,14 +463,19 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     status: 'none' | 'pending' | 'ready' | 'failed'
   ): Promise<void> {
     try {
-      const stmt = (this.db as any).db.prepare(`
-        UPDATE entities
-        SET embedding_status = ?,
-            updated_at = ?
-        WHERE id = ?
-      `);
-
-      stmt.run(status, new Date().toISOString(), entityId);
+      if (this.entityRepository) {
+        // Use repository pattern (preferred)
+        await this.entityRepository.updateEmbeddingStatus(entityId, status);
+      } else {
+        // Fallback to direct SQL if repository not available
+        const stmt = (this.db as any).db.prepare(`
+          UPDATE entities
+          SET embedding_status = ?,
+              updated_at = ?
+          WHERE id = ?
+        `);
+        stmt.run(status, new Date().toISOString(), entityId);
+      }
 
       logger.debug('Embedding status updated', {
         entityId,
@@ -485,6 +491,7 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
 
   /**
    * Track embedding generation error for debugging and retry
+   * Uses EntityRepository for proper abstraction (Phase 1B fix)
    * @param entityId - Entity ID
    * @param entityType - Entity type
    * @param error - Error that occurred
@@ -495,60 +502,65 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     error: Error
   ): Promise<void> {
     try {
-      const db = (this.db as any).db;
+      if (this.entityRepository) {
+        // Use repository pattern (preferred)
+        await this.entityRepository.trackEmbeddingError(entityId, entityType, {
+          message: error.message,
+          stack: error.stack,
+        });
 
-      // Check if error entry already exists
-      const existingStmt = db.prepare(`
-        SELECT id, attempt_count FROM embeddings_errors
-        WHERE entity_id = ?
-      `);
+        logger.debug('Embedding error tracked via repository', {
+          entityId,
+          entityType,
+        });
+      } else {
+        // Fallback to direct SQL if repository not available
+        const db = (this.db as any).db;
 
-      const existing = existingStmt.get(entityId) as any;
-
-      if (existing) {
-        // Update existing error entry
-        const updateStmt = db.prepare(`
-          UPDATE embeddings_errors
-          SET error_message = ?,
-              error_stack = ?,
-              attempt_count = ?,
-              last_attempt_at = CURRENT_TIMESTAMP
+        const existingStmt = db.prepare(`
+          SELECT id, attempt_count FROM embeddings_errors
           WHERE entity_id = ?
         `);
 
-        updateStmt.run(
-          error.message,
-          error.stack || null,
-          existing.attempt_count + 1,
-          entityId
-        );
+        const existing = existingStmt.get(entityId) as any;
 
-        logger.debug('Embedding error updated', {
-          entityId,
-          attemptCount: existing.attempt_count + 1,
-        });
-      } else {
-        // Create new error entry
-        const insertStmt = db.prepare(`
-          INSERT INTO embeddings_errors (
-            id, entity_id, entity_type, error_message, error_stack,
-            attempt_count, created_at, last_attempt_at
-          ) VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-        `);
+        if (existing) {
+          const updateStmt = db.prepare(`
+            UPDATE embeddings_errors
+            SET error_message = ?,
+                error_stack = ?,
+                attempt_count = ?,
+                last_attempt_at = CURRENT_TIMESTAMP
+            WHERE entity_id = ?
+          `);
 
-        const errorId = `emb-err-${entityId}-${Date.now()}`;
-        insertStmt.run(
-          errorId,
+          updateStmt.run(
+            error.message,
+            error.stack || null,
+            existing.attempt_count + 1,
+            entityId
+          );
+        } else {
+          const insertStmt = db.prepare(`
+            INSERT INTO embeddings_errors (
+              id, entity_id, entity_type, error_message, error_stack,
+              attempt_count, created_at, last_attempt_at
+            ) VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          `);
+
+          const errorId = `emb-err-${entityId}-${Date.now()}`;
+          insertStmt.run(
+            errorId,
+            entityId,
+            entityType,
+            error.message,
+            error.stack || null
+          );
+        }
+
+        logger.debug('Embedding error tracked via fallback', {
           entityId,
           entityType,
-          error.message,
-          error.stack || null
-        );
-
-        logger.debug('Embedding error tracked', {
-          entityId,
-          entityType,
-          errorId,
         });
       }
     } catch (trackError) {

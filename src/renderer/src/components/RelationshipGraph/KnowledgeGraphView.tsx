@@ -1,8 +1,8 @@
 /**
- * Enhanced GraphView with Knowledge Graph Integration
- * 
- * This component replaces the mock data in the original GraphView
- * with real data from the KnowledgeGraphService.
+ * Knowledge Graph View Component
+ *
+ * Visualizes entity relationships from the PersonalFlow Knowledge Graph.
+ * Integrates with RelationshipService backend for real-time network traversal.
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -11,6 +11,13 @@ import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { Entity, EntityRelation } from '../../../../types/knowledgeGraph';
 import { logger } from '../../utils/logger';
+import {
+  transformRelationType,
+  formatRelationLabel,
+  extractEmploymentDetails,
+  extractTagDetails,
+  type FrontendRelationType,
+} from '../../utils/relationshipTransformers';
 
 // Graph types for compatibility with existing code
 interface GraphNode {
@@ -71,7 +78,7 @@ const GraphLegend: React.FC<GraphLegendProps> = ({ nodeTypes, edgeTypes }) => {
   );
 };
 
-interface EnhancedGraphViewProps {
+interface KnowledgeGraphViewProps {
   contactId?: string;
   companyId?: string;
   entityId?: string; // Direct entity ID from knowledge graph
@@ -82,9 +89,14 @@ interface EnhancedGraphViewProps {
   showObservations?: boolean;
   filterByRelationType?: string[];
   showAll?: boolean; // Show all entities (not just connected ones)
+  // Enhanced filtering options
+  filterByJobTitle?: string; // Filter to show only contacts with specific job title
+  filterByCompany?: string; // Filter to show only contacts at specific company
+  filterByTag?: string[]; // Filter to show only entities with specific tags
+  showOnlyCurrentEmployment?: boolean; // Show only current employment relationships
 }
 
-export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
+export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   contactId,
   companyId,
   entityId,
@@ -94,7 +106,11 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
   onBack,
   showObservations = false,
   filterByRelationType,
-  showAll = false
+  showAll = false,
+  filterByJobTitle,
+  filterByCompany,
+  filterByTag,
+  showOnlyCurrentEmployment = false,
 }) => {
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], edges: [] });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -180,24 +196,107 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
             size: 12
           }));
 
-          let edges: GraphEdge[] = network.edges.map((edge: any, index: number) => ({
-            id: `edge-${edge.from}-${edge.to}-${index}`,
-            source: edge.from,
-            target: edge.to,
-            label: formatRelationLabel(edge.relationType),
-            type: edge.relationType,
-            data: {
-              relation: {
-                type: edge.relationType,
-                properties: edge.properties || {}
-              }
-            },
-            strength: edge.properties?.strength || 0.5
-          }));
+          let edges: GraphEdge[] = network.edges.map((edge: any, index: number) => {
+            // Transform relation type to camelCase
+            const frontendRelationType = transformRelationType(edge.relationType);
+
+            // Extract employment details if this is a worksAt relationship
+            const employmentDetails = edge.relationType === 'works_at' || edge.relationType === 'employee_of'
+              ? {
+                  jobTitle: edge.properties?.job_title || edge.properties?.role,
+                  isCurrent: edge.properties?.is_current !== false && edge.properties?.is_current !== 0,
+                  startDate: edge.properties?.start_date,
+                  endDate: edge.properties?.end_date,
+                }
+              : null;
+
+            return {
+              id: `edge-${edge.from}-${edge.to}-${index}`,
+              source: edge.from,
+              target: edge.to,
+              label: formatRelationLabel(frontendRelationType),
+              type: edge.relationType, // Keep backend format for filtering
+              data: {
+                relation: {
+                  type: frontendRelationType,
+                  properties: edge.properties || {},
+                },
+                employmentDetails, // Add employment metadata
+                isCurrent: edge.properties?.is_current !== false && edge.properties?.is_current !== 0,
+              },
+              strength: edge.properties?.strength || 0.5,
+            };
+          });
 
           // Apply relation type filter if specified
           if (filterByRelationType && filterByRelationType.length > 0) {
             edges = edges.filter(edge => filterByRelationType.includes(edge.type));
+          }
+
+          // Apply employment status filter (show only current employment)
+          if (showOnlyCurrentEmployment) {
+            edges = edges.filter(edge => {
+              if (edge.type === 'works_at' || edge.type === 'employee_of') {
+                return edge.data?.isCurrent === true;
+              }
+              return true; // Keep non-employment edges
+            });
+          }
+
+          // Apply job title filter
+          if (filterByJobTitle) {
+            edges = edges.filter(edge => {
+              if (edge.type === 'works_at' || edge.type === 'employee_of') {
+                const jobTitle = edge.data?.employmentDetails?.jobTitle?.toLowerCase();
+                return jobTitle?.includes(filterByJobTitle.toLowerCase());
+              }
+              return true; // Keep non-employment edges
+            });
+          }
+
+          // Apply company filter (show only contacts working at specific company)
+          if (filterByCompany) {
+            const companyNodes = nodes.filter(n =>
+              n.type === 'Company' &&
+              n.label.toLowerCase().includes(filterByCompany.toLowerCase())
+            );
+            const companyIds = new Set(companyNodes.map(n => n.id));
+
+            edges = edges.filter(edge => {
+              if (edge.type === 'works_at' || edge.type === 'employee_of') {
+                return companyIds.has(edge.target); // target is the company
+              }
+              return true; // Keep non-employment edges
+            });
+          }
+
+          // Apply tag filter (show only entities with specific tags)
+          if (filterByTag && filterByTag.length > 0) {
+            // Find all tag entities matching the filter
+            const tagNodes = nodes.filter(n =>
+              n.type === 'Tag' &&
+              filterByTag.some(tagName => n.label.toLowerCase().includes(tagName.toLowerCase()))
+            );
+            const tagIds = new Set(tagNodes.map(n => n.id));
+
+            // Find all entities that have these tags
+            const taggedEntityIds = new Set<string>();
+            edges.forEach(edge => {
+              if (edge.type === 'tagged_with') {
+                if (tagIds.has(edge.target)) {
+                  taggedEntityIds.add(edge.source); // source entity is tagged
+                }
+              }
+            });
+
+            // Filter to only show tagged entities and their tag relationships
+            const filteredNodeIds = new Set([...taggedEntityIds, ...tagIds]);
+            nodes = nodes.filter(n => filteredNodeIds.has(n.id));
+
+            // Keep edges that connect filtered nodes
+            edges = edges.filter(edge =>
+              filteredNodeIds.has(edge.source) && filteredNodeIds.has(edge.target)
+            );
           }
 
           setGraphData({ nodes, edges });
@@ -249,41 +348,115 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
         }));
 
         // Convert network edges to graph edges
-        let edges: GraphEdge[] = network.edges.map((edge: any, index: number) => ({
-          id: `edge-${edge.from}-${edge.to}-${index}`,
-          source: edge.from,
-          target: edge.to,
-          label: formatRelationLabel(edge.relationType),
-          type: edge.relationType,
-          data: {
-            relation: {
-              type: edge.relationType,
-              properties: edge.properties || {}
-            }
-          },
-          strength: edge.properties?.strength || 0.5
-        }));
+        let edges: GraphEdge[] = network.edges.map((edge: any, index: number) => {
+          // Transform relation type to camelCase
+          const frontendRelationType = transformRelationType(edge.relationType);
+
+          // Extract employment details if this is a worksAt relationship
+          const employmentDetails = edge.relationType === 'works_at' || edge.relationType === 'employee_of'
+            ? {
+                jobTitle: edge.properties?.job_title || edge.properties?.role,
+                isCurrent: edge.properties?.is_current !== false && edge.properties?.is_current !== 0,
+                startDate: edge.properties?.start_date,
+                endDate: edge.properties?.end_date,
+              }
+            : null;
+
+          return {
+            id: `edge-${edge.from}-${edge.to}-${index}`,
+            source: edge.from,
+            target: edge.to,
+            label: formatRelationLabel(frontendRelationType),
+            type: edge.relationType, // Keep backend format for filtering
+            data: {
+              relation: {
+                type: frontendRelationType,
+                properties: edge.properties || {},
+              },
+              employmentDetails, // Add employment metadata
+              isCurrent: edge.properties?.is_current !== false && edge.properties?.is_current !== 0,
+            },
+            strength: edge.properties?.strength || 0.5,
+          };
+        });
 
         // Apply relation type filter if specified
         if (filterByRelationType && filterByRelationType.length > 0) {
           edges = edges.filter(edge => filterByRelationType.includes(edge.type));
-          
-          // Filter nodes to only include those connected by filtered edges
-          const connectedNodeIds = new Set<string>();
-          edges.forEach(edge => {
-            connectedNodeIds.add(edge.source);
-            connectedNodeIds.add(edge.target);
-          });
-          
-          // Always include the center node
-          connectedNodeIds.add(targetEntityId);
-          
-          const filteredNodes = nodes.filter(node => connectedNodeIds.has(node.id));
-          
-          setGraphData({ nodes: filteredNodes, edges });
-        } else {
-          setGraphData({ nodes, edges });
         }
+
+        // Apply employment status filter (show only current employment)
+        if (showOnlyCurrentEmployment) {
+          edges = edges.filter(edge => {
+            if (edge.type === 'works_at' || edge.type === 'employee_of') {
+              return edge.data?.isCurrent === true;
+            }
+            return true; // Keep non-employment edges
+          });
+        }
+
+        // Apply job title filter
+        if (filterByJobTitle) {
+          edges = edges.filter(edge => {
+            if (edge.type === 'works_at' || edge.type === 'employee_of') {
+              const jobTitle = edge.data?.employmentDetails?.jobTitle?.toLowerCase();
+              return jobTitle?.includes(filterByJobTitle.toLowerCase());
+            }
+            return true; // Keep non-employment edges
+          });
+        }
+
+        // Apply company filter
+        if (filterByCompany) {
+          const companyNodes = nodes.filter(n =>
+            n.type === 'Company' &&
+            n.label.toLowerCase().includes(filterByCompany.toLowerCase())
+          );
+          const companyIds = new Set(companyNodes.map(n => n.id));
+
+          edges = edges.filter(edge => {
+            if (edge.type === 'works_at' || edge.type === 'employee_of') {
+              return companyIds.has(edge.target);
+            }
+            return true;
+          });
+        }
+
+        // Apply tag filter
+        if (filterByTag && filterByTag.length > 0) {
+          const tagNodes = nodes.filter(n =>
+            n.type === 'Tag' &&
+            filterByTag.some(tagName => n.label.toLowerCase().includes(tagName.toLowerCase()))
+          );
+          const tagIds = new Set(tagNodes.map(n => n.id));
+
+          const taggedEntityIds = new Set<string>();
+          edges.forEach(edge => {
+            if (edge.type === 'tagged_with' && tagIds.has(edge.target)) {
+              taggedEntityIds.add(edge.source);
+            }
+          });
+
+          const filteredNodeIds = new Set([...taggedEntityIds, ...tagIds, targetEntityId]);
+          nodes = nodes.filter(n => filteredNodeIds.has(n.id));
+          edges = edges.filter(edge =>
+            filteredNodeIds.has(edge.source) && filteredNodeIds.has(edge.target)
+          );
+        }
+
+        // Filter nodes to only include those connected by filtered edges
+        const connectedNodeIds = new Set<string>();
+        edges.forEach(edge => {
+          connectedNodeIds.add(edge.source);
+          connectedNodeIds.add(edge.target);
+        });
+
+        // Always include the center node
+        connectedNodeIds.add(targetEntityId);
+
+        const filteredNodes = nodes.filter(node => connectedNodeIds.has(node.id));
+
+        setGraphData({ nodes: filteredNodes, edges });
 
         // Update graph options with center node
         setGraphOptions(prev => ({
@@ -306,7 +479,18 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
     };
 
     fetchGraphData();
-  }, [contactId, companyId, entityId, degrees, filterByRelationType, showAll]);
+  }, [
+    contactId,
+    companyId,
+    entityId,
+    degrees,
+    filterByRelationType,
+    showAll,
+    filterByJobTitle,
+    filterByCompany,
+    filterByTag,
+    showOnlyCurrentEmployment,
+  ]);
 
   // Update dimensions on resize
   useEffect(() => {

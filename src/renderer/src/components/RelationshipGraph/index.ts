@@ -75,9 +75,9 @@ export interface GraphOptions {
 }
 
 // Export components
-export { RelationshipGraph } from './RelationshipGraph';
 export { NodeDetailsPanel } from './NodeDetailsPanel';
 export { GraphControls } from './GraphControls';
-export { GraphView } from './GraphView';
+export { KnowledgeGraphView } from './KnowledgeGraphView';
+export { ReactFlowGraph } from './ReactFlowGraph';
 
 // Import CSS

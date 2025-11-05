@@ -131,7 +131,11 @@ interface EntityNodeData {
   relationCount?: number;
   isCenter?: boolean;
   worksAt?: string; // Company name for contacts
+  jobTitle?: string; // Job title at company
+  employmentStatus?: 'current' | 'former'; // Employment status
   employees?: string[]; // Employee names for companies
+  employeesWithTitles?: Array<{ name: string; title?: string; isCurrent?: boolean }>; // Detailed employee info
+  tags?: string[]; // Tags associated with this entity
   shouldDim?: boolean; // For dimming unrelated nodes
   entityId?: string; // Original entity ID for navigation
 }
@@ -157,15 +161,37 @@ const EntityNode = memo(({ data, selected }: NodeProps & { data: EntityNodeData 
   const tooltipContent = () => {
     const parts = [`${data.label} (${data.entityType})`];
 
+    // Show employment information for contacts
     if (data.worksAt) {
-      parts.push(`Works at: ${data.worksAt}`);
+      const statusBadge = data.employmentStatus === 'former' ? ' (Former)' : '';
+      const jobInfo = data.jobTitle ? ` - ${data.jobTitle}` : '';
+      parts.push(`${data.employmentStatus === 'former' ? 'Worked' : 'Works'} at: ${data.worksAt}${jobInfo}${statusBadge}`);
     }
 
-    if (data.employees && data.employees.length > 0) {
+    // Show employee information for companies
+    if (data.employeesWithTitles && data.employeesWithTitles.length > 0) {
+      const displayCount = Math.min(data.employeesWithTitles.length, 3);
+      const employeesList = data.employeesWithTitles
+        .slice(0, displayCount)
+        .map(emp => {
+          const status = emp.isCurrent === false ? ' (Former)' : '';
+          const title = emp.title ? ` - ${emp.title}` : '';
+          return `${emp.name}${title}${status}`;
+        })
+        .join('\n  • ');
+      const more = data.employeesWithTitles.length > 3 ? `\n  • +${data.employeesWithTitles.length - 3} more` : '';
+      parts.push(`Employees (${data.employeesWithTitles.length}):\n  • ${employeesList}${more}`);
+    } else if (data.employees && data.employees.length > 0) {
+      // Fallback to simple employee list
       const displayCount = Math.min(data.employees.length, 3);
       const employeesList = data.employees.slice(0, displayCount).join(', ');
       const more = data.employees.length > 3 ? ` +${data.employees.length - 3} more` : '';
       parts.push(`Employees: ${employeesList}${more}`);
+    }
+
+    // Show tags
+    if (data.tags && data.tags.length > 0) {
+      parts.push(`Tags: ${data.tags.join(', ')}`);
     }
 
     return parts.join('\n');
@@ -308,11 +334,15 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   const { nodes: initialNodes, edges: initialEdges } = useMemo(() => {
     // Build relationship maps for tooltip enrichment
     const worksAtMap = new Map<string, string>(); // contactId -> companyName
+    const jobTitleMap = new Map<string, string>(); // contactId -> jobTitle
+    const employmentStatusMap = new Map<string, 'current' | 'former'>(); // contactId -> status
     const employeesMap = new Map<string, string[]>(); // companyId -> [contactNames]
+    const employeesDetailedMap = new Map<string, Array<{ name: string; title?: string; isCurrent?: boolean }>>(); // companyId -> detailed employee info
+    const tagsMap = new Map<string, string[]>(); // entityId -> [tagNames]
 
     data.edges.forEach(edge => {
+      // Process employment relationships
       if (edge.type === 'employee_of' || edge.type === 'works_at') {
-        // Find the contact and company nodes
         const contactNode = data.nodes.find(n => n.id === edge.source);
         const companyNode = data.nodes.find(n => n.id === edge.target);
 
@@ -320,10 +350,41 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
           // Map contact to company name
           worksAtMap.set(contactNode.id, companyNode.label);
 
-          // Map company to employee names
+          // Extract job title and employment status from edge data
+          const jobTitle = edge.data?.employmentDetails?.jobTitle;
+          const isCurrent = edge.data?.isCurrent !== false;
+
+          if (jobTitle) {
+            jobTitleMap.set(contactNode.id, jobTitle);
+          }
+
+          employmentStatusMap.set(contactNode.id, isCurrent ? 'current' : 'former');
+
+          // Map company to employee details
+          const employeesDetailed = employeesDetailedMap.get(companyNode.id) || [];
+          employeesDetailed.push({
+            name: contactNode.label,
+            title: jobTitle,
+            isCurrent,
+          });
+          employeesDetailedMap.set(companyNode.id, employeesDetailed);
+
+          // Simple employee list for backward compatibility
           const employees = employeesMap.get(companyNode.id) || [];
           employees.push(contactNode.label);
           employeesMap.set(companyNode.id, employees);
+        }
+      }
+
+      // Process tag relationships
+      if (edge.type === 'tagged_with') {
+        const entityNode = data.nodes.find(n => n.id === edge.source);
+        const tagNode = data.nodes.find(n => n.id === edge.target);
+
+        if (entityNode && tagNode) {
+          const tags = tagsMap.get(entityNode.id) || [];
+          tags.push(tagNode.label);
+          tagsMap.set(entityNode.id, tags);
         }
       }
     });
@@ -343,8 +404,15 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
             e => e.source === node.id || e.target === node.id
           ).length,
           isCenter: options.centerNodeId === node.id,
-          worksAt: worksAtMap.get(node.id), // Add company name for contacts
-          employees: employeesMap.get(node.id), // Add employee names for companies
+          // Employment information
+          worksAt: worksAtMap.get(node.id),
+          jobTitle: jobTitleMap.get(node.id),
+          employmentStatus: employmentStatusMap.get(node.id),
+          // Company employee information
+          employees: employeesMap.get(node.id),
+          employeesWithTitles: employeesDetailedMap.get(node.id),
+          // Tags
+          tags: tagsMap.get(node.id),
           shouldDim: false, // Will be set dynamically based on selection
           entityId: node.id, // Store original entity ID for navigation
         },
@@ -356,8 +424,23 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     });
 
     const edges: Edge[] = data.edges.map((edge) => {
+      // Determine if this is an employment relationship
+      const isEmployment = edge.type === 'employee_of' || edge.type === 'works_at';
+      const isCurrent = edge.data?.isCurrent !== false;
+
       // Use subtle color from CSS variables (supports light/dark mode)
-      const edgeOpacity = edge.strength ? 0.3 + (edge.strength * 0.4) : 0.4;
+      let edgeOpacity = edge.strength ? 0.3 + (edge.strength * 0.4) : 0.4;
+
+      // Reduce opacity for former employment relationships
+      if (isEmployment && !isCurrent) {
+        edgeOpacity = edgeOpacity * 0.5; // 50% opacity for former employment
+      }
+
+      // Determine stroke style
+      const strokeDasharray = isEmployment && !isCurrent ? '5,5' : undefined; // Dashed for former employment
+
+      // Determine stroke width (thicker for stronger relationships)
+      const strokeWidth = edge.strength ? 1 + (edge.strength * 2) : 1.5;
 
       return {
         id: edge.id,
@@ -368,13 +451,15 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
         animated: false,
         style: {
           stroke: 'hsl(var(--muted-foreground))',
-          strokeWidth: 1.5,
+          strokeWidth,
           opacity: edgeOpacity,
+          strokeDasharray, // Dashed line for former employment
         },
         labelStyle: {
           fontSize: 9,
           fill: 'hsl(var(--muted-foreground))',
           fontWeight: 500,
+          opacity: isEmployment && !isCurrent ? 0.6 : 1, // Dimmed labels for former employment
         },
         labelBgStyle: {
           fill: 'hsl(var(--background))',

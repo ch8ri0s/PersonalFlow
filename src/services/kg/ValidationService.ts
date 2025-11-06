@@ -967,4 +967,60 @@ export class ValidationService {
       };
     }
   }
+
+  /**
+   * Validate batch of contacts for CSV import
+   */
+  async validateBatchContacts(
+    rows: any[],
+    options?: { check_duplicates?: boolean }
+  ): Promise<ServiceResult<any>> {
+    try {
+      const errors: any[] = [];
+      let validCount = 0;
+      let errorCount = 0;
+
+      // Validate each row
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const rowNumber = i + 1;
+
+        // Validate contact entity
+        const result = await this.validateEntity('Contact', row);
+
+        if (result.success) {
+          validCount++;
+        } else {
+          errorCount++;
+          // Add row number to each error
+          if (result.errors) {
+            result.errors.forEach((err: any) => {
+              errors.push({
+                row_number: rowNumber,
+                field_name: err.field,
+                error_type: err.code || 'VALIDATION_ERROR',
+                error_message: err.message,
+              });
+            });
+          }
+        }
+      }
+
+      return {
+        success: true,
+        data: {
+          valid_count: validCount,
+          error_count: errorCount,
+          duplicate_count: 0, // TODO: Implement duplicate detection
+          errors,
+          validated_at: new Date().toISOString(),
+        },
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: `Batch validation failed: ${(error as Error).message}`,
+      };
+    }
+  }
 }

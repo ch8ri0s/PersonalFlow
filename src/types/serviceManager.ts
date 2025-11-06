@@ -21,6 +21,14 @@ export interface Services {
   kgSettingsService: any | null; // SettingsService - settings as KG entities
   kgUserService: any | null; // UserService - user management as KG entities
 
+  // CSV BULK IMPORT SERVICES (Feature: 001-csv-bulk-import)
+  csvParserService: any | null; // CSVParserService - CSV file parsing
+  columnMappingService: any | null; // ColumnMappingService - column mapping
+  validationService: any | null; // ValidationService - data validation
+  duplicateDetectionService: any | null; // DuplicateDetectionService - duplicate detection
+  bulkImportService: any | null; // BulkImportService - bulk import orchestration
+  entityService: any | null; // EntityService shorthand (alias for kgEntityService)
+
   // INTEGRATION SERVICES
   appleSyncService: any | null; // AppleContactsSyncService - Apple Contacts sync
   postHogAnalyticsService: any | null; // PostHog analytics integration

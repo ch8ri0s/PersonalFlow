@@ -26,6 +26,7 @@
     successful_rows: number;     // Successfully imported rows
     failed_rows: number;         // Failed rows
     skipped_rows: number;        // Skipped duplicates
+    csv_content: string;         // Raw CSV payload used for validation/execution
     started_at: string;          // ISO timestamp
     completed_at: string | null; // ISO timestamp or null
     error_message: string | null; // Error details if failed

@@ -12,6 +12,7 @@
  */
 
 import { ipcMain } from 'electron';
+import { promises as fs } from 'node:fs/promises';
 import { logger } from '../../../utils/logger';
 import type { Services } from '../../../types/serviceManager';
 
@@ -65,11 +66,15 @@ export function registerBulkImportHandlers(services: Services): void {
       }
 
       // 2. Create ImportSession (store CSV content for later validation)
+      const csvContentForSession =
+        params.file_content ??
+        (params.file_path ? await fs.readFile(params.file_path, 'utf8') : undefined);
+
       const sessionResult = await services.bulkImportService.createImportSession({
         filename: parseResult.data.filename,
         file_size: parseResult.data.file_size,
         total_rows: parseResult.data.total_rows,
-        csv_content: params.file_content, // Store CSV content in session
+        csv_content: csvContentForSession,
       });
 
       if (!sessionResult.success || !sessionResult.data) {
@@ -341,7 +346,7 @@ export function registerBulkImportHandlers(services: Services): void {
       const result = await services.validationService.validateBatchContacts(
         transformedData,
         {
-          check_duplicates: params.check_duplicates || true,
+          check_duplicates: params.check_duplicates ?? true,
         }
       );
 

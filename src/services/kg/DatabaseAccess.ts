@@ -49,14 +49,15 @@ export class DatabaseAccess {
 
   /**
    * Prepare a SQL statement with caching
-   * Normalizes whitespace for consistent cache hits
+   * Trims leading/trailing whitespace for consistent cache keys
+   * NOTE: Does NOT collapse internal whitespace to preserve string literals and JSON values
    *
    * @param sql - SQL query string
    * @returns Prepared statement
    */
   prepare(sql: string): Statement {
-    // Normalize SQL: trim and collapse multiple spaces
-    const normalizedSql = sql.trim().replace(/\s+/g, ' ');
+    // Normalize SQL: trim only (preserve internal whitespace for correctness)
+    const normalizedSql = sql.trim();
 
     // Check cache first
     const cached = this.stmtCache.get(normalizedSql);

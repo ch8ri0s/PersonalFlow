@@ -63,21 +63,45 @@ describe('DatabaseAccess - Type-Safe Database Abstraction', () => {
       expect(stmt1).toBe(stmt2);
     });
 
-    it('should normalize SQL whitespace for cache hits', () => {
-      // Different whitespace but same semantic SQL
+    it('should cache identical SQL queries', () => {
+      // Identical SQL = cache hit
       const sql1 = 'SELECT * FROM entities WHERE id = ?';
-      const sql2 = 'SELECT  *  FROM  entities  WHERE  id  =  ?';
-      const sql3 = `SELECT *
-        FROM entities
-        WHERE id = ?`;
+      const sql2 = 'SELECT * FROM entities WHERE id = ?';
 
       const stmt1 = dbAccess.prepare(sql1);
       const stmt2 = dbAccess.prepare(sql2);
-      const stmt3 = dbAccess.prepare(sql3);
 
-      // All should return same cached statement
+      // Same SQL = cache hit
       expect(stmt1).toBe(stmt2);
-      expect(stmt2).toBe(stmt3);
+    });
+
+    it('should NOT match SQL with different whitespace (correctness)', () => {
+      // Different whitespace = different cache entries
+      // This is CORRECT behavior to preserve string literals and JSON
+      const sql1 = 'SELECT * FROM entities WHERE id = ?';
+      const sql2 = 'SELECT  *  FROM  entities  WHERE  id  =  ?';
+
+      const stmt1 = dbAccess.prepare(sql1);
+      const stmt2 = dbAccess.prepare(sql2);
+
+      // Different whitespace = different cache entries
+      expect(stmt1).not.toBe(stmt2);
+    });
+
+    it('should preserve string literals with multiple spaces', () => {
+      // CRITICAL: String literals must preserve internal whitespace
+      db.prepare(
+        "INSERT INTO entities (id, name) VALUES (?, ?)"
+      ).run('test-spaces', 'Acme  Corp');
+
+      // Query with exact literal match
+      const result = dbAccess.queryOne<any>(
+        "SELECT * FROM entities WHERE name = 'Acme  Corp'",
+        []
+      );
+
+      expect(result).toBeDefined();
+      expect(result?.name).toBe('Acme  Corp'); // Two spaces preserved
     });
   });
 

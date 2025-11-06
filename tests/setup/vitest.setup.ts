@@ -177,6 +177,30 @@ if (typeof window !== 'undefined') {
     writable: true,
     configurable: true,
   });
+
+  // Mock Image constructor for Radix UI Avatar
+  Object.defineProperty(window, 'Image', {
+    value: class Image {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      src: string = '';
+      alt: string = '';
+      width: number = 0;
+      height: number = 0;
+
+      constructor(width?: number, height?: number) {
+        if (width !== undefined) this.width = width;
+        if (height !== undefined) this.height = height;
+
+        // Simulate async image loading
+        setTimeout(() => {
+          if (this.onload) this.onload();
+        }, 0);
+      }
+    },
+    writable: true,
+    configurable: true,
+  });
 }
 
 // Mock Frontend Logger (for all renderer components)

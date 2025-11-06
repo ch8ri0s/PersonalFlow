@@ -430,6 +430,7 @@ function createServicesObject(
     gmailService: gmailService as any,
     linkedInService: linkedinService as any,
     analyticsService: null, // TODO: Migrate to KG-based analytics
+    connectorAnalytics: null, // TODO: Migrate connector analytics
 
     // VALIDATION SERVICE
     validationService: validationService as any,
@@ -439,6 +440,7 @@ function createServicesObject(
     columnMappingService: columnMappingService as any,
     duplicateDetectionService: duplicateDetectionService as any,
     bulkImportService: bulkImportService as any,
+    entityService: kgEntityService as any, // Alias for backward compatibility
   } as Services;
 }
 

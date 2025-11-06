@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function, max-depth, complexity, sonarjs/cognitive-complexity */
+/* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 /**
  * Entity Merge Service
  * Handles entity merging operations with different strategies and relation management

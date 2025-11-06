@@ -74,21 +74,21 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       </div>
 
       {/* Import Summary */}
-      <div className="bg-blue-50 dark:bg-blue-950 rounded-lg p-4">
-        <h4 className="text-sm font-medium text-blue-900 dark:text-blue-100 mb-2 flex items-center">
+      <div className="bg-muted/50 border border rounded-lg p-4">
+        <h4 className="text-sm font-medium text-foreground mb-2 flex items-center">
           <Info className="w-4 h-4 mr-2" />
           Import Summary
         </h4>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <span className="text-blue-700 dark:text-blue-300">Valid Rows:</span>
-            <span className="ml-2 font-medium text-blue-900 dark:text-blue-100">
+            <span className="text-muted-foreground">Valid Rows:</span>
+            <span className="ml-2 font-medium text-foreground">
               {validRowCount}
             </span>
           </div>
           <div>
-            <span className="text-blue-700 dark:text-blue-300">Potential Duplicates:</span>
-            <span className="ml-2 font-medium text-blue-900 dark:text-blue-100">
+            <span className="text-muted-foreground">Potential Duplicates:</span>
+            <span className="ml-2 font-medium text-foreground">
               {duplicateCount}
             </span>
           </div>
@@ -96,7 +96,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       </div>
 
       {/* Duplicate Handling */}
-      <div className="bg-white dark:bg-gray-800 border border rounded-lg p-5">
+      <div className="bg-card border border rounded-lg p-5">
         <div className="flex items-start justify-between mb-3">
           <div>
             <h4 className="text-sm font-medium text-foreground flex items-center">
@@ -110,7 +110,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
         </div>
 
         <div className="space-y-3">
-          <label className="flex items-start p-3 border-2 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors">
+          <label className="flex items-start p-3 border-2 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors bg-background">
             <input
               type="radio"
               name="duplicate_handling"
@@ -131,7 +131,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
             </div>
           </label>
 
-          <label className="flex items-start p-3 border-2 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors">
+          <label className="flex items-start p-3 border-2 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors bg-background">
             <input
               type="radio"
               name="duplicate_handling"
@@ -152,7 +152,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
             </div>
           </label>
 
-          <label className="flex items-start p-3 border-2 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors">
+          <label className="flex items-start p-3 border-2 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors bg-background">
             <input
               type="radio"
               name="duplicate_handling"
@@ -176,7 +176,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       </div>
 
       {/* Additional Options */}
-      <div className="bg-white dark:bg-gray-800 border border rounded-lg p-5">
+      <div className="bg-card border border rounded-lg p-5">
         <h4 className="text-sm font-medium text-foreground mb-4">
           Additional Options
         </h4>
@@ -194,7 +194,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
             />
             <div className="flex-1">
               <div className="flex items-center">
-                <Building2 className="w-4 h-4 mr-2 text-gray-500" />
+                <Building2 className="w-4 h-4 mr-2 text-muted-foreground" />
                 <span className="font-medium text-sm text-foreground">
                   Create Company Entities
                 </span>
@@ -215,7 +215,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
             />
             <div className="flex-1">
               <div className="flex items-center">
-                <Tag className="w-4 h-4 mr-2 text-gray-500" />
+                <Tag className="w-4 h-4 mr-2 text-muted-foreground" />
                 <span className="font-medium text-sm text-foreground">
                   Auto-Tag Imported Contacts
                 </span>
@@ -229,7 +229,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
                   value={options.tag_name}
                   onChange={(e) => setOptions({ ...options, tag_name: e.target.value })}
                   placeholder="Tag name"
-                  className="mt-2 w-full px-3 py-2 border border rounded-lg text-sm bg-white dark:bg-gray-800 text-foreground focus:ring-2 focus:ring-blue-500"
+                  className="mt-2 w-full px-3 py-2 border border rounded-lg text-sm bg-background text-foreground focus:ring-2 focus:ring-primary"
                 />
               )}
             </div>
@@ -238,7 +238,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
           {/* Batch Size */}
           <div>
             <div className="flex items-center mb-2">
-              <Layers className="w-4 h-4 mr-2 text-gray-500" />
+              <Layers className="w-4 h-4 mr-2 text-muted-foreground" />
               <label className="font-medium text-sm text-foreground">
                 Batch Size
               </label>
@@ -252,7 +252,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
               onChange={(e) =>
                 setOptions({ ...options, batch_size: parseInt(e.target.value) })
               }
-              className="w-full px-3 py-2 border border rounded-lg text-sm bg-white dark:bg-gray-800 text-foreground focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border rounded-lg text-sm bg-background text-foreground focus:ring-2 focus:ring-primary"
             >
               <option value={50}>50 (Slower, less memory)</option>
               <option value={100}>100 (Recommended)</option>
@@ -265,13 +265,13 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
 
       {/* Warning for create_anyway */}
       {options.duplicate_handling === 'create_anyway' && (
-        <div className="flex items-start space-x-2 p-4 bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-          <Info className="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start space-x-2 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+          <Info className="w-5 h-5 text-yellow-600 dark:text-yellow-500 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
-            <p className="text-sm font-medium text-yellow-900 dark:text-yellow-100">
+            <p className="text-sm font-medium text-foreground">
               Warning: Duplicate Entries
             </p>
-            <p className="text-sm text-yellow-700 dark:text-yellow-300 mt-1">
+            <p className="text-sm text-muted-foreground mt-1">
               Creating duplicates may clutter your CRM. Consider using "Skip Duplicates" or
               "Update Existing" instead.
             </p>
@@ -280,10 +280,10 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       )}
 
       {/* Navigation */}
-      <div className="flex justify-between pt-4 border-t border">
+      <div className="flex justify-between pt-4">
         <button
           onClick={onBack}
-          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50"
         >
           Back
         </button>

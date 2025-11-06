@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function, complexity, react/jsx-max-depth, max-lines */
+/* eslint-disable max-lines-per-function, complexity, react/jsx-max-depth */
 import React, { FC, useState, useEffect } from 'react';
 import { Shield, Info, Trash2, Activity, AlertTriangle } from 'lucide-react';
 import {

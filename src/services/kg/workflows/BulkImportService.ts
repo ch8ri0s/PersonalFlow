@@ -572,6 +572,7 @@ export class BulkImportService extends BaseService {
     filename: string;
     file_size: number;
     total_rows: number;
+    csv_content?: string; // Store CSV content for validation
     user_id?: string;
   }): Promise<ServiceResult<Entity>> {
     return safeExecute(
@@ -583,6 +584,7 @@ export class BulkImportService extends BaseService {
           filename: options.filename,
           file_size: options.file_size,
           total_rows: options.total_rows,
+          csv_content: options.csv_content, // Store for later validation
           status: 'pending',
           processed_rows: 0,
           successful_rows: 0,

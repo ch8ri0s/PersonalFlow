@@ -170,20 +170,20 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
   const getConfidenceBadge = (confidence: number) => {
     if (confidence >= 90) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/30">
           <Check className="w-3 h-3 mr-1" />
           High
         </span>
       );
     } else if (confidence >= 70) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border border-yellow-500/30">
           Medium
         </span>
       );
     } else if (confidence > 0) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-500/10 text-orange-700 dark:text-orange-400 border border-orange-500/30">
           Low
         </span>
       );
@@ -208,7 +208,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
         <button
           onClick={autoDetectMappings}
           disabled={isAutoDetecting}
-          className="inline-flex items-center px-3 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
+          className="inline-flex items-center px-3 py-2 border border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50 disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 mr-2 ${isAutoDetecting ? 'animate-spin' : ''}`} />
           Re-detect
@@ -217,13 +217,13 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
 
       {/* Auto-detect error */}
       {autoDetectError && (
-        <div className="flex items-start space-x-2 p-4 bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-          <AlertCircle className="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start space-x-2 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+          <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-500 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
-            <p className="text-sm font-medium text-yellow-900 dark:text-yellow-100">
+            <p className="text-sm font-medium text-foreground">
               Auto-detection Warning
             </p>
-            <p className="text-sm text-yellow-700 dark:text-yellow-300 mt-1">
+            <p className="text-sm text-muted-foreground mt-1">
               {autoDetectError}
             </p>
           </div>
@@ -232,13 +232,13 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
 
       {/* Validation warnings */}
       {!validation.valid && validation.warnings.length > 0 && (
-        <div className="flex items-start space-x-2 p-4 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded-lg">
-          <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start space-x-2 p-4 bg-red-500/10 border border-red-500/30 rounded-lg">
+          <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-500 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
-            <p className="text-sm font-medium text-red-900 dark:text-red-100">
+            <p className="text-sm font-medium text-foreground">
               Mapping Issues
             </p>
-            <ul className="text-sm text-red-700 dark:text-red-300 mt-1 list-disc list-inside">
+            <ul className="text-sm text-muted-foreground mt-1 list-disc list-inside">
               {validation.warnings.map((warning, i) => (
                 <li key={i}>{warning}</li>
               ))}
@@ -304,7 +304,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
                             e.target.value || null
                           )
                         }
-                        className="block w-full px-3 py-2 border border rounded-lg bg-card text-foreground focus:ring-2 focus:ring-blue-500"
+                        className="block w-full px-3 py-2 border border rounded-lg bg-background text-foreground focus:ring-2 focus:ring-primary"
                         autoFocus
                       >
                         <option value="">Don't import</option>
@@ -336,7 +336,7 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
                             : mapping.csv_column_name
                         )
                       }
-                      className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
+                      className="text-primary hover:text-primary/80"
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
@@ -349,32 +349,32 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
       </div>
 
       {/* Mapping summary */}
-      <div className="bg-blue-50 dark:bg-blue-950 rounded-lg p-4">
-        <h4 className="text-sm font-medium text-blue-900 dark:text-blue-100 mb-2">
+      <div className="bg-muted/50 border border rounded-lg p-4">
+        <h4 className="text-sm font-medium text-foreground mb-2">
           Mapping Summary
         </h4>
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
-            <span className="text-blue-700 dark:text-blue-300">Total CSV columns:</span>
-            <span className="ml-2 font-medium text-blue-900 dark:text-blue-100">
+            <span className="text-muted-foreground">Total CSV columns:</span>
+            <span className="ml-2 font-medium text-foreground">
               {mappings.length}
             </span>
           </div>
           <div>
-            <span className="text-blue-700 dark:text-blue-300">Mapped columns:</span>
-            <span className="ml-2 font-medium text-blue-900 dark:text-blue-100">
+            <span className="text-muted-foreground">Mapped columns:</span>
+            <span className="ml-2 font-medium text-foreground">
               {mappings.filter((m) => m.mapped_to_field).length}
             </span>
           </div>
           <div>
-            <span className="text-blue-700 dark:text-blue-300">High confidence:</span>
-            <span className="ml-2 font-medium text-blue-900 dark:text-blue-100">
+            <span className="text-muted-foreground">High confidence:</span>
+            <span className="ml-2 font-medium text-foreground">
               {mappings.filter((m) => m.confidence >= 90).length}
             </span>
           </div>
           <div>
-            <span className="text-blue-700 dark:text-blue-300">Unmapped:</span>
-            <span className="ml-2 font-medium text-blue-900 dark:text-blue-100">
+            <span className="text-muted-foreground">Unmapped:</span>
+            <span className="ml-2 font-medium text-foreground">
               {mappings.filter((m) => !m.mapped_to_field).length}
             </span>
           </div>
@@ -382,10 +382,10 @@ export const ColumnMappingInterface: React.FC<ColumnMappingInterfaceProps> = ({
       </div>
 
       {/* Navigation buttons */}
-      <div className="flex justify-between pt-4 border-t border">
+      <div className="flex justify-between pt-4">
         <button
           onClick={onBack}
-          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50"
         >
           Back
         </button>

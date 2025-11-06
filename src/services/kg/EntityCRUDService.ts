@@ -222,8 +222,8 @@ export class EntityCRUDService extends BaseService {
           entity.is_current ? 1 : 0,
           entity.created_at?.toISOString() || new Date().toISOString(),
           entity.updated_at?.toISOString() || new Date().toISOString(),
-          entity.created_by,
-          entity.updated_by
+          entity.created_by ?? null,
+          entity.updated_by ?? null
         );
 
         // Populate cache after successful insert

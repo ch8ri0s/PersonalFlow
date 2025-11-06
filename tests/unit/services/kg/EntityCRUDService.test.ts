@@ -141,6 +141,28 @@ describe('EntityCRUDService - SOLID Decomposition', () => {
       expect(result.data?.updated_by).toBe('user-123');
     });
 
+    it('should create entity without userId (anonymous creation)', async () => {
+      // CRITICAL: Tests fix for CodeRabbit issue - undefined audit fields
+      // better-sqlite3 refuses undefined bindings, must convert to null
+      const result = await crudService.createEntity({
+        type: 'Contact',
+        data: { first_name: 'Anonymous', last_name: 'User' },
+        // NO userId provided - this should work!
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBeDefined();
+      expect(result.data?.name).toBe('Anonymous User');
+
+      // Verify audit fields are NULL in database (not undefined)
+      const row = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(result.data!.id) as any;
+
+      expect(row.created_by).toBeNull(); // NULL (not undefined)
+      expect(row.updated_by).toBeNull(); // NULL (not undefined)
+    });
+
     it('should accept minimal Contact data (permissive validation)', async () => {
       // ValidationService is permissive - allows empty Contact data
       // Entity name will be auto-generated as "Unnamed Contact"

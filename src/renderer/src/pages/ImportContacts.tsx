@@ -73,7 +73,6 @@ const ImportContacts: React.FC = () => {
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [importOptions, setImportOptions] = useState<ImportOptions | null>(null);
-  const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
@@ -162,23 +161,10 @@ const ImportContacts: React.FC = () => {
     setIsValidating(true);
 
     try {
-      // Transform mappings to get actual data
-      const transformedData: any[] = [];
-      for (const row of session.previewRows) {
-        const contactData: any = {};
-        for (const mapping of mappings) {
-          if (mapping.mapped_to_field && row[mapping.csv_column_name]) {
-            contactData[mapping.mapped_to_field] = row[mapping.csv_column_name];
-          }
-        }
-        if (Object.keys(contactData).length > 0) {
-          transformedData.push(contactData);
-        }
-      }
-
+      // Let backend handle full CSV validation with mappings
       const result = await window.kg.invoke('bulk-import:validate', {
         session_id: session.sessionId,
-        rows: transformedData,
+        mappings: mappings,
         check_duplicates: true,
       });
 
@@ -220,8 +206,9 @@ const ImportContacts: React.FC = () => {
     setCurrentStep('execution');
   };
 
-  const handleImportComplete = (result: ImportResult) => {
-    setImportResult(result);
+  const handleImportComplete = (_result: ImportResult) => {
+    // Import complete - user can view results or start new import
+    setCurrentStep('upload');
   };
 
   const handleBackToValidation = () => {
@@ -381,7 +368,6 @@ const ImportContacts: React.FC = () => {
           {currentStep === 'execution' && session && importOptions && (
             <ImportExecution
               sessionId={session.sessionId}
-              filePath={session.filePath || ''}
               mappings={mappings}
               importOptions={importOptions}
               onImportComplete={handleImportComplete}

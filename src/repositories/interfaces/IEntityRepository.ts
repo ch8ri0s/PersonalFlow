@@ -127,4 +127,41 @@ export interface IEntityRepository extends IRepository<Entity, EntityCreateData,
    * Validate entity data before creation/update
    */
   validateEntity(data: EntityCreateData | EntityUpdateData): Promise<{ valid: boolean; errors: string[] }>;
+
+  /**
+   * Update embedding status for an entity
+   * @param id - Entity ID
+   * @param status - Embedding status ('none' | 'pending' | 'ready' | 'failed')
+   */
+  updateEmbeddingStatus(id: string, status: 'none' | 'pending' | 'ready' | 'failed'): Promise<boolean>;
+
+  /**
+   * Track embedding generation error
+   * @param entityId - Entity ID
+   * @param entityType - Entity type
+   * @param error - Error details
+   * @param attemptCount - Number of attempts made
+   */
+  trackEmbeddingError(
+    entityId: string,
+    entityType: string,
+    error: { message: string; stack?: string },
+    attemptCount?: number
+  ): Promise<void>;
+
+  /**
+   * Get embedding metrics for monitoring
+   */
+  getEmbeddingMetrics(): Promise<{
+    totalGenerated: number;
+    totalFailed: number;
+    failureRate: number;
+    pendingCount: number;
+  }>;
+
+  /**
+   * Get entities with failed embeddings for retry
+   * @param limit - Maximum number of entities to return
+   */
+  getFailedEmbeddings(limit?: number): Promise<Entity[]>;
 }

@@ -50,6 +50,8 @@ import { ValidationService } from '../services/kg/ValidationService';
 import { TransformersService } from '../services/kg/TransformersService';
 import { HTMLParserService } from '../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
+import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
+import { RepositoryManager } from '../repositories/RepositoryManager';
 import { PlatformChecker } from '../utils/PlatformChecker';
 
 import path from 'path';
@@ -152,6 +154,7 @@ async function initializeCoreKgServices(db: MainDatabaseService): Promise<{
   await kgRelationshipService.initialize();
   logger.info('RelationshipService initialized');
 
+  // SearchService will be initialized later with TransformersService and VectorRepository
   const kgSearchService = new SearchService(db as any);
   await kgSearchService.initialize();
   logger.info('SearchService initialized');
@@ -171,6 +174,7 @@ async function initializeIntelligenceServices(
   structuredOutputValidator: StructuredOutputValidator
 ): Promise<{
   transformersService: TransformersService;
+  entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceService;
 }> {
   const transformersService = new TransformersService(db as any, {
@@ -182,6 +186,24 @@ async function initializeIntelligenceServices(
   });
   await transformersService.initialize();
   logger.info('TransformersService initialized with upgraded Flan-T5-base model');
+
+  // Initialize RepositoryManager to access VectorRepository and EntityRepository
+  const repositoryManager = new RepositoryManager(db as any);
+  await repositoryManager.initialize();
+  logger.info('RepositoryManager initialized');
+
+  const vectorRepository = repositoryManager.getVectorRepository();
+  const entityRepository = repositoryManager.getEntityRepository();
+
+  // Initialize EntityEmbeddingService for orchestrating embedding generation
+  const entityEmbeddingService = new EntityEmbeddingService(
+    db as any,
+    transformersService,
+    vectorRepository || undefined,
+    entityRepository
+  );
+  await entityEmbeddingService.initialize();
+  logger.info('EntityEmbeddingService initialized' + (vectorRepository ? ' with vector search support' : ''));
 
   const kgIntelligenceService = new IntelligenceService(
     db as any,
@@ -195,7 +217,7 @@ async function initializeIntelligenceServices(
   await kgIntelligenceService.initialize();
   logger.info('IntelligenceService initialized');
 
-  return { transformersService, kgIntelligenceService };
+  return { transformersService, entityEmbeddingService, kgIntelligenceService };
 }
 
 /**
@@ -483,7 +505,7 @@ export async function initializeServices(): Promise<Services> {
       await initializeCoreKgServices(db);
 
     // Phase 4: Intelligence services
-    const { transformersService, kgIntelligenceService } = await initializeIntelligenceServices(
+    const { transformersService, entityEmbeddingService, kgIntelligenceService } = await initializeIntelligenceServices(
       db,
       kgEntityService,
       kgRelationshipService,
@@ -491,6 +513,16 @@ export async function initializeServices(): Promise<Services> {
       htmlParserService,
       structuredOutputValidator
     );
+
+    // Phase 4.5: Inject EntityEmbeddingService into EntityService (after initialization)
+    // Use proper setter method instead of direct property assignment
+    if (typeof (kgEntityService as any).setEntityEmbeddingService === 'function') {
+      (kgEntityService as any).setEntityEmbeddingService(entityEmbeddingService);
+    } else {
+      // Fallback for EntityServiceFacade (doesn't have setter yet)
+      (kgEntityService as any).entityEmbeddingService = entityEmbeddingService;
+      logger.info('EntityEmbeddingService injected into EntityService (fallback mode)');
+    }
 
     // Phase 5: User services
     const { kgSettingsService, kgUserService } = await initializeUserServices(

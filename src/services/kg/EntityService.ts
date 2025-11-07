@@ -11,15 +11,18 @@
 
 import { BaseService } from '../BaseService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
+import type { IEntityEmbeddingService } from './interfaces/IEntityEmbeddingService';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { ValidationService } from './ValidationService';
 import { LRUCache } from 'lru-cache';
 import { RequestContext } from '../../types/RequestContext';
+import { EventEmitter } from 'events';
 
 // Import metrics and logging
 import { trackKGOperation, trackCacheMetrics } from '../../utils/metrics';
 import { logService, structuredLogger } from '../../utils/logging';
+import { logger } from '../../utils/logger';
 
 // Entity types following KG architecture
 export type EntityType =
@@ -181,11 +184,15 @@ export interface ContactListOptions {
 export class EntityService extends BaseService {
   private validationService: ValidationService;
   private stmtCache: Map<string, any> = new Map();
+  private entityEmbeddingService?: IEntityEmbeddingService;
 
   // Application-level LRU cache for entities
   private entityCache: LRUCache<string, Entity>;
   private cacheHits = 0;
   private cacheMisses = 0;
+
+  // Phase 1D: Event emitter for embedding generation
+  private eventEmitter: EventEmitter;
 
   // Security allowlists for dynamic SQL components
   private readonly allowedJsonPaths = new Set([
@@ -236,9 +243,10 @@ export class EntityService extends BaseService {
     'confidence',
   ]);
 
-  constructor(db: DatabaseService) {
+  constructor(db: DatabaseService, entityEmbeddingService?: IEntityEmbeddingService) {
     super('EntityService', db);
     this.validationService = new ValidationService();
+    this.entityEmbeddingService = entityEmbeddingService;
 
     // Configure LRU cache
     this.entityCache = new LRUCache({
@@ -247,11 +255,41 @@ export class EntityService extends BaseService {
       updateAgeOnGet: true, // Reset TTL on access
       allowStale: false, // Don't return expired entries
     });
+
+    // Phase 1D: Initialize event emitter
+    this.eventEmitter = new EventEmitter();
+    this.eventEmitter.setMaxListeners(20); // Allow multiple listeners
   }
 
   protected async initializeService(): Promise<void> {
     // Entity service specific initialization if needed
     // For now, just ensure database is ready
+  }
+
+  /**
+   * Set the entity embedding service (post-initialization injection)
+   * Used to resolve circular dependency between EntityService and EntityEmbeddingService
+   */
+  setEntityEmbeddingService(service: IEntityEmbeddingService): void {
+    if (this.entityEmbeddingService) {
+      logger.warn('EntityEmbeddingService already set, overwriting');
+    }
+    this.entityEmbeddingService = service;
+    logger.info('EntityEmbeddingService injected into EntityService');
+  }
+
+  /**
+   * Phase 1D: Register event listener for embedding events
+   */
+  onEntityEvent(event: 'created' | 'updated', handler: (entity: Entity | any) => void): void {
+    this.eventEmitter.on(`entity:${event}`, handler);
+  }
+
+  /**
+   * Phase 1D: Remove event listener
+   */
+  offEntityEvent(event: 'created' | 'updated', handler: (entity: Entity | any) => void): void {
+    this.eventEmitter.off(`entity:${event}`, handler);
   }
 
   /**
@@ -383,6 +421,20 @@ export class EntityService extends BaseService {
         // Populate cache after successful insert
         this.entityCache.set(entity.id, entity);
 
+        // ✅ Phase 1D: Emit event for background embedding generation (non-blocking)
+        // Transaction is COMPLETE before this happens
+        setImmediate(() => {
+          this.eventEmitter.emit('entity:created', entity);
+
+          logger.debug('Entity creation event emitted', {
+            entityId: entity.id,
+            entityType: entity.type,
+          });
+        });
+
+        // Note: Entity creation completes immediately without waiting for embeddings
+        // EmbeddingService will handle generation asynchronously via event listener
+
         const duration = performance.now() - startTime;
 
         // Track KG-specific metrics
@@ -402,6 +454,7 @@ export class EntityService extends BaseService {
           metadata: {
             cached: true,
             cacheSize: this.entityCache.size,
+            embeddingGenerated: !!entity.embedding,
           },
         });
 
@@ -715,6 +768,22 @@ export class EntityService extends BaseService {
           // 9. ✅ Repopulate cache with fresh data
           this.entityCache.set(options.id, updatedEntity);
 
+          // ✅ Phase 1D: Emit event for background embedding regeneration (non-blocking)
+          // Transaction is COMPLETE before this happens
+          if (options.data) {
+            setImmediate(() => {
+              this.eventEmitter.emit('entity:updated', { entity: updatedEntity, oldEntity: existing });
+
+              logger.debug('Entity update event emitted', {
+                entityId: updatedEntity.id,
+                entityType: updatedEntity.type,
+              });
+            });
+          }
+
+          // Note: Entity update completes immediately without waiting for embeddings
+          // EmbeddingService will check if regeneration needed and handle asynchronously
+
           // Track KG operation
           trackKGOperation('update', updatedEntity.type, performance.now() - startTime);
 
@@ -741,6 +810,7 @@ export class EntityService extends BaseService {
             entityType: updatedEntity.type,
             metadata: {
               cacheInvalidated: true,
+              embeddingRegenerated: !!updatedEntity.embedding,
             },
           });
 

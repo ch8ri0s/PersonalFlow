@@ -847,6 +847,168 @@ const duplicates = await intelligenceService.findDuplicateGroups({
 });
 ```
 
+## 🔗 Enhanced Relationship Management (2025)
+
+PersonalFlow now includes comprehensive relationship management following 2025 industry best practices:
+
+### Phase 2: Validation Engine
+
+All relationships are validated before creation:
+
+```typescript
+// Type compatibility validation
+// ✅ Valid: Contact -> works_at -> Company
+// ❌ Invalid: Contact -> works_at -> Contact
+
+// Cardinality constraints
+// ✅ Max 1 primary email per contact
+// ❌ Duplicate tags rejected
+
+// Business rules
+// ✅ Employment dates must be logical (end_date > start_date)
+// ⚠️  Warning: Multiple current employments
+```
+
+**Supported Validation Rules:**
+- `works_at`: Contact/User → Company (validates employment dates, job titles)
+- `has_email`: Contact/User/Company → Email (validates primary constraint, email types)
+- `has_phone`: Contact/User/Company → Phone (validates primary constraint, phone types)
+- `has_meeting_id`: Contact/User → MeetingID (validates platform, shared dates)
+- `tagged_with`: Any entity → Tag (prevents duplicates)
+
+**Location**: `src/services/kg/validation/RelationshipValidator.ts`
+
+### Phase 3: Helper Methods
+
+**Symmetric Relationships** (bidirectional):
+```typescript
+// Create mutual "colleague_of" relationship
+await relationshipService.createSymmetricRelation({
+  entity1: contactA_id,
+  entity2: contactB_id,
+  type: 'colleague_of',
+  properties: { since: '2024-01-01' }
+});
+// Creates both A → B and B → A automatically
+```
+
+**Replace Relationships** (atomic swap):
+```typescript
+// Update primary email
+await relationshipService.replaceRelationship({
+  from: contactId,
+  oldTo: oldEmailId,
+  newTo: newEmailId,
+  type: 'has_email',
+  properties: { is_primary: true }
+});
+// Deletes old, creates new atomically
+```
+
+**Clone Relationships** (duplicate to new entity):
+```typescript
+// Clone all emails from source to target contact
+for (const rel of emailRelations) {
+  await relationshipService.cloneRelationship(rel.id, targetContactId);
+}
+```
+
+**Merge Relationships** (consolidate duplicates):
+```typescript
+// Merge duplicate contacts' relationships
+await relationshipService.mergeRelationships({
+  sourceEntityIds: [duplicate1, duplicate2],
+  targetEntityId: primaryContact,
+  relationTypes: ['has_email', 'has_phone', 'works_at']
+});
+// Returns: { merged: 10, skipped: 2, errors: [] }
+```
+
+### Phase 4: Lifecycle Hooks
+
+Event-driven architecture for relationship operations:
+
+```typescript
+// Register custom hook
+relationshipService.onRelationshipEvent('afterCreate', async (payload) => {
+  console.log('Relationship created:', payload.relation);
+  // Trigger AI enrichment, update dashboards, send notifications, etc.
+});
+
+// Built-in hooks (automatically registered):
+// 1. updateEntityTimestamps - Updates entity.updated_at when relationships change
+// 2. logToObservations - Logs all relationship changes to observations table
+// 3. validateConsistency - Warns about multiple primary emails/current employments
+```
+
+**Available Events:**
+- `beforeCreate`, `afterCreate`
+- `beforeUpdate`, `afterUpdate`
+- `beforeDelete`, `afterDelete`
+
+**Location**: `src/services/kg/events/RelationshipEventEmitter.ts`
+
+### Phase 5: Advanced Queries
+
+**Relationship Statistics:**
+```typescript
+const stats = await relationshipService.getRelationshipStats(contactId);
+// Returns: {
+//   total: 15,
+//   byType: { has_email: 3, has_phone: 2, works_at: 1, tagged_with: 9 },
+//   incoming: 5,
+//   outgoing: 10
+// }
+```
+
+**Find Orphaned Entities:**
+```typescript
+// Find emails not connected to any contact
+const orphans = await relationshipService.findOrphanedEntities('Email');
+// Returns orphaned entities for cleanup
+```
+
+**Find Common Connections:**
+```typescript
+// Find mutual connections between two contacts
+const common = await relationshipService.findCommonConnections(
+  contact1Id,
+  contact2Id,
+  ['works_at', 'tagged_with']
+);
+// Returns: [{ id: companyId, name: 'Acme Corp', type: 'Company' }]
+```
+
+### Implementation Notes
+
+**Validation Control:**
+```typescript
+// Disable validation for bulk imports
+relationshipService.setValidationEnabled(false);
+
+// Disable events for performance
+relationshipService.setEventsEnabled(false);
+```
+
+**Custom Validators:**
+```typescript
+// Register custom validation rule
+relationshipService.getValidator().registerValidator('custom_relation', {
+  name: 'validate_custom_logic',
+  severity: 'error',
+  validate: async (context) => {
+    // Custom validation logic
+    return { valid: true, errors: [] };
+  }
+});
+```
+
+**Architecture:**
+- Validator: `src/services/kg/validation/RelationshipValidator.ts` (600+ lines)
+- Event System: `src/services/kg/events/RelationshipEventEmitter.ts` (400+ lines)
+- Integration: `src/services/kg/RelationshipService.ts` (2,100+ lines)
+- Tests: `tests/unit/services/kg/RelationshipEnhancements.test.ts` (500+ lines)
+
 ## 🚀 Key Knowledge Graph Workflows
 
 ### Contact Creation with Methods

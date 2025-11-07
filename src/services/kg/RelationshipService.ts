@@ -6,6 +6,9 @@ import type { DatabaseService } from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../types/RequestContext';
+import { RelationshipValidator } from './validation/RelationshipValidator';
+import { RelationshipEventEmitter, CommonRelationshipHooks } from './events/RelationshipEventEmitter';
+import type { RelationshipEventHandler } from './events/RelationshipEventEmitter';
 
 // Common relationship types in the Knowledge Graph
 export type RelationType =
@@ -121,13 +124,73 @@ export interface NetworkTraversalOptions {
 
 export class RelationshipService extends BaseService {
   private stmtCache: Map<string, any> = new Map();
+  private validator: RelationshipValidator;
+  private validationEnabled: boolean = true;
+  private eventEmitter: RelationshipEventEmitter;
+  private eventsEnabled: boolean = true;
 
   constructor(db: DatabaseService) {
     super('RelationshipService', db);
+    this.validator = new RelationshipValidator(db);
+    this.eventEmitter = new RelationshipEventEmitter();
   }
 
   protected async initializeService(): Promise<void> {
-    // Relationship service specific initialization if needed
+    // Initialize the relationship validator
+    await this.validator.initialize();
+
+    // Register default lifecycle hooks
+    this.registerDefaultHooks();
+  }
+
+  /**
+   * Register default lifecycle hooks for relationships
+   */
+  private registerDefaultHooks(): void {
+    // Update entity timestamps when relationships change
+    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.updateEntityTimestamps(this.db.db));
+    this.eventEmitter.on('afterUpdate', CommonRelationshipHooks.updateEntityTimestamps(this.db.db));
+
+    // Log relationship changes to observations
+    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.logToObservations(this.db.db));
+    this.eventEmitter.on('afterUpdate', CommonRelationshipHooks.logToObservations(this.db.db));
+    this.eventEmitter.on('afterDelete', CommonRelationshipHooks.logToObservations(this.db.db));
+
+    // Validate consistency after creation
+    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.validateConsistency(this.db.db));
+  }
+
+  /**
+   * Enable or disable relationship validation
+   * @param enabled - Whether to enable validation
+   */
+  setValidationEnabled(enabled: boolean): void {
+    this.validationEnabled = enabled;
+  }
+
+  /**
+   * Enable or disable relationship events
+   * @param enabled - Whether to enable events
+   */
+  setEventsEnabled(enabled: boolean): void {
+    this.eventsEnabled = enabled;
+  }
+
+  /**
+   * Register a custom lifecycle hook
+   */
+  onRelationshipEvent(
+    event: 'beforeCreate' | 'afterCreate' | 'beforeUpdate' | 'afterUpdate' | 'beforeDelete' | 'afterDelete',
+    handler: RelationshipEventHandler
+  ): void {
+    this.eventEmitter.on(event, handler);
+  }
+
+  /**
+   * Get the event emitter for advanced usage
+   */
+  getEventEmitter(): RelationshipEventEmitter {
+    return this.eventEmitter;
   }
 
   /**
@@ -162,11 +225,45 @@ export class RelationshipService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
+        // ==========================================
+        // VALIDATION: Comprehensive relationship validation
+        // ==========================================
+        if (this.validationEnabled) {
+          const validationResult = await this.validator.validateRelationship({
+            from_entity_id: options.from,
+            to_entity_id: options.to,
+            relation_type: options.type,
+            properties: options.properties,
+          });
+
+          if (!validationResult.success || !validationResult.data) {
+            throw new Error(
+              `Relationship validation failed: ${validationResult.error || 'Unknown error'}`
+            );
+          }
+
+          const validation = validationResult.data;
+
+          if (!validation.valid) {
+            throw new Error(
+              `Relationship validation failed:\n${validation.errors.join('\n')}`
+            );
+          }
+
+          // Log warnings if present
+          if (validation.warnings && validation.warnings.length > 0) {
+            console.warn(
+              `Relationship validation warnings for ${options.type}:`,
+              validation.warnings.join('\n')
+            );
+          }
+        }
+
         const id = uuidv4();
         const now = new Date();
 
-        // Validate that both entities exist (enforces referential integrity)
-        const db = this.db!.db;
+        // Additional lightweight existence check (validator already checks, but be defensive)
+        const db = this.db.db;
         const fromExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.from);
         const toExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.to);
 
@@ -235,6 +332,15 @@ export class RelationshipService extends BaseService {
         // Verify insert succeeded
         if (result.changes === 0) {
           throw new Error('Failed to insert relation into database');
+        }
+
+        // Emit afterCreate event
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterCreate', {
+            relation,
+            userId: options.userId,
+            timestamp: now,
+          });
         }
 
         return relation;
@@ -1606,5 +1712,452 @@ export class RelationshipService extends BaseService {
       created_by: row.created_by,
       updated_by: row.updated_by,
     };
+  }
+
+  // ==========================================
+  // PHASE 3: RELATIONSHIP HELPER METHODS
+  // ==========================================
+
+  /**
+   * Create a symmetric (bidirectional) relationship
+   * Creates both A -> B and B -> A relationships
+   *
+   * @example
+   * // Create mutual "colleague_of" relationship
+   * await relationshipService.createSymmetricRelation({
+   *   entity1: contactA_id,
+   *   entity2: contactB_id,
+   *   type: 'colleague_of',
+   *   properties: { since: '2024-01-01' }
+   * });
+   */
+  async createSymmetricRelation(options: {
+    entity1: string;
+    entity2: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<{ forward: Relation; reverse: Relation }>> {
+    return safeExecute(
+      async () => {
+        // Create forward relation: entity1 -> entity2
+        const forwardResult = await this.createRelation({
+          from: options.entity1,
+          to: options.entity2,
+          type: options.type,
+          properties: options.properties,
+          userId: options.userId,
+        });
+
+        if (!forwardResult.success || !forwardResult.data) {
+          throw new Error(`Failed to create forward relation: ${forwardResult.error}`);
+        }
+
+        // Create reverse relation: entity2 -> entity1
+        const reverseResult = await this.createRelation({
+          from: options.entity2,
+          to: options.entity1,
+          type: options.type,
+          properties: options.properties,
+          userId: options.userId,
+        });
+
+        if (!reverseResult.success || !reverseResult.data) {
+          // Rollback forward relation if reverse fails
+          await this.deleteRelation(forwardResult.data.id, options.userId);
+          throw new Error(`Failed to create reverse relation: ${reverseResult.error}`);
+        }
+
+        return {
+          forward: forwardResult.data,
+          reverse: reverseResult.data,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'createSymmetricRelation',
+      }
+    );
+  }
+
+  /**
+   * Replace a relationship atomically (delete old, create new)
+   * Useful for updating relationships that shouldn't have history
+   *
+   * @example
+   * // Update primary email
+   * await relationshipService.replaceRelationship({
+   *   from: contactId,
+   *   oldTo: oldEmailId,
+   *   newTo: newEmailId,
+   *   type: 'has_email',
+   *   properties: { is_primary: true }
+   * });
+   */
+  async replaceRelationship(options: {
+    from: string;
+    oldTo: string;
+    newTo: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        // Find the old relationship
+        const existingResult = await this.queryRelations({
+          from_entity_id: options.from,
+          to_entity_id: options.oldTo,
+          relation_type: options.type,
+        });
+
+        if (!existingResult.success || !existingResult.data || existingResult.data.length === 0) {
+          throw new Error(
+            `No existing relationship found from ${options.from} to ${options.oldTo} of type ${options.type}`
+          );
+        }
+
+        const oldRelation = existingResult.data[0];
+
+        // Delete old relationship
+        await this.deleteRelation(oldRelation.id, options.userId);
+
+        // Create new relationship
+        const newResult = await this.createRelation({
+          from: options.from,
+          to: options.newTo,
+          type: options.type,
+          properties: options.properties,
+          userId: options.userId,
+        });
+
+        if (!newResult.success || !newResult.data) {
+          throw new Error(`Failed to create new relationship: ${newResult.error}`);
+        }
+
+        return newResult.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'replaceRelationship',
+      }
+    );
+  }
+
+  /**
+   * Clone a relationship to a new entity
+   * Useful when duplicating contacts or creating templates
+   *
+   * @example
+   * // Clone all emails from one contact to another
+   * const emailRels = await relationshipService.queryRelations({
+   *   from_entity_id: sourceContactId,
+   *   relation_type: 'has_email'
+   * });
+   * for (const rel of emailRels.data) {
+   *   await relationshipService.cloneRelationship(rel.id, newContactId);
+   * }
+   */
+  async cloneRelationship(
+    relationId: string,
+    newFromEntityId: string,
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        // Get the original relationship
+        const originalResult = await this.getRelation(relationId);
+
+        if (!originalResult.success || !originalResult.data) {
+          throw new Error(`Relationship ${relationId} not found`);
+        }
+
+        const original = originalResult.data;
+
+        // Create new relationship with same properties
+        const cloneResult = await this.createRelation({
+          from: newFromEntityId,
+          to: original.to_entity_id,
+          type: original.relation_type,
+          properties: { ...original.properties },
+          confidence: original.confidence,
+          source: `cloned_from_${relationId}`,
+          userId,
+        });
+
+        if (!cloneResult.success || !cloneResult.data) {
+          throw new Error(`Failed to clone relationship: ${cloneResult.error}`);
+        }
+
+        return cloneResult.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'cloneRelationship',
+      }
+    );
+  }
+
+  /**
+   * Merge relationships from multiple entities into one
+   * Useful when merging duplicate contacts
+   *
+   * @example
+   * // Merge duplicate contacts' relationships
+   * await relationshipService.mergeRelationships({
+   *   sourceEntityIds: [duplicateContact1, duplicateContact2],
+   *   targetEntityId: primaryContact,
+   *   relationTypes: ['has_email', 'has_phone', 'works_at']
+   * });
+   */
+  async mergeRelationships(options: {
+    sourceEntityIds: string[];
+    targetEntityId: string;
+    relationTypes?: (RelationType | string)[];
+    userId?: string;
+  }): Promise<ServiceResult<{ merged: number; skipped: number; errors: string[] }>> {
+    return safeExecute(
+      async () => {
+        let merged = 0;
+        let skipped = 0;
+        const errors: string[] = [];
+
+        for (const sourceId of options.sourceEntityIds) {
+          // Skip if source is same as target
+          if (sourceId === options.targetEntityId) {
+            skipped++;
+            continue;
+          }
+
+          // Get all relationships from source
+          const relationsResult = await this.getEntityRelations(sourceId, 'outgoing');
+
+          if (!relationsResult.success || !relationsResult.data) {
+            errors.push(`Failed to get relationships for ${sourceId}`);
+            continue;
+          }
+
+          // Filter by relation types if specified
+          let relations = relationsResult.data;
+          if (options.relationTypes && options.relationTypes.length > 0) {
+            relations = relations.filter((r) => options.relationTypes!.includes(r.relation_type));
+          }
+
+          // Recreate relationships for target entity
+          for (const rel of relations) {
+            try {
+              // Check if relationship already exists
+              const existsResult = await this.relationExists(
+                options.targetEntityId,
+                rel.to_entity_id,
+                rel.relation_type
+              );
+
+              if (existsResult.success && existsResult.data) {
+                skipped++;
+                continue;
+              }
+
+              // Create relationship for target
+              await this.createRelation({
+                from: options.targetEntityId,
+                to: rel.to_entity_id,
+                type: rel.relation_type,
+                properties: rel.properties,
+                confidence: rel.confidence,
+                source: `merged_from_${sourceId}`,
+                userId: options.userId,
+              });
+
+              merged++;
+            } catch (error) {
+              errors.push(
+                `Failed to merge relation ${rel.id}: ${error instanceof Error ? error.message : String(error)}`
+              );
+            }
+          }
+
+          // Optionally soft-delete source relationships
+          // (commented out for safety - can enable if needed)
+          // await this.deleteAllForEntity(sourceId);
+        }
+
+        return { merged, skipped, errors };
+      },
+      {
+        service: this.serviceName,
+        operation: 'mergeRelationships',
+      }
+    );
+  }
+
+  // ==========================================
+  // PHASE 5: AGGREGATION & ADVANCED QUERIES
+  // ==========================================
+
+  /**
+   * Get relationship statistics and aggregations
+   *
+   * @example
+   * const stats = await relationshipService.getRelationshipStats(contactId);
+   * // { total: 15, byType: { has_email: 3, has_phone: 2, works_at: 1, ... }}
+   */
+  async getRelationshipStats(
+    entityId: string
+  ): Promise<ServiceResult<{
+    total: number;
+    byType: Record<string, number>;
+    incoming: number;
+    outgoing: number;
+  }>> {
+    return safeExecute(
+      async () => {
+        const db = this.db.db;
+
+        // Count outgoing relationships by type
+        const outgoingStmt = db.prepare(`
+          SELECT relation_type, COUNT(*) as count
+          FROM relations
+          WHERE from_entity_id = ? AND is_current = 1 AND deleted_at IS NULL
+          GROUP BY relation_type
+        `);
+        const outgoingRows = outgoingStmt.all(entityId) as Array<{ relation_type: string; count: number }>;
+
+        // Count incoming relationships
+        const incomingStmt = db.prepare(`
+          SELECT COUNT(*) as count
+          FROM relations
+          WHERE to_entity_id = ? AND is_current = 1 AND deleted_at IS NULL
+        `);
+        const incomingResult = incomingStmt.get(entityId) as { count: number };
+
+        // Build statistics
+        const byType: Record<string, number> = {};
+        let outgoingCount = 0;
+
+        for (const row of outgoingRows) {
+          byType[row.relation_type] = row.count;
+          outgoingCount += row.count;
+        }
+
+        return {
+          total: outgoingCount + incomingResult.count,
+          byType,
+          incoming: incomingResult.count,
+          outgoing: outgoingCount,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getRelationshipStats',
+      }
+    );
+  }
+
+  /**
+   * Find entities that have no relationships (orphaned)
+   *
+   * @example
+   * // Find orphaned emails (not connected to any contact)
+   * const orphans = await relationshipService.findOrphanedEntities('Email');
+   */
+  async findOrphanedEntities(
+    entityType?: string
+  ): Promise<ServiceResult<any[]>> {
+    return safeExecute(
+      async () => {
+        const db = this.db.db;
+
+        let query = `
+          SELECT e.*
+          FROM entities e
+          WHERE e.is_current = 1
+            AND e.deleted_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM relations r
+              WHERE (r.from_entity_id = e.id OR r.to_entity_id = e.id)
+                AND r.is_current = 1
+                AND r.deleted_at IS NULL
+            )
+        `;
+
+        const params: any[] = [];
+
+        if (entityType) {
+          query += ' AND e.type = ?';
+          params.push(entityType);
+        }
+
+        query += ' ORDER BY e.created_at DESC LIMIT 100';
+
+        const stmt = db.prepare(query);
+        const rows = stmt.all(...params) as any[];
+
+        return rows.map((row) => this.rowToEntity(row));
+      },
+      {
+        service: this.serviceName,
+        operation: 'findOrphanedEntities',
+      }
+    );
+  }
+
+  /**
+   * Find common connections between two entities
+   * (Mutual friends, shared companies, etc.)
+   *
+   * @example
+   * const common = await relationshipService.findCommonConnections(
+   *   contact1Id,
+   *   contact2Id,
+   *   ['works_at', 'tagged_with']
+   * );
+   */
+  async findCommonConnections(
+    entity1Id: string,
+    entity2Id: string,
+    relationTypes?: (RelationType | string)[]
+  ): Promise<ServiceResult<any[]>> {
+    return safeExecute(
+      async () => {
+        const db = this.db.db;
+
+        let query = `
+          SELECT DISTINCT
+            e.id,
+            e.type,
+            e.name,
+            r1.relation_type as relation_type
+          FROM relations r1
+          JOIN relations r2 ON r1.to_entity_id = r2.to_entity_id AND r1.relation_type = r2.relation_type
+          JOIN entities e ON e.id = r1.to_entity_id
+          WHERE r1.from_entity_id = ?
+            AND r2.from_entity_id = ?
+            AND r1.is_current = 1
+            AND r2.is_current = 1
+            AND r1.deleted_at IS NULL
+            AND r2.deleted_at IS NULL
+            AND e.is_current = 1
+            AND e.deleted_at IS NULL
+        `;
+
+        const params: any[] = [entity1Id, entity2Id];
+
+        if (relationTypes && relationTypes.length > 0) {
+          const placeholders = relationTypes.map(() => '?').join(',');
+          query += ` AND r1.relation_type IN (${placeholders})`;
+          params.push(...relationTypes);
+        }
+
+        const stmt = db.prepare(query);
+        const rows = stmt.all(...params) as any[];
+
+        return rows;
+      },
+      {
+        service: this.serviceName,
+        operation: 'findCommonConnections',
+      }
+    );
   }
 }

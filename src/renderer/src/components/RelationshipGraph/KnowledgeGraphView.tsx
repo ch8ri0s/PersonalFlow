@@ -299,6 +299,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             );
           }
 
+          // CRITICAL FIX: Remove orphaned nodes in showAll mode
+          // After all filtering, ensure all nodes have at least one connection
+          const connectedNodeIds = new Set<string>();
+          edges.forEach(edge => {
+            connectedNodeIds.add(edge.source);
+            connectedNodeIds.add(edge.target);
+          });
+          nodes = nodes.filter(node => connectedNodeIds.has(node.id));
+
           setGraphData({ nodes, edges });
           setGraphOptions({ showLabels: true });
           return;

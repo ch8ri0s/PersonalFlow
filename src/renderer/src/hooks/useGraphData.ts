@@ -47,20 +47,33 @@ interface RelationshipMaps {
 
 /**
  * Build relationship enrichment maps from graph edges
+ *
+ * PERFORMANCE: Uses O(1) Map lookups instead of O(n) Array.find()
+ * Complexity: O(n + m) instead of O(n*m)
  */
-function buildRelationshipMaps(data: GraphData): RelationshipMaps {
+function buildRelationshipMaps(data: GraphData): RelationshipMaps & { relationCountMap: Map<string, number> } {
   const worksAtMap = new Map<string, string>();
   const jobTitleMap = new Map<string, string>();
   const employmentStatusMap = new Map<string, 'current' | 'former'>();
   const employeesMap = new Map<string, string[]>();
   const employeesDetailedMap = new Map<string, Array<{ name: string; title?: string; isCurrent?: boolean }>>();
   const tagsMap = new Map<string, string[]>();
+  const relationCountMap = new Map<string, number>();
+
+  // CRITICAL FIX: Create O(1) node lookup map first
+  const nodeMap = new Map(data.nodes.map(n => [n.id, n]));
+
+  // Pre-calculate relation counts (PERFORMANCE FIX)
+  data.edges.forEach(edge => {
+    relationCountMap.set(edge.source, (relationCountMap.get(edge.source) || 0) + 1);
+    relationCountMap.set(edge.target, (relationCountMap.get(edge.target) || 0) + 1);
+  });
 
   data.edges.forEach(edge => {
     // Process employment relationships
     if (edge.type === 'employee_of' || edge.type === 'works_at') {
-      const contactNode = data.nodes.find(n => n.id === edge.source);
-      const companyNode = data.nodes.find(n => n.id === edge.target);
+      const contactNode = nodeMap.get(edge.source); // O(1) lookup instead of O(n)
+      const companyNode = nodeMap.get(edge.target); // O(1) lookup instead of O(n)
 
       if (contactNode && companyNode) {
         worksAtMap.set(contactNode.id, companyNode.label);
@@ -90,8 +103,8 @@ function buildRelationshipMaps(data: GraphData): RelationshipMaps {
 
     // Process tag relationships
     if (edge.type === 'tagged_with') {
-      const entityNode = data.nodes.find(n => n.id === edge.source);
-      const tagNode = data.nodes.find(n => n.id === edge.target);
+      const entityNode = nodeMap.get(edge.source); // O(1) lookup instead of O(n)
+      const tagNode = nodeMap.get(edge.target); // O(1) lookup instead of O(n)
 
       if (entityNode && tagNode) {
         const tags = tagsMap.get(entityNode.id) || [];
@@ -108,6 +121,7 @@ function buildRelationshipMaps(data: GraphData): RelationshipMaps {
     employeesMap,
     employeesDetailedMap,
     tagsMap,
+    relationCountMap, // Return pre-calculated counts
   };
 }
 
@@ -155,6 +169,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
       employeesMap,
       employeesDetailedMap,
       tagsMap,
+      relationCountMap,
     } = relationshipMaps;
 
     return data.nodes.map((node, index) => ({
@@ -167,9 +182,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         label: node.label || `${node.type} ${node.id.slice(0, 8)}`,
         entityType: node.type,
         properties: node.data?.entity?.properties || node.data?.properties || {},
-        relationCount: data.edges.filter(
-          e => e.source === node.id || e.target === node.id
-        ).length,
+        relationCount: relationCountMap.get(node.id) || 0, // PERFORMANCE FIX: O(1) instead of O(m)
         isCenter: options.centerNodeId === node.id,
         worksAt: worksAtMap.get(node.id),
         jobTitle: jobTitleMap.get(node.id),
@@ -184,7 +197,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         zIndex: options.centerNodeId === node.id ? 10 : 1,
       },
     }));
-  }, [data.nodes, data.edges, relationshipMaps, options.centerNodeId, options.useForceLayout]);
+  }, [data.nodes, relationshipMaps, options.centerNodeId, options.useForceLayout]); // FIXED: Removed data.edges dependency
 
   // Transform edges with visual styling
   const edges: Edge[] = useMemo(() => {

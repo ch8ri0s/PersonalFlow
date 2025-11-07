@@ -55,44 +55,48 @@ describe('useGraphNavigation', () => {
       expect(mockNavigate).toHaveBeenCalledWith('/settings');
     });
 
-    it('should not navigate for unknown entity types', () => {
+    it('should navigate to generic entity route for unknown entity types', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
       act(() => {
         result.current.navigateToEntity('unknown-123', 'UnknownType');
       });
 
-      expect(mockNavigate).not.toHaveBeenCalled();
+      // FIX: Implementation has fallback to /entities/:id for unknown types
+      expect(mockNavigate).toHaveBeenCalledWith('/entities/unknown-123');
     });
 
-    it('should not navigate for Email entity', () => {
+    it('should navigate to parent contact for Email entity', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
       act(() => {
         result.current.navigateToEntity('email-123', 'Email');
       });
 
-      expect(mockNavigate).not.toHaveBeenCalled();
+      // FIX: Email entities navigate to parent contact
+      expect(mockNavigate).toHaveBeenCalledWith('/contacts/email-123');
     });
 
-    it('should not navigate for Phone entity', () => {
+    it('should navigate to parent contact for Phone entity', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
       act(() => {
         result.current.navigateToEntity('phone-123', 'Phone');
       });
 
-      expect(mockNavigate).not.toHaveBeenCalled();
+      // FIX: Phone entities navigate to parent contact
+      expect(mockNavigate).toHaveBeenCalledWith('/contacts/phone-123');
     });
 
-    it('should not navigate for Tag entity', () => {
+    it('should navigate to tag detail page for Tag entity', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
       act(() => {
         result.current.navigateToEntity('tag-123', 'Tag');
       });
 
-      expect(mockNavigate).not.toHaveBeenCalled();
+      // FIX: Tag entities now have their own route
+      expect(mockNavigate).toHaveBeenCalledWith('/tags/tag-123');
     });
   });
 

@@ -41,13 +41,24 @@ export const GraphEmptyState: React.FC<GraphEmptyStateProps> = ({
   suggestion = 'Select a contact or company to visualize their relationships',
 }) => {
   return (
-    <div className="flex flex-col items-center justify-center h-full w-full bg-background">
+    <section
+      className="flex flex-col items-center justify-center h-full w-full bg-background"
+      role="status"
+      aria-live="polite"
+    >
       <div className="flex flex-col items-center gap-4 max-w-md text-center p-8">
         {/* Icon */}
         <div className="relative">
-          <div className="absolute inset-0 bg-primary/10 rounded-full animate-pulse" />
+          <div
+            className="absolute inset-0 bg-primary/10 rounded-full animate-pulse"
+            aria-hidden="true"
+          />
           <div className="relative bg-background border-2 border-primary/20 rounded-full p-6">
-            <Network className="h-16 w-16 text-muted-foreground" strokeWidth={1.5} />
+            <Network
+              className="h-16 w-16 text-muted-foreground"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
           </div>
         </div>
 
@@ -65,6 +76,6 @@ export const GraphEmptyState: React.FC<GraphEmptyStateProps> = ({
           </p>
         </div>
       </div>
-    </div>
+    </section>
   );
 };

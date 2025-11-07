@@ -19,18 +19,26 @@ const mockElectron = {
   invoke: vi.fn(),
 };
 
-(global as any).window = {
-  electron: mockElectron,
-};
-
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
 }));
 
 describe('KnowledgeGraphView Integration Tests', () => {
+  // FIX: Save and restore global.window to prevent test pollution
+  const originalWindow = global.window;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    // Set up mock window for each test
+    (global as any).window = {
+      electron: mockElectron,
+    };
+  });
+
+  afterEach(() => {
+    // FIX: Restore original window after each test
+    (global as any).window = originalWindow;
   });
 
   describe('Data Loading Workflow', () => {

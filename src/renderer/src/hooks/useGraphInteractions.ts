@@ -81,32 +81,40 @@ export function useGraphInteractions(
   );
 
   // Apply dimming to nodes based on selection
+  // PERFORMANCE FIX: Use functional setState to avoid stale closure
   const applyNodeDimming = useCallback(
     (nodeId: string | null) => {
-      if (!nodeId) {
-        // Clear dimming
-        setNodes(prevNodes =>
-          prevNodes.map(node => ({
+      setNodes(prevNodes => {
+        if (!nodeId) {
+          // Clear dimming
+          return prevNodes.map(node => ({
             ...node,
             data: { ...node.data, shouldDim: false },
-          }))
-        );
-        return;
-      }
+          }));
+        }
 
-      const connectedIds = getConnectedNodeIds(nodeId);
+        // Calculate connected nodes inline to use current edges
+        const connectedIds = new Set<string>();
+        connectedIds.add(nodeId);
+        edges.forEach(edge => {
+          if (edge.source === nodeId) {
+            connectedIds.add(edge.target);
+          }
+          if (edge.target === nodeId) {
+            connectedIds.add(edge.source);
+          }
+        });
 
-      setNodes(prevNodes =>
-        prevNodes.map(node => ({
+        return prevNodes.map(node => ({
           ...node,
           data: {
             ...node.data,
             shouldDim: !connectedIds.has(node.id),
           },
-        }))
-      );
+        }));
+      });
     },
-    [getConnectedNodeIds]
+    [edges] // Direct dependency on edges to prevent stale closures
   );
 
   // Handle node click (single click)

@@ -233,7 +233,12 @@ export function reverseTransformRelation(
     source_metadata: frontendRelation.sourceMetadata,
     valid_from: frontendRelation.validFrom,
     valid_to: frontendRelation.validTo,
-    is_current: frontendRelation.isCurrent === true ? 1 : 0,
+    // FIX: Preserve undefined to avoid losing information
+    is_current: frontendRelation.isCurrent === true
+      ? 1
+      : frontendRelation.isCurrent === false
+      ? 0
+      : undefined,
     created_at: frontendRelation.createdAt,
     updated_at: frontendRelation.updatedAt,
     created_by: frontendRelation.createdBy,
@@ -326,15 +331,16 @@ export function extractEmploymentDetails(
     return null;
   }
 
-  const props = relation.properties || {};
+  // NULL SAFETY FIX: Use nullish coalescing to handle null properties
+  const props = relation.properties ?? {};
 
   return {
-    jobTitle: props.job_title || props.jobTitle || props.title,
+    jobTitle: props.job_title ?? props.jobTitle ?? props.title,
     department: props.department,
-    startDate: props.start_date || props.startDate,
-    endDate: props.end_date || props.endDate,
+    startDate: props.start_date ?? props.startDate,
+    endDate: props.end_date ?? props.endDate,
     isCurrent: relation.isCurrent !== false,
-    role: props.role || props.job_title || props.jobTitle,
+    role: props.role ?? props.job_title ?? props.jobTitle,
   };
 }
 
@@ -355,10 +361,11 @@ export function extractTagDetails(
     return null;
   }
 
-  const props = relation.properties || {};
+  // NULL SAFETY FIX: Use nullish coalescing to handle null properties
+  const props = relation.properties ?? {};
 
   return {
-    tagName: props.tag_name || props.tagName,
+    tagName: props.tag_name ?? props.tagName,
     category: props.category,
     addedAt: relation.createdAt,
     addedBy: relation.createdBy,

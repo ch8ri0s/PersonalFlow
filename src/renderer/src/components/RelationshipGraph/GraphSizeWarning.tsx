@@ -59,7 +59,8 @@ export const GraphSizeWarning: React.FC<GraphSizeWarningProps> = ({
 
   return (
     <Panel
-      position="top-center"
+      position="top-left"
+      style={{ left: '50%', transform: 'translateX(-50%)' }}
       className={`
         rounded-lg border shadow-lg p-3 max-w-md backdrop-blur-sm
         ${isError ? 'bg-destructive/95 border-destructive text-destructive-foreground' : 'bg-warning/95 border-warning text-warning-foreground'}

@@ -45,7 +45,7 @@ export class LinkedInEnhancementService {
     credentials: LinkedInCredentials
   ): Promise<boolean> {
     try {
-      const result = await window.kg['linkedin:saveCredentials'](credentials);
+      const result = await window.kg.invoke('linkedin:saveCredentials', credentials);
       return result.success;
     } catch (error) {
       logger.error('Error saving LinkedIn credentials:', { error });

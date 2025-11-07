@@ -32,6 +32,10 @@ import { UserService } from '../services/kg/UserService';
 import { EntityMergeService } from '../services/kg/workflows/EntityMergeService';
 import { ContactWorkflowService } from '../services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../services/kg/workflows/ContactRelationService';
+import { CSVParserService } from '../services/kg/workflows/CSVParserService';
+import { ColumnMappingService } from '../services/kg/workflows/ColumnMappingService';
+import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
+import { BulkImportService } from '../services/kg/workflows/BulkImportService';
 
 // Integration services (KG-compatible)
 import { GmailService } from '../services/kg/integrations/GmailService';
@@ -259,6 +263,48 @@ async function initializeWorkflowServices(
 }
 
 /**
+ * Initialize CSV import services
+ */
+async function initializeCSVImportServices(
+  db: MainDatabaseService,
+  kgEntityService: EntityService,
+  kgSearchService: SearchService,
+  validationService: ValidationService,
+  transactionManager: TransactionManager
+): Promise<{
+  csvParserService: CSVParserService;
+  columnMappingService: ColumnMappingService;
+  duplicateDetectionService: DuplicateDetectionService;
+  bulkImportService: BulkImportService;
+}> {
+  const csvParserService = new CSVParserService(db as any);
+  await csvParserService.initialize();
+  logger.info('CSVParserService initialized');
+
+  const columnMappingService = new ColumnMappingService(db as any);
+  await columnMappingService.initialize();
+  logger.info('ColumnMappingService initialized');
+
+  const duplicateDetectionService = new DuplicateDetectionService(
+    db as any,
+    kgSearchService
+  );
+  await duplicateDetectionService.initialize();
+  logger.info('DuplicateDetectionService initialized');
+
+  const bulkImportService = new BulkImportService(
+    db as any,
+    kgEntityService,
+    validationService,
+    transactionManager
+  );
+  await bulkImportService.initialize();
+  logger.info('BulkImportService initialized');
+
+  return { csvParserService, columnMappingService, duplicateDetectionService, bulkImportService };
+}
+
+/**
  * Initialize user and settings services
  */
 async function initializeUserServices(
@@ -354,7 +400,12 @@ function createServicesObject(
   linkedinService: LinkedInService,
   opikService: OpikService,
   postHogService: PostHogService,
-  appleSyncService: AppleContactsSyncService
+  appleSyncService: AppleContactsSyncService,
+  csvParserService: CSVParserService,
+  columnMappingService: ColumnMappingService,
+  duplicateDetectionService: DuplicateDetectionService,
+  bulkImportService: BulkImportService,
+  validationService: ValidationService
 ): Services {
   return {
     // Core Infrastructure
@@ -379,6 +430,17 @@ function createServicesObject(
     gmailService: gmailService as any,
     linkedInService: linkedinService as any,
     analyticsService: null, // TODO: Migrate to KG-based analytics
+    connectorAnalytics: null, // TODO: Migrate connector analytics
+
+    // VALIDATION SERVICE
+    validationService: validationService as any,
+
+    // CSV IMPORT SERVICES
+    csvParserService: csvParserService as any,
+    columnMappingService: columnMappingService as any,
+    duplicateDetectionService: duplicateDetectionService as any,
+    bulkImportService: bulkImportService as any,
+    entityService: kgEntityService as any, // Alias for backward compatibility
   } as Services;
 }
 
@@ -461,6 +523,16 @@ export async function initializeServices(): Promise<Services> {
         opikService
       );
 
+    // Phase 7.5: CSV Import services
+    const { csvParserService, columnMappingService, duplicateDetectionService, bulkImportService } =
+      await initializeCSVImportServices(
+        db,
+        kgEntityService,
+        kgSearchService,
+        validationService,
+        transactionManager
+      );
+
     // Phase 8: Create services object
     services = createServicesObject(
       db,
@@ -478,7 +550,12 @@ export async function initializeServices(): Promise<Services> {
       linkedinService,
       opikService,
       postHogService,
-      appleSyncService
+      appleSyncService,
+      csvParserService,
+      columnMappingService,
+      duplicateDetectionService,
+      bulkImportService,
+      validationService
     );
 
     initializationComplete = true;

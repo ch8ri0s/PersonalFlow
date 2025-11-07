@@ -8,6 +8,7 @@ import { RouteErrorBoundary } from '../components/ErrorBoundary';
 // Lazy load pages for better HMR performance
 const Dashboard = lazy(() => import('../pages/Dashboard'));
 const Contacts = lazy(() => import('../pages/Contacts'));
+const ImportContacts = lazy(() => import('../pages/ImportContacts'));
 const Companies = lazy(() => import('../pages/Companies'));
 const Settings = lazy(() => import('../pages/Settings'));
 const NotFound = lazy(() => import('../pages/NotFound'));
@@ -80,6 +81,18 @@ export const AppRoutes: React.FC = () => {
             <RouteErrorBoundary routeName="Contact Detail">
               <Suspense fallback={<PageLoading />}>
                 <ContactDetail />
+              </Suspense>
+            </RouteErrorBoundary>
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/import-contacts"
+        element={
+          <AppLayout>
+            <RouteErrorBoundary routeName="Import Contacts">
+              <Suspense fallback={<PageLoading />}>
+                <ImportContacts />
               </Suspense>
             </RouteErrorBoundary>
           </AppLayout>

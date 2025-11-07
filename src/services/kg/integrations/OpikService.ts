@@ -80,7 +80,8 @@ export class OpikService {
 
     this.entityService = entityService;
     this.settingsService = settingsService;
-    this.secureConfigService = new SecureConfigService((entityService as any).db);
+    // EntityService extends BaseService which has db: DatabaseService
+    this.secureConfigService = new SecureConfigService(entityService.db);
     this.endpoint = 'http://localhost:5173'; // Default endpoint
     // DO NOT call initialize() here - must be called explicitly
   }

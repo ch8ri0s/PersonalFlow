@@ -53,7 +53,6 @@ export const VirtualizedContactTable: React.FC<
   onEditContact,
 }) => {
   const navigate = useNavigate();
-  const [searchTerm] = useState('');
   const [pageSize, setPageSize] = useState(20);
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
@@ -100,7 +99,7 @@ export const VirtualizedContactTable: React.FC<
     contacts,
     currentPage: 1,
     itemsPerPage: contacts.length,
-    searchQuery: searchTerm,
+    searchQuery: '',
     appliedFilters: {
       tags: [],
       companies: [],
@@ -419,28 +418,6 @@ export const VirtualizedContactTable: React.FC<
     [actions, analytics, navigate, onEnhanceContact, onEditContact]
   );
 
-  // Filter data based on search
-  const filteredData = useMemo(() => {
-    if (!searchTerm) return contacts;
-
-    const searchLower = searchTerm.toLowerCase();
-    return contacts.filter((contact) => {
-      const name = getDisplayName(contact).toLowerCase();
-      const email = getPrimaryEmail(contact).toLowerCase();
-      const phone = getPrimaryPhone(contact);
-      const company = (contact.company || '').toLowerCase();
-      const jobTitle = (contact.jobTitle || '').toLowerCase();
-
-      return (
-        name.includes(searchLower) ||
-        email.includes(searchLower) ||
-        phone.includes(searchLower) ||
-        company.includes(searchLower) ||
-        jobTitle.includes(searchLower)
-      );
-    });
-  }, [contacts, searchTerm]);
-
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -465,7 +442,7 @@ export const VirtualizedContactTable: React.FC<
     <div className="space-y-4">
       <VirtualizedDataTable
         columns={columns}
-        data={filteredData}
+        data={contacts}
         searchColumn="name"
         searchPlaceholder="Search contacts by name, email, company..."
         virtualized={true}

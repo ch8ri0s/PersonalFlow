@@ -711,7 +711,7 @@ ${phoneScript}
    * Uses AppleScript to update contact fields
    * Strategy: Full replacement for contact methods (emails/phones)
    */
-  // eslint-disable-next-line complexity, max-lines-per-function
+  // eslint-disable-next-line complexity
   async updateContact(
     identifier: string,
     updates: Partial<MacContact>

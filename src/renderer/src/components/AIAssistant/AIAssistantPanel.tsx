@@ -343,12 +343,11 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   React.useEffect(() => {
     const loadPanelWidth = async () => {
       try {
-        const api = window.kg as any;
-        if (api && typeof api.getSettings === 'function') {
-          const settings = await api.getSettings();
-          const savedWidth = settings?.aiAssistantPanelWidth;
-          if (savedWidth && typeof savedWidth === 'number') {
-            setPanelWidth(savedWidth);
+        const result = await window.kg.settings.get('aiAssistantPanelWidth');
+        if (result?.success && result.data?.value) {
+          const width = parseInt(result.data.value, 10);
+          if (!isNaN(width) && width >= 320 && width <= 600) {
+            setPanelWidth(width);
           }
         }
       } catch (error) {
@@ -366,10 +365,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   // Save panel width to settings
   const savePanelWidth = async (width: number) => {
     try {
-      const api = window.kg as any;
-      if (api && typeof api.saveSettings === 'function') {
-        await api.saveSettings({ aiAssistantPanelWidth: width });
-      }
+      await window.kg.settings.set('aiAssistantPanelWidth', width.toString());
     } catch (error) {
       logger.warn('Failed to save AI panel width to settings:', {
         error: String(error),

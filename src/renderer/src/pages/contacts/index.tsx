@@ -32,7 +32,6 @@ export const ContactsPage: React.FC = () => {
     handleEditContact,
     handleDeleteContact,
     handleExport,
-    handleImport,
   } = contactsLogic;
 
   if (loading && (!contacts || !contacts.length)) {
@@ -60,7 +59,6 @@ export const ContactsPage: React.FC = () => {
           <ContactActions
             onAddContact={handleAddContact}
             onExport={handleExport}
-            onImport={handleImport}
             disabled={submitting}
           />
         }

@@ -134,6 +134,8 @@ export interface DatabaseService extends BaseService {
   initialize(): Promise<void>;
   shutdown(): Promise<void>;
   isConnected(): boolean;
+  // Direct database access (properly typed)
+  readonly db: SqliteDatabase;
   dbGet(sql: string, params?: any[]): Promise<any>;
   dbAll(sql: string, params?: any[]): Promise<any[]>;
   dbRun(

@@ -132,10 +132,17 @@ describe('GmailService - Core Functionality', () => {
     });
 
     it('should warn if already initialized', async () => {
+      const { logger } = await import('../../../../../src/utils/logger.js');
+
       await gmailService.initialize();
+      vi.mocked(logger.warn).mockClear();
       await gmailService.initialize();
 
-      // Second initialization should log warning (tested via mock)
+      // FIXED: Assert warning was logged
+      expect(logger.warn).toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('already initialized')
+      );
     });
   });
 

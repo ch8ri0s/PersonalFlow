@@ -376,8 +376,8 @@ export class EntityService extends BaseService {
           entity.is_current ? 1 : 0,
           entity.created_at?.toISOString() || new Date().toISOString(),
           entity.updated_at?.toISOString() || new Date().toISOString(),
-          entity.created_by,
-          entity.updated_by
+          entity.created_by ?? null,
+          entity.updated_by ?? null
         );
 
         // Populate cache after successful insert
@@ -446,16 +446,15 @@ export class EntityService extends BaseService {
 
         this.cacheMisses++;
 
-        // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current condition in WHERE clause
-        // Solution: Query without is_current filter, then filter in application code
+        // FIX: Add is_current to WHERE clause - database handles filtering
         const stmt = this.prepare(`
-        SELECT * FROM entities WHERE id = ?
+        SELECT * FROM entities WHERE id = ? AND is_current = 1
       `);
 
         const row = stmt.get(id) as any;
 
-        // Application-level filtering for is_current
-        if (!row || row.is_current !== 1) {
+        // No need for application-level filtering - database does it
+        if (!row) {
           logService.debug('Entity not found', reqContext, {
             service: 'EntityService',
             operation: 'getEntity',
@@ -566,11 +565,12 @@ export class EntityService extends BaseService {
    */
   private async fetchEntityChunk(ids: string[]): Promise<Entity[]> {
     // Build SQL query with IN clause
-    // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
+    // FIX: Add is_current to WHERE clause - database handles filtering
     const placeholders = ids.map(() => '?').join(',');
     const query = `
       SELECT * FROM entities
       WHERE id IN (${placeholders})
+        AND is_current = 1
       ORDER BY created_at DESC
     `;
 
@@ -579,14 +579,9 @@ export class EntityService extends BaseService {
     const rows = stmt.all(...ids) as any[];
 
     // Convert rows to entities and populate cache
-    // Apply application-level filtering for is_current
+    // No need for application-level filtering - database does it
     const entities: Entity[] = [];
     for (const row of rows) {
-      // Filter out deleted entities
-      if (row.is_current !== 1) {
-        continue;
-      }
-
       const entity = this.rowToEntity(row);
       entities.push(entity);
 
@@ -628,12 +623,12 @@ export class EntityService extends BaseService {
         const db = this.db.db;
 
         // 1. Fetch existing entity BEFORE transaction
-        const sql = 'SELECT * FROM entities WHERE id = ?';
+        const sql = 'SELECT * FROM entities WHERE id = ? AND is_current = 1';
         const stmt = db.prepare(sql);
         const existingRow = stmt.get(options.id) as any;
 
-        // Application-level filtering for is_current
-        if (!existingRow || existingRow.is_current !== 1) {
+        // No need for application-level filtering - database does it
+        if (!existingRow) {
           throw new Error(`Entity ${options.id} not found`);
         }
 
@@ -706,12 +701,12 @@ export class EntityService extends BaseService {
           // 7. ✅ Invalidate cache BEFORE fetching updated data
           this.entityCache.delete(options.id);
 
-          // 8. Query updated entity - WORKAROUND: better-sqlite3 bug with is_current in SELECT WHERE
-          const fetchStmt = db.prepare('SELECT * FROM entities WHERE id = ?');
+          // 8. Query updated entity - FIX: Add is_current to WHERE clause
+          const fetchStmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
           const updatedRow = fetchStmt.get(options.id) as any;
 
-          // Application-level filtering for is_current
-          if (!updatedRow || updatedRow.is_current !== 1) {
+          // No need for application-level filtering - database does it
+          if (!updatedRow) {
             throw new Error(`Entity ${options.id} not found after update`);
           }
 

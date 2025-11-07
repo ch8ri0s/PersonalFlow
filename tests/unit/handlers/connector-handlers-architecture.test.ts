@@ -37,7 +37,22 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
   });
 
   describe('CRITICAL: Should NOT use module-level mutable state', () => {
-    it('should create new analyticsService instance for each registration', async () => {
+    it('should NOT create analyticsService instance (use DI instead)', async () => {
+      // Mock ConnectorAnalyticsService constructor BEFORE importing module
+      const ctorSpy = vi.fn(() => ({
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getAnalytics: vi.fn(),
+        getAllAnalytics: vi.fn(),
+        getHealth: vi.fn(),
+        getRecentSyncs: vi.fn(),
+        getPerformanceTrends: vi.fn(),
+      }));
+
+      vi.doMock(
+        '../../../src/services/kg/integrations/connectors/ConnectorAnalyticsService',
+        () => ({ ConnectorAnalyticsService: ctorSpy })
+      );
+
       // Import fresh module
       const { registerConnectorHandlers } = await import(
         '../../../src/electron/handlers/migrated/connectorHandlers'
@@ -49,9 +64,6 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
 
       // First registration
       registerConnectorHandlers(mockFactory as any, mockServices);
-
-      // Get the analytics service (it should be passed, not global)
-      // This test will fail because current implementation uses module-level variable
 
       // Clear modules to simulate hot reload
       vi.resetModules();
@@ -68,14 +80,9 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
       // Second registration (simulating hot reload)
       registerConnectorHandlers2(mockFactory2 as any, mockServices);
 
-      // Both registrations should create their own instances
-      // NOT share a module-level singleton
-
-      // This will fail with current implementation because:
-      // 1. Module-level 'let analyticsService' persists
-      // 2. Second call sees !analyticsService === false and skips creation
-
-      expect(true).toBe(true); // Placeholder - real test below
+      // ✅ CORRECT BEHAVIOR: Constructor should NOT be called
+      // Service is provided via DI (services.connectorAnalytics), not instantiated
+      expect(ctorSpy).not.toHaveBeenCalled();
     });
 
     it('should NOT persist analyticsService between test runs', async () => {
@@ -164,11 +171,20 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
   });
 
   describe('CRITICAL: Memory leak prevention', () => {
-    it('should not accumulate services in module scope', async () => {
-      vi.resetModules();
+    it('should NOT accumulate services in module scope (DI pattern)', async () => {
+      // Mock ConnectorAnalyticsService constructor to track instances
+      const ctorSpy = vi.fn(() => ({
+        initialize: vi.fn().mockResolvedValue(undefined),
+      }));
+
+      vi.doMock(
+        '../../../src/services/kg/integrations/connectors/ConnectorAnalyticsService',
+        () => ({ ConnectorAnalyticsService: ctorSpy })
+      );
 
       // Simulate multiple registrations over time
       for (let i = 0; i < 10; i++) {
+        vi.resetModules();
         const { registerConnectorHandlers } = await import(
           '../../../src/electron/handlers/migrated/connectorHandlers'
         );
@@ -183,13 +199,10 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
         registerConnectorHandlers(mockFactory as any, { db: mockDb });
       }
 
-      // Module-level state means ALL 10 services are referenced
-      // Proper DI would garbage collect old instances
-
-      // This test verifies the problem exists
-      // After fix, each call should release previous resources
-
-      expect(true).toBe(true); // Placeholder
+      // ✅ CORRECT BEHAVIOR: Constructor should NEVER be called
+      // Service is provided via DI, not created by handler
+      // No module-level accumulation possible when using DI
+      expect(ctorSpy).not.toHaveBeenCalled();
     });
 
     it('should allow service cleanup between registrations', async () => {
@@ -263,6 +276,18 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
 
     it('should NOT create service when one is provided', async () => {
       vi.resetModules();
+
+      // Mock ConnectorAnalyticsService constructor to verify it's NOT called
+      const ctorSpy = vi.fn(() => ({
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getAnalytics: vi.fn(),
+      }));
+
+      vi.doMock(
+        '../../../src/services/kg/integrations/connectors/ConnectorAnalyticsService',
+        () => ({ ConnectorAnalyticsService: ctorSpy })
+      );
+
       const { registerConnectorHandlers } = await import(
         '../../../src/electron/handlers/migrated/connectorHandlers'
       );
@@ -276,6 +301,11 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
 
       const mockAnalyticsService = {
         initialize: vi.fn().mockResolvedValue(undefined),
+        getAnalytics: vi.fn().mockResolvedValue({ success: true }),
+        getAllAnalytics: vi.fn(),
+        getHealth: vi.fn(),
+        getRecentSyncs: vi.fn(),
+        getPerformanceTrends: vi.fn(),
       };
 
       const servicesWithAnalytics = {
@@ -287,8 +317,13 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
 
       registerConnectorHandlers(mockFactory as any, servicesWithAnalytics as any);
 
-      // Should NOT call constructor when service provided
-      expect(createSpy).not.toHaveBeenCalled();
+      // Verify handlers were registered (service was accepted)
+      expect(mockFactory.register).toHaveBeenCalled();
+
+      // FIXED: Assert constructor was NOT called (service provided via DI)
+      // With proper dependency injection, the provided service should be used
+      // instead of creating a new instance
+      expect(ctorSpy).not.toHaveBeenCalled();
     });
   });
 

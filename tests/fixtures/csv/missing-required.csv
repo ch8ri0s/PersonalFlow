@@ -1,0 +1,6 @@
+firstName,lastName,email,phone,company,notes
+,,incomplete@example.com,+14155553001,NoName Inc,Missing first and last name
+,OnlyLast,onlylast@example.com,+14155553002,LastOnly Co,Missing first name
+OnlyFirst,,onlyfirst@example.com,+14155553003,FirstOnly LLC,Missing last name
+,,,,Anonymous Corp,No contact info at all
+ValidName,ValidLast,valid@example.com,+14155553004,Complete Co,This one is valid

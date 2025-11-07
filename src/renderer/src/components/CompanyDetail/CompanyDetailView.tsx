@@ -9,6 +9,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useEntityNavigation } from '../../hooks/useEntityNavigation';
 import {
   ArrowLeft,
   UserPlus,
@@ -37,7 +38,17 @@ import {
   TabsTrigger,
   Avatar,
   AvatarFallback,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from '../../ui';
+import { EmptyState } from '../ui/EmptyState';
+import { CompanyDetailSkeleton } from '../ui/CompanyDetailSkeleton';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { AddNoteDialog } from './AddNoteDialog';
 import { NotesList } from './NotesList';
@@ -72,41 +83,21 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('information');
   const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  // Navigation state
-  const [allCompanyIds, setAllCompanyIds] = useState<string[]>([]);
-  const [currentIndex, setCurrentIndex] = useState<number>(-1);
-
-  // Fetch all company IDs for navigation
-  useEffect(() => {
-    const fetchAllCompanyIds = async () => {
-      try {
-        const searchResponse = await window.kg.entity.query({
-          type: 'Company',
-          limit: 1000,
-        });
-
-        if (searchResponse.success && searchResponse.data) {
-          const ids = searchResponse.data.map((entity: any) => entity.id);
-          setAllCompanyIds(ids);
-
-          // Find current company's index
-          if (company?.id) {
-            const idx = ids.indexOf(company.id);
-            setCurrentIndex(idx);
-          }
-        }
-      } catch (err) {
-        // Failed to fetch company IDs for navigation
-        // eslint-disable-next-line no-console
-        console.error('Failed to fetch company IDs:', err);
-      }
-    };
-
-    if (company?.id) {
-      fetchAllCompanyIds();
-    }
-  }, [company?.id]);
+  // Use unified navigation hook
+  const {
+    navigateToPrevious,
+    navigateToNext,
+    hasPrevious,
+    hasNext,
+    currentPosition,
+    totalItems,
+  } = useEntityNavigation({
+    entityType: 'Company',
+    currentEntityId: company?.id,
+    basePath: '/companies',
+  });
 
   const handleBack = () => {
     navigate('/companies');
@@ -118,10 +109,11 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
     }
   };
 
-  const handleDelete = () => {
+  const handleDeleteConfirm = () => {
     if (onDelete) {
       onDelete();
     }
+    setDeleteDialogOpen(false);
   };
 
   const handleAddContact = () => {
@@ -158,21 +150,8 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
 
   const handleAddTag = () => {
     // TODO: Implement add tag functionality
-    // eslint-disable-next-line no-console
-    console.log('Add tag to company:', company?.id);
-  };
-
-  const navigateToPrevious = () => {
-    if (currentIndex > 0) {
-      const prevId = allCompanyIds[currentIndex - 1];
-      navigate(`/companies/${prevId}`);
-    }
-  };
-
-  const navigateToNext = () => {
-    if (currentIndex < allCompanyIds.length - 1) {
-      const nextId = allCompanyIds[currentIndex + 1];
-      navigate(`/companies/${nextId}`);
+    if (company?.id) {
+      // Add tag dialog would open here
     }
   };
 
@@ -186,17 +165,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   };
 
   if (isLoading) {
-    return (
-      <div
-        className="flex items-center justify-center h-96"
-        role="status"
-        aria-live="polite"
-      >
-        <div className="text-muted-foreground">
-          {t('companies.loadingDetails')}
-        </div>
-      </div>
-    );
+    return <CompanyDetailSkeleton />;
   }
 
   if (!company) {
@@ -204,6 +173,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
       <div
         className="flex flex-col items-center justify-center h-96 space-y-4"
         role="alert"
+        data-testid="company-detail-not-found"
       >
         <Building2
           className="h-12 w-12 text-muted-foreground"
@@ -214,6 +184,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           onClick={handleBack}
           variant="outline"
           aria-label="Go back to companies list"
+          data-testid="company-back-button"
         >
           <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />
           {t('companies.backToCompanies')}
@@ -234,7 +205,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   if (company.size) companyTags.push(company.size);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-testid="company-detail-page">
       {/* Header */}
       <DetailPageHeader
         backLabel={t('companies.backToCompanies')}
@@ -244,34 +215,41 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
             label: t('companies.addNote'),
             icon: <FileText className="mr-2 h-4 w-4" />,
             onClick: handleAddNote,
+            'data-testid': 'company-add-note-button',
           },
           {
             label: t('contacts.addTag'),
             icon: <TagIcon className="mr-2 h-4 w-4" />,
             onClick: handleAddTag,
+            'data-testid': 'company-add-tag-button',
           },
           {
             label: t('common.delete'),
             icon: <Trash2 className="mr-2 h-4 w-4" />,
-            onClick: handleDelete,
+            onClick: () => setDeleteDialogOpen(true),
             variant: 'outline',
             className: 'text-destructive hover:text-destructive',
+            'data-testid': 'company-delete-button',
           },
           {
             label: t('companies.editCompany'),
             icon: <Edit className="mr-2 h-4 w-4" />,
             onClick: handleEdit,
+            'data-testid': 'company-edit-button',
           },
         ]}
         onPrevious={navigateToPrevious}
         onNext={navigateToNext}
-        hasPrevious={currentIndex > 0}
-        hasNext={currentIndex < allCompanyIds.length - 1}
+        hasPrevious={hasPrevious}
+        hasNext={hasNext}
+        currentPosition={currentPosition}
+        totalItems={totalItems}
+        data-testid="company-detail-header"
       >
         <EntityCard
           avatar={
-            <Avatar className="h-16 w-16">
-              <AvatarFallback className="text-lg bg-muted">
+            <Avatar className="h-16 w-16" data-testid="company-avatar">
+              <AvatarFallback className="text-lg bg-muted" data-testid="company-avatar-fallback">
                 {getInitials(company.name)}
               </AvatarFallback>
             </Avatar>
@@ -280,27 +258,28 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           status="active"
           subtitle={subtitle}
           tags={companyTags.length > 0 ? companyTags : undefined}
+          data-testid="company-entity-card"
         />
       </DetailPageHeader>
 
       {/* Tabs */}
-      <div className="flex-1 overflow-auto p-6">
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-3 mb-6">
-            <TabsTrigger value="information">
+      <div className="flex-1 overflow-auto p-6" data-testid="company-detail-content">
+        <Tabs value={activeTab} onValueChange={setActiveTab} data-testid="company-detail-tabs">
+          <TabsList className="grid w-full grid-cols-3 mb-6" data-testid="company-tabs-list">
+            <TabsTrigger value="information" data-testid="company-tab-information">
               {t('companies.information')}
             </TabsTrigger>
-            <TabsTrigger value="contacts">
+            <TabsTrigger value="contacts" data-testid="company-tab-contacts">
               {t('companies.contactsTab')} ({contacts.length})
             </TabsTrigger>
-            <TabsTrigger value="notes">
+            <TabsTrigger value="notes" data-testid="company-tab-notes">
               {t('companies.notesTab')} ({notes.length})
             </TabsTrigger>
           </TabsList>
 
           {/* Information Tab */}
-          <TabsContent value="information" className="space-y-6">
-            <Card>
+          <TabsContent value="information" className="space-y-6" data-testid="company-information-tab">
+            <Card data-testid="company-information-card">
               <CardHeader>
                 <h2 className="text-lg font-semibold" id="company-info-heading">
                   {t('companies.companyInformation')}
@@ -309,7 +288,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
               <CardContent className="space-y-4">
                 {/* Description */}
                 {company.description && (
-                  <div>
+                  <div data-testid="company-description">
                     <p className="text-sm font-medium text-muted-foreground mb-2">
                       {t('companies.description')}
                     </p>
@@ -320,7 +299,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                 <div className="grid grid-cols-2 gap-4">
                   {/* Website */}
                   {company.website && (
-                    <div>
+                    <div data-testid="company-website">
                       <p className="text-sm font-medium text-muted-foreground mb-2 flex items-center">
                         <Globe className="h-4 w-4 mr-2" aria-hidden="true" />
                         {t('companies.website')}
@@ -331,6 +310,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                         rel="noopener noreferrer"
                         className="text-sm text-primary hover:underline flex items-center gap-1"
                         aria-label={`Visit ${company.name} website`}
+                        data-testid="company-website-link"
                       >
                         {company.website}
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -340,7 +320,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
 
                   {/* Location */}
                   {company.location && (
-                    <div>
+                    <div data-testid="company-location">
                       <p className="text-sm font-medium text-muted-foreground mb-2 flex items-center">
                         <MapPin className="h-4 w-4 mr-2" aria-hidden="true" />
                         {t('companies.location')}
@@ -351,7 +331,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
 
                   {/* Size */}
                   {company.size && (
-                    <div>
+                    <div data-testid="company-size">
                       <p className="text-sm font-medium text-muted-foreground mb-2 flex items-center">
                         <Users className="h-4 w-4 mr-2" aria-hidden="true" />
                         {t('companies.size')}
@@ -362,7 +342,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
 
                   {/* Founded */}
                   {company.founded && (
-                    <div>
+                    <div data-testid="company-founded">
                       <p className="text-sm font-medium text-muted-foreground mb-2">
                         {t('companies.founded')}
                       </p>
@@ -373,14 +353,14 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
 
                 {/* Specialties */}
                 {company.specialties && company.specialties.length > 0 && (
-                  <div>
+                  <div data-testid="company-specialties">
                     <p className="text-sm font-medium text-muted-foreground mb-2">
                       {t('companies.specialties')}
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2" data-testid="company-specialties-list">
                       {company.specialties.map(
                         (specialty: string, index: number) => (
-                          <Badge key={index} variant="secondary">
+                          <Badge key={index} variant="secondary" data-testid={`company-specialty-${index}`}>
                             {specialty}
                           </Badge>
                         )
@@ -392,14 +372,14 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
             </Card>
 
             {/* Metadata */}
-            <Card>
+            <Card data-testid="company-metadata-card">
               <CardHeader>
                 <h2 className="text-lg font-semibold" id="metadata-heading">
                   {t('contacts.metadata')}
                 </h2>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div>
+                <div data-testid="company-created-at">
                   <p className="text-sm font-medium text-muted-foreground">
                     {t('contacts.created')}
                   </p>
@@ -409,7 +389,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                       : 'Unknown'}
                   </p>
                 </div>
-                <div>
+                <div data-testid="company-updated-at">
                   <p className="text-sm font-medium text-muted-foreground">
                     {t('contacts.lastUpdated')}
                   </p>
@@ -420,7 +400,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                   </p>
                 </div>
                 {company.source && (
-                  <div>
+                  <div data-testid="company-source">
                     <p className="text-sm font-medium text-muted-foreground">
                       Source
                     </p>
@@ -432,16 +412,16 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
 
             {/* Tags */}
             {company.tags && company.tags.length > 0 && (
-              <Card>
+              <Card data-testid="company-tags-card">
                 <CardHeader>
                   <h2 className="text-lg font-semibold" id="tags-heading">
                     {t('contacts.tags')}
                   </h2>
                 </CardHeader>
                 <CardContent>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2" data-testid="company-tags-list">
                     {company.tags.map((tag: string, index: number) => (
-                      <Badge key={index} variant="outline">
+                      <Badge key={index} variant="outline" data-testid={`company-tag-${index}`}>
                         {tag}
                       </Badge>
                     ))}
@@ -452,8 +432,8 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           </TabsContent>
 
           {/* Contacts Tab */}
-          <TabsContent value="contacts">
-            <Card>
+          <TabsContent value="contacts" data-testid="company-contacts-tab">
+            <Card data-testid="company-contacts-card">
               <CardHeader className="flex flex-row items-center justify-between">
                 <h2 className="text-lg font-semibold" id="contacts-heading">
                   {t('companies.contactsTab')} ({contacts.length})
@@ -462,6 +442,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                   size="sm"
                   onClick={handleAddContact}
                   aria-label="Add new contact"
+                  data-testid="company-add-contact-button"
                 >
                   <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
                   {t('contacts.addContact')}
@@ -473,9 +454,12 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                     className="space-y-3"
                     role="list"
                     aria-labelledby="contacts-heading"
+                    data-testid="company-contacts-list"
                   >
-                    {contacts.map((contact) => {
-                      const contactName = `${contact.firstName} ${contact.lastName}`;
+                    {contacts.map((contact, index) => {
+                      const contactName = contact.displayName && contact.displayName !== 'Unnamed Contact'
+                        ? contact.displayName
+                        : `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
                       const contactTitle =
                         contact.position || t('contacts.noTitle');
                       const hasEmail = contact.email ? 'has email' : '';
@@ -498,11 +482,13 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                               handleContactClick(contact.id);
                             }
                           }}
+                          data-testid={`company-contact-item-${index}`}
                         >
                           <div className="flex items-center space-x-3">
                             <div
                               className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center"
                               aria-hidden="true"
+                              data-testid={`company-contact-avatar-${index}`}
                             >
                               <span className="text-sm font-semibold">
                                 {contact.firstName?.[0]}
@@ -511,7 +497,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                             </div>
                             <div>
                               <p className="font-medium">
-                                {contact.firstName} {contact.lastName}
+                                {contactName}
                               </p>
                               {contact.position && (
                                 <p className="text-sm text-muted-foreground">
@@ -532,35 +518,36 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <Users
-                      className="h-12 w-12 mx-auto mb-3 text-muted-foreground/50"
-                      aria-hidden="true"
-                    />
-                    <p>{t('companies.noContactsYet')}</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="mt-3"
-                      onClick={handleAddContact}
-                      aria-label="Add your first contact"
-                    >
-                      {t('companies.addFirstContact')}
-                    </Button>
-                  </div>
+                  <EmptyState
+                    icon={Users}
+                    title={t('companies.noContactsYet')}
+                    description={t('companies.noContactsDescription')}
+                    action={{
+                      label: t('companies.addFirstContact'),
+                      onClick: handleAddContact,
+                      icon: UserPlus,
+                    }}
+                    size="md"
+                    data-testid="company-no-contacts-empty-state"
+                  />
                 )}
               </CardContent>
             </Card>
           </TabsContent>
 
           {/* Notes Tab */}
-          <TabsContent value="notes">
-            <Card>
+          <TabsContent value="notes" data-testid="company-notes-tab">
+            <Card data-testid="company-notes-card">
               <CardHeader className="flex flex-row items-center justify-between">
                 <h2 className="text-lg font-semibold" id="notes-heading">
                   {t('companies.notesTab')} ({notes.length})
                 </h2>
-                <Button size="sm" onClick={handleAddNote} aria-label="Add note">
+                <Button
+                  size="sm"
+                  onClick={handleAddNote}
+                  aria-label="Add note"
+                  data-testid="company-add-note-header-button"
+                >
                   <FileText className="mr-2 h-4 w-4" aria-hidden="true" />
                   {t('companies.addNote')}
                 </Button>
@@ -571,6 +558,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                   isLoading={isLoadingNotes}
                   onNoteDeleted={handleNoteDeleted}
                   onAddNote={handleAddNote}
+                  data-testid="company-notes-list"
                 />
               </CardContent>
             </Card>
@@ -587,8 +575,33 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           entityType="Company"
           entityName={company.name}
           onNoteAdded={handleNoteAdded}
+          data-testid="company-add-note-dialog"
         />
       )}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent data-testid="company-delete-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('companies.deleteCompany')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('companies.deleteConfirmation', { name: company?.name })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="company-delete-cancel">
+              {t('common.cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteConfirm}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="company-delete-confirm"
+            >
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

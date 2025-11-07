@@ -98,12 +98,13 @@ async function initializeEmbeddings(): Promise<void> {
     logger.warn('Services not initialized, skipping embeddings initialization');
     return;
   }
-  const contactService = servicesAny.contactService;
-  if (contactService && typeof contactService.getAll === 'function') {
+  const entityService = servicesAny.kgEntityService;
+  if (entityService && typeof entityService.findByType === 'function') {
     const { EmbeddingCoordinator } = await import(
       '../electron/services/EmbeddingCoordinator'
     );
-    const contactsResult = await contactService.getAll();
+    // Get all Contact entities from the Knowledge Graph
+    const contactsResult = await entityService.findByType('Contact');
     if (contactsResult.success && contactsResult.data) {
       // Smart backfill that skips contacts that already have embeddings
       void EmbeddingCoordinator.backfillThrottled(contactsResult.data);
@@ -129,96 +130,138 @@ function setupDevelopmentDockIcon(): void {
 }
 
 /**
+ * Handle InitializationManager phased initialization
+ */
+async function handleInitializationManager(): Promise<boolean> {
+  logger.info('🔐 Running phased initialization with InitializationManager...');
+  const initManager = InitializationManager.getInstance();
+  const initResult = await initManager.initialize();
+
+  if (!initResult.success) {
+    logger.error('InitializationManager failed - critical services unavailable');
+    return false;
+  }
+
+  if (initResult.warnings.length > 0) {
+    initResult.warnings.forEach((warning) => logger.warn(warning));
+  }
+
+  return true;
+}
+
+/**
+ * Validate initialized services
+ */
+function validateInitializedServices(services: Services | null): boolean {
+  if (!services) {
+    logger.error('Services not properly initialized');
+    return false;
+  }
+
+  const availableServices = Object.keys(services).filter(
+    (key) => services[key as keyof Services]
+  );
+  logger.info('Available services: ' + availableServices.join(', '));
+
+  if (availableServices.length === 0) {
+    logger.error('No services available after initialization');
+    return false;
+  }
+
+  logger.info('✅ All services initialized successfully');
+  return true;
+}
+
+/**
+ * Log Apple Contacts integration status (macOS only)
+ */
+async function logAppleContactsStatus(services: Services): Promise<void> {
+  if (process.platform !== 'darwin' || !services.appleSyncService) {
+    return;
+  }
+
+  try {
+    const appleStatus = await services.appleSyncService.getStatus();
+    if (appleStatus.success && appleStatus.data) {
+      logger.info('Apple Contacts integration status:', {
+        connected: appleStatus.data.connected,
+        available: appleStatus.data.available,
+        permission: appleStatus.data.permission,
+        lastSync: appleStatus.data.lastSync,
+        reason: appleStatus.data.reason
+      });
+    } else {
+      logger.warn('Failed to get Apple Contacts status:', appleStatus.error);
+    }
+  } catch (error) {
+    logger.warn('Error checking Apple Contacts status:', {
+      error: error as Error
+    });
+  }
+}
+
+/**
+ * Notify renderer that services are ready
+ */
+function notifyRendererServicesReady(mainWindow: BrowserWindow): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('services-ready');
+    logger.info('Services ready notification sent to renderer');
+  }
+}
+
+/**
  * Initialize services and IPC handlers
  */
 async function initializeServicesAndHandlers(
   mainWindow: BrowserWindow
 ): Promise<boolean> {
   try {
-    // NEW: Use InitializationManager for robust phased initialization
-    logger.info(
-      '🔐 Running phased initialization with InitializationManager...'
-    );
-    const initManager = InitializationManager.getInstance();
-    const initResult = await initManager.initialize();
-
-    if (!initResult.success) {
-      logger.error(
-        'InitializationManager failed - critical services unavailable'
-      );
-      // Critical failure already handled by InitializationManager (shows dialog, exits app)
+    // Phase 1: InitializationManager
+    const initManagerSuccess = await handleInitializationManager();
+    if (!initManagerSuccess) {
       return false;
     }
 
-    // Log warnings about degraded services
-    if (initResult.warnings.length > 0) {
-      initResult.warnings.forEach((warning) => logger.warn(warning));
-    }
-
-    // Continue with existing service manager for backward compatibility
+    // Phase 2: Legacy service manager (backward compatibility)
     const servicesInitialized = await initializeServices();
     if (!servicesInitialized) {
       logger.warn('initializeServices returned false.');
       return false;
     }
 
-    // Get initialized services
+    // Phase 3: Validate services
     const services = getServices();
-    if (!services) {
-      logger.error('Services not properly initialized');
-      return false;
-    }
-    const availableServices = Object.keys(services).filter(
-      (key) => services[key as keyof Services]
-    );
-    logger.info('Available services: ' + availableServices.join(', '));
-
-    if (availableServices.length === 0) {
-      logger.error('No services available after initialization');
+    if (!validateInitializedServices(services)) {
       return false;
     }
 
-    logger.info('✅ All services initialized successfully');
-
-    // Security is simplified for single-user desktop app - no complex security service needed
+    // Log security setup (simplified for single-user desktop app)
     logger.info('Security simplified for single-user desktop app');
-
-    // App security is simplified for single-user desktop app
-    logger.info(
-      'App security initialized successfully (simplified for single-user desktop app)'
-    );
-
-    // Handlers were already registered before services initialized
-    // Just log that services are now available
+    logger.info('App security initialized successfully (simplified for single-user desktop app)');
     logger.info('Services are now available to IPC handlers');
 
-    // Log Apple Contacts status at startup (macOS only)
-    if (process.platform === 'darwin' && services.appleSyncService) {
+    // Phase 4: Initialize data connectors
+    if (services!.kgEntityService && services!.kgSettingsService) {
       try {
-        const appleStatus = await services.appleSyncService.getStatus();
-        if (appleStatus.success && appleStatus.data) {
-          logger.info('Apple Contacts integration status:', {
-            connected: appleStatus.data.connected,
-            available: appleStatus.data.available,
-            permission: appleStatus.data.permission,
-            lastSync: appleStatus.data.lastSync,
-            reason: appleStatus.data.reason
-          });
-        } else {
-          logger.warn('Failed to get Apple Contacts status:', appleStatus.error);
-        }
+        const { initializeConnectors } = await import('../electron/connectorInit');
+        initializeConnectors(
+          services!.kgEntityService,
+          services!.kgSettingsService,
+          services!.appleSyncService // Pass Apple Sync Service for macOS
+        );
+        logger.info('✅ Data connectors initialized successfully');
       } catch (error) {
-        logger.warn('Error checking Apple Contacts status:', {
-          error: error as Error
-        });
+        logger.error('Failed to initialize connectors:', error as Error);
+        // Don't fail startup if connectors fail to initialize
       }
     }
 
-    // Notify renderer that services are ready
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('services-ready');
-      logger.info('Services ready notification sent to renderer');
-    }
+    // Phase 5: Log platform-specific status
+    await logAppleContactsStatus(services!);
+
+    // Phase 6: Notify renderer
+    notifyRendererServicesReady(mainWindow);
 
     return true;
   } catch (serviceError) {
@@ -226,7 +269,6 @@ async function initializeServicesAndHandlers(
       '*** ERROR DURING BACKGROUND SERVICE INITIALIZATION ***:',
       serviceError as Error
     );
-    // Don't crash the app, just log the error - UI can still work partially
     return false;
   }
 }

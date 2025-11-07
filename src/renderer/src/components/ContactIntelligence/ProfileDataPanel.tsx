@@ -36,6 +36,7 @@ import type {
   LinkedInProfileData,
   WikipediaData,
 } from './types';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface ProfileDataPanelProps {
   profileData: PublicProfileData | null;
@@ -52,6 +53,8 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
   contact,
   onLoadProfile,
 }) => {
+  const { tIntelligence, tCommon } = useTranslation();
+
   const getConfidenceColor = (confidence: number) => {
     if (confidence >= 80) return 'bg-[var(--color-success-50)] text-[var(--color-success-700)]';
     if (confidence >= 60) return 'bg-[var(--color-warning-50)] text-[var(--color-warning-700)]';
@@ -106,7 +109,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           <Button size="sm" variant="outline">
             <a href={data.profileUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-3 w-3 mr-1" />
-              View Profile
+              {tIntelligence('viewProfile')}
             </a>
           </Button>
         )}
@@ -115,7 +118,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
       {/* Summary */}
       {data.summary && (
         <div>
-          <h4 className="text-sm font-medium mb-2">Summary</h4>
+          <h4 className="text-sm font-medium mb-2">{tIntelligence('summary')}</h4>
           <p className="text-sm text-muted-foreground">{data.summary}</p>
         </div>
       )}
@@ -125,7 +128,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
         <div>
           <h4 className="text-sm font-medium mb-2 flex items-center">
             <Briefcase className="h-4 w-4 mr-1" />
-            Experience
+            {tIntelligence('experience')}
           </h4>
           <div className="space-y-2">
             {data.experience.slice(0, 3).map((exp, index) => (
@@ -144,7 +147,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
             ))}
             {data.experience.length > 3 && (
               <p className="text-xs text-muted-foreground">
-                +{data.experience.length - 3} more positions
+                {tIntelligence('morePositions', { count: data.experience.length - 3 })}
               </p>
             )}
           </div>
@@ -156,7 +159,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
         <div>
           <h4 className="text-sm font-medium mb-2 flex items-center">
             <BookOpen className="h-4 w-4 mr-1" />
-            Education
+            {tIntelligence('education')}
           </h4>
           <div className="space-y-2">
             {data.education.slice(0, 2).map((edu, index) => (
@@ -195,7 +198,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           <Button size="sm" variant="outline">
             <a href={data.url} target="_blank" rel="noopener noreferrer">
               <Globe className="h-3 w-3 mr-1" />
-              Wikipedia
+              {tIntelligence('wikipedia')}
             </a>
           </Button>
         )}
@@ -205,13 +208,13 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
       <div className="grid grid-cols-2 gap-4 text-sm">
         {data.birthDate && (
           <div>
-            <span className="font-medium">Born:</span>
+            <span className="font-medium">{tIntelligence('born')}</span>
             <p className="text-muted-foreground">{data.birthDate}</p>
           </div>
         )}
         {data.nationality && (
           <div>
-            <span className="font-medium">Nationality:</span>
+            <span className="font-medium">{tIntelligence('nationality')}</span>
             <p className="text-muted-foreground">{data.nationality}</p>
           </div>
         )}
@@ -220,7 +223,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
       {/* Summary */}
       {data.summary && (
         <div>
-          <h4 className="text-sm font-medium mb-2">Summary</h4>
+          <h4 className="text-sm font-medium mb-2">{tIntelligence('summary')}</h4>
           <p className="text-sm text-muted-foreground">{data.summary}</p>
         </div>
       )}
@@ -230,7 +233,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
         <div>
           <h4 className="text-sm font-medium mb-2 flex items-center">
             <Award className="h-4 w-4 mr-1" />
-            Known For
+            {tIntelligence('knownFor')}
           </h4>
           <div className="flex flex-wrap gap-1">
             {data.knownFor.map((item, index) => (
@@ -250,14 +253,14 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
         <CardHeader>
           <CardTitle className="text-sm font-medium flex items-center">
             <Globe className="h-4 w-4 mr-2" />
-            Public Profile Data
+            {tIntelligence('publicProfileData')}
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
             <User className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
-              Select a contact to view public profile data
+              {tIntelligence('selectContactToViewProfile')}
             </p>
           </div>
         </CardContent>
@@ -270,12 +273,12 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium flex items-center">
           <Globe className="h-4 w-4 mr-2" />
-          Public Profile Data
+          {tIntelligence('publicProfileData')}
           {profileData && (
             <Badge
               className={`ml-2 text-xs ${getConfidenceColor(profileData.confidence)}`}
             >
-              {profileData.confidence}% confidence
+              {tIntelligence('confidencePercent', { confidence: profileData.confidence })}
             </Badge>
           )}
         </CardTitle>
@@ -290,7 +293,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           ) : (
             <Globe className="h-4 w-4" />
           )}
-          Search
+          {tCommon('search')}
         </Button>
       </CardHeader>
 
@@ -306,7 +309,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-6 w-6 animate-spin mr-2" />
             <span className="text-muted-foreground">
-              Searching public profiles...
+              {tIntelligence('searchPublicProfiles')}
             </span>
           </div>
         )}
@@ -315,10 +318,10 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           <div className="text-center py-8">
             <Globe className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
-              No profile data loaded
+              {tIntelligence('noProfileDataLoaded')}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              Click "Search" to find public profile information
+              {tIntelligence('clickSearchToFind')}
             </p>
           </div>
         )}
@@ -328,9 +331,9 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
             {/* Data Sources */}
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">
-                Sources: {formatSources(profileData.sources)}
+                {tIntelligence('sources', { sources: formatSources(profileData.sources) })}
               </span>
-              <Badge variant="outline">{profileData.confidence}% match</Badge>
+              <Badge variant="outline">{tIntelligence('confidenceMatch', { confidence: profileData.confidence })}</Badge>
             </div>
 
             <Separator />
@@ -355,7 +358,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                   className="flex items-center"
                 >
                   <Globe className="h-4 w-4 mr-1" />
-                  Wikipedia
+                  {tIntelligence('wikipedia')}
                   {profileData.wikipedia && (
                     <CheckCircle className="h-3 w-3 ml-1 text-[var(--color-success-600)]" />
                   )}
@@ -369,7 +372,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                   <div className="text-center py-8">
                     <Building className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">
-                      No LinkedIn profile found
+                      {tIntelligence('noLinkedInProfile')}
                     </p>
                   </div>
                 )}
@@ -382,7 +385,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                   <div className="text-center py-8">
                     <Globe className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">
-                      No Wikipedia profile found
+                      {tIntelligence('noWikipediaProfile')}
                     </p>
                   </div>
                 )}

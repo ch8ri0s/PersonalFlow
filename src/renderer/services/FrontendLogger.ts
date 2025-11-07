@@ -1,9 +1,11 @@
 /**
  * Frontend Logger Service
  * Captures client-side logs and forwards them to the backend
+ * Includes rate limiting to prevent log flooding and CSP violation reporting
  */
 /// <reference path="../src/types/window.d.ts" />
 import { LogLevel } from '../../types/logger';
+import { sanitizeLogMessage, hashString } from '../../utils/security';
 
 interface FrontendLogOptions {
   level?: LogLevel;
@@ -11,6 +13,9 @@ interface FrontendLogOptions {
   maxQueueSize?: number;
   batchInterval?: number; // in milliseconds
   consoleOutput?: boolean; // whether to output logs to console
+  enableRateLimiting?: boolean; // enable rate limiting for error logs
+  maxLogsPerMinute?: number; // max logs per minute per level
+  maxRepeatedErrors?: number; // max repeated identical errors
 }
 
 interface LogEntry {
@@ -21,6 +26,19 @@ interface LogEntry {
   context?: string;
   userId?: string;
   sessionId?: string;
+}
+
+interface RateLimitEntry {
+  count: number;
+  firstSeen: number;
+  lastSeen: number;
+}
+
+interface LogRateTracker {
+  [level: string]: {
+    count: number;
+    resetTime: number;
+  };
 }
 
 // Logger API interface
@@ -41,6 +59,9 @@ export class FrontendLogger {
   private batchTimer: NodeJS.Timeout | null = null;
   private sessionId: string;
   private userId: string | null = null;
+  private rateLimitTracker: LogRateTracker = {};
+  private errorHashTracker: Map<string, RateLimitEntry> = new Map();
+  private cspViolationsReported: Set<string> = new Set();
 
   // Default options
   private defaultOptions: FrontendLogOptions = {
@@ -49,12 +70,20 @@ export class FrontendLogger {
     maxQueueSize: 100,
     batchInterval: 10000, // 10 seconds
     consoleOutput: true,
+    enableRateLimiting: true,
+    maxLogsPerMinute: 100,
+    maxRepeatedErrors: 5,
   };
 
   private constructor() {
     this.options = { ...this.defaultOptions };
     this.sessionId = this.generateSessionId();
     this.startBatchTimer();
+    // Initialize CSP reporting when logger is created
+    if (typeof window !== 'undefined') {
+      // Defer CSP initialization to avoid blocking constructor
+      setTimeout(() => this.initializeCSPReporting(), 0);
+    }
   }
 
   /**
@@ -113,6 +142,124 @@ export class FrontendLogger {
    */
   private generateSessionId(): string {
     return Date.now().toString(36) + Math.random().toString(36).substring(2);
+  }
+
+  /**
+   * Check if log should be rate limited
+   * Returns true if log should be allowed, false if rate limited
+   */
+  private checkRateLimit(level: LogLevel, message: string): boolean {
+    if (!this.options.enableRateLimiting) {
+      return true;
+    }
+
+    const now = Date.now();
+    const oneMinute = 60 * 1000;
+
+    // Check per-level rate limit
+    if (!this.rateLimitTracker[level]) {
+      this.rateLimitTracker[level] = {
+        count: 0,
+        resetTime: now + oneMinute
+      };
+    }
+
+    const levelTracker = this.rateLimitTracker[level];
+
+    // Reset counter if window expired
+    if (now > levelTracker.resetTime) {
+      levelTracker.count = 0;
+      levelTracker.resetTime = now + oneMinute;
+    }
+
+    // Check if limit exceeded
+    const maxLogs = this.options.maxLogsPerMinute || 100;
+    if (levelTracker.count >= maxLogs) {
+      // Log rate limit warning once per window
+      if (levelTracker.count === maxLogs) {
+        this.logToConsole(
+          'warn',
+          `Rate limit reached for ${level} logs (${maxLogs}/min). Throttling additional logs.`
+        );
+      }
+      return false;
+    }
+
+    // Increment counter
+    levelTracker.count++;
+
+    // Check for repeated identical errors
+    if (level === 'error') {
+      const errorHash = hashString(message);
+      const errorEntry = this.errorHashTracker.get(errorHash);
+
+      if (errorEntry) {
+        const maxRepeated = this.options.maxRepeatedErrors || 5;
+        if (errorEntry.count >= maxRepeated) {
+          // Log throttle message once
+          if (errorEntry.count === maxRepeated) {
+            this.logToConsole(
+              'warn',
+              `Repeated error throttled: "${message.substring(0, 50)}..." (${maxRepeated}+ occurrences)`
+            );
+          }
+          errorEntry.count++;
+          errorEntry.lastSeen = now;
+          return false;
+        }
+        errorEntry.count++;
+        errorEntry.lastSeen = now;
+      } else {
+        this.errorHashTracker.set(errorHash, {
+          count: 1,
+          firstSeen: now,
+          lastSeen: now
+        });
+      }
+
+      // Clean up old error hashes (older than 5 minutes)
+      const fiveMinutes = 5 * 60 * 1000;
+      const entriesToDelete: string[] = [];
+      this.errorHashTracker.forEach((entry, hash) => {
+        if (now - entry.lastSeen > fiveMinutes) {
+          entriesToDelete.push(hash);
+        }
+      });
+      entriesToDelete.forEach(hash => this.errorHashTracker.delete(hash));
+    }
+
+    return true;
+  }
+
+  /**
+   * Initialize CSP violation reporting
+   */
+  public initializeCSPReporting(): void {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    document.addEventListener('securitypolicyviolation', (e) => {
+      const violationKey = `${e.blockedURI}:${e.violatedDirective}`;
+
+      // Deduplicate CSP violations
+      if (this.cspViolationsReported.has(violationKey)) {
+        return;
+      }
+
+      this.cspViolationsReported.add(violationKey);
+
+      this.error('CSP Violation Detected', {
+        blockedURI: e.blockedURI,
+        violatedDirective: e.violatedDirective,
+        originalPolicy: e.originalPolicy,
+        disposition: e.disposition,
+        documentURI: e.documentURI,
+        sourceFile: e.sourceFile,
+        lineNumber: e.lineNumber,
+        columnNumber: e.columnNumber
+      });
+    });
   }
 
   /**
@@ -203,9 +350,10 @@ export class FrontendLogger {
    * Log debug message
    */
   public debug(message: string, data?: Record<string, any>): void {
-    if (this.shouldLog('debug')) {
-      this.logToConsole('debug', message, data);
-      const logEntry = this.createLogEntry('debug', message, data);
+    if (this.shouldLog('debug') && this.checkRateLimit('debug', message)) {
+      const sanitizedMessage = sanitizeLogMessage(message);
+      this.logToConsole('debug', sanitizedMessage, data);
+      const logEntry = this.createLogEntry('debug', sanitizedMessage, data);
       this.queueLog(logEntry);
     }
   }
@@ -214,9 +362,10 @@ export class FrontendLogger {
    * Log info message
    */
   public info(message: string, data?: Record<string, any>): void {
-    if (this.shouldLog('info')) {
-      this.logToConsole('info', message, data);
-      const logEntry = this.createLogEntry('info', message, data);
+    if (this.shouldLog('info') && this.checkRateLimit('info', message)) {
+      const sanitizedMessage = sanitizeLogMessage(message);
+      this.logToConsole('info', sanitizedMessage, data);
+      const logEntry = this.createLogEntry('info', sanitizedMessage, data);
       this.queueLog(logEntry);
     }
   }
@@ -225,9 +374,10 @@ export class FrontendLogger {
    * Log warning message
    */
   public warn(message: string, data?: Record<string, any>): void {
-    if (this.shouldLog('warn')) {
-      this.logToConsole('warn', message, data);
-      const logEntry = this.createLogEntry('warn', message, data);
+    if (this.shouldLog('warn') && this.checkRateLimit('warn', message)) {
+      const sanitizedMessage = sanitizeLogMessage(message);
+      this.logToConsole('warn', sanitizedMessage, data);
+      const logEntry = this.createLogEntry('warn', sanitizedMessage, data);
       this.queueLog(logEntry);
     }
   }
@@ -236,14 +386,16 @@ export class FrontendLogger {
    * Log error message
    */
   public error(message: string | Error, data?: Record<string, any>): void {
-    if (this.shouldLog('error')) {
-      const errorMessage = message instanceof Error ? message.message : message;
+    const errorMessage = message instanceof Error ? message.message : message;
+
+    if (this.shouldLog('error') && this.checkRateLimit('error', errorMessage)) {
+      const sanitizedMessage = sanitizeLogMessage(errorMessage);
       const errorData =
         message instanceof Error ? { ...data, stack: message.stack } : data;
 
-      this.logToConsole('error', errorMessage, errorData);
+      this.logToConsole('error', sanitizedMessage, errorData);
 
-      const logEntry = this.createLogEntry('error', errorMessage, errorData);
+      const logEntry = this.createLogEntry('error', sanitizedMessage, errorData);
       this.queueLog(logEntry);
     }
   }

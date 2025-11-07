@@ -13,7 +13,7 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { Database } from 'better-sqlite3-multiple-ciphers';
+import { Database } from 'better-sqlite3';
 import {
   EntityService,
   ContactListItem,
@@ -136,7 +136,7 @@ class MockDatabaseService implements DatabaseService {
 
 beforeEach(async () => {
   // Create in-memory test database
-  db = new (require('better-sqlite3-multiple-ciphers'))(':memory:');
+  db = new (require('better-sqlite3'))(':memory:');
 
   // Apply core KG schema
   await createKGSchema(db);
@@ -379,9 +379,9 @@ describe('Contact List Cache - Table Creation', () => {
     expect(fkTables).toContain('entities');
   });
 
-  test('4. Initial population works for existing contacts', () => {
+  test('4. Initial population works for existing contacts', async () => {
     // Create a contact before running migration
-    const contactId = createTestContact({
+    const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
     });

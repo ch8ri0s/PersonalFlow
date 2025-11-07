@@ -3,6 +3,8 @@ import { webcrypto } from 'crypto';
 import { TextEncoder, TextDecoder } from 'util';
 // Import testing library matchers for Vitest
 import '@testing-library/jest-dom/vitest';
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
 
 // Add TextEncoder/TextDecoder polyfill
 if (!global.TextEncoder) {
@@ -31,6 +33,61 @@ if (!global.crypto.randomUUID) {
       ) as `${string}-${string}-${string}-${string}-${string}`;
     };
 }
+
+// Initialize i18n for tests
+i18n.use(initReactI18next).init({
+  lng: 'en',
+  fallbackLng: 'en',
+  debug: false,
+  interpolation: {
+    escapeValue: false,
+  },
+  resources: {
+    en: {
+      translation: {
+        // Import essential translations for tests
+        common: {
+          save: 'Save',
+          cancel: 'Cancel',
+          delete: 'Delete',
+          edit: 'Edit',
+          create: 'Create',
+          loading: 'Loading...',
+          error: 'Error',
+          success: 'Success',
+        },
+        contacts: {
+          title: 'Contacts',
+          firstName: 'First Name',
+          lastName: 'Last Name',
+          email: 'Email',
+          phone: 'Phone',
+          company: 'Company',
+          jobTitle: 'Job Title',
+          notes: 'Notes',
+          tags: 'Tags',
+          addContact: 'Add Contact',
+          editContact: 'Edit Contact',
+          deleteContact: 'Delete Contact',
+          newContact: 'New Contact',
+        },
+        companies: {
+          title: 'Companies',
+          name: 'Company Name',
+          domain: 'Domain',
+          industry: 'Industry',
+          addCompany: 'Add Company',
+        },
+        settings: {
+          title: 'Settings',
+          general: 'General',
+          privacy: 'Privacy',
+          integrations: 'Integrations',
+        },
+      },
+    },
+  },
+});
 
 // Set test environment variables
 process.env.NODE_ENV = 'test';
@@ -109,6 +166,76 @@ if (typeof window !== 'undefined') {
     dispatchEvent: vi.fn(),
   }));
 
+  // Mock Clipboard API (for DeduplicationStep and other components)
+  Object.defineProperty(navigator, 'clipboard', {
+    value: {
+      writeText: vi.fn().mockResolvedValue(undefined),
+      readText: vi.fn().mockResolvedValue(''),
+      write: vi.fn().mockResolvedValue(undefined),
+      read: vi.fn().mockResolvedValue([]),
+    },
+    writable: true,
+    configurable: true,
+  });
+
+  // Mock Image constructor for Radix UI Avatar
+  Object.defineProperty(window, 'Image', {
+    value: class Image {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      src: string = '';
+      alt: string = '';
+      width: number = 0;
+      height: number = 0;
+
+      constructor(width?: number, height?: number) {
+        if (width !== undefined) this.width = width;
+        if (height !== undefined) this.height = height;
+
+        // Simulate async image loading
+        setTimeout(() => {
+          if (this.onload) this.onload();
+        }, 0);
+      }
+    },
+    writable: true,
+    configurable: true,
+  });
+}
+
+// Mock Frontend Logger (for all renderer components)
+vi.mock('../../src/renderer/src/utils/logger', () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    setOptions: vi.fn(),
+    getOptions: vi.fn().mockReturnValue({
+      level: 'debug',
+      timestamp: true,
+      console: true,
+      sendToMain: false,
+    }),
+  },
+  default: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    setOptions: vi.fn(),
+    getOptions: vi.fn().mockReturnValue({
+      level: 'debug',
+      timestamp: true,
+      console: true,
+      sendToMain: false,
+    }),
+  },
+}));
+
+// Continue with window.kg mock
+if (typeof window !== 'undefined') {
+
   // Mock Knowledge Graph API (window.kg) for renderer process tests
   Object.defineProperty(window, 'kg', {
     value: {
@@ -121,6 +248,14 @@ if (typeof window !== 'undefined') {
 
       // Legacy query method for backward compatibility
       query: vi.fn().mockResolvedValue({ success: true, data: null }),
+
+      // Direct createContact method (used by ContactIntelligencePanel)
+      createContact: vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'mock-contact-id', type: 'Contact' },
+        }),
 
       // Core entity operations
       entity: {
@@ -267,7 +402,7 @@ vi.mock('../../src/utils/logger', () => ({
 }));
 
 // Mock better-sqlite3 for database operations with in-memory storage
-vi.mock('better-sqlite3', () => {
+const createBetterSqliteMock = () => {
   const createMockDatabase = () => {
     // Instance-specific in-memory storage
     const tables: Record<string, any[]> = {};
@@ -417,7 +552,12 @@ vi.mock('better-sqlite3', () => {
   };
 
   return { default: vi.fn(() => createMockDatabase()) };
-});
+};
+
+vi.mock('better-sqlite3', () => createBetterSqliteMock());
+
+// Redirect better-sqlite3-multiple-ciphers to better-sqlite3 mock
+vi.mock('better-sqlite3-multiple-ciphers', () => createBetterSqliteMock());
 
 // Mock electron modules - comprehensive mocking for both import and require
 const mockApp = {
@@ -842,6 +982,24 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+// Track open resources for cleanup
+const openDatabases = new Set<any>();
+const eventListeners = new Map<any, any[]>();
+const timers = new Set<any>();
+
+// Helper to register database for cleanup
+global.registerDatabaseForCleanup = (db: any) => {
+  if (db) openDatabases.add(db);
+};
+
+// Helper to register event listener for cleanup
+global.registerEventListenerForCleanup = (target: any, event: string, handler: any) => {
+  if (!eventListeners.has(target)) {
+    eventListeners.set(target, []);
+  }
+  eventListeners.get(target)!.push({ event, handler });
+};
+
 // Cleanup after each test
 afterEach(async () => {
   // Clean up any services that might have timers
@@ -855,11 +1013,63 @@ afterEach(async () => {
     // Ignore cleanup errors in individual tests
   }
 
+  // Close all registered databases
+  for (const db of openDatabases) {
+    try {
+      if (db && typeof db.close === 'function') {
+        db.close();
+      }
+    } catch (error) {
+      // Ignore close errors
+    }
+  }
+  openDatabases.clear();
+
+  // Remove all registered event listeners
+  for (const [target, listeners] of eventListeners) {
+    for (const { event, handler } of listeners) {
+      try {
+        if (target && typeof target.removeEventListener === 'function') {
+          target.removeEventListener(event, handler);
+        }
+      } catch (error) {
+        // Ignore removal errors
+      }
+    }
+  }
+  eventListeners.clear();
+
+  // Clear all timers
+  vi.clearAllTimers();
+  timers.clear();
+
   // Clear all mocks
   vi.clearAllMocks();
 
   // Reset modules to ensure fresh imports
   vi.resetModules();
+
+  // Force garbage collection if available (for memory profiling)
+  if (global.gc && process.env.TEST_MEMORY_PROFILE) {
+    try {
+      global.gc();
+    } catch (error) {
+      // GC not available
+    }
+  }
+
+  // Log memory usage if profiling is enabled
+  if (process.env.TEST_MEMORY_PROFILE) {
+    const usage = process.memoryUsage();
+    const heapUsedMB = (usage.heapUsed / 1024 / 1024).toFixed(2);
+    const heapTotalMB = (usage.heapTotal / 1024 / 1024).toFixed(2);
+    if (usage.heapUsed > 2 * 1024 * 1024 * 1024) {
+      // > 2GB
+      console.warn(
+        `⚠️  High memory usage: ${heapUsedMB}MB / ${heapTotalMB}MB heap`
+      );
+    }
+  }
 });
 
 // Suppress console output in tests unless explicitly needed

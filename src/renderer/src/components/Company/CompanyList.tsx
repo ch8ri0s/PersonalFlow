@@ -1,6 +1,7 @@
 import React from 'react';
 import { Building2, Loader2 } from 'lucide-react';
 import CompanyCard from './CompanyCard';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface Company {
   id: string;
@@ -44,6 +45,7 @@ const CompanyList: React.FC<CompanyListProps> = ({
   isLoading,
   onAnalyzeCompany,
 }) => {
+  const { tCompanies } = useTranslation();
   const getCompanyAnalysis = (companyId: string) => {
     return analyses.find((a) => a.company.id === companyId);
   };
@@ -52,7 +54,7 @@ const CompanyList: React.FC<CompanyListProps> = ({
     return (
       <div className="flex items-center justify-center py-8">
         <Loader2 className="w-6 h-6 animate-spin mr-2" />
-        Loading companies...
+        {tCompanies('loadingCompanies')}
       </div>
     );
   }
@@ -61,9 +63,9 @@ const CompanyList: React.FC<CompanyListProps> = ({
     return (
       <div className="text-center py-8 text-muted-foreground">
         <Building2 className="w-12 h-12 mx-auto mb-3 opacity-50" />
-        <p>No companies found</p>
+        <p>{tCompanies('noCompaniesFound')}</p>
         <p className="text-xs">
-          Companies are automatically extracted from your contacts
+          {tCompanies('companiesAutomaticallyExtracted')}
         </p>
       </div>
     );

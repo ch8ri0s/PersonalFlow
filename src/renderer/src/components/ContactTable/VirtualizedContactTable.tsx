@@ -53,7 +53,6 @@ export const VirtualizedContactTable: React.FC<
   onEditContact,
 }) => {
   const navigate = useNavigate();
-  const [searchTerm] = useState('');
   const [pageSize, setPageSize] = useState(20);
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
@@ -100,7 +99,7 @@ export const VirtualizedContactTable: React.FC<
     contacts,
     currentPage: 1,
     itemsPerPage: contacts.length,
-    searchQuery: searchTerm,
+    searchQuery: '',
     appliedFilters: {
       tags: [],
       companies: [],
@@ -117,6 +116,13 @@ export const VirtualizedContactTable: React.FC<
   };
 
   const getDisplayName = (contact: Contact): string => {
+    // Prefer displayName (from entity.name) over firstName/lastName
+    // entity.name is populated during creation and contains the canonical name
+    if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
+      return contact.displayName;
+    }
+
+    // Fallback to firstName/lastName if displayName is missing
     const firstName = contact.firstName || '';
     const lastName = contact.lastName || '';
     return `${firstName} ${lastName}`.trim() || 'Unnamed Contact';
@@ -202,9 +208,9 @@ export const VirtualizedContactTable: React.FC<
               >
                 {displayName}
               </Link>
-              {contact.display_name && contact.display_name !== displayName && (
+              {contact.displayName && contact.displayName !== displayName && (
                 <span className="text-xs text-muted-foreground">
-                  "{contact.display_name}"
+                  "{contact.displayName}"
                 </span>
               )}
             </div>
@@ -220,7 +226,7 @@ export const VirtualizedContactTable: React.FC<
           const email = getPrimaryEmail(row.original);
 
           if (!email) {
-            return null;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -246,7 +252,7 @@ export const VirtualizedContactTable: React.FC<
           const phone = getPrimaryPhone(row.original);
 
           if (!phone) {
-            return null;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -272,7 +278,7 @@ export const VirtualizedContactTable: React.FC<
           const company = row.original.company;
 
           if (!company) {
-            return null;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -292,7 +298,7 @@ export const VirtualizedContactTable: React.FC<
           const jobTitle = getValue() as string;
 
           if (!jobTitle) {
-            return <span className="text-muted-foreground">No title</span>;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -311,7 +317,7 @@ export const VirtualizedContactTable: React.FC<
           const tags = getValue() as string[] | undefined;
 
           if (!tags || tags.length === 0) {
-            return <span className="text-muted-foreground">No tags</span>;
+            return <span className="text-muted-foreground text-sm">-</span>;
           }
 
           return (
@@ -412,28 +418,6 @@ export const VirtualizedContactTable: React.FC<
     [actions, analytics, navigate, onEnhanceContact, onEditContact]
   );
 
-  // Filter data based on search
-  const filteredData = useMemo(() => {
-    if (!searchTerm) return contacts;
-
-    const searchLower = searchTerm.toLowerCase();
-    return contacts.filter((contact) => {
-      const name = getDisplayName(contact).toLowerCase();
-      const email = getPrimaryEmail(contact).toLowerCase();
-      const phone = getPrimaryPhone(contact);
-      const company = (contact.company || '').toLowerCase();
-      const jobTitle = (contact.jobTitle || '').toLowerCase();
-
-      return (
-        name.includes(searchLower) ||
-        email.includes(searchLower) ||
-        phone.includes(searchLower) ||
-        company.includes(searchLower) ||
-        jobTitle.includes(searchLower)
-      );
-    });
-  }, [contacts, searchTerm]);
-
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -458,7 +442,7 @@ export const VirtualizedContactTable: React.FC<
     <div className="space-y-4">
       <VirtualizedDataTable
         columns={columns}
-        data={filteredData}
+        data={contacts}
         searchColumn="name"
         searchPlaceholder="Search contacts by name, email, company..."
         virtualized={true}
@@ -480,7 +464,7 @@ export const VirtualizedContactTable: React.FC<
             // Save page size changes to settings using IPC
             if (settings.pageSize && settings.pageSize !== pageSize) {
               try {
-                await window.kg.invoke('settings:update', {
+                await window.kg.invoke('kg:settings:update', {
                   contactsPerPage: settings.pageSize,
                 });
                 setPageSize(settings.pageSize);

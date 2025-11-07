@@ -7,6 +7,7 @@ import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService';
+import { entityToSearchableText } from '../../utils/entityTextUtils';
 
 export interface TransformersConfig {
   useLocalModels: boolean;
@@ -466,37 +467,10 @@ Are these the same entity? Answer with YES or NO and a confidence score (0-1).`;
 
   /**
    * Convert entity to searchable text
+   * Phase 1F: Now uses shared utility to eliminate duplication
    */
   private entityToText(entity: Entity): string {
-    const parts: string[] = [entity.name, entity.type];
-
-    // Add key properties based on entity type
-    if (entity.type === 'Contact') {
-      const { first_name, last_name, email, company, title } =
-        entity.properties;
-      if (first_name) parts.push(first_name);
-      if (last_name) parts.push(last_name);
-      if (email) parts.push(email);
-      if (company) parts.push(company);
-      if (title) parts.push(title);
-    } else if (entity.type === 'Company') {
-      const { company_name, industry, description, website } =
-        entity.properties;
-      if (company_name) parts.push(company_name);
-      if (industry) parts.push(industry);
-      if (description) parts.push(description);
-      if (website) parts.push(website);
-    } else if (entity.type === 'Email') {
-      const { address } = entity.properties;
-      if (address) parts.push(address);
-    }
-
-    // Add any tags or categories
-    if (entity.properties.tags) {
-      parts.push(...entity.properties.tags);
-    }
-
-    return parts.filter(Boolean).join(' ');
+    return entityToSearchableText(entity);
   }
 
   /**

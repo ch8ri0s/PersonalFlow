@@ -10,19 +10,27 @@ import {
   Entity,
   EntityCreateData,
   EntityUpdateData,
-  EntitySearchOptions
+  EntitySearchOptions,
 } from './interfaces/IEntityRepository';
 import type { DatabaseService } from '../types/services';
 import { logger } from '../utils/logger';
+import { SecurityValidator } from '../utils/securityValidation';
+import { ValidationError } from '../utils/errors';
 
-export class EntityRepository extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
-  implements IEntityRepository {
-
+export class EntityRepository
+  extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
+  implements IEntityRepository
+{
   constructor(db: DatabaseService) {
     super(db, 'entities');
   }
 
-  async create(data: EntityCreateData): Promise<Entity> {
+  /**
+   * Synchronous entity creation for use within transactions
+   * This method should be used when creating entities within transaction boundaries
+   */
+  // eslint-disable-next-line complexity
+  private createSync(data: EntityCreateData): Entity {
     const id = uuidv4();
     const now = new Date();
 
@@ -33,47 +41,65 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
       properties: data.properties,
       confidence: data.confidence ?? 1.0,
       source: data.source ?? 'manual',
-      source_metadata: data.source_metadata ?? {},
-      is_encrypted: data.is_encrypted ?? false,
-      encryption_key_id: data.encryption_key_id ?? '',
       encrypted_properties: data.encrypted_properties,
       embedding: data.embedding,
       is_current: true,
       created_at: now,
       updated_at: now,
       created_by: data.created_by ?? '',
-      updated_by: data.updated_by ?? ''
+      updated_by: data.updated_by ?? '',
     };
+
+    // Validate JSON fields before serialization
+    try {
+      if (entity.properties) {
+        SecurityValidator.validateJSON(entity.properties, 'entity.properties');
+      }
+    } catch (error) {
+      throw new ValidationError(
+        `Invalid JSON data: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        { entity_id: entity.id }
+      );
+    }
 
     const sql = `
       INSERT INTO entities (
-        id, type, name, properties, confidence, source, source_metadata,
-        is_encrypted, encryption_key_id, encrypted_properties, embedding,
+        id, type, name, properties, confidence, source,
+        encrypted_properties, embedding,
         is_current, created_at, updated_at, created_by, updated_by
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?,
+        ?, ?,
         ?, ?, ?, ?, ?
       )
     `;
+
+    // Safely stringify JSON fields
+    let propertiesJson: string;
+
+    try {
+      propertiesJson = JSON.stringify(entity.properties);
+    } catch (error) {
+      throw new ValidationError(
+        `Failed to serialize entity data: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        { entity_id: entity.id }
+      );
+    }
 
     const params = [
       entity.id,
       entity.type,
       entity.name,
-      JSON.stringify(entity.properties),
+      propertiesJson,
       entity.confidence,
       entity.source,
-      JSON.stringify(entity.source_metadata),
-      entity.is_encrypted ? 1 : 0,
-      entity.encryption_key_id,
       entity.encrypted_properties,
       entity.embedding,
       entity.is_current ? 1 : 0,
       entity.created_at.toISOString(),
       entity.updated_at.toISOString(),
       entity.created_by,
-      entity.updated_by
+      entity.updated_by,
     ];
 
     this.executeStatement(sql, params);
@@ -81,19 +107,24 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     return entity;
   }
 
+  /**
+   * Async wrapper for entity creation (for backwards compatibility)
+   */
+  async create(data: EntityCreateData): Promise<Entity> {
+    return this.createSync(data);
+  }
+
+  /**
+   * Batch create entities within a single atomic transaction
+   * All entities will be created or none will be created (atomicity guarantee)
+   */
   async createMany(data: EntityCreateData[]): Promise<Entity[]> {
     if (data.length === 0) return [];
 
-    return this.transaction(async () => {
-      const entities: Entity[] = [];
-
-      for (const item of data) {
-        const entity = await this.create(item);
-        entities.push(entity);
-      }
-
-      return entities;
-    });
+    // Use synchronous transaction for proper atomicity
+    return this.transactionBatch(
+      data.map((item) => () => this.createSync(item))
+    );
   }
 
   async findById(id: string): Promise<Entity | null> {
@@ -116,7 +147,7 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     `;
 
     const rows = this.executeQuery<any>(sql, ids);
-    return rows.map(row => this.mapRowToEntity(row));
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
   /**
@@ -133,9 +164,6 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
       'properties',
       'confidence',
       'source',
-      'source_metadata',
-      'is_encrypted',
-      'encryption_key_id',
       'encrypted_properties',
       'embedding',
     ]);
@@ -158,7 +186,7 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     // Build SET clause with validated field names
     const setClause = updateFields
       .map((field) => {
-        if (field === 'properties' || field === 'source_metadata') {
+        if (field === 'properties') {
           return `${field} = ?`;
         }
         return `${field} = ?`;
@@ -167,11 +195,20 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
 
     const updateParams = updateFields.map((field) => {
       const value = data[field as keyof EntityUpdateData];
-      if (field === 'properties' || field === 'source_metadata') {
-        return JSON.stringify(value);
-      }
-      if (field === 'is_encrypted') {
-        return value ? 1 : 0;
+      if (field === 'properties') {
+        // Validate JSON before stringifying
+        if (value !== null && value !== undefined) {
+          try {
+            SecurityValidator.validateJSON(value, field);
+            return JSON.stringify(value);
+          } catch (error) {
+            throw new ValidationError(
+              `Invalid JSON in field ${field}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { field, value }
+            );
+          }
+        }
+        return value;
       }
       return value;
     });
@@ -196,12 +233,18 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     return this.softDelete(id);
   }
 
-  async findByType(type: string, options?: Omit<EntitySearchOptions, 'type'>): Promise<Entity[]> {
+  async findByType(
+    type: string,
+    options?: Omit<EntitySearchOptions, 'type'>
+  ): Promise<Entity[]> {
     const searchOptions: EntitySearchOptions = { ...options, type };
     return this.search(searchOptions);
   }
 
-  async findByTypes(types: string[], options?: Omit<EntitySearchOptions, 'types'>): Promise<Entity[]> {
+  async findByTypes(
+    types: string[],
+    options?: Omit<EntitySearchOptions, 'types'>
+  ): Promise<Entity[]> {
     const searchOptions: EntitySearchOptions = { ...options, types };
     return this.search(searchOptions);
   }
@@ -238,8 +281,14 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
       params.push(searchPattern, searchPattern);
     }
 
-    const whereClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(' AND ')}` : '';
-    const orderByClause = this.buildOrderByClause(options.orderBy, options.orderDirection);
+    const whereClause =
+      whereConditions.length > 0
+        ? `WHERE ${whereConditions.join(' AND ')}`
+        : '';
+    const orderByClause = this.buildOrderByClause(
+      options.orderBy,
+      options.orderDirection
+    );
     const limitClause = this.buildLimitClause(options.limit, options.offset);
 
     const sql = `
@@ -252,10 +301,14 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     const allParams = [...params, ...limitClause.params];
     const rows = this.executeQuery<any>(sql, allParams);
 
-    return rows.map(row => this.mapRowToEntity(row));
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
-  async findByProperty(key: string, value: any, type?: string): Promise<Entity[]> {
+  async findByProperty(
+    key: string,
+    value: any,
+    type?: string
+  ): Promise<Entity[]> {
     let whereConditions = ['is_current = 1', 'JSON_EXTRACT(properties, ?) = ?'];
     let params = [`$.${key}`, value];
 
@@ -270,10 +323,13 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     `;
 
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map(row => this.mapRowToEntity(row));
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
-  async findByProperties(properties: Record<string, any>, type?: string): Promise<Entity[]> {
+  async findByProperties(
+    properties: Record<string, any>,
+    type?: string
+  ): Promise<Entity[]> {
     let whereConditions = ['is_current = 1'];
     let params: any[] = [];
 
@@ -296,13 +352,19 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     `;
 
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map(row => this.mapRowToEntity(row));
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
-  async findSimilar(embedding: Buffer, threshold: number = 0.7, limit: number = 10): Promise<Array<Entity & { similarity: number }>> {
+  async findSimilar(
+    _embedding: Buffer,
+    _threshold: number = 0.7,
+    _limit: number = 10
+  ): Promise<Array<Entity & { similarity: number }>> {
     // Note: This is a placeholder for vector similarity search
     // In production, you'd use a proper vector database or SQLite vector extension
-    logger.warn('Vector similarity search not yet implemented - returning empty results');
+    logger.warn(
+      'Vector similarity search not yet implemented - returning empty results'
+    );
     return [];
   }
 
@@ -344,7 +406,7 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     `;
 
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map(row => this.mapRowToEntity(row));
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
   async getVersions(id: string): Promise<Entity[]> {
@@ -355,28 +417,47 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     `;
 
     const rows = this.executeQuery<any>(sql, [id]);
-    return rows.map(row => this.mapRowToEntity(row));
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
-  async updateEmbedding(id: string, embedding: Buffer): Promise<boolean> {
+  /**
+   * Synchronous embedding update for use within transactions
+   */
+  updateEmbeddingSync(id: string, embedding: Buffer): boolean {
     const sql = `
       UPDATE entities
       SET embedding = ?, updated_at = ?
       WHERE id = ? AND is_current = 1
     `;
 
-    const result = this.executeStatement(sql, [embedding, new Date().toISOString(), id]);
+    const result = this.executeStatement(sql, [
+      embedding,
+      new Date().toISOString(),
+      id,
+    ]);
     return result.changes > 0;
   }
 
-  async batchUpdateEmbeddings(updates: Array<{ id: string; embedding: Buffer }>): Promise<number> {
+  /**
+   * Async wrapper for backwards compatibility
+   */
+  async updateEmbedding(id: string, embedding: Buffer): Promise<boolean> {
+    return this.updateEmbeddingSync(id, embedding);
+  }
+
+  /**
+   * Batch update embeddings within a single atomic transaction
+   */
+  async batchUpdateEmbeddings(
+    updates: Array<{ id: string; embedding: Buffer }>
+  ): Promise<number> {
     if (updates.length === 0) return 0;
 
-    return this.transaction(async () => {
+    return this.transaction(() => {
       let totalUpdated = 0;
 
       for (const update of updates) {
-        const success = await this.updateEmbedding(update.id, update.embedding);
+        const success = this.updateEmbeddingSync(update.id, update.embedding);
         if (success) totalUpdated++;
       }
 
@@ -384,7 +465,10 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     });
   }
 
-  async findWithoutEmbeddings(type?: string, limit: number = 100): Promise<Entity[]> {
+  async findWithoutEmbeddings(
+    type?: string,
+    limit: number = 100
+  ): Promise<Entity[]> {
     let whereConditions = ['is_current = 1', 'embedding IS NULL'];
     let params: any[] = [];
 
@@ -402,7 +486,7 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
 
     params.push(limit);
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map(row => this.mapRowToEntity(row));
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
   async countByType(type: string): Promise<number> {
@@ -417,10 +501,13 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
     `;
 
     const rows = this.executeQuery<{ type: string }>(sql);
-    return rows.map(row => row.type);
+    return rows.map((row) => row.type);
   }
 
-  async validateEntity(data: EntityCreateData | EntityUpdateData): Promise<{ valid: boolean; errors: string[] }> {
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+  async validateEntity(
+    data: EntityCreateData | EntityUpdateData
+  ): Promise<{ valid: boolean; errors: string[] }> {
     const errors: string[] = [];
 
     // Determine if this is create data (has type and name as requirements)
@@ -463,15 +550,170 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
 
     // Confidence validation
     if ('confidence' in data && data.confidence !== undefined) {
-      if (typeof data.confidence !== 'number' || data.confidence < 0 || data.confidence > 1) {
+      if (
+        typeof data.confidence !== 'number' ||
+        data.confidence < 0 ||
+        data.confidence > 1
+      ) {
         errors.push('Confidence must be a number between 0 and 1');
       }
     }
 
     return {
       valid: errors.length === 0,
-      errors
+      errors,
     };
+  }
+
+  /**
+   * Update embedding status for an entity
+   * Part of Phase 1B: Embedding status tracking
+   */
+  async updateEmbeddingStatus(
+    id: string,
+    status: 'none' | 'pending' | 'ready' | 'failed'
+  ): Promise<boolean> {
+    const sql = `
+      UPDATE entities
+      SET embedding_status = ?, updated_at = ?
+      WHERE id = ? AND is_current = 1
+    `;
+
+    const result = this.executeStatement(sql, [
+      status,
+      new Date().toISOString(),
+      id,
+    ]);
+    return result.changes > 0;
+  }
+
+  /**
+   * Track embedding generation error
+   * Part of Phase 1B: Error tracking and observability
+   */
+  async trackEmbeddingError(
+    entityId: string,
+    entityType: string,
+    error: { message: string; stack?: string },
+    attemptCount: number = 1
+  ): Promise<void> {
+    // Check if error entry already exists
+    const existingSql = `
+      SELECT id, attempt_count FROM embeddings_errors
+      WHERE entity_id = ?
+    `;
+
+    const existing = this.executeQueryOne<{
+      id: string;
+      attempt_count: number;
+    }>(existingSql, [entityId]);
+
+    if (existing) {
+      // Update existing error entry
+      const updateSql = `
+        UPDATE embeddings_errors
+        SET error_message = ?,
+            error_stack = ?,
+            attempt_count = ?,
+            last_attempt_at = CURRENT_TIMESTAMP
+        WHERE entity_id = ?
+      `;
+
+      this.executeStatement(updateSql, [
+        error.message,
+        error.stack || null,
+        existing.attempt_count + 1,
+        entityId,
+      ]);
+    } else {
+      // Create new error entry
+      const insertSql = `
+        INSERT INTO embeddings_errors (
+          id, entity_id, entity_type, error_message, error_stack,
+          attempt_count, created_at, last_attempt_at
+        ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      `;
+
+      const errorId = uuidv4();
+      this.executeStatement(insertSql, [
+        errorId,
+        entityId,
+        entityType,
+        error.message,
+        error.stack || null,
+        attemptCount,
+      ]);
+    }
+  }
+
+  /**
+   * Get embedding metrics for monitoring
+   * Part of Phase 1B: Observability
+   */
+  async getEmbeddingMetrics(): Promise<{
+    totalGenerated: number;
+    totalFailed: number;
+    failureRate: number;
+    pendingCount: number;
+  }> {
+    const sql = `
+      SELECT
+        COUNT(CASE WHEN embedding_status = 'ready' THEN 1 END) as ready_count,
+        COUNT(CASE WHEN embedding_status = 'failed' THEN 1 END) as failed_count,
+        COUNT(CASE WHEN embedding_status = 'pending' THEN 1 END) as pending_count
+      FROM entities
+      WHERE type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
+        AND is_current = 1
+    `;
+
+    const result = this.executeQueryOne<{
+      ready_count: number;
+      failed_count: number;
+      pending_count: number;
+    }>(sql);
+
+    if (!result) {
+      return {
+        totalGenerated: 0,
+        totalFailed: 0,
+        failureRate: 0,
+        pendingCount: 0,
+      };
+    }
+
+    const totalGenerated = result.ready_count || 0;
+    const totalFailed = result.failed_count || 0;
+    const pendingCount = result.pending_count || 0;
+    const total = totalGenerated + totalFailed;
+
+    const failureRate = total > 0 ? (totalFailed / total) * 100 : 0;
+
+    return {
+      totalGenerated,
+      totalFailed,
+      failureRate: Math.round(failureRate * 100) / 100,
+      pendingCount,
+    };
+  }
+
+  /**
+   * Get entities with failed embeddings for retry
+   * Part of Phase 1B: Retry mechanism
+   */
+  async getFailedEmbeddings(limit: number = 100): Promise<Entity[]> {
+    const sql = `
+      SELECT e.*
+      FROM entities e
+      LEFT JOIN embeddings_errors ee ON e.id = ee.entity_id
+      WHERE e.embedding_status = 'failed'
+        AND e.is_current = 1
+        AND e.type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
+      ORDER BY COALESCE(ee.attempt_count, 0) ASC, e.created_at DESC
+      LIMIT ?
+    `;
+
+    const rows = this.executeQuery<any>(sql, [limit]);
+    return rows.map((row) => this.mapRowToEntity(row));
   }
 
   /**
@@ -482,21 +724,19 @@ export class EntityRepository extends BaseRepository<Entity, EntityCreateData, E
       id: row.id,
       type: row.type,
       name: row.name,
-      properties: typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties,
+      properties:
+        typeof row.properties === 'string'
+          ? JSON.parse(row.properties)
+          : row.properties,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: typeof row.source_metadata === 'string'
-        ? JSON.parse(row.source_metadata)
-        : row.source_metadata || {},
-      is_encrypted: Boolean(row.is_encrypted),
-      encryption_key_id: row.encryption_key_id || '',
       encrypted_properties: row.encrypted_properties,
       embedding: row.embedding,
       is_current: Boolean(row.is_current),
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at),
       created_by: row.created_by || '',
-      updated_by: row.updated_by || ''
+      updated_by: row.updated_by || '',
     };
   }
 }

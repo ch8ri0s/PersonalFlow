@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function, max-depth, complexity, sonarjs/cognitive-complexity */
+/* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 /**
  * Bulk Import Service
  * Handles large-scale data import operations with batching, deduplication, and error handling
@@ -8,10 +8,10 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity, EntityType, CreateEntityOptions } from '../EntityService';
+import type { Entity, EntityType } from '../EntityService';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
-import { DatabaseError, ValidationError } from '../../../utils/errors';
+import { ValidationError } from '../../../utils/errors';
 
 // Bulk import types
 export interface BulkImportItem {
@@ -22,7 +22,8 @@ export interface BulkImportItem {
 }
 
 export interface BulkImportOptions {
-  data: BulkImportItem[];
+  data?: BulkImportItem[]; // Legacy parameter name
+  items?: BulkImportItem[]; // Preferred parameter name
   batch_size?: number;
   auto_deduplicate?: boolean;
   create_relations?: boolean;
@@ -106,7 +107,6 @@ export class BulkImportService extends BaseService {
     return safeExecute(
       async () => {
         const {
-          data,
           batch_size = 50,
           auto_deduplicate = true,
           create_relations = true,
@@ -114,6 +114,17 @@ export class BulkImportService extends BaseService {
           user_id,
           source = 'bulk_import',
         } = options;
+
+        // Support both 'data' and 'items' parameter names
+        const importData = options.items || options.data;
+        if (!importData || importData.length === 0) {
+          throw new ValidationError(
+            'No data or items provided for bulk import',
+            {
+              operation: 'bulkImport',
+            }
+          );
+        }
 
         const result: BulkImportResult = {
           total_processed: 0,
@@ -125,120 +136,149 @@ export class BulkImportService extends BaseService {
           processing_time_ms: 0,
         };
 
-        const totalBatches = Math.ceil(data.length / batch_size);
+        const totalBatches = Math.ceil(importData.length / batch_size);
         let currentBatch = 0;
 
         // Process in batches with transactions
-        for (let i = 0; i < data.length; i += batch_size) {
-          const batch = data.slice(i, i + batch_size);
+        for (let i = 0; i < importData.length; i += batch_size) {
+          const batch = importData.slice(i, i + batch_size);
           currentBatch++;
 
           try {
             // Process each batch in its own transaction
-            const batchResult = await this.transactionManager.withTransaction(
-              async (tx) => {
-                const batchEntities: Entity[] = [];
+            await this.transactionManager.withTransaction(async (_tx) => {
+              const batchEntities: Entity[] = [];
 
-                for (const [index, item] of batch.entries()) {
-                  const globalIndex = i + index;
+              for (const [index, item] of batch.entries()) {
+                const globalIndex = i + index;
 
-                  try {
-                    // Deduplication check
-                    if (auto_deduplicate) {
-                      const duplicateResult = await this.findDuplicate(item);
-                      if (duplicateResult.success && duplicateResult.data) {
-                        // Update existing entity
-                        const updateResult =
-                          await this.entityService.updateEntity(
-                            duplicateResult.data.id,
-                            item.data,
-                            { userId: user_id, source }
-                          );
+                try {
+                  // Validate entity type
+                  if (
+                    !item.entity_type ||
+                    (item.entity_type as string).trim() === ''
+                  ) {
+                    throw new ValidationError('Entity type is required', {
+                      index: globalIndex,
+                      operation: 'bulkImport',
+                    });
+                  }
 
-                        if (updateResult.data) {
-                          result.updated.push(updateResult.data);
-                          batchEntities.push(updateResult.data);
+                  // Basic data validation
+                  if (!item.data || typeof item.data !== 'object') {
+                    throw new ValidationError('Entity data must be an object', {
+                      index: globalIndex,
+                      operation: 'bulkImport',
+                    });
+                  }
+
+                  // Type-specific validation
+                  if (item.entity_type === 'Contact') {
+                    if (
+                      !item.data.first_name &&
+                      !item.data.last_name &&
+                      !item.data.email
+                    ) {
+                      throw new ValidationError(
+                        'Contact must have at least first_name, last_name, or email',
+                        {
+                          index: globalIndex,
+                          operation: 'bulkImport',
                         }
-                        continue;
-                      }
+                      );
                     }
-
-                    // Create new entity
-                    const entityResult = await this.entityService.createEntity(
-                      item.entity_type,
-                      item.data,
-                      {
-                        userId: user_id,
-                        source: item.source || source,
-                        externalId: item.external_id,
-                      } as any
-                    );
-
-                    if (!entityResult.success || !entityResult.data) {
-                      if (fail_on_error) {
-                        logger.error(
-                          'Failed to create entity during bulk import',
-                          {
-                            index: globalIndex,
-                            entityType: item.entity_type,
-                            externalId: item.external_id,
-                            operation: 'bulkImport',
-                            error: entityResult.error,
-                          }
-                        );
-                        throw new DatabaseError(
-                          `Failed to create entity: ${entityResult.error}`,
-                          {
-                            index: globalIndex,
-                            entityType: item.entity_type,
-                            externalId: item.external_id,
-                            operation: 'bulkImport',
-                          }
-                        );
-                      }
-                      result.errors.push({
+                  } else if (item.entity_type === 'Company') {
+                    if (!item.data.name) {
+                      throw new ValidationError('Company must have a name', {
                         index: globalIndex,
-                        item,
-                        error: entityResult.error || 'Unknown error',
+                        operation: 'bulkImport',
                       });
+                    }
+                  } else if (item.entity_type === 'Tag') {
+                    if (!item.data.name) {
+                      throw new ValidationError('Tag must have a name', {
+                        index: globalIndex,
+                        operation: 'bulkImport',
+                      });
+                    }
+                  }
+
+                  // Deduplication check
+                  if (auto_deduplicate) {
+                    const duplicateResult = await this.findDuplicate(item);
+                    if (duplicateResult.success && duplicateResult.data) {
+                      // Update existing entity (merge)
+                      const updateResult =
+                        await this.entityService.updateEntity({
+                          id: duplicateResult.data.id,
+                          data: item.data,
+                          userId: user_id,
+                        });
+
+                      if (updateResult.data) {
+                        result.merged.push(updateResult.data);
+                        batchEntities.push(updateResult.data);
+                      }
                       continue;
                     }
+                  }
 
-                    result.created.push(entityResult.data);
-                    batchEntities.push(entityResult.data);
+                  // Create new entity
+                  const entityResult = await this.entityService.createEntity({
+                    type: item.entity_type,
+                    data: item.data,
+                    userId: user_id,
+                    source: item.source || source,
+                  });
 
-                    // Create relations if enabled
-                    if (create_relations && item.entity_type === 'Contact') {
-                      const relationsResult = await this.createEntityRelations(
-                        entityResult.data,
-                        user_id
-                      );
-                      if (!relationsResult.success) {
-                        result.warnings.push(
-                          `Failed to create relations for entity ${entityResult.data.id}: ${relationsResult.error}`
-                        );
-                      }
-                    }
-                  } catch (error) {
-                    if (fail_on_error) {
-                      throw error;
-                    }
+                  if (!entityResult.success || !entityResult.data) {
+                    logger.error('Failed to create entity during bulk import', {
+                      index: globalIndex,
+                      entityType: item.entity_type,
+                      externalId: item.external_id,
+                      operation: 'bulkImport',
+                      error: entityResult.error,
+                    });
                     result.errors.push({
                       index: globalIndex,
                       item,
-                      error: (error as Error).message,
+                      error: entityResult.error || 'Unknown error',
                     });
+                    continue;
                   }
-                }
 
-                return batchEntities;
+                  result.created.push(entityResult.data);
+                  batchEntities.push(entityResult.data);
+
+                  // Create relations if enabled
+                  if (create_relations && item.entity_type === 'Contact') {
+                    const relationsResult = await this.createEntityRelations(
+                      entityResult.data,
+                      user_id
+                    );
+                    if (!relationsResult.success) {
+                      result.warnings.push(
+                        `Failed to create relations for entity ${entityResult.data.id}: ${relationsResult.error}`
+                      );
+                    }
+                  }
+                } catch (error) {
+                  // Record error but continue processing (unless it's a critical batch error)
+                  result.errors.push({
+                    index: globalIndex,
+                    item,
+                    error: (error as Error).message,
+                  });
+                }
               }
-            );
+
+              return batchEntities;
+            });
 
             // Update progress
             result.total_processed += batch.length;
             this.notifyProgress({
-              total: data.length,
+              total: importData.length,
               processed: result.total_processed,
               created: result.created.length,
               updated: result.updated.length,
@@ -253,11 +293,15 @@ export class BulkImportService extends BaseService {
 
             // Mark entire batch as failed
             for (let j = 0; j < batch.length; j++) {
-              result.errors.push({
-                index: i + j,
-                item: batch[j],
-                error: `Batch failed: ${(error as Error).message}`,
-              });
+              // eslint-disable-next-line security/detect-object-injection
+              const batchItem = batch[j];
+              if (batchItem) {
+                result.errors.push({
+                  index: i + j,
+                  item: batchItem,
+                  error: `Batch failed: ${(error as Error).message}`,
+                });
+              }
             }
             result.total_processed += batch.length;
           }
@@ -266,7 +310,7 @@ export class BulkImportService extends BaseService {
         result.processing_time_ms = Date.now() - startTime;
 
         logger.info('Bulk import completed', {
-          total: data.length,
+          total: importData.length,
           created: result.created.length,
           updated: result.updated.length,
           errors: result.errors.length,
@@ -314,31 +358,25 @@ export class BulkImportService extends BaseService {
   private async findDuplicateContact(
     data: Record<string, any>
   ): Promise<ServiceResult<Entity | null>> {
-    // Search by email first (most reliable)
-    if (data.email) {
-      const emailResult = await this.searchService.findByEmail(data.email);
-      if (
-        emailResult.success &&
-        emailResult.data &&
-        emailResult.data.length > 0
-      ) {
-        return { success: true, data: emailResult.data[0] };
-      }
-    }
-
-    // Search by name
-    if (data.first_name && data.last_name) {
-      const duplicateResult = await this.searchService.findDuplicateContacts({
+    // Use findDuplicates from SearchService which searches Contact entities by properties
+    const duplicateResult = await this.searchService.findDuplicates({
+      entity_type: 'Contact',
+      properties: {
         first_name: data.first_name,
         last_name: data.last_name,
-      });
-      if (
-        duplicateResult.success &&
-        duplicateResult.data &&
-        duplicateResult.data.length > 0
-      ) {
-        return { success: true, data: duplicateResult.data[0] };
-      }
+        email: data.email,
+      },
+      similarity_threshold: 0.7,
+      max_results: 1,
+    });
+
+    if (
+      duplicateResult.success &&
+      duplicateResult.data &&
+      duplicateResult.data.length > 0
+    ) {
+      // Extract entity from search result (format: { entity, similarity })
+      return { success: true, data: duplicateResult.data[0].entity };
     }
 
     return { success: true, data: null };
@@ -392,7 +430,7 @@ export class BulkImportService extends BaseService {
    */
   private async createEntityRelations(
     entity: Entity,
-    userId?: string
+    _userId?: string
   ): Promise<ServiceResult<number>> {
     try {
       let relationsCreated = 0;
@@ -521,5 +559,340 @@ export class BulkImportService extends BaseService {
       average_processing_time_per_item,
       total_entities_affected: totalSuccessful,
     };
+  }
+
+  // ============================================================================
+  // CSV Import Orchestration Methods (Feature: 001-csv-bulk-import)
+  // ============================================================================
+
+  /**
+   * Create ImportSession entity (T025)
+   */
+  async createImportSession(options: {
+    filename: string;
+    file_size: number;
+    total_rows: number;
+    csv_content?: string; // Store CSV content for validation
+    user_id?: string;
+  }): Promise<ServiceResult<Entity>> {
+    return safeExecute(
+      async () => {
+        const sessionId = `imp-session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+        const session = await this.entityService.createEntity('ImportSession', {
+          id: sessionId,
+          filename: options.filename,
+          file_size: options.file_size,
+          total_rows: options.total_rows,
+          csv_content: options.csv_content, // Store for later validation
+          status: 'pending',
+          processed_rows: 0,
+          successful_rows: 0,
+          failed_rows: 0,
+          created_at: new Date().toISOString(),
+          user_id: options.user_id,
+        });
+
+        if (!session.success || !session.data) {
+          throw new Error(session.error || 'Failed to create import session');
+        }
+
+        return session.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'createImportSession',
+      }
+    );
+  }
+
+  /**
+   * Update ImportSession progress (T095)
+   */
+  async updateSessionProgress(
+    sessionId: string,
+    updates: {
+      status?: string;
+      processed_rows?: number;
+      successful_rows?: number;
+      failed_rows?: number;
+      error_message?: string;
+    }
+  ): Promise<ServiceResult<void>> {
+    return safeExecute(
+      async () => {
+        const updateData: Record<string, any> = { ...updates };
+
+        if (updates.status === 'completed' || updates.status === 'failed') {
+          updateData.completed_at = new Date().toISOString();
+        }
+
+        const result = await this.entityService.updateEntity(sessionId, updateData);
+        if (!result.success) {
+          throw new Error(result.error || 'Failed to update session progress');
+        }
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateSessionProgress',
+      }
+    );
+  }
+
+  /**
+   * Get import history for user (T139)
+   */
+  async getImportHistory(options: {
+    user_id?: string;
+    limit?: number;
+    offset?: number;
+    status?: string;
+  }): Promise<ServiceResult<{
+    sessions: Entity[];
+    total: number;
+  }>> {
+    return safeExecute(
+      async () => {
+        const filters: Record<string, any> = {
+          type: 'ImportSession',
+        };
+
+        if (options.user_id) {
+          filters.user_id = options.user_id;
+        }
+
+        if (options.status) {
+          filters.status = options.status;
+        }
+
+        const sessions = await this.entityService.findEntities(filters, {
+          limit: options.limit || 50,
+          offset: options.offset || 0,
+          order_by: 'created_at',
+          order_dir: 'DESC',
+        });
+
+        if (!sessions.success || !sessions.data) {
+          throw new Error(sessions.error || 'Failed to fetch import history');
+        }
+
+        return {
+          sessions: sessions.data,
+          total: sessions.data.length,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getImportHistory',
+      }
+    );
+  }
+
+  /**
+   * Save ValidationResult entity (T069)
+   */
+  async saveValidationResult(
+    sessionId: string,
+    validationResult: any
+  ): Promise<ServiceResult<Entity>> {
+    return safeExecute(
+      async () => {
+        const result = await this.entityService.createEntity('ValidationResult', {
+          session_id: sessionId,
+          valid_count: validationResult.valid_count,
+          error_count: validationResult.error_count,
+          duplicate_count: validationResult.duplicate_count,
+          validated_at: validationResult.validated_at,
+        });
+
+        if (!result.success || !result.data) {
+          throw new Error(result.error || 'Failed to save validation result');
+        }
+
+        // Save validation errors
+        for (const error of validationResult.errors) {
+          await this.entityService.createEntity('ValidationError', {
+            session_id: sessionId,
+            row_number: error.row_number,
+            field_name: error.field_name,
+            error_type: error.error_type,
+            error_message: error.error_message,
+          });
+        }
+
+        return result.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'saveValidationResult',
+      }
+    );
+  }
+
+  /**
+   * Save ColumnMapping entities (T046)
+   */
+  async saveColumnMappings(
+    sessionId: string,
+    mappings: any[]
+  ): Promise<ServiceResult<Entity[]>> {
+    return safeExecute(
+      async () => {
+        const savedMappings: Entity[] = [];
+
+        for (const mapping of mappings) {
+          const result = await this.entityService.createEntity('ColumnMapping', {
+            session_id: sessionId,
+            csv_column_name: mapping.csv_column_name,
+            csv_column_index: mapping.csv_column_index,
+            mapped_to_field: mapping.mapped_to_field,
+            confidence: mapping.confidence,
+            manually_adjusted: mapping.manually_adjusted,
+            skip_column: mapping.skip_column,
+          });
+
+          if (result.success && result.data) {
+            savedMappings.push(result.data);
+          }
+        }
+
+        return savedMappings;
+      },
+      {
+        service: this.serviceName,
+        operation: 'saveColumnMappings',
+      }
+    );
+  }
+
+  /**
+   * Main CSV import orchestration method (T093)
+   *
+   * Coordinates the full CSV import workflow:
+   * 1. Parse CSV file
+   * 2. Transform rows using column mappings
+   * 3. Call existing bulkImport() with transformed data
+   * 4. Update ImportSession with progress
+   */
+  async importFromCSV(options: {
+    sessionId: string;
+    filePath: string;
+    mappings: any[];
+    importOptions: {
+      duplicate_handling: string;
+      create_companies: boolean;
+      user_id?: string;
+    };
+    csvParser: any;
+  }): Promise<ServiceResult<any>> {
+    return safeExecute(
+      async () => {
+        const { sessionId, filePath, mappings, importOptions, csvParser } = options;
+
+        // Update session status to processing
+        await this.updateSessionProgress(sessionId, {
+          status: 'processing',
+        });
+
+        // 1. Parse CSV file
+        const parseResult = await csvParser.parseCSVFile({
+          file_path: filePath,
+          detect_encoding: true,
+          detect_delimiter: true,
+        });
+
+        if (!parseResult.success || !parseResult.data) {
+          await this.updateSessionProgress(sessionId, {
+            status: 'failed',
+            error_message: parseResult.error || 'Failed to parse CSV',
+          });
+          throw new Error(parseResult.error || 'Failed to parse CSV');
+        }
+
+        // Get all rows (not just preview)
+        const Papa = await import('papaparse');
+        const fs = await import('fs');
+        const fileContent = fs.readFileSync(filePath, 'utf8');
+        const fullParseResult = Papa.parse<Record<string, string>>(fileContent, {
+          header: true,
+          delimiter: parseResult.data.detected_delimiter,
+          skipEmptyLines: true,
+          dynamicTyping: false,
+          transformHeader: (header: string) => header.trim(),
+          transform: (value: string) => value.trim(),
+        });
+
+        // 2. Transform CSV rows to ContactImportData using mappings
+        const transformedData: any[] = [];
+        const mappingMap = new Map(
+          mappings.map((m) => [m.csv_column_name, m.mapped_to_field])
+        );
+
+        for (const row of fullParseResult.data) {
+          const contactData: any = {};
+
+          for (const [csvColumn, value] of Object.entries(row)) {
+            const mappedField = mappingMap.get(csvColumn);
+            if (mappedField && value) {
+              contactData[mappedField] = value;
+            }
+          }
+
+          if (Object.keys(contactData).length > 0) {
+            transformedData.push(contactData);
+          }
+        }
+
+        // 3. Transform to BulkImportItem[] format
+        const items: BulkImportItem[] = transformedData.map((data) => ({
+          entity_type: 'Contact',
+          data,
+          source: `csv_import_${sessionId}`,
+        }));
+
+        // 4. Call existing bulkImport() method
+        const bulkResult = await this.bulkImport({
+          items,
+          batch_size: 100, // CSV-specific batch size
+          auto_deduplicate: importOptions.duplicate_handling !== 'create_anyway',
+          create_relations: importOptions.create_companies,
+          user_id: importOptions.user_id,
+          source: `csv_import_${sessionId}`,
+        });
+
+        if (!bulkResult.success || !bulkResult.data) {
+          await this.updateSessionProgress(sessionId, {
+            status: 'failed',
+            error_message: bulkResult.error || 'Import failed',
+          });
+          throw new Error(bulkResult.error || 'Import failed');
+        }
+
+        // 5. Update ImportSession with final results
+        await this.updateSessionProgress(sessionId, {
+          status: 'completed',
+          processed_rows: bulkResult.data.total_processed,
+          successful_rows:
+            bulkResult.data.created.length +
+            bulkResult.data.updated.length +
+            bulkResult.data.merged.length,
+          failed_rows: bulkResult.data.errors.length,
+        });
+
+        return {
+          session_id: sessionId,
+          total_processed: bulkResult.data.total_processed,
+          created: bulkResult.data.created.length,
+          updated: bulkResult.data.updated.length,
+          merged: bulkResult.data.merged.length,
+          errors: bulkResult.data.errors.length,
+          processing_time_ms: bulkResult.data.processing_time_ms,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'importFromCSV',
+      }
+    );
   }
 }

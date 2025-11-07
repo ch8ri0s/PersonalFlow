@@ -58,6 +58,21 @@ export class EntityBatchService extends BaseDatabaseService {
           entities: [],
         };
 
+        // Validate ALL entities BEFORE transaction
+        for (let i = 0; i < entities.length; i++) {
+          const validationResult = await this.validationService.validateEntity(
+            entities[i].type,
+            entities[i].data
+          );
+          if (!validationResult.success) {
+            result.failed++;
+            result.errors.push({
+              index: i,
+              error: `Validation failed: ${validationResult.error || 'Unknown validation error'}`,
+            });
+          }
+        }
+
         // Use database transaction
         if (!(this.db as any)?.db?.transaction) {
           throw new Error('Database transaction support not available');
@@ -93,14 +108,7 @@ export class EntityBatchService extends BaseDatabaseService {
   private createSingleEntity(options: CreateEntityOptions): Entity {
     const { type, data, confidence = 1.0, source, userId } = options;
 
-    // Validate entity data
-    const validationResult = this.validationService.validateEntity(type, data);
-    if (!validationResult.isValid) {
-      const errorMessages = validationResult.errors
-        .map((e) => e.message)
-        .join(', ');
-      throw new Error(`Validation failed: ${errorMessages}`);
-    }
+    // Validation happens BEFORE transaction - no validation here
 
     const id = uuidv4();
     const name = this.extractName(type, data);

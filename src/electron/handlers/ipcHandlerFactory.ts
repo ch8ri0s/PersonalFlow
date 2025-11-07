@@ -13,6 +13,19 @@ import { RequestContext } from '../../types/RequestContext';
 import { createRequestContext } from '../../utils/requestContext';
 import { UserSessionManager } from '../../utils/userSessionManager';
 
+// Import metrics and logging
+import { trackIPCRequest } from '../../utils/metrics';
+import { logIPC, structuredLogger } from '../../utils/logging';
+
+// Import security configuration
+import {
+  defaultIPCSecurityConfig,
+  isChannelWhitelisted,
+  calculatePayloadSize,
+  requiresAudit,
+  IPCSecurityConfig
+} from './securityConfig';
+
 export interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
@@ -40,9 +53,19 @@ export class IPCHandlerFactory {
   private rateLimits = new Map<string, Map<string, RateLimitEntry>>();
   private registeredChannels = new Set<string>();
   private userSessionManager: UserSessionManager;
+  private securityConfig: IPCSecurityConfig;
 
-  constructor(userSessionManager: UserSessionManager) {
+  constructor(userSessionManager: UserSessionManager, securityConfig?: IPCSecurityConfig) {
     this.userSessionManager = userSessionManager;
+    this.securityConfig = securityConfig || defaultIPCSecurityConfig;
+  }
+
+  /**
+   * Update security configuration
+   */
+  public setSecurityConfig(config: Partial<IPCSecurityConfig>): void {
+    this.securityConfig = { ...this.securityConfig, ...config };
+    logger.info('IPC security configuration updated', { config });
   }
 
   /**
@@ -68,7 +91,7 @@ export class IPCHandlerFactory {
 
     ipcMain.handle(
       channel,
-      // eslint-disable-next-line complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
+      // eslint-disable-next-line complexity, max-lines-per-function, sonarjs/cognitive-complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
       async (event: IpcMainInvokeEvent, params: unknown) => {
         const startTime = Date.now();
 
@@ -78,8 +101,58 @@ export class IPCHandlerFactory {
           this.userSessionManager.getCurrentUserId() // Extract userId from session
         );
 
+        // Log IPC request
+        logIPC.request('IPC request received', requestContext, {
+          channel,
+          params: { hasParams: !!params },
+        });
+
         try {
-          // 1. Rate limiting
+          // 1. Channel whitelist validation
+          if (!isChannelWhitelisted(channel, this.securityConfig.channelWhitelist)) {
+            logger.warn(`Blocked non-whitelisted IPC channel: ${channel}`, {
+              requestId: requestContext.requestId,
+              correlationId: requestContext.correlationId,
+            });
+            return {
+              success: false,
+              error: 'Access denied: Invalid channel',
+              code: 'FORBIDDEN',
+              correlationId: requestContext.correlationId,
+              requestId: requestContext.requestId,
+            };
+          }
+
+          // 2. Payload size validation
+          const payloadSize = calculatePayloadSize(params);
+          if (payloadSize > this.securityConfig.maxPayloadSize) {
+            logger.warn(`Payload size limit exceeded for ${channel}`, {
+              requestId: requestContext.requestId,
+              correlationId: requestContext.correlationId,
+              payloadSize,
+              maxSize: this.securityConfig.maxPayloadSize,
+            });
+            return {
+              success: false,
+              error: `Payload too large: ${Math.round(payloadSize / 1024)}KB exceeds ${Math.round(this.securityConfig.maxPayloadSize / 1024)}KB limit`,
+              code: 'PAYLOAD_TOO_LARGE',
+              correlationId: requestContext.correlationId,
+              requestId: requestContext.requestId,
+            };
+          }
+
+          // 3. Audit logging for sensitive operations
+          if (requiresAudit(channel, this.securityConfig.auditSensitiveChannels)) {
+            logger.info(`[AUDIT] Sensitive operation: ${channel}`, {
+              requestId: requestContext.requestId,
+              correlationId: requestContext.correlationId,
+              userId: requestContext.userId,
+              timestamp: requestContext.timestamp,
+              params: this.sanitizeParams(params),
+            });
+          }
+
+          // 4. Rate limiting
           if (rateLimit) {
             const rateLimitResult = this.checkRateLimit(
               channel,
@@ -98,7 +171,7 @@ export class IPCHandlerFactory {
             }
           }
 
-          // 2. Authentication check
+          // 5. Authentication check
           if (requireAuth && !this.isAuthenticated(event)) {
             logger.warn(`Unauthorized access attempt to ${channel}`, {
               requestId: requestContext.requestId,
@@ -144,19 +217,31 @@ export class IPCHandlerFactory {
           // 4. Execute handler with request context
           const result = await handler(validatedParams, event, requestContext);
 
+          const duration = Date.now() - startTime;
+
           // 5. Add metadata to successful result
           if (result && typeof result === 'object') {
             (result as any).correlationId = requestContext.correlationId;
             (result as any).requestId = requestContext.requestId;
-            (result as any).duration = Date.now() - startTime;
+            (result as any).duration = duration;
           }
 
-          // 6. Log successful operations (debug level)
+          // 6. Track IPC metrics
+          trackIPCRequest(channel, duration, result.success ? 'success' : 'error');
+
+          // 7. Log successful operations
+          logIPC.response('IPC request completed', requestContext, {
+            channel,
+            result: { success: result.success },
+            performance: { duration },
+          });
+
+          // Legacy debug logging (can be removed once structured logging is adopted)
           logger.debug(`IPC handler completed`, {
             channel,
             requestId: requestContext.requestId,
             correlationId: requestContext.correlationId,
-            duration: Date.now() - startTime,
+            duration,
             success: result.success,
           });
 
@@ -165,6 +250,25 @@ export class IPCHandlerFactory {
           // Centralized error handling for all IPC calls
           const duration = Date.now() - startTime;
 
+          // Track error metrics
+          trackIPCRequest(channel, duration, 'error');
+
+          // Log structured error
+          logIPC.error('IPC request failed', requestContext, {
+            channel,
+          });
+
+          structuredLogger.error('IPC handler error', requestContext, {
+            error: error as Error,
+            service: 'IPCHandler',
+            operation: channel,
+            context: {
+              duration,
+              params: this.sanitizeParams(params),
+            },
+          });
+
+          // Legacy error logging (can be removed once structured logging is adopted)
           logger.error('IPC handler error', {
             channel,
             requestId: requestContext.requestId,
@@ -259,7 +363,7 @@ export class IPCHandlerFactory {
   /**
    * Check if request is authenticated
    */
-  private isAuthenticated(event: IpcMainInvokeEvent): boolean {
+  private isAuthenticated(_event: IpcMainInvokeEvent): boolean {
     // In a desktop app, we typically trust the renderer process
     // But we can add additional checks here if needed
     // For example, checking if a user session exists
@@ -311,6 +415,7 @@ export class IPCHandlerFactory {
       'access_token',
     ];
 
+     
     for (const key of Object.keys(sanitized)) {
       if (
         sensitiveKeys.some((sensitive) =>

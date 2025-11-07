@@ -10,17 +10,27 @@ export interface DatabaseOptions {
   encryptionKey?: string;
 }
 
+export interface UserPreferences {
+  theme?: 'light' | 'dark' | 'system';
+  language?: string;
+  notifications?: boolean;
+  emailFrequency?: 'daily' | 'weekly' | 'monthly' | 'never';
+  [key: string]: string | number | boolean | undefined;
+}
+
 export interface User {
   id: string;
   username: string;
   email?: string;
   name?: string;
-  preferences: Record<string, any>;
+  preferences: UserPreferences;
   onboarding_completed: number;
   onboarding_step: number;
   created_at: string;
   updated_at: string;
 }
+
+export type ContactExtendedFields = string | string[] | ContactEmail[] | ContactPhone[] | ContactMeetingId[] | ContactCompany[] | ContactAddress[] | null | undefined;
 
 export interface Contact {
   id: string;
@@ -40,6 +50,9 @@ export interface Contact {
   twitter?: string | null;
   website?: string | null;
   avatar_url?: string | null;
+  description?: string | null;
+  user_id?: string | null;
+  org_id?: string | null;
   // Multi-contact data (populated via contact_methods and relations)
   emails?: ContactEmail[];
   phones?: ContactPhone[];
@@ -47,7 +60,6 @@ export interface Contact {
   companies?: ContactCompany[];
   tags?: string[];
   addresses?: ContactAddress[];
-  [key: string]: any; // Allow for additional fields
 }
 
 export interface ContactEmail {
@@ -59,6 +71,15 @@ export interface ContactEmail {
   created_at: string;
 }
 
+export interface ContactMethodMetadata {
+  verified?: boolean;
+  preferred?: boolean;
+  label?: string;
+  countryCode?: string;
+  notes?: string;
+  [key: string]: string | number | boolean | undefined;
+}
+
 // Graph-first contact method interface
 export interface ContactMethod {
   id: string;
@@ -67,9 +88,45 @@ export interface ContactMethod {
   subtype?: string | null;
   value: string;
   is_primary: boolean;
-  metadata?: any;
+  metadata?: ContactMethodMetadata;
   created_at: string;
   updated_at: string;
+}
+
+export interface EntityProperties {
+  // Contact properties
+  first_name?: string;
+  last_name?: string;
+  job_title?: string;
+  company?: string;
+  company_id?: string;
+  email?: string;
+  phone?: string;
+  bio?: string;
+  location?: string;
+  linkedin?: string;
+  linkedin_url?: string;
+  twitter?: string;
+  website?: string;
+  avatar_url?: string;
+  display_name?: string;
+  // Email properties
+  address?: string;
+  // Phone properties
+  number?: string;
+  is_whatsapp?: boolean;
+  // Company properties
+  domain?: string;
+  industry?: string;
+  sector?: string;
+  size?: string;
+  logo_url?: string;
+  // Generic properties
+  subtype?: string;
+  is_primary?: boolean;
+  user_id?: string;
+  confidence_score?: number;
+  [key: string]: string | number | boolean | undefined | null;
 }
 
 // Graph entities
@@ -78,7 +135,7 @@ export interface Entity {
   type: string;
   name: string;
   description?: string | null;
-  properties?: any;
+  properties?: EntityProperties;
   created_at: string;
   updated_at: string;
 }
@@ -93,12 +150,22 @@ export interface Observation {
   created_at: string;
 }
 
+export interface RelationProperties {
+  is_primary?: boolean;
+  role?: string;
+  start_date?: string;
+  end_date?: string;
+  strength?: number;
+  notes?: string;
+  [key: string]: string | number | boolean | undefined;
+}
+
 export interface Relation {
   id: string;
   from_entity_id: string;
   to_entity_id: string;
   type: string;
-  properties?: any;
+  properties?: RelationProperties;
   confidence: number;
   created_at: string;
 }

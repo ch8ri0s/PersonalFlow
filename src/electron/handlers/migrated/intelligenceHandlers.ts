@@ -1,6 +1,7 @@
 /**
- * Intelligence IPC Handlers using Factory Pattern
- * Migrated from unifiedHandlers.ts with Zod validation
+ * Core Intelligence IPC Handlers using Factory Pattern
+ * Handles KG-level AI/ML operations (text generation, entity extraction, embeddings)
+ * Contact-specific intelligence handlers are in contactIntelligenceHandlers.ts
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
@@ -98,5 +99,5 @@ export function registerIntelligenceHandlers(
     },
   });
 
-  logger.info('✅ Intelligence handlers registered with factory pattern');
+  logger.info('✅ Core intelligence handlers registered with factory pattern');
 }

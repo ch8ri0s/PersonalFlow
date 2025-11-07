@@ -138,7 +138,6 @@ export function toDBContact(
       is_primary: a.isPrimary,
       created_at: a.createdAt,
     })),
-    deleted_at: null,
   };
 }
 

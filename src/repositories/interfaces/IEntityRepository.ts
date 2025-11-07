@@ -12,10 +12,7 @@ export interface EntityData {
   properties: Record<string, any>;
   confidence?: number;
   source?: string;
-  source_metadata?: Record<string, any>;
-  is_encrypted?: boolean;
-  encryption_key_id?: string;
-  encrypted_properties?: Buffer;
+  encrypted_properties?: string;  // TEXT in DB, not Buffer
   embedding?: Buffer;
   created_by?: string;
   updated_by?: string;
@@ -23,7 +20,7 @@ export interface EntityData {
 
 export interface Entity extends Required<Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>> {
   id: string;
-  encrypted_properties?: Buffer;
+  encrypted_properties?: string;  // TEXT in DB, not Buffer
   embedding?: Buffer;
   is_current: boolean;
   created_at: Date;
@@ -130,4 +127,41 @@ export interface IEntityRepository extends IRepository<Entity, EntityCreateData,
    * Validate entity data before creation/update
    */
   validateEntity(data: EntityCreateData | EntityUpdateData): Promise<{ valid: boolean; errors: string[] }>;
+
+  /**
+   * Update embedding status for an entity
+   * @param id - Entity ID
+   * @param status - Embedding status ('none' | 'pending' | 'ready' | 'failed')
+   */
+  updateEmbeddingStatus(id: string, status: 'none' | 'pending' | 'ready' | 'failed'): Promise<boolean>;
+
+  /**
+   * Track embedding generation error
+   * @param entityId - Entity ID
+   * @param entityType - Entity type
+   * @param error - Error details
+   * @param attemptCount - Number of attempts made
+   */
+  trackEmbeddingError(
+    entityId: string,
+    entityType: string,
+    error: { message: string; stack?: string },
+    attemptCount?: number
+  ): Promise<void>;
+
+  /**
+   * Get embedding metrics for monitoring
+   */
+  getEmbeddingMetrics(): Promise<{
+    totalGenerated: number;
+    totalFailed: number;
+    failureRate: number;
+    pendingCount: number;
+  }>;
+
+  /**
+   * Get entities with failed embeddings for retry
+   * @param limit - Maximum number of entities to return
+   */
+  getFailedEmbeddings(limit?: number): Promise<Entity[]>;
 }

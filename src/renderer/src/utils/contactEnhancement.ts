@@ -78,16 +78,30 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
         };
         
         // Create enhancement results for LinkedIn data
-        for (const [field, value] of Object.entries(linkedInData)) {
-          if (value && value !== contact[field]) {
+        // Type-safe comparison for known Contact fields
+        const compareField = (field: keyof typeof linkedInData, value: string | string[] | undefined) => {
+          const oldValue = contact[field as keyof Contact];
+          const oldValueStr = typeof oldValue === 'string' ? oldValue : null;
+          const newValueStr = typeof value === 'string' ? value : null;
+
+          if (value && newValueStr !== oldValueStr) {
             linkedInChanges.push({
               field,
-              oldValue: contact[field] || null,
-              newValue: value,
+              oldValue: oldValueStr,
+              newValue: newValueStr,
               confidence: 0.9 // LinkedIn data is generally high confidence
             });
           }
-        }
+        };
+
+        // Compare each field explicitly
+        if (linkedInData.linkedin) compareField('linkedin', linkedInData.linkedin);
+        if (linkedInData.company) compareField('company', linkedInData.company);
+        if (linkedInData.job_title) compareField('job_title', linkedInData.job_title);
+        if (linkedInData.email) compareField('email', linkedInData.email);
+        if (linkedInData.phone) compareField('phone', linkedInData.phone);
+        if (linkedInData.first_name) compareField('first_name', linkedInData.first_name);
+        if (linkedInData.last_name) compareField('last_name', linkedInData.last_name);
       }
     } catch (error) {
       logger.warn('LinkedIn enhancement failed, continuing with fallback enhancement:', { error });

@@ -124,11 +124,23 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           options: workflowOptions,
         });
 
+        // Transform frontend camelCase to backend snake_case
+        const backendData = {
+          first_name: formData.firstName,
+          last_name: formData.lastName,
+          job_title: formData.jobTitle || '',
+          company: formData.company || '',
+          notes: formData.notes || '',
+          linkedin_url: formData.linkedinUrl || '',
+          emails: formData.emails || [],
+          phones: formData.phones || [],
+        };
+
         const result = await createContactMutationHook.mutate({
           entityType: 'contact',
           operation: 'create',
           data: {
-            streamlinedData: formData,
+            streamlinedData: backendData,
             workflowOptions: workflowOptions,
           },
         });

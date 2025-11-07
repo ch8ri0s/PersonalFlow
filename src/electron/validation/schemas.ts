@@ -170,6 +170,11 @@ export const entityQuerySchema = z.object({
   orderBy: z.string().optional(),
 });
 
+export const entityNavigationSchema = z.object({
+  currentId: z.string().min(1),
+  type: entityTypeSchema.optional(),
+});
+
 // ===== RELATIONSHIP OPERATION SCHEMAS =====
 export const relationTypeSchema = z.enum([
   'has_email',
@@ -583,6 +588,81 @@ export const workflowDeleteNoteSchema = z.object({
 // Contact relationships
 export const workflowGetRelationshipsSchema = z.object({
   contactId: z.string().min(1, 'Contact ID is required'),
+});
+
+// Batch contact creation
+export const workflowBatchCreateSchema = z.object({
+  contacts: z.array(z.any()).min(1, 'At least one contact required'),
+  options: z.record(z.string(), z.any()).optional(),
+});
+
+// Contact validation
+export const workflowValidateContactSchema = z.object({
+  contactData: z
+    .object({
+      first_name: z.string().optional(),
+      last_name: z.string().optional(),
+      email: z.string().optional(),
+      phone: z.string().optional(),
+      job_title: z.string().optional(),
+      company: z.string().optional(),
+    })
+    .optional(),
+});
+
+// Export contacts
+export const workflowExportContactsSchema = z.object({
+  format: z.enum(['json', 'csv']).optional().default('json'),
+  filters: z.record(z.string(), z.any()).optional(),
+  limit: z.number().min(1).max(100000).optional().default(10000),
+  offset: z.number().min(0).optional().default(0),
+});
+
+// Add contact method (email/phone/video)
+export const workflowAddContactMethodSchema = z.object({
+  contactId: z.string().min(1, 'Contact ID is required'),
+  methodType: z.enum(['email', 'phone', 'video']),
+  methodData: z.object({
+    address: z.string().optional(), // For email
+    number: z.string().optional(), // For phone
+    account_id: z.string().optional(), // For video
+    platform: z.string().optional(), // For video
+    is_primary: z.boolean().optional(),
+    type: z.string().optional(),
+  }),
+  userId: z.string().optional(),
+});
+
+// Check duplicates with decision
+export const workflowCheckDuplicatesWithDecisionSchema = z.object({
+  formData: z.object({
+    firstName: z.string().optional(),
+    lastName: z.string().optional(),
+    emails: z
+      .array(
+        z.union([
+          z.string(),
+          z.object({
+            address: z.string(),
+            is_primary: z.boolean().optional(),
+          }),
+        ])
+      )
+      .optional(),
+    phones: z
+      .array(
+        z.union([
+          z.string(),
+          z.object({
+            number: z.string(),
+            is_primary: z.boolean().optional(),
+          }),
+        ])
+      )
+      .optional(),
+  }),
+  skipDuplicateCheck: z.boolean().optional().default(false),
+  backgroundMode: z.boolean().optional().default(false),
 });
 
 // ===== SYSTEM OPERATION SCHEMAS =====
@@ -1115,6 +1195,78 @@ export const updateDownloadSchema = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
 });
 
+// ===== COMPANY OPERATION SCHEMAS =====
+export const companySearchSchema = z.object({
+  query: z.string().min(2).max(500),
+  limit: z.number().int().positive().max(100).optional().default(10),
+});
+
+export const companyAutoTagContactsSchema = z.object({
+  companyId: z.string().min(1),
+  tagName: z.string().min(1).max(100),
+  tagColor: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .optional(),
+});
+
+export const companyBulkEnrichmentSchema = z
+  .object({
+    companyIds: z.array(z.string().min(1)).min(1).max(50).optional(),
+    selectedCompanyIds: z.array(z.string().min(1)).min(1).max(50).optional(),
+  })
+  .refine(
+    (data) =>
+      (data.companyIds && data.companyIds.length > 0) ||
+      (data.selectedCompanyIds && data.selectedCompanyIds.length > 0),
+    {
+      message: 'Either companyIds or selectedCompanyIds must be provided',
+    }
+  );
+
+// ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
+export const contactAutoTagSchema = z.object({
+  contactId: z.string().min(1),
+});
+
+export const contactEnhanceSchema = z.object({
+  contact: z.object({
+    id: z.string().min(1),
+  }),
+  enhancement_types: z
+    .array(
+      z.enum([
+        'linkedin',
+        'company',
+        'skills',
+        'education',
+        'experience',
+        'all',
+      ])
+    )
+    .optional(),
+});
+
+// ===== METRICS OPERATION SCHEMAS =====
+export const metricsGetAllSchema = z.object({}).optional();
+
+export const metricsExportPrometheusSchema = z.object({}).optional();
+
+export const metricsExportJSONSchema = z.object({}).optional();
+
+export const metricsGetSchema = z.object({
+  name: z.string().min(1),
+  labels: z.record(z.string(), z.any()).optional().default({}),
+});
+
+export const metricsResetSchema = z.object({}).optional();
+
+export const metricsResetMetricSchema = z.object({
+  name: z.string().min(1),
+});
+
+export const metricsGetSummarySchema = z.object({}).optional();
+
 // ===== VALIDATION HELPER =====
 export function validateInput<T>(schema: z.ZodSchema<T>, input: unknown): T {
   const result = schema.safeParse(input);
@@ -1137,6 +1289,7 @@ export const schemas = {
     search: entitySearchSchema,
     batchGet: entityBatchGetSchema,
     query: entityQuerySchema,
+    navigation: entityNavigationSchema,
   },
   relation: {
     create: relationCreateSchema,
@@ -1169,6 +1322,11 @@ export const schemas = {
     findMergeCandidates: workflowFindMergeCandidatesSchema,
     import: workflowImportSchema,
     deduplicateAll: workflowDeduplicateAllSchema,
+    batchCreate: workflowBatchCreateSchema,
+    validateContact: workflowValidateContactSchema,
+    exportContacts: workflowExportContactsSchema,
+    addContactMethod: workflowAddContactMethodSchema,
+    checkDuplicatesWithDecision: workflowCheckDuplicatesWithDecisionSchema,
   },
   settings: {
     get: settingsGetSchema,
@@ -1249,6 +1407,24 @@ export const schemas = {
   update: {
     check: updateCheckSchema,
     download: updateDownloadSchema,
+  },
+  company: {
+    search: companySearchSchema,
+    autoTagContacts: companyAutoTagContactsSchema,
+    bulkEnrichment: companyBulkEnrichmentSchema,
+  },
+  contactIntelligence: {
+    autoTag: contactAutoTagSchema,
+    enhance: contactEnhanceSchema,
+  },
+  metrics: {
+    getAll: metricsGetAllSchema,
+    exportPrometheus: metricsExportPrometheusSchema,
+    exportJSON: metricsExportJSONSchema,
+    get: metricsGetSchema,
+    reset: metricsResetSchema,
+    resetMetric: metricsResetMetricSchema,
+    getSummary: metricsGetSummarySchema,
   },
   employment: {
     getHistory: employmentGetHistorySchema,

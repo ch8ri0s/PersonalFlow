@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react'
 import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface ContactFormData {
   firstName: string
@@ -26,6 +27,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
   suggestions,
   onContactsAdded
 }) => {
+  const { tIntelligence, tForms, tContacts, tCommon } = useTranslation();
   const [contactsData, setContactsData] = useState<Record<string, ContactFormData>>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -44,7 +46,10 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
           company: suggestion.additionalData.company || '',
           jobTitle: '',
           phone: '',
-          notes: `Added from Gmail (${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()})`
+          notes: tIntelligence('addedFromGmail', {
+            frequency: suggestion.frequency,
+            date: new Date(suggestion.lastContact).toLocaleDateString()
+          })
         }
       })
       
@@ -88,7 +93,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
         const contactData = contactsData[suggestion.id]
         
         if (!contactData.firstName.trim() || !contactData.email.trim()) {
-          errors.push(`${suggestion.name}: First name and email are required`)
+          errors.push(tIntelligence('firstNameEmailRequired', { name: suggestion.name }))
           continue
         }
 
@@ -134,12 +139,12 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
       }
 
       if (errors.length > 0) {
-        setError(`Some contacts could not be added:\n${errors.join('\n')}`)
+        setError(tIntelligence('someContactsFailed', { errors: errors.join('\n') }))
       }
 
     } catch (error) {
       logger.error('Bulk add failed:', { error: error as Error })
-      setError('Failed to add contacts. Please try again.')
+      setError(tIntelligence('failedToAddContacts'))
     } finally {
       setLoading(false)
     }
@@ -153,7 +158,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
     <div className="modal-overlay" onClick={onClose}>
       <div className="bulk-add-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>Add {suggestions.length} Contacts</h2>
+          <h2>{tIntelligence('addContacts', { count: suggestions.length })}</h2>
           <button className="close-button" onClick={onClose}>✕</button>
         </div>
 
@@ -168,7 +173,10 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
 
           <div className="bulk-controls">
             <p className="bulk-summary">
-              Review and edit contact details below. {includedCount} of {suggestions.length} contacts will be added.
+              {tIntelligence('reviewAndEdit', {
+                included: includedCount,
+                total: suggestions.length
+              })}
             </p>
           </div>
 
@@ -198,75 +206,75 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
                     <div className="contact-form">
                       <div className="form-row">
                         <div className="form-group">
-                          <label>First Name *</label>
+                          <label>{tContacts('firstName')} *</label>
                           <input
                             type="text"
                             value={contactData.firstName || ''}
                             onChange={(e) => handleInputChange(suggestion.id, 'firstName', e.target.value)}
-                            placeholder="First name"
+                            placeholder={tForms('firstNamePlaceholder')}
                             required
                           />
                         </div>
                         <div className="form-group">
-                          <label>Last Name</label>
+                          <label>{tContacts('lastName')}</label>
                           <input
                             type="text"
                             value={contactData.lastName || ''}
                             onChange={(e) => handleInputChange(suggestion.id, 'lastName', e.target.value)}
-                            placeholder="Last name"
+                            placeholder={tForms('lastNamePlaceholder')}
                           />
                         </div>
                       </div>
 
                       <div className="form-row">
                         <div className="form-group">
-                          <label>Email *</label>
+                          <label>{tContacts('email')} *</label>
                           <input
                             type="email"
                             value={contactData.email || ''}
                             onChange={(e) => handleInputChange(suggestion.id, 'email', e.target.value)}
-                            placeholder="Email address"
+                            placeholder={tForms('emailPlaceholder')}
                             required
                           />
                         </div>
                         <div className="form-group">
-                          <label>Company</label>
+                          <label>{tContacts('company')}</label>
                           <input
                             type="text"
                             value={contactData.company || ''}
                             onChange={(e) => handleInputChange(suggestion.id, 'company', e.target.value)}
-                            placeholder="Company name"
+                            placeholder={tForms('companyPlaceholder')}
                           />
                         </div>
                       </div>
 
                       <div className="form-row">
                         <div className="form-group">
-                          <label>Job Title</label>
+                          <label>{tContacts('jobTitle')}</label>
                           <input
                             type="text"
                             value={contactData.jobTitle || ''}
                             onChange={(e) => handleInputChange(suggestion.id, 'jobTitle', e.target.value)}
-                            placeholder="Job title"
+                            placeholder={tForms('jobTitlePlaceholder')}
                           />
                         </div>
                         <div className="form-group">
-                          <label>Phone</label>
+                          <label>{tContacts('phone')}</label>
                           <input
                             type="tel"
                             value={contactData.phone || ''}
                             onChange={(e) => handleInputChange(suggestion.id, 'phone', e.target.value)}
-                            placeholder="Phone number"
+                            placeholder={tForms('phonePlaceholder')}
                           />
                         </div>
                       </div>
 
                       <div className="form-group">
-                        <label>Notes</label>
+                        <label>{tContacts('notes')}</label>
                         <textarea
                           value={contactData.notes || ''}
                           onChange={(e) => handleInputChange(suggestion.id, 'notes', e.target.value)}
-                          placeholder="Additional notes"
+                          placeholder={tForms('additionalNotesPlaceholder')}
                           rows={2}
                         />
                       </div>
@@ -280,14 +288,14 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
 
         <div className="modal-actions">
           <button className="cancel-button" onClick={onClose} disabled={loading}>
-            Cancel
+            {tCommon('cancel')}
           </button>
-          <button 
-            className="add-all-button" 
+          <button
+            className="add-all-button"
             onClick={handleAddAll}
             disabled={loading || includedCount === 0}
           >
-            {loading ? 'Adding...' : `Add All (${includedCount})`}
+            {loading ? tIntelligence('addingContacts') : tIntelligence('addAll', { count: includedCount })}
           </button>
         </div>
       </div>

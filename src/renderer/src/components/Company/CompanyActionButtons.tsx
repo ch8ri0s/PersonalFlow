@@ -10,6 +10,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { Button } from '../../ui';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface CompanyActionButtonsProps {
   isAnalyzing: boolean;
@@ -34,6 +35,8 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
   onExtractFromContacts,
   onAutoExtract,
 }) => {
+  const { tCompanies, tCommon } = useTranslation();
+
   return (
     <div className="flex flex-col gap-3 mb-4">
       {/* Primary Actions */}
@@ -49,7 +52,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
           ) : (
             <RefreshCw className="w-4 h-4" />
           )}
-          {isAnalyzing ? 'Processing...' : 'Update Companies'}
+          {isAnalyzing ? tCompanies('processing') : tCompanies('updateCompanies')}
         </Button>
 
         <Button
@@ -60,7 +63,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
           size="sm"
         >
           <Zap className="w-4 h-4" />
-          Bulk Enhance
+          {tCompanies('bulkEnhance')}
         </Button>
 
         {onAutoExtract && (
@@ -72,7 +75,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
             size="sm"
           >
             <Plus className="w-4 h-4" />
-            Auto-Extract
+            {tCompanies('autoExtract')}
           </Button>
         )}
 
@@ -85,7 +88,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
             disabled={isAnalyzing}
           >
             <GitMerge className="w-4 h-4" />
-            {duplicatesCount} Duplicates
+            {tCompanies('duplicates', { count: duplicatesCount })}
           </Button>
         )}
       </div>
@@ -100,7 +103,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
           className="flex items-center gap-2 text-sm"
         >
           <Search className="w-3 h-3" />
-          Scan Duplicates
+          {tCompanies('scanDuplicates')}
         </Button>
 
         <Button
@@ -111,11 +114,11 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
           className="flex items-center gap-2 text-sm"
         >
           <Building2 className="w-3 h-3" />
-          Extract from Contacts
+          {tCompanies('extractFromContacts')}
         </Button>
 
         <div className="ml-auto text-xs text-muted-foreground">
-          {companiesCount} companies
+          {tCompanies('companies', { count: companiesCount })}
         </div>
       </div>
     </div>

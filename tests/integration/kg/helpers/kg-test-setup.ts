@@ -1,0 +1,362 @@
+/**
+ * Knowledge Graph Test Setup Helpers
+ * Provides utilities for setting up and tearing down KG integration tests
+ */
+
+import Database from 'better-sqlite3';
+import { EntityService } from '../../../../src/services/kg/EntityService';
+import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
+import { SearchService } from '../../../../src/services/kg/SearchService';
+import { ValidationService } from '../../../../src/services/kg/ValidationService';
+import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
+import { ContactWorkflowService } from '../../../../src/services/kg/workflows/ContactWorkflowService';
+import { ContactRelationService } from '../../../../src/services/kg/workflows/ContactRelationService';
+import { EntityMergeService } from '../../../../src/services/kg/workflows/EntityMergeService';
+import { BulkImportService } from '../../../../src/services/kg/workflows/BulkImportService';
+import { WorkflowExecutionService } from '../../../../src/services/kg/workflows/WorkflowExecutionService';
+
+// Full KG schema from migration
+export const KG_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS entities (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    name TEXT,
+    properties JSON,
+    embedding BLOB,
+    confidence REAL DEFAULT 1.0,
+    source TEXT,
+    is_current INTEGER DEFAULT 1,
+    valid_from DATETIME,
+    valid_to DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
+    created_by TEXT,
+    updated_by TEXT,
+    encrypted_properties TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS relations (
+    id TEXT PRIMARY KEY,
+    from_entity_id TEXT NOT NULL,
+    to_entity_id TEXT NOT NULL,
+    relation_type TEXT NOT NULL,
+    properties JSON,
+    confidence REAL DEFAULT 1.0,
+    source TEXT,
+    is_current INTEGER DEFAULT 1,
+    valid_from DATETIME,
+    valid_to DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
+    created_by TEXT,
+    updated_by TEXT,
+    FOREIGN KEY (from_entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+    FOREIGN KEY (to_entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS observations (
+    id TEXT PRIMARY KEY,
+    entity_id TEXT NOT NULL,
+    observed_at DATETIME NOT NULL,
+    observer_type TEXT NOT NULL,
+    observation_type TEXT NOT NULL,
+    data JSON,
+    confidence REAL DEFAULT 1.0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+
+  -- Core indexes
+  CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type);
+  CREATE INDEX IF NOT EXISTS idx_entities_name ON entities(name);
+  CREATE INDEX IF NOT EXISTS idx_entities_is_current ON entities(is_current);
+  CREATE INDEX IF NOT EXISTS idx_entities_deleted ON entities(deleted_at);
+
+  CREATE INDEX IF NOT EXISTS idx_relations_from ON relations(from_entity_id);
+  CREATE INDEX IF NOT EXISTS idx_relations_to ON relations(to_entity_id);
+  CREATE INDEX IF NOT EXISTS idx_relations_type ON relations(relation_type);
+
+  CREATE INDEX IF NOT EXISTS idx_observations_entity ON observations(entity_id);
+
+  -- Performance indexes
+  CREATE INDEX IF NOT EXISTS idx_entities_type_current_created
+  ON entities(type, is_current, created_at DESC)
+  WHERE is_current = 1 AND deleted_at IS NULL;
+
+  CREATE INDEX IF NOT EXISTS idx_relations_covering
+  ON relations(from_entity_id, relation_type, to_entity_id, created_at, properties)
+  WHERE deleted_at IS NULL;
+`;
+
+/**
+ * KG Test Environment
+ * Contains all services and database connection for integration tests
+ */
+export interface KGTestEnvironment {
+  db: Database.Database;
+  dbService: any;
+  entityService: EntityService;
+  relationshipService: RelationshipService;
+  searchService: SearchService;
+  contactWorkflowService: ContactWorkflowService;
+  entityMergeService: EntityMergeService;
+  bulkImportService: BulkImportService;
+  workflowExecutionService: WorkflowExecutionService;
+}
+
+/**
+ * Setup KG test environment with in-memory database
+ */
+export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
+  // Create in-memory database with foreign keys enabled
+  // Note: better-sqlite3 requires foreign_keys to be set immediately after connection
+  const db = new Database(':memory:');
+
+  // CRITICAL: Enable foreign key constraints using exec() before ANY other operations
+  db.exec('PRAGMA foreign_keys = ON;');
+
+  // Apply full KG schema
+  db.exec(KG_SCHEMA);
+
+  // Create database service wrapper with all required methods
+  const dbService = {
+    db,
+    isConnected: () => true,
+    initialize: async () => {},
+    close: async () => {},
+    shutdown: async () => {},
+    // Transaction management methods for TransactionManager
+    beginTransaction: () => db.prepare('BEGIN TRANSACTION').run(),
+    commit: () => db.prepare('COMMIT').run(),
+    rollback: () => db.prepare('ROLLBACK').run(),
+    withTransaction: (fn: () => any) => {
+      try {
+        db.prepare('BEGIN TRANSACTION').run();
+        const result = fn();
+        db.prepare('COMMIT').run();
+        return result;
+      } catch (error) {
+        db.prepare('ROLLBACK').run();
+        throw error;
+      }
+    },
+    run: (sql: string) => db.prepare(sql).run(),
+    get: (sql: string) => db.prepare(sql).get(),
+  };
+
+  // Initialize core KG services
+  const entityService = new EntityService(dbService);
+  await entityService.initialize();
+
+  const relationshipService = new RelationshipService(dbService);
+  await relationshipService.initialize();
+
+  const searchService = new SearchService(dbService);
+  await searchService.initialize();
+
+  // Initialize supporting services
+  const validationService = new ValidationService();
+  const transactionManager = new TransactionManager(dbService);
+
+  // Initialize ContactRelationService for contact workflow operations
+  const contactRelationService = new ContactRelationService(
+    dbService,
+    entityService,
+    relationshipService,
+    searchService
+  );
+  await contactRelationService.initialize();
+
+  // Initialize workflow services with all required dependencies
+  const contactWorkflowService = new ContactWorkflowService(
+    dbService,
+    entityService,
+    relationshipService,
+    searchService,
+    validationService,
+    transactionManager,
+    contactRelationService
+  );
+  await contactWorkflowService.initialize();
+
+  const entityMergeService = new EntityMergeService(
+    dbService,
+    entityService,
+    relationshipService,
+    searchService,
+    transactionManager
+  );
+  await entityMergeService.initialize();
+
+  const bulkImportService = new BulkImportService(
+    dbService,
+    entityService,
+    relationshipService,
+    searchService,
+    transactionManager
+  );
+  await bulkImportService.initialize();
+
+  const workflowExecutionService = new WorkflowExecutionService(
+    dbService,
+    entityService,
+    relationshipService,
+    searchService,
+    transactionManager
+  );
+  await workflowExecutionService.initialize();
+
+  return {
+    db,
+    dbService,
+    entityService,
+    relationshipService,
+    searchService,
+    contactWorkflowService,
+    entityMergeService,
+    bulkImportService,
+    workflowExecutionService,
+  };
+}
+
+/**
+ * Teardown KG test environment
+ */
+export async function teardownKGTestEnvironment(
+  env: KGTestEnvironment
+): Promise<void> {
+  // Shutdown services
+  await env.workflowExecutionService?.shutdown?.();
+  await env.bulkImportService?.shutdown?.();
+  await env.entityMergeService?.shutdown?.();
+  await env.contactWorkflowService?.shutdown?.();
+  await env.searchService?.shutdown?.();
+  await env.relationshipService?.shutdown?.();
+  await env.entityService?.shutdown?.();
+
+  // Close database
+  env.db.close();
+}
+
+/**
+ * Clean all KG tables
+ */
+export function cleanKGTables(db: Database.Database): void {
+  db.prepare('DELETE FROM observations').run();
+  db.prepare('DELETE FROM relations').run();
+  db.prepare('DELETE FROM entities').run();
+}
+
+/**
+ * Get entity count by type
+ */
+export function getEntityCount(
+  db: Database.Database,
+  type?: string
+): number {
+  if (type) {
+    const result = db.prepare('SELECT COUNT(*) as count FROM entities WHERE type = ?').get(type) as any;
+    return result?.count ?? 0;
+  }
+  const result = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+  return result?.count ?? 0;
+}
+
+/**
+ * Get relation count by type
+ */
+export function getRelationCount(
+  db: Database.Database,
+  relationType?: string
+): number {
+  if (relationType) {
+    const result = db
+      .prepare('SELECT COUNT(*) as count FROM relations WHERE relation_type = ? AND is_current = 1')
+      .get(relationType) as any;
+    return result?.count ?? 0;
+  }
+  const result = db.prepare('SELECT COUNT(*) as count FROM relations WHERE is_current = 1').get() as any;
+  return result?.count ?? 0;
+}
+
+/**
+ * Get all entities of a specific type
+ */
+export function getAllEntitiesByType(
+  db: Database.Database,
+  type: string
+): any[] {
+  return db.prepare('SELECT * FROM entities WHERE type = ?').all(type);
+}
+
+/**
+ * Get all relations for an entity
+ */
+export function getAllRelationsForEntity(
+  db: Database.Database,
+  entityId: string
+): any[] {
+  return db
+    .prepare(
+      'SELECT * FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1'
+    )
+    .all(entityId, entityId);
+}
+
+/**
+ * Verify foreign key constraints are enabled
+ */
+export function verifyForeignKeysEnabled(db: Database.Database): boolean {
+  const result = db.pragma('foreign_keys') as any[];
+  return result.length > 0 && result[0].foreign_keys === 1;
+}
+
+/**
+ * Get performance stats for a database
+ */
+export function getDatabaseStats(db: Database.Database): {
+  entityCount: number;
+  relationCount: number;
+  observationCount: number;
+  entityTypes: Record<string, number>;
+  relationTypes: Record<string, number>;
+} {
+  const entityCountResult = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+  const entityCount = entityCountResult?.count ?? 0;
+
+  const relationCountResult = db.prepare('SELECT COUNT(*) as count FROM relations').get() as any;
+  const relationCount = relationCountResult?.count ?? 0;
+
+  const observationCountResult = db.prepare('SELECT COUNT(*) as count FROM observations').get() as any;
+  const observationCount = observationCountResult?.count ?? 0;
+
+  // Get entity type distribution
+  const entityTypeRows = db
+    .prepare('SELECT type, COUNT(*) as count FROM entities GROUP BY type')
+    .all() as any[];
+  const entityTypes: Record<string, number> = {};
+  entityTypeRows.forEach((row) => {
+    entityTypes[row.type] = row.count;
+  });
+
+  // Get relation type distribution
+  const relationTypeRows = db
+    .prepare(
+      'SELECT relation_type, COUNT(*) as count FROM relations GROUP BY relation_type'
+    )
+    .all() as any[];
+  const relationTypes: Record<string, number> = {};
+  relationTypeRows.forEach((row) => {
+    relationTypes[row.relation_type] = row.count;
+  });
+
+  return {
+    entityCount,
+    relationCount,
+    observationCount,
+    entityTypes,
+    relationTypes,
+  };
+}

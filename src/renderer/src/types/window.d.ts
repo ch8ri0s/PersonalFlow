@@ -8,6 +8,7 @@ interface ServiceResult<T = any> {
   success: boolean;
   data?: T;
   error?: string;
+  code?: string;
 }
 
 // Service readiness status
@@ -53,6 +54,9 @@ interface EntityOperations {
   getByType: (params: {
     type: string;
     filters?: any;
+    sort?: any;
+    limit?: number;
+    offset?: number;
   }) => Promise<ServiceResult>;
   query: (params: {
     type?: string;
@@ -60,6 +64,10 @@ interface EntityOperations {
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult>;
+  navigation: (params: {
+    currentId: string;
+    type?: string;
+  }) => Promise<ServiceResult<{ previousId?: string; nextId?: string }>>;
 }
 
 // Relationship operations
@@ -308,10 +316,16 @@ interface KGApi {
   [key: string]: any;
 }
 
+// Electron API for connector operations
+interface ElectronConnectorAPI {
+  invoke: (channel: string, params?: any) => Promise<any>;
+}
+
 // Declare window interface - Pure KG-first
 declare global {
   interface Window {
     kg: KGApi;
+    electron: ElectronConnectorAPI;
   }
 }
 

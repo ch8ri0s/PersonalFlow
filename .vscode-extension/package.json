@@ -1,0 +1,97 @@
+{
+  "name": "personalflow-dev-tools",
+  "displayName": "PersonalFlow Developer Tools",
+  "description": "Development tools and snippets for PersonalFlow CRM",
+  "version": "0.1.0",
+  "publisher": "personalflow",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Snippets",
+    "Other"
+  ],
+  "keywords": [
+    "personalflow",
+    "crm",
+    "knowledge-graph",
+    "electron",
+    "development"
+  ],
+  "activationEvents": [],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "personalflow.generateService",
+        "title": "PersonalFlow: Generate Service"
+      },
+      {
+        "command": "personalflow.generateEntity",
+        "title": "PersonalFlow: Generate Entity"
+      },
+      {
+        "command": "personalflow.generateHandler",
+        "title": "PersonalFlow: Generate IPC Handler"
+      },
+      {
+        "command": "personalflow.generateMigration",
+        "title": "PersonalFlow: Generate Migration"
+      },
+      {
+        "command": "personalflow.generateTest",
+        "title": "PersonalFlow: Generate Test"
+      },
+      {
+        "command": "personalflow.runSeeder",
+        "title": "PersonalFlow: Run Database Seeder"
+      },
+      {
+        "command": "personalflow.startProxy",
+        "title": "PersonalFlow: Start Dev Proxy"
+      },
+      {
+        "command": "personalflow.openDocs",
+        "title": "PersonalFlow: Open Documentation"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "typescript",
+        "path": "./snippets/typescript.json"
+      },
+      {
+        "language": "typescriptreact",
+        "path": "./snippets/react.json"
+      }
+    ],
+    "configuration": {
+      "title": "PersonalFlow",
+      "properties": {
+        "personalflow.autoImport": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically add imports for PersonalFlow services"
+        },
+        "personalflow.snippetsEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable PersonalFlow code snippets"
+        },
+        "personalflow.proxyPort": {
+          "type": "number",
+          "default": 3100,
+          "description": "Port for development proxy server"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "vsce package",
+    "publish": "vsce publish"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.75.0",
+    "@vscode/vsce": "^2.22.0"
+  }
+}

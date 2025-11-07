@@ -32,6 +32,9 @@ interface Contact {
   id: string;
   first_name: string;
   last_name?: string;
+  displayName?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   phone?: string;
   job_title?: string;
@@ -93,14 +96,20 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
   };
 
   const getContactInitials = (contact: Contact): string => {
-    const firstName = contact.first_name || '';
-    const lastName = contact.last_name || '';
+    // Support both snake_case (backend) and camelCase (frontend)
+    const firstName = (contact as any).first_name || contact.firstName || '';
+    const lastName = (contact as any).last_name || contact.lastName || '';
     return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
   };
 
   const getContactDisplayName = (contact: Contact): string => {
-    const firstName = contact.first_name || '';
-    const lastName = contact.last_name || '';
+    // Prefer displayName (from entity.name)
+    if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
+      return contact.displayName;
+    }
+    // Support both snake_case (backend) and camelCase (frontend)
+    const firstName = (contact as any).first_name || contact.firstName || '';
+    const lastName = (contact as any).last_name || contact.lastName || '';
     return `${firstName} ${lastName}`.trim() || 'Unknown Contact';
   };
 

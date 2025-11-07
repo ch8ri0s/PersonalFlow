@@ -8,12 +8,14 @@ import { EntityRepository } from './EntityRepository';
 import { RelationRepository } from './RelationRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
+import { IVectorRepository } from './interfaces/IVectorRepository';
 import { logger } from '../utils/logger';
 
 export class RepositoryManager {
   private db: DatabaseService;
   private entityRepository?: IEntityRepository;
   private relationRepository?: IRelationRepository;
+  private vectorRepository?: IVectorRepository;
   private initialized = false;
 
   constructor(db: DatabaseService) {
@@ -67,6 +69,15 @@ export class RepositoryManager {
   }
 
   /**
+   * Get vector repository
+   * Returns null if vector search is not available (graceful degradation)
+   */
+  getVectorRepository(): IVectorRepository | null {
+    this.ensureInitialized();
+    return this.vectorRepository || null;
+  }
+
+  /**
    * Get all performance metrics from repositories
    */
   getAllPerformanceMetrics() {
@@ -78,6 +89,10 @@ export class RepositoryManager {
 
     if (this.relationRepository) {
       metrics.relation = this.relationRepository.getPerformanceMetrics();
+    }
+
+    if (this.vectorRepository) {
+      metrics.vector = this.vectorRepository.getPerformanceMetrics();
     }
 
     return metrics;
@@ -93,6 +108,10 @@ export class RepositoryManager {
 
     if (this.relationRepository) {
       this.relationRepository.resetPerformanceMetrics();
+    }
+
+    if (this.vectorRepository) {
+      this.vectorRepository.resetPerformanceMetrics();
     }
   }
 
@@ -110,6 +129,7 @@ export class RepositoryManager {
     this.initialized = false;
     this.entityRepository = undefined;
     this.relationRepository = undefined;
+    this.vectorRepository = undefined;
     logger.info('RepositoryManager shutdown completed');
   }
 

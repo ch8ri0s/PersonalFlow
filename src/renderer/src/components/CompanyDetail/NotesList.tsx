@@ -76,7 +76,8 @@ export const NotesList: React.FC<NotesListProps> = ({
           {t('companies.notes.addFirstNote')}
         </p>
         {onAddNote && (
-          <Button variant="outline" size="sm" onClick={onAddNote} aria-label="Add your first note">
+          <Button variant="outline" size="sm" onClick={onAddNote}
+aria-label="Add your first note">
             <FileText className="mr-2 h-4 w-4" aria-hidden="true" />
             {t('companies.addNote')}
           </Button>

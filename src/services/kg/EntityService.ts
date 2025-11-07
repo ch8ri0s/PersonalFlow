@@ -1,14 +1,28 @@
 /* eslint-disable max-lines-per-function */
+/* eslint-disable max-lines */
+/* eslint-disable complexity */
+/* eslint-disable max-nested-callbacks */
+/* eslint-disable no-console */
+/* eslint-disable security/detect-object-injection */
+/* eslint-disable sonarjs/cognitive-complexity */
+/* global performance, setImmediate */
 // EntityService requires comprehensive entity operations in a single file
 // TODO: Consider refactoring into smaller focused services following SOLID principles
 
 import { BaseService } from '../BaseService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
+import type { IEntityEmbeddingService } from './interfaces/IEntityEmbeddingService';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { ValidationService } from './ValidationService';
 import { LRUCache } from 'lru-cache';
 import { RequestContext } from '../../types/RequestContext';
+import { EventEmitter } from 'events';
+
+// Import metrics and logging
+import { trackKGOperation, trackCacheMetrics } from '../../utils/metrics';
+import { logService, structuredLogger } from '../../utils/logging';
+import { logger } from '../../utils/logger';
 
 // Entity types following KG architecture
 export type EntityType =
@@ -48,12 +62,9 @@ export interface Entity {
   // Knowledge Graph metadata
   confidence?: number;
   source?: string;
-  source_metadata?: Record<string, any>;
 
   // Encryption
-  is_encrypted?: boolean;
-  encryption_key_id?: string;
-  encrypted_properties?: Buffer;
+  encrypted_properties?: string;  // TEXT in DB, not Buffer
 
   // Temporal
   valid_from?: Date;
@@ -115,6 +126,8 @@ export interface QueryEntityOptions {
   is_current?: boolean;
   limit?: number;
   offset?: number;
+  orderBy?: string;
+  orderDirection?: 'asc' | 'desc';
 }
 
 export interface ContactListItem {
@@ -171,11 +184,15 @@ export interface ContactListOptions {
 export class EntityService extends BaseService {
   private validationService: ValidationService;
   private stmtCache: Map<string, any> = new Map();
+  private entityEmbeddingService?: IEntityEmbeddingService;
 
   // Application-level LRU cache for entities
   private entityCache: LRUCache<string, Entity>;
   private cacheHits = 0;
   private cacheMisses = 0;
+
+  // Phase 1D: Event emitter for embedding generation
+  private eventEmitter: EventEmitter;
 
   // Security allowlists for dynamic SQL components
   private readonly allowedJsonPaths = new Set([
@@ -226,9 +243,10 @@ export class EntityService extends BaseService {
     'confidence',
   ]);
 
-  constructor(db: DatabaseService) {
+  constructor(db: DatabaseService, entityEmbeddingService?: IEntityEmbeddingService) {
     super('EntityService', db);
     this.validationService = new ValidationService();
+    this.entityEmbeddingService = entityEmbeddingService;
 
     // Configure LRU cache
     this.entityCache = new LRUCache({
@@ -237,6 +255,10 @@ export class EntityService extends BaseService {
       updateAgeOnGet: true, // Reset TTL on access
       allowStale: false, // Don't return expired entries
     });
+
+    // Phase 1D: Initialize event emitter
+    this.eventEmitter = new EventEmitter();
+    this.eventEmitter.setMaxListeners(20); // Allow multiple listeners
   }
 
   protected async initializeService(): Promise<void> {
@@ -245,13 +267,39 @@ export class EntityService extends BaseService {
   }
 
   /**
+   * Set the entity embedding service (post-initialization injection)
+   * Used to resolve circular dependency between EntityService and EntityEmbeddingService
+   */
+  setEntityEmbeddingService(service: IEntityEmbeddingService): void {
+    if (this.entityEmbeddingService) {
+      logger.warn('EntityEmbeddingService already set, overwriting');
+    }
+    this.entityEmbeddingService = service;
+    logger.info('EntityEmbeddingService injected into EntityService');
+  }
+
+  /**
+   * Phase 1D: Register event listener for embedding events
+   */
+  onEntityEvent(event: 'created' | 'updated', handler: (entity: Entity | any) => void): void {
+    this.eventEmitter.on(`entity:${event}`, handler);
+  }
+
+  /**
+   * Phase 1D: Remove event listener
+   */
+  offEntityEvent(event: 'created' | 'updated', handler: (entity: Entity | any) => void): void {
+    this.eventEmitter.off(`entity:${event}`, handler);
+  }
+
+  /**
    * Get or create a prepared statement with caching
    * @param sql SQL query string (used as cache key)
    * @returns Prepared statement
    */
-  private prepare(sql: string): any {
+  private prepare(sql: string): import('better-sqlite3').Statement {
     if (!this.stmtCache.has(sql)) {
-      const stmt = (this.db as any).db.prepare(sql);
+      const stmt = this.db.db.prepare(sql);
       this.stmtCache.set(sql, stmt);
     }
     return this.stmtCache.get(sql)!;
@@ -292,6 +340,20 @@ export class EntityService extends BaseService {
     const reqContext =
       context || this.createDefaultContext('createEntity', options.userId);
 
+    // Log operation start
+    logService.debug('Creating entity', reqContext, {
+      service: 'EntityService',
+      operation: 'createEntity',
+      entityType: options.type,
+      metadata: {
+        hasName: !!options.name,
+        dataSize: JSON.stringify(options.data).length,
+        source: options.source || 'manual',
+      },
+    });
+
+    const startTime = performance.now();
+
     return this.withRetryAndContext(
       async () => {
         // Validate and sanitize input data
@@ -300,9 +362,9 @@ export class EntityService extends BaseService {
           options.data
         );
 
-        if (!validationResult.isValid) {
+        if (!validationResult.success) {
           throw new Error(
-            `Entity validation failed: ${validationResult.errors.map((e) => e.message).join(', ')}`
+            `Entity validation failed: ${validationResult.error || 'Unknown validation error'}`
           );
         }
 
@@ -327,8 +389,8 @@ export class EntityService extends BaseService {
           is_current: true,
           created_at: now,
           updated_at: now,
-          created_by: options.userId,
-          updated_by: options.userId,
+          created_by: options.userId || undefined,
+          updated_by: options.userId || undefined,
         };
 
         // Insert into database using cached prepared statement
@@ -352,12 +414,49 @@ export class EntityService extends BaseService {
           entity.is_current ? 1 : 0,
           entity.created_at?.toISOString() || new Date().toISOString(),
           entity.updated_at?.toISOString() || new Date().toISOString(),
-          entity.created_by,
-          entity.updated_by
+          entity.created_by ?? null,
+          entity.updated_by ?? null
         );
 
         // Populate cache after successful insert
         this.entityCache.set(entity.id, entity);
+
+        // ✅ Phase 1D: Emit event for background embedding generation (non-blocking)
+        // Transaction is COMPLETE before this happens
+        setImmediate(() => {
+          this.eventEmitter.emit('entity:created', entity);
+
+          logger.debug('Entity creation event emitted', {
+            entityId: entity.id,
+            entityType: entity.type,
+          });
+        });
+
+        // Note: Entity creation completes immediately without waiting for embeddings
+        // EmbeddingService will handle generation asynchronously via event listener
+
+        const duration = performance.now() - startTime;
+
+        // Track KG-specific metrics
+        trackKGOperation('create', options.type, duration);
+
+        // Track cache metrics
+        const hitRate = this.cacheHits / (this.cacheHits + this.cacheMisses || 1);
+        trackCacheMetrics('EntityService', this.entityCache.size, hitRate);
+
+        // Log successful creation
+        logService.info('Entity created successfully', reqContext, {
+          service: 'EntityService',
+          operation: 'createEntity',
+          entityId: entity.id,
+          entityType: entity.type,
+          performance: { duration },
+          metadata: {
+            cached: true,
+            cacheSize: this.entityCache.size,
+            embeddingGenerated: !!entity.embedding,
+          },
+        });
 
         return entity;
       },
@@ -377,25 +476,43 @@ export class EntityService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
+        const startTime = performance.now();
+
         // Check cache first
         const cached = this.entityCache.get(id);
         if (cached) {
           this.cacheHits++;
+
+          // Log cache hit
+          logService.debug('Entity cache hit', reqContext, {
+            service: 'EntityService',
+            operation: 'getEntity',
+            entityId: id,
+            metadata: {
+              cacheHit: true,
+              hitRate: this.cacheHits / (this.cacheHits + this.cacheMisses),
+            },
+          });
+
           return cached;
         }
 
         this.cacheMisses++;
 
-        // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current condition in WHERE clause
-        // Solution: Query without is_current filter, then filter in application code
+        // FIX: Add is_current to WHERE clause - database handles filtering
         const stmt = this.prepare(`
-        SELECT * FROM entities WHERE id = ?
+        SELECT * FROM entities WHERE id = ? AND is_current = 1
       `);
 
         const row = stmt.get(id) as any;
 
-        // Application-level filtering for is_current
-        if (!row || row.is_current !== 1) {
+        // No need for application-level filtering - database does it
+        if (!row) {
+          logService.debug('Entity not found', reqContext, {
+            service: 'EntityService',
+            operation: 'getEntity',
+            entityId: id,
+          });
           return null;
         }
 
@@ -403,6 +520,27 @@ export class EntityService extends BaseService {
 
         // Store in cache
         this.entityCache.set(id, entity);
+
+        const duration = performance.now() - startTime;
+
+        // Track KG operation
+        trackKGOperation('query', entity.type, duration);
+
+        // Track cache metrics
+        const hitRate = this.cacheHits / (this.cacheHits + this.cacheMisses || 1);
+        trackCacheMetrics('EntityService', this.entityCache.size, hitRate);
+
+        logService.debug('Entity fetched from database', reqContext, {
+          service: 'EntityService',
+          operation: 'getEntity',
+          entityId: id,
+          entityType: entity.type,
+          performance: { duration },
+          metadata: {
+            cacheHit: false,
+            addedToCache: true,
+          },
+        });
 
         return entity;
       },
@@ -480,11 +618,12 @@ export class EntityService extends BaseService {
    */
   private async fetchEntityChunk(ids: string[]): Promise<Entity[]> {
     // Build SQL query with IN clause
-    // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
+    // FIX: Add is_current to WHERE clause - database handles filtering
     const placeholders = ids.map(() => '?').join(',');
     const query = `
       SELECT * FROM entities
       WHERE id IN (${placeholders})
+        AND is_current = 1
       ORDER BY created_at DESC
     `;
 
@@ -493,14 +632,9 @@ export class EntityService extends BaseService {
     const rows = stmt.all(...ids) as any[];
 
     // Convert rows to entities and populate cache
-    // Apply application-level filtering for is_current
+    // No need for application-level filtering - database does it
     const entities: Entity[] = [];
     for (const row of rows) {
-      // Filter out deleted entities
-      if (row.is_current !== 1) {
-        continue;
-      }
-
       const entity = this.rowToEntity(row);
       entities.push(entity);
 
@@ -526,55 +660,65 @@ export class EntityService extends BaseService {
     const reqContext =
       context || this.createDefaultContext('updateEntity', options.userId);
 
+    logService.debug('Updating entity', reqContext, {
+      service: 'EntityService',
+      operation: 'updateEntity',
+      entityId: options.id,
+      metadata: {
+        hasNameUpdate: !!options.name,
+        hasDataUpdate: !!options.data,
+      },
+    });
+
     return this.withRetryAndContext(
       async () => {
-        const db = (this.db as any).db;
+        const startTime = performance.now();
+        const db = this.db.db;
 
-        // ✅ Use transaction for atomicity
+        // 1. Fetch existing entity BEFORE transaction
+        const sql = 'SELECT * FROM entities WHERE id = ? AND is_current = 1';
+        const stmt = db.prepare(sql);
+        const existingRow = stmt.get(options.id) as any;
+
+        // No need for application-level filtering - database does it
+        if (!existingRow) {
+          throw new Error(`Entity ${options.id} not found`);
+        }
+
+        const existing = this.rowToEntity(existingRow);
+        const now = new Date();
+
+        // 2. Deep merge updated data with existing properties
+        const updatedData = options.data
+          ? this.mergeEntityData(existing.properties, options.data)
+          : existing.properties;
+
+        // 3. Validate FINAL merged data BEFORE transaction
+        const validationResult = await this.validationService.validateEntity(
+          existing.type,
+          updatedData
+        );
+
+        if (!validationResult.success) {
+          throw new Error(
+            `Entity validation failed: ${validationResult.error || 'Unknown validation error'}`
+          );
+        }
+
+        // 4. Prepare sanitized data and name BEFORE transaction
+        const sanitizedData = this.validationService.sanitizeEntityData(
+          existing.type,
+          updatedData
+        );
+
+        const updatedName =
+          options.name ||
+          this.extractEntityName(existing.type, sanitizedData);
+
+        // ✅ Use transaction for atomicity - UPDATE ONLY
         try {
           return db.transaction(() => {
-            // 1. Fetch existing entity - WORKAROUND: better-sqlite3 bug with is_current in SELECT WHERE
-            const sql = 'SELECT * FROM entities WHERE id = ?';
-            const stmt = db.prepare(sql);  // Bypass cache
-            const existingRow = stmt.get(options.id) as any;
-
-            // Application-level filtering for is_current
-            if (!existingRow || existingRow.is_current !== 1) {
-              throw new Error(`Entity ${options.id} not found`);
-            }
-
-          const existing = this.rowToEntity(existingRow);
-          const now = new Date();
-
-          // 2. Deep merge updated data with existing properties
-          const updatedData = options.data
-            ? this.mergeEntityData(existing.properties, options.data)
-            : existing.properties;
-
-          // 3. Validate FINAL merged data (synchronous - no await)
-          const validationResult = this.validationService.validateEntity(
-            existing.type,
-            updatedData
-          );
-
-          if (!validationResult.isValid) {
-            throw new Error(
-              `Entity validation failed: ${validationResult.errors.map((e) => e.message).join(', ')}`
-            );
-          }
-
-          // 4. Sanitize merged data (synchronous - no await)
-          const sanitizedData = this.validationService.sanitizeEntityData(
-            existing.type,
-            updatedData
-          );
-
-          // 5. Extract updated name from sanitized data if not explicitly provided
-          const updatedName =
-            options.name ||
-            this.extractEntityName(existing.type, sanitizedData);
-
-          // 6. Update entity - WORKAROUND: Remove is_current from WHERE due to better-sqlite3 bug
+          // 5. Update entity - WORKAROUND: Remove is_current from WHERE due to better-sqlite3 bug
           // We already validated is_current in step 1 with application-level filtering
           const updateSql = `
             UPDATE entities
@@ -610,12 +754,12 @@ export class EntityService extends BaseService {
           // 7. ✅ Invalidate cache BEFORE fetching updated data
           this.entityCache.delete(options.id);
 
-          // 8. Query updated entity - WORKAROUND: better-sqlite3 bug with is_current in SELECT WHERE
-          const fetchStmt = db.prepare('SELECT * FROM entities WHERE id = ?');
+          // 8. Query updated entity - FIX: Add is_current to WHERE clause
+          const fetchStmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
           const updatedRow = fetchStmt.get(options.id) as any;
 
-          // Application-level filtering for is_current
-          if (!updatedRow || updatedRow.is_current !== 1) {
+          // No need for application-level filtering - database does it
+          if (!updatedRow) {
             throw new Error(`Entity ${options.id} not found after update`);
           }
 
@@ -623,6 +767,25 @@ export class EntityService extends BaseService {
 
           // 9. ✅ Repopulate cache with fresh data
           this.entityCache.set(options.id, updatedEntity);
+
+          // ✅ Phase 1D: Emit event for background embedding regeneration (non-blocking)
+          // Transaction is COMPLETE before this happens
+          if (options.data) {
+            setImmediate(() => {
+              this.eventEmitter.emit('entity:updated', { entity: updatedEntity, oldEntity: existing });
+
+              logger.debug('Entity update event emitted', {
+                entityId: updatedEntity.id,
+                entityType: updatedEntity.type,
+              });
+            });
+          }
+
+          // Note: Entity update completes immediately without waiting for embeddings
+          // EmbeddingService will check if regeneration needed and handle asynchronously
+
+          // Track KG operation
+          trackKGOperation('update', updatedEntity.type, performance.now() - startTime);
 
           // 10. ✅ Refresh contact list cache if Contact entity (async, non-blocking)
           if (updatedEntity.type === 'Contact') {
@@ -640,10 +803,31 @@ export class EntityService extends BaseService {
             });
           }
 
+          logService.info('Entity updated successfully', reqContext, {
+            service: 'EntityService',
+            operation: 'updateEntity',
+            entityId: updatedEntity.id,
+            entityType: updatedEntity.type,
+            metadata: {
+              cacheInvalidated: true,
+              embeddingRegenerated: !!updatedEntity.embedding,
+            },
+          });
+
             return updatedEntity;
           })(); // CRITICAL: Call transaction immediately
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : String(error);
+
+          structuredLogger.error('Failed to update entity', reqContext, {
+            error: error as Error,
+            service: 'EntityService',
+            operation: 'updateEntity',
+            context: {
+              entityId: options.id,
+            },
+          });
+
           console.error('updateEntity transaction failed:', errorMsg, error);
           throw error;
         }
@@ -698,9 +882,26 @@ export class EntityService extends BaseService {
     const reqContext =
       context || this.createDefaultContext('deleteEntity', userId);
 
+    // Log deletion attempt (important for audit)
+    logService.warn('Deleting entity', reqContext, {
+      service: 'EntityService',
+      operation: 'deleteEntity',
+      entityId: id,
+      metadata: {
+        action: 'delete',
+        irreversible: true,
+      },
+    });
+
+    const startTime = performance.now();
+
     return this.withRetryAndContext(
       async () => {
-        const db = (this.db as any).db;
+        const db = this.db.db;
+
+        // Get entity type before deletion
+        const entity = this.entityCache.get(id);
+        const entityType = entity?.type || 'Unknown';
 
         // ✅ Use transaction for atomicity
         return db.transaction(() => {
@@ -727,16 +928,29 @@ export class EntityService extends BaseService {
           const relationStmt = this.prepare(`
             UPDATE relations
             SET
-              is_current = 0,
+              is_current = ?,
               valid_to = ?,
               updated_at = ?
             WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
           `);
 
-          relationStmt.run(now, now, id, id);
+          relationStmt.run(0, now, now, id, id);
 
           // ✅ Invalidate entity cache after successful delete
           this.entityCache.delete(id);
+
+          const duration = performance.now() - startTime;
+
+          // Track KG operation
+          trackKGOperation('delete', entityType as EntityType, duration);
+
+          logService.info('Entity deleted successfully', reqContext, {
+            service: 'EntityService',
+            operation: 'deleteEntity',
+            entityId: id,
+            entityType,
+            performance: { duration },
+          });
         })(); // CRITICAL: Call transaction immediately
       },
       'deleteEntity',
@@ -751,7 +965,7 @@ export class EntityService extends BaseService {
     options: QueryEntityOptions
   ): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
-      // eslint-disable-next-line complexity
+       
       async () => {
         // Validate pagination parameters
         const paginationResult = this.validationService.validatePagination(
@@ -759,9 +973,9 @@ export class EntityService extends BaseService {
           options.offset
         );
 
-        if (!paginationResult.isValid) {
+        if (!paginationResult.success) {
           throw new Error(
-            `Pagination validation failed: ${paginationResult.errors.map((e) => e.message).join(', ')}`
+            `Pagination validation failed: ${paginationResult.error || 'Unknown validation error'}`
           );
         }
 
@@ -802,7 +1016,24 @@ export class EntityService extends BaseService {
           }
         }
 
-        query += ' ORDER BY created_at DESC';
+        // Add ORDER BY clause with security validation
+        const orderBy = options.orderBy || 'created_at';
+        const orderDirection = options.orderDirection || 'desc';
+
+        // SECURITY: Allowlist of valid column names to prevent SQL injection
+        const ALLOWED_ORDER_COLUMNS = new Set([
+          'id', 'type', 'name', 'created_at', 'updated_at', 'confidence', 'source'
+        ]);
+
+        if (!ALLOWED_ORDER_COLUMNS.has(orderBy)) {
+          throw new Error(`Invalid ORDER BY column: ${orderBy}. Only allowed columns can be used for sorting.`);
+        }
+
+        if (orderDirection !== 'asc' && orderDirection !== 'desc') {
+          throw new Error(`Invalid ORDER BY direction: ${orderDirection}. Must be 'asc' or 'desc'.`);
+        }
+
+        query += ` ORDER BY ${orderBy} ${orderDirection.toUpperCase()}`;
 
         query += ' LIMIT ?';
         params.push(limit);
@@ -881,18 +1112,18 @@ export class EntityService extends BaseService {
   ): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
       async () => {
-        const db = (this.db as any).db;
+        const db = this.db.db;
 
-        // Step 1: Validate ALL entities BEFORE transaction (validation is synchronous)
+        // Step 1: Validate ALL entities BEFORE transaction
         for (const entityOptions of entities) {
-          const validationResult = this.validationService.validateEntity(
+          const validationResult = await this.validationService.validateEntity(
             entityOptions.type,
             entityOptions.data
           );
 
-          if (!validationResult.isValid) {
+          if (!validationResult.success) {
             throw new Error(
-              `Entity validation failed for ${entityOptions.type}: ${validationResult.errors.map((e) => e.message).join(', ')}`
+              `Entity validation failed for ${entityOptions.type}: ${validationResult.error || 'Unknown validation error'}`
             );
           }
         }
@@ -1003,9 +1234,9 @@ export class EntityService extends BaseService {
           options.offset
         );
 
-        if (!paginationResult.isValid) {
+        if (!paginationResult.success) {
           throw new Error(
-            `Pagination validation failed: ${paginationResult.errors.map((e) => e.message).join(', ')}`
+            `Pagination validation failed: ${paginationResult.error || 'Unknown validation error'}`
           );
         }
 
@@ -1406,7 +1637,7 @@ export class EntityService extends BaseService {
 
   // Helper methods
 
-  // eslint-disable-next-line complexity
+   
   private extractEntityName(
     type: EntityType,
     data: Record<string, any>
@@ -1445,11 +1676,6 @@ export class EntityService extends BaseService {
       embedding: row.embedding,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
-      is_encrypted: Boolean(row.is_encrypted),
-      encryption_key_id: row.encryption_key_id,
       encrypted_properties: row.encrypted_properties,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
@@ -1494,6 +1720,86 @@ export class EntityService extends BaseService {
     });
   }
 
+  /**
+   * Get navigation info for an entity (previous and next IDs)
+   * Optimized for cursor-based navigation without loading all entities
+   */
+  async getEntityNavigation(
+    currentId: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
+    return safeExecute(
+      async () => {
+        const startTime = performance.now();
+
+        // Get current entity to determine its type if not provided
+        let type = entityType;
+        if (!type) {
+          const currentEntity = await this.getEntity(currentId);
+          if (!currentEntity.success || !currentEntity.data) {
+            return { previousId: undefined, nextId: undefined };
+          }
+          type = currentEntity.data.type;
+        }
+
+        // Get previous entity ID (ordered by created_at DESC, then by id for consistency)
+        const prevStmt = this.prepare(`
+          SELECT id FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND (created_at < (SELECT created_at FROM entities WHERE id = ?)
+                 OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id < ?))
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1
+        `);
+
+        const prevRow = prevStmt.get(type, currentId, currentId, currentId) as any;
+        const previousId = prevRow?.id;
+
+        // Get next entity ID (ordered by created_at ASC, then by id for consistency)
+        const nextStmt = this.prepare(`
+          SELECT id FROM entities
+          WHERE type = ?
+            AND is_current = 1
+            AND (created_at > (SELECT created_at FROM entities WHERE id = ?)
+                 OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id > ?))
+          ORDER BY created_at ASC, id ASC
+          LIMIT 1
+        `);
+
+        const nextRow = nextStmt.get(type, currentId, currentId, currentId) as any;
+        const nextId = nextRow?.id;
+
+        const duration = performance.now() - startTime;
+
+        // Track navigation query performance as a query operation
+        trackKGOperation('query', type || 'unknown', duration);
+
+        logService.debug(
+          'Entity navigation query completed',
+          undefined as any,
+          {
+            service: 'EntityService',
+            operation: 'getEntityNavigation',
+            entityId: currentId,
+            entityType: type,
+            performance: { duration },
+            metadata: {
+              has_previous: !!previousId,
+              has_next: !!nextId,
+            },
+          }
+        );
+
+        return { previousId, nextId };
+      },
+      {
+        context: 'getEntityNavigation',
+        additionalData: { entityId: currentId, entityType },
+      }
+    );
+  }
+
   // Batch Operations
 
   /**
@@ -1517,11 +1823,11 @@ export class EntityService extends BaseService {
           entities: [],
         };
 
-        if (!(this.db as any)?.db?.transaction) {
+        if (!this.db?.db?.transaction) {
           throw new Error('Database transaction not available');
         }
 
-        return (this.db as any).db.transaction(() => {
+        return this.db.db.transaction(() => {
           const stmt = this.prepare(`
             INSERT INTO entities (id, type, name, properties, confidence, is_current, created_at)
             VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
@@ -1590,11 +1896,11 @@ export class EntityService extends BaseService {
           entities: [],
         };
 
-        if (!(this.db as any)?.db?.transaction) {
+        if (!this.db?.db?.transaction) {
           throw new Error('Database transaction not available');
         }
 
-        return (this.db as any).db.transaction(() => {
+        return this.db.db.transaction(() => {
           const stmt = this.prepare(`
             UPDATE entities
             SET
@@ -1671,11 +1977,11 @@ export class EntityService extends BaseService {
           errors: [],
         };
 
-        if (!(this.db as any)?.db?.transaction) {
+        if (!this.db?.db?.transaction) {
           throw new Error('Database transaction not available');
         }
 
-        return (this.db as any).db.transaction(() => {
+        return this.db.db.transaction(() => {
           const stmt = this.prepare(`
             UPDATE entities
             SET

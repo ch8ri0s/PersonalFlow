@@ -1,0 +1,1 @@
+export { EntityCRUDService } from './EntityCRUDService';

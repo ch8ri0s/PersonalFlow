@@ -24,6 +24,7 @@ import {
   AlertDescription,
 } from '../../ui';
 import type { DuplicateContact } from './types';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface DuplicateContactsPanelProps {
   duplicates: DuplicateContact[];
@@ -48,6 +49,8 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   onPreviewMerge,
   onStartMerge,
 }) => {
+  const { tIntelligence, tCommon } = useTranslation();
+
   const getConfidenceColor = (confidence: number) => {
     if (confidence >= 90)
       return 'bg-[var(--color-red-100)] text-[var(--color-red-700)]';
@@ -77,10 +80,10 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium flex items-center">
           <Merge className="h-4 w-4 mr-2" />
-          Duplicate Detection
+          {tIntelligence('contactEnhancement')}
           {scannedContactsCount !== null && (
             <Badge variant="outline" className="ml-2">
-              {scannedContactsCount} contacts scanned
+              {tIntelligence('contactsScannedCount', { count: scannedContactsCount })}
             </Badge>
           )}
         </CardTitle>
@@ -95,7 +98,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
           ) : (
             <RefreshCw className="h-4 w-4" />
           )}
-          {isScanning ? 'Scanning...' : 'Scan'}
+          {isScanning ? tIntelligence('scanningDuplicates') : tIntelligence('scanForDuplicates')}
         </Button>
       </CardHeader>
 
@@ -110,7 +113,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
         {isLoading && !isScanning && (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-6 w-6 animate-spin mr-2" />
-            <span className="text-muted-foreground">Loading duplicates...</span>
+            <span className="text-muted-foreground">{tIntelligence('loadingDuplicates')}</span>
           </div>
         )}
 
@@ -119,10 +122,10 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
             <div className="text-center">
               <Search className="h-8 w-8 animate-pulse mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">
-                Scanning for duplicates...
+                {tIntelligence('scanningForDuplicates')}
                 {scannedContactsCount !== null && (
                   <span className="block mt-1">
-                    {scannedContactsCount} contacts analyzed
+                    {tIntelligence('contactsAnalyzedCount', { count: scannedContactsCount })}
                   </span>
                 )}
               </p>
@@ -134,7 +137,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
           <div className="text-center py-8">
             <CheckCircle className="h-8 w-8 text-green-600 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
-              No duplicate contacts found
+              {tIntelligence('noDuplicateContactsFound')}
             </p>
           </div>
         )}
@@ -142,8 +145,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
         {!isLoading && !isScanning && duplicates.length > 0 && (
           <div className="space-y-4">
             <div className="text-sm text-muted-foreground mb-3">
-              Found {duplicates.length} potential duplicate
-              {duplicates.length !== 1 ? 's' : ''}
+              {tIntelligence('foundDuplicates', { count: duplicates.length, s: duplicates.length !== 1 ? 's' : '' })}
             </div>
 
             {duplicates.map((duplicate) => (
@@ -172,7 +174,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                         <Badge
                           className={`text-xs ${getConfidenceColor(duplicate.confidence)}`}
                         >
-                          {duplicate.confidence}% match
+                          {tIntelligence('matchPercentage', { confidence: duplicate.confidence })}
                         </Badge>
                         {getConfidenceIcon(duplicate.confidence)}
                       </div>
@@ -185,7 +187,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                         {duplicate.conflictFields.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-2">
                             <span className="text-xs text-orange-600">
-                              Conflicts:
+                              {tIntelligence('conflictsLabel')}
                             </span>
                             {duplicate.conflictFields.map((field) => (
                               <Badge
@@ -210,7 +212,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                       disabled={mergeInProgress === duplicate.id}
                     >
                       <Eye className="h-3 w-3 mr-1" />
-                      Preview
+                      {tIntelligence('previewMerge')}
                     </Button>
 
                     <Button
@@ -223,7 +225,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                       ) : (
                         <Merge className="h-3 w-3 mr-1" />
                       )}
-                      Merge
+                      {tIntelligence('mergeButton')}
                     </Button>
                   </div>
                 </div>

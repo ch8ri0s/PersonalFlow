@@ -23,8 +23,8 @@ export interface WorkflowOptions {
 }
 
 export interface WorkflowStep {
-  id: string;
-  name: string;
+  id?: string;
+  name?: string;
   type:
     | 'create_entity'
     | 'create_relation'
@@ -36,12 +36,14 @@ export interface WorkflowStep {
     | 'condition'
     | 'loop'
     | 'delay';
-  parameters: Record<string, any>;
+  parameters?: Record<string, any>;
   conditions?: WorkflowCondition[];
   on_success?: string; // Next step ID
   on_failure?: string; // Next step ID
   required?: boolean;
   timeout_ms?: number;
+  // Allow any additional parameters for backward compatibility
+  [key: string]: any;
 }
 
 export interface WorkflowCondition {
@@ -143,13 +145,16 @@ export class WorkflowExecutionService extends BaseService {
 
         try {
           // Execute steps in order
-          for (const step of workflow.steps) {
-            execution.current_step = step.id;
+          for (let i = 0; i < workflow.steps.length; i++) {
+            const step = workflow.steps[i];
+            const stepId = step.id || `step_${i}`;
+
+            execution.current_step = stepId;
             await this.updateWorkflowExecution(execution);
 
             // Check conditions
             if (step.conditions && !this.evaluateConditions(step.conditions, execution.context)) {
-              logger.info(`Skipping step ${step.id} due to failed conditions`);
+              logger.info(`Skipping step ${stepId} due to failed conditions`);
               continue;
             }
 
@@ -158,8 +163,8 @@ export class WorkflowExecutionService extends BaseService {
 
               if (stepResult && typeof stepResult === 'object') {
                 // Store step result in context and results
-                execution.context[step.id] = stepResult;
-                result.results[step.id] = stepResult;
+                execution.context[stepId] = stepResult;
+                result.results[stepId] = stepResult;
               }
 
               result.steps_completed++;
@@ -176,10 +181,10 @@ export class WorkflowExecutionService extends BaseService {
 
             } catch (stepError) {
               const error = stepError as Error;
-              logger.error(`Step ${step.id} failed:`, error);
+              logger.error(`Step ${stepId} failed:`, error);
 
               result.errors.push({
-                step_id: step.id,
+                step_id: stepId,
                 error: error.message,
               });
 
@@ -201,11 +206,16 @@ export class WorkflowExecutionService extends BaseService {
           }
 
           // Update final status
-          if (result.errors.length > 0 && result.status !== 'failed') {
-            result.status = 'partial';
+          if (result.status !== 'failed') {
+            if (result.errors.length > 0) {
+              result.status = 'partial';
+            } else {
+              result.status = 'completed';
+            }
           }
 
-          execution.status = result.status === 'failed' ? 'failed' : 'completed';
+          execution.status = result.status === 'failed' ? 'failed' :
+                            result.status === 'partial' ? 'completed' : 'completed';
           execution.completed_at = new Date();
 
         } catch (error) {
@@ -243,35 +253,39 @@ export class WorkflowExecutionService extends BaseService {
     step: WorkflowStep,
     context: Record<string, any>
   ): Promise<any> {
-    logger.info(`Executing workflow step: ${step.id} (${step.type})`);
+    const stepId = step.id || 'unknown_step';
+    logger.info(`Executing workflow step: ${stepId} (${step.type})`);
+
+    // Merge step-level parameters with step properties for backward compatibility
+    const parameters = step.parameters || step;
 
     switch (step.type) {
       case 'create_entity':
-        return await this.executeCreateEntity(step.parameters, context);
+        return await this.executeCreateEntity(parameters, context);
 
       case 'create_relation':
-        return await this.executeCreateRelation(step.parameters, context);
+        return await this.executeCreateRelation(parameters, context);
 
       case 'search':
-        return await this.executeSearch(step.parameters, context);
+        return await this.executeSearch(parameters, context);
 
       case 'validate':
-        return await this.executeValidate(step.parameters, context);
+        return await this.executeValidate(parameters, context);
 
       case 'merge':
-        return await this.executeMerge(step.parameters, context);
+        return await this.executeMerge(parameters, context);
 
       case 'extract':
-        return await this.executeExtract(step.parameters, context);
+        return await this.executeExtract(parameters, context);
 
       case 'notify':
-        return await this.executeNotify(step.parameters, context);
+        return await this.executeNotify(parameters, context);
 
       case 'condition':
-        return await this.executeCondition(step.parameters, context);
+        return await this.executeCondition(parameters, context);
 
       case 'delay':
-        return await this.executeDelay(step.parameters, context);
+        return await this.executeDelay(parameters, context);
 
       default:
         throw new Error(`Unknown workflow step type: ${step.type}`);
@@ -290,7 +304,11 @@ export class WorkflowExecutionService extends BaseService {
     // Substitute context variables in data
     const processedData = this.substituteContextVariables(data, context);
 
-    const result = await this.entityService.createEntity(entity_type, processedData, { userId: user_id });
+    const result = await this.entityService.createEntity({
+      type: entity_type,
+      data: processedData,
+      userId: user_id,
+    });
 
     if (!result.success || !result.data) {
       throw new Error(`Failed to create entity: ${result.error}`);
@@ -313,13 +331,13 @@ export class WorkflowExecutionService extends BaseService {
     const processedToId = this.substituteContextVariables(to_entity_id, context);
     const processedProperties = this.substituteContextVariables(properties || {}, context);
 
-    const result = await this.relationshipService.createRelation(
-      processedFromId,
-      processedToId,
-      relation_type,
-      processedProperties,
-      { userId: user_id }
-    );
+    const result = await this.relationshipService.createRelation({
+      from: processedFromId,
+      to: processedToId,
+      type: relation_type,
+      properties: processedProperties,
+      userId: user_id,
+    });
 
     if (!result.success || !result.data) {
       throw new Error(`Failed to create relation: ${result.error}`);

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SidePanel } from '../SidePanel/SidePanel';
-import { Contact } from '../../../../types/database';
+import type { Contact } from '../../types/contacts';
 import { ChangeHighlighter } from './ChangeHighlighter';
 import {
   EnhancementProgress,

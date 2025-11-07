@@ -70,7 +70,7 @@ export default [eslintJs.configs.recommended, {
     'no-console': 'warn',
     // Relax unused variables to warnings only
     'no-unused-vars': 'off', // Turn off base rule
-    '@typescript-eslint/no-unused-vars': ['warn', { 
+    '@typescript-eslint/no-unused-vars': ['warn', {
       argsIgnorePattern: '^_',
       varsIgnorePattern: '^_',
       caughtErrorsIgnorePattern: '^_',
@@ -92,6 +92,64 @@ export default [eslintJs.configs.recommended, {
     'no-control-regex': 'warn',
     // Relax private class member rules
     'no-unused-private-class-members': 'warn',
+    // Naming Convention: Prevent snake_case in frontend code
+    // Frontend must use camelCase (firstName, lastName, jobTitle, etc.)
+    // Backend uses snake_case (first_name, last_name, job_title, etc.)
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector: 'MemberExpression[property.name="first_name"]',
+        message: 'Frontend code must use camelCase property "firstName" instead of "first_name". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="last_name"]',
+        message: 'Frontend code must use camelCase property "lastName" instead of "last_name". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="job_title"]',
+        message: 'Frontend code must use camelCase property "jobTitle" instead of "job_title". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="display_name"]',
+        message: 'Frontend code must use camelCase property "displayName" instead of "display_name". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="avatar_url"]',
+        message: 'Frontend code must use camelCase property "avatarUrl" instead of "avatar_url". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="company_id"]',
+        message: 'Frontend code must use camelCase property "companyId" instead of "company_id". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="user_id"]',
+        message: 'Frontend code must use camelCase property "userId" instead of "user_id". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="is_primary"]',
+        message: 'Frontend code must use camelCase property "isPrimary" instead of "is_primary". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="is_whatsapp"]',
+        message: 'Frontend code must use camelCase property "isWhatsapp" instead of "is_whatsapp". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="contact_id"]',
+        message: 'Frontend code must use camelCase property "contactId" instead of "contact_id". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="created_at"]',
+        message: 'Frontend code must use camelCase property "createdAt" instead of "created_at". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="updated_at"]',
+        message: 'Frontend code must use camelCase property "updatedAt" instead of "updated_at". Backend uses snake_case, frontend uses camelCase.',
+      },
+      {
+        selector: 'MemberExpression[property.name="last_contacted"]',
+        message: 'Frontend code must use camelCase property "lastContacted" instead of "last_contacted". Backend uses snake_case, frontend uses camelCase.',
+      },
+    ],
   },
   settings: {
     react: {

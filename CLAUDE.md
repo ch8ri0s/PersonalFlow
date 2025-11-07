@@ -19,7 +19,7 @@ PersonalFlow is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 - **Knowledge Graph-first**: Everything is an entity (contacts, companies, emails, phones, meetings, settings)
 - **3 core tables only**: entities, relations, observations
 - **Core services**: EntityService, RelationshipService, SearchService, IntelligenceService, SettingsService, UserService
-- **Workflow services** (SOLID principle): ContactWorkflowService, EntityMergeService, BulkImportService, WorkflowExecutionService
+- **Workflow services** (SOLID principle): ContactWorkflowService, ContactRelationService, EntityMergeService, BulkImportService, WorkflowExecutionService
 - **Repository pattern**: EntityRepository, RelationRepository with IRepository interface
 - **Unified IPC handlers**: entity, relation, search, workflow, settings, user, intelligence handlers
 
@@ -263,16 +263,62 @@ The monolithic WorkflowService has been split into focused, single-responsibilit
 #### 1. ContactWorkflowService
 
 ```typescript
-// Handles contact-specific workflows
+// Handles high-level contact workflows and orchestration
 export class ContactWorkflowService extends BaseService {
   async createContact(
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult>>;
-  private async createContactRelations(contact: Entity): Promise<Relation[]>;
+  async updateContact(
+    contactId: string,
+    updates: ContactUpdateData
+  ): Promise<ServiceResult<Entity>>;
+  async deduplicateContact(
+    contactId: string
+  ): Promise<ServiceResult<DedupResult>>;
 }
 ```
 
-#### 2. EntityMergeService
+**Reduced from 1,727 to 719 lines** (58% reduction) via ContactRelationService extraction.
+
+#### 2. ContactRelationService
+
+```typescript
+// Handles all contact relationship management
+export class ContactRelationService extends BaseService {
+  async createContactRelations(
+    contact: Entity,
+    userId?: string
+  ): Promise<Relation[]>;
+  async createCompanyRelation(
+    contact: Entity,
+    companyData: any,
+    userId?: string
+  ): Promise<Relation | null>;
+  async createEmailEntity(emailData: any, userId?: string): Promise<Entity>;
+  async createPhoneEntity(phoneData: any, userId?: string): Promise<Entity>;
+  async createVideoAccountEntity(
+    videoData: any,
+    userId?: string
+  ): Promise<Entity>;
+  async createContactRelation(
+    fromId: string,
+    toId: string,
+    type: string,
+    properties?: any,
+    userId?: string
+  ): Promise<Relation>;
+  async removeContactRelation(
+    fromId: string,
+    toId: string,
+    type: string
+  ): Promise<void>;
+  async isEntityOrphaned(entityId: string): Promise<boolean>;
+}
+```
+
+**Purpose:** Extracted from ContactWorkflowService to maintain Single Responsibility Principle. Manages email, phone, video account, company, and tag relationships for contacts.
+
+#### 3. EntityMergeService
 
 ```typescript
 // Handles entity merging and deduplication
@@ -295,10 +341,70 @@ export class BulkImportService extends BaseService {
   ): Promise<ServiceResult<BulkImportResult>>;
   onProgress(callback: (progress: BulkImportProgress) => void): void;
   async validateImportData(data: BulkImportItem[]): Promise<ServiceResult<{}>>;
+
+  // CSV Import Methods
+  async createImportSession(options: {
+    filename: string;
+    file_size: number;
+    total_rows: number;
+    csv_content?: string;
+  }): Promise<ServiceResult<Entity>>;
+  async updateSessionProgress(sessionId: string, updates: any): Promise<ServiceResult<void>>;
+  async getImportHistory(params?: any): Promise<ServiceResult<Entity[]>>;
 }
 ```
 
-#### 4. WorkflowExecutionService
+**CSV Bulk Import Architecture** (Feature: 001-csv-bulk-import)
+
+The CSV bulk import feature uses a specialized service architecture:
+
+```typescript
+// Workflow Services for CSV Import
+/src/services/kg/workflows/
+├── CSVParserService.ts           # CSV parsing, encoding/delimiter detection
+├── ColumnMappingService.ts       # Auto-mapping CSV columns to PersonalFlow fields
+├── ValidationService.ts          # Email/phone validation, error reporting
+├── DuplicateDetectionService.ts  # Duplicate detection (email + fuzzy name matching)
+└── BulkImportService.ts          # Orchestrates import workflow
+
+// IPC Handlers
+/src/electron/handlers/migrated/
+└── bulkImportHandlers.ts         # Unified bulk import IPC handlers
+
+// Frontend Components
+/src/renderer/src/components/BulkImport/
+├── CSVUploadZone.tsx             # Drag-drop CSV upload
+├── ColumnMappingInterface.tsx    # Column mapping with auto-detection
+├── ValidationResults.tsx         # Validation results + error report download
+├── ImportOptionsPanel.tsx        # Duplicate handling, batch size configuration
+├── ImportExecution.tsx           # Real-time progress tracking
+└── ImportHistory.tsx             # Import history tracking
+```
+
+**CSV Import Workflow**:
+1. **Upload**: Browser File API reads CSV → Store in ImportSession entity
+2. **Parse**: Auto-detect encoding/delimiter → Preview first 5 rows
+3. **Map**: Auto-map columns with fuzzy matching → Manual adjustment
+4. **Validate**: Email/phone validation → Downloadable error report
+5. **Configure**: Duplicate handling (skip/update/create) → Batch size
+6. **Execute**: Batch processing (100 rows/batch) → Real-time progress
+7. **Complete**: Summary statistics → View imported contacts
+
+**Key Implementation Details**:
+- CSV content stored in ImportSession entity (not file path)
+- Session-based retrieval for validation and execution
+- Type coercion with `String()` for CSV content safety
+- Semantic design tokens for light/dark mode consistency
+- All backend uses snake_case, frontend uses camelCase
+
+**Test Coverage**:
+- CSVParserService: 26/26 tests passing
+- ValidationService: 64/64 tests passing
+- ColumnMappingService: 64/64 tests passing
+- DuplicateDetectionService: 29/29 tests passing
+- Total: 183/183 tests passing (100%)
+
+#### 5. WorkflowExecutionService
 
 ```typescript
 // Handles generic workflow execution
@@ -314,8 +420,9 @@ export class WorkflowExecutionService extends BaseService {
 **Benefits:**
 
 - **Single Responsibility**: Each service has one clear purpose
-- **Easier testing**: Smaller, focused services are easier to test
+- **Easier testing**: Smaller, focused services are easier to test (ContactWorkflowService: 19/19 tests passing)
 - **Better maintainability**: Changes to one workflow type don't affect others
+- **File Size Management**: ContactWorkflowService reduced from 1,727 to 719 lines
 - **Improved reusability**: Services can be used independently
 - **Clear boundaries**: Well-defined interfaces and responsibilities
 
@@ -917,3 +1024,10 @@ Do what has been asked; nothing more, nothing less.
 NEVER create files unless they're absolutely necessary for achieving your goal.
 ALWAYS prefer editing an existing file to creating a new one.
 NEVER proactively create documentation files (\*.md) or README files. Only create documentation files if explicitly requested by the User.
+
+## Active Technologies
+- TypeScript 5.x (Node.js 18 for Electron main process, browser runtime for renderer) (001-csv-bulk-import)
+- SQLite (Knowledge Graph: entities, relations, observations tables) (001-csv-bulk-import)
+
+## Recent Changes
+- 001-csv-bulk-import: Added TypeScript 5.x (Node.js 18 for Electron main process, browser runtime for renderer)

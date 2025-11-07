@@ -8,9 +8,10 @@ privacy-first contact management that learns from their communication patterns.
 1. **Relationship-First**: Not just contact storage, but relationship insights
 2. **Privacy by Design**: User owns their data, always  
 3. **Intelligent Augmentation**: AI assists, human decides
-4. **Seamless Integration**: Works where users work (Gmail, LinkedIn, etc.)
+4. **Seamless Integration**: Works where users work (Gmail, LinkedIn, Contact, etc.)
 
 ## Product Goals
+- Knowledge Graph focused to provide visibility on company present and past employment and how relationship has been built and grow over time.
 - Provide comprehensive settings management for personalization and control
 - Seamlessly discover and import contacts from Gmail
 - Provide intelligent company data enrichment and insights
@@ -19,7 +20,7 @@ privacy-first contact management that learns from their communication patterns.
 - Provide insights into user behavior and system performance
 
 ## Success Metrics
-- **North Star**: Weekly Active Relationship Engagements
+- **North Star**: Knowledge Graph mapping contacts and companies
 - **User Success**: Time from contact creation to first meaningful interaction
 - **Business Success**: User retention at 6 months
 - **Quality**: <5% duplicate contact rate

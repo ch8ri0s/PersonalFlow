@@ -5,7 +5,7 @@
  * Replaces the canvas-based RelationshipGraph with a more powerful and maintainable solution
  */
 
-/* eslint-disable max-lines, max-lines-per-function, complexity, max-nested-callbacks, react-hooks/exhaustive-deps */
+/* eslint-disable max-lines, max-lines-per-function, complexity, max-nested-callbacks */
 /* Complex graph visualization component with necessary depth for interactive features */
 
 import React, { useCallback, useMemo, memo, useState, useEffect } from 'react';

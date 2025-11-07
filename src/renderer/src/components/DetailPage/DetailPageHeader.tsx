@@ -13,6 +13,7 @@ interface DetailPageHeaderAction {
   onClick: () => void;
   variant?: 'default' | 'outline' | 'destructive';
   className?: string;
+  'data-testid'?: string;
 }
 
 interface DetailPageHeaderProps {
@@ -28,9 +29,14 @@ interface DetailPageHeaderProps {
   onNext?: () => void;
   hasPrevious?: boolean;
   hasNext?: boolean;
+  currentPosition?: number;
+  totalItems?: number;
 
   // Content (passed as children)
   children: React.ReactNode;
+
+  // Testing
+  'data-testid'?: string;
 }
 
 export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
@@ -41,10 +47,13 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
   onNext,
   hasPrevious = true,
   hasNext = true,
+  currentPosition,
+  totalItems,
   children,
+  'data-testid': dataTestId,
 }) => {
   return (
-    <div className="border-b">
+    <div className="border-b" data-testid={dataTestId}>
       {/* Top row: Back button, Actions, Navigation */}
       <div className="flex items-center justify-between px-6 py-3">
         {/* Left: Back button */}
@@ -68,6 +77,7 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
               size="sm"
               onClick={action.onClick}
               className={action.className}
+              data-testid={action['data-testid']}
             >
               {action.icon}
               {action.label}
@@ -84,17 +94,26 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
                 onClick={onPrevious}
                 disabled={!hasPrevious}
                 className="h-8 w-8"
+                aria-label="Previous entity"
+                data-testid="entity-nav-previous"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </Button>
+              {currentPosition !== undefined && totalItems !== undefined && (
+                <span className="text-sm text-muted-foreground px-2" data-testid="entity-position-indicator">
+                  {currentPosition} of {totalItems}
+                </span>
+              )}
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={onNext}
                 disabled={!hasNext}
                 className="h-8 w-8"
+                aria-label="Next entity"
+                data-testid="entity-nav-next"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </>
           )}
@@ -113,6 +132,7 @@ interface EntityCardProps {
   status?: string;
   subtitle?: React.ReactNode;
   tags?: string[];
+  'data-testid'?: string;
 }
 
 export const EntityCard: React.FC<EntityCardProps> = ({
@@ -121,9 +141,10 @@ export const EntityCard: React.FC<EntityCardProps> = ({
   status,
   subtitle,
   tags,
+  'data-testid': dataTestId,
 }) => {
   return (
-    <div className="flex items-start gap-4">
+    <div className="flex items-start gap-4" data-testid={dataTestId}>
       {/* Avatar */}
       {avatar && <div className="flex-shrink-0">{avatar}</div>}
 

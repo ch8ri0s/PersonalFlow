@@ -1,5 +1,6 @@
 /* eslint-disable max-lines-per-function, complexity, max-lines */
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Contact, ContactUpdateResponse } from '../types/contacts';
 import { Building, Plus, X, Tag as TagIcon } from 'lucide-react';
 import { Button } from '../ui';
@@ -33,15 +34,15 @@ import { useContactTableAnalytics } from './ContactTable.analytics';
 // Import components
 import { ContactTableRow } from './ContactTable/components/ContactTableRow';
 
-// Define table columns
-const tableColumns = [
-  { id: 'person', label: 'Person', sortable: false },
-  { id: 'last_name', label: 'Name › Last', sortable: true },
-  { id: 'first_name', label: 'Name › First', sortable: true },
-  { id: 'email', label: 'Email', sortable: true },
-  { id: 'phone', label: 'Phone', sortable: true },
-  { id: 'company', label: 'Company', sortable: true },
-  { id: 'actions', label: 'Actions', sortable: false, width: '24' },
+// Define table columns - will be translated in component
+const getTableColumns = (t: any) => [
+  { id: 'person', label: t('contacts.person'), sortable: false },
+  { id: 'last_name', label: t('contacts.nameLast'), sortable: true },
+  { id: 'first_name', label: t('contacts.nameFirst'), sortable: true },
+  { id: 'email', label: t('contacts.email'), sortable: true },
+  { id: 'phone', label: t('contacts.phone'), sortable: true },
+  { id: 'company', label: t('contacts.company'), sortable: true },
+  { id: 'actions', label: t('common.actions'), sortable: false, width: '24' },
 ];
 
 interface ContactTableProps {
@@ -70,6 +71,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
   onRetry,
   onEnhanceContact,
 }) => {
+  const { t } = useTranslation();
+  const tableColumns = getTableColumns(t);
+
   // Table state management
   const tableState = useContactTableState({
     contacts,
@@ -133,7 +137,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
     if (
       window.confirm(
-        `Are you sure you want to delete ${tableState.selectedContactIds.length} contacts?`
+        t('contacts.areYouSureDeleteMultiple', { count: tableState.selectedContactIds.length })
       )
     ) {
       await actions.deleteBulkContacts(tableState.selectedContactIds);
@@ -143,13 +147,13 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   // Loading state
   if (isLoading) {
-    return <TableLoadingState message="Loading contacts..." />;
+    return <TableLoadingState message={t('contacts.loadingContacts')} />;
   }
 
   // Error state
   if (error) {
     return (
-      <TableErrorState error={error || 'Unknown error'} onRetry={onRetry} />
+      <TableErrorState error={error || t('common.error')} onRetry={onRetry} />
     );
   }
 
@@ -157,11 +161,11 @@ const ContactTable: React.FC<ContactTableProps> = ({
   if (contacts.length === 0) {
     return (
       <TableEmptyState
-        title="No contacts yet"
-        description="Start by adding your first contact"
+        title={t('contacts.noContactsYet')}
+        description={t('contacts.startByAdding')}
         icon={Plus}
         action={{
-          label: 'Add Contact',
+          label: t('contacts.addContact'),
           onClick: () => {
             // Handle add contact action
           },
@@ -248,7 +252,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                 tableState.setSearchValue(value);
                 analytics.trackContactSearch(value, filteredContacts.length);
               }}
-              placeholder="Search contacts..."
+              placeholder={t('contacts.searchContacts')}
               className="flex-1"
             />
 
@@ -260,7 +264,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
                       <TagIcon className="h-4 w-4 mr-2" />
-                      Tags
+                      {t('contacts.tags')}
                       {filters.selectedTags.length > 0 && (
                         <Badge variant="outline" className="ml-2">
                           {filters.selectedTags.length}
@@ -300,7 +304,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
                       <Building className="h-4 w-4 mr-2" />
-                      Companies
+                      {t('navigation.companies')}
                       {filters.selectedCompanies.length > 0 && (
                         <Badge variant="outline" className="ml-2">
                           {filters.selectedCompanies.length}
@@ -342,7 +346,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   onClick={filters.clearFilters}
                 >
                   <X className="h-4 w-4 mr-2" />
-                  Clear filters
+                  {t('contacts.clearFilters')}
                 </Button>
               )}
             </div>
@@ -352,21 +356,21 @@ const ContactTable: React.FC<ContactTableProps> = ({
           {tableState.selectedContactIds.length > 0 && (
             <div className="flex items-center gap-3 p-2 bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 rounded">
               <span className="text-sm font-medium">
-                {tableState.selectedContactIds.length} selected
+                {tableState.selectedContactIds.length} {t('contacts.selected')}
               </span>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={handleBulkDelete}
               >
-                Delete selected
+                {t('contacts.deleteSelected')}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={tableState.clearSelection}
               >
-                Clear selection
+                {t('contacts.clearSelection')}
               </Button>
             </div>
           )}
@@ -406,9 +410,13 @@ const ContactTable: React.FC<ContactTableProps> = ({
               actions.confirmDeleteContact(actions.deleteModalContact);
             }
           }}
-          title="Delete Contact"
-          message={`Are you sure you want to delete ${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}? This action cannot be undone.`}
-          confirmText="Delete"
+          title={t('contacts.deleteModalTitle')}
+          message={t('contacts.deleteConfirmation', {
+            name: actions.deleteModalContact.displayName && actions.deleteModalContact.displayName !== 'Unnamed Contact'
+              ? actions.deleteModalContact.displayName
+              : `${actions.deleteModalContact.firstName || ''} ${actions.deleteModalContact.lastName || ''}`.trim() || 'Unnamed Contact',
+          })}
+          confirmText={t('common.delete')}
         />
       )}
     </div>

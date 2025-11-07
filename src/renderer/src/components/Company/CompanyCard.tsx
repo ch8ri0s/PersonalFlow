@@ -10,6 +10,7 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { Button, Card, CardContent, Badge } from '../../ui';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface Company {
   id: string;
@@ -51,6 +52,8 @@ const CompanyCard: React.FC<CompanyCardProps> = ({
   analysis,
   onAnalyze,
 }) => {
+  const { tCompanies } = useTranslation();
+
   const getFinancialHealthColor = (health?: string) => {
     switch (health) {
       case 'strong':
@@ -86,13 +89,13 @@ const CompanyCard: React.FC<CompanyCardProps> = ({
               <h3 className="font-medium text-foreground">
                 {company.name}
               </h3>
-              {analysis && (
+              {analysis && analysis.financialHealth && (
                 <Badge
                   className={getFinancialHealthColor(
                     analysis.financialHealth
                   )}
                 >
-                  {analysis.financialHealth}
+                  {tCompanies(analysis.financialHealth)}
                 </Badge>
               )}
             </div>
@@ -163,7 +166,7 @@ const CompanyCard: React.FC<CompanyCardProps> = ({
               className="flex items-center gap-1"
             >
               <Search className="w-3 h-3" />
-              Analyze
+              {tCompanies('analyze')}
             </Button>
 
             {company.domain && (

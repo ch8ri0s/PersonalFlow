@@ -7,17 +7,17 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import Database from 'better-sqlite3-multiple-ciphers';
+import Database from 'better-sqlite3';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import { EntityService } from '../../../../src/services/kg/EntityService';
-import { DatabaseService } from '../../../../src/main/services/DatabaseService';
+import { MainDatabaseService } from '../../../../src/main/db/MainDatabaseService';
 import type { Entity } from '../../../../src/services/kg/EntityService';
 import fs from 'fs';
 import path from 'path';
 
 describe('SearchService.findByPhone() - Bug 1 Fix Validation', () => {
   let db: Database.Database;
-  let dbService: DatabaseService;
+  let dbService: MainDatabaseService;
   let searchService: SearchService;
   let entityService: EntityService;
 

@@ -1,6 +1,9 @@
 /* eslint-disable max-lines -- Search service requires comprehensive search functionality including vector search, deduplication, and network traversal */
 /* eslint-disable sonarjs/cognitive-complexity -- Complex search algorithms with multiple strategies inherently have higher cognitive complexity */
 /* eslint-disable complexity -- Search methods require multiple conditional branches for different entity types and search strategies */
+/* eslint-disable max-lines-per-function -- Search methods require extensive logic for multiple search strategies */
+/* eslint-disable security/detect-object-injection -- Dynamic property access required for flexible search across entity properties */
+/* global performance */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
@@ -12,6 +15,12 @@ import type { Entity, EntityType } from './EntityService';
 import type { Relation } from './RelationshipService';
 import type { OpikService } from './integrations/OpikService';
 import { RequestContext } from '../../types/RequestContext';
+import type { TransformersService } from './TransformersService';
+import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
+
+// Import metrics and logging
+import { trackSearchOperation } from '../../utils/metrics';
+import { logService, structuredLogger } from '../../utils/logging';
 // VectorService types (to be replaced by TransformersService)
 export interface VectorSearchResult {
   entityId: string;
@@ -98,6 +107,8 @@ export interface CompanyDashboardItem {
 export class SearchService extends BaseService {
   private vectorService?: VectorService;
   private opikService?: OpikService;
+  private transformersService?: TransformersService;
+  private vectorRepository?: IVectorRepository;
   private stmtCache: Map<string, any> = new Map();
   private allowedOrderColumns: Set<string> = new Set([
     'name',
@@ -111,11 +122,15 @@ export class SearchService extends BaseService {
   constructor(
     db: DatabaseService,
     vectorService?: VectorService,
-    opikService?: OpikService
+    opikService?: OpikService,
+    transformersService?: TransformersService,
+    vectorRepository?: IVectorRepository
   ) {
     super('SearchService', db);
     this.vectorService = vectorService;
     this.opikService = opikService;
+    this.transformersService = transformersService;
+    this.vectorRepository = vectorRepository;
   }
 
   protected async initializeService(): Promise<void> {
@@ -142,7 +157,7 @@ export class SearchService extends BaseService {
     const normalizedSql = sql.replace(/\s+/g, ' ').trim();
 
     if (!this.stmtCache.has(normalizedSql)) {
-      const stmt = (this.db as any).db.prepare(normalizedSql);
+      const stmt = this.db.db.prepare(normalizedSql);
       this.stmtCache.set(normalizedSql, stmt);
     }
     return this.stmtCache.get(normalizedSql)!;
@@ -181,6 +196,19 @@ export class SearchService extends BaseService {
     context?: RequestContext
   ): Promise<ServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('search');
+
+    // Log search operation start
+    logService.debug('Performing keyword search', reqContext, {
+      service: 'SearchService',
+      operation: 'search',
+      metadata: {
+        queryLength: options.query.length,
+        entityTypes: options.entity_types,
+        limit: options.limit || 50,
+      },
+    });
+
+    const startTime = performance.now();
 
     return this.withRetryAndContext(
       async () => {
@@ -255,7 +283,7 @@ export class SearchService extends BaseService {
             ORDER BY strength DESC
             LIMIT 10
           `;
-            const relationRows = (this.db as any).db
+            const relationRows = this.db.db
               .prepare(relationSql)
               .all(entity.id, entity.id) as any[];
             searchResult.relations = relationRows.map(this.rowToRelation);
@@ -263,6 +291,22 @@ export class SearchService extends BaseService {
 
           results.push(searchResult);
         }
+
+        const duration = performance.now() - startTime;
+
+        // Track search operation metrics
+        trackSearchOperation('keyword', results.length, duration);
+
+        // Log search completion
+        logService.info('Keyword search completed', reqContext, {
+          service: 'SearchService',
+          operation: 'search',
+          performance: { duration },
+          metadata: {
+            queryLength: options.query.length,
+            resultCount: results.length,
+          },
+        });
 
         return results;
       },
@@ -280,15 +324,50 @@ export class SearchService extends BaseService {
   ): Promise<ServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('semanticSearch');
 
+    // Log semantic search operation
+    logService.debug('Performing semantic search', reqContext, {
+      service: 'SearchService',
+      operation: 'semanticSearch',
+      metadata: {
+        queryLength: options.query.length,
+        useEmbeddings: options.use_embeddings || false,
+        threshold: options.similarity_threshold || 0.7,
+      },
+    });
+
+    const startTime = performance.now();
+
     return this.withRetryAndContext(
       async () => {
         // Use vector search if available and requested
         if (options.use_embeddings && this.vectorService) {
-          return this.vectorSemanticSearch(options);
+          const results = await this.vectorSemanticSearch(options);
+          const duration = performance.now() - startTime;
+
+          trackSearchOperation('semantic', results.length, duration);
+
+          logService.info('Semantic search completed', reqContext, {
+            service: 'SearchService',
+            operation: 'semanticSearch',
+            performance: { duration },
+            metadata: {
+              resultCount: results.length,
+              avgRelevance:
+                results.length > 0
+                  ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+                  : 0,
+            },
+          });
+
+          return results;
         }
 
         // Fall back to regular search
         const searchResult = await this.search(options, reqContext);
+        const duration = performance.now() - startTime;
+
+        trackSearchOperation('semantic', searchResult.data?.length || 0, duration);
+
         return searchResult.data || [];
       },
       'semanticSearch',
@@ -300,15 +379,77 @@ export class SearchService extends BaseService {
    * Vector-based semantic search implementation
    */
   private async vectorSemanticSearch(
-    _options: SemanticSearchOptions
+    options: SemanticSearchOptions
   ): Promise<SearchResult[]> {
-    // Vector search temporarily disabled until TransformersService integration is complete
-    // TODO: Integrate with TransformersService for embeddings
-    // When re-enabled, this will:
-    // 1. Generate query embedding
-    // 2. Search for similar entities
-    // 3. Return ranked results with similarity scores
-    return [];
+    // Check if required services are available
+    if (!this.transformersService || !this.vectorRepository) {
+      logger.warn('Vector search dependencies not available, falling back to keyword search');
+      return [];
+    }
+
+    try {
+      // 1. Generate query embedding using TransformersService
+      const embeddingResult = await this.transformersService.generateEmbedding(options.query);
+
+      if (!embeddingResult.success || !embeddingResult.data) {
+        logger.warn('Failed to generate embedding for query', { query: options.query });
+        return [];
+      }
+
+      const queryEmbedding = embeddingResult.data.embedding;
+
+      // 2. Search for similar entities using VectorRepository
+      const vectorResults = await this.vectorRepository.searchSimilar(queryEmbedding, {
+        limit: options.limit || 20,
+        distanceThreshold: options.similarity_threshold ? 1 / options.similarity_threshold - 1 : undefined,
+        entityType: options.entity_types?.[0], // Use first type if multiple specified
+      });
+
+      // 3. Hydrate entities and build SearchResult objects
+      const results: SearchResult[] = [];
+
+      for (const vectorResult of vectorResults) {
+        const entity = await this.getEntityById(vectorResult.id);
+
+        if (!entity) {
+          logger.warn('Entity not found for vector result', { id: vectorResult.id });
+          continue;
+        }
+
+        // Filter by entity type if multiple types specified
+        if (options.entity_types && options.entity_types.length > 0) {
+          if (!options.entity_types.includes(entity.type as EntityType)) {
+            continue;
+          }
+        }
+
+        // Include relations if requested
+        let relations: Relation[] | undefined;
+        if (options.include_relations) {
+          relations = await this.getEntityRelations(entity.id);
+        }
+
+        results.push({
+          entity,
+          similarity: vectorResult.similarity ?? 0,
+          score: (vectorResult.similarity ?? 0) * 100, // Convert to 0-100 scale
+          relations,
+        });
+      }
+
+      logger.info('Vector semantic search completed', {
+        query: options.query,
+        resultCount: results.length,
+        avgSimilarity: results.length > 0
+          ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+          : 0,
+      });
+
+      return results;
+    } catch (error) {
+      logger.error('Vector semantic search failed', error as Error);
+      return [];
+    }
   }
 
   /**
@@ -368,7 +509,7 @@ export class SearchService extends BaseService {
           ORDER BY created_at DESC
         `;
 
-        const stmt = (this.db as any).db.prepare(typeFilterSql);
+        const stmt = this.db.db.prepare(typeFilterSql);
         const allOfType = stmt.all(entity_type) as any[];
 
         // Then filter by the JSON property value in JavaScript
@@ -387,7 +528,7 @@ export class SearchService extends BaseService {
               if (currentValue === null || currentValue === undefined) {
                 return false;
               }
-              // eslint-disable-next-line security/detect-object-injection
+               
               currentValue = currentValue[part];
             }
 
@@ -547,15 +688,27 @@ export class SearchService extends BaseService {
   /**
    * Find potential duplicate entities using fuzzy matching and vector similarity
    */
-  // eslint-disable-next-line max-lines-per-function -- Duplicate detection requires comprehensive logic for vector search, fuzzy matching, and telemetry
+   
   async findDuplicates(
     options: DuplicateSearchOptions,
     context?: RequestContext
   ): Promise<ServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('findDuplicates');
 
+    // Log duplicate detection start
+    logService.debug('Finding duplicate entities', reqContext, {
+      service: 'SearchService',
+      operation: 'findDuplicates',
+      metadata: {
+        entityType: options.entity_type,
+        threshold: options.similarity_threshold || 0.7,
+      },
+    });
+
+    const perfStartTime = performance.now();
+
     return this.withRetryAndContext(
-      // eslint-disable-next-line max-lines-per-function -- Complex duplicate detection with multiple strategies and Opik tracing
+       
       async () => {
         const {
           entity_type,
@@ -687,6 +840,24 @@ export class SearchService extends BaseService {
             result_count: results.length,
           });
 
+          const perfDuration = performance.now() - perfStartTime;
+
+          // Track duplicate detection
+          trackSearchOperation('duplicate', results.length, perfDuration);
+
+          // Log with appropriate level based on results
+          const logLevel = results.length > 0 ? logService.warn : logService.debug;
+          logLevel('Duplicate detection completed', reqContext, {
+            service: 'SearchService',
+            operation: 'findDuplicates',
+            performance: { duration: perfDuration },
+            metadata: {
+              entityType: entity_type,
+              duplicatesFound: results.length,
+              requiresReview: results.length > 0,
+            },
+          });
+
           return results.slice(0, max_results);
         } catch (error) {
           // End trace with error
@@ -695,6 +866,16 @@ export class SearchService extends BaseService {
             undefined,
             (error as Error).message
           );
+
+          structuredLogger.error('Duplicate detection failed', reqContext, {
+            error: error as Error,
+            service: 'SearchService',
+            operation: 'findDuplicates',
+            context: {
+              entityType: entity_type,
+            },
+          });
+
           throw error;
         }
       },
@@ -712,32 +893,120 @@ export class SearchService extends BaseService {
     threshold: number,
     maxResults: number
   ): Promise<SearchResult[]> {
-    if (!this.vectorService) return [];
+    // Check if required services are available
+    if (!this.transformersService || !this.vectorRepository) {
+      logger.warn('Vector duplicate detection dependencies not available');
+      return [];
+    }
 
-    // Create a temporary entity for embedding generation (will be used when TransformersService is integrated)
-    // Currently unused but kept for future vector-based duplicate detection
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const _tempEntity: Entity = {
-      id: 'temp-' + Date.now(),
-      type: entityType,
-      name: properties.name || properties.full_name || 'Unknown',
-      properties,
-      confidence: 1.0,
-      source: 'duplicate_check',
-      is_current: true,
-    };
+    try {
+      // 1. Create searchable text from entity properties
+      const searchText = this.createSearchTextFromProperties(entityType, properties);
 
-    // Vector duplicate detection temporarily disabled
-    // TODO: Integrate with TransformersService for duplicate detection using _tempEntity
-    // For now, use SQL-based duplicate detection
-    const result = await this.findDuplicates({
-      entity_type: entityType,
-      properties,
-      similarity_threshold: threshold,
-      max_results: maxResults,
-    });
+      if (!searchText) {
+        logger.warn('Could not create search text for duplicate detection', { entityType, properties });
+        return [];
+      }
 
-    return result.data || [];
+      // 2. Generate embedding for the entity
+      const embeddingResult = await this.transformersService.generateEmbedding(searchText);
+
+      if (!embeddingResult.success || !embeddingResult.data) {
+        logger.warn('Failed to generate embedding for duplicate detection', { entityType });
+        return [];
+      }
+
+      const queryEmbedding = embeddingResult.data.embedding;
+
+      // 3. Search for similar entities using VectorRepository
+      // Convert similarity threshold to distance threshold
+      // similarity = 1 / (1 + distance)
+      // distance = (1 / similarity) - 1
+      const distanceThreshold = threshold > 0 ? (1 / threshold) - 1 : undefined;
+
+      const vectorResults = await this.vectorRepository.searchSimilar(queryEmbedding, {
+        limit: maxResults * 2, // Get more results to filter by type
+        distanceThreshold,
+        entityType, // Filter by entity type
+      });
+
+      // 4. Hydrate entities and build SearchResult objects
+      const results: SearchResult[] = [];
+
+      for (const vectorResult of vectorResults) {
+        const entity = await this.getEntityById(vectorResult.id);
+
+        if (!entity) {
+          continue;
+        }
+
+        // Ensure entity type matches
+        if (entity.type !== entityType) {
+          continue;
+        }
+
+        // Check if similarity meets threshold
+        const similarity = vectorResult.similarity ?? 0;
+        if (similarity >= threshold) {
+          // Identify which fields match
+          const matchingFields = this.identifyMatchingFields(properties, entity.properties);
+
+          results.push({
+            entity,
+            similarity,
+            score: similarity * 100,
+            highlights: matchingFields,
+          });
+        }
+      }
+
+      logger.info('Vector duplicate detection completed', {
+        entityType,
+        resultCount: results.length,
+        avgSimilarity: results.length > 0
+          ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+          : 0,
+      });
+
+      // Sort by similarity descending and return top results
+      return results
+        .sort((a, b) => (b.similarity || 0) - (a.similarity || 0))
+        .slice(0, maxResults);
+    } catch (error) {
+      logger.error('Vector duplicate detection failed', error as Error);
+      return [];
+    }
+  }
+
+  /**
+   * Create searchable text from entity properties for embedding generation
+   */
+  private createSearchTextFromProperties(entityType: EntityType, properties: Record<string, any>): string {
+    // Build text representation based on entity type
+    const parts: string[] = [];
+
+    if (entityType === 'Contact') {
+      if (properties.first_name) parts.push(properties.first_name);
+      if (properties.last_name) parts.push(properties.last_name);
+      if (properties.job_title) parts.push(properties.job_title);
+      if (properties.company) parts.push(properties.company);
+      if (properties.bio) parts.push(properties.bio);
+    } else if (entityType === 'Company') {
+      if (properties.name) parts.push(properties.name);
+      if (properties.description) parts.push(properties.description);
+      if (properties.industry) parts.push(properties.industry);
+      if (properties.location) parts.push(properties.location);
+    } else {
+      // Generic approach for other entity types
+      if (properties.name) parts.push(properties.name);
+      Object.values(properties).forEach((value) => {
+        if (typeof value === 'string' && value.length > 0 && value.length < 200) {
+          parts.push(value);
+        }
+      });
+    }
+
+    return parts.join(' ').trim();
   }
 
   /**
@@ -796,7 +1065,7 @@ export class SearchService extends BaseService {
               AND relation_type = 'has_email'
               AND is_current = 1
           `;
-          const relations = (this.db as any).db.prepare(relationSql).all(emailEntity.id) as any[];
+          const relations = this.db.db.prepare(relationSql).all(emailEntity.id) as any[];
           logger.debug('[findDuplicateContacts] Found has_email relations:', { count: relations.length });
 
           // For each relation, get the Contact entity
@@ -841,7 +1110,7 @@ export class SearchService extends BaseService {
               AND relation_type = 'has_phone'
               AND is_current = 1
           `;
-          const relations = (this.db as any).db.prepare(relationSql).all(phoneEntity.id) as any[];
+          const relations = this.db.db.prepare(relationSql).all(phoneEntity.id) as any[];
 
           // For each relation, get the Contact entity
           for (const relation of relations) {
@@ -907,7 +1176,7 @@ export class SearchService extends BaseService {
       async () => {
         // Get the central entity
         const entitySql = `SELECT * FROM entities WHERE id = ? AND is_current = 1`;
-        const centralEntity = (this.db as any).db
+        const centralEntity = this.db.db
           .prepare(entitySql)
           .get(entityId) as any;
 
@@ -940,7 +1209,7 @@ export class SearchService extends BaseService {
             relationParams.push(...relationTypes);
           }
 
-          const entityRelations = (this.db as any).db
+          const entityRelations = this.db.db
             .prepare(relationSql)
             .all(...relationParams) as any[];
 
@@ -959,7 +1228,7 @@ export class SearchService extends BaseService {
               queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
 
               // Get the connected entity details
-              const connectedEntityRow = (this.db as any).db
+              const connectedEntityRow = this.db.db
                 .prepare(entitySql)
                 .get(connectedId) as any;
               if (connectedEntityRow) {
@@ -993,7 +1262,7 @@ export class SearchService extends BaseService {
     return safeExecute(
       async () => {
         // Check if FTS table exists and is populated
-        const ftsExists = (this.db as any).db
+        const ftsExists = this.db.db
           .prepare(
             `
         SELECT name FROM sqlite_master
@@ -1098,7 +1367,7 @@ export class SearchService extends BaseService {
           baseSQL += ` ORDER BY created_at DESC`;
         }
 
-        const stmt = (this.db as any).db.prepare(baseSQL);
+        const stmt = this.db.db.prepare(baseSQL);
         let rows = stmt.all(...baseParams) as any[];
 
         // MANUAL TYPE FILTER (workaround for bug)
@@ -1245,7 +1514,7 @@ export class SearchService extends BaseService {
 
       // Create FTS5 virtual table for full-text search
       // Note: FTS5 requires entities table to have INTEGER PRIMARY KEY or rowid
-      (this.db as any).db.exec(`
+      this.db.db.exec(`
         CREATE VIRTUAL TABLE IF NOT EXISTS entities_fts USING fts5(
           id UNINDEXED,
           name,
@@ -1256,21 +1525,21 @@ export class SearchService extends BaseService {
       `);
 
       // Create triggers to keep FTS in sync
-      (this.db as any).db.exec(`
+      this.db.db.exec(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_insert AFTER INSERT ON entities BEGIN
           INSERT INTO entities_fts(rowid, id, name, properties)
           VALUES (new.rowid, new.id, new.name, new.properties);
         END
       `);
 
-      (this.db as any).db.exec(`
+      this.db.db.exec(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_delete AFTER DELETE ON entities BEGIN
           INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
           VALUES ('delete', old.rowid, old.id, old.name, old.properties);
         END
       `);
 
-      (this.db as any).db.exec(`
+      this.db.db.exec(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_update AFTER UPDATE ON entities BEGIN
           INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
           VALUES ('delete', old.rowid, old.id, old.name, old.properties);
@@ -1281,14 +1550,14 @@ export class SearchService extends BaseService {
 
       // Populate FTS table if empty
       // Use a safer query that handles missing rowid gracefully
-      const ftsCountResult = (this.db as any).db
+      const ftsCountResult = this.db.db
         .prepare(`SELECT COUNT(*) as count FROM entities_fts`)
         .get();
 
       if (ftsCountResult && ftsCountResult.count === 0) {
         // Only populate if entities table has rowid column
         try {
-          (this.db as any).db.exec(`
+          this.db.db.exec(`
             INSERT INTO entities_fts(rowid, id, name, properties)
             SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
           `);
@@ -1437,11 +1706,6 @@ export class SearchService extends BaseService {
       embedding: row.embedding,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
-      is_encrypted: Boolean(row.is_encrypted),
-      encryption_key_id: row.encryption_key_id,
       encrypted_properties: row.encrypted_properties,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
@@ -1454,18 +1718,18 @@ export class SearchService extends BaseService {
   }
 
   private rowToRelation(row: any): Relation {
+    const properties = row.properties ? JSON.parse(row.properties) : {};
+
     return {
       id: row.id,
       from_entity_id: row.from_entity_id,
       to_entity_id: row.to_entity_id,
       relation_type: row.relation_type,
-      properties: row.properties ? JSON.parse(row.properties) : undefined,
-      strength: row.strength,
+      properties,
+      strength: properties.strength,
       confidence: row.confidence,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
+      source_metadata: properties.source_metadata,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
       is_current: Boolean(row.is_current),

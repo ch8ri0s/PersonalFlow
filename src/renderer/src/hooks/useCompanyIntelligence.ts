@@ -39,37 +39,42 @@ export const useCompanyIntelligence = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
 
+  // Helper to extract companies from response
+  const extractCompaniesData = (response: any): any[] => {
+    if (!response?.data) return [];
+
+    if (Array.isArray(response.data)) {
+      return response.data;
+    }
+    if (Array.isArray(response.data.entities)) {
+      return response.data.entities;
+    }
+    if (Array.isArray(response.data.data)) {
+      return response.data.data;
+    }
+
+    logger.info('Unexpected data structure:', response.data);
+    return [];
+  };
+
   const loadCompanies = useCallback(async () => {
     try {
       setIsLoading(true);
 
-      // Check if API is available
       if (!window.kg) {
         throw new Error(
           'Window API not available - app may not be running in Electron context'
         );
       }
 
-      // Use preload API to get all companies via unified KG interface
       const response = await window.kg.entity.getByType({
         type: 'Company',
       });
 
       logger.info('Companies response:', response);
 
-      if (response && response.success) {
-        // Handle different possible data structures
-        let companiesData = [];
-        if (Array.isArray(response.data)) {
-          companiesData = response.data;
-        } else if (response.data && Array.isArray(response.data.data)) {
-          // Handle nested data structure
-          companiesData = response.data.data;
-        } else if (response.data) {
-          logger.info('Unexpected data structure:', response.data);
-          companiesData = [];
-        }
-
+      if (response?.success) {
+        const companiesData = extractCompaniesData(response);
         logger.info('Setting companies data:', companiesData);
         setCompanies(companiesData);
       } else {

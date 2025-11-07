@@ -92,6 +92,26 @@ export class SettingsService extends BaseService {
   }
 
   /**
+   * Helper method to extract entities from EntityQueryResult
+   * Handles both EntityQueryResult format and direct array format
+   */
+  private extractEntities(result: any): any[] {
+    if (!result || !result.data) return [];
+
+    // Handle EntityQueryResult structure: {entities, total, limit, offset}
+    if (result.data.entities && Array.isArray(result.data.entities)) {
+      return result.data.entities;
+    }
+
+    // Handle direct array format
+    if (Array.isArray(result.data)) {
+      return result.data;
+    }
+
+    return [];
+  }
+
+  /**
    * Get a setting value by key
    */
   async getSetting(key: string, userId?: string): Promise<ServiceResult<any>> {
@@ -109,8 +129,9 @@ export class SettingsService extends BaseService {
           limit: 1,
         });
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          const setting = searchResult.data[0] as SettingEntity;
+        const entities = this.extractEntities(searchResult);
+        if (entities.length > 0) {
+          const setting = entities[0] as SettingEntity;
           return setting.properties.value;
         }
 
@@ -122,8 +143,9 @@ export class SettingsService extends BaseService {
             limit: 1,
           });
 
-          if (globalSearchResult.data && globalSearchResult.data.length > 0) {
-            const setting = globalSearchResult.data[0] as SettingEntity;
+          const globalEntities = this.extractEntities(globalSearchResult);
+          if (globalEntities.length > 0) {
+            const setting = globalEntities[0] as SettingEntity;
             return setting.properties.value;
           }
         }
@@ -173,9 +195,12 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (existingResult.data && existingResult.data.length > 0) {
+        // Extract entities from EntityQueryResult structure
+        const entities = existingResult.data?.entities || existingResult.data || [];
+
+        if (entities.length > 0) {
           // Update existing setting
-          const existing = existingResult.data[0];
+          const existing = entities[0];
           const updateResult = await this.entityService.updateEntity({
             id: existing.id,
             data: {
@@ -233,7 +258,7 @@ export class SettingsService extends BaseService {
           }
         );
 
-        return (searchResult.data || []) as SettingEntity[];
+        return this.extractEntities(searchResult) as SettingEntity[];
       },
       { context: 'SettingsService.getSettingsByCategory' }
     );
@@ -261,18 +286,24 @@ export class SettingsService extends BaseService {
 
         const settings: Record<string, any> = {};
 
-        if (searchResult.data) {
-          for (const entity of searchResult.data) {
-            const setting = entity as SettingEntity;
-            const key = setting.properties.key;
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const entities = this.extractEntities(searchResult);
+        for (const entity of entities) {
+          const setting = entity as SettingEntity;
+          const key = setting.properties?.key;
 
-            // Filter out internal OAuth state keys - these should never be exposed to the UI
-            if (key.startsWith('oauth_state_')) {
-              continue;
-            }
-
-            settings[key] = setting.properties.value;
+          // Skip settings without a key
+          if (!key) {
+            continue;
           }
+
+          // Filter out internal OAuth state keys - these should never be exposed to the UI
+          if (key.startsWith('oauth_state_')) {
+            continue;
+          }
+
+          // eslint-disable-next-line security/detect-object-injection -- key is from database query, not user input
+          settings[key] = setting.properties.value;
         }
 
         return settings;
@@ -308,6 +339,7 @@ export class SettingsService extends BaseService {
               });
 
               if (result.success) {
+                // eslint-disable-next-line security/detect-object-injection -- key is from function parameter, validated by caller
                 results[key] = value;
               } else {
                 // Transaction will automatically rollback on error
@@ -329,6 +361,7 @@ export class SettingsService extends BaseService {
           });
 
           if (result.success) {
+            // eslint-disable-next-line security/detect-object-injection -- key is from function parameter, validated by caller
             results[key] = value;
           } else {
             throw new Error(`Failed to update setting ${key}: ${result.error}`);
@@ -365,13 +398,10 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (
-          searchResult.success &&
-          searchResult.data &&
-          searchResult.data.length > 0
-        ) {
+        const deleteEntities = this.extractEntities(searchResult);
+        if (searchResult.success && deleteEntities.length > 0) {
           await this.entityService.deleteEntity(
-            searchResult.data[0].id,
+            deleteEntities[0].id,
             userId
           );
         }
@@ -410,9 +440,10 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (existingResult.data && existingResult.data.length > 0) {
+        const existingEntities = this.extractEntities(existingResult);
+        if (existingEntities.length > 0) {
           // Update existing preferences
-          const existing = existingResult.data[0];
+          const existing = existingEntities[0];
           const updateResult = await this.entityService.updateEntity({
             id: existing.id,
             data: {
@@ -474,12 +505,9 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (
-          searchResult.success &&
-          searchResult.data &&
-          searchResult.data.length > 0
-        ) {
-          const preference = searchResult.data[0] as PreferenceEntity;
+        const preferenceEntities = this.extractEntities(searchResult);
+        if (searchResult.success && preferenceEntities.length > 0) {
+          const preference = preferenceEntities[0] as PreferenceEntity;
           return preference.properties.preferences;
         }
 
@@ -513,12 +541,12 @@ export class SettingsService extends BaseService {
 
         const allPreferences: Record<string, Record<string, any>> = {};
 
-        if (searchResult.data) {
-          for (const entity of searchResult.data) {
-            const preference = entity as PreferenceEntity;
-            allPreferences[preference.properties.category] =
-              preference.properties.preferences;
-          }
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const entities = this.extractEntities(searchResult);
+        for (const entity of entities) {
+          const preference = entity as PreferenceEntity;
+          allPreferences[preference.properties.category] =
+            preference.properties.preferences;
         }
 
         return allPreferences;
@@ -574,9 +602,10 @@ export class SettingsService extends BaseService {
           last_updated: now.toISOString(),
         };
 
-        if (existingResult.data && existingResult.data.length > 0) {
+        const existingConsentEntities = this.extractEntities(existingResult);
+        if (existingConsentEntities.length > 0) {
           // Update existing consent
-          const existing = existingResult.data[0];
+          const existing = existingConsentEntities[0];
           const updateResult = await this.entityService.updateEntity({
             id: existing.id,
             data: consentData,
@@ -624,8 +653,9 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (searchResult.data && searchResult.data.length > 0) {
-          const consent = searchResult.data[0] as ConsentEntity;
+        const entities = this.extractEntities(searchResult);
+        if (entities.length > 0) {
+          const consent = entities[0] as ConsentEntity;
           const now = new Date();
 
           // Check if consent is granted and not expired
@@ -664,7 +694,7 @@ export class SettingsService extends BaseService {
           }
         );
 
-        return (searchResult.data || []) as ConsentEntity[];
+        return this.extractEntities(searchResult) as ConsentEntity[];
       },
       {
         service: this.serviceName,
@@ -694,8 +724,9 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (existingResult.data && existingResult.data.length > 0) {
-          const existing = existingResult.data[0];
+        const existingRevokeEntities = this.extractEntities(existingResult);
+        if (existingRevokeEntities.length > 0) {
+          const existing = existingRevokeEntities[0];
           await this.entityService.updateEntity(
             {
               id: existing.id,
@@ -770,10 +801,10 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (settingsResult.data) {
-          for (const setting of settingsResult.data) {
-            await this.entityService.deleteEntity(setting.id, userId);
-          }
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const settingsEntities = this.extractEntities(settingsResult);
+        for (const setting of settingsEntities) {
+          await this.entityService.deleteEntity(setting.id, userId);
         }
 
         // Delete all user preferences
@@ -788,10 +819,10 @@ export class SettingsService extends BaseService {
           }
         );
 
-        if (preferencesResult.data) {
-          for (const preference of preferencesResult.data) {
-            await this.entityService.deleteEntity(preference.id, userId);
-          }
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const preferencesEntities = this.extractEntities(preferencesResult);
+        for (const preference of preferencesEntities) {
+          await this.entityService.deleteEntity(preference.id, userId);
         }
 
         // Delete all user consent records
@@ -800,10 +831,10 @@ export class SettingsService extends BaseService {
           properties: { user_id: userId },
         });
 
-        if (consentsResult.data) {
-          for (const consent of consentsResult.data) {
-            await this.entityService.deleteEntity(consent.id, userId);
-          }
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const consentsEntities = this.extractEntities(consentsResult);
+        for (const consent of consentsEntities) {
+          await this.entityService.deleteEntity(consent.id, userId);
         }
       },
       {

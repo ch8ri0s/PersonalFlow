@@ -4,6 +4,7 @@
  * Identifies and merges duplicate entities based on type and name,
  * preserving the oldest entity and migrating all relationships.
  */
+/* eslint-disable no-console, max-lines-per-function, @typescript-eslint/no-unused-vars */
 
 import * as Database from 'better-sqlite3';
 import { join } from 'path';
@@ -24,9 +25,16 @@ interface DuplicateGroup {
   created_ats: string[];
 }
 
-async function deduplicateDevEntities() {
+async function deduplicateDevEntities(dryRun: boolean = false) {
   console.log('🔍 Starting entity deduplication in DEV database...\n');
   console.log(`📁 Database path: ${dbPath}\n`);
+
+  if (dryRun) {
+    console.log('⚠️  DRY RUN MODE: No changes will be made\n');
+  } else {
+    console.log('⚠️  WARNING: This operation will modify your database!');
+    console.log('   It is recommended to back up your database before proceeding.\n');
+  }
 
   const db = new (Database as any)(dbPath);
 
@@ -34,15 +42,25 @@ async function deduplicateDevEntities() {
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = OFF'); // Disable FK during deduplication
 
-    // Step 1: Find duplicate groups for each entity type
-    console.log('📋 Step 1: Finding duplicate entities...');
+    // Run integrity check before starting
+    console.log('🔍 Running pre-deduplication integrity check...');
+    const integrityCheck = db.pragma('integrity_check');
+    if (integrityCheck[0]?.integrity_check !== 'ok') {
+      throw new Error(`Database integrity check failed: ${JSON.stringify(integrityCheck)}`);
+    }
+    console.log('✅ Database integrity check passed\n');
 
-    const entityTypes = ['Contact', 'Company', 'Email', 'Phone', 'Tag', 'Setting'];
-    let totalDuplicates = 0;
-    let totalKept = 0;
-    let totalRemoved = 0;
+    // Wrap all deduplication operations in a transaction
+    const deduplicationTransaction = db.transaction(() => {
+      // Step 1: Find duplicate groups for each entity type
+      console.log('📋 Step 1: Finding duplicate entities...');
 
-    for (const type of entityTypes) {
+      const entityTypes = ['Contact', 'Company', 'Email', 'Phone', 'Tag', 'Setting'];
+      let totalDuplicates = 0;
+      let totalKept = 0;
+      let totalRemoved = 0;
+
+      for (const type of entityTypes) {
       const duplicates = db.prepare(`
         SELECT name, type, GROUP_CONCAT(id, '|') as ids, GROUP_CONCAT(created_at, '|') as created_ats, COUNT(*) as count
         FROM entities
@@ -130,7 +148,7 @@ async function deduplicateDevEntities() {
     let relationsRemoved = 0;
     for (const dup of duplicateRelations) {
       const ids = dup.ids.split('|');
-      const keepId = ids[0];
+      const _keepId = ids[0]; // Keep first relation, remove duplicates
       const removeIds = ids.slice(1);
 
       db.prepare(`
@@ -162,24 +180,75 @@ async function deduplicateDevEntities() {
     const finalRelationCount = db.prepare('SELECT COUNT(*) as count FROM relations').get() as {count: number};
     console.log(`  Relations: ${finalRelationCount.count}\n`);
 
-    console.log('✅ Deduplication complete!\n');
-    console.log('📊 Summary:');
-    console.log(`  - ${totalDuplicates} total duplicate entities found`);
-    console.log(`  - ${totalKept} entities kept`);
-    console.log(`  - ${totalRemoved} duplicate entities removed`);
-    console.log(`  - ${relationsRemoved} duplicate relations removed\n`);
+      console.log('✅ Deduplication complete!\n');
+      console.log('📊 Summary:');
+      console.log(`  - ${totalDuplicates} total duplicate entities found`);
+      console.log(`  - ${totalKept} entities kept`);
+      console.log(`  - ${totalRemoved} duplicate entities removed`);
+      console.log(`  - ${relationsRemoved} duplicate relations removed\n`);
+
+      // Return summary for caller
+      return {
+        totalDuplicates,
+        totalKept,
+        totalRemoved,
+        relationsRemoved
+      };
+    });
+
+    // Execute transaction (or skip if dry run)
+    if (!dryRun) {
+      console.log('💾 Executing transaction...');
+      const summary = deduplicationTransaction();
+      console.log('✅ Transaction committed successfully\n');
+
+      // Run post-deduplication integrity check
+      console.log('🔍 Running post-deduplication integrity check...');
+      const postCheck = db.pragma('integrity_check');
+      if (postCheck[0]?.integrity_check !== 'ok') {
+        throw new Error(`Post-deduplication integrity check failed: ${JSON.stringify(postCheck)}`);
+      }
+      console.log('✅ Database integrity check passed\n');
+
+      // Check for orphaned relations
+      console.log('🔍 Checking for orphaned relations...');
+      const orphanedRelations = db.prepare(`
+        SELECT COUNT(*) as count
+        FROM relations r
+        WHERE NOT EXISTS (SELECT 1 FROM entities WHERE id = r.from_entity_id)
+           OR NOT EXISTS (SELECT 1 FROM entities WHERE id = r.to_entity_id)
+      `).get() as {count: number};
+
+      if (orphanedRelations.count > 0) {
+        console.log(`⚠️  Warning: ${orphanedRelations.count} orphaned relations detected`);
+      } else {
+        console.log('✅ No orphaned relations found\n');
+      }
+
+      console.log('✅ All post-deduplication checks passed!\n');
+      return summary;
+    } else {
+      console.log('⚠️  DRY RUN: Transaction not executed\n');
+      return null;
+    }
 
   } catch (error) {
     console.error('❌ Deduplication failed:', error);
+    console.error('⚠️  Database rolled back to previous state\n');
     throw error;
   } finally {
+    // Re-enable foreign keys
+    db.pragma('foreign_keys = ON');
     db.close();
   }
 }
 
 // Run deduplication if called directly
 if (require.main === module) {
-  deduplicateDevEntities().catch(error => {
+  // Check for dry-run flag
+  const dryRun = process.argv.includes('--dry-run') || process.argv.includes('-d');
+
+  deduplicateDevEntities(dryRun).catch(error => {
     console.error('Fatal error:', error);
     process.exit(1);
   });

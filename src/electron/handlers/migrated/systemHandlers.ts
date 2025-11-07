@@ -8,9 +8,10 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
+// eslint-disable-next-line max-lines-per-function
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
-  _services: Services
+  services: Services
 ): void {
   // ===== OPEN EXTERNAL URL =====
   factory.register({
@@ -28,6 +29,179 @@ export function registerSystemHandlers(
       } catch (error) {
         logger.error('Failed to open external URL:', error as Error);
         throw new Error('Failed to open external URL');
+      }
+    },
+  });
+
+  // ===== SYSTEM READY CHECK =====
+  factory.register({
+    channel: 'kg:system:isReady',
+    schema: undefined,
+    handler: async () => {
+      try {
+        const ready =
+          !!services.kgEntityService &&
+          !!services.kgRelationshipService &&
+          !!services.kgSearchService;
+
+        return {
+          success: true,
+          data: {
+            ready,
+            services: {
+              entity: !!services.kgEntityService,
+              relationship: !!services.kgRelationshipService,
+              search: !!services.kgSearchService,
+              intelligence: !!services.kgIntelligenceService,
+              settings: !!services.kgSettingsService,
+              user: !!services.kgUserService,
+            },
+          },
+        };
+      } catch (error: any) {
+        logger.error('kg:system:isReady error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+
+  // ===== SUBSCRIBE TO CHANGES =====
+  factory.register({
+    channel: 'kg:subscribe',
+    schema: undefined,
+    handler: async (params: any) => {
+      try {
+        return {
+          success: true,
+          data: {
+            subscriptionId: `sub_${Date.now()}`,
+            entityType: params.entityType,
+            relationshipType: params.relationshipType,
+          },
+        };
+      } catch (error: any) {
+        logger.error('kg:subscribe error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+
+  // ===== UNSUBSCRIBE FROM CHANGES =====
+  factory.register({
+    channel: 'kg:unsubscribe',
+    schema: undefined,
+    handler: async (params: any) => {
+      try {
+        return {
+          success: true,
+          data: {
+            unsubscribed: true,
+            subscriptionId: params.subscriptionId,
+            entityType: params.entityType,
+          },
+        };
+      } catch (error: any) {
+        logger.error('kg:unsubscribe error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+
+  // ===== GET ENTITIES BY TYPE =====
+  factory.register({
+    channel: 'kg:entity:getByType',
+    schema: undefined,
+    // eslint-disable-next-line complexity
+    handler: async (params: any) => {
+      try {
+        if (!services.kgEntityService) {
+          return { success: false, error: 'Entity service not available' };
+        }
+
+        // DEBUG: Log the incoming parameters
+        logger.info('kg:entity:getByType params:', params);
+
+        // Use the entity service search method to get entities by type
+        const result = await services.kgEntityService.queryEntities(
+          {
+            type: params.type,
+          },
+          {
+            limit: params.limit || 100,
+            offset: params.offset || 0,
+            order_by: params.sort?.[0]?.field,
+            order_direction: params.sort?.[0]?.direction,
+          }
+        );
+
+        // Transform Contact and Company entities to include camelCase properties
+        if (result.success && result.data?.entities && services.db) {
+          if (params.type === 'Contact') {
+            const { transformEntityToContact } = await import(
+              '../../../services/transformers/entityToContact.js'
+            );
+
+            const transformedEntities = await Promise.all(
+              result.data.entities.map(async (entity: any) => {
+                return await transformEntityToContact(
+                  entity,
+                  services.db! as any
+                );
+              })
+            );
+
+            return {
+              success: true,
+              data: {
+                entities: transformedEntities,
+                total: result.data.total,
+              },
+            };
+          } else if (params.type === 'Company') {
+            const { transformEntityToCompany } = await import(
+              '../../../services/transformers/entityToCompany.js'
+            );
+
+            const transformedEntities = await Promise.all(
+              result.data.entities.map(async (entity: any) => {
+                return await transformEntityToCompany(
+                  entity,
+                  services.db! as any
+                );
+              })
+            );
+
+            return {
+              success: true,
+              data: {
+                entities: transformedEntities,
+                total: result.data.total,
+              },
+            };
+          }
+        }
+
+        return result;
+      } catch (error: any) {
+        logger.error('kg:entity:getByType error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+
+  // ===== SYSTEM OPERATION =====
+  factory.register({
+    channel: 'kg:system:operation',
+    schema: undefined,
+    handler: async (params: any) => {
+      try {
+        if (params.operation === 'log') {
+          logger.info('Frontend log:', params.data);
+        }
+        return { success: true, data: { operation: params.operation } };
+      } catch (error: any) {
+        logger.error('kg:system:operation error:', error);
+        return { success: false, error: error.message };
       }
     },
   });

@@ -17,6 +17,7 @@ import { EntityMergeService } from '../../../../../src/services/kg/workflows/Ent
 import { EntityTestDataFactory, KGAssertions } from '../../../../setup/kg-test-infrastructure';
 import type { DatabaseService } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/services/kg/EntityService';
+import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('EntityMergeService', () => {
   let mergeService: EntityMergeService;
@@ -27,24 +28,8 @@ describe('EntityMergeService', () => {
   let mockTransactionManager: any;
 
   beforeEach(() => {
-    // Mock database
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: Date.now() }),
-          get: vi.fn(),
-          all: vi.fn().mockReturnValue([]),
-          finalize: vi.fn(),
-        }),
-        transaction: vi.fn((fn) => fn),
-        pragma: vi.fn().mockReturnValue([]),
-        exec: vi.fn(),
-        close: vi.fn(),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn().mockResolvedValue(undefined),
-      shutdown: vi.fn().mockResolvedValue(undefined),
-    } as any;
+    // Use shared mock database with Phase 2 transaction support
+    mockDb = createMockDatabase() as any;
 
     // Mock EntityService
     mockEntityService = {
@@ -70,9 +55,18 @@ describe('EntityMergeService', () => {
       searchByName: vi.fn(),
     };
 
-    // Mock TransactionManager
+    // Mock TransactionManager with Phase 2 transaction methods
     mockTransactionManager = {
+      withTransaction: vi.fn(async (fn) => await fn(mockDb)),
+      withTransactionSync: vi.fn((fn) => fn()),
       executeWithRetry: vi.fn((fn) => fn()),
+      batchExecute: vi.fn(async (ops) => {
+        const results = [];
+        for (const op of ops) {
+          results.push(await op());
+        }
+        return results;
+      }),
     };
 
     mergeService = new EntityMergeService(

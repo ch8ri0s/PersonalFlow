@@ -29,9 +29,12 @@ export class TransactionManager {
 
   /**
    * Execute a function within a database transaction with automatic retry
-   * Combines transaction rollback with retry logic for transient errors
+   * Uses MainDatabaseService.withTransaction() for proper ACID guarantees
+   *
+   * NOTE: Callback must be synchronous for proper atomicity.
+   * For async operations, convert to synchronous batching or use executeWithRetry.
    */
-  // eslint-disable-next-line complexity -- Error handling with retries requires checking multiple conditions
+
   async withTransaction<T>(
     fn: (tx: any) => Promise<T>,
     options: TransactionOptions = {}
@@ -41,19 +44,16 @@ export class TransactionManager {
 
     while (attempts < maxRetries) {
       try {
-        // Begin transaction
-        await this.db.run('BEGIN');
+        // Manual transaction management for proper async support
+        // Note: better-sqlite3's withTransaction is synchronous only
+        this.db.beginTransaction();
 
         try {
-          // Execute the transactional function
           const result = await fn(this.db);
-
-          // Commit if successful
-          await this.db.run('COMMIT');
+          this.db.commit();
           return result;
         } catch (error) {
-          // Rollback on error
-          await this.db.run('ROLLBACK');
+          this.db.rollback();
           throw error;
         }
       } catch (error) {
@@ -104,6 +104,96 @@ export class TransactionManager {
     }
 
     throw new Error(`Transaction failed after ${maxRetries} attempts`);
+  }
+
+  /**
+   * Handle sync transaction error and determine if retry is needed
+   * @private
+   */
+  private handleSyncTransactionError(
+    error: any,
+    attempts: number,
+    maxRetries: number
+  ): { shouldRetry: boolean; isRetryable: boolean } {
+    const sqliteError = error as any;
+    const isRetryable =
+      sqliteError.code && RETRYABLE_SQLITE_ERRORS.has(sqliteError.code);
+
+    if (attempts < maxRetries && isRetryable) {
+      logger.warn(
+        `Sync transaction attempt ${attempts} failed, retrying immediately...`,
+        {
+          errorCode: sqliteError.code,
+          errorMessage: sqliteError.message,
+          attemptsRemaining: maxRetries - attempts,
+        }
+      );
+      return { shouldRetry: true, isRetryable };
+    }
+
+    logger.error('Sync transaction failed', {
+      errorCode: sqliteError.code,
+      errorMessage: sqliteError.message,
+      attempts,
+      maxRetries,
+    });
+
+    return { shouldRetry: false, isRetryable };
+  }
+
+  /**
+   * Execute a synchronous function within a transaction (preferred method)
+   * Provides true atomic guarantees using MainDatabaseService.withTransaction()
+   *
+   * @example
+   * await transactionManager.withTransactionSync(() => {
+   *   const contact = contactService.createContactSync(data);
+   *   const email = emailService.createEmailSync(emailData);
+   *   relationService.createRelationSync(contact.id, email.id, 'has_email');
+   *   return contact;
+   * });
+   */
+  withTransactionSync<T>(fn: () => T, options: TransactionOptions = {}): T {
+    const { maxRetries = 3 } = options;
+    let attempts = 0;
+    let lastError: any;
+
+    while (attempts < maxRetries) {
+      try {
+        return this.db.withTransaction(fn);
+      } catch (error) {
+        attempts++;
+        lastError = error;
+
+        const { shouldRetry, isRetryable } = this.handleSyncTransactionError(
+          error,
+          attempts,
+          maxRetries
+        );
+
+        if (shouldRetry) {
+          continue;
+        }
+
+        if (attempts >= maxRetries && isRetryable) {
+          throw new DatabaseError(
+            `Sync transaction failed after ${maxRetries} attempts due to database lock/busy`,
+            {
+              code: (error as any).code,
+              attempts,
+              originalError: (error as any).message,
+            }
+          );
+        }
+
+        throw error;
+      }
+    }
+
+    throw (
+      lastError ||
+      new Error(`Sync transaction failed after ${maxRetries} attempts`)
+    );
   }
 
   /**

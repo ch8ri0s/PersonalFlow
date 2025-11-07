@@ -93,8 +93,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               size="icon"
               onClick={onSidebarOpen}
               className="h-11 w-11 hover:bg-muted text-muted-foreground hover:text-foreground"
+              aria-label="Open sidebar"
+              data-testid="toolbar-sidebar-open"
             >
-              <Menu size={16} />
+              <Menu size={16} aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -144,6 +146,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 variant="ghost"
                 size="icon"
                 className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
+                aria-label="Toggle theme"
+                data-testid="toolbar-theme-toggle"
               >
                 {getThemeIcon()}
               </Button>
@@ -193,8 +197,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                       aiAssistantOpen &&
                         'bg-blue-accent text-blue-primary'
                     )}
+                    aria-label="Toggle AI assistant"
+                    data-testid="toolbar-ai-toggle"
                   >
-                    <Brain size={16} />
+                    <Brain size={16} aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -209,8 +215,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             size="icon"
             onClick={onHelpClick}
             className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
+            aria-label="Help"
+            data-testid="toolbar-help"
           >
-            <HelpCircle size={16} />
+            <HelpCircle size={16} aria-hidden="true" />
           </Button>
         </div>
       </div>

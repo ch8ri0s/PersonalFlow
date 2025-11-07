@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { logger } from '../../../utils/logger';
+import { useTranslation } from '../../../hooks/useTranslation';
 
 interface SyncStatus {
   connected: boolean;
@@ -26,6 +27,7 @@ interface SyncState {
 
 /* eslint-disable max-lines-per-function, complexity, no-undef */
 export const AppleContactsSyncPanel: React.FC = () => {
+  const { tSettings, tCommon } = useTranslation();
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncStates, setSyncStates] = useState<SyncState[]>([]);
@@ -90,10 +92,14 @@ export const AppleContactsSyncPanel: React.FC = () => {
       if (result.success) {
         await loadSyncStates();
         alert(
-          `Sync complete!\nCreated: ${result.data.created}\nUpdated: ${result.data.updated}\nConflicts: ${result.data.conflicts}`
+          tSettings('syncComplete', {
+            created: result.data.created,
+            updated: result.data.updated,
+            conflicts: result.data.conflicts,
+          })
         );
       } else {
-        setError(result.error || 'Sync failed');
+        setError(result.error || tSettings('syncFailed'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -114,9 +120,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       if (result.success) {
         await loadSyncStates();
-        alert(`Import complete!\nImported: ${result.data.created} contacts`);
+        alert(tSettings('importSuccessful', { created: result.data.created }));
       } else {
-        setError(result.error || 'Import failed');
+        setError(result.error || tSettings('importFailed'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -130,25 +136,25 @@ export const AppleContactsSyncPanel: React.FC = () => {
       case 'synced':
         return (
           <span className="px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800">
-            Synced
+            {tSettings('synced')}
           </span>
         );
       case 'conflict':
         return (
           <span className="px-2 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-800">
-            Conflict
+            {tSettings('conflict')}
           </span>
         );
       case 'error':
         return (
           <span className="px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800">
-            Error
+            {tCommon('error')}
           </span>
         );
       case 'pending':
         return (
           <span className="px-2 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-800">
-            Pending
+            {tSettings('pending')}
           </span>
         );
       default:
@@ -173,7 +179,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
       <div className="p-6">
         <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
           <h3 className="text-lg font-medium text-yellow-900 mb-2">
-            Apple Contacts Not Available
+            {tSettings('appleContactsNotAvailable')}
           </h3>
           <p className="text-yellow-700">{status.reason}</p>
         </div>
@@ -186,10 +192,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
       {/* Header */}
       <div>
         <h2 className="text-2xl font-bold text-gray-900">
-          Apple Contacts Sync
+          {tSettings('appleContactsSync')}
         </h2>
         <p className="mt-1 text-sm text-gray-600">
-          Sync your contacts with macOS Contacts app
+          {tSettings('syncWithMacOS')}
         </p>
       </div>
 
@@ -201,7 +207,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
             onClick={() => setError(null)}
             className="mt-2 text-sm text-red-600 hover:text-red-800"
           >
-            Dismiss
+            {tSettings('dismiss')}
           </button>
         </div>
       )}
@@ -209,12 +215,12 @@ export const AppleContactsSyncPanel: React.FC = () => {
       {/* Status Card */}
       <div className="bg-white border border-gray-200 rounded-lg p-6">
         <h3 className="text-lg font-medium text-gray-900 mb-4">
-          Connection Status
+          {tSettings('connectionStatus')}
         </h3>
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">Status</span>
+            <span className="text-sm text-gray-600">{tSettings('status')}</span>
             <span
               className={`px-3 py-1 rounded-full text-sm font-medium ${
                 status.connected
@@ -222,14 +228,14 @@ export const AppleContactsSyncPanel: React.FC = () => {
                   : 'bg-gray-100 text-gray-800'
               }`}
             >
-              {status.connected ? 'Connected' : 'Not Connected'}
+              {status.connected ? tSettings('connected') : tSettings('notConnected')}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">Permission</span>
+            <span className="text-sm text-gray-600">{tSettings('permission')}</span>
             <span className="text-sm font-medium text-gray-900">
-              {status.permission || 'Not Determined'}
+              {status.permission || tSettings('notDetermined')}
             </span>
           </div>
 
@@ -238,7 +244,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
               onClick={requestPermission}
               className="w-full mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
             >
-              Request Permission
+              {tSettings('requestPermission')}
             </button>
           )}
         </div>
@@ -248,7 +254,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
       {status.connected && (
         <div className="bg-white border border-gray-200 rounded-lg p-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
-            Sync Actions
+            {tSettings('syncActions')}
           </h3>
 
           <div className="space-y-3">
@@ -257,7 +263,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
               disabled={syncing}
               className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
             >
-              {syncing ? 'Syncing...' : 'Sync Contacts'}
+              {syncing ? tSettings('syncing') : tSettings('syncContacts')}
             </button>
 
             <button
@@ -265,13 +271,12 @@ export const AppleContactsSyncPanel: React.FC = () => {
               disabled={syncing}
               className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
             >
-              {syncing ? 'Importing...' : 'Import from Apple Contacts'}
+              {syncing ? tSettings('importing') : tSettings('importFromApple')}
             </button>
           </div>
 
           <p className="mt-4 text-xs text-gray-500">
-            Sync will automatically detect duplicates and conflicts. Manual
-            review may be required for conflicts.
+            {tSettings('autoDetectDuplicates')}
           </p>
         </div>
       )}
@@ -280,7 +285,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
       {syncStates.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-lg p-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
-            Recent Syncs ({syncStates.length})
+            {tSettings('recentSyncs', { count: syncStates.length })}
           </h3>
 
           <div className="space-y-2 max-h-96 overflow-y-auto">

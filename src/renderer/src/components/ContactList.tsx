@@ -29,13 +29,20 @@ const ContactList: React.FC<ContactListProps> = ({
 }) => {
   const confirmDelete = useDeleteConfirmation();
 
+  const getDisplayName = (contact: Contact): string => {
+    // Prefer displayName (from entity.name) over firstName/lastName
+    if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
+      return contact.displayName;
+    }
+    // Fallback to firstName/lastName
+    return `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
+  };
+
   const handleDeleteClick = (contact: Contact) => {
     if (onDeleteContact) {
       confirmDelete({
         itemType: 'contact',
-        itemName:
-          `${contact.firstName || ''} ${contact.lastName || ''}`.trim() ||
-          'this contact',
+        itemName: getDisplayName(contact),
         onConfirm: () => onDeleteContact(contact.id),
       });
     }
@@ -63,7 +70,7 @@ const ContactList: React.FC<ContactListProps> = ({
                 to={`/contacts/${contact.id}`}
                 className="hover:text-primary hover:underline"
               >
-                {contact.firstName} {contact.lastName}
+                {getDisplayName(contact)}
               </Link>
             </h3>
             {contact.company && (

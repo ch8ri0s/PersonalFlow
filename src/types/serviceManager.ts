@@ -1,7 +1,4 @@
-import {
-  DatabaseService,
-  OpikService,
-} from './services';
+import { DatabaseService, OpikService } from './services';
 
 /**
  * Interface defining all available services in the application
@@ -13,27 +10,32 @@ export interface Services {
   opikService: OpikService | null; // Observability/monitoring integration
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
-  kgEntityService: any | null;        // EntityService - handles all entity CRUD
-  kgRelationshipService: any | null;  // RelationshipService - handles all relationships
-  kgSearchService: any | null;        // SearchService - unified search
-  kgIntelligenceService: any | null;  // IntelligenceService - AI/ML features
-  kgWorkflowService: any | null;      // WorkflowService - business workflows
-  kgEntityMergeService: any | null;   // EntityMergeService - entity merging workflows
+  kgEntityService: any | null; // EntityService - handles all entity CRUD
+  kgRelationshipService: any | null; // RelationshipService - handles all relationships
+  kgSearchService: any | null; // SearchService - unified search
+  kgIntelligenceService: any | null; // IntelligenceService - AI/ML features
+  kgWorkflowService: any | null; // WorkflowService - business workflows
+  kgEntityMergeService: any | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
-  kgSettingsService: any | null;      // SettingsService - settings as KG entities
-  kgUserService: any | null;          // UserService - user management as KG entities
+  kgContactRelationService: any | null; // ContactRelationService - contact relationship management
+  kgSettingsService: any | null; // SettingsService - settings as KG entities
+  kgUserService: any | null; // UserService - user management as KG entities
+
+  // CSV BULK IMPORT SERVICES (Feature: 001-csv-bulk-import)
+  csvParserService: any | null; // CSVParserService - CSV file parsing
+  columnMappingService: any | null; // ColumnMappingService - column mapping
+  validationService: any | null; // ValidationService - data validation
+  duplicateDetectionService: any | null; // DuplicateDetectionService - duplicate detection
+  bulkImportService: any | null; // BulkImportService - bulk import orchestration
+  entityService: any | null; // EntityService shorthand (alias for kgEntityService)
 
   // INTEGRATION SERVICES
-  appleSyncService: any | null;       // AppleContactsSyncService - Apple Contacts sync
+  appleSyncService: any | null; // AppleContactsSyncService - Apple Contacts sync
   postHogAnalyticsService: any | null; // PostHog analytics integration
-  gmailService: any | null;            // Gmail integration
-  linkedInService: any | null;         // LinkedIn integration
-  analyticsService: any | null;        // Analytics service
-
-  // Legacy Services (still referenced in code - TODO: migrate to KG services)
-  contactService: any | null;          // Legacy contact service
-  settingsService: any | null;         // Legacy settings service (use kgSettingsService)
-  userService: any | null;             // Legacy user service (use kgUserService)
+  gmailService: any | null; // Gmail integration
+  linkedInService: any | null; // LinkedIn integration
+  analyticsService: any | null; // Analytics service (general)
+  connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
 }
 
 /**

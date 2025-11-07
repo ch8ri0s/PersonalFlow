@@ -1,16 +1,14 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ipcMain } from 'electron';
+/**
+ * Gmail IPC Handlers Tests - Factory Pattern
+ * Tests for Knowledge Graph-based Gmail integration handlers
+ */
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import { registerGmailHandlers } from '../../../src/electron/handlers/migrated/gmailHandlers';
-import { GmailService } from '../../../src/services/gmail';
-import { createSuccessResult } from '../../../src/utils/ipcErrorHandler';
+import type { Services } from '../../../src/types/serviceManager';
 import { logger } from '../../../src/utils/logger';
 
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn(),
-  },
-}));
-
+// Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
@@ -18,294 +16,569 @@ vi.mock('../../../src/utils/logger', () => ({
     warn: vi.fn(),
     debug: vi.fn(),
   },
-  logError: vi.fn(),
 }));
 
-vi.mock('../../../src/services/gmail');
+vi.mock('../../../src/electron/oauthCallbackServer', () => ({
+  startOAuthCallbackServer: vi.fn(),
+  stopOAuthCallbackServer: vi.fn(),
+}));
 
-describe('Gmail IPC Handlers - Field Mapping', () => {
-  let mockGmailService: vi.Mocked<GmailService>;
-  let handlers: Map<string, Function>;
-  let mockServices: any;
+vi.mock('../../../src/electron/windowManager', () => ({
+  getMainWindow: vi.fn(() => ({ id: 1, webContents: {} })),
+}));
+
+describe('Gmail IPC Handlers - Factory Pattern', () => {
+  let factory: IPCHandlerFactory;
+  let mockServices: Services;
+  let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
     vi.clearAllMocks();
 
-    handlers = new Map();
-    vi.mocked(ipcMain.handle).mockImplementation((channel: string, handler: Function) => {
-      handlers.set(channel, handler);
-    });
+    // Track registered handlers
+    registeredHandlers = new Map();
 
-    mockGmailService = {
-      getConnectionStatus: vi.fn(),
-      startOAuthFlow: vi.fn(),
-      disconnect: vi.fn(),
-      reloadCredentials: vi.fn(),
-      getRecentMessages: vi.fn(),
-      getRecentCalendarEvents: vi.fn(),
-      syncContactInteractions: vi.fn(),
-      getContactSuggestions: vi.fn(),
-      getContactDetail: vi.fn(),
-      rejectSuggestion: vi.fn(),
-      undoRejection: vi.fn(),
-      resetBlacklist: vi.fn(),
-      listAllRejectedSuggestions: vi.fn(),
-      getPendingUndos: vi.fn(),
-      submitFeedback: vi.fn(),
-      getFeedbackAnalytics: vi.fn(),
-      cleanupExpiredUndos: vi.fn(),
+    // Create mock factory that tracks registrations
+    factory = {
+      register: vi.fn((config) => {
+        registeredHandlers.set(config.channel, config);
+      }),
     } as any;
 
+    // Mock services with Knowledge Graph pattern
     mockServices = {
-      gmailService: mockGmailService,
+      gmailService: {
+        startOAuthFlow: vi.fn(),
+        handleCallback: vi.fn(),
+        isAuthenticated: vi.fn(),
+        refreshTokens: vi.fn(),
+        forceReloadCredentials: vi.fn(),
+      } as any,
+      kgEntityService: {
+        queryEntities: vi.fn(),
+        createEntity: vi.fn(),
+        updateEntity: vi.fn(),
+        deleteEntity: vi.fn(),
+      } as any,
     };
   });
 
-  describe('gmail:getStatus handler', () => {
-    it('should correctly map backend field names to frontend-expected names', async () => {
-      const backendStatus = {
-        isConnected: true,
-        userEmail: 'test@gmail.com',
-        lastConnected: new Date('2025-01-21T10:00:00Z'),
-        tokenExpiry: new Date('2025-01-21T11:00:00Z'),
-      };
+  afterEach(() => {
+    registeredHandlers.clear();
+  });
 
-      mockGmailService.getConnectionStatus.mockResolvedValue(backendStatus);
+  describe('Handler Registration', () => {
+    it('should register all Gmail handlers with factory', () => {
+      registerGmailHandlers(factory, mockServices);
 
-      const registeredEvents = registerGmailHandlers(ipcMain, mockServices);
-      expect(registeredEvents).toContain('gmail:getStatus');
+      // Verify core handlers are registered
+      expect(factory.register).toHaveBeenCalled();
+      expect(registeredHandlers.has('gmail:getStatus')).toBe(true);
+      expect(registeredHandlers.has('gmail:startOAuth')).toBe(true);
+      expect(registeredHandlers.has('gmail:completeOAuth')).toBe(true);
+      expect(registeredHandlers.has('gmail:disconnect')).toBe(true);
+      expect(registeredHandlers.has('gmail:getUserProfile')).toBe(true);
+      expect(registeredHandlers.has('gmail:refreshToken')).toBe(true);
+      expect(registeredHandlers.has('gmail:forceReloadCredentials')).toBe(true);
+      expect(registeredHandlers.has('gmail:getContactSuggestions')).toBe(true);
+      expect(registeredHandlers.has('gmail:rejectSuggestion')).toBe(true);
+    });
 
-      const handler = handlers.get('gmail:getStatus');
-      expect(handler).toBeDefined();
+    it('should configure rate limiting for all handlers', () => {
+      registerGmailHandlers(factory, mockServices);
 
-      const result = await handler({}, {});
+      // Check rate limiting configuration
+      const statusHandler = registeredHandlers.get('gmail:getStatus');
+      expect(statusHandler.rateLimit).toBeDefined();
+      expect(statusHandler.rateLimit.maxRequests).toBe(60);
+      expect(statusHandler.rateLimit.windowMs).toBe(60000);
 
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual({
-        connected: true,
-        email: 'test@gmail.com',
-        lastSync: new Date('2025-01-21T10:00:00Z'),
+      const oauthHandler = registeredHandlers.get('gmail:startOAuth');
+      expect(oauthHandler.rateLimit).toBeDefined();
+      expect(oauthHandler.rateLimit.maxRequests).toBe(5);
+    });
+
+    it('should attach Zod schemas for validation', () => {
+      registerGmailHandlers(factory, mockServices);
+
+      // All handlers should have schemas
+      registeredHandlers.forEach((config, channel) => {
+        expect(config.schema).toBeDefined();
       });
-
-      expect(logger.info).toHaveBeenCalledWith(
-        '📡 Gmail connection status from service:',
-        { status: backendStatus }
-      );
-      expect(logger.info).toHaveBeenCalledWith(
-        '📡 Mapped Gmail status for frontend:',
-        {
-          mappedStatus: {
-            connected: true,
-            email: 'test@gmail.com',
-            lastSync: new Date('2025-01-21T10:00:00Z'),
-          },
-        }
-      );
-    });
-
-    it('should handle disconnected status with undefined fields', async () => {
-      const backendStatus = {
-        isConnected: false,
-        userEmail: undefined,
-        lastConnected: undefined,
-        tokenExpiry: undefined,
-      };
-
-      mockGmailService.getConnectionStatus.mockResolvedValue(backendStatus);
-
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:getStatus');
-      const result = await handler({}, {});
-
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual({
-        connected: false,
-        email: undefined,
-        lastSync: undefined,
-      });
-    });
-
-    it('should handle partially filled status', async () => {
-      const backendStatus = {
-        isConnected: true,
-        userEmail: 'test@gmail.com',
-        lastConnected: undefined,
-        tokenExpiry: new Date('2025-01-21T11:00:00Z'),
-      };
-
-      mockGmailService.getConnectionStatus.mockResolvedValue(backendStatus);
-
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:getStatus');
-      const result = await handler({}, {});
-
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual({
-        connected: true,
-        email: 'test@gmail.com',
-        lastSync: undefined,
-      });
-    });
-
-    it('should handle service errors gracefully', async () => {
-      mockGmailService.getConnectionStatus.mockRejectedValue(
-        new Error('Service unavailable')
-      );
-
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:getStatus');
-
-      await expect(handler({}, {})).rejects.toThrow('Service unavailable');
-    });
-
-    it('should log field mapping for debugging', async () => {
-      const backendStatus = {
-        isConnected: true,
-        userEmail: 'debug@gmail.com',
-        lastConnected: new Date('2025-01-21T12:00:00Z'),
-        tokenExpiry: new Date('2025-01-21T13:00:00Z'),
-      };
-
-      mockGmailService.getConnectionStatus.mockResolvedValue(backendStatus);
-
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:getStatus');
-      await handler({}, {});
-
-      expect(logger.info).toHaveBeenCalledWith('Getting Gmail connection status');
-      expect(logger.info).toHaveBeenCalledWith(
-        '📡 Gmail connection status from service:',
-        { status: backendStatus }
-      );
-      expect(logger.info).toHaveBeenCalledWith(
-        '📡 Mapped Gmail status for frontend:',
-        {
-          mappedStatus: {
-            connected: true,
-            email: 'debug@gmail.com',
-            lastSync: new Date('2025-01-21T12:00:00Z'),
-          },
-        }
-      );
     });
   });
 
-  describe('gmail:forceReloadCredentials handler', () => {
-    it('should reload credentials and return mapped status', async () => {
-      const backendStatus = {
-        isConnected: true,
-        userEmail: 'reloaded@gmail.com',
-        lastConnected: new Date('2025-01-21T14:00:00Z'),
-        tokenExpiry: new Date('2025-01-21T15:00:00Z'),
+  describe('gmail:getStatus handler', () => {
+    it('should return disconnected status when service not available', async () => {
+      const servicesWithoutGmail = {
+        ...mockServices,
+        gmailService: undefined,
       };
 
-      mockGmailService.reloadCredentials.mockResolvedValue(undefined);
-      mockGmailService.getConnectionStatus.mockResolvedValue(backendStatus);
+      registerGmailHandlers(factory, servicesWithoutGmail);
+      const handler = registeredHandlers.get('gmail:getStatus').handler;
 
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:forceReloadCredentials');
-      const result = await handler({}, {});
+      const result = await handler({});
 
       expect(result.success).toBe(true);
-      expect(result.message).toBe('Credentials reloaded successfully');
-      expect(result.data).toEqual({
-        connected: true,
-        email: 'reloaded@gmail.com',
-        lastSync: new Date('2025-01-21T14:00:00Z'),
-      });
+      expect(result.data.connected).toBe(false);
+      expect(result.data.authenticated).toBe(false);
+      expect(result.data.reason).toBe('Service not available');
+    });
 
-      expect(mockGmailService.reloadCredentials).toHaveBeenCalled();
-      expect(mockGmailService.getConnectionStatus).toHaveBeenCalled();
+    it('should return disconnected when no integration entity exists', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getStatus').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.connected).toBe(false);
+      expect(result.data.authenticated).toBe(false);
+      expect(result.data.reason).toBe('No integration configured');
+    });
+
+    it('should return connected and authenticated status', async () => {
+      const mockIntegration = {
+        id: 'integration-123',
+        type: 'Integration',
+        properties: {
+          provider: 'gmail',
+          user_email: 'test@gmail.com',
+        },
+        created_at: new Date('2025-01-21T10:00:00Z'),
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockIntegration] });
+
+      mockServices.gmailService!.isAuthenticated = vi
+        .fn()
+        .mockResolvedValue(true);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getStatus').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.connected).toBe(true);
+      expect(result.data.authenticated).toBe(true);
+      expect(result.data.integration_id).toBe('integration-123');
+      expect(result.data.email).toBe('test@gmail.com');
+      expect(mockServices.gmailService!.isAuthenticated).toHaveBeenCalledWith(
+        'integration-123'
+      );
+    });
+
+    it('should return connected but not authenticated when tokens invalid', async () => {
+      const mockIntegration = {
+        id: 'integration-456',
+        type: 'Integration',
+        properties: {
+          provider: 'gmail',
+          user_email: 'test@gmail.com',
+        },
+        created_at: new Date(),
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockIntegration] });
+
+      mockServices.gmailService!.isAuthenticated = vi
+        .fn()
+        .mockResolvedValue(false);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getStatus').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.connected).toBe(true);
+      expect(result.data.authenticated).toBe(false);
     });
   });
 
   describe('gmail:startOAuth handler', () => {
-    it('should start OAuth flow and return result', async () => {
-      const oauthResult = {
-        authUrl: 'https://accounts.google.com/o/oauth2/auth',
-        state: 'test-state-123',
+    it('should return error when service not available', async () => {
+      const servicesWithoutGmail = {
+        ...mockServices,
+        gmailService: undefined,
       };
 
-      mockGmailService.startOAuthFlow.mockResolvedValue(oauthResult);
+      registerGmailHandlers(factory, servicesWithoutGmail);
+      const handler = registeredHandlers.get('gmail:startOAuth').handler;
 
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:startOAuth');
-      const result = await handler({}, {});
+      const result = await handler({});
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Gmail service not available');
+    });
+
+    it('should start OAuth flow and return auth URL', async () => {
+      const mockOAuthResult = {
+        success: true,
+        data: {
+          auth_url: 'https://accounts.google.com/o/oauth2/auth?...',
+          state: 'random-state-123',
+          integration_id: 'integration-789',
+        },
+      };
+
+      mockServices.gmailService!.startOAuthFlow = vi
+        .fn()
+        .mockResolvedValue(mockOAuthResult);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:startOAuth').handler;
+
+      const result = await handler({});
 
       expect(result.success).toBe(true);
-      expect(result.data).toEqual(oauthResult);
-      expect(result.message).toBe('OAuth flow completed successfully');
+      expect(result.data.auth_url).toBe(
+        'https://accounts.google.com/o/oauth2/auth?...'
+      );
+      expect(result.data.state).toBe('random-state-123');
+      expect(result.data.integration_id).toBe('integration-789');
+      expect(mockServices.gmailService!.startOAuthFlow).toHaveBeenCalled();
+    });
+
+    it('should handle OAuth start failure', async () => {
+      mockServices.gmailService!.startOAuthFlow = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'OAuth configuration missing',
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:startOAuth').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('OAuth configuration missing');
+    });
+  });
+
+  describe('gmail:completeOAuth handler', () => {
+    it('should complete OAuth flow successfully', async () => {
+      const mockCallbackResult = {
+        success: true,
+        data: {
+          integration_id: 'integration-completed',
+          authenticated: true,
+          scopes: [
+            'https://www.googleapis.com/auth/gmail.readonly',
+            'https://www.googleapis.com/auth/contacts.readonly',
+          ],
+        },
+      };
+
+      mockServices.gmailService!.handleCallback = vi
+        .fn()
+        .mockResolvedValue(mockCallbackResult);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:completeOAuth').handler;
+
+      const result = await handler({ code: 'auth-code-123', state: 'state-123' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_id).toBe('integration-completed');
+      expect(result.data.authenticated).toBe(true);
+      expect(result.data.scopes).toHaveLength(2);
+      expect(mockServices.gmailService!.handleCallback).toHaveBeenCalledWith(
+        'auth-code-123',
+        'state-123'
+      );
+    });
+
+    it('should handle OAuth callback failure', async () => {
+      mockServices.gmailService!.handleCallback = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Invalid authorization code',
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:completeOAuth').handler;
+
+      const result = await handler({ code: 'invalid-code', state: 'state-123' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Invalid authorization code');
     });
   });
 
   describe('gmail:disconnect handler', () => {
-    it('should disconnect Gmail and return success', async () => {
-      mockGmailService.disconnect.mockResolvedValue(undefined);
+    it('should return success when no integration found', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
 
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:disconnect');
-      const result = await handler({}, {});
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:disconnect').handler;
+
+      const result = await handler({});
 
       expect(result.success).toBe(true);
-      expect(result.message).toBe('Gmail disconnected successfully');
-      expect(mockGmailService.disconnect).toHaveBeenCalled();
+      expect(result.data.disconnected).toBe(false);
+      expect(result.data.reason).toBe('No integration found');
+    });
+
+    it('should disconnect and clean up tokens', async () => {
+      const mockIntegration = {
+        id: 'integration-to-disconnect',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      const mockTokenSettings = [
+        {
+          id: 'setting-access-token',
+          type: 'Setting',
+          properties: { integration_id: 'integration-to-disconnect', category: 'oauth' },
+        },
+        {
+          id: 'setting-refresh-token',
+          type: 'Setting',
+          properties: { integration_id: 'integration-to-disconnect', category: 'oauth' },
+        },
+      ];
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: [mockIntegration] })
+        .mockResolvedValueOnce({ success: true, data: mockTokenSettings });
+
+      mockServices.kgEntityService!.deleteEntity = vi.fn().mockResolvedValue({
+        success: true,
+      });
+
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:disconnect').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.disconnected).toBe(true);
+      expect(result.data.integration_id).toBe('integration-to-disconnect');
+
+      // Verify tokens were deleted
+      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
+        'setting-access-token'
+      );
+      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
+        'setting-refresh-token'
+      );
+
+      // Verify integration was updated
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        'integration-to-disconnect',
+        expect.objectContaining({
+          status: 'disconnected',
+          disconnected_at: expect.any(Date),
+        })
+      );
     });
   });
 
-  describe('Factory Pattern Integration', () => {
-    it('should register handlers through IPCHandlerFactory pattern', () => {
-      const registeredEvents = registerGmailHandlers(ipcMain, mockServices);
+  describe('gmail:getUserProfile handler', () => {
+    it('should return error when no integration exists', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
 
-      // Verify handlers are registered
-      expect(Array.isArray(registeredEvents)).toBe(true);
-      expect(registeredEvents.length).toBeGreaterThan(0);
-    });
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUserProfile').handler;
 
-    it('should apply Zod schema validation to handler inputs', async () => {
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:getStatus');
-
-      // Handler should accept empty params (status check)
-      const result = await handler({}, {});
-      expect(typeof result.success).toBe('boolean');
-    });
-
-    it('should handle validation errors with proper error format', async () => {
-      mockGmailService.getConnectionStatus.mockRejectedValue(
-        new Error('VALIDATION_ERROR: Invalid input')
-      );
-
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:getStatus');
-      const result = await handler({}, {});
+      const result = await handler({});
 
       expect(result.success).toBe(false);
-      expect(result.error).toBeTruthy();
+      expect(result.error).toBe('No Gmail integration found');
     });
 
-    it('should include rate limiting configuration for OAuth operations', () => {
-      // Gmail OAuth handlers should have rate limits
-      // This test verifies the handler structure supports rate limiting
-      registerGmailHandlers(ipcMain, mockServices);
+    it('should return user profile from integration entity', async () => {
+      const mockIntegration = {
+        id: 'integration-profile',
+        type: 'Integration',
+        properties: {
+          provider: 'gmail',
+          user_email: 'profile@gmail.com',
+          user_id: 'google-user-123',
+          user_name: 'John Doe',
+        },
+      };
 
-      const oauthHandler = handlers.get('gmail:startOAuth');
-      expect(oauthHandler).toBeDefined();
-      expect(typeof oauthHandler).toBe('function');
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockIntegration] });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUserProfile').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.email).toBe('profile@gmail.com');
+      expect(result.data.id).toBe('google-user-123');
+      expect(result.data.name).toBe('John Doe');
+      expect(result.data.integration_id).toBe('integration-profile');
     });
+  });
 
-    it('should sanitize sensitive data in error responses', async () => {
-      mockGmailService.getConnectionStatus.mockRejectedValue(
-        new Error('Token error: access_token=abc123, refresh_token=xyz789')
+  describe('gmail:refreshToken handler', () => {
+    it('should refresh tokens successfully', async () => {
+      const mockIntegration = {
+        id: 'integration-refresh',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockIntegration] });
+
+      mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
+        success: true,
+        data: { expires_at: new Date('2025-01-22T10:00:00Z') },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:refreshToken').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.refreshed).toBe(true);
+      expect(result.data.expires_at).toEqual(
+        new Date('2025-01-22T10:00:00Z')
       );
+      expect(mockServices.gmailService!.refreshTokens).toHaveBeenCalledWith(
+        'integration-refresh'
+      );
+    });
 
-      registerGmailHandlers(ipcMain, mockServices);
-      const handler = handlers.get('gmail:getStatus');
-      const result = await handler({}, {});
+    it('should handle refresh failure', async () => {
+      const mockIntegration = {
+        id: 'integration-fail',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockIntegration] });
+
+      mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Refresh token expired',
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:refreshToken').handler;
+
+      const result = await handler({});
 
       expect(result.success).toBe(false);
-      // Error message should not contain raw tokens
-      // Factory should sanitize sensitive data
-      expect(result.error).toBeTruthy();
+      expect(result.error).toBe('Refresh token expired');
+    });
+  });
+
+  describe('gmail:forceReloadCredentials handler', () => {
+    it('should use forceReloadCredentials method when available', async () => {
+      const mockIntegration = {
+        id: 'integration-reload',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockIntegration] });
+
+      mockServices.gmailService!.forceReloadCredentials = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+        });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:forceReloadCredentials').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.reloaded).toBe(true);
+      expect(
+        mockServices.gmailService!.forceReloadCredentials
+      ).toHaveBeenCalledWith('integration-reload');
+    });
+
+    it('should fallback to refreshTokens when forceReloadCredentials not available', async () => {
+      const mockIntegration = {
+        id: 'integration-fallback',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockIntegration] });
+
+      // Remove forceReloadCredentials method
+      const gmailServiceWithoutMethod = {
+        ...mockServices.gmailService!,
+        forceReloadCredentials: undefined,
+        refreshTokens: vi.fn().mockResolvedValue({
+          success: true,
+          data: { expires_at: new Date() },
+        }),
+      };
+
+      mockServices.gmailService = gmailServiceWithoutMethod as any;
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:forceReloadCredentials').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.reloaded).toBe(true);
+      expect(mockServices.gmailService!.refreshTokens).toHaveBeenCalledWith(
+        'integration-fallback'
+      );
+    });
+  });
+
+  describe('Stub Handlers', () => {
+    it('should return empty array for contact suggestions', async () => {
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getContactSuggestions').handler;
+
+      const result = await handler({ limit: 10, offset: 0 });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual([]);
+    });
+
+    it('should return success for reject suggestion', async () => {
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:rejectSuggestion').handler;
+
+      const result = await handler({ suggestionId: 'suggest-123', reason: 'spam' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.rejected).toBe(true);
     });
   });
 });

@@ -37,6 +37,7 @@ describe('Search IPC Handlers', () => {
         semanticSearch: vi.fn(),
         findDuplicates: vi.fn(),
         quickSearch: vi.fn(),
+        getCompanyDashboard: vi.fn(),
       },
     } as any;
 
@@ -45,8 +46,8 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 7 search handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(7);
+    it('should register all 8 search handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(8);
     });
 
     it('should register kg:search:by-name handler', () => {
@@ -108,6 +109,15 @@ describe('Search IPC Handlers', () => {
       const handler = registeredHandlers.get('kg:search:quick');
       expect(handler.rateLimit).toEqual({
         maxRequests: 300,
+        windowMs: 60000,
+      });
+    });
+
+    it('should register kg:search:companyDashboard handler', () => {
+      expect(registeredHandlers.has('kg:search:companyDashboard')).toBe(true);
+      const handler = registeredHandlers.get('kg:search:companyDashboard');
+      expect(handler.rateLimit).toEqual({
+        maxRequests: 100,
         windowMs: 60000,
       });
     });

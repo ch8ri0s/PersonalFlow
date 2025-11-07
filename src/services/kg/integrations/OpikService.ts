@@ -29,12 +29,39 @@ interface OpikSpan {
   metadata?: Record<string, any>;
 }
 
+/**
+ * Opik API trace payload format
+ * Based on Opik REST API specification
+ */
+interface OpikApiTracePayload {
+  id: string;
+  project_name?: string;
+  name: string;
+  start_time: string; // ISO timestamp
+  end_time?: string; // ISO timestamp
+  input: any;
+  output?: any;
+  metadata?: Record<string, any>;
+  tags?: string[];
+  error_info?: string;
+}
+
+/**
+ * Opik API error response
+ */
+interface OpikApiError {
+  error: string;
+  message?: string;
+  status?: number;
+}
+
 export class OpikService {
   private enabled: boolean = false;
   private traces: Map<string, OpikTrace> = new Map();
   private spans: Map<string, OpikSpan> = new Map();
   private apiKey: string | null = null;
   private endpoint: string;
+  private projectName: string = 'PersonalFlow_CRM';
   private entityService: EntityService;
   private settingsService: SettingsService;
   private secureConfigService: SecureConfigService;
@@ -42,13 +69,19 @@ export class OpikService {
   private loggingStartedAt: Date | null = null;
   private initialized: boolean = false;
 
+  // Retry configuration for API calls
+  private readonly MAX_RETRIES = 3;
+  private readonly INITIAL_RETRY_DELAY_MS = 1000;
+  private readonly MAX_RETRY_DELAY_MS = 10000;
+
   constructor(entityService: EntityService, settingsService: SettingsService) {
     if (!entityService) throw new Error('EntityService is required for OpikService');
     if (!settingsService) throw new Error('SettingsService is required for OpikService');
 
     this.entityService = entityService;
     this.settingsService = settingsService;
-    this.secureConfigService = new SecureConfigService((entityService as any).db);
+    // EntityService extends BaseService which has db: DatabaseService
+    this.secureConfigService = new SecureConfigService(entityService.db);
     this.endpoint = 'http://localhost:5173'; // Default endpoint
     // DO NOT call initialize() here - must be called explicitly
   }
@@ -299,14 +332,175 @@ export class OpikService {
     await this.endTrace(traceId, { result_count: resultCount });
   }
 
-  // Send trace to Opik server (placeholder - implement based on Opik API)
+  /**
+   * Send trace to Opik server via REST API
+   * Implements retry logic with exponential backoff for transient failures
+   */
   private async sendToOpik(trace: OpikTrace): Promise<void> {
-    // In production, implement actual Opik API call
-    logger.debug('Would send to Opik', {
+    if (!this.apiKey || !this.endpoint) {
+      logger.warn('Cannot send trace to Opik: missing API key or endpoint');
+      return;
+    }
+
+    const payload = this.transformTraceToApiPayload(trace);
+    const url = `${this.endpoint}/v1/traces`;
+
+    let lastError: Error | null = null;
+
+    // Retry logic with exponential backoff
+    for (let attempt = 0; attempt < this.MAX_RETRIES; attempt++) {
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${this.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (response.ok) {
+          logger.debug('Successfully sent trace to Opik', {
+            traceId: trace.id,
+            duration: trace.endTime
+              ? trace.endTime.getTime() - trace.startTime.getTime()
+              : 0,
+            attempt: attempt + 1,
+          });
+          return;
+        }
+
+        // Handle specific HTTP errors
+        if (response.status === 401 || response.status === 403) {
+          // Authentication errors - don't retry
+          const errorData = await this.parseErrorResponse(response);
+          throw new Error(`Opik authentication failed: ${errorData.message || 'Unauthorized'}`);
+        }
+
+        if (response.status === 429) {
+          // Rate limit - use retry-after header if available
+          const retryAfter = response.headers.get('retry-after');
+          const delay = retryAfter
+            ? parseInt(retryAfter, 10) * 1000
+            : this.calculateBackoffDelay(attempt);
+
+          logger.warn('Opik rate limit exceeded, retrying...', {
+            attempt: attempt + 1,
+            retryAfterMs: delay,
+          });
+
+          await this.sleep(delay);
+          continue;
+        }
+
+        if (response.status >= 500) {
+          // Server error - retry with backoff
+          const errorData = await this.parseErrorResponse(response);
+          lastError = new Error(`Opik server error: ${errorData.message || response.statusText}`);
+
+          if (attempt < this.MAX_RETRIES - 1) {
+            const delay = this.calculateBackoffDelay(attempt);
+            logger.warn('Opik server error, retrying...', {
+              attempt: attempt + 1,
+              error: lastError.message,
+              retryAfterMs: delay,
+            });
+            await this.sleep(delay);
+            continue;
+          }
+        }
+
+        // Client error (4xx) - don't retry
+        const errorData = await this.parseErrorResponse(response);
+        throw new Error(`Opik API error (${response.status}): ${errorData.message || response.statusText}`);
+
+      } catch (error) {
+        lastError = error as Error;
+
+        // Don't retry on non-retryable errors
+        if (error instanceof TypeError || (error as Error).message.includes('authentication')) {
+          throw error;
+        }
+
+        // Retry on network errors
+        if (attempt < this.MAX_RETRIES - 1) {
+          const delay = this.calculateBackoffDelay(attempt);
+          logger.warn('Failed to send trace to Opik, retrying...', {
+            attempt: attempt + 1,
+            error: (error as Error).message,
+            retryAfterMs: delay,
+          });
+          await this.sleep(delay);
+          continue;
+        }
+      }
+    }
+
+    // All retries exhausted
+    logger.error('Failed to send trace to Opik after all retries', {
       traceId: trace.id,
-      duration: trace.endTime ?
-        (trace.endTime.getTime() - trace.startTime.getTime()) : 0
+      attempts: this.MAX_RETRIES,
+      lastError: lastError?.message,
     });
+    throw lastError || new Error('Unknown error sending trace to Opik');
+  }
+
+  /**
+   * Transform internal OpikTrace to Opik API payload format
+   */
+  private transformTraceToApiPayload(trace: OpikTrace): OpikApiTracePayload {
+    return {
+      id: trace.id,
+      project_name: this.projectName,
+      name: trace.name,
+      start_time: trace.startTime.toISOString(),
+      end_time: trace.endTime?.toISOString(),
+      input: trace.input,
+      output: trace.output,
+      metadata: trace.metadata,
+      tags: trace.tags,
+      error_info: trace.error,
+    };
+  }
+
+  /**
+   * Parse error response from Opik API
+   */
+  private async parseErrorResponse(response: Response): Promise<OpikApiError> {
+    try {
+      const data = await response.json();
+      return {
+        error: data.error || 'Unknown error',
+        message: data.message || data.error || response.statusText,
+        status: response.status,
+      };
+    } catch {
+      return {
+        error: 'Failed to parse error response',
+        message: response.statusText,
+        status: response.status,
+      };
+    }
+  }
+
+  /**
+   * Calculate exponential backoff delay with jitter
+   */
+  private calculateBackoffDelay(attempt: number): number {
+    const exponentialDelay = Math.min(
+      this.INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt),
+      this.MAX_RETRY_DELAY_MS
+    );
+    // Add jitter (±25%) to avoid thundering herd
+    const jitter = exponentialDelay * 0.25 * (Math.random() * 2 - 1);
+    return Math.floor(exponentialDelay + jitter);
+  }
+
+  /**
+   * Sleep for specified milliseconds
+   */
+  private sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
   }
 
   // Get metrics summary

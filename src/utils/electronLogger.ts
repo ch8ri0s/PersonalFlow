@@ -39,8 +39,8 @@ function configureElectronLog(): void {
   log.transports.file.format = '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {text}';
   log.transports.console.format = '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {text}';
 
-  // Catch errors at startup
-  log.catchErrors({
+  // Catch errors at startup using errorHandler (replaces deprecated catchErrors)
+  log.errorHandler.startCatching({
     showDialog: false,
     onError: (error) => {
       log.error('Uncaught error:', error);

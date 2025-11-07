@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface Company {
@@ -31,6 +32,8 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
   onNavigateCompany,
   isNavigationDisabled,
 }) => {
+  const { t } = useTranslation();
+
   const handlePrevCompany = () => {
     if (!isNavigationDisabled && currentCompanyIndex > 0) {
       onNavigateCompany('prev');
@@ -50,12 +53,12 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
           <Link
             to="/companies"
             className="text-muted-foreground hover:bg-blue-accent p-1 rounded-md transition-colors"
-            title="Back to companies"
+            title={t('companies.backToCompanies')}
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <h1 className="text-[15px] font-medium text-foreground">
-            {company.name || 'Unnamed Company'}
+            {company.name || t('companies.unnamed')}
           </h1>
         </div>
 
@@ -63,14 +66,14 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
           {/* Company Navigation as bare chevrons */}
           <span
             role="button"
-            aria-label="Previous company"
+            aria-label={t('companies.previousCompany')}
             onClick={handlePrevCompany}
             className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
               isNavigationDisabled || currentCompanyIndex <= 0
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'
             }`}
-            title="Previous company"
+            title={t('companies.previousCompany')}
           >
             <ChevronLeft className="h-5 w-5" />
           </span>
@@ -87,14 +90,14 @@ export const CompanyDetailHeader: React.FC<CompanyDetailHeaderProps> = ({
 
           <span
             role="button"
-            aria-label="Next company"
+            aria-label={t('companies.nextCompany')}
             onClick={handleNextCompany}
             className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
               isNavigationDisabled || currentCompanyIndex >= totalCompanies - 1
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'
             }`}
-            title="Next company"
+            title={t('companies.nextCompany')}
           >
             <ChevronRight className="h-5 w-5" />
           </span>

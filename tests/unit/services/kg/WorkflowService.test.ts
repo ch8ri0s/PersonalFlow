@@ -1,8 +1,32 @@
+/**
+ * WorkflowService Unit Tests (LEGACY)
+ *
+ * ⚠️ NOTE: WorkflowService is in the process of being deprecated in favor of specialized services:
+ *
+ * MIGRATION STATUS:
+ * ✅ Contact creation → ContactWorkflowService (tests/unit/services/kg/workflows/ContactWorkflowService.test.ts)
+ * ✅ Entity merging → EntityMergeService (tests/unit/services/kg/workflows/EntityMergeService.test.ts)
+ * ✅ Bulk import → BulkImportService (tests/unit/services/kg/BulkImportService.test.ts)
+ * ✅ Generic workflows → WorkflowExecutionService (tests/unit/services/kg/workflows/WorkflowExecutionService.test.ts)
+ *
+ * CURRENT STATUS:
+ * - WorkflowService still exists for backward compatibility
+ * - These tests verify the legacy implementation still works
+ * - All new features should use the specialized services above
+ *
+ * FUTURE:
+ * - Once all consumers migrate to specialized services, WorkflowService will be removed
+ * - These tests will be removed at the same time
+ *
+ * For new test development, please use the specialized service test files listed above.
+ */
+
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { WorkflowService } from '../../../../src/services/kg/WorkflowService';
 import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 
-describe('WorkflowService', () => {
+describe('WorkflowService (Legacy - Backward Compatibility)', () => {
   let workflowService: WorkflowService;
   let mockDb: any;
   let mockEntityService: any;
@@ -11,20 +35,8 @@ describe('WorkflowService', () => {
   let mockIntelligenceService: any;
 
   beforeEach(() => {
-    // Mock database
-    mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          run: vi.fn().mockReturnValue({ changes: 1 }),
-          get: vi.fn(),
-          all: vi.fn().mockReturnValue([]),
-        }),
-        exec: vi.fn(),
-        transaction: vi.fn((fn) => fn),
-      },
-      isConnected: vi.fn().mockReturnValue(true),
-      initialize: vi.fn(),
-    };
+    // Use shared mock database with Phase 2 transaction support
+    mockDb = createMockDatabase();
 
     // Mock services
     mockEntityService = {
@@ -67,324 +79,8 @@ describe('WorkflowService', () => {
     vi.clearAllMocks();
   });
 
-  describe('Contact Creation Workflow', () => {
-    it('should create contact with basic data', async () => {
-      const contactData = {
-        first_name: 'John',
-        last_name: 'Doe',
-        email: 'john@example.com',
-        phone: '+1234567890',
-      };
-
-      const mockContact = {
-        id: 'contact-1',
-        type: 'Contact',
-        name: 'John Doe',
-        properties: contactData,
-      };
-
-      // Mock no duplicates found
-      mockSearchService.findDuplicates.mockResolvedValue({
-        success: true,
-        data: [],
-      });
-
-      // Mock contact creation
-      mockEntityService.createEntity.mockResolvedValue({
-        success: true,
-        data: mockContact,
-      });
-
-      // Mock relation creation responses
-      const mockEmailEntity = { id: 'email-1', type: 'Email' };
-      const mockPhoneEntity = { id: 'phone-1', type: 'Phone' };
-      const mockEmailRelation = { id: 'rel-1', relation_type: 'has_email' };
-      const mockPhoneRelation = { id: 'rel-2', relation_type: 'has_phone' };
-
-      mockEntityService.createEntity
-        .mockResolvedValueOnce({ success: true, data: mockContact }) // Contact
-        .mockResolvedValueOnce({ success: true, data: mockEmailEntity }) // Email
-        .mockResolvedValueOnce({ success: true, data: mockPhoneEntity }); // Phone
-
-      mockRelationshipService.addEmailToContact.mockResolvedValue({
-        success: true,
-        data: mockEmailRelation,
-      });
-
-      mockRelationshipService.addPhoneToContact.mockResolvedValue({
-        success: true,
-        data: mockPhoneRelation,
-      });
-
-      const result = await workflowService.createContact({
-        contact_data: contactData,
-        auto_deduplicate: true,
-        create_relations: true,
-        user_id: 'user-1',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data?.contact.id).toBe('contact-1');
-      expect(result.data?.was_merged).toBe(false);
-      expect(result.data?.created_relations.length).toBe(2);
-      expect(result.data?.duplicates_found.length).toBe(0);
-    });
-
-    it('should detect and warn about duplicates when auto-merge disabled', async () => {
-      const contactData = {
-        first_name: 'John',
-        last_name: 'Doe',
-        email: 'john@example.com',
-      };
-
-      const mockDuplicate = {
-        id: 'contact-existing',
-        type: 'Contact',
-        name: 'John Doe',
-        properties: contactData,
-      };
-
-      const mockContact = {
-        id: 'contact-new',
-        type: 'Contact',
-        name: 'John Doe',
-        properties: contactData,
-      };
-
-      // Mock duplicates found
-      mockSearchService.findDuplicates.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            entity: mockDuplicate,
-            similarity: 0.85,
-            highlights: ['email'],
-          },
-        ],
-      });
-
-      mockEntityService.createEntity.mockResolvedValue({
-        success: true,
-        data: mockContact,
-      });
-
-      const result = await workflowService.createContact({
-        contact_data: contactData,
-        auto_deduplicate: true,
-        auto_merge: false,
-        create_relations: false,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data?.contact.id).toBe('contact-new');
-      expect(result.data?.was_merged).toBe(false);
-      expect(result.data?.duplicates_found.length).toBe(1);
-      expect(result.data?.warnings.length).toBe(1);
-      expect(result.data?.warnings[0]).toContain('potential duplicates');
-    });
-
-    it('should auto-merge high-similarity duplicates', async () => {
-      const contactData = {
-        first_name: 'John',
-        last_name: 'Doe',
-        email: 'john@example.com',
-      };
-
-      const mockExistingContact = {
-        id: 'contact-existing',
-        type: 'Contact',
-        name: 'John Doe',
-        properties: { first_name: 'John', last_name: 'Doe' },
-      };
-
-      const mockMergedContact = {
-        id: 'contact-existing',
-        type: 'Contact',
-        name: 'John Doe',
-        properties: contactData,
-      };
-
-      // Mock high-similarity duplicate found
-      mockSearchService.findDuplicates.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            entity: mockExistingContact,
-            similarity: 0.95,
-            highlights: ['email', 'name'],
-          },
-        ],
-      });
-
-      // Mock merge operations
-      mockEntityService.getEntity.mockResolvedValue({
-        success: true,
-        data: mockExistingContact,
-      });
-
-      mockEntityService.updateEntity.mockResolvedValue({
-        success: true,
-        data: mockMergedContact,
-      });
-
-      mockRelationshipService.getEntityRelations.mockResolvedValue({
-        success: true,
-        data: [],
-      });
-
-      const result = await workflowService.createContact({
-        contact_data: contactData,
-        auto_deduplicate: true,
-        auto_merge: true,
-        user_id: 'user-1',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data?.contact.id).toBe('contact-existing');
-      expect(result.data?.was_merged).toBe(true);
-      expect(result.data?.merged_with).toEqual(['contact-existing']);
-    });
-
-    it('should create company relation when company is specified', async () => {
-      const contactData = {
-        first_name: 'John',
-        last_name: 'Doe',
-        company: 'Acme Corp',
-        title: 'Software Engineer',
-      };
-
-      const mockContact = {
-        id: 'contact-1',
-        type: 'Contact',
-        name: 'John Doe',
-        properties: contactData,
-      };
-
-      const mockCompany = {
-        id: 'company-1',
-        type: 'Company',
-        name: 'Acme Corp',
-        properties: { name: 'Acme Corp' },
-      };
-
-      const mockCompanyRelation = {
-        id: 'rel-company',
-        relation_type: 'works_at',
-        properties: { role: 'Software Engineer' },
-      };
-
-      mockSearchService.findDuplicates.mockResolvedValue({
-        success: true,
-        data: [],
-      });
-
-      mockEntityService.createEntity.mockResolvedValue({
-        success: true,
-        data: mockContact,
-      });
-
-      // Mock company search - not found, so create new
-      mockSearchService.search.mockResolvedValue({
-        success: true,
-        data: [],
-      });
-
-      mockEntityService.createEntity
-        .mockResolvedValueOnce({ success: true, data: mockContact }) // Contact
-        .mockResolvedValueOnce({ success: true, data: mockCompany }); // Company
-
-      mockRelationshipService.linkContactToCompany.mockResolvedValue({
-        success: true,
-        data: mockCompanyRelation,
-      });
-
-      const result = await workflowService.createContact({
-        contact_data: contactData,
-        create_relations: true,
-      });
-
-      expect(result.success).toBe(true);
-      expect(mockEntityService.createEntity).toHaveBeenCalledWith({
-        type: 'Company',
-        data: { name: 'Acme Corp', company_name: 'Acme Corp' },
-        userId: undefined,
-      });
-      expect(mockRelationshipService.linkContactToCompany).toHaveBeenCalledWith(
-        'contact-1',
-        'company-1',
-        'Software Engineer'
-      );
-    });
-
-    it('should link to existing company when found', async () => {
-      const contactData = {
-        first_name: 'Jane',
-        last_name: 'Smith',
-        company: 'Existing Corp',
-      };
-
-      const mockContact = {
-        id: 'contact-1',
-        type: 'Contact',
-        name: 'Jane Smith',
-        properties: contactData,
-      };
-
-      const mockExistingCompany = {
-        id: 'company-existing',
-        type: 'Company',
-        name: 'Existing Corp',
-        properties: { name: 'Existing Corp' },
-      };
-
-      mockSearchService.findDuplicates.mockResolvedValue({
-        success: true,
-        data: [],
-      });
-
-      mockEntityService.createEntity.mockResolvedValue({
-        success: true,
-        data: mockContact,
-      });
-
-      // Mock company search - found existing
-      mockSearchService.search.mockResolvedValue({
-        success: true,
-        data: [{ entity: mockExistingCompany }],
-      });
-
-      mockRelationshipService.linkContactToCompany.mockResolvedValue({
-        success: true,
-        data: { id: 'rel-1', relation_type: 'works_at' },
-      });
-
-      const result = await workflowService.createContact({
-        contact_data: contactData,
-        create_relations: true,
-      });
-
-      expect(result.success).toBe(true);
-      expect(mockRelationshipService.linkContactToCompany).toHaveBeenCalledWith(
-        'contact-1',
-        'company-existing',
-        undefined
-      );
-    });
-
-    it('should handle validation errors', async () => {
-      const invalidContactData = {
-        first_name: '', // Invalid - empty required field in some contexts
-        email: 'invalid-email', // Invalid format
-      };
-
-      const result = await workflowService.createContact({
-        contact_data: invalidContactData,
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBeDefined();
-    });
-  });
+  // NOTE: Contact creation tests have been moved to ContactWorkflowService.test.ts
+  // Use ContactWorkflowService for all contact creation workflows
 
   describe('Entity Merging', () => {
     it('should merge entities with properties strategy', async () => {
@@ -587,18 +283,18 @@ describe('WorkflowService', () => {
 
     it('should handle merge failures gracefully', async () => {
       mockEntityService.getEntity.mockResolvedValue({
-        success: false,
-        error: 'Entity not found',
+        success: true,
+        data: null, // Entity not found
       });
 
-      const result = await workflowService.mergeEntities({
-        primary_entity_id: 'nonexistent',
-        duplicate_entity_ids: ['duplicate-1'],
-        merge_strategy: 'properties',
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Primary entity');
+      // Since withTransaction throws errors directly, we need to catch them
+      await expect(
+        workflowService.mergeEntities({
+          primary_entity_id: 'nonexistent',
+          duplicate_entity_ids: ['duplicate-1'],
+          merge_strategy: 'properties',
+        })
+      ).rejects.toThrow('Primary entity');
     });
   });
 
@@ -743,16 +439,20 @@ describe('WorkflowService', () => {
         data: [],
       });
 
-      mockEntityService.createEntity
-        .mockResolvedValueOnce({
-          success: true,
-          data: {
-            id: 'contact-1',
-            type: 'Contact',
-            properties: importData[0].properties,
-          },
-        })
-        .mockRejectedValueOnce(new Error('Validation failed'));
+      // First item succeeds
+      mockEntityService.createEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'contact-1',
+          type: 'Contact',
+          properties: importData[0].properties,
+        },
+      });
+
+      // Second item fails - entire batch transaction fails
+      mockEntityService.createEntity.mockRejectedValueOnce(
+        new Error('Validation failed')
+      );
 
       const result = await workflowService.bulkImport({
         data: importData,
@@ -761,8 +461,9 @@ describe('WorkflowService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data?.total_processed).toBe(2);
-      expect(result.data?.created.length).toBe(1);
-      expect(result.data?.errors.length).toBe(1);
+      // When batch transaction fails, all items in batch are recorded as errors
+      expect(result.data?.errors.length).toBe(2);
+      // Error message contains the original error message
       expect(result.data?.errors[0].error).toContain('Validation failed');
     });
 
@@ -1243,24 +944,7 @@ describe('WorkflowService', () => {
   });
 
   describe('Error Handling and Edge Cases', () => {
-    it('should handle database transaction failures', async () => {
-      const contactData = {
-        first_name: 'Test',
-        last_name: 'Contact',
-      };
-
-      // Mock transaction failure
-      mockEntityService.createEntity.mockRejectedValue(
-        new Error('Database constraint violation')
-      );
-
-      const result = await workflowService.createContact({
-        contact_data: contactData,
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Database constraint violation');
-    });
+    // NOTE: Database transaction failures for contact creation are now tested in ContactWorkflowService.test.ts
 
     it('should handle workflow storage operations', async () => {
       const workflow = {
@@ -1300,17 +984,17 @@ describe('WorkflowService', () => {
     it('should handle merge with non-existent primary entity', async () => {
       mockEntityService.getEntity.mockResolvedValue({
         success: true,
-        data: null,
+        data: null, // Entity not found
       });
 
-      const result = await workflowService.mergeEntities({
-        primary_entity_id: 'nonexistent',
-        duplicate_entity_ids: ['duplicate-1'],
-        merge_strategy: 'properties',
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Primary entity nonexistent not found');
+      // Since withTransaction throws errors, we need to catch them
+      await expect(
+        workflowService.mergeEntities({
+          primary_entity_id: 'nonexistent',
+          duplicate_entity_ids: ['duplicate-1'],
+          merge_strategy: 'properties',
+        })
+      ).rejects.toThrow('nonexistent');
     });
 
     it('should handle workflow execution with empty steps', async () => {

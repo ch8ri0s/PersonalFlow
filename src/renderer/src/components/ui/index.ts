@@ -65,5 +65,9 @@ export {
   ConfirmationModal,
 } from '../../ui/index';
 
+// Local components
+export { EmptyState } from './EmptyState';
+export type { EmptyStateProps } from './EmptyState';
+
 // Re-export types
 export type { TableColumn } from '../../ui/index';

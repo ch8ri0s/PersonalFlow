@@ -26,55 +26,17 @@ export class UserSessionManager {
     }
 
     try {
-      // Check if we already have a stored userId (from previous session)
-      const storedUserId = await this.loadStoredUserId();
-      if (storedUserId) {
-        // Validate that user still exists in database
-        const userResult = await userService.getUserById(storedUserId);
-        if (userResult.success && userResult.data) {
-          this.currentUserId = userResult.data.id;
-          this.currentUsername = userResult.data.properties.username;
-          this.initialized = true;
-
-          logger.info('User session restored', {
-            userId: this.currentUserId,
-            username: this.currentUsername,
-          });
-          return;
-        }
+      // Try to restore existing session
+      const restored = await this.tryRestoreStoredSession(userService);
+      if (restored) {
+        return;
       }
 
-      // No stored user or invalid - find/create default user
-      const usersResult = await userService.queryUsers({ limit: 1 });
-
-      if (
-        usersResult.success &&
-        usersResult.data &&
-        usersResult.data.length > 0
-      ) {
-        // Use first user found
-        const user = usersResult.data[0];
-        this.currentUserId = user.id;
-        this.currentUsername = user.properties.username;
-
-        logger.info('Current user initialized from database', {
-          userId: this.currentUserId,
-          username: this.currentUsername,
-        });
-      } else {
-        // No users exist - create default user for this installation
-        const defaultUser = await this.createDefaultUser(userService);
-        this.currentUserId = defaultUser.id;
-        this.currentUsername = defaultUser.properties.username;
-
-        logger.info('Default user created for new installation', {
-          userId: this.currentUserId,
-          username: this.currentUsername,
-        });
-      }
+      // Find or create user
+      await this.findOrCreateUser(userService);
 
       // Store userId for future sessions
-      await this.storeUserId(this.currentUserId);
+      await this.storeUserId(this.currentUserId!);
 
       this.initialized = true;
     } catch (error) {
@@ -86,6 +48,64 @@ export class UserSessionManager {
       // Don't throw - allow app to continue without userId tracking
       // Operations will work with undefined userId
       this.initialized = true;
+    }
+  }
+
+  /**
+   * Try to restore session from stored userId
+   */
+  private async tryRestoreStoredSession(userService: UserService): Promise<boolean> {
+    const storedUserId = await this.loadStoredUserId();
+    if (!storedUserId) {
+      return false;
+    }
+
+    const userResult = await userService.getUserById(storedUserId);
+    if (userResult.success && userResult.data) {
+      this.currentUserId = userResult.data.id;
+      this.currentUsername = userResult.data.properties.username;
+      this.initialized = true;
+
+      logger.info('User session restored', {
+        userId: this.currentUserId,
+        username: this.currentUsername,
+      });
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Find existing user or create default user
+   */
+  private async findOrCreateUser(userService: UserService): Promise<void> {
+    const usersResult = await userService.queryUsers({ limit: 1 });
+
+    if (
+      usersResult.success &&
+      usersResult.data &&
+      usersResult.data.length > 0
+    ) {
+      // Use first user found
+      const user = usersResult.data[0];
+      this.currentUserId = user.id;
+      this.currentUsername = user.properties.username;
+
+      logger.info('Current user initialized from database', {
+        userId: this.currentUserId,
+        username: this.currentUsername,
+      });
+    } else {
+      // No users exist - create default user for this installation
+      const defaultUser = await this.createDefaultUser(userService);
+      this.currentUserId = defaultUser.id;
+      this.currentUsername = defaultUser.properties.username;
+
+      logger.info('Default user created for new installation', {
+        userId: this.currentUserId,
+        username: this.currentUsername,
+      });
     }
   }
 

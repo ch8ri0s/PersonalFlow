@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import Database from 'better-sqlite3-multiple-ciphers';
+import Database from 'better-sqlite3';
 import { AppleContactsSyncService } from '../../../src/services/kg/integrations/AppleContactsSyncService';
 import { EntityService } from '../../../src/services/kg/EntityService';
 import { RelationshipService } from '../../../src/services/kg/RelationshipService';

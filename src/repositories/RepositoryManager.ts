@@ -6,7 +6,6 @@
 import type { DatabaseService } from '../types/services';
 import { EntityRepository } from './EntityRepository';
 import { RelationRepository } from './RelationRepository';
-import { SqliteVecRepository } from './vector/SqliteVecRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
 import { IVectorRepository } from './interfaces/IVectorRepository';
@@ -38,18 +37,6 @@ export class RepositoryManager {
       // Initialize repositories
       this.entityRepository = new EntityRepository(this.db);
       this.relationRepository = new RelationRepository(this.db);
-
-      // Initialize vector repository if vector search is enabled
-      // Check if database service has vector search support
-      const hasVectorSearch = typeof (this.db as any).isVectorSearchEnabled === 'function'
-        && (this.db as any).isVectorSearchEnabled();
-
-      if (hasVectorSearch) {
-        this.vectorRepository = new SqliteVecRepository(this.db as any);
-        logger.info('Vector repository initialized successfully');
-      } else {
-        logger.info('Vector search not available, vector repository not initialized');
-      }
 
       this.initialized = true;
       logger.info('RepositoryManager initialized successfully');

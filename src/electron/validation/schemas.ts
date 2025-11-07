@@ -194,14 +194,14 @@ export const relationTypeSchema = z.enum([
 export const relationCreateSchema = z.object({
   from_entity_id: uuidSchema,
   to_entity_id: uuidSchema,
-  type: relationTypeSchema,
+  relation_type: relationTypeSchema,
   properties: z.record(z.string(), z.any()).optional(),
 });
 
 export const relationGetSchema = z.object({
   from_entity_id: uuidSchema.optional(),
   to_entity_id: uuidSchema.optional(),
-  type: relationTypeSchema.optional(),
+  relation_type: relationTypeSchema.optional(),
 });
 
 export const relationDeleteSchema = z.object({

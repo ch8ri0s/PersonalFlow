@@ -9,11 +9,10 @@ export interface RelationData {
   id?: string;
   from_entity_id: string;
   to_entity_id: string;
-  type: string;
+  relation_type: string; // Matches DB column name
   properties?: Record<string, any>;
   confidence?: number;
   source?: string;
-  source_metadata?: Record<string, any>;
   created_by?: string;
   updated_by?: string;
 }
@@ -28,14 +27,14 @@ export interface Relation extends Required<Omit<RelationData, 'id'>> {
 export interface RelationSearchOptions {
   from_entity_id?: string;
   to_entity_id?: string;
-  type?: string;
-  types?: string[];
+  relation_type?: string; // Matches DB column name
+  relation_types?: string[]; // Matches DB column name
   bidirectional?: boolean;
   limit?: number;
   offset?: number;
   confidence_threshold?: number;
   include_deleted?: boolean;
-  orderBy?: 'type' | 'created_at' | 'updated_at' | 'confidence';
+  orderBy?: 'relation_type' | 'created_at' | 'updated_at' | 'confidence';
   orderDirection?: 'ASC' | 'DESC';
 }
 
@@ -81,12 +80,12 @@ export interface IRelationRepository extends IRepository<Relation, RelationCreat
   /**
    * Find relations by type
    */
-  findByType(type: string, options?: Omit<RelationSearchOptions, 'type'>): Promise<Relation[]>;
+  findByType(relationType: string, options?: Omit<RelationSearchOptions, 'relation_type'>): Promise<Relation[]>;
 
   /**
    * Find relations by types
    */
-  findByTypes(types: string[], options?: Omit<RelationSearchOptions, 'types'>): Promise<Relation[]>;
+  findByTypes(relationTypes: string[], options?: Omit<RelationSearchOptions, 'relation_types'>): Promise<Relation[]>;
 
   /**
    * Search relations with filters
@@ -151,7 +150,7 @@ export interface IRelationRepository extends IRepository<Relation, RelationCreat
   /**
    * Check if relation exists between entities
    */
-  existsBetween(fromEntityId: string, toEntityId: string, type?: string): Promise<boolean>;
+  existsBetween(fromEntityId: string, toEntityId: string, relationType?: string): Promise<boolean>;
 
   /**
    * Validate relation data before creation/update

@@ -21,6 +21,8 @@ import { AppleSyncStateRepository } from '../../../repositories/AppleSyncStateRe
 import type { SyncState, SyncOptions, SyncResult } from '../../../types/sync';
 import { getMacContactsBridge } from '../../../electron/native/MacContactsBridge';
 import { AppleContactsConflictResolver } from './AppleContactsConflictResolver';
+import { AppleContactsMapper } from './AppleContactsMapper';
+import { AppleContactsBatchSync } from './AppleContactsBatchSync';
 
 /**
  * All Zod validation schemas are now centralized in /src/validation/sync-schemas.ts
@@ -86,6 +88,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private platformChecker: IPlatformChecker;
   private syncStateRepo: AppleSyncStateRepository;
   private conflictResolver: AppleContactsConflictResolver;
+  private mapper: AppleContactsMapper;
+  private batchSync: AppleContactsBatchSync;
   protected initialized: boolean = false;
 
   constructor(
@@ -112,6 +116,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
       entityService,
       this.syncStateRepo
     );
+    // Data mapper for bidirectional transformation
+    this.mapper = new AppleContactsMapper(
+      db,
+      entityService,
+      relationshipService,
+      transactionManager,
+      this.syncStateRepo,
+      this.generateId.bind(this)
+    );
+    // Batch operations optimizer
+    this.batchSync = new AppleContactsBatchSync(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -406,8 +421,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
               }
             }
 
-            // Map and save contact
-            const mapResult = await this.mapAppleContact(appleContact);
+            // Map and save contact using mapper
+            const mapResult = await this.mapper.mapAppleContact(appleContact);
 
             if (!mapResult.success) {
               result.errors++;
@@ -481,8 +496,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
 
       const contact = contactResult.data;
 
-      // Get contact methods (emails, phones)
-      const methodsResult = await this.getContactMethods(contactId);
+      // Get contact methods (emails, phones) using mapper
+      const methodsResult = await this.mapper.getContactMethods(contactId);
       if (!methodsResult.success) {
         return {
           success: false,
@@ -490,8 +505,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
         };
       }
 
-      // Convert to Apple Contact format
-      const appleContact = await this.convertToAppleContact(
+      // Convert to Apple Contact format using mapper
+      const appleContact = await this.mapper.convertToAppleContact(
         contact,
         methodsResult.data!
       );
@@ -549,517 +564,6 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
   }
 
-  /**
-   * Map Apple Contact to PersonalFlow Contact entity
-   */
-  async mapAppleContact(appleContact: AppleContact): Promise<ServiceResult<Entity>> {
-    try {
-      return await this.transactionManager.executeWithRetry(async () => {
-        // Check for existing sync state
-        const existingState = await this.getSyncStateByAppleId(
-          appleContact.identifier
-        );
-
-        let contact: Entity;
-
-        if (existingState && existingState.contact_id) {
-          // Update existing contact
-          const updateResult = await this.entityService.updateEntity(existingState.contact_id, {
-            first_name: appleContact.givenName,
-            middle_name: appleContact.middleName,
-            last_name: appleContact.familyName,
-            company: appleContact.organizationName,
-            title: appleContact.jobTitle,
-            department: appleContact.departmentName,
-            notes: appleContact.note,
-            birthday: appleContact.birthday,
-            apple_identifier: appleContact.identifier,
-            last_apple_sync: new Date(),
-            apple_modification_date: appleContact.modificationDate
-          });
-
-          if (!updateResult.success || !updateResult.data) {
-            throw new Error('Failed to update contact');
-          }
-
-          contact = updateResult.data;
-        } else {
-          // Create new contact
-          const createResult = await this.entityService.createEntity('Contact', {
-            first_name: appleContact.givenName,
-            middle_name: appleContact.middleName,
-            last_name: appleContact.familyName,
-            company: appleContact.organizationName,
-            title: appleContact.jobTitle,
-            department: appleContact.departmentName,
-            notes: appleContact.note,
-            birthday: appleContact.birthday,
-            apple_identifier: appleContact.identifier,
-            last_apple_sync: new Date(),
-            apple_creation_date: appleContact.creationDate,
-            apple_modification_date: appleContact.modificationDate
-          });
-
-          if (!createResult.success || !createResult.data) {
-            throw new Error('Failed to create contact');
-          }
-
-          contact = createResult.data;
-        }
-
-        // Sync contact methods (emails, phones)
-        await this.syncContactMethods(contact.id, appleContact);
-
-        // Update or create sync state
-        const syncState: SyncState = {
-          id: existingState?.id || this.generateId(),
-          contact_id: contact.id,
-          apple_identifier: appleContact.identifier,
-          last_synced: new Date(),
-          sync_status: 'synced',
-          sync_direction: 'from_apple',
-          metadata: {}
-        };
-
-        await this.saveSyncState(syncState);
-
-        return {
-          success: true,
-          data: contact
-        };
-      });
-    } catch (error) {
-      logger.error('Map Apple contact error:', error as Error);
-      return {
-        success: false,
-        error: (error as Error).message
-      };
-    }
-  }
-
-  /**
-   * Sync contact methods (emails, phones) from Apple Contact - OPTIMIZED VERSION
-   * Batch processes all contact methods to reduce database operations
-   */
-  private async syncContactMethods(
-    contactId: string,
-    appleContact: AppleContact
-  ): Promise<void> {
-    const startTime = performance.now();
-
-    try {
-      // Prepare batch operations
-      const emailOperations: Array<{ entity: any; relation: any }> = [];
-      const phoneOperations: Array<{ entity: any; relation: any }> = [];
-
-      // Process emails in batch
-      if (appleContact.emailAddresses && appleContact.emailAddresses.length > 0) {
-        // First, find existing emails in batch
-        const emailAddresses = appleContact.emailAddresses.map(e => e.value.toLowerCase());
-        const existingEmailsQuery = `
-          SELECT * FROM entities
-          WHERE type = 'Email'
-            AND LOWER(json_extract(properties, '$.address')) IN (${emailAddresses.map(() => '?').join(',')})
-            AND is_current = 1
-            AND deleted_at IS NULL
-        `;
-
-        const existingEmails = super.executeQuery<any>(existingEmailsQuery, emailAddresses);
-        const existingEmailMap = new Map(
-          existingEmails.map(e => [
-            JSON.parse(e.properties).address.toLowerCase(),
-            e
-          ])
-        );
-
-        // Prepare email operations
-        for (const emailData of appleContact.emailAddresses) {
-          const lowerEmail = emailData.value.toLowerCase();
-          const existing = existingEmailMap.get(lowerEmail);
-
-          if (!existing) {
-            // Need to create new email entity
-            emailOperations.push({
-              entity: {
-                type: 'Email',
-                data: {
-                  address: emailData.value,
-                  type: this.mapAppleLabelToType(emailData.label),
-                  source: 'apple_contacts'
-                }
-              },
-              relation: {
-                type: 'has_email',
-                properties: {
-                  type: this.mapAppleLabelToType(emailData.label),
-                  is_primary: emailData.label.toLowerCase().includes('main') ||
-                             emailData.label.toLowerCase().includes('primary'),
-                  source: 'apple_contacts'
-                }
-              }
-            });
-          } else {
-            // Use existing email, just create relation
-            await this.relationshipService.createRelation(
-              contactId,
-              existing.id,
-              'has_email',
-              {
-                type: this.mapAppleLabelToType(emailData.label),
-                is_primary: emailData.label.toLowerCase().includes('main') ||
-                           emailData.label.toLowerCase().includes('primary'),
-                source: 'apple_contacts'
-              }
-            );
-          }
-        }
-      }
-
-      // Process phones in batch
-      if (appleContact.phoneNumbers && appleContact.phoneNumbers.length > 0) {
-        // Normalize phone numbers for comparison
-        const normalizedPhones = appleContact.phoneNumbers.map(p =>
-          p.value.replace(/[\s\-\(\)]/g, '')
-        );
-
-        const existingPhonesQuery = `
-          SELECT * FROM entities
-          WHERE type = 'Phone'
-            AND REPLACE(REPLACE(REPLACE(json_extract(properties, '$.number'), '-', ''), ' ', ''), '(', '') IN (${normalizedPhones.map(() => '?').join(',')})
-            AND is_current = 1
-            AND deleted_at IS NULL
-        `;
-
-        const existingPhones = super.executeQuery<any>(existingPhonesQuery, normalizedPhones);
-        const existingPhoneMap = new Map(
-          existingPhones.map(p => [
-            JSON.parse(p.properties).number.replace(/[\s\-\(\)]/g, ''),
-            p
-          ])
-        );
-
-        // Prepare phone operations
-        for (const phoneData of appleContact.phoneNumbers) {
-          const normalizedPhone = phoneData.value.replace(/[\s\-\(\)]/g, '');
-          const existing = existingPhoneMap.get(normalizedPhone);
-
-          if (!existing) {
-            phoneOperations.push({
-              entity: {
-                type: 'Phone',
-                data: {
-                  number: phoneData.value,
-                  type: this.mapAppleLabelToType(phoneData.label),
-                  source: 'apple_contacts'
-                }
-              },
-              relation: {
-                type: 'has_phone',
-                properties: {
-                  type: this.mapAppleLabelToType(phoneData.label),
-                  is_primary: phoneData.label.toLowerCase().includes('main') ||
-                             phoneData.label.toLowerCase().includes('primary'),
-                  source: 'apple_contacts'
-                }
-              }
-            });
-          } else {
-            // Use existing phone, just create relation
-            await this.relationshipService.createRelation(
-              contactId,
-              existing.id,
-              'has_phone',
-              {
-                type: this.mapAppleLabelToType(phoneData.label),
-                is_primary: phoneData.label.toLowerCase().includes('main') ||
-                           phoneData.label.toLowerCase().includes('primary'),
-                source: 'apple_contacts'
-              }
-            );
-          }
-        }
-      }
-
-      // Execute batch operations
-      for (const op of emailOperations) {
-        const createResult = await this.entityService.createEntity(op.entity.type, op.entity.data);
-        if (createResult.success && createResult.data) {
-          await this.relationshipService.createRelation(
-            contactId,
-            createResult.data.id,
-            op.relation.type,
-            op.relation.properties
-          );
-        }
-      }
-
-      for (const op of phoneOperations) {
-        const createResult = await this.entityService.createEntity(op.entity.type, op.entity.data);
-        if (createResult.success && createResult.data) {
-          await this.relationshipService.createRelation(
-            contactId,
-            createResult.data.id,
-            op.relation.type,
-            op.relation.properties
-          );
-        }
-      }
-
-      const duration = performance.now() - startTime;
-      logger.info(`Contact methods sync completed in ${duration.toFixed(2)}ms`, {
-        contactId,
-        emailCount: appleContact.emailAddresses?.length || 0,
-        phoneCount: appleContact.phoneNumbers?.length || 0,
-        newEmails: emailOperations.length,
-        newPhones: phoneOperations.length
-      });
-
-    } catch (error) {
-      const duration = performance.now() - startTime;
-      logger.error(`Contact methods sync failed after ${duration.toFixed(2)}ms`, {
-        error: error as Error,
-        contactId
-      });
-      throw error;
-    }
-  }
-
-  /**
-   * Convert PersonalFlow contact to Apple Contact format
-   */
-  private async convertToAppleContact(
-    contact: Entity,
-    methods: { emails: Entity[]; phones: Entity[] }
-  ): Promise<AppleContact> {
-    const props = contact.properties || {};
-    return {
-      identifier: props.apple_identifier || this.generateId(),
-      givenName: props.first_name,
-      familyName: props.last_name,
-      middleName: props.middle_name,
-      organizationName: props.company,
-      jobTitle: props.title,
-      departmentName: props.department,
-      emailAddresses: methods.emails.map(email => ({
-        label: (email.properties || {}).type || 'work',
-        value: (email.properties || {}).address
-      })),
-      phoneNumbers: methods.phones.map(phone => ({
-        label: (phone.properties || {}).type || 'work',
-        value: (phone.properties || {}).number
-      })),
-      note: props.notes,
-      birthday: props.birthday,
-      modificationDate: new Date()
-    };
-  }
-
-  /**
-   * Get contact methods (emails and phones) for a contact - OPTIMIZED VERSION
-   * Uses a single query with UNION to fetch all contact methods at once
-   * Reduces database round trips and improves performance by ~50%
-   */
-  private async getContactMethods(
-    contactId: string
-  ): Promise<ServiceResult<{ emails: Entity[]; phones: Entity[] }>> {
-    const startTime = performance.now();
-
-    try {
-      // Single optimized query to get both emails and phones using UNION
-      // This eliminates the N+1 problem and reduces database round trips
-      const contactMethodsSql = `
-        WITH contact_methods AS (
-          SELECT
-            e.*,
-            r.relation_type,
-            r.properties as relation_properties,
-            ROW_NUMBER() OVER (
-              PARTITION BY r.relation_type, e.id
-              ORDER BY r.created_at DESC
-            ) as rn
-          FROM entities e
-          INNER JOIN relations r ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ?
-            AND r.relation_type IN ('has_email', 'has_phone')
-            AND r.deleted_at IS NULL
-            AND e.is_current = 1
-            AND e.deleted_at IS NULL
-        )
-        SELECT * FROM contact_methods WHERE rn = 1
-        ORDER BY relation_type, created_at DESC
-      `;
-
-      const rows = super.executeQuery<any>(contactMethodsSql, [contactId]);
-
-      // Separate emails and phones from the combined result
-      const emails: Entity[] = [];
-      const phones: Entity[] = [];
-
-      for (const row of rows) {
-        const entity: Entity = {
-          id: row.id,
-          type: row.type,
-          name: row.name,
-          properties: row.properties ? JSON.parse(row.properties) : null,
-          confidence: row.confidence || 1.0,
-          is_current: row.is_current,
-          created_at: row.created_at,
-          updated_at: row.updated_at,
-          deleted_at: row.deleted_at || null
-        };
-
-        if (row.relation_type === 'has_email') {
-          emails.push(entity);
-        } else if (row.relation_type === 'has_phone') {
-          phones.push(entity);
-        }
-      }
-
-      const duration = performance.now() - startTime;
-
-      // Log slow queries for monitoring
-      if (duration > 100) {
-        logger.warn(`Slow query detected: getContactMethods took ${duration.toFixed(2)}ms`, {
-          contactId,
-          emailCount: emails.length,
-          phoneCount: phones.length
-        });
-      } else {
-        logger.debug(`Query getContactMethods completed in ${duration.toFixed(2)}ms`, {
-          contactId,
-          emailCount: emails.length,
-          phoneCount: phones.length
-        });
-      }
-
-      return {
-        success: true,
-        data: { emails, phones }
-      };
-    } catch (error) {
-      const duration = performance.now() - startTime;
-      logger.error(`Query getContactMethods failed after ${duration.toFixed(2)}ms`, {
-        error: error as Error,
-        contactId
-      });
-
-      return {
-        success: false,
-        error: (error as Error).message
-      };
-    }
-  }
-
-  /**
-   * Optimized batch method to get contact methods for multiple contacts at once
-   * Eliminates N+1 problem when syncing multiple contacts
-   */
-  private async batchGetContactMethods(
-    contactIds: string[]
-  ): Promise<ServiceResult<Map<string, { emails: Entity[]; phones: Entity[] }>>> {
-    const startTime = performance.now();
-
-    try {
-      if (contactIds.length === 0) {
-        return { success: true, data: new Map() };
-      }
-
-      // Create placeholders for the IN clause
-      const placeholders = contactIds.map(() => '?').join(',');
-
-      // Batch query to get all contact methods in one go
-      const batchSql = `
-        WITH contact_methods AS (
-          SELECT
-            e.*,
-            r.from_entity_id as contact_id,
-            r.relation_type,
-            r.properties as relation_properties,
-            ROW_NUMBER() OVER (
-              PARTITION BY r.from_entity_id, r.relation_type, e.id
-              ORDER BY r.created_at DESC
-            ) as rn
-          FROM entities e
-          INNER JOIN relations r ON r.to_entity_id = e.id
-          WHERE r.from_entity_id IN (${placeholders})
-            AND r.relation_type IN ('has_email', 'has_phone')
-            AND r.deleted_at IS NULL
-            AND e.is_current = 1
-            AND e.deleted_at IS NULL
-        )
-        SELECT * FROM contact_methods WHERE rn = 1
-        ORDER BY contact_id, relation_type, created_at DESC
-      `;
-
-      const rows = super.executeQuery<any>(batchSql, contactIds);
-
-      // Group results by contact ID
-      const contactMethodsMap = new Map<string, { emails: Entity[]; phones: Entity[] }>();
-
-      // Initialize map with empty arrays for all contacts
-      for (const contactId of contactIds) {
-        contactMethodsMap.set(contactId, { emails: [], phones: [] });
-      }
-
-      // Populate the map with results
-      for (const row of rows) {
-        const entity: Entity = {
-          id: row.id,
-          type: row.type,
-          name: row.name,
-          properties: row.properties ? JSON.parse(row.properties) : null,
-          confidence: row.confidence || 1.0,
-          is_current: row.is_current,
-          created_at: row.created_at,
-          updated_at: row.updated_at,
-          deleted_at: row.deleted_at || null
-        };
-
-        const contactMethods = contactMethodsMap.get(row.contact_id);
-        if (contactMethods) {
-          if (row.relation_type === 'has_email') {
-            contactMethods.emails.push(entity);
-          } else if (row.relation_type === 'has_phone') {
-            contactMethods.phones.push(entity);
-          }
-        }
-      }
-
-      const duration = performance.now() - startTime;
-      logger.info(`Batch query batchGetContactMethods completed in ${duration.toFixed(2)}ms`, {
-        contactCount: contactIds.length,
-        totalResults: rows.length
-      });
-
-      return {
-        success: true,
-        data: contactMethodsMap
-      };
-    } catch (error) {
-      const duration = performance.now() - startTime;
-      logger.error(`Batch query batchGetContactMethods failed after ${duration.toFixed(2)}ms`, {
-        error: error as Error,
-        contactCount: contactIds.length
-      });
-
-      return {
-        success: false,
-        error: (error as Error).message
-      };
-    }
-  }
-
-  /**
-   * Map Apple label to PersonalFlow type
-   */
-  private mapAppleLabelToType(label: string): string {
-    const lower = label.toLowerCase();
-    if (lower.includes('work')) return 'work';
-    if (lower.includes('home')) return 'home';
-    if (lower.includes('mobile') || lower.includes('cell')) return 'mobile';
-    if (lower.includes('main')) return 'main';
-    return 'other';
-  }
 
   /**
    * Get sync state by Apple identifier using repository

@@ -303,6 +303,64 @@ const kgRelationshipService = new RelationshipServiceFacade(db) as unknown as Re
 - **Testing**: Isolated services easier to mock and test
 - **Performance**: N+1 optimizations preserved in NetworkService and QueryService
 
+### SearchService Migration Complete ✅ (January 2025)
+
+The monolithic SearchService (1,424 lines) has been **fully migrated** to the facade pattern:
+
+**Architecture:**
+- **SearchServiceFacade**: Backward-compatible facade (318 lines) delegating to specialized services
+- **5 Specialized Services**: FullTextSearchService, SemanticSearchService, DuplicateSearchService, NetworkSearchService, EntitySearchService
+- **Type-Only Exports**: `SearchService.types.ts` provides all type definitions for type-only imports
+- **Zero Breaking Changes**: All test files and production code maintain compatibility
+
+**Service Breakdown:**
+
+```typescript
+/src/services/kg/search/
+├── FullTextSearchService.ts (219 lines)
+│   └── fullTextSearch, initializeFTS
+│       FTS5 full-text search operations
+├── SemanticSearchService.ts (303 lines)
+│   └── semanticSearch, vectorSemanticSearch
+│       Vector-based semantic search using embeddings
+├── DuplicateSearchService.ts (687 lines)
+│   └── findDuplicates, findDuplicateContacts, findVectorDuplicates
+│       Fuzzy matching and vector similarity for duplicate detection
+├── NetworkSearchService.ts (295 lines)
+│   └── getEntityNetwork, getNetworkStats, findPath
+│       Network traversal and relationship-based searches
+└── EntitySearchService.ts (683 lines)
+    └── search, searchEntities, searchByName, findByProperty
+        findByEmail, findByPhone, findCompanyByDomain, getCompanyDashboard
+        Entity-specific search operations and dashboard aggregations
+```
+
+**Import Patterns:**
+
+```typescript
+// ✅ Production code - Type-only imports
+import type { SearchOptions, SearchResult } from '../services/kg/SearchService.types';
+
+// ✅ Tests - Import facade with backward compatibility
+import { SearchServiceFacade } from '../services/kg/SearchServiceFacade';
+
+// ✅ ServiceManager - Facade used as SearchService
+const kgSearchService = new SearchServiceFacade(db) as unknown as SearchService;
+```
+
+**Migration Results:**
+- ✅ 1,424 lines → 5 specialized services (219-687 lines each)
+- ✅ All FTS5, vector search, and duplicate detection logic preserved
+- ✅ Backward compatibility maintained via facade pattern
+- ✅ TransformersService and VectorRepository integration maintained
+- ✅ 17+ public methods delegated through facade
+
+**Key Improvements:**
+- **Search Type Separation**: FTS vs Semantic vs Duplicate detection clearly separated
+- **Swappable Search Engines**: Easy to replace FTS with Tantivy or vector with pgvector
+- **Testing Isolation**: Each search type can be tested independently
+- **Performance**: All search optimizations and caching preserved
+
 ### Database Performance Optimizations ✅ (January 2025)
 
 PersonalFlow now includes **11 critical database indexes** and **5 PRAGMA optimizations** for dramatic query performance improvements.

@@ -2,7 +2,7 @@
 // TODO: Refactor this page to reduce complexity and extract helper components
 // See ARCHITECTURE_IMPLEMENTATION_STATUS.md for refactoring plan
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { EnhancedGraphView } from '../components/RelationshipGraph/EnhancedGraphView';
+import { KnowledgeGraphView } from '../components/RelationshipGraph/KnowledgeGraphView';
 import {
   Button,
   DropdownMenu,
@@ -298,7 +298,7 @@ const Network: React.FC = () => {
         style={{ height: '72vh', minHeight: 560 }}
       >
         {selectedEntityId ? (
-          <EnhancedGraphView
+          <KnowledgeGraphView
             entityId={selectedEntityId}
             degrees={degrees}
             filterByRelationType={selectedRelations}

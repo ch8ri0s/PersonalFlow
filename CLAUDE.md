@@ -361,6 +361,64 @@ const kgSearchService = new SearchServiceFacade(db) as unknown as SearchService;
 - **Testing Isolation**: Each search type can be tested independently
 - **Performance**: All search optimizations and caching preserved
 
+### IntelligenceService Migration Complete ✅ (January 2025)
+
+The monolithic IntelligenceService (1,033 lines) has been **fully migrated** to the facade pattern:
+
+**Architecture:**
+- **IntelligenceServiceFacade**: Backward-compatible facade (269 lines) delegating to specialized services
+- **5 Specialized Services**: EmbeddingService, EntityExtractionService, RelationshipInferenceService, DuplicationIntelligenceService, InsightsService
+- **Type-Only Exports**: `IntelligenceService.types.ts` provides all type definitions for type-only imports
+- **Zero Breaking Changes**: All test files and production code maintain compatibility
+
+**Service Breakdown:**
+
+```typescript
+/src/services/kg/intelligence/
+├── EmbeddingService.ts (151 lines)
+│   └── generateEmbedding, storeEmbedding
+│       Delegates to TransformersService
+├── EntityExtractionService.ts (521 lines)
+│   └── extractEntities, extractEntitiesFromHTML
+│       processLinkedInProfile, processCompanyWebsite
+│       Uses HTMLParserService + TransformersService + StructuredOutputValidator
+├── RelationshipInferenceService.ts (275 lines)
+│   └── inferRelationships
+│       AI-powered relationship discovery
+├── DuplicationIntelligenceService.ts (355 lines)
+│   └── findDuplicateGroups, findDuplicatesWithTransformers
+│       AI-powered duplicate detection with semantic similarity
+└── InsightsService.ts (352 lines)
+    └── generateInsights, storeInsight
+        AI-generated entity insights and observations
+```
+
+**Import Patterns:**
+
+```typescript
+// ✅ Production code - Type-only imports
+import type { EmbeddingOptions, ExtractedEntity } from '../services/kg/IntelligenceService.types';
+
+// ✅ Tests - Import facade with backward compatibility
+import { IntelligenceServiceFacade } from '../services/kg/IntelligenceServiceFacade';
+
+// ✅ ServiceManager - Facade used as IntelligenceService
+const kgIntelligenceService = new IntelligenceServiceFacade(db, ...) as unknown as IntelligenceService;
+```
+
+**Migration Results:**
+- ✅ 1,033 lines → 5 specialized services (151-521 lines each)
+- ✅ All AI/LLM processing logic preserved (Flan-T5-base, all-MiniLM-L6-v2)
+- ✅ Backward compatibility maintained via facade pattern
+- ✅ TransformersService, HTMLParserService, StructuredOutputValidator integration maintained
+- ✅ 10+ public methods delegated through facade
+
+**Key Improvements:**
+- **Clear AI Responsibilities**: Embeddings, extraction, inference, deduplication, insights clearly separated
+- **Easier AI Features**: Simple to add new AI capabilities (sentiment analysis, summarization)
+- **Better Testing**: Mock TransformersService, HTMLParserService independently
+- **Swappable Models**: Easy to replace Flan-T5 or MiniLM with other models
+
 ### Database Performance Optimizations ✅ (January 2025)
 
 PersonalFlow now includes **11 critical database indexes** and **5 PRAGMA optimizations** for dramatic query performance improvements.

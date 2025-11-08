@@ -25,7 +25,8 @@ import { RelationshipServiceFacade } from '../services/kg/RelationshipServiceFac
 import type { RelationshipService } from '../services/kg/RelationshipService.types';
 import { SearchServiceFacade } from '../services/kg/SearchServiceFacade';
 import type { SearchService } from '../services/kg/SearchService.types';
-import { IntelligenceService } from '../services/kg/IntelligenceService';
+import { IntelligenceServiceFacade } from '../services/kg/IntelligenceServiceFacade';
+import type { IntelligenceService } from '../services/kg/IntelligenceService.types';
 import { WorkflowService } from '../services/kg/WorkflowService';
 import { SettingsService } from '../services/kg/SettingsService';
 import { UserService } from '../services/kg/UserService';
@@ -211,7 +212,8 @@ async function initializeIntelligenceServices(
   await entityEmbeddingService.initialize();
   logger.info('EntityEmbeddingService initialized' + (vectorRepository ? ' with vector search support' : ''));
 
-  const kgIntelligenceService = new IntelligenceService(
+  // Phase 8: Initialize IntelligenceServiceFacade with all dependencies
+  const kgIntelligenceService = new IntelligenceServiceFacade(
     db as any,
     kgEntityService,
     kgRelationshipService,
@@ -219,9 +221,10 @@ async function initializeIntelligenceServices(
     transformersService,
     htmlParserService,
     structuredOutputValidator
-  );
+  ) as unknown as IntelligenceService;
   await kgIntelligenceService.initialize();
-  logger.info('IntelligenceService initialized');
+  logger.info('✓ IntelligenceServiceFacade initialized (backward compatible with IntelligenceService)');
+  logger.info('✓ IntelligenceService refactoring complete: 1 monolithic → 5 specialized services');
 
   return { transformersService, entityEmbeddingService, kgIntelligenceService, repositoryManager };
 }

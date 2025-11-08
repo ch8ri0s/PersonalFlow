@@ -87,7 +87,7 @@ test.describe('Settings Management', () => {
       // Change back to system
       await settingsPage.updateTheme('system');
     } else {
-      test.skip();
+      test.skip(/* UI element not visible - theme selector not implemented yet */);
     }
   });
 
@@ -107,7 +107,7 @@ test.describe('Settings Management', () => {
       // Verify language persisted
       await settingsPage.verifySettingValue('language', 'en');
     } else {
-      test.skip();
+      test.skip(/* UI element not visible - language selector not implemented yet */);
     }
   });
 

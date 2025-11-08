@@ -993,14 +993,12 @@ export class ValidationService {
         } else {
           errorCount++;
           // Add row number to each error
-          if (result.errors) {
-            result.errors.forEach((err: any) => {
-              errors.push({
-                row_number: rowNumber,
-                field_name: err.field,
-                error_type: err.code || 'VALIDATION_ERROR',
-                error_message: err.message,
-              });
+          if (result.error) {
+            errors.push({
+              row_number: rowNumber,
+              field_name: '',
+              error_type: 'VALIDATION_ERROR',
+              error_message: result.error,
             });
           }
         }

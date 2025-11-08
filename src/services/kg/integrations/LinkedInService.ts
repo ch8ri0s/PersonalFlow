@@ -55,7 +55,7 @@ export class LinkedInService {
     this.entityService = entityService;
     this.settingsService = settingsService;
     // Pass the database service from EntityService to SecureConfigService
-    this.secureConfigService = new SecureConfigService(entityService.db);
+    this.secureConfigService = new SecureConfigService((entityService as any).db);
     this.redirectHandler = OAuthRedirectHandler.getInstance();
   }
 

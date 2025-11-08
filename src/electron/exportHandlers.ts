@@ -5,7 +5,6 @@
 import { logger } from '../utils/logger';
 import * as path from 'path';
 import { dialog, app, IpcMain, BrowserWindow } from 'electron';
-import type { SaveDialogReturnValue } from 'electron';
 
 interface Services {
   contactService?: {

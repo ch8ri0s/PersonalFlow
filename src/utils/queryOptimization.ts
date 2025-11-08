@@ -262,7 +262,7 @@ export class QueryOptimizer {
       try {
         const rowCount = await this.db.dbGet(`SELECT COUNT(*) as count FROM "${stat.table_name}"`);
         stat.row_count = rowCount?.count || 0;
-      } catch (error) {
+      } catch {
         stat.row_count = 'N/A';
       }
     }

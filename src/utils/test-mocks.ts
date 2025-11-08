@@ -193,7 +193,7 @@ export const setupStandardApiMocks = () => {
 
   beforeEach(() => {
     // Default successful responses
-    mockApi.invoke.mockImplementation((channel: string, ...args: any[]) => {
+    mockApi.invoke.mockImplementation((channel: string, ..._args: any[]) => {
       switch (channel) {
         // Contact operations
         case 'contact:getById':
@@ -318,7 +318,7 @@ export class TestErrorBoundary extends React.Component<
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+  componentDidCatch(error: Error, _errorInfo: React.ErrorInfo) {
     this.props.onError?.(error);
   }
 

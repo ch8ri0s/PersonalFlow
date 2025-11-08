@@ -81,7 +81,7 @@ export class OpikService {
     this.entityService = entityService;
     this.settingsService = settingsService;
     // EntityService extends BaseService which has db: DatabaseService
-    this.secureConfigService = new SecureConfigService(entityService.db);
+    this.secureConfigService = new SecureConfigService((entityService as any).db);
     this.endpoint = 'http://localhost:5173'; // Default endpoint
     // DO NOT call initialize() here - must be called explicitly
   }
@@ -516,7 +516,7 @@ export class OpikService {
   async flush(): Promise<void> {
     if (!this.enabled) return;
 
-    for (const [traceId, trace] of this.traces) {
+    for (const [traceId, _trace] of this.traces) {
       await this.endTrace(traceId, null, 'Flushed on shutdown');
     }
   }

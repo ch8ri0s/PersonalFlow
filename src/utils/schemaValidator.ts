@@ -3,7 +3,6 @@
  * Validates the database schema against expected structure
  */
 import { logger } from './logger';
-import { DatabaseService } from '../types/services';
 import { DatabaseError } from './errors';
 import { TABLES, VIEWS, INDEXES, SCHEMA_VERSION } from './dbSchema';
 import sqlite3 from 'better-sqlite3-multiple-ciphers';
@@ -227,7 +226,7 @@ export class SchemaValidator {
    */
   validateTables(): void {
     try {
-      Object.entries(TABLES).forEach(([tableName, tableDefinition]) => {
+      Object.entries(TABLES).forEach(([tableName, _tableDefinition]) => {
         this.validateTable(tableName);
       });
     } catch (error) {

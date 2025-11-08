@@ -427,7 +427,7 @@ export abstract class DatabaseService extends BaseService {
         return stmt.all(...params);
       },
       params
-    );
+    ) as T[];
   }
 
   /**
@@ -444,7 +444,7 @@ export abstract class DatabaseService extends BaseService {
         return stmt.get(...params) || null;
       },
       params
-    );
+    ) as T | null;
   }
 
   /**
@@ -454,7 +454,7 @@ export abstract class DatabaseService extends BaseService {
     sql: string,
     params: any[] = []
   ): { changes: number; lastInsertRowid: number } {
-    return monitoredExecute(
+    const result = monitoredExecute(
       sql,
       () => {
         if (!this.db?.db?.prepare) {
@@ -464,7 +464,13 @@ export abstract class DatabaseService extends BaseService {
         return stmt.run(...params);
       },
       params
-    );
+    ) as any;
+    return {
+      changes: result.changes,
+      lastInsertRowid: typeof result.lastInsertRowid === 'bigint'
+        ? Number(result.lastInsertRowid)
+        : result.lastInsertRowid
+    };
   }
 
   /**

@@ -7,7 +7,6 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-/* eslint-disable max-lines-per-function -- Handler registration functions naturally have many lines due to multiple IPC channel registrations */
 export function registerRelationHandlers(factory: IPCHandlerFactory, services: Services): void {
   // Relation Create
   factory.register({
@@ -19,7 +18,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
       const result = await services.kgRelationshipService?.createRelation(
         params.from_entity_id,
         params.to_entity_id,
-        params.type as any,
+        params.relation_type as any,
         params.properties
       );
       if (!result) {
@@ -39,7 +38,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
       const result = await services.kgRelationshipService?.getRelations(
         params.from_entity_id,
         params.to_entity_id,
-        params.type as any
+        params.relation_type as any
       );
       if (!result) {
         throw new Error('Relationship service not available');

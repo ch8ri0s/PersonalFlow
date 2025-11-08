@@ -299,7 +299,7 @@ export class EntityService extends BaseService {
    */
   private prepare(sql: string): import('better-sqlite3').Statement {
     if (!this.stmtCache.has(sql)) {
-      const stmt = this.db.db.prepare(sql);
+      const stmt = this.db!.db.prepare(sql);
       this.stmtCache.set(sql, stmt);
     }
     return this.stmtCache.get(sql)!;
@@ -673,7 +673,7 @@ export class EntityService extends BaseService {
     return this.withRetryAndContext(
       async () => {
         const startTime = performance.now();
-        const db = this.db.db;
+        const db = this.db!.db;
 
         // 1. Fetch existing entity BEFORE transaction
         const sql = 'SELECT * FROM entities WHERE id = ? AND is_current = 1';
@@ -897,7 +897,7 @@ export class EntityService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
 
         // Get entity type before deletion
         const entity = this.entityCache.get(id);
@@ -1112,7 +1112,7 @@ export class EntityService extends BaseService {
   ): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
 
         // Step 1: Validate ALL entities BEFORE transaction
         for (const entityOptions of entities) {
@@ -1827,7 +1827,7 @@ export class EntityService extends BaseService {
           throw new Error('Database transaction not available');
         }
 
-        return this.db.db.transaction(() => {
+        return this.db!.db.transaction(() => {
           const stmt = this.prepare(`
             INSERT INTO entities (id, type, name, properties, confidence, is_current, created_at)
             VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
@@ -1900,7 +1900,7 @@ export class EntityService extends BaseService {
           throw new Error('Database transaction not available');
         }
 
-        return this.db.db.transaction(() => {
+        return this.db!.db.transaction(() => {
           const stmt = this.prepare(`
             UPDATE entities
             SET
@@ -1981,7 +1981,7 @@ export class EntityService extends BaseService {
           throw new Error('Database transaction not available');
         }
 
-        return this.db.db.transaction(() => {
+        return this.db!.db.transaction(() => {
           const stmt = this.prepare(`
             UPDATE entities
             SET

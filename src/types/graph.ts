@@ -34,7 +34,7 @@ export const GraphNodeDataSchema = z.object({
       id: z.string(),
       type: z.string(),
       name: z.string(),
-      properties: z.record(z.any()).optional(),
+      properties: z.record(z.string(), z.any()).optional(),
     })
     .optional(),
   contact: z
@@ -76,10 +76,10 @@ export const GraphEdgeDataSchema = z.object({
       subtype: z.string().optional(),
       strength: z.number().optional(),
       confidence: z.number().optional(),
-      properties: z.record(z.any()).optional(),
+      properties: z.record(z.string(), z.any()).optional(),
     })
     .optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 export type GraphEdgeData = z.infer<typeof GraphEdgeDataSchema>;
@@ -151,12 +151,12 @@ export type GraphData = z.infer<typeof GraphDataSchema>;
  */
 export const GraphOptionsSchema = z.object({
   centerNodeId: z.string().optional(),
-  nodeColors: z.record(z.string()).optional(),
-  edgeColors: z.record(z.string()).optional(),
-  edgeWidths: z.record(z.number()).optional(),
+  nodeColors: z.record(z.string(), z.string()).optional(),
+  edgeColors: z.record(z.string(), z.string()).optional(),
+  edgeWidths: z.record(z.string(), z.number()).optional(),
   backgroundColor: z.string().optional(),
   highlightColor: z.string().optional(),
-  nodeSizes: z.record(z.number()).optional(),
+  nodeSizes: z.record(z.string(), z.number()).optional(),
   textColor: z.string().optional(),
   showLabels: z.boolean().optional(),
   labelSize: z.number().optional(),

@@ -270,7 +270,7 @@ async function migrateDevToKG() {
       try {
         db.exec(`DROP TABLE IF EXISTS ${table}`);
         droppedCount++;
-      } catch (error) {
+      } catch (_error) {
         // Table may not exist, continue
       }
     }

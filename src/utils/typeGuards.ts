@@ -5,7 +5,7 @@
  * throughout the codebase.
  */
 
-import type { DatabaseService } from '../types/serviceManager';
+import type { DatabaseService } from '../types/services';
 import type BetterSqlite3 from 'better-sqlite3';
 
 /**

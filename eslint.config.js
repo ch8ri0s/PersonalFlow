@@ -209,6 +209,17 @@ export default [
     },
   },
 
+  // Relaxed rules for IPC handler registration files
+  {
+    files: ['src/electron/handlers/migrated/**/*'],
+    rules: {
+      'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
+      'complexity': ['error', { max: 40 }],
+      'sonarjs/cognitive-complexity': ['error', 40],
+    },
+  },
+
   // Global ignores (replaces .eslintignore)
   {
     ignores: [
@@ -250,6 +261,8 @@ export default [
       'my-docs/**/*',
       'Personal CRM Knowledge Graph Application/',
       'Personal CRM Knowledge Graph Application/**/*',
+      '.scratch/',
+      '.scratch/**/*',
     ],
   },
 ];

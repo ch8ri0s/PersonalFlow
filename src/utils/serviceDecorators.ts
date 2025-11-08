@@ -22,7 +22,7 @@ export function withServiceInitialization<T extends any[], R>(
 ) {
   return function<This extends { ensureInitialized(): Promise<void> }>(
     target: (this: This, ...args: T) => Promise<R>,
-    context: ClassMethodDecoratorContext
+    _context: ClassMethodDecoratorContext
   ) {
     return async function(this: This, ...args: T): Promise<R> {
       try {

@@ -157,7 +157,7 @@ export class SearchService extends BaseService {
     const normalizedSql = sql.replace(/\s+/g, ' ').trim();
 
     if (!this.stmtCache.has(normalizedSql)) {
-      const stmt = this.db.db.prepare(normalizedSql);
+      const stmt = this.db!.db.prepare(normalizedSql);
       this.stmtCache.set(normalizedSql, stmt);
     }
     return this.stmtCache.get(normalizedSql)!;
@@ -283,7 +283,7 @@ export class SearchService extends BaseService {
             ORDER BY strength DESC
             LIMIT 10
           `;
-            const relationRows = this.db.db
+            const relationRows = this.db!.db
               .prepare(relationSql)
               .all(entity.id, entity.id) as any[];
             searchResult.relations = relationRows.map(this.rowToRelation);
@@ -509,7 +509,7 @@ export class SearchService extends BaseService {
           ORDER BY created_at DESC
         `;
 
-        const stmt = this.db.db.prepare(typeFilterSql);
+        const stmt = this.db!.db.prepare(typeFilterSql);
         const allOfType = stmt.all(entity_type) as any[];
 
         // Then filter by the JSON property value in JavaScript
@@ -1065,7 +1065,7 @@ export class SearchService extends BaseService {
               AND relation_type = 'has_email'
               AND is_current = 1
           `;
-          const relations = this.db.db.prepare(relationSql).all(emailEntity.id) as any[];
+          const relations = this.db!.db.prepare(relationSql).all(emailEntity.id) as any[];
           logger.debug('[findDuplicateContacts] Found has_email relations:', { count: relations.length });
 
           // For each relation, get the Contact entity
@@ -1110,7 +1110,7 @@ export class SearchService extends BaseService {
               AND relation_type = 'has_phone'
               AND is_current = 1
           `;
-          const relations = this.db.db.prepare(relationSql).all(phoneEntity.id) as any[];
+          const relations = this.db!.db.prepare(relationSql).all(phoneEntity.id) as any[];
 
           // For each relation, get the Contact entity
           for (const relation of relations) {
@@ -1176,7 +1176,7 @@ export class SearchService extends BaseService {
       async () => {
         // Get the central entity
         const entitySql = `SELECT * FROM entities WHERE id = ? AND is_current = 1`;
-        const centralEntity = this.db.db
+        const centralEntity = this.db!.db
           .prepare(entitySql)
           .get(entityId) as any;
 
@@ -1209,7 +1209,7 @@ export class SearchService extends BaseService {
             relationParams.push(...relationTypes);
           }
 
-          const entityRelations = this.db.db
+          const entityRelations = this.db!.db
             .prepare(relationSql)
             .all(...relationParams) as any[];
 
@@ -1228,7 +1228,7 @@ export class SearchService extends BaseService {
               queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
 
               // Get the connected entity details
-              const connectedEntityRow = this.db.db
+              const connectedEntityRow = this.db!.db
                 .prepare(entitySql)
                 .get(connectedId) as any;
               if (connectedEntityRow) {
@@ -1262,7 +1262,7 @@ export class SearchService extends BaseService {
     return safeExecute(
       async () => {
         // Check if FTS table exists and is populated
-        const ftsExists = this.db.db
+        const ftsExists = this.db!.db
           .prepare(
             `
         SELECT name FROM sqlite_master
@@ -1367,7 +1367,7 @@ export class SearchService extends BaseService {
           baseSQL += ` ORDER BY created_at DESC`;
         }
 
-        const stmt = this.db.db.prepare(baseSQL);
+        const stmt = this.db!.db.prepare(baseSQL);
         let rows = stmt.all(...baseParams) as any[];
 
         // MANUAL TYPE FILTER (workaround for bug)
@@ -1514,7 +1514,7 @@ export class SearchService extends BaseService {
 
       // Create FTS5 virtual table for full-text search
       // Note: FTS5 requires entities table to have INTEGER PRIMARY KEY or rowid
-      this.db.db.exec(`
+      this.db!.db.exec(`
         CREATE VIRTUAL TABLE IF NOT EXISTS entities_fts USING fts5(
           id UNINDEXED,
           name,
@@ -1525,21 +1525,21 @@ export class SearchService extends BaseService {
       `);
 
       // Create triggers to keep FTS in sync
-      this.db.db.exec(`
+      this.db!.db.exec(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_insert AFTER INSERT ON entities BEGIN
           INSERT INTO entities_fts(rowid, id, name, properties)
           VALUES (new.rowid, new.id, new.name, new.properties);
         END
       `);
 
-      this.db.db.exec(`
+      this.db!.db.exec(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_delete AFTER DELETE ON entities BEGIN
           INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
           VALUES ('delete', old.rowid, old.id, old.name, old.properties);
         END
       `);
 
-      this.db.db.exec(`
+      this.db!.db.exec(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_update AFTER UPDATE ON entities BEGIN
           INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
           VALUES ('delete', old.rowid, old.id, old.name, old.properties);
@@ -1550,14 +1550,14 @@ export class SearchService extends BaseService {
 
       // Populate FTS table if empty
       // Use a safer query that handles missing rowid gracefully
-      const ftsCountResult = this.db.db
+      const ftsCountResult = this.db!.db
         .prepare(`SELECT COUNT(*) as count FROM entities_fts`)
-        .get();
+        .get() as any;
 
       if (ftsCountResult && ftsCountResult.count === 0) {
         // Only populate if entities table has rowid column
         try {
-          this.db.db.exec(`
+          this.db!.db.exec(`
             INSERT INTO entities_fts(rowid, id, name, properties)
             SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
           `);

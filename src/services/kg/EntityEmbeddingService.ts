@@ -323,7 +323,8 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
         },
       };
     } catch (error) {
-      logger.error('Error generating embedding', error as Error, {
+      logger.error('Error generating embedding', {
+        error: (error as Error).message,
         entityId: entity.id,
         entityType: entity.type,
       });
@@ -344,12 +345,11 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
    *
    * @param entity - Entity to generate embedding for
    * @param priority - Priority level (high/normal/low)
-   * @returns Queue item ID for tracking
    */
   async queueEmbeddingGeneration(
     entity: Entity,
     priority: 'high' | 'normal' | 'low' = 'normal'
-  ): Promise<string> {
+  ): Promise<void> {
     if (!this.isAvailable() || !this.shouldGenerateEmbedding(entity.type)) {
       throw new Error('Embedding generation not available');
     }
@@ -385,8 +385,6 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     if (this.canStartWorker()) {
       this.startWorkers();
     }
-
-    return itemId;
   }
 
   /**
@@ -675,8 +673,8 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     // Check VectorRepository health with database query
     try {
       // Create test embedding buffer (all-MiniLM-L6-v2 has 384 dimensions)
-      const testBuffer = Buffer.alloc(384);
-      await this.vectorRepository.searchSimilar(testBuffer, 0.9, 1);
+      const testBuffer = new Float32Array(384);
+      await this.vectorRepository.searchSimilar(testBuffer, { distanceThreshold: 0.9, limit: 1 });
       health.vectorRepoHealthy = true;
     } catch (error) {
       health.details = `VectorRepository unhealthy: ${(error as Error).message}`;
@@ -753,7 +751,8 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
       await this.trackEmbeddingError(entity.id, entity.type, error as Error);
       await this.updateEmbeddingStatus(entity.id, 'failed');
 
-      logger.error('Failed to queue embedding for created entity', error as Error, {
+      logger.error('Failed to queue embedding for created entity', {
+        error: error as Error,
         entityId: entity.id,
         entityType: entity.type,
       });
@@ -798,7 +797,8 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
       await this.trackEmbeddingError(entity.id, entity.type, error as Error);
       await this.updateEmbeddingStatus(entity.id, 'failed');
 
-      logger.error('Failed to queue embedding for updated entity', error as Error, {
+      logger.error('Failed to queue embedding for updated entity', {
+        error: error as Error,
         entityId: entity.id,
         entityType: entity.type,
       });
@@ -858,7 +858,8 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
         status,
       });
     } catch (error) {
-      logger.error('Failed to update embedding status', error as Error, {
+      logger.error('Failed to update embedding status', {
+        error: error as Error,
         entityId,
         status,
       });
@@ -940,7 +941,8 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
         });
       }
     } catch (trackError) {
-      logger.error('Failed to track embedding error', trackError as Error, {
+      logger.error('Failed to track embedding error', {
+        error: trackError as Error,
         entityId,
         entityType,
         originalError: error.message,
@@ -1011,7 +1013,7 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     try {
       if (this.entityRepository) {
         // Use repository pattern (preferred)
-        return await this.entityRepository.getFailedEmbeddings(limit);
+        return await this.entityRepository.getFailedEmbeddings(limit) as Entity[];
       } else {
         // Fallback to direct SQL if repository not available
         const stmt = (this.db as any).db.prepare(`
@@ -1075,7 +1077,8 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
         await this.queueEmbeddingGeneration(entity, 'low');
         result.succeeded++;
       } catch (error) {
-        logger.error('Failed to queue embedding retry', error as Error, {
+        logger.error('Failed to queue embedding retry', {
+          error: error as Error,
           entityId: entity.id,
         });
         result.failed++;

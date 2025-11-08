@@ -89,7 +89,7 @@ export function registerBulkImportHandlers(services: Services): void {
         },
       };
     } catch (error) {
-      logger.error('[bulk-import:upload-csv] Error:', error as Error);
+      logger.error('[bulk-import:upload-csv] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -121,7 +121,7 @@ export function registerBulkImportHandlers(services: Services): void {
 
       return result;
     } catch (error) {
-      logger.error('[bulk-import:get-preview] Error:', error as Error);
+      logger.error('[bulk-import:get-preview] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -156,7 +156,7 @@ export function registerBulkImportHandlers(services: Services): void {
 
       return result;
     } catch (error) {
-      logger.error('[bulk-import:auto-detect-mappings] Error:', error as Error);
+      logger.error('[bulk-import:auto-detect-mappings] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -219,7 +219,7 @@ export function registerBulkImportHandlers(services: Services): void {
         },
       };
     } catch (error) {
-      logger.error('[bulk-import:configure-mapping] Error:', error as Error);
+      logger.error('[bulk-import:configure-mapping] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -371,7 +371,7 @@ export function registerBulkImportHandlers(services: Services): void {
         data: result.data,
       };
     } catch (error) {
-      logger.error('[bulk-import:validate] Error:', error as Error);
+      logger.error('[bulk-import:validate] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -403,7 +403,7 @@ export function registerBulkImportHandlers(services: Services): void {
 
       return result;
     } catch (error) {
-      logger.error('[bulk-import:generate-error-report] Error:', error as Error);
+      logger.error('[bulk-import:generate-error-report] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -570,7 +570,7 @@ export function registerBulkImportHandlers(services: Services): void {
         },
       };
     } catch (error) {
-      logger.error('[bulk-import:execute] Error:', error as Error);
+      logger.error('[bulk-import:execute] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -609,7 +609,7 @@ export function registerBulkImportHandlers(services: Services): void {
         },
       };
     } catch (error) {
-      logger.error('[bulk-import:get-progress] Error:', error as Error);
+      logger.error('[bulk-import:get-progress] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -640,7 +640,7 @@ export function registerBulkImportHandlers(services: Services): void {
 
       return result;
     } catch (error) {
-      logger.error('[bulk-import:get-history] Error:', error as Error);
+      logger.error('[bulk-import:get-history] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -669,7 +669,7 @@ export function registerBulkImportHandlers(services: Services): void {
 
       return result;
     } catch (error) {
-      logger.error('[bulk-import:get-session] Error:', error as Error);
+      logger.error('[bulk-import:get-session] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,
@@ -704,7 +704,7 @@ export function registerBulkImportHandlers(services: Services): void {
 
       return result;
     } catch (error) {
-      logger.error('[bulk-import:detect-duplicates] Error:', error as Error);
+      logger.error('[bulk-import:detect-duplicates] Error:', error as any);
       return {
         success: false,
         error: (error as Error).message,

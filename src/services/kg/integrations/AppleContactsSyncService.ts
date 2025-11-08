@@ -11,7 +11,7 @@ import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity, EntityService } from '../EntityService.types';
-import type { RelationshipService } from '../RelationshipService';
+import type { Relation, RelationType } from '../RelationshipService.types';
 import type { SearchService } from '../SearchService';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';

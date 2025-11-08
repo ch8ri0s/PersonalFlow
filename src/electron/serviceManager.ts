@@ -21,7 +21,8 @@ import { EntityCacheService } from '../services/kg/cache/EntityCacheService';
 import { EntityCRUDService } from '../services/kg/crud/EntityCRUDService';
 import { EntityBatchService } from '../services/kg/batch/EntityBatchService';
 import { ContactListService } from '../services/kg/contacts/ContactListService';
-import { RelationshipService } from '../services/kg/RelationshipService';
+import { RelationshipServiceFacade } from '../services/kg/RelationshipServiceFacade';
+import type { RelationshipService } from '../services/kg/RelationshipService.types';
 import { SearchService } from '../services/kg/SearchService';
 import { IntelligenceService } from '../services/kg/IntelligenceService';
 import { WorkflowService } from '../services/kg/WorkflowService';
@@ -150,9 +151,11 @@ async function initializeCoreKgServices(db: MainDatabaseService): Promise<{
   logger.info('✓ EntityServiceFacade initialized (backward compatible with EntityService)');
   logger.info('✓ EntityService refactoring complete: 1 monolithic → 6 specialized services');
 
-  const kgRelationshipService = new RelationshipService(db as any);
+  // Phase 6: Initialize RelationshipServiceFacade with all dependencies
+  const kgRelationshipService = new RelationshipServiceFacade(db as any) as unknown as RelationshipService;
   await kgRelationshipService.initialize();
-  logger.info('RelationshipService initialized');
+  logger.info('✓ RelationshipServiceFacade initialized (backward compatible with RelationshipService)');
+  logger.info('✓ RelationshipService refactoring complete: 1 monolithic → 4 specialized services');
 
   // SearchService will be initialized later with TransformersService and VectorRepository
   const kgSearchService = new SearchService(db as any);

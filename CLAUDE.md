@@ -249,6 +249,60 @@ const kgEntityService = new EntityServiceFacade(...) as unknown as EntityService
 - 2,087-line service successfully decomposed without test rewrites
 - Tests use facade, production uses specialized services
 
+### RelationshipService Migration Complete ✅ (January 2025)
+
+The monolithic RelationshipService (2,338 lines) has been **fully migrated** to the facade pattern:
+
+**Architecture:**
+- **RelationshipServiceFacade**: Backward-compatible facade (362 lines) delegating to specialized services
+- **4 Specialized Services**: RelationshipCRUDService, RelationshipHelperService, RelationshipNetworkService, RelationshipQueryService
+- **Type-Only Exports**: `RelationshipService.types.ts` provides all type definitions for type-only imports
+- **Zero Breaking Changes**: All test files and production code maintain compatibility
+
+**Service Breakdown:**
+
+```typescript
+/src/services/kg/relationship/
+├── RelationshipCRUDService.ts (686 lines)
+│   └── createRelation, getRelation, updateRelation, deleteRelation
+│       queryRelations, getEntityRelations, relationExists, getBatchRelationships
+├── RelationshipHelperService.ts (533 lines)
+│   └── createSymmetricRelation, replaceRelationship, cloneRelationship, mergeRelationships
+│       addEmailToContact, addPhoneToContact, linkContactToCompany, tagEntity
+├── RelationshipNetworkService.ts (902 lines)
+│   └── traverseRelations, findPath, getNetwork, getNetworkGraph, getEntityNetwork
+│       batchGetEntities (N+1 optimization)
+└── RelationshipQueryService.ts (259 lines)
+    └── getRelationshipStats, findOrphanedEntities, findCommonConnections
+        batchCheckRelationExists (N+1 optimization)
+```
+
+**Import Patterns:**
+
+```typescript
+// ✅ Production code - Type-only imports
+import type { Relation, RelationType } from '../services/kg/RelationshipService.types';
+
+// ✅ Tests - Import facade with backward compatibility
+import { RelationshipServiceFacade } from '../services/kg/RelationshipServiceFacade';
+
+// ✅ ServiceManager - Facade used as RelationshipService
+const kgRelationshipService = new RelationshipServiceFacade(db) as unknown as RelationshipService;
+```
+
+**Migration Results:**
+- ✅ 2,338 lines → 4 specialized services (259-902 lines each)
+- ✅ All validation, events, and N+1 optimizations preserved
+- ✅ Backward compatibility maintained via facade pattern
+- ✅ RelationshipValidator and RelationshipEventEmitter integrated
+- ✅ 27 public methods delegated through facade
+
+**Key Improvements:**
+- **Single Responsibility**: Each service has clear, focused purpose
+- **Maintainability**: Easier to locate and modify relationship logic
+- **Testing**: Isolated services easier to mock and test
+- **Performance**: N+1 optimizations preserved in NetworkService and QueryService
+
 ### Database Performance Optimizations ✅ (January 2025)
 
 PersonalFlow now includes **11 critical database indexes** and **5 PRAGMA optimizations** for dramatic query performance improvements.

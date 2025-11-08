@@ -689,27 +689,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 };
 
 // Helper functions
-function formatRelationLabel(relationType: string): string {
-  const labelMap: Record<string, string> = {
-    'employee_of': 'Works at',
-    'former_employee_of': 'Worked at',
-    'colleagues': 'Colleague',
-    'former_colleagues': 'Former colleague',
-    'manager_of': 'Manages',
-    'reports_to': 'Reports to',
-    'expert_in': 'Expert in',
-    'interested_in': 'Interested in',
-    'works_with': 'Works with',
-    'partner_with': 'Partner',
-    'client_of': 'Client of',
-    'vendor_of': 'Vendor of'
-  };
-
-  return labelMap[relationType] || relationType.replace(/_/g, ' ')
-    .split(' ')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
+// Note: formatRelationLabel is imported from relationshipTransformers
 
 function getNodeTypeConfig(type: string): { label: string; color: string } {
   const configs: Record<string, { label: string; color: string }> = {

@@ -2,48 +2,22 @@
 export * from './factories';
 export * from './reactTestUtils';
 export * from './database';
-export * from './realDatabaseTest';
 
 // Convenience re-exports for common patterns
 export { createMockContact, createMockOrganization, createBulkContacts } from './factories';
 export { renderWithRouter, createMockElectronAPI, createUserEventHelpers } from './reactTestUtils';
 export { setupTestDatabase, teardownTestDatabase, resetTestDatabase } from './database';
-export { 
-  createTestDb, 
-  getTestDb, 
-  destroyTestDb, 
-  resetTestDb, 
-  queryTestDb,
-  verifyTestDbState 
-} from './realDatabaseTest';
 
 // Common test patterns and helpers
 export const testPatterns = {
   // Standard test lifecycle for services with database
-  async setupServiceTest(serviceName: string, options: { useRealDb?: boolean } = {}) {
-    const { useRealDb = true } = options;
-    
-    if (useRealDb) {
-      const dbService = await createTestDb(serviceName, {
-        useMemory: true,
-        initializeSchema: true,
-        seedData: false
-      });
-      return { dbService };
-    } else {
-      const dbService = await setupTestDatabase();
-      return { dbService };
-    }
+  async setupServiceTest(serviceName: string) {
+    const dbService = await setupTestDatabase();
+    return { dbService };
   },
 
-  async teardownServiceTest(serviceName: string, options: { useRealDb?: boolean } = {}) {
-    const { useRealDb = true } = options;
-    
-    if (useRealDb) {
-      await destroyTestDb(serviceName);
-    } else {
-      await teardownTestDatabase();
-    }
+  async teardownServiceTest(serviceName: string) {
+    await teardownTestDatabase();
   },
 
   // Standard test lifecycle for components
@@ -56,36 +30,15 @@ export const testPatterns = {
 
   // Standard test lifecycle for integration tests
   async setupIntegrationTest(testName: string) {
-    const dbService = await createTestDb(testName, {
-      useMemory: true,
-      initializeSchema: true,
-      seedData: true // Integration tests often need seed data
-    });
-
+    const dbService = await setupTestDatabase();
     return {
       dbService,
-      mockElectronAPI: createMockElectronAPI({
-        // Override specific methods to use real database
-        contacts: {
-          getAll: jest.fn().mockImplementation(() => 
-            dbService.dbAll('SELECT * FROM contacts')
-          ),
-          getById: jest.fn().mockImplementation((id) =>
-            dbService.dbGet('SELECT * FROM contacts WHERE id = ?', [id])
-          ),
-          create: jest.fn().mockImplementation((contact) =>
-            dbService.dbRun(
-              'INSERT INTO contacts (id, first_name, last_name, email) VALUES (?, ?, ?, ?)',
-              [contact.id, contact.firstName, contact.lastName, contact.email]
-            )
-          ),
-        }
-      })
+      mockElectronAPI: createMockElectronAPI()
     };
   },
 
   async teardownIntegrationTest(testName: string) {
-    await destroyTestDb(testName);
+    await teardownTestDatabase();
   }
 };
 
@@ -186,7 +139,7 @@ export const performanceUtils = {
 export const testDataManager = {
   // Clean up test data after each test
   async cleanupTestData(dbService: any) {
-    await resetTestDb();
+    await resetTestDatabase();
   },
 
   // Create realistic test scenarios

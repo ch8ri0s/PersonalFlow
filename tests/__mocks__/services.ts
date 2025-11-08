@@ -19,8 +19,7 @@ export const createMockDatabaseService = () => {
 
     // Lifecycle methods
     initialize: vi.fn().mockImplementation(async (config) => {
-      // Simulate proper async initialization
-      await new Promise(resolve => setTimeout(resolve, 10));
+      // Initialize immediately - no artificial delays
       connected = true;
       initialized = true;
       return { success: true, data: undefined };

@@ -32,6 +32,9 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'relation:*',
     'search:*',
 
+    // Contact operations
+    'contact:*',
+
     // Workflow operations
     'workflow:*',
     'contact-workflow:*',
@@ -93,7 +96,10 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
  * isChannelWhitelisted('entity:create', ['entity:*']) // true
  * isChannelWhitelisted('malicious:hack', ['entity:*']) // false
  */
-export function isChannelWhitelisted(channel: string, whitelist: string[]): boolean {
+export function isChannelWhitelisted(
+  channel: string,
+  whitelist: string[]
+): boolean {
   if (!channel || typeof channel !== 'string') {
     return false;
   }
@@ -123,7 +129,10 @@ export function isChannelWhitelisted(channel: string, whitelist: string[]): bool
  * @example
  * isOriginTrusted('http://localhost:3000', ['http://localhost:*']) // true
  */
-export function isOriginTrusted(origin: string, trustedOrigins: string[]): boolean {
+export function isOriginTrusted(
+  origin: string,
+  trustedOrigins: string[]
+): boolean {
   if (!origin || typeof origin !== 'string') {
     return false;
   }
@@ -173,6 +182,9 @@ export function calculatePayloadSize(payload: unknown): number {
  * @param auditChannels - Array of channels requiring audit
  * @returns True if channel should be audited
  */
-export function requiresAudit(channel: string, auditChannels: string[]): boolean {
+export function requiresAudit(
+  channel: string,
+  auditChannels: string[]
+): boolean {
   return auditChannels.includes(channel);
 }

@@ -176,6 +176,7 @@ async function initializeIntelligenceServices(
   transformersService: TransformersService;
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceService;
+  repositoryManager: RepositoryManager;
 }> {
   const transformersService = new TransformersService(db as any, {
     useLocalModels: true,
@@ -217,7 +218,7 @@ async function initializeIntelligenceServices(
   await kgIntelligenceService.initialize();
   logger.info('IntelligenceService initialized');
 
-  return { transformersService, entityEmbeddingService, kgIntelligenceService };
+  return { transformersService, entityEmbeddingService, kgIntelligenceService, repositoryManager };
 }
 
 /**
@@ -289,7 +290,9 @@ async function initializeWorkflowServices(
  */
 async function initializeCSVImportServices(
   db: MainDatabaseService,
+  repositoryManager: RepositoryManager,
   kgEntityService: EntityService,
+  kgRelationshipService: RelationshipService,
   kgSearchService: SearchService,
   validationService: ValidationService,
   transactionManager: TransactionManager
@@ -299,16 +302,17 @@ async function initializeCSVImportServices(
   duplicateDetectionService: DuplicateDetectionService;
   bulkImportService: BulkImportService;
 }> {
-  const csvParserService = new CSVParserService(db as any);
+  const csvParserService = new CSVParserService(db as any, repositoryManager);
   await csvParserService.initialize();
   logger.info('CSVParserService initialized');
 
-  const columnMappingService = new ColumnMappingService(db as any);
+  const columnMappingService = new ColumnMappingService(db as any, repositoryManager);
   await columnMappingService.initialize();
   logger.info('ColumnMappingService initialized');
 
   const duplicateDetectionService = new DuplicateDetectionService(
     db as any,
+    repositoryManager,
     kgSearchService
   );
   await duplicateDetectionService.initialize();
@@ -317,7 +321,8 @@ async function initializeCSVImportServices(
   const bulkImportService = new BulkImportService(
     db as any,
     kgEntityService,
-    validationService,
+    kgRelationshipService,
+    kgSearchService,
     transactionManager
   );
   await bulkImportService.initialize();
@@ -505,7 +510,7 @@ export async function initializeServices(): Promise<Services> {
       await initializeCoreKgServices(db);
 
     // Phase 4: Intelligence services
-    const { transformersService, entityEmbeddingService, kgIntelligenceService } = await initializeIntelligenceServices(
+    const { transformersService, entityEmbeddingService, kgIntelligenceService, repositoryManager } = await initializeIntelligenceServices(
       db,
       kgEntityService,
       kgRelationshipService,
@@ -559,7 +564,9 @@ export async function initializeServices(): Promise<Services> {
     const { csvParserService, columnMappingService, duplicateDetectionService, bulkImportService } =
       await initializeCSVImportServices(
         db,
+        repositoryManager,
         kgEntityService,
+        kgRelationshipService,
         kgSearchService,
         validationService,
         transactionManager

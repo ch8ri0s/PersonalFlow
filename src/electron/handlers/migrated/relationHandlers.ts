@@ -19,7 +19,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
       const result = await services.kgRelationshipService?.createRelation(
         params.from_entity_id,
         params.to_entity_id,
-        params.type as any,
+        params.relation_type as any,
         params.properties
       );
       if (!result) {
@@ -39,7 +39,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
       const result = await services.kgRelationshipService?.getRelations(
         params.from_entity_id,
         params.to_entity_id,
-        params.type as any
+        params.relation_type as any
       );
       if (!result) {
         throw new Error('Relationship service not available');

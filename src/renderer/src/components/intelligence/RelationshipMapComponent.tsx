@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { RelationshipGraph, GraphData, GraphNode, GraphEdge, GraphOptions } from '../RelationshipGraph/RelationshipGraph';
+import { ReactFlowGraph, GraphData, GraphOptions } from '../RelationshipGraph';
+import type { GraphNode, GraphEdge } from '../RelationshipGraph';
 import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, Progress } from '../ui';
 import { Users, Network, Zap, Eye, Settings, RefreshCw } from 'lucide-react';
 import { logger } from '../../utils/logger';
@@ -351,17 +352,11 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
         </CardHeader>
         
         <CardContent className="p-0">
-          <div className="relative">
-            <RelationshipGraph
+          <div className="relative" style={{ height: `${height}px`, width: `${width}px` }}>
+            <ReactFlowGraph
               data={graphData}
               options={graphOptions}
-              width={width}
-              height={height}
               onNodeClick={handleNodeClick}
-              onNodeHover={(nodeId) => {
-                // Could show tooltip with node details
-                console.log('Hovered node:', nodeId);
-              }}
             />
           </div>
         </CardContent>

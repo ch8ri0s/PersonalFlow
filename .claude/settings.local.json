@@ -37,7 +37,8 @@
       "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest run:*)",
       "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest:*)",
       "Bash(cat:*)",
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(npx tsc:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

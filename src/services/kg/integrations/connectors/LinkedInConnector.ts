@@ -5,7 +5,7 @@
 
 import { BaseDataConnector } from './BaseDataConnector';
 import { LinkedInService } from '../LinkedInService';
-import type { EntityService } from '../../EntityService';
+import type { EntityService } from '../../EntityService.types';
 import type { SettingsService } from '../../SettingsService';
 import type { ServiceResult } from '../../../../types/services';
 import type {

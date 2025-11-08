@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { TestDatabaseService } from '../utils/TestDatabaseService';
-import type { Entity } from '../../src/services/kg/EntityService';
+import type { Entity } from '../../src/services/kg/EntityServiceFacade';
 import type { Relation } from '../../src/services/kg/RelationshipService';
 
 // Network graph interfaces for testing

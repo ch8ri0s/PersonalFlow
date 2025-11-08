@@ -3,7 +3,7 @@
  * Provides realistic test data for KG integration tests
  */
 
-import type { CreateEntityOptions } from '../../../../src/services/kg/EntityService';
+import type { CreateEntityOptions } from '../../../../src/services/kg/EntityServiceFacade';
 import type { CreateRelationOptions } from '../../../../src/services/kg/RelationshipService';
 
 /**

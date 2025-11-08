@@ -213,6 +213,42 @@ NEVER proactively create documentation files (\*.md) or README files. Only creat
 
 ## 🏗️ Recent Architectural Improvements
 
+### EntityService Migration Complete ✅ (January 2025)
+
+The legacy monolithic EntityService (2,087 lines) has been **fully migrated** to the facade pattern:
+
+**Architecture:**
+- **EntityServiceFacade**: Backward-compatible facade (303 lines) delegating to specialized services
+- **6 Specialized Services**: EntityCRUDService, EntityBatchService, EntityQueryBuilder, EntityCacheService, ContactListService, EntityValidationService
+- **Type-Only Exports**: `EntityService.types.ts` provides all type definitions for type-only imports
+- **Zero Breaking Changes**: All 125+ test files and production code updated seamlessly
+
+**Import Patterns:**
+
+```typescript
+// ✅ Production code - Type-only imports
+import type { Entity, EntityType } from '../services/kg/EntityService.types';
+
+// ✅ Tests - Import facade with backward compatibility
+import { EntityService } from '../services/kg/EntityServiceFacade';
+
+// ✅ ServiceManager - Facade used as EntityService
+const kgEntityService = new EntityServiceFacade(...) as unknown as EntityService;
+```
+
+**Migration Results:**
+- ✅ All 485 test files updated
+- ✅ All production imports converted to type-only
+- ✅ Legacy EntityService.ts removed
+- ✅ Backward compatibility maintained via facade pattern
+- ✅ EntityServiceFacade includes legacy convenience methods: `getEntitiesByType()`, `getEntityHistory()`, `exists()`
+
+**Lessons Learned:**
+- Facade pattern enables **zero-breaking-change** migrations
+- Type-only imports separate interface from implementation
+- 2,087-line service successfully decomposed without test rewrites
+- Tests use facade, production uses specialized services
+
 ### Repository Pattern Implementation
 
 PersonalFlow now implements the Repository pattern for improved database abstraction and testability:

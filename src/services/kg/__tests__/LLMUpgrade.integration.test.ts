@@ -14,7 +14,7 @@ import { TransformersService } from '../TransformersService';
 import { HTMLParserService } from '../HTMLParserService';
 import { StructuredOutputValidator } from '../StructuredOutputValidator';
 import { IntelligenceService } from '../IntelligenceService';
-import { EntityService } from '../EntityService';
+import { EntityService } from '../EntityService.types';
 import { RelationshipService } from '../RelationshipService';
 import { SearchService } from '../SearchService';
 import { ValidationService } from '../ValidationService';

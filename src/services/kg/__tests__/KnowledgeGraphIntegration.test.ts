@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { EntityService } from '../EntityService';
+import { EntityService } from '../EntityService.types';
 import { RelationshipService } from '../RelationshipService';
 import { SearchService } from '../SearchService';
 import { ValidationService } from '../ValidationService';

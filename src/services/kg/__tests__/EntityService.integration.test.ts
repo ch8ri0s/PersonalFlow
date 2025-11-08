@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntityService } from '../EntityService';
+import { EntityService } from '../EntityService.types';
 import { ValidationService } from '../ValidationService';
 import type { DatabaseService } from '../../../types/services';
 import { createMockKGDatabase, sampleEntities, setupServiceWithMocks } from '../../../../tests/helpers/kg-service-mocks';

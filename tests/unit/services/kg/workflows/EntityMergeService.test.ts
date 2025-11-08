@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EntityMergeService } from '../../../../../src/services/kg/workflows/EntityMergeService';
 import { EntityTestDataFactory, KGAssertions } from '../../../../setup/kg-test-infrastructure';
 import type { DatabaseService } from '../../../../../src/types/services';
-import type { Entity } from '../../../../../src/services/kg/EntityService';
+import type { Entity } from '../../../../../src/services/kg/EntityServiceFacade';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('EntityMergeService', () => {

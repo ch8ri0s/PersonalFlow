@@ -13,7 +13,7 @@ import { MainDatabaseService } from '../main/db/MainDatabaseService';
 import { paths } from './appSetup';
 
 // Import ONLY the 7 core KG services
-import { EntityService } from '../services/kg/EntityService';
+import type { EntityService } from '../services/kg/EntityService.types';
 import { EntityServiceFacade } from '../services/kg/EntityServiceFacade';
 import { EntityQueryBuilder } from '../services/kg/query/EntityQueryBuilder';
 import { EntityValidationService } from '../services/kg/validation/EntityValidationService';

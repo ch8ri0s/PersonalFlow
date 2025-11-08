@@ -19,7 +19,7 @@ import { tmpdir } from 'os';
 import { DIContainer } from '../../../src/services/di/DIContainer';
 import { DIServiceManager } from '../../../src/services/di/DIServiceManager';
 import { DatabaseService } from '../../../src/services/database';
-import { EntityService } from '../../../src/services/kg/EntityService';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import { SearchService } from '../../../src/services/kg/SearchService';
 import { RelationshipService } from '../../../src/services/kg/RelationshipService';
 import {

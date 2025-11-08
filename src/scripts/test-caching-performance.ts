@@ -5,7 +5,7 @@
 
 import { performance } from 'perf_hooks';
 import { MainDatabaseService } from '../main/db/MainDatabaseService';
-import { EntityService } from '../services/kg/EntityService';
+import { EntityService } from '../services/kg/EntityService.types';
 import { SearchService } from '../services/kg/SearchService';
 import { RelationshipService } from '../services/kg/RelationshipService';
 

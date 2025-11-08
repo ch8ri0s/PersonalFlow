@@ -11,7 +11,7 @@
 
 import { BaseService } from '../BaseService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
-import type { Entity, EntityType } from './EntityService';
+import type { Entity, EntityType } from './EntityService.types';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';

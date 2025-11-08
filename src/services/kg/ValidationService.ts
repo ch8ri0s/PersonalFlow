@@ -2,7 +2,7 @@
  * Validation Service for Knowledge Graph entities
  * Validates entity data based on type-specific rules with Zod schemas
  */
-import type { EntityType } from './EntityService';
+import type { EntityType } from './EntityService.types';
 import type { ServiceResult } from '../../types/services';
 import {
   createPhoneEntitySchema,

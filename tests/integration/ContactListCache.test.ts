@@ -18,7 +18,7 @@ import {
   EntityService,
   ContactListItem,
   ContactListOptions,
-} from '../../src/services/kg/EntityService';
+} from '../../src/services/kg/EntityServiceFacade';
 import { DatabaseService } from '../../src/types/services';
 import { v4 as uuidv4 } from 'uuid';
 

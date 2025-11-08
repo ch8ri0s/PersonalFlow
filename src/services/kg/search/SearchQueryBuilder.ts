@@ -1,4 +1,4 @@
-import type { EntityType } from '../EntityService';
+import type { EntityType } from '../EntityService.types';
 
 export interface WhereClause {
   sql: string;

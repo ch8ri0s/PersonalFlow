@@ -226,4 +226,77 @@ export class EntityServiceFacade extends BaseService {
   ): Promise<ServiceResult<{ previousId?: string; nextId?: string }>> {
     return this.entityQuery.getEntityNavigation(currentId, entityType);
   }
+
+  // ==================== Convenience Methods (Legacy Compatibility) ====================
+
+  /**
+   * Get entities by type - convenience wrapper around queryEntities
+   * @deprecated Use queryEntities({ type }) instead
+   */
+  async getEntitiesByType(
+    type: EntityType,
+    limit?: number
+  ): Promise<ServiceResult<Entity[]>> {
+    const result = await this.queryEntities({ type, limit });
+    if (!result.success) {
+      return result as ServiceResult<Entity[]>;
+    }
+    return {
+      success: true,
+      data: result.data!.entities,
+    };
+  }
+
+  /**
+   * Get entity version history (all versions, not just current)
+   * Returns entities ordered by created_at DESC
+   */
+  async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
+    // Query all versions (including historical ones with is_current = 0)
+    const stmt = this.db.prepare(`
+      SELECT * FROM entities
+      WHERE id = ?
+      ORDER BY created_at DESC
+    `);
+
+    const rows = stmt.all(id) as any[];
+
+    // Convert rows to entities
+    const entities = rows.map((row) => ({
+      id: row.id,
+      type: row.type as EntityType,
+      name: row.name || null,
+      properties: row.properties ? JSON.parse(row.properties) : {},
+      embedding: row.embedding || null,
+      confidence: row.confidence || 1.0,
+      source: row.source || null,
+      is_current: row.is_current === 1,
+      valid_from: row.valid_from || null,
+      valid_to: row.valid_to || null,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
+      created_by: row.created_by || null,
+      updated_by: row.updated_by || null,
+    }));
+
+    return {
+      success: true,
+      data: entities,
+    };
+  }
+
+  /**
+   * Check if entity exists (alias for entityExists)
+   * @deprecated Use entityExists instead
+   */
+  async exists(id: string): Promise<ServiceResult<boolean>> {
+    return this.entityExists(id);
+  }
 }
+
+/**
+ * Export facade as EntityService for backward compatibility
+ * This allows existing code to import { EntityService } from './EntityServiceFacade'
+ */
+export { EntityServiceFacade as EntityService };

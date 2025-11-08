@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { AppleContactsSyncService } from '../../../src/services/kg/integrations/AppleContactsSyncService';
-import { EntityService } from '../../../src/services/kg/EntityService';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../../src/services/kg/RelationshipService';
 import { SearchService } from '../../../src/services/kg/SearchService';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';

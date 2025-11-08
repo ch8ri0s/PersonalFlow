@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 // import { CompanyWorkflowOrchestrator } from '../../../../src/services/company/CompanyWorkflowOrchestrator';
-import { EntityService } from '../../../../src/services/kg/EntityService';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import type { DatabaseService } from '../../../../src/types/services';

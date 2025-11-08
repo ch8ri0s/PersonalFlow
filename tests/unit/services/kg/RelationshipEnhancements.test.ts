@@ -12,7 +12,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { DatabaseService } from '../../../../src/services/DatabaseService';
 import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
-import { EntityService } from '../../../../src/services/kg/EntityService';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 
 const KG_SCHEMA = `
   CREATE TABLE entities (

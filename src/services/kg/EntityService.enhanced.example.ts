@@ -15,7 +15,7 @@
 import { BaseService } from '../BaseService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
 import { RequestContext } from '../../types/RequestContext';
-import { Entity, CreateEntityOptions, UpdateEntityOptions, EntityType } from './EntityService';
+import { Entity, CreateEntityOptions, UpdateEntityOptions, EntityType } from './EntityService.types';
 
 // Import metrics and logging
 import { TrackMetrics, trackKGOperation, trackCacheMetrics } from '../../utils/metrics';

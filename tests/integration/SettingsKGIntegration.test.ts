@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SettingsService } from '../../src/services/kg/SettingsService';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { Database } from 'better-sqlite3';
 
 describe('Settings KG Integration', () => {

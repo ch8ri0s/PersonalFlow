@@ -72,6 +72,19 @@ if [ $LINT_STAGED_EXIT -ne 0 ]; then
   exit $LINT_STAGED_EXIT
 fi
 
+# Check for .spec.ts files outside of tests/ directory
+echo "🔍 Checking for .spec.ts files in source code..."
+SPEC_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep '\.spec\.ts$' | grep -v '^tests/' | grep -v '^node_modules/')
+if [ -n "$SPEC_FILES" ]; then
+  echo "❌ Error: .spec.ts files should only exist in tests/ directory"
+  echo "   The following .spec.ts files were found in source code:"
+  echo "$SPEC_FILES" | sed 's/^/   - /'
+  echo ""
+  echo "   Please use .test.ts extension for test files in src/ directory"
+  echo "   or move these files to tests/ directory"
+  exit 1
+fi
+
 # Check for merge conflicts
 echo "🔍 Checking for merge conflicts..."
 if git diff --cached --name-only | xargs grep -l "^<<<<<<< " 2>/dev/null; then

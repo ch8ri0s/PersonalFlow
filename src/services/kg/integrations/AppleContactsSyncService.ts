@@ -321,6 +321,150 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   /**
+   * Comprehensive health check for Apple Contacts integration
+   * Provides detailed diagnostics about integration status, sync state, and potential issues
+   */
+  async getHealthCheck(): Promise<ServiceResult<{
+    status: 'healthy' | 'degraded' | 'down';
+    lastCheck: Date;
+    issues: string[];
+    metrics: {
+      totalSyncStates: number;
+      pendingConflicts: number;
+      erroredSyncs: number;
+      lastSuccessfulSync?: Date;
+      syncSuccessRate: number;
+    };
+    capabilities: {
+      canSync: boolean;
+      hasPermission: boolean;
+      platformSupported: boolean;
+    };
+  }>> {
+    const lastCheck = new Date();
+    const issues: string[] = [];
+    let status: 'healthy' | 'degraded' | 'down' = 'healthy';
+
+    try {
+      // Check platform support
+      const platformSupported = this.isMacOS();
+      if (!platformSupported) {
+        issues.push('Not running on macOS - Apple Contacts not available');
+        status = 'down';
+      }
+
+      // Check permission status
+      let hasPermission = false;
+      let canSync = false;
+
+      if (platformSupported) {
+        const permissionResult = await this.getPermissionStatus();
+        if (permissionResult.success && permissionResult.data) {
+          hasPermission = permissionResult.data.status === 'authorized';
+          canSync = hasPermission;
+
+          if (!hasPermission) {
+            issues.push(`Permission status: ${permissionResult.data.status}`);
+            if (status === 'healthy') {
+              status = 'degraded';
+            }
+          }
+        } else {
+          issues.push('Failed to check permission status');
+          status = 'degraded';
+        }
+      }
+
+      // Get sync state statistics
+      const syncStatesResult = await this.getSyncStates();
+      const conflictsResult = await this.getSyncStates({ status: 'conflict' });
+      const errorsResult = await this.getSyncStates({ status: 'error' });
+
+      const totalSyncStates = syncStatesResult.data?.length || 0;
+      const pendingConflicts = conflictsResult.data?.length || 0;
+      const erroredSyncs = errorsResult.data?.length || 0;
+
+      // Calculate success rate
+      const successful = totalSyncStates - pendingConflicts - erroredSyncs;
+      const syncSuccessRate = totalSyncStates > 0
+        ? Math.round((successful / totalSyncStates) * 100)
+        : 100;
+
+      // Find last successful sync
+      let lastSuccessfulSync: Date | undefined;
+      if (syncStatesResult.data && syncStatesResult.data.length > 0) {
+        const successfulSyncs = syncStatesResult.data.filter(
+          (s) => s.sync_status === 'synced'
+        );
+        if (successfulSyncs.length > 0) {
+          const mostRecent = successfulSyncs.reduce((latest, current) =>
+            new Date(current.last_synced) > new Date(latest.last_synced) ? current : latest
+          );
+          lastSuccessfulSync = new Date(mostRecent.last_synced);
+        }
+      }
+
+      // Check for high conflict rate
+      if (totalSyncStates > 0 && pendingConflicts / totalSyncStates > 0.1) {
+        issues.push(`High conflict rate: ${pendingConflicts} conflicts out of ${totalSyncStates} syncs`);
+        if (status === 'healthy') {
+          status = 'degraded';
+        }
+      }
+
+      // Check for high error rate
+      if (totalSyncStates > 0 && erroredSyncs / totalSyncStates > 0.05) {
+        issues.push(`High error rate: ${erroredSyncs} errors out of ${totalSyncStates} syncs`);
+        if (status === 'healthy') {
+          status = 'degraded';
+        }
+      }
+
+      // Check for stale syncs
+      if (lastSuccessfulSync) {
+        const daysSinceSync = (Date.now() - lastSuccessfulSync.getTime()) / (1000 * 60 * 60 * 24);
+        if (daysSinceSync > 7) {
+          issues.push(`Last sync was ${Math.round(daysSinceSync)} days ago`);
+          if (status === 'healthy') {
+            status = 'degraded';
+          }
+        }
+      }
+
+      if (issues.length === 0) {
+        issues.push('All systems operational');
+      }
+
+      return {
+        success: true,
+        data: {
+          status,
+          lastCheck,
+          issues,
+          metrics: {
+            totalSyncStates,
+            pendingConflicts,
+            erroredSyncs,
+            lastSuccessfulSync,
+            syncSuccessRate
+          },
+          capabilities: {
+            canSync,
+            hasPermission,
+            platformSupported
+          }
+        }
+      };
+    } catch (error) {
+      logger.error('Health check failed:', error as Error);
+      return {
+        success: false,
+        error: (error as Error).message
+      };
+    }
+  }
+
+  /**
    * Import contacts from Apple Contacts
    * Wrapper around syncFromApple for IPC handler consistency
    */

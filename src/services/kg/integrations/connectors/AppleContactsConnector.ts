@@ -231,34 +231,50 @@ export class AppleContactsConnector extends BaseDataConnector {
 
   /**
    * Extract contacts from Apple Contacts data
-   * Note: Apple Contacts integration stores directly in KG,
-   * so this method returns empty array
+   *
+   * NOTE: Not applicable for Apple Contacts integration.
+   * Apple Contacts uses direct sync via AppleContactsSyncService,
+   * not the fetch->extract pattern used by API-based connectors.
+   *
+   * @throws Error indicating method is not supported
    */
   async extractContacts(data: any[]): Promise<ContactData[]> {
-    // Apple Contacts are already mapped to KG entities by AppleContactsSyncService
-    // This method is here for interface compliance but won't be used
-    return [];
+    throw new Error(
+      'extractContacts() is not supported for Apple Contacts. ' +
+      'Use AppleContactsSyncService.syncFromApple() for direct sync.'
+    );
   }
 
   /**
    * Extract interactions from Apple Contacts data
-   * Note: Apple Contacts doesn't provide interaction history
+   *
+   * NOTE: Not applicable for Apple Contacts.
+   * macOS Contacts app does not provide interaction/activity history.
+   *
+   * @throws Error indicating method is not supported
    */
   async extractInteractions(data: any[]): Promise<InteractionData[]> {
-    // Apple Contacts don't include interaction data
-    return [];
+    throw new Error(
+      'extractInteractions() is not supported for Apple Contacts. ' +
+      'macOS Contacts app does not provide interaction history.'
+    );
   }
 
   /**
    * Disconnect from Apple Contacts
-   * Note: Can't revoke macOS system permission programmatically
+   *
+   * NOTE: Cannot programmatically revoke macOS system permissions.
+   * Users must manually revoke permissions through:
+   * System Preferences > Security & Privacy > Privacy > Contacts
+   *
+   * @returns Error indicating manual action required
    */
   async disconnect(integrationId: string): Promise<ServiceResult<void>> {
-    // Can't programmatically revoke macOS system permission
-    // User must do this through System Preferences
     return {
-      success: true,
-      data: undefined,
+      success: false,
+      error:
+        'Cannot programmatically revoke macOS permissions. ' +
+        'Please revoke access manually: System Preferences > Security & Privacy > Privacy > Contacts'
     };
   }
 

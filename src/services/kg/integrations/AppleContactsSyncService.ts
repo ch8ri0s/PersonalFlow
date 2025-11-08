@@ -350,11 +350,86 @@ export class AppleContactsSyncService extends BaseServiceDB {
         processing_time_ms: 0
       };
 
-      // This will be implemented with the native bridge
-      // For now, return placeholder
-      logger.info('Starting Apple Contacts sync', { options });
+      // Get bridge instance
+      const bridge = getMacContactsBridge();
+      if (!bridge) {
+        throw new Error('MacContactsBridge not available');
+      }
+
+      // Fetch all contacts from Apple
+      logger.info('Fetching contacts from Apple Contacts');
+      const appleContacts = await bridge.getAllContacts();
+      logger.info(`Fetched ${appleContacts.length} contacts from Apple`);
+
+      // Process contacts in batches
+      for (let i = 0; i < appleContacts.length; i += batch_size) {
+        const batch = appleContacts.slice(i, i + batch_size);
+
+        for (const appleContact of batch) {
+          result.total_processed++;
+
+          try {
+            // Check if contact already exists
+            const existingState = await this.getSyncStateByAppleId(appleContact.identifier);
+            const isUpdate = !!existingState;
+
+            // Check for conflicts
+            if (isUpdate && conflict_resolution !== 'keep_remote') {
+              const conflict = await this.detectConflict(appleContact, existingState);
+
+              if (conflict) {
+                if (conflict_resolution === 'manual') {
+                  // Mark as conflict and skip
+                  result.conflicts++;
+                  await this.markAsConflict(existingState, appleContact);
+                  continue;
+                } else if (conflict_resolution === 'keep_local') {
+                  // Skip update, keep local version
+                  logger.debug(`Keeping local version for contact ${appleContact.identifier}`);
+                  continue;
+                }
+                // keep_remote falls through to update
+              }
+            }
+
+            // Map and save contact
+            const mapResult = await this.mapAppleContact(appleContact);
+
+            if (!mapResult.success) {
+              result.errors++;
+              logger.error(`Failed to map contact ${appleContact.identifier}:`, mapResult.error);
+              continue;
+            }
+
+            if (isUpdate) {
+              result.updated++;
+            } else {
+              result.created++;
+            }
+
+            // Get sync state for this contact
+            const syncState = await this.getSyncStateByAppleId(appleContact.identifier);
+            if (syncState) {
+              result.sync_states.push(syncState);
+            }
+
+          } catch (error) {
+            result.errors++;
+            logger.error(`Error processing contact ${appleContact.identifier}:`, error as Error);
+          }
+        }
+      }
 
       result.processing_time_ms = Date.now() - startTime;
+
+      logger.info('Apple Contacts sync completed', {
+        total: result.total_processed,
+        created: result.created,
+        updated: result.updated,
+        conflicts: result.conflicts,
+        errors: result.errors,
+        duration: result.processing_time_ms
+      });
 
       return {
         success: true,
@@ -407,14 +482,38 @@ export class AppleContactsSyncService extends BaseServiceDB {
         methodsResult.data!
       );
 
-      // This will be implemented with the native bridge
-      logger.info('Syncing contact to Apple', { contactId, appleContact });
+      // Get bridge instance
+      const bridge = getMacContactsBridge();
+      if (!bridge) {
+        throw new Error('MacContactsBridge not available');
+      }
 
-      // Create sync state
+      // Check if contact already exists in Apple
+      const existingState = await this.getSyncStateByAppleId(appleContact.identifier);
+      let appleIdentifier: string;
+
+      if (existingState && existingState.apple_identifier) {
+        // Update existing Apple contact
+        logger.info('Updating existing Apple contact', {
+          contactId,
+          appleId: existingState.apple_identifier
+        });
+
+        await bridge.updateContact(appleContact);
+        appleIdentifier = existingState.apple_identifier;
+      } else {
+        // Create new Apple contact
+        logger.info('Creating new Apple contact', { contactId });
+
+        appleIdentifier = await bridge.createContact(appleContact);
+        logger.info('Created Apple contact', { contactId, appleId: appleIdentifier });
+      }
+
+      // Create or update sync state
       const syncState: SyncState = {
-        id: this.generateId(),
+        id: existingState?.id || this.generateId(),
         contact_id: contactId,
-        apple_identifier: appleContact.identifier,
+        apple_identifier: appleIdentifier,
         last_synced: new Date(),
         sync_status: 'synced',
         sync_direction: 'to_apple',
@@ -946,6 +1045,142 @@ export class AppleContactsSyncService extends BaseServiceDB {
     if (lower.includes('mobile') || lower.includes('cell')) return 'mobile';
     if (lower.includes('main')) return 'main';
     return 'other';
+  }
+
+  /**
+   * Detect conflict between Apple contact and local contact
+   * Returns true if both have been modified since last sync
+   */
+  private async detectConflict(
+    appleContact: AppleContact,
+    syncState: SyncState
+  ): Promise<boolean> {
+    try {
+      if (!syncState.contact_id) {
+        return false;
+      }
+
+      // Get local contact
+      const localResult = await this.entityService.getEntity(syncState.contact_id);
+      if (!localResult.success || !localResult.data) {
+        return false;
+      }
+
+      const localContact = localResult.data;
+
+      // Check if local contact was modified after last sync
+      const lastSyncTime = new Date(syncState.last_synced).getTime();
+      const localModTime = localContact.updated_at
+        ? new Date(localContact.updated_at).getTime()
+        : new Date(localContact.created_at).getTime();
+
+      const localModified = localModTime > lastSyncTime;
+
+      // Check if Apple contact was modified after last sync
+      const appleModTime = appleContact.modificationDate
+        ? new Date(appleContact.modificationDate).getTime()
+        : 0;
+
+      const appleModified = appleModTime > lastSyncTime;
+
+      // Conflict exists if BOTH were modified
+      const hasConflict = localModified && appleModified;
+
+      if (hasConflict) {
+        logger.info('Conflict detected', {
+          contactId: syncState.contact_id,
+          appleId: appleContact.identifier,
+          lastSync: syncState.last_synced,
+          localModTime: new Date(localModTime),
+          appleModTime: new Date(appleModTime)
+        });
+      }
+
+      return hasConflict;
+    } catch (error) {
+      logger.error('Error detecting conflict:', error as Error);
+      return false;
+    }
+  }
+
+  /**
+   * Mark sync state as conflict
+   */
+  private async markAsConflict(
+    syncState: SyncState,
+    appleContact: AppleContact
+  ): Promise<void> {
+    try {
+      // Get local contact data
+      const localResult = await this.entityService.getEntity(syncState.contact_id!);
+      const localContact = localResult.data;
+
+      // Build conflict data
+      const conflictData = {
+        detected_at: new Date().toISOString(),
+        local_value: localContact ? {
+          first_name: localContact.properties.first_name,
+          last_name: localContact.properties.last_name,
+          company: localContact.properties.company,
+          title: localContact.properties.title,
+          updated_at: localContact.updated_at
+        } : null,
+        remote_value: {
+          first_name: appleContact.givenName,
+          last_name: appleContact.familyName,
+          company: appleContact.organizationName,
+          title: appleContact.jobTitle,
+          updated_at: appleContact.modificationDate
+        },
+        fields_in_conflict: this.getConflictingFields(localContact, appleContact)
+      };
+
+      // Update sync state
+      await this.syncStateRepo.updateStatus(
+        syncState.id,
+        'conflict',
+        { conflict_data: conflictData }
+      );
+
+      logger.info('Marked sync state as conflict', {
+        syncStateId: syncState.id,
+        contactId: syncState.contact_id,
+        fieldsInConflict: conflictData.fields_in_conflict
+      });
+    } catch (error) {
+      logger.error('Error marking as conflict:', error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get list of fields that are different between local and Apple contact
+   */
+  private getConflictingFields(
+    localContact: Entity | undefined,
+    appleContact: AppleContact
+  ): string[] {
+    if (!localContact) {
+      return [];
+    }
+
+    const conflicts: string[] = [];
+    const props = localContact.properties;
+
+    if (props.first_name !== appleContact.givenName) {
+      conflicts.push('first_name');
+    }
+    if (props.last_name !== appleContact.familyName) {
+      conflicts.push('last_name');
+    }
+    if (props.company !== appleContact.organizationName) {
+      conflicts.push('company');
+    }
+    if (props.title !== appleContact.jobTitle) {
+      conflicts.push('title');
+    }
+
+    return conflicts;
   }
 
   /**

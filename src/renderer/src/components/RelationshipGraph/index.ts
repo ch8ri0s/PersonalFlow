@@ -27,11 +27,17 @@ export interface GraphEdgeData {
   relation?: {
     type: string;
     subtype?: string;
-    strength: number;
-    confidence_score: number;
-    start_date?: string;
-    end_date?: string;
+    strength?: number;
+    confidence?: number;
+    properties?: Record<string, any>;
   };
+  employmentDetails?: {
+    jobTitle?: string;
+    isCurrent?: boolean;
+    startDate?: string;
+    endDate?: string;
+  };
+  isCurrent?: boolean;
   metadata?: Record<string, string | number | boolean>;
 }
 

@@ -84,13 +84,17 @@ export class RelationshipCRUDService extends BaseService {
    */
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
-      const db = this.db.db;
+      const db = this.db!.db;
       if (!db) {
         throw new Error('Database not initialized');
       }
       this.stmtCache.set(sql, db.prepare(sql));
     }
-    return this.stmtCache.get(sql);
+    const stmt = this.stmtCache.get(sql);
+    if (!stmt) {
+      throw new Error(`Failed to retrieve prepared statement for query: ${sql.substring(0, 50)}...`);
+    }
+    return stmt;
   }
 
   /**
@@ -150,7 +154,7 @@ export class RelationshipCRUDService extends BaseService {
         const now = new Date();
 
         // Additional lightweight existence check (validator already checks, but be defensive)
-        const db = this.db.db;
+        const db = this.db!.db;
         if (!db) {
           throw new Error('Database not initialized');
         }
@@ -446,7 +450,7 @@ export class RelationshipCRUDService extends BaseService {
         }
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
-        const db = this.db.db;
+        const db = this.db!.db;
         if (!db) {
           throw new Error('Database not initialized');
         }
@@ -496,7 +500,7 @@ export class RelationshipCRUDService extends BaseService {
         }
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
-        const db = this.db.db;
+        const db = this.db!.db;
         if (!db) {
           throw new Error('Database not initialized');
         }
@@ -528,7 +532,7 @@ export class RelationshipCRUDService extends BaseService {
         // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
         // Solution: Query without is_current filter, then filter in application code
         // Bypass cache for dynamic query
-        const db = this.db.db;
+        const db = this.db!.db;
         if (!db) {
           throw new Error('Database not initialized');
         }
@@ -649,7 +653,7 @@ export class RelationshipCRUDService extends BaseService {
     query += ' ORDER BY from_entity_id, created_at DESC';
 
     // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
-    const db = this.db.db;
+    const db = this.db!.db;
     if (!db) {
       throw new Error('Database not initialized');
     }

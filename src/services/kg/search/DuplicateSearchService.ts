@@ -277,7 +277,7 @@ export class DuplicateSearchService extends BaseService {
         const similarity = vectorResult.similarity ?? 0;
         if (similarity >= threshold) {
           // Identify which fields match
-          const matchingFields = this.identifyMatchingFields(properties, entity.properties);
+          const matchingFields = this.identifyMatchingFields(properties, entity.properties || {});
 
           results.push({
             entity,
@@ -343,7 +343,7 @@ export class DuplicateSearchService extends BaseService {
             AND relation_type = 'has_email'
             AND is_current = 1
         `;
-        const relations = this.db.db.prepare(relationSql).all(emailEntity.id) as any[];
+        const relations = this.db!.db.prepare(relationSql).all(emailEntity.id) as any[];
         logger.debug('[findDuplicateContacts] Found has_email relations:', { count: relations.length });
 
         // For each relation, get the Contact entity
@@ -387,7 +387,7 @@ export class DuplicateSearchService extends BaseService {
             AND relation_type = 'has_phone'
             AND is_current = 1
         `;
-        const relations = this.db.db.prepare(relationSql).all(phoneEntity.id) as any[];
+        const relations = this.db!.db.prepare(relationSql).all(phoneEntity.id) as any[];
 
         // For each relation, get the Contact entity
         for (const relation of relations) {
@@ -416,7 +416,7 @@ export class DuplicateSearchService extends BaseService {
 
         const similarity = this.calculateContactSimilarity(
           contactData,
-          match.properties
+          match.properties || {}
         );
         if (similarity >= threshold) {
           duplicates.push({
@@ -494,7 +494,7 @@ export class DuplicateSearchService extends BaseService {
         AND json_extract(properties, '$.address') = ?
         AND is_current = 1
     `;
-    const rows = this.db.db.prepare(sql).all(email) as any[];
+    const rows = this.db!.db.prepare(sql).all(email) as any[];
     return rows.map(this.rowToEntity);
   }
 
@@ -509,7 +509,7 @@ export class DuplicateSearchService extends BaseService {
           OR json_extract(properties, '$.number') = ?)
         AND is_current = 1
     `;
-    const rows = this.db.db.prepare(sql).all(phone, normalizedPhone) as any[];
+    const rows = this.db!.db.prepare(sql).all(phone, normalizedPhone) as any[];
     return rows.map(this.rowToEntity);
   }
 
@@ -522,7 +522,7 @@ export class DuplicateSearchService extends BaseService {
       ORDER BY created_at DESC
       LIMIT 100
     `;
-    const rows = this.db.db.prepare(sql).all(entityType, `%${name}%`) as any[];
+    const rows = this.db!.db.prepare(sql).all(entityType, `%${name}%`) as any[];
     return rows.map(this.rowToEntity);
   }
 
@@ -530,7 +530,7 @@ export class DuplicateSearchService extends BaseService {
    * Helper to get entity by ID
    */
   private async getEntityById(entityId: string): Promise<Entity | null> {
-    const stmt = this.db.db.prepare(`
+    const stmt = this.db!.db.prepare(`
       SELECT * FROM entities WHERE id = ? AND is_current = 1
     `);
     const row = stmt.get(entityId) as any;
@@ -666,6 +666,10 @@ export class DuplicateSearchService extends BaseService {
     return matrix[str2.length][str1.length];
   }
 
+  protected async initializeService(): Promise<void> {
+    // No additional initialization needed
+  }
+
   private rowToEntity(row: any): Entity {
     return {
       id: row.id,
@@ -676,11 +680,12 @@ export class DuplicateSearchService extends BaseService {
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      is_current: row.is_current,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
     };

@@ -39,13 +39,17 @@ export class RelationshipNetworkService extends BaseService {
    */
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
-      const db = this.db.db;
+      const db = this.db!.db;
       if (!db) {
         throw new Error('Database not initialized');
       }
       this.stmtCache.set(sql, db.prepare(sql));
     }
-    return this.stmtCache.get(sql);
+    const stmt = this.stmtCache.get(sql);
+    if (!stmt) {
+      throw new Error(`Failed to retrieve prepared statement for query: ${sql.substring(0, 50)}...`);
+    }
+    return stmt;
   }
 
   /**
@@ -210,7 +214,7 @@ export class RelationshipNetworkService extends BaseService {
         );
 
         // Execute single query to get all relations
-        const db = this.db.db;
+        const db = this.db!.db;
         if (!db) {
           throw new Error('Database not initialized');
         }
@@ -276,7 +280,7 @@ export class RelationshipNetworkService extends BaseService {
         const direction = options.direction || 'both';
 
         // Validate and get root entity
-        const db = this.db.db;
+        const db = this.db!.db;
         if (!db) {
           throw new Error('Database not initialized');
         }
@@ -506,7 +510,7 @@ export class RelationshipNetworkService extends BaseService {
   private async batchGetEntities(ids: string[]): Promise<any[]> {
     if (ids.length === 0) return [];
 
-    const db = this.db.db;
+    const db = this.db!.db;
     if (!db) {
       throw new Error('Database not initialized');
     }

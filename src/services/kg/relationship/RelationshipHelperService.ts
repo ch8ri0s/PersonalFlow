@@ -296,7 +296,7 @@ export class RelationshipHelperService extends BaseService {
         let merged = 0;
         if (toCreate.length > 0) {
           try {
-            const db = this.db.db;
+            const db = this.db!.db;
             if (!db) {
               throw new Error('Database not initialized');
             }
@@ -505,7 +505,7 @@ export class RelationshipHelperService extends BaseService {
   ): Promise<Set<string>> {
     if (checks.length === 0) return new Set();
 
-    const db = this.db.db;
+    const db = this.db!.db;
     if (!db) {
       throw new Error('Database not initialized');
     }

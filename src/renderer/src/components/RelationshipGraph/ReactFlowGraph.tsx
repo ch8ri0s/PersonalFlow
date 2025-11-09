@@ -323,7 +323,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
 
         {/* Legend Panel */}
         <GraphLegend
-          entityTypes={Array.from(new Set(nodes.map(n => n.data.entityType)))}
+          entityTypes={Array.from(new Set(nodes.map(n => (n.data as EntityNodeData).entityType).filter(Boolean)))}
         />
       </ReactFlow>
 

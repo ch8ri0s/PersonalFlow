@@ -147,17 +147,22 @@ export class RelationshipService extends BaseService {
    * Register default lifecycle hooks for relationships
    */
   private registerDefaultHooks(): void {
+    const db = this.db!.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
+
     // Update entity timestamps when relationships change
-    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.updateEntityTimestamps(this.db.db));
-    this.eventEmitter.on('afterUpdate', CommonRelationshipHooks.updateEntityTimestamps(this.db.db));
+    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.updateEntityTimestamps(db));
+    this.eventEmitter.on('afterUpdate', CommonRelationshipHooks.updateEntityTimestamps(db));
 
     // Log relationship changes to observations
-    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.logToObservations(this.db.db));
-    this.eventEmitter.on('afterUpdate', CommonRelationshipHooks.logToObservations(this.db.db));
-    this.eventEmitter.on('afterDelete', CommonRelationshipHooks.logToObservations(this.db.db));
+    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.logToObservations(db));
+    this.eventEmitter.on('afterUpdate', CommonRelationshipHooks.logToObservations(db));
+    this.eventEmitter.on('afterDelete', CommonRelationshipHooks.logToObservations(db));
 
     // Validate consistency after creation
-    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.validateConsistency(this.db.db));
+    this.eventEmitter.on('afterCreate', CommonRelationshipHooks.validateConsistency(db));
   }
 
   /**
@@ -200,10 +205,18 @@ export class RelationshipService extends BaseService {
    */
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
-      const stmt = this.db!.db.prepare(sql);
+      const db = this.db!.db;
+      if (!db) {
+        throw new Error('Database not initialized');
+      }
+      const stmt = db.prepare(sql);
       this.stmtCache.set(sql, stmt);
     }
-    return this.stmtCache.get(sql)!;
+    const stmt = this.stmtCache.get(sql);
+    if (!stmt) {
+      throw new Error(`Failed to retrieve prepared statement for query: ${sql.substring(0, 50)}...`);
+    }
+    return stmt;
   }
 
   /**
@@ -263,7 +276,10 @@ export class RelationshipService extends BaseService {
         const now = new Date();
 
         // Additional lightweight existence check (validator already checks, but be defensive)
-        const db = this.db.db;
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const fromExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.from);
         const toExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.to);
 
@@ -557,6 +573,9 @@ export class RelationshipService extends BaseService {
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
         const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(query);
         const rows = stmt.all(...params) as any[];
 
@@ -604,6 +623,9 @@ export class RelationshipService extends BaseService {
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
         const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(query);
         const rows = stmt.all(...params) as any[];
 
@@ -912,6 +934,9 @@ export class RelationshipService extends BaseService {
 
         // Execute single query to get all relations
         const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(cteQuery);
         const rows = stmt.all(...params) as any[];
 
@@ -975,6 +1000,9 @@ export class RelationshipService extends BaseService {
 
         // Validate and get root entity
         const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
         const rootRow = stmt.get(options.entity_id) as any;
 
@@ -1353,6 +1381,9 @@ export class RelationshipService extends BaseService {
         // Solution: Query without is_current filter, then filter in application code
         // Bypass cache for dynamic query
         const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(`
           SELECT COUNT(*) as count FROM relations
           WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
@@ -1471,6 +1502,9 @@ export class RelationshipService extends BaseService {
 
     // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
     const db = this.db!.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     const stmt = db.prepare(query);
     const rows = stmt.all(...params) as any[];
 
@@ -1729,7 +1763,10 @@ export class RelationshipService extends BaseService {
   private async batchGetEntities(ids: string[]): Promise<any[]> {
     if (ids.length === 0) return [];
 
-    const db = this.db.db;
+    const db = this.db!.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     const uniqueIds = Array.from(new Set(ids));
 
     // Chunk into groups of 500 to avoid SQLite parameter limit (999)
@@ -1770,7 +1807,10 @@ export class RelationshipService extends BaseService {
   ): Promise<Set<string>> {
     if (checks.length === 0) return new Set();
 
-    const db = this.db.db;
+    const db = this.db!.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     const existingSet = new Set<string>();
 
     // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)
@@ -2119,7 +2159,10 @@ export class RelationshipService extends BaseService {
         let merged = 0;
         if (toCreate.length > 0) {
           try {
-            const db = this.db.db;
+            const db = this.db!.db;
+            if (!db) {
+              throw new Error('Database not initialized');
+            }
             const transaction = db.transaction(() => {
               const stmt = this.prepare(`
                 INSERT INTO relations (
@@ -2130,7 +2173,7 @@ export class RelationshipService extends BaseService {
               `);
 
               for (const rel of toCreate) {
-                const id = generateId();
+                const id = uuidv4();
                 const now = new Date().toISOString();
 
                 stmt.run(
@@ -2187,7 +2230,10 @@ export class RelationshipService extends BaseService {
   }>> {
     return safeExecute(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
 
         // Count outgoing relationships by type
         const outgoingStmt = db.prepare(`
@@ -2241,7 +2287,10 @@ export class RelationshipService extends BaseService {
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
 
         let query = `
           SELECT e.*
@@ -2295,7 +2344,10 @@ export class RelationshipService extends BaseService {
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
 
         let query = `
           SELECT DISTINCT

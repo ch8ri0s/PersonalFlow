@@ -38,7 +38,10 @@ export class RelationshipQueryService extends BaseService {
   }>> {
     return safeExecute(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
 
         // Count outgoing relationships by type
         const outgoingStmt = db.prepare(`
@@ -92,7 +95,10 @@ export class RelationshipQueryService extends BaseService {
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
 
         let query = `
           SELECT e.*
@@ -146,7 +152,10 @@ export class RelationshipQueryService extends BaseService {
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        const db = this.db.db;
+        const db = this.db!.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
 
         let query = `
           SELECT DISTINCT
@@ -200,7 +209,10 @@ export class RelationshipQueryService extends BaseService {
   ): Promise<Set<string>> {
     if (checks.length === 0) return new Set();
 
-    const db = this.db.db;
+    const db = this.db!.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     const existingSet = new Set<string>();
 
     // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)

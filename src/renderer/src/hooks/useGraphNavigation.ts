@@ -61,7 +61,7 @@ export function useGraphNavigation() {
     (event: React.MouseEvent, node: Node) => {
       event.stopPropagation();
 
-      const data = node.data as EntityNodeData;
+      const data = node.data as unknown as EntityNodeData;
       const entityId = data.entityId || node.id;
       const entityType = data.entityType;
 

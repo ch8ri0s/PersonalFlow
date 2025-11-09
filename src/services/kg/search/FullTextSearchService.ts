@@ -49,7 +49,7 @@ export class FullTextSearchService extends BaseService {
     const normalizedSql = sql.replace(/\s+/g, ' ').trim();
 
     if (!this.stmtCache.has(normalizedSql)) {
-      const stmt = this.db.db.prepare(normalizedSql);
+      const stmt = this.db!.db.prepare(normalizedSql);
       this.stmtCache.set(normalizedSql, stmt);
     }
     return this.stmtCache.get(normalizedSql)!;
@@ -72,7 +72,7 @@ export class FullTextSearchService extends BaseService {
     return safeExecute(
       async () => {
         // Check if FTS table exists and is populated
-        const ftsExists = this.db.db
+        const ftsExists = this.db!.db
           .prepare(
             `
         SELECT name FROM sqlite_master
@@ -168,9 +168,9 @@ export class FullTextSearchService extends BaseService {
 
       // Populate FTS table if empty
       // Use a safer query that handles missing rowid gracefully
-      const ftsCountResult = this.db.db
+      const ftsCountResult = this.db!.db
         .prepare(`SELECT COUNT(*) as count FROM entities_fts`)
-        .get();
+        .get() as { count: number } | undefined;
 
       if (ftsCountResult && ftsCountResult.count === 0) {
         // Only populate if entities table has rowid column
@@ -208,11 +208,12 @@ export class FullTextSearchService extends BaseService {
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      is_current: row.is_current,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
     };

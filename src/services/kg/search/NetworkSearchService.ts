@@ -22,6 +22,10 @@ export class NetworkSearchService extends BaseService {
     super('NetworkSearchService', db);
   }
 
+  protected async initializeService(): Promise<void> {
+    // No additional initialization needed
+  }
+
   /**
    * Get full network around an entity (with connected entities)
    * This is a simple implementation that could be replaced with
@@ -36,7 +40,7 @@ export class NetworkSearchService extends BaseService {
       async () => {
         // Get the central entity
         const entitySql = `SELECT * FROM entities WHERE id = ? AND is_current = 1`;
-        const centralEntity = this.db.db
+        const centralEntity = this.db!.db
           .prepare(entitySql)
           .get(entityId) as any;
 
@@ -69,7 +73,7 @@ export class NetworkSearchService extends BaseService {
             relationParams.push(...relationTypes);
           }
 
-          const entityRelations = this.db.db
+          const entityRelations = this.db!.db
             .prepare(relationSql)
             .all(...relationParams) as any[];
 
@@ -88,7 +92,7 @@ export class NetworkSearchService extends BaseService {
               queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
 
               // Get the connected entity details
-              const connectedEntityRow = this.db.db
+              const connectedEntityRow = this.db!.db
                 .prepare(entitySql)
                 .get(connectedId) as any;
               if (connectedEntityRow) {
@@ -132,7 +136,7 @@ export class NetworkSearchService extends BaseService {
             AND is_current = 1
           GROUP BY relation_type
         `;
-        const directRelations = this.db.db
+        const directRelations = this.db!.db
           .prepare(directRelationsSql)
           .all(entityId, entityId) as any[];
 
@@ -163,7 +167,7 @@ export class NetworkSearchService extends BaseService {
             AND r2.from_entity_id != ?
             AND r2.to_entity_id != ?
         `;
-        const secondDegreeResult = this.db.db
+        const secondDegreeResult = this.db!.db
           .prepare(secondDegreeSql)
           .get(entityId, entityId, entityId, entityId) as any;
 
@@ -224,7 +228,7 @@ export class NetworkSearchService extends BaseService {
             WHERE (from_entity_id = ? OR to_entity_id = ?)
               AND is_current = 1
           `;
-          const connections = this.db.db
+          const connections = this.db!.db
             .prepare(connectionsSql)
             .all(id, id) as any[];
 
@@ -262,11 +266,12 @@ export class NetworkSearchService extends BaseService {
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      is_current: row.is_current,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
     };

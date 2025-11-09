@@ -605,7 +605,11 @@ export class RelationshipValidator extends BaseService {
   // ==========================================
 
   private async fetchEntity(entityId: string): Promise<any> {
-    const stmt = this.db.db.prepare(
+    const db = this.db!.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
+    const stmt = db.prepare(
       'SELECT * FROM entities WHERE id = ? AND is_current = 1 AND deleted_at IS NULL'
     );
     const row = stmt.get(entityId) as any;
@@ -624,7 +628,11 @@ export class RelationshipValidator extends BaseService {
     fromEntityId: string,
     relationType: string
   ): Promise<any[]> {
-    const stmt = this.db.db.prepare(`
+    const db = this.db!.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
+    const stmt = db.prepare(`
       SELECT * FROM relations
       WHERE from_entity_id = ?
         AND relation_type = ?

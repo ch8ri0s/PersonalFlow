@@ -17,7 +17,7 @@ import type { GraphData, GraphOptions } from '../../../types/graph';
 /**
  * Entity node data for React Flow
  */
-export interface EntityNodeData {
+export interface EntityNodeData extends Record<string, unknown> {
   label: string;
   entityType: string;
   properties?: Record<string, any>;
@@ -161,7 +161,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
   );
 
   // Transform nodes with enriched data
-  const nodes: Node[] = useMemo(() => {
+  const nodes: Node<EntityNodeData>[] = useMemo(() => {
     const {
       worksAtMap,
       jobTitleMap,
@@ -181,7 +181,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
       data: {
         label: node.label || `${node.type} ${node.id.slice(0, 8)}`,
         entityType: node.type,
-        properties: node.data?.entity?.properties || node.data?.properties || {},
+        properties: node.data?.entity?.properties || {},
         relationCount: relationCountMap.get(node.id) || 0, // PERFORMANCE FIX: O(1) instead of O(m)
         isCenter: options.centerNodeId === node.id,
         worksAt: worksAtMap.get(node.id),

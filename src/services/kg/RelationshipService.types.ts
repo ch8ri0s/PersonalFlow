@@ -119,8 +119,11 @@ export interface NetworkTraversalOptions {
   includeMetadata?: boolean; // Include path and depth info
 }
 
+// Import ServiceResult for use in interface
+import type { ServiceResult } from '../../types/services';
+
 // Re-export ServiceResult for convenience
-export type { ServiceResult } from '../../types/services';
+export type { ServiceResult };
 
 /**
  * RelationshipService Interface

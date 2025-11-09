@@ -61,7 +61,7 @@ export class RelationshipServiceFacade extends BaseService {
    */
   private registerDefaultHooks(): void {
     const eventEmitter = this.crudService.getEventEmitter();
-    const db = this.db.db;
+    const db = this.db!.db;
 
     // Update entity timestamps when relationships change
     eventEmitter.on('afterCreate', CommonRelationshipHooks.updateEntityTimestamps(db));

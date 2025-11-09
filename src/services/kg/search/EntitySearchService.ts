@@ -76,6 +76,10 @@ export class EntitySearchService extends BaseService {
     super('EntitySearchService', db);
   }
 
+  protected async initializeService(): Promise<void> {
+    // No additional initialization needed
+  }
+
   /**
    * Get or create a prepared statement with caching
    * @param sql SQL query string (used as cache key)
@@ -86,7 +90,7 @@ export class EntitySearchService extends BaseService {
     const normalizedSql = sql.replace(/\s+/g, ' ').trim();
 
     if (!this.stmtCache.has(normalizedSql)) {
-      const stmt = this.db.db.prepare(normalizedSql);
+      const stmt = this.db!.db.prepare(normalizedSql);
       this.stmtCache.set(normalizedSql, stmt);
     }
     return this.stmtCache.get(normalizedSql)!;
@@ -212,7 +216,7 @@ export class EntitySearchService extends BaseService {
             ORDER BY strength DESC
             LIMIT 10
           `;
-            const relationRows = this.db.db
+            const relationRows = this.db!.db
               .prepare(relationSql)
               .all(entity.id, entity.id) as any[];
             searchResult.relations = relationRows.map(this.rowToRelation);
@@ -299,7 +303,7 @@ export class EntitySearchService extends BaseService {
           baseSQL += ` ORDER BY created_at DESC`;
         }
 
-        const stmt = this.db.db.prepare(baseSQL);
+        const stmt = this.db!.db.prepare(baseSQL);
         let rows = stmt.all(...baseParams) as any[];
 
         // MANUAL TYPE FILTER (workaround for bug)
@@ -367,7 +371,7 @@ export class EntitySearchService extends BaseService {
           ORDER BY created_at DESC
         `;
 
-        const stmt = this.db.db.prepare(typeFilterSql);
+        const stmt = this.db!.db.prepare(typeFilterSql);
         const allOfType = stmt.all(entity_type) as any[];
 
         // Then filter by the JSON property value in JavaScript
@@ -650,11 +654,12 @@ export class EntitySearchService extends BaseService {
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      is_current: row.is_current,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
     };

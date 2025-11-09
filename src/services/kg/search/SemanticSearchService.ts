@@ -52,6 +52,10 @@ export class SemanticSearchService extends BaseService {
     this.vectorRepository = vectorRepository;
   }
 
+  protected async initializeService(): Promise<void> {
+    // No additional initialization needed
+  }
+
   /**
    * Semantic search using vector embeddings
    */
@@ -238,7 +242,7 @@ export class SemanticSearchService extends BaseService {
    * Helper to get entity by ID
    */
   private async getEntityById(entityId: string): Promise<Entity | null> {
-    const stmt = this.db.db.prepare(`
+    const stmt = this.db!.db.prepare(`
       SELECT * FROM entities WHERE id = ? AND is_current = 1
     `);
     const row = stmt.get(entityId) as any;
@@ -249,7 +253,7 @@ export class SemanticSearchService extends BaseService {
    * Helper to get entity relations
    */
   private async getEntityRelations(entityId: string): Promise<Relation[]> {
-    const stmt = this.db.db.prepare(`
+    const stmt = this.db!.db.prepare(`
       SELECT * FROM relations
       WHERE (from_entity_id = ? OR to_entity_id = ?)
         AND is_current = 1
@@ -270,11 +274,12 @@ export class SemanticSearchService extends BaseService {
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      is_current: row.is_current,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
     };

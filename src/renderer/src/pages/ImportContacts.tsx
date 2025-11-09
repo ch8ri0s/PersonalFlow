@@ -114,7 +114,7 @@ const ImportContacts: React.FC = () => {
       // Move to mapping step
       setCurrentStep('mapping');
     } catch (error) {
-      logger.error('CSV upload failed', error);
+      logger.error('CSV upload failed', error as Record<string, any>);
       setUploadError((error as Error).message);
       toast.error(`Upload failed: ${(error as Error).message}`);
     } finally {
@@ -140,7 +140,7 @@ const ImportContacts: React.FC = () => {
       // Move to validation step
       setCurrentStep('validation');
     } catch (error) {
-      logger.error('Mapping configuration failed', error);
+      logger.error('Mapping configuration failed', error as Record<string, any>);
       toast.error(`Failed to save mappings: ${(error as Error).message}`);
     }
   };
@@ -174,7 +174,7 @@ const ImportContacts: React.FC = () => {
 
       setValidationResult(result.data);
     } catch (error) {
-      logger.error('Validation failed', error);
+      logger.error('Validation failed', error as Record<string, any>);
       toast.error(`Validation failed: ${(error as Error).message}`);
     } finally {
       setIsValidating(false);
@@ -192,7 +192,7 @@ const ImportContacts: React.FC = () => {
 
       toast.success('Error report downloaded successfully!');
     } catch (error) {
-      logger.error('Error report download failed', error);
+      logger.error('Error report download failed', error as Record<string, any>);
       toast.error(`Failed to download error report: ${(error as Error).message}`);
     }
   };

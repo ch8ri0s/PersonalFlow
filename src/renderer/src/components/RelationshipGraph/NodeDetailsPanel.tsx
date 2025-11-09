@@ -1,5 +1,5 @@
 import React from 'react';
-import { GraphNode, GraphEdge } from './RelationshipGraph';
+import { GraphNode, GraphEdge } from './index';
 
 interface NodeDetailsPanelProps {
   node: GraphNode;

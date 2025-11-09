@@ -176,7 +176,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             })),
           };
 
-          const nodes: GraphNode[] = network.nodes.map((node: any) => ({
+          let nodes: GraphNode[] = network.nodes.map((node: any) => ({
             id: node.entity.id,
             label: node.entity.name || `${node.entity.type} ${node.entity.id.slice(0, 8)}`,
             type: node.entity.type,
@@ -336,7 +336,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         // network.edges = NetworkEdge[] with { from, to, relationType, properties }
 
         // Convert network nodes to graph nodes
-        const nodes: GraphNode[] = network.nodes.map((node: any) => ({
+        let nodes: GraphNode[] = network.nodes.map((node: any) => ({
           id: node.entity.id,
           label: node.entity.name || `${node.entity.type} ${node.entity.id.slice(0, 8)}`,
           type: node.entity.type,

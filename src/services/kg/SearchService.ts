@@ -812,7 +812,7 @@ export class SearchService extends BaseService {
             for (const result of searchResults.data) {
               const similarity = this.calculateSimilarity(
                 properties,
-                result.entity.properties
+                result.entity.properties || {}
               );
               if (similarity >= similarity_threshold) {
                 results.push({
@@ -949,7 +949,7 @@ export class SearchService extends BaseService {
         const similarity = vectorResult.similarity ?? 0;
         if (similarity >= threshold) {
           // Identify which fields match
-          const matchingFields = this.identifyMatchingFields(properties, entity.properties);
+          const matchingFields = this.identifyMatchingFields(properties, entity.properties || {});
 
           results.push({
             entity,
@@ -1145,7 +1145,7 @@ export class SearchService extends BaseService {
 
           const similarity = this.calculateContactSimilarity(
             contactData,
-            match.entity.properties
+            match.entity.properties || {}
           );
           if (similarity >= threshold) {
             duplicates.push({
@@ -1707,11 +1707,12 @@ export class SearchService extends BaseService {
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      is_current: row.is_current,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
     };

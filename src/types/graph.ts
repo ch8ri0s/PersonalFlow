@@ -79,6 +79,15 @@ export const GraphEdgeDataSchema = z.object({
       properties: z.record(z.string(), z.any()).optional(),
     })
     .optional(),
+  employmentDetails: z
+    .object({
+      jobTitle: z.string().optional(),
+      isCurrent: z.boolean().optional(),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
+    })
+    .optional(),
+  isCurrent: z.boolean().optional(),
   metadata: z.record(z.string(), z.any()).optional(),
 });
 

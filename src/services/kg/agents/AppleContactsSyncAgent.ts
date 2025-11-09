@@ -5,7 +5,7 @@
  */
 
 import { logger } from '../../../utils/logger';
-import type { Entity } from '../EntityService';
+import type { Entity } from '../EntityService.types';
 import type { AppleContact } from '../integrations/AppleContactsSyncService';
 
 export interface SyncEnrichmentResult {

@@ -9,7 +9,7 @@
  * - Edge cases (missing fields, special characters)
  */
 
-import type { Entity } from '../../src/services/kg/EntityService';
+import type { Entity } from '../../src/services/kg/EntityServiceFacade';
 
 // ============================================================================
 // Merge Test Data - Contacts with overlapping information

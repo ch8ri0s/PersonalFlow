@@ -142,6 +142,13 @@ export class MainDatabaseService {
       this._db.pragma('journal_mode = WAL');
       this._db.pragma('foreign_keys = ON');
 
+      // Performance optimizations (2025-11-08)
+      this._db.pragma('cache_size = -64000'); // 64MB cache for better query performance
+      this._db.pragma('temp_store = MEMORY'); // Use memory for temp tables instead of disk
+      this._db.pragma('mmap_size = 30000000000'); // Memory-mapped I/O for faster reads
+      this._db.pragma('synchronous = NORMAL'); // Balance safety/performance (safe with WAL)
+      this._db.pragma('optimize'); // Update query planner statistics
+
       // Load sqlite-vec extension for vector search
       try {
         sqliteVec.load(this._db);

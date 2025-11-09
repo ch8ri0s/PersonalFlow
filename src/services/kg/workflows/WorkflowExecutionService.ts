@@ -7,7 +7,7 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity } from '../EntityService';
+import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService';
 import { TransactionManager } from '../TransactionManager';
 import { v4 as uuidv4 } from 'uuid';

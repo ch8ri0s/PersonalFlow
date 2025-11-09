@@ -8,7 +8,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../src/services/kg/RelationshipService';
 import { SearchService } from '../../src/services/kg/SearchService';
 import { ValidationService } from '../../src/services/kg/ValidationService';

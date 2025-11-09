@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '../../../src/services/kg/EntityService';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import { SettingsService } from '../../../src/services/kg/SettingsService';
 import { KG_SCHEMA } from '../../../src/database/schema';
 import type { DatabaseService } from '../../../src/types/services';

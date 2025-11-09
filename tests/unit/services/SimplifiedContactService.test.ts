@@ -35,7 +35,7 @@ vi.mock('../../../src/services/kg/SearchService', () => ({
   })),
 }));
 
-import { EntityService } from '../../../src/services/kg/EntityService';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../../src/services/kg/RelationshipService';
 import { SearchService } from '../../../src/services/kg/SearchService';
 

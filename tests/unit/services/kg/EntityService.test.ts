@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntityService } from '../../../../src/services/kg/EntityService';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
 

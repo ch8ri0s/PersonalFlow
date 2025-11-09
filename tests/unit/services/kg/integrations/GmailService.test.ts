@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { GmailService, type OAuthConfig, type OAuthTokens } from '../../../../../src/services/kg/integrations/GmailService';
-import type { EntityService } from '../../../../../src/services/kg/EntityService';
+import type { EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
 import * as crypto from 'crypto';
 import { shell } from 'electron';

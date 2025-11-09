@@ -42,7 +42,7 @@ describe('Contact Creation KG Architecture Validation', () => {
       const content = fs.readFileSync(workflowPath, 'utf-8');
 
       expect(content).toContain(
-        "import { EntityService } from '../kg/EntityService'"
+        "import { EntityService } from '../kg/EntityServiceFacade'"
       );
       expect(content).toContain(
         "import { RelationshipService } from '../kg/RelationshipService'"

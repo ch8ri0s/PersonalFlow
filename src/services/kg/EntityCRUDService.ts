@@ -28,7 +28,7 @@ import type {
   EntityType,
   CreateEntityOptions,
   UpdateEntityOptions
-} from './EntityService';
+} from './EntityService.types';
 
 export class EntityCRUDService extends BaseService {
   private validationService: ValidationService;

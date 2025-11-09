@@ -8,7 +8,7 @@ import * as crypto from 'crypto';
 import { shell } from 'electron';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
-import type { EntityService, Entity } from '../EntityService';
+import type { EntityService, Entity } from '../EntityService.types';
 import type { SettingsService } from '../SettingsService';
 import { SecureConfigService } from '../SecureConfigService';
 import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler';

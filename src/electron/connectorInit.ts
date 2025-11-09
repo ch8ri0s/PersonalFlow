@@ -8,7 +8,7 @@ import { GmailConnector } from '../services/kg/integrations/connectors/GmailConn
 import { LinkedInConnector } from '../services/kg/integrations/connectors/LinkedInConnector';
 import { AppleContactsConnector } from '../services/kg/integrations/connectors/AppleContactsConnector';
 import { logger } from '../utils/logger';
-import type { EntityService } from '../services/kg/EntityService';
+import type { EntityService } from '../services/kg/EntityService.types';
 import type { SettingsService } from '../services/kg/SettingsService';
 import type { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
 

@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { IntelligenceService } from '../../../../src/services/kg/IntelligenceService';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
-import type { Entity } from '../../../../src/services/kg/EntityService';
+import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
 
 describe('IntelligenceService', () => {
   let intelligenceService: IntelligenceService;

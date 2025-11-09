@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { join } from 'path';
 import { homedir } from 'os';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../src/services/kg/RelationshipService';
 import { SearchService } from '../../src/services/kg/SearchService';
 

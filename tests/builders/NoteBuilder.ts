@@ -12,7 +12,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { CreateEntityOptions, EntityType } from '../../src/services/kg/EntityService';
+import type { CreateEntityOptions, EntityType } from '../../src/services/kg/EntityServiceFacade';
 
 export class NoteBuilder {
   private id: string = uuidv4();

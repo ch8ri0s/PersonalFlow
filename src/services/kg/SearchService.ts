@@ -11,7 +11,7 @@ import type { EntityQuery } from '../../types/knowledgeGraph';
 import { logger } from '../../utils/logger';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
-import type { Entity, EntityType } from './EntityService';
+import type { Entity, EntityType } from './EntityService.types';
 import type { Relation } from './RelationshipService';
 import type { OpikService } from './integrations/OpikService';
 import { RequestContext } from '../../types/RequestContext';

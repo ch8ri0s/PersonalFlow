@@ -9,7 +9,7 @@
  */
 
 import type { ServiceResult } from '../../../types/services';
-import type { Entity, EntityType } from '../EntityService';
+import type { Entity, EntityType } from '../EntityService.types';
 
 export interface EmbeddingGenerationResult {
   entityId: string;

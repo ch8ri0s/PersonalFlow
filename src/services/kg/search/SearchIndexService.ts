@@ -1,7 +1,7 @@
 import { DatabaseService as BaseDatabaseService } from '../../BaseService';
 import type { ServiceResult, DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity } from '../EntityService';
+import type { Entity } from '../EntityService.types';
 
 export interface FTSIndexStats {
   total_indexed: number;

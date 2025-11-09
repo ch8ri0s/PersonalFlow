@@ -5,7 +5,7 @@
  */
 
 import type { ServiceResult } from '../../../../types/services';
-import type { Entity } from '../../EntityService';
+import type { Entity } from '../../EntityService.types';
 
 /**
  * Connector source type categories

@@ -23,7 +23,7 @@ import type {
 } from '../../../../src/services/kg/workflows/BulkImportService';
 import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import type { ServiceResult } from '../../../../src/types/services';
-import type { Entity } from '../../../../src/services/kg/EntityService';
+import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
 
 // Mock services
 class MockEntityService {

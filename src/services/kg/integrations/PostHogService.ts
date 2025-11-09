@@ -5,7 +5,7 @@
 
 import { PostHog } from 'posthog-node';
 import { logger } from '../../../utils/logger';
-import type { EntityType, EntityService } from '../EntityService';
+import type { EntityType, EntityService } from '../EntityService.types';
 import type { SettingsService } from '../SettingsService';
 import { SecureConfigService } from '../SecureConfigService';
 

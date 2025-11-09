@@ -3,7 +3,7 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
-import type { Entity, EntityType } from './EntityService';
+import type { Entity, EntityType } from './EntityService.types';
 import type { Relation } from './RelationshipService';
 import { TransactionManager } from './TransactionManager';
 import { ValidationService } from './ValidationService';

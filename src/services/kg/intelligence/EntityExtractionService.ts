@@ -14,7 +14,6 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { EntityType } from '../EntityService.types';
-import type { TransformersService } from '../TransformersService';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type {
   HTMLParserService,
@@ -33,7 +32,7 @@ export class EntityExtractionService extends BaseService {
     db: DatabaseService,
     private entityService: any, // Will be injected
     private relationshipService: any, // Will be injected
-    private aiProvider?: AIProviderManager | TransformersService, // AI provider (new abstraction or legacy)
+    private aiProvider?: AIProviderManager, // AI provider abstraction
     private htmlParserService?: HTMLParserService, // Optional HTML parser service
     private validatorService?: StructuredOutputValidator // Optional validator service
   ) {
@@ -42,13 +41,6 @@ export class EntityExtractionService extends BaseService {
 
   protected async initializeService(): Promise<void> {
     // Initialize any services if needed
-  }
-
-  /**
-   * Type guard to check if provider is AIProviderManager
-   */
-  private isAIProviderManager(provider: any): provider is AIProviderManager {
-    return provider && typeof provider.getActiveProvider === 'function';
   }
 
   /**
@@ -108,22 +100,10 @@ export class EntityExtractionService extends BaseService {
 
         // Use LLM for advanced extraction if available
         if (use_llm && this.aiProvider && text && text.length > 50) {
-          let llmEntities: any[] = [];
-
-          // Use AIProviderManager if available (new abstraction)
-          if (this.isAIProviderManager(this.aiProvider)) {
-            llmEntities = await this.aiProvider.extractEntities(
-              text,
-              entity_types || ['Contact', 'Company', 'Email', 'Phone']
-            );
-          } else {
-            // Use TransformersService (legacy)
-            const llmResult = await (this.aiProvider as TransformersService).extractEntitiesWithLLM(
-              text,
-              entity_types || ['Contact', 'Company', 'Email', 'Phone']
-            );
-            llmEntities = llmResult.data || [];
-          }
+          const llmEntities = await this.aiProvider.extractEntities(
+            text,
+            entity_types || ['Contact', 'Company', 'Email', 'Phone']
+          );
 
           if (llmEntities.length > 0) {
             // Validate LLM results if validator is available

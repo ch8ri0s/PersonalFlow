@@ -3,7 +3,7 @@
  *
  * This service handles:
  * - Finding duplicate entities using similarity matching
- * - Advanced duplicate detection with transformers/embeddings
+ * - Advanced duplicate detection with AI embeddings
  * - Determining merge strategies for duplicate groups
  * - Creating merged entity suggestions
  * - Converting entities to searchable text representations
@@ -15,7 +15,6 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
-import type { TransformersService } from '../TransformersService';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type {
   DeduplicationOptions,
@@ -28,20 +27,13 @@ export class DuplicationIntelligenceService extends BaseService {
     db: DatabaseService,
     private entityService: any, // Will be injected
     private searchService: any, // Will be injected
-    private aiProvider?: AIProviderManager | TransformersService // AI provider (new abstraction or legacy)
+    private aiProvider?: AIProviderManager // AI provider abstraction
   ) {
     super('DuplicationIntelligenceService', db);
   }
 
   protected async initializeService(): Promise<void> {
     // Initialize any services if needed
-  }
-
-  /**
-   * Type guard to check if provider is AIProviderManager
-   */
-  private isAIProviderManager(provider: any): provider is AIProviderManager {
-    return provider && typeof provider.getActiveProvider === 'function';
   }
 
   /**
@@ -147,109 +139,98 @@ export class DuplicationIntelligenceService extends BaseService {
 
     // Generate embeddings for all entities
     const entityTexts = entities.map((e) => this.entityToSearchText(e));
+    const embeddings: Float32Array[] = [];
 
-    let embeddingResults: any;
-    if (this.isAIProviderManager(this.aiProvider)) {
-      // Use AIProviderManager - batch embeddings
-      const embeddings: Float32Array[] = [];
-      for (const text of entityTexts) {
-        const embedding = await this.aiProvider.generateEmbedding(text);
-        embeddings.push(embedding instanceof Float32Array ? embedding : new Float32Array(embedding));
-      }
-      embeddingResults = { data: embeddings.map((embedding, idx) => ({ embedding, text: entityTexts[idx] })) };
-    } else {
-      // Use TransformersService (legacy)
-      embeddingResults = await (this.aiProvider as TransformersService).generateBatchEmbeddings(entityTexts);
+    for (const text of entityTexts) {
+      const embedding = await this.aiProvider.generateEmbedding(text);
+      embeddings.push(embedding instanceof Float32Array ? embedding : new Float32Array(embedding));
     }
-
-    if (!embeddingResults.data) return [];
 
     // Build embedding map
     const embeddingMap = new Map<string, Float32Array>();
     for (let i = 0; i < entities.length; i++) {
-      embeddingMap.set(entities[i].id, embeddingResults.data[i].embedding);
+      embeddingMap.set(entities[i].id, embeddings[i]);
     }
 
-    // Find similar entities for each
-    for (const entity of entities) {
+    // Find similar entities using cosine similarity
+    for (let i = 0; i < entities.length; i++) {
+      const entity = entities[i];
       if (processed.has(entity.id)) continue;
 
       const entityEmbedding = embeddingMap.get(entity.id);
       if (!entityEmbedding) continue;
 
-      let duplicatesResult: any;
-      if (this.isAIProviderManager(this.aiProvider)) {
-        // AIProviderManager doesn't have findSimilar, use semantic search via search service
-        // For now, skip advanced similarity and use basic comparison
-        duplicatesResult = { data: [] };
-      } else {
-        // Use TransformersService (legacy)
-        duplicatesResult = await (this.aiProvider as TransformersService).findSimilar(
-          entityEmbedding,
-          10,
-          threshold
-        );
+      const duplicateEntities: Entity[] = [];
+
+      // Compare with all other entities
+      for (let j = 0; j < entities.length; j++) {
+        if (i === j || processed.has(entities[j].id)) continue;
+
+        const otherEmbedding = embeddingMap.get(entities[j].id);
+        if (!otherEmbedding) continue;
+
+        // Calculate cosine similarity
+        const similarity = this.cosineSimilarity(entityEmbedding, otherEmbedding);
+
+        if (similarity >= threshold) {
+          duplicateEntities.push(entities[j]);
+          processed.add(entities[j].id);
+        }
       }
 
-      if (duplicatesResult.data && duplicatesResult.data.length > 0) {
-        const duplicateEntities: Entity[] = [];
+      if (duplicateEntities.length > 0) {
+        processed.add(entity.id);
 
-        for (const dup of duplicatesResult.data) {
-          if (dup.entityId === entity.id) continue;
-
-          const dupEntity = entities.find((e) => e.id === dup.entityId);
-          if (dupEntity && !processed.has(dupEntity.id)) {
-            duplicateEntities.push(dupEntity);
-            processed.add(dupEntity.id);
+        // Use LLM for advanced deduplication analysis
+        let confidence = threshold;
+        if (duplicateEntities.length === 1 && this.aiProvider) {
+          const prompt = `Analyze if these two entities are duplicates:\n1. ${this.entityToSearchText(entity)}\n2. ${this.entityToSearchText(duplicateEntities[0])}\nRespond with a confidence score (0.0-1.0) and reasoning.`;
+          const analysis = await this.aiProvider.generateText(prompt);
+          // Parse confidence from response (simplified)
+          const confidenceMatch = analysis.match(/(\d+\.?\d*)/);
+          if (confidenceMatch) {
+            confidence = Math.min(1.0, parseFloat(confidenceMatch[1]));
           }
         }
 
-        if (duplicateEntities.length > 0) {
-          processed.add(entity.id);
-
-          // Use LLM for advanced deduplication analysis
-          let confidence = threshold;
-          if (duplicateEntities.length === 1) {
-            if (this.isAIProviderManager(this.aiProvider)) {
-              // Use AIProviderManager for text generation to analyze duplicates
-              const prompt = `Analyze if these two entities are duplicates:\n1. ${this.entityToSearchText(entity)}\n2. ${this.entityToSearchText(duplicateEntities[0])}\nRespond with a confidence score (0.0-1.0) and reasoning.`;
-              const analysis = await this.aiProvider.generateText(prompt);
-              // Parse confidence from response (simplified)
-              const confidenceMatch = analysis.match(/(\d+\.?\d*)/);
-              if (confidenceMatch) {
-                confidence = Math.min(1.0, parseFloat(confidenceMatch[1]));
-              }
-            } else {
-              // Use TransformersService (legacy)
-              const analysis = await (this.aiProvider as TransformersService).analyzeForDuplication(
-                this.entityToSearchText(entity),
-                this.entityToSearchText(duplicateEntities[0])
-              );
-              if (analysis.data) {
-                confidence = analysis.data.confidence;
-              }
-            }
-          }
-
-          groups.push({
-            primary_entity: entity,
-            duplicates: duplicateEntities,
-            confidence,
-            merge_strategy: this.determineMergeStrategy(
-              entity,
-              duplicateEntities
-            ),
-            suggested_merge: this.createMergedEntity(
-              entity,
-              duplicateEntities,
-              'properties'
-            ),
-          });
-        }
+        groups.push({
+          primary_entity: entity,
+          duplicates: duplicateEntities,
+          confidence,
+          merge_strategy: this.determineMergeStrategy(
+            entity,
+            duplicateEntities
+          ),
+          suggested_merge: this.createMergedEntity(
+            entity,
+            duplicateEntities,
+            'properties'
+          ),
+        });
       }
     }
 
     return groups;
+  }
+
+  /**
+   * Calculate cosine similarity between two embeddings
+   */
+  private cosineSimilarity(a: Float32Array, b: Float32Array): number {
+    if (a.length !== b.length) return 0;
+
+    let dotProduct = 0;
+    let normA = 0;
+    let normB = 0;
+
+    for (let i = 0; i < a.length; i++) {
+      dotProduct += a[i] * b[i];
+      normA += a[i] * a[i];
+      normB += b[i] * b[i];
+    }
+
+    const magnitude = Math.sqrt(normA) * Math.sqrt(normB);
+    return magnitude === 0 ? 0 : dotProduct / magnitude;
   }
 
   /**

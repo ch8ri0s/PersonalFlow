@@ -2,9 +2,9 @@
  * EmbeddingService - Specialized service for embedding generation and storage
  *
  * This service handles:
- * - Generating embeddings for text content using TransformersService or fallback methods
+ * - Generating embeddings for text content using AIProviderManager
  * - Storing embeddings in the database for entities
- * - Simple embedding generation for demo/fallback purposes
+ * - Simple embedding generation for fallback purposes
  *
  * Part of the IntelligenceService facade architecture
  */
@@ -12,7 +12,6 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
-import type { TransformersService } from '../TransformersService';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type { EmbeddingOptions } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -23,7 +22,7 @@ export class EmbeddingService extends BaseService {
   constructor(
     db: DatabaseService,
     private entityService: any, // Will be injected
-    private aiProvider?: AIProviderManager | TransformersService // AI provider (new abstraction or legacy)
+    private aiProvider?: AIProviderManager // AI provider abstraction
   ) {
     super('EmbeddingService', db);
   }
@@ -31,13 +30,6 @@ export class EmbeddingService extends BaseService {
   protected async initializeService(): Promise<void> {
     // Initialize any AI models or external services here
     // For now, we'll use local implementations
-  }
-
-  /**
-   * Type guard to check if provider is AIProviderManager
-   */
-  private isAIProviderManager(provider: any): provider is AIProviderManager {
-    return provider && typeof provider.getActiveProvider === 'function';
   }
 
   /**
@@ -54,19 +46,11 @@ export class EmbeddingService extends BaseService {
           dimensions = this.EMBEDDING_DIMENSIONS,
         } = options;
 
-        // Use AIProviderManager if available (new abstraction)
-        if (this.isAIProviderManager(this.aiProvider)) {
-          const embedding = await this.aiProvider.generateEmbedding(text);
-          // AIProviderManager returns Float32Array | number[] directly
-          return embedding instanceof Float32Array ? embedding : new Float32Array(embedding);
-        }
-
-        // Use TransformersService if available (legacy)
+        // Use AIProviderManager if available
         if (this.aiProvider) {
-          const result = await (this.aiProvider as TransformersService).generateEmbedding(text);
-          if (result.data) {
-            return result.data.embedding;
-          }
+          const embedding = await this.aiProvider.generateEmbedding(text);
+          // AIProviderManager returns Float32Array | number[]
+          return embedding instanceof Float32Array ? embedding : new Float32Array(embedding);
         }
 
         // Fallback to simple embedding
@@ -88,24 +72,12 @@ export class EmbeddingService extends BaseService {
   ): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        // Use TransformersService if available for complete storage
-        if (this.transformersService) {
-          // Get the entity first
-          const entityResult = await this.entityService.getEntity(entity_id);
-          if (entityResult.data) {
-            await this.transformersService.generateEntityEmbedding(
-              entityResult.data
-            );
-            return;
-          }
-        }
-
-        // Fallback to direct database storage
+        // Store embedding directly in database
         const buffer = Buffer.from(embedding.buffer);
         const stmt = (this.db as any).db.prepare(`
           UPDATE entities
           SET embedding = ?,
-              embedding_model = 'simple',
+              embedding_model = 'local',
               embedding_version = '1.0',
               embedding_generated_at = CURRENT_TIMESTAMP,
               embedding_dimensions = ?

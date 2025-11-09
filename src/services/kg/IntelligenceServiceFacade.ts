@@ -18,7 +18,6 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
 import type { Entity } from './EntityService.types';
-import type { TransformersService } from './TransformersService';
 import type { HTMLParserService } from './HTMLParserService';
 import type { StructuredOutputValidator } from './StructuredOutputValidator';
 import type { AIProviderManager } from '../ai/AIProviderManager';
@@ -57,13 +56,13 @@ export class IntelligenceServiceFacade extends BaseService {
     private entityService: any, // Will be injected
     private relationshipService: any, // Will be injected
     private searchService: any, // Will be injected
-    private aiProvider?: AIProviderManager | TransformersService, // AI provider (new abstraction or legacy)
+    private aiProvider?: AIProviderManager, // AI provider abstraction
     private htmlParserService?: HTMLParserService, // Optional HTML parser service
     private validatorService?: StructuredOutputValidator // Optional validator service
   ) {
     super('IntelligenceService', db);
 
-    // Initialize specialized services with AI provider (supports both new and legacy)
+    // Initialize specialized services with AI provider
     this.embeddingService = new EmbeddingService(
       db,
       entityService,
@@ -104,13 +103,6 @@ export class IntelligenceServiceFacade extends BaseService {
       this.duplicationIntelligenceService.initialize(),
       this.insightsService.initialize(),
     ]);
-  }
-
-  /**
-   * Type guard to check if provider is AIProviderManager
-   */
-  private isAIProviderManager(provider: any): provider is AIProviderManager {
-    return provider && typeof provider.getActiveProvider === 'function';
   }
 
   /**

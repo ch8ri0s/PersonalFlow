@@ -21,6 +21,7 @@ import type { Entity } from './EntityService.types';
 import type { TransformersService } from './TransformersService';
 import type { HTMLParserService } from './HTMLParserService';
 import type { StructuredOutputValidator } from './StructuredOutputValidator';
+import type { AIProviderManager } from '../ai/AIProviderManager';
 import type {
   EmbeddingOptions,
   EntityExtractionOptions,
@@ -56,11 +57,14 @@ export class IntelligenceServiceFacade extends BaseService {
     private entityService: any, // Will be injected
     private relationshipService: any, // Will be injected
     private searchService: any, // Will be injected
-    private transformersService?: TransformersService, // Optional transformers service
+    private aiProvider?: AIProviderManager | TransformersService, // AI provider (new abstraction or legacy)
     private htmlParserService?: HTMLParserService, // Optional HTML parser service
     private validatorService?: StructuredOutputValidator // Optional validator service
   ) {
     super('IntelligenceService', db);
+
+    // Determine if we're using new AIProviderManager or legacy TransformersService
+    const transformersService = this.isAIProviderManager(aiProvider) ? undefined : aiProvider;
 
     // Initialize specialized services
     this.embeddingService = new EmbeddingService(
@@ -103,6 +107,13 @@ export class IntelligenceServiceFacade extends BaseService {
       this.duplicationIntelligenceService.initialize(),
       this.insightsService.initialize(),
     ]);
+  }
+
+  /**
+   * Type guard to check if provider is AIProviderManager
+   */
+  private isAIProviderManager(provider: any): provider is AIProviderManager {
+    return provider && typeof provider.getActiveProvider === 'function';
   }
 
   /**

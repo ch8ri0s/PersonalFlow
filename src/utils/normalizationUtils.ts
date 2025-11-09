@@ -31,7 +31,12 @@ export function normalizePhone(phone: string): string {
   if (!phone) return '';
 
   // Extract only digits (0-9)
-  const digits = phone.replace(/\D/g, '');
+  let digits = phone.replace(/\D/g, '');
+
+  // Strip '00' international dialing prefix (used instead of '+' in many countries)
+  if (digits.startsWith('00')) {
+    digits = digits.substring(2);
+  }
 
   // If starts with 1 and has 11 digits, it's likely US with country code
   // Strip the leading 1 to match phones without country code

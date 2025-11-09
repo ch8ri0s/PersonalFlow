@@ -31,12 +31,47 @@ describe('normalizationUtils - TDD', () => {
       expect(normalizePhone('555.123.4567')).toBe('5551234567');
     });
 
-    it('should handle US country code with plus', () => {
-      expect(normalizePhone('+1 555 123 4567')).toBe('15551234567');
+    it('should strip US country code for matching', () => {
+      expect(normalizePhone('+1 555 123 4567')).toBe('5551234567');
+      expect(normalizePhone('1 555 123 4567')).toBe('5551234567');
+      expect(normalizePhone('555 123 4567')).toBe('5551234567');
     });
 
     it('should handle international formats', () => {
       expect(normalizePhone('+44 20 7123 4567')).toBe('442071234567');
+    });
+
+    it('should preserve Swiss phone numbers with country code', () => {
+      expect(normalizePhone('+41 44 668 18 00')).toBe('41446681800');
+      expect(normalizePhone('+41 79 123 45 67')).toBe('41791234567');
+    });
+
+    it('should preserve German phone numbers with country code', () => {
+      expect(normalizePhone('+49 30 12345678')).toBe('493012345678');
+      expect(normalizePhone('+49 151 12345678')).toBe('4915112345678');
+    });
+
+    it('should preserve French phone numbers with country code', () => {
+      expect(normalizePhone('+33 1 42 86 82 00')).toBe('33142868200');
+      expect(normalizePhone('+33 6 12 34 56 78')).toBe('33612345678');
+    });
+
+    it('should preserve Italian phone numbers with country code', () => {
+      expect(normalizePhone('+39 06 1234 5678')).toBe('390612345678');
+      expect(normalizePhone('+39 333 123 4567')).toBe('393331234567');
+    });
+
+    it('should preserve Spanish phone numbers with country code', () => {
+      expect(normalizePhone('+34 91 123 45 67')).toBe('34911234567');
+      expect(normalizePhone('+34 612 34 56 78')).toBe('34612345678');
+    });
+
+    it('should match Swiss phones regardless of format', () => {
+      const phone1 = normalizePhone('+41 44 668 18 00');
+      const phone2 = normalizePhone('0041 44 668 18 00');
+      const phone3 = normalizePhone('41446681800');
+      expect(phone1).toBe(phone2);
+      expect(phone2).toBe(phone3);
     });
 
     it('should extract only digits', () => {

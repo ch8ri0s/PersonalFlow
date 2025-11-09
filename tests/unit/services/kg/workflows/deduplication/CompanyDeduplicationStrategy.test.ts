@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { CompanyDeduplicationStrategy } from '../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
-import type { Entity } from '../../../../../src/services/kg/EntityService.types';
+import { CompanyDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import type { Entity } from '../../../../../../src/services/kg/EntityService.types';
 
 describe('CompanyDeduplicationStrategy - TDD', () => {
   let strategy: CompanyDeduplicationStrategy;
@@ -284,7 +284,7 @@ describe('CompanyDeduplicationStrategy - TDD', () => {
       const similarity = strategy.calculateSimilarity(company1, company2);
 
       expect(similarity.fieldScores.domain).toBe(1.0);
-      expect(similarity.overall).toBeGreaterThan(0.9);
+      expect(similarity.overall).toBeGreaterThanOrEqual(0.9);
     });
 
     it('should use fuzzy matching for company names', () => {

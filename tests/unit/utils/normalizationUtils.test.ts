@@ -104,59 +104,59 @@ describe('normalizationUtils - TDD', () => {
 
   describe('normalizeCompanyName', () => {
     it('should strip Inc. suffix', () => {
-      expect(normalizeCompanyName('Apple Inc.')).toBe('Apple');
+      expect(normalizeCompanyName('Apple Inc.')).toBe('apple');
     });
 
     it('should strip Corp suffix', () => {
-      expect(normalizeCompanyName('Microsoft Corp')).toBe('Microsoft');
+      expect(normalizeCompanyName('Microsoft Corp')).toBe('microsoft');
     });
 
     it('should strip Corporation suffix', () => {
-      expect(normalizeCompanyName('Microsoft Corporation')).toBe('Microsoft');
+      expect(normalizeCompanyName('Microsoft Corporation')).toBe('microsoft');
     });
 
     it('should strip LLC suffix', () => {
-      expect(normalizeCompanyName('Acme LLC')).toBe('Acme');
+      expect(normalizeCompanyName('Acme LLC')).toBe('acme');
     });
 
     it('should strip Ltd suffix', () => {
-      expect(normalizeCompanyName('Acme Ltd')).toBe('Acme');
+      expect(normalizeCompanyName('Acme Ltd')).toBe('acme');
     });
 
     it('should strip Co. suffix', () => {
-      expect(normalizeCompanyName('Acme Co.')).toBe('Acme');
+      expect(normalizeCompanyName('Acme Co.')).toBe('acme');
     });
 
     it('should strip Company suffix', () => {
-      expect(normalizeCompanyName('Acme Company')).toBe('Acme');
+      expect(normalizeCompanyName('Acme Company')).toBe('acme');
     });
 
     it('should handle multiple spaces', () => {
-      expect(normalizeCompanyName('Apple   Inc.')).toBe('Apple');
+      expect(normalizeCompanyName('Apple   Inc.')).toBe('apple');
     });
 
     it('should be case insensitive for suffixes', () => {
-      expect(normalizeCompanyName('Apple INC.')).toBe('Apple');
+      expect(normalizeCompanyName('Apple INC.')).toBe('apple');
     });
 
     it('should trim whitespace', () => {
-      expect(normalizeCompanyName('  Apple Inc.  ')).toBe('Apple');
+      expect(normalizeCompanyName('  Apple Inc.  ')).toBe('apple');
     });
 
     it('should handle comma before suffix', () => {
-      expect(normalizeCompanyName('Apple, Inc.')).toBe('Apple');
+      expect(normalizeCompanyName('Apple, Inc.')).toBe('apple');
     });
 
     it('should handle periods in suffix', () => {
-      expect(normalizeCompanyName('Apple Inc')).toBe('Apple');
+      expect(normalizeCompanyName('Apple Inc')).toBe('apple');
     });
 
     it('should preserve company name when no suffix', () => {
-      expect(normalizeCompanyName('Apple')).toBe('Apple');
+      expect(normalizeCompanyName('Apple')).toBe('apple');
     });
 
     it('should handle multiple suffixes', () => {
-      expect(normalizeCompanyName('Apple Computer Inc. Corp.')).toBe('Apple Computer');
+      expect(normalizeCompanyName('Apple Computer Inc. Corp.')).toBe('apple computer');
     });
 
     it('should handle empty string', () => {

@@ -2,214 +2,214 @@ name: Quality Gate
 
 on:
   push:
-    branches: [ main, develop, GPT5 ]
+    branches: [main, dev, GPT5]
   pull_request:
-    branches: [ main, develop ]
+    branches: [main, dev]
 
 jobs:
   quality-gate:
     runs-on: ubuntu-latest
-    
+
     strategy:
       matrix:
         node-version: [22.x]
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Setup Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: 'npm'
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
 
-    - name: Install dependencies
-      run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-    - name: TypeScript compilation check
-      run: npm run typecheck
+      - name: TypeScript compilation check
+        run: npm run typecheck
 
-    - name: ESLint analysis
-      run: npm run lint
+      - name: ESLint analysis
+        run: npm run lint
 
-    - name: Component size check
-      run: npm run check:components
+      - name: Component size check
+        run: npm run check:components
 
-    - name: Circular dependency check
-      run: npm run check:circular
+      - name: Circular dependency check
+        run: npm run check:circular
 
-    - name: Dependency analysis
-      run: node scripts/dependency-cleanup.cjs
+      - name: Dependency analysis
+        run: node scripts/dependency-cleanup.cjs
 
-    - name: Security audit
-      run: npm audit --audit-level moderate
-      continue-on-error: true
+      - name: Security audit
+        run: npm audit --audit-level moderate
+        continue-on-error: true
 
-    - name: Run tests
-      run: npm test
-      env:
-        CI: true
+      - name: Run tests
+        run: npm test
+        env:
+          CI: true
 
-    - name: Test coverage
-      run: npm run test:coverage
-      continue-on-error: true
+      - name: Test coverage
+        run: npm run test:coverage
+        continue-on-error: true
 
-    - name: Upload coverage reports
-      uses: codecov/codecov-action@v4
-      if: success()
-      with:
-        file: ./coverage/lcov.info
-        flags: unittests
-        name: codecov-umbrella
+      - name: Upload coverage reports
+        uses: codecov/codecov-action@v4
+        if: success()
+        with:
+          file: ./coverage/lcov.info
+          flags: unittests
+          name: codecov-umbrella
 
-    - name: Build check
-      run: npm run build:electron
-      env:
-        CI: true
+      - name: Build check
+        run: npm run build:electron
+        env:
+          CI: true
 
   component-analysis:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
-    
+
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 22.x
-        cache: 'npm'
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
 
-    - name: Install dependencies
-      run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-    - name: Get changed files
-      id: changed-files
-      run: |
-        echo "files=$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} | grep -E '\\.(ts|tsx|js|jsx)$' | tr '\n' ' ')" >> $GITHUB_OUTPUT
+      - name: Get changed files
+        id: changed-files
+        run: |
+          echo "files=$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} | grep -E '\\.(ts|tsx|js|jsx)$' | tr '\n' ' ')" >> $GITHUB_OUTPUT
 
-    - name: Analyze changed components
-      if: steps.changed-files.outputs.files != ''
-      run: |
-        echo "Analyzing changed files: ${{ steps.changed-files.outputs.files }}"
-        for file in ${{ steps.changed-files.outputs.files }}; do
-          if [ -f "$file" ]; then
-            lines=$(wc -l < "$file")
-            if [ "$lines" -gt 500 ]; then
-              echo "❌ $file has $lines lines (limit: 500)"
-              exit 1
-            elif [ "$lines" -gt 400 ]; then
-              echo "⚠️ $file has $lines lines (approaching limit)"
-            else
-              echo "✅ $file has $lines lines"
+      - name: Analyze changed components
+        if: steps.changed-files.outputs.files != ''
+        run: |
+          echo "Analyzing changed files: ${{ steps.changed-files.outputs.files }}"
+          for file in ${{ steps.changed-files.outputs.files }}; do
+            if [ -f "$file" ]; then
+              lines=$(wc -l < "$file")
+              if [ "$lines" -gt 500 ]; then
+                echo "❌ $file has $lines lines (limit: 500)"
+                exit 1
+              elif [ "$lines" -gt 400 ]; then
+                echo "⚠️ $file has $lines lines (approaching limit)"
+              else
+                echo "✅ $file has $lines lines"
+              fi
             fi
-          fi
-        done
+          done
 
-    - name: Comment on PR
-      if: failure()
-      uses: actions/github-script@v7
-      with:
-        script: |
-          github.rest.issues.createComment({
-            issue_number: context.issue.number,
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            body: '❌ **Component Size Violation**\n\nOne or more components exceed the 500-line limit. Please decompose large components into smaller, focused components.\n\nSee the [testing standards](docs/testing-standards.md) for guidance on component composition.'
-          })
+      - name: Comment on PR
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '❌ **Component Size Violation**\n\nOne or more components exceed the 500-line limit. Please decompose large components into smaller, focused components.\n\nSee the [testing standards](docs/testing-standards.md) for guidance on component composition.'
+            })
 
   performance-analysis:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 22.x
-        cache: 'npm'
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
 
-    - name: Install dependencies
-      run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-    - name: Build for analysis
-      run: npm run build:electron
+      - name: Build for analysis
+        run: npm run build:electron
 
-    - name: Bundle size analysis
-      run: |
-        echo "## Bundle Size Analysis" >> $GITHUB_STEP_SUMMARY
-        echo "| File | Size | Gzipped |" >> $GITHUB_STEP_SUMMARY
-        echo "|------|------|---------|" >> $GITHUB_STEP_SUMMARY
-        
-        find dist-electron -name "*.js" -type f | head -10 | while read file; do
-          size=$(stat -f%z "$file" 2>/dev/null || stat -c%s "$file")
-          gzipped=$(gzip -c "$file" | wc -c)
-          echo "| ${file#dist-electron/} | ${size} bytes | ${gzipped} bytes |" >> $GITHUB_STEP_SUMMARY
-        done
+      - name: Bundle size analysis
+        run: |
+          echo "## Bundle Size Analysis" >> $GITHUB_STEP_SUMMARY
+          echo "| File | Size | Gzipped |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|------|---------|" >> $GITHUB_STEP_SUMMARY
 
-    - name: Dependency tree analysis
-      run: |
-        echo "## Dependency Analysis" >> $GITHUB_STEP_SUMMARY
-        npm list --depth=0 --json > deps.json
-        total_deps=$(cat deps.json | jq -r '.dependencies | keys | length')
-        echo "- **Total dependencies:** $total_deps" >> $GITHUB_STEP_SUMMARY
-        echo "- **Package.json production deps:** $(cat package.json | jq -r '.dependencies | keys | length')" >> $GITHUB_STEP_SUMMARY
-        echo "- **Package.json dev deps:** $(cat package.json | jq -r '.devDependencies | keys | length')" >> $GITHUB_STEP_SUMMARY
+          find dist-electron -name "*.js" -type f | head -10 | while read file; do
+            size=$(stat -f%z "$file" 2>/dev/null || stat -c%s "$file")
+            gzipped=$(gzip -c "$file" | wc -c)
+            echo "| ${file#dist-electron/} | ${size} bytes | ${gzipped} bytes |" >> $GITHUB_STEP_SUMMARY
+          done
+
+      - name: Dependency tree analysis
+        run: |
+          echo "## Dependency Analysis" >> $GITHUB_STEP_SUMMARY
+          npm list --depth=0 --json > deps.json
+          total_deps=$(cat deps.json | jq -r '.dependencies | keys | length')
+          echo "- **Total dependencies:** $total_deps" >> $GITHUB_STEP_SUMMARY
+          echo "- **Package.json production deps:** $(cat package.json | jq -r '.dependencies | keys | length')" >> $GITHUB_STEP_SUMMARY
+          echo "- **Package.json dev deps:** $(cat package.json | jq -r '.devDependencies | keys | length')" >> $GITHUB_STEP_SUMMARY
 
   security-scan:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 22.x
-        cache: 'npm'
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
 
-    - name: Install dependencies
-      run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-    - name: Security audit
-      run: |
-        npm audit --json > audit.json || true
-        
-        # Check for high/critical vulnerabilities
-        high_vulns=$(cat audit.json | jq -r '.metadata.vulnerabilities.high // 0')
-        critical_vulns=$(cat audit.json | jq -r '.metadata.vulnerabilities.critical // 0')
-        
-        echo "## Security Audit Results" >> $GITHUB_STEP_SUMMARY
-        echo "- **Critical vulnerabilities:** $critical_vulns" >> $GITHUB_STEP_SUMMARY
-        echo "- **High vulnerabilities:** $high_vulns" >> $GITHUB_STEP_SUMMARY
-        
-        total_critical=$((high_vulns + critical_vulns))
-        if [ "$total_critical" -gt 0 ]; then
-          echo "❌ Found $total_critical critical security issues"
-          exit 1
-        else
-          echo "✅ No critical security vulnerabilities found"
-        fi
+      - name: Security audit
+        run: |
+          npm audit --json > audit.json || true
 
-    - name: License compliance check
-      run: |
-        echo "## License Analysis" >> $GITHUB_STEP_SUMMARY
-        npm list --json | jq -r '
-          .dependencies // {} | 
-          to_entries[] | 
-          select(.value.license != null) | 
-          .value.license
-        ' | sort | uniq -c | sort -nr > licenses.txt
-        
-        echo "### License Distribution:" >> $GITHUB_STEP_SUMMARY
-        echo "```" >> $GITHUB_STEP_SUMMARY
-        cat licenses.txt >> $GITHUB_STEP_SUMMARY
-        echo "```" >> $GITHUB_STEP_SUMMARY
+          # Check for high/critical vulnerabilities
+          high_vulns=$(cat audit.json | jq -r '.metadata.vulnerabilities.high // 0')
+          critical_vulns=$(cat audit.json | jq -r '.metadata.vulnerabilities.critical // 0')
+
+          echo "## Security Audit Results" >> $GITHUB_STEP_SUMMARY
+          echo "- **Critical vulnerabilities:** $critical_vulns" >> $GITHUB_STEP_SUMMARY
+          echo "- **High vulnerabilities:** $high_vulns" >> $GITHUB_STEP_SUMMARY
+
+          total_critical=$((high_vulns + critical_vulns))
+          if [ "$total_critical" -gt 0 ]; then
+            echo "❌ Found $total_critical critical security issues"
+            exit 1
+          else
+            echo "✅ No critical security vulnerabilities found"
+          fi
+
+      - name: License compliance check
+        run: |
+          echo "## License Analysis" >> $GITHUB_STEP_SUMMARY
+          npm list --json | jq -r '
+            .dependencies // {} | 
+            to_entries[] | 
+            select(.value.license != null) | 
+            .value.license
+          ' | sort | uniq -c | sort -nr > licenses.txt
+
+          echo "### License Distribution:" >> $GITHUB_STEP_SUMMARY
+          echo "```" >> $GITHUB_STEP_SUMMARY
+          cat licenses.txt >> $GITHUB_STEP_SUMMARY
+          echo "```" >> $GITHUB_STEP_SUMMARY

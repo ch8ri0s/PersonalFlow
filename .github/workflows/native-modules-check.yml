@@ -44,10 +44,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential libsecret-1-dev
 
-      - name: Install Windows Build Tools
+      - name: Setup Windows Build Tools
         if: runner.os == 'Windows'
         run: |
-          npm install --global --production windows-build-tools@4.0.0
+          # Windows build tools are included in modern Node.js installations
+          echo "Using Node.js built-in build tools"
         shell: powershell
 
       - name: Install dependencies

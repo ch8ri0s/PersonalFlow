@@ -63,21 +63,18 @@ export class IntelligenceServiceFacade extends BaseService {
   ) {
     super('IntelligenceService', db);
 
-    // Determine if we're using new AIProviderManager or legacy TransformersService
-    const transformersService = this.isAIProviderManager(aiProvider) ? undefined : aiProvider;
-
-    // Initialize specialized services
+    // Initialize specialized services with AI provider (supports both new and legacy)
     this.embeddingService = new EmbeddingService(
       db,
       entityService,
-      transformersService
+      aiProvider
     );
 
     this.entityExtractionService = new EntityExtractionService(
       db,
       entityService,
       relationshipService,
-      transformersService,
+      aiProvider,
       htmlParserService,
       validatorService
     );
@@ -92,7 +89,7 @@ export class IntelligenceServiceFacade extends BaseService {
       db,
       entityService,
       searchService,
-      transformersService
+      aiProvider
     );
 
     this.insightsService = new InsightsService(db, entityService, searchService);

@@ -13,6 +13,7 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { TransformersService } from '../TransformersService';
+import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type { EmbeddingOptions } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 
@@ -22,7 +23,7 @@ export class EmbeddingService extends BaseService {
   constructor(
     db: DatabaseService,
     private entityService: any, // Will be injected
-    private transformersService?: TransformersService // Optional transformers service
+    private aiProvider?: AIProviderManager | TransformersService // AI provider (new abstraction or legacy)
   ) {
     super('EmbeddingService', db);
   }
@@ -30,6 +31,13 @@ export class EmbeddingService extends BaseService {
   protected async initializeService(): Promise<void> {
     // Initialize any AI models or external services here
     // For now, we'll use local implementations
+  }
+
+  /**
+   * Type guard to check if provider is AIProviderManager
+   */
+  private isAIProviderManager(provider: any): provider is AIProviderManager {
+    return provider && typeof provider.getActiveProvider === 'function';
   }
 
   /**
@@ -46,9 +54,16 @@ export class EmbeddingService extends BaseService {
           dimensions = this.EMBEDDING_DIMENSIONS,
         } = options;
 
-        // Use TransformersService if available
-        if (this.transformersService) {
-          const result = await this.transformersService.generateEmbedding(text);
+        // Use AIProviderManager if available (new abstraction)
+        if (this.isAIProviderManager(this.aiProvider)) {
+          const embedding = await this.aiProvider.generateEmbedding(text);
+          // AIProviderManager returns Float32Array | number[] directly
+          return embedding instanceof Float32Array ? embedding : new Float32Array(embedding);
+        }
+
+        // Use TransformersService if available (legacy)
+        if (this.aiProvider) {
+          const result = await (this.aiProvider as TransformersService).generateEmbedding(text);
           if (result.data) {
             return result.data.embedding;
           }

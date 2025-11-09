@@ -10,7 +10,7 @@ import * as crypto from 'crypto';
 import { shell } from 'electron';
 import { logger } from '../../../utils/logger.js';
 import type { ServiceResult } from '../../../types/services';
-import type { EntityService, Entity } from '../EntityService';
+import type { EntityService, Entity } from '../EntityService.types';
 import type { SettingsService } from '../SettingsService';
 import keychain from '../../../utils/keychain.js';
 import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler.js';

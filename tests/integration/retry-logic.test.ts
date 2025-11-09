@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { SearchService } from '../../src/services/kg/SearchService';
 import type { DatabaseService } from '../../src/types/services';
 import { createRequestContext } from '../../src/utils/requestContext';

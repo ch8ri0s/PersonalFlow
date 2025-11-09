@@ -3,7 +3,7 @@ import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
-import type { Entity, EntityType } from './EntityService';
+import type { Entity, EntityType } from './EntityService.types';
 import type { Relation, RelationType } from './RelationshipService';
 import type { SearchResult } from './SearchService';
 import type { TransformersService } from './TransformersService';

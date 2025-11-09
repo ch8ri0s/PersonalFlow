@@ -1,0 +1,534 @@
+import { BaseService } from '../../BaseService';
+import type { ServiceResult } from '../../../types/services';
+import type { DatabaseService } from '../../../types/services';
+import { safeExecute } from '../../../utils/modernErrorHandling';
+import { v4 as uuidv4 } from 'uuid';
+
+// Import types from RelationshipService.types
+import type {
+  Relation,
+  RelationType,
+} from '../RelationshipService.types';
+
+// Import RelationshipCRUDService for delegating operations
+import { RelationshipCRUDService } from './RelationshipCRUDService';
+
+/**
+ * Handles high-level relationship helper methods for the Knowledge Graph.
+ * Extracted from RelationshipService following the facade pattern.
+ */
+export class RelationshipHelperService extends BaseService {
+  private crudService: RelationshipCRUDService;
+
+  constructor(db: DatabaseService) {
+    super('RelationshipHelperService', db);
+    this.crudService = new RelationshipCRUDService(db);
+  }
+
+  protected async initializeService(): Promise<void> {
+    // Initialize the CRUD service
+    await this.crudService.initialize();
+  }
+
+  /**
+   * Create a symmetric (bidirectional) relationship
+   * Creates both A -> B and B -> A relationships
+   *
+   * @example
+   * // Create mutual "colleague_of" relationship
+   * await relationshipService.createSymmetricRelation({
+   *   entity1: contactA_id,
+   *   entity2: contactB_id,
+   *   type: 'colleague_of',
+   *   properties: { since: '2024-01-01' }
+   * });
+   */
+  async createSymmetricRelation(options: {
+    entity1: string;
+    entity2: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<{ forward: Relation; reverse: Relation }>> {
+    return safeExecute(
+      async () => {
+        // Create forward relation: entity1 -> entity2
+        const forwardResult = await this.crudService.createRelation({
+          from: options.entity1,
+          to: options.entity2,
+          type: options.type,
+          properties: options.properties,
+          userId: options.userId,
+        });
+
+        if (!forwardResult.success || !forwardResult.data) {
+          throw new Error(`Failed to create forward relation: ${forwardResult.error}`);
+        }
+
+        // Create reverse relation: entity2 -> entity1
+        const reverseResult = await this.crudService.createRelation({
+          from: options.entity2,
+          to: options.entity1,
+          type: options.type,
+          properties: options.properties,
+          userId: options.userId,
+        });
+
+        if (!reverseResult.success || !reverseResult.data) {
+          // Rollback forward relation if reverse fails
+          await this.crudService.deleteRelation(forwardResult.data.id, options.userId);
+          throw new Error(`Failed to create reverse relation: ${reverseResult.error}`);
+        }
+
+        return {
+          forward: forwardResult.data,
+          reverse: reverseResult.data,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'createSymmetricRelation',
+      }
+    );
+  }
+
+  /**
+   * Replace a relationship atomically (delete old, create new)
+   * Useful for updating relationships that shouldn't have history
+   *
+   * @example
+   * // Update primary email
+   * await relationshipService.replaceRelationship({
+   *   from: contactId,
+   *   oldTo: oldEmailId,
+   *   newTo: newEmailId,
+   *   type: 'has_email',
+   *   properties: { is_primary: true }
+   * });
+   */
+  async replaceRelationship(options: {
+    from: string;
+    oldTo: string;
+    newTo: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        // Find the old relationship
+        const existingResult = await this.crudService.queryRelations({
+          from_entity_id: options.from,
+          to_entity_id: options.oldTo,
+          relation_type: options.type,
+        });
+
+        if (!existingResult.success || !existingResult.data || existingResult.data.length === 0) {
+          throw new Error(
+            `No existing relationship found from ${options.from} to ${options.oldTo} of type ${options.type}`
+          );
+        }
+
+        const oldRelation = existingResult.data[0];
+
+        // Delete old relationship
+        await this.crudService.deleteRelation(oldRelation.id, options.userId);
+
+        // Create new relationship
+        const newResult = await this.crudService.createRelation({
+          from: options.from,
+          to: options.newTo,
+          type: options.type,
+          properties: options.properties,
+          userId: options.userId,
+        });
+
+        if (!newResult.success || !newResult.data) {
+          throw new Error(`Failed to create new relationship: ${newResult.error}`);
+        }
+
+        return newResult.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'replaceRelationship',
+      }
+    );
+  }
+
+  /**
+   * Clone a relationship to a new entity
+   * Useful when duplicating contacts or creating templates
+   *
+   * @example
+   * // Clone all emails from one contact to another
+   * const emailRels = await relationshipService.queryRelations({
+   *   from_entity_id: sourceContactId,
+   *   relation_type: 'has_email'
+   * });
+   * for (const rel of emailRels.data) {
+   *   await relationshipService.cloneRelationship(rel.id, newContactId);
+   * }
+   */
+  async cloneRelationship(
+    relationId: string,
+    newFromEntityId: string,
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        // Get the original relationship
+        const originalResult = await this.crudService.getRelation(relationId);
+
+        if (!originalResult.success || !originalResult.data) {
+          throw new Error(`Relationship ${relationId} not found`);
+        }
+
+        const original = originalResult.data;
+
+        // Create new relationship with same properties
+        const cloneResult = await this.crudService.createRelation({
+          from: newFromEntityId,
+          to: original.to_entity_id,
+          type: original.relation_type,
+          properties: { ...original.properties },
+          confidence: original.confidence,
+          source: `cloned_from_${relationId}`,
+          userId,
+        });
+
+        if (!cloneResult.success || !cloneResult.data) {
+          throw new Error(`Failed to clone relationship: ${cloneResult.error}`);
+        }
+
+        return cloneResult.data;
+      },
+      {
+        service: this.serviceName,
+        operation: 'cloneRelationship',
+      }
+    );
+  }
+
+  /**
+   * Merge relationships from multiple entities into one
+   * Useful when merging duplicate contacts
+   *
+   * @example
+   * // Merge duplicate contacts' relationships
+   * await relationshipService.mergeRelationships({
+   *   sourceEntityIds: [duplicateContact1, duplicateContact2],
+   *   targetEntityId: primaryContact,
+   *   relationTypes: ['has_email', 'has_phone', 'works_at']
+   * });
+   */
+  async mergeRelationships(options: {
+    sourceEntityIds: string[];
+    targetEntityId: string;
+    relationTypes?: (RelationType | string)[];
+    userId?: string;
+  }): Promise<ServiceResult<{ merged: number; skipped: number; errors: string[] }>> {
+    return safeExecute(
+      async () => {
+        const errors: string[] = [];
+
+        // OPTIMIZATION: Collect all relationships to check in single batch
+        interface RelationshipToMerge {
+          sourceId: string;
+          to: string;
+          type: string;
+          properties?: Record<string, any>;
+          confidence?: number;
+        }
+
+        const relationshipsToCheck: RelationshipToMerge[] = [];
+
+        // Phase 1: Collect all relationships from all source entities
+        for (const sourceId of options.sourceEntityIds) {
+          // Skip if source is same as target
+          if (sourceId === options.targetEntityId) {
+            continue;
+          }
+
+          // Get all relationships from source
+          const relationsResult = await this.crudService.getEntityRelations(sourceId, 'outgoing');
+
+          if (!relationsResult.success || !relationsResult.data) {
+            errors.push(`Failed to get relationships for ${sourceId}`);
+            continue;
+          }
+
+          // Filter by relation types if specified
+          let relations = relationsResult.data;
+          if (options.relationTypes && options.relationTypes.length > 0) {
+            relations = relations.filter((r) => options.relationTypes!.includes(r.relation_type));
+          }
+
+          // Add to batch check list
+          for (const rel of relations) {
+            relationshipsToCheck.push({
+              sourceId,
+              to: rel.to_entity_id,
+              type: rel.relation_type,
+              properties: rel.properties,
+              confidence: rel.confidence,
+            });
+          }
+        }
+
+        // Phase 2: Batch check which relationships already exist
+        const checksForBatch = relationshipsToCheck.map((rel) => ({
+          from: options.targetEntityId,
+          to: rel.to,
+          type: rel.type,
+        }));
+
+        const existingSet = await this.batchCheckRelationExists(checksForBatch);
+
+        // Phase 3: Filter out existing relationships
+        const toCreate = relationshipsToCheck.filter(
+          (rel) => !existingSet.has(`${options.targetEntityId}:${rel.to}:${rel.type}`)
+        );
+
+        const skipped = relationshipsToCheck.length - toCreate.length;
+
+        // Phase 4: Bulk insert new relationships in transaction
+        let merged = 0;
+        if (toCreate.length > 0) {
+          try {
+            const db = this.db.db;
+            const transaction = db.transaction(() => {
+              const stmt = db.prepare(`
+                INSERT INTO relations (
+                  id, from_entity_id, to_entity_id, relation_type,
+                  properties, confidence, source,
+                  is_current, created_at, created_by
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+              `);
+
+              for (const rel of toCreate) {
+                const id = uuidv4(); // Fixed: use uuidv4() instead of generateId()
+                const now = new Date().toISOString();
+
+                stmt.run(
+                  id,
+                  options.targetEntityId,
+                  rel.to,
+                  rel.type,
+                  JSON.stringify(rel.properties || {}),
+                  rel.confidence ?? 1.0,
+                  `merged_from_${rel.sourceId}`,
+                  now,
+                  options.userId || null
+                );
+
+                merged++;
+              }
+            });
+
+            transaction();
+          } catch (error) {
+            errors.push(
+              `Failed to bulk insert merged relationships: ${error instanceof Error ? error.message : String(error)}`
+            );
+          }
+        }
+
+        return { merged, skipped, errors };
+      },
+      {
+        service: this.serviceName,
+        operation: 'mergeRelationships',
+      }
+    );
+  }
+
+  /**
+   * Add email to contact
+   */
+  async addEmailToContact(
+    contactId: string,
+    emailId: string,
+    isPrimary: boolean = false
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.createRelation({
+      from: contactId,
+      to: emailId,
+      type: 'has_email',
+      properties: { is_primary: isPrimary },
+    });
+  }
+
+  /**
+   * Add phone to contact
+   */
+  async addPhoneToContact(
+    contactId: string,
+    phoneId: string,
+    phoneType: string = 'mobile'
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.createRelation({
+      from: contactId,
+      to: phoneId,
+      type: 'has_phone',
+      properties: { phone_type: phoneType },
+    });
+  }
+
+  /**
+   * Link contact to company
+   */
+  async linkContactToCompany(
+    contactId: string,
+    companyId: string,
+    role?: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.createRelation({
+      from: contactId,
+      to: companyId,
+      type: 'works_at',
+      properties: { role },
+    });
+  }
+
+  /**
+   * Update contact's company with historical tracking
+   * Marks old works_at relation as historical (past employment)
+   * Creates new works_at relation as current
+   *
+   * @param contactId - Contact entity ID
+   * @param newCompanyId - New company entity ID
+   * @param jobTitle - Job title at new company
+   * @returns Object with historical and current relations
+   */
+  async updateContactCompany(
+    contactId: string,
+    newCompanyId: string,
+    jobTitle?: string
+  ): Promise<ServiceResult<{ historical?: Relation; current: Relation }>> {
+    return safeExecute(
+      async () => {
+        // Find existing current works_at relation
+        const existingResult = await this.crudService.queryRelations({
+          from_entity_id: contactId,
+          relation_type: 'works_at',
+        });
+
+        const existingCurrent = existingResult.data?.find(
+          (r) => !r.properties?.is_current || r.properties?.is_current !== false
+        );
+
+        let historical: Relation | undefined;
+
+        // Mark old relation as historical (past employment)
+        if (existingCurrent && existingCurrent.to_entity_id !== newCompanyId) {
+          const updateResult = await this.crudService.updateRelation(existingCurrent.id, {
+            properties: {
+              ...existingCurrent.properties,
+              is_current: false,
+              end_date: new Date().toISOString(),
+            },
+            valid_to: new Date().toISOString(),
+          });
+
+          if (updateResult.data) {
+            historical = updateResult.data;
+          }
+        }
+
+        // Create new current relation
+        const currentResult = await this.crudService.createRelation({
+          from: contactId,
+          to: newCompanyId,
+          type: 'works_at',
+          properties: {
+            position: jobTitle,
+            is_current: true,
+            start_date: new Date().toISOString(),
+          },
+        });
+
+        if (!currentResult.data) {
+          throw new Error('Failed to create new works_at relation');
+        }
+
+        return {
+          historical,
+          current: currentResult.data,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'updateContactCompany',
+      }
+    );
+  }
+
+  /**
+   * Add participant to meeting
+   */
+  async addParticipantToMeeting(
+    meetingId: string,
+    contactId: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.createRelation({
+      from: contactId,
+      to: meetingId,
+      type: 'participated_in',
+      properties: { status: 'confirmed' },
+    });
+  }
+
+  /**
+   * Tag an entity
+   */
+  async tagEntity(
+    entityId: string,
+    tagId: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.createRelation({
+      from: entityId,
+      to: tagId,
+      type: 'tagged_with',
+    });
+  }
+
+  /**
+   * Batch check if relationships exist (internal helper)
+   * @private
+   */
+  private async batchCheckRelationExists(
+    checks: Array<{ from: string; to: string; type: string }>
+  ): Promise<Set<string>> {
+    if (checks.length === 0) return new Set();
+
+    const db = this.db.db;
+    const existingSet = new Set<string>();
+
+    // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)
+    const chunkSize = 300;
+
+    for (let i = 0; i < checks.length; i += chunkSize) {
+      const chunk = checks.slice(i, i + chunkSize);
+
+      // Build UNION ALL query for batch checking
+      const queries = chunk.map(() => `
+        SELECT from_entity_id, to_entity_id, relation_type
+        FROM relations
+        WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
+          AND is_current = 1 AND deleted_at IS NULL
+      `).join(' UNION ALL ');
+
+      const params = chunk.flatMap(c => [c.from, c.to, c.type]);
+      const stmt = db.prepare(queries);
+      const rows = stmt.all(...params) as any[];
+
+      // Add to set
+      for (const row of rows) {
+        existingSet.add(`${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`);
+      }
+    }
+
+    return existingSet;
+  }
+}

@@ -10,7 +10,7 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntityService, EntityType } from '../../src/services/kg/EntityService';
+import { EntityService, EntityType } from '../../src/services/kg/EntityServiceFacade';
 import { SearchService } from '../../src/services/kg/SearchService';
 import { RelationshipService } from '../../src/services/kg/RelationshipService';
 import { TestDatabaseService } from '../__mocks__/TestDatabaseService';

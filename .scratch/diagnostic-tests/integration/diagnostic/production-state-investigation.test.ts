@@ -8,7 +8,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import os from 'os';
 import { DatabaseService } from '../../../src/services/core/DatabaseService';
-import { EntityService } from '../services/kg/EntityService';
+import { EntityService } from '../services/kg/EntityServiceFacade';
 import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
 
 // Production database path

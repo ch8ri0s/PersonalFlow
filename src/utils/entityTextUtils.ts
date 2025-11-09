@@ -6,7 +6,7 @@
  * to eliminate code duplication (DRY principle)
  */
 
-import type { Entity, EntityType } from '../services/kg/EntityService';
+import type { Entity, EntityType } from '../services/kg/EntityService.types';
 
 /**
  * Convert entity to searchable text for embedding generation

@@ -27,7 +27,7 @@ import type {
 } from '../../../../src/services/kg/workflows/WorkflowExecutionService';
 import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../../../src/types/services';
-import type { Entity } from '../../../../src/services/kg/EntityService';
+import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
 
 // Helper to create mock DatabaseService
 function createDatabaseService(db: Database.Database): DatabaseService {

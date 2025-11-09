@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { DatabaseService } from '../../../src/services/DatabaseService';
-import { EntityService } from '../../../src/services/kg/EntityService';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import { EntityEmbeddingService } from '../../../src/services/kg/EntityEmbeddingService';
 import { TransformersService } from '../../../src/services/kg/TransformersService';
 import { VectorRepository } from '../../../src/repositories/VectorRepository';

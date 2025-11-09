@@ -28,7 +28,7 @@ import fs from 'fs/promises';
 import { ipcMain, BrowserWindow, app } from 'electron';
 
 // KG Services type definitions for testing
-import type { EntityService } from '../../src/services/kg/EntityService';
+import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { RelationshipService } from '../../src/services/kg/RelationshipService';
 import type { SearchService } from '../../src/services/kg/SearchService';
 import type { IntelligenceService } from '../../src/services/kg/IntelligenceService';

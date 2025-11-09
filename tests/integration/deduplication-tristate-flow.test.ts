@@ -21,7 +21,7 @@ import {
 } from 'vitest';
 import Database from 'better-sqlite3';
 import { SearchService } from '../../src/services/kg/SearchService';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../src/services/kg/RelationshipService';
 import { TransformersService } from '../../src/services/kg/intelligence/TransformersService';
 import { VectorService } from '../../src/services/kg/VectorService';

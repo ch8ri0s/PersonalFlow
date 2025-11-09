@@ -8,7 +8,7 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity, EntityType } from '../EntityService';
+import type { Entity, EntityType } from '../EntityService.types';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { ValidationError } from '../../../utils/errors';

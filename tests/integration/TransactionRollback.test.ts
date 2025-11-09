@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { DatabaseService } from '../../src/types/services';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../src/services/kg/RelationshipService';
 import { SearchService } from '../../src/services/kg/SearchService';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';

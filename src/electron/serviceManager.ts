@@ -13,7 +13,7 @@ import { MainDatabaseService } from '../main/db/MainDatabaseService';
 import { paths } from './appSetup';
 
 // Import ONLY the 7 core KG services
-import { EntityService } from '../services/kg/EntityService';
+import type { EntityService } from '../services/kg/EntityService.types';
 import { EntityServiceFacade } from '../services/kg/EntityServiceFacade';
 import { EntityQueryBuilder } from '../services/kg/query/EntityQueryBuilder';
 import { EntityValidationService } from '../services/kg/validation/EntityValidationService';
@@ -21,9 +21,12 @@ import { EntityCacheService } from '../services/kg/cache/EntityCacheService';
 import { EntityCRUDService } from '../services/kg/crud/EntityCRUDService';
 import { EntityBatchService } from '../services/kg/batch/EntityBatchService';
 import { ContactListService } from '../services/kg/contacts/ContactListService';
-import { RelationshipService } from '../services/kg/RelationshipService';
-import { SearchService } from '../services/kg/SearchService';
-import { IntelligenceService } from '../services/kg/IntelligenceService';
+import { RelationshipServiceFacade } from '../services/kg/RelationshipServiceFacade';
+import type { RelationshipService } from '../services/kg/RelationshipService.types';
+import { SearchServiceFacade } from '../services/kg/SearchServiceFacade';
+import type { SearchService } from '../services/kg/SearchService.types';
+import { IntelligenceServiceFacade } from '../services/kg/IntelligenceServiceFacade';
+import type { IntelligenceService } from '../services/kg/IntelligenceService.types';
 import { WorkflowService } from '../services/kg/WorkflowService';
 import { SettingsService } from '../services/kg/SettingsService';
 import { UserService } from '../services/kg/UserService';
@@ -53,6 +56,9 @@ import { StructuredOutputValidator } from '../services/kg/StructuredOutputValida
 import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
 import { RepositoryManager } from '../repositories/RepositoryManager';
 import { PlatformChecker } from '../utils/PlatformChecker';
+
+// AI Provider Abstraction Layer
+import { AIProviderManager } from '../services/ai/AIProviderManager';
 
 import path from 'path';
 import { initializeAIConfig } from '../config/ai.config';
@@ -150,14 +156,17 @@ async function initializeCoreKgServices(db: MainDatabaseService): Promise<{
   logger.info('✓ EntityServiceFacade initialized (backward compatible with EntityService)');
   logger.info('✓ EntityService refactoring complete: 1 monolithic → 6 specialized services');
 
-  const kgRelationshipService = new RelationshipService(db as any);
+  // Phase 6: Initialize RelationshipServiceFacade with all dependencies
+  const kgRelationshipService = new RelationshipServiceFacade(db as any) as unknown as RelationshipService;
   await kgRelationshipService.initialize();
-  logger.info('RelationshipService initialized');
+  logger.info('✓ RelationshipServiceFacade initialized (backward compatible with RelationshipService)');
+  logger.info('✓ RelationshipService refactoring complete: 1 monolithic → 4 specialized services');
 
-  // SearchService will be initialized later with TransformersService and VectorRepository
-  const kgSearchService = new SearchService(db as any);
+  // Phase 7: Initialize SearchServiceFacade with all dependencies
+  const kgSearchService = new SearchServiceFacade(db as any) as unknown as SearchService;
   await kgSearchService.initialize();
-  logger.info('SearchService initialized');
+  logger.info('✓ SearchServiceFacade initialized (backward compatible with SearchService)');
+  logger.info('✓ SearchService refactoring complete: 1 monolithic → 5 specialized services');
 
   return { kgEntityService, kgRelationshipService, kgSearchService };
 }
@@ -174,6 +183,7 @@ async function initializeIntelligenceServices(
   structuredOutputValidator: StructuredOutputValidator
 ): Promise<{
   transformersService: TransformersService;
+  aiProviderManager: AIProviderManager;
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceService;
   repositoryManager: RepositoryManager;
@@ -187,6 +197,15 @@ async function initializeIntelligenceServices(
   });
   await transformersService.initialize();
   logger.info('TransformersService initialized with upgraded Flan-T5-base model');
+
+  // Phase 7.5: Initialize AIProviderManager for provider abstraction
+  const aiProviderManager = new AIProviderManager(db as any, {
+    preferredProvider: 'auto', // Auto-detect Ollama, fallback to Transformers
+    enableFallback: true,
+  });
+  await aiProviderManager.initialize();
+  logger.info('✓ AIProviderManager initialized (auto: Ollama → Transformers fallback)');
+  logger.info(`✓ Active AI provider: ${aiProviderManager.getActiveProvider()}`);
 
   // Initialize RepositoryManager to access VectorRepository and EntityRepository
   const repositoryManager = new RepositoryManager(db as any);
@@ -206,19 +225,22 @@ async function initializeIntelligenceServices(
   await entityEmbeddingService.initialize();
   logger.info('EntityEmbeddingService initialized' + (vectorRepository ? ' with vector search support' : ''));
 
-  const kgIntelligenceService = new IntelligenceService(
+  // Phase 8: Initialize IntelligenceServiceFacade with AIProviderManager
+  const kgIntelligenceService = new IntelligenceServiceFacade(
     db as any,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
-    transformersService,
+    aiProviderManager,        // Use AIProviderManager instead of TransformersService
     htmlParserService,
     structuredOutputValidator
-  );
+  ) as unknown as IntelligenceService;
   await kgIntelligenceService.initialize();
-  logger.info('IntelligenceService initialized');
+  logger.info('✓ IntelligenceServiceFacade initialized with AIProviderManager');
+  logger.info('✓ IntelligenceService refactoring complete: 1 monolithic → 5 specialized services');
+  logger.info('✓ AI provider abstraction active: supports Ollama + Transformers.js with fallback');
 
-  return { transformersService, entityEmbeddingService, kgIntelligenceService, repositoryManager };
+  return { transformersService, aiProviderManager, entityEmbeddingService, kgIntelligenceService, repositoryManager };
 }
 
 /**

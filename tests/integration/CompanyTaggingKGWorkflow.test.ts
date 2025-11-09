@@ -8,7 +8,7 @@ import { CompanyWorkflowOrchestrator } from '../../src/services/company/CompanyW
 import { CompanyServiceFacade } from '../../src/services/company/CompanyServiceFacade';
 import { TagWorkflowOrchestrator } from '../../src/services/tag/TagWorkflowOrchestrator';
 import { TagServiceFacade } from '../../src/services/tag/TagServiceFacade';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipService } from '../../src/services/kg/RelationshipService';
 import { SearchService } from '../../src/services/kg/SearchService';
 import { CompanyService } from '../../src/services/company/CompanyService';

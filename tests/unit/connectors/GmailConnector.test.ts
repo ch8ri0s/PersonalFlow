@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GmailConnector } from '../../../src/services/kg/integrations/connectors/GmailConnector';
-import type { EntityService } from '../../../src/services/kg/EntityService';
+import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
 
 // Mock services

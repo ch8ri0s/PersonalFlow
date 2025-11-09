@@ -6,7 +6,7 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
-import type { Entity } from './EntityService';
+import type { Entity } from './EntityService.types';
 import { entityToSearchableText } from '../../utils/entityTextUtils';
 
 export interface TransformersConfig {

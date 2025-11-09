@@ -7,7 +7,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
-import type { Entity } from '../EntityService';
+import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';

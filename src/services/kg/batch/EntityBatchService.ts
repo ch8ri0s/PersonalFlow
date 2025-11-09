@@ -7,7 +7,7 @@ import type {
   EntityType,
   CreateEntityOptions,
   UpdateEntityOptions,
-} from '../EntityService';
+} from '../EntityService.types';
 import { ValidationService } from '../ValidationService';
 
 export interface BatchCreateResult {

@@ -15,7 +15,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { IntelligenceService } from '../../../../src/services/kg/IntelligenceService';
-import { EntityService } from '../../../../src/services/kg/EntityService';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import {
   COMPANY_EXTRACTION_TEST_DATA,

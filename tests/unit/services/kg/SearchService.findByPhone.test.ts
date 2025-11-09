@@ -9,9 +9,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { SearchService } from '../../../../src/services/kg/SearchService';
-import { EntityService } from '../../../../src/services/kg/EntityService';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import { MainDatabaseService } from '../../../../src/main/db/MainDatabaseService';
-import type { Entity } from '../../../../src/services/kg/EntityService';
+import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
 import fs from 'fs';
 import path from 'path';
 

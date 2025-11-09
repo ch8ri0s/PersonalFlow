@@ -13,7 +13,7 @@ import {
   AppleContactsSyncAgentOrchestrator,
 } from '../../../../../src/services/kg/agents/AppleContactsSyncAgent';
 import type { AppleContact } from '../../../../../src/services/kg/integrations/AppleContactsSyncService';
-import type { Entity } from '../../../../../src/services/kg/EntityService';
+import type { Entity } from '../../../../../src/services/kg/EntityServiceFacade';
 
 describe('ContactValidationAgent', () => {
   let agent: ContactValidationAgent;

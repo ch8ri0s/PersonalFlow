@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { GmailService } from '../../src/services/kg/integrations/GmailService';
-import { EntityService } from '../../src/services/kg/EntityService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import { SettingsService } from '../../src/services/kg/SettingsService';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
 import Database from 'better-sqlite3';

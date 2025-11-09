@@ -72,23 +72,20 @@ export class PostHogService {
         properties: { consent_type: 'posthog_analytics' }
       });
 
-      if (!consents.success || !consents.data || consents.data.length === 0) {
+      if (!consents.success || !consents.data || consents.data.entities.length === 0) {
         // Create consent entity
-        await this.entityService.createEntity({
-          type: 'Consent',
-          data: {
-            consent_type: 'posthog_analytics',
-            granted: true,
-            purpose: 'Privacy-compliant analytics and product improvement',
-            data_categories: ['usage_analytics', 'feature_usage', 'performance_metrics'],
-            granted_at: new Date(),
-            revocable: true,
-            integration_name: 'PostHog',
-            auto_granted: true, // Auto-granted based on API key presence
-            notice: 'PostHog analytics enabled for product improvement',
-            privacy_policy: 'https://posthog.com/privacy'
-          }
-        } as any);
+        await this.entityService.createEntity('Consent', {
+          consent_type: 'posthog_analytics',
+          granted: true,
+          purpose: 'Privacy-compliant analytics and product improvement',
+          data_categories: ['usage_analytics', 'feature_usage', 'performance_metrics'],
+          granted_at: new Date(),
+          revocable: true,
+          integration_name: 'PostHog',
+          auto_granted: true, // Auto-granted based on API key presence
+          notice: 'PostHog analytics enabled for product improvement',
+          privacy_policy: 'https://posthog.com/privacy'
+        });
         logger.info('Created PostHog analytics consent entity');
         this.loggingStartedAt = new Date();
         logger.info(`PostHog logging started at: ${this.loggingStartedAt.toISOString()}`);
@@ -112,16 +109,13 @@ export class PostHogService {
         properties: { consent_type: 'posthog_analytics', granted: true }
       });
 
-      if (consents.success && consents.data && consents.data.length > 0) {
-        for (const consent of consents.data) {
-          await this.entityService.updateEntity({
-            id: consent.id,
-            data: {
-              granted: false,
-              revoked_at: new Date(),
-              revoked_reason: 'User disabled PostHog analytics'
-            }
-          } as any);
+      if (consents.success && consents.data && consents.data.entities.length > 0) {
+        for (const consent of consents.data.entities) {
+          await this.entityService.updateEntity(consent.id, {
+            granted: false,
+            revoked_at: new Date(),
+            revoked_reason: 'User disabled PostHog analytics'
+          });
         }
       }
 
@@ -149,7 +143,7 @@ export class PostHogService {
         properties: { consent_type: 'posthog_analytics', granted: true }
       });
 
-      return !!(consents.success && consents.data && consents.data.length > 0);
+      return !!(consents.success && consents.data && consents.data.entities.length > 0);
     } catch (error) {
       logger.error('Failed to check PostHog consent:', error as any);
       return false;

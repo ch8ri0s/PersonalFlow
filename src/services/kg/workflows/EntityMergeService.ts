@@ -203,7 +203,7 @@ export class EntityMergeService extends BaseService {
     strategy: 'properties' | 'confidence' | 'manual',
     customProperties?: Record<string, any>
   ): Record<string, any> {
-    let merged = { ...primary.properties };
+    let merged = { ...(primary.properties || {}) };
 
     // Apply custom properties first (highest priority)
     if (customProperties) {
@@ -211,7 +211,8 @@ export class EntityMergeService extends BaseService {
     }
 
     for (const duplicate of duplicates) {
-      for (const [key, value] of Object.entries(duplicate.properties)) {
+      const dupProps = duplicate.properties || {};
+      for (const [key, value] of Object.entries(dupProps)) {
         if (strategy === 'properties') {
           // Keep non-empty values, prefer primary unless empty
           if (value && (!merged[key] || merged[key] === '')) {

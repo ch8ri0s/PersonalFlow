@@ -46,10 +46,11 @@ export class ContactRelationService extends BaseService {
     userId?: string
   ): Promise<Relation[]> {
     const createdRelations: Relation[] = [];
+    const props = contact.properties || {};
 
     // Email relationships
-    if (contact.properties.emails && Array.isArray(contact.properties.emails)) {
-      for (const emailData of contact.properties.emails) {
+    if (props.emails && Array.isArray(props.emails)) {
+      for (const emailData of props.emails) {
         // Create or find Email entity
         let emailEntity: Entity;
         const existingEmailResult = await this.searchService.findByEmail(
@@ -132,11 +133,11 @@ export class ContactRelationService extends BaseService {
 
     // Single email (for backward compatibility)
     if (
-      contact.properties.email &&
-      typeof contact.properties.email === 'string'
+      props.email &&
+      typeof props.email === 'string'
     ) {
       const existingEmailResult = await this.searchService.findByEmail(
-        contact.properties.email
+        props.email
       );
       let emailEntity: Entity;
 
@@ -146,7 +147,7 @@ export class ContactRelationService extends BaseService {
         const emailResult = await this.entityService.createEntity({
           type: 'Email',
           data: {
-            address: contact.properties.email,
+            address: props.email,
             type: 'work',
             is_verified: false,
           },
@@ -160,7 +161,7 @@ export class ContactRelationService extends BaseService {
             'Failed to create email entity for single email during contact creation',
             {
               contactId: contact.id,
-              emailAddress: contact.properties.email,
+              emailAddress: props.email,
               operation: 'createContactRelations',
               error: emailResult.error,
             }
@@ -169,7 +170,7 @@ export class ContactRelationService extends BaseService {
             `Failed to create email entity for single email: ${emailResult.error || 'Unknown error'}`,
             {
               contactId: contact.id,
-              emailAddress: contact.properties.email,
+              emailAddress: props.email,
               operation: 'createContactRelations',
             }
           );
@@ -192,7 +193,7 @@ export class ContactRelationService extends BaseService {
           {
             contactId: contact.id,
             emailEntityId: emailEntity.id,
-            emailAddress: contact.properties.email,
+            emailAddress: props.email,
             operation: 'createContactRelations',
             error: relationResult.error,
           }
@@ -209,8 +210,8 @@ export class ContactRelationService extends BaseService {
     }
 
     // Phone relationships
-    if (contact.properties.phones && Array.isArray(contact.properties.phones)) {
-      for (const phoneData of contact.properties.phones) {
+    if (props.phones && Array.isArray(props.phones)) {
+      for (const phoneData of props.phones) {
         const phoneResult = await this.entityService.createEntity({
           type: 'Phone',
           data: {
@@ -280,13 +281,13 @@ export class ContactRelationService extends BaseService {
 
     // Single phone (for backward compatibility)
     if (
-      contact.properties.phone &&
-      typeof contact.properties.phone === 'string'
+      props.phone &&
+      typeof props.phone === 'string'
     ) {
       const phoneResult = await this.entityService.createEntity({
         type: 'Phone',
         data: {
-          number: contact.properties.phone,
+          number: props.phone,
           type: 'work',
         },
         userId,
@@ -309,7 +310,7 @@ export class ContactRelationService extends BaseService {
             {
               contactId: contact.id,
               phoneEntityId: phoneResult.data.id,
-              phoneNumber: contact.properties.phone,
+              phoneNumber: props.phone,
               operation: 'createContactRelations',
               error: relationResult.error,
             }
@@ -328,7 +329,7 @@ export class ContactRelationService extends BaseService {
           'Failed to create single phone entity during contact creation',
           {
             contactId: contact.id,
-            phoneNumber: contact.properties.phone,
+            phoneNumber: props.phone,
             operation: 'createContactRelations',
             error: phoneResult.error,
           }
@@ -337,7 +338,7 @@ export class ContactRelationService extends BaseService {
           `Failed to create single phone entity: ${phoneResult.error || 'Unknown error'}`,
           {
             contactId: contact.id,
-            phoneNumber: contact.properties.phone,
+            phoneNumber: props.phone,
             operation: 'createContactRelations',
           }
         );
@@ -346,10 +347,10 @@ export class ContactRelationService extends BaseService {
 
     // Video account relationships (if provided in video_accounts array)
     if (
-      contact.properties.video_accounts &&
-      Array.isArray(contact.properties.video_accounts)
+      props.video_accounts &&
+      Array.isArray(props.video_accounts)
     ) {
-      for (const videoData of contact.properties.video_accounts) {
+      for (const videoData of props.video_accounts) {
         // Create VideoConferenceAccount entity
         const videoResult = await this.entityService.createEntity({
           type: 'VideoConferenceAccount',
@@ -424,19 +425,19 @@ export class ContactRelationService extends BaseService {
 
     // Meeting relationships (legacy support for meetingIds array)
     if (
-      contact.properties.meetingIds &&
-      Array.isArray(contact.properties.meetingIds)
+      props.meetingIds &&
+      Array.isArray(props.meetingIds)
     ) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      for (const _meetingData of contact.properties.meetingIds) {
+      for (const _meetingData of props.meetingIds) {
         // Assume meeting entities already exist
         // Create relationship to existing meeting
       }
     }
 
     // Tag relationships
-    if (contact.properties.tags && Array.isArray(contact.properties.tags)) {
-      for (const tagName of contact.properties.tags) {
+    if (props.tags && Array.isArray(props.tags)) {
+      for (const tagName of props.tags) {
         // Find or create tag with EXACT name matching
         const tagSearch = await this.searchService.searchByName(tagName, 'Tag');
 
@@ -444,9 +445,11 @@ export class ContactRelationService extends BaseService {
         if (tagSearch.data && tagSearch.data.length > 0) {
           // Filter for exact matches (case-insensitive) to prevent wrong tag reuse
           const exactMatches = tagSearch.data.filter(
-            (tag: Entity) =>
-              tag.properties.name?.toLowerCase().trim() ===
-              tagName.toLowerCase().trim()
+            (tag: Entity) => {
+              const tagProps = tag.properties || {};
+              return tagProps.name?.toLowerCase().trim() ===
+                tagName.toLowerCase().trim();
+            }
           );
 
           if (exactMatches.length > 0) {
@@ -521,13 +524,13 @@ export class ContactRelationService extends BaseService {
     let extractedCompanyDomain: string | null = null;
     let companySuggestions: Entity[] = [];
 
-    if (!contact.properties.company) {
+    if (!props.company) {
       // Try to extract company from primary email
       const primaryEmail =
-        contact.properties.emails?.find((e: any) => e.isPrimary || e.is_primary)
+        props.emails?.find((e: any) => e.isPrimary || e.is_primary)
           ?.value ||
-        contact.properties.emails?.[0]?.value ||
-        contact.properties.email;
+        props.emails?.[0]?.value ||
+        props.email;
 
       if (primaryEmail && typeof primaryEmail === 'string') {
         const emailParts = primaryEmail.split('@');
@@ -560,11 +563,11 @@ export class ContactRelationService extends BaseService {
     const companyRelation = await this.createCompanyRelation(
       contact,
       {
-        company_id: contact.properties.company_id,
-        company: contact.properties.company,
-        job_title: contact.properties.job_title,
-        industry: contact.properties.industry,
-        start_date: contact.properties.start_date,
+        company_id: props.company_id,
+        company: props.company,
+        job_title: props.job_title,
+        industry: props.industry,
+        start_date: props.start_date,
       },
       userId
     );

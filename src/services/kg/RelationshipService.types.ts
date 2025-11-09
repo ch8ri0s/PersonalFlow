@@ -118,3 +118,67 @@ export interface NetworkTraversalOptions {
   entityTypes?: string[]; // Filter by specific entity types
   includeMetadata?: boolean; // Include path and depth info
 }
+
+// Re-export ServiceResult for convenience
+export type { ServiceResult } from '../../types/services';
+
+/**
+ * RelationshipService Interface
+ *
+ * This interface defines all public methods of RelationshipService/RelationshipServiceFacade.
+ * Import this for type annotations.
+ */
+export interface RelationshipService {
+  // Initialization
+  initialize(): Promise<void>;
+  isInitialized(): boolean;
+
+  // CRUD operations
+  createRelation(
+    from: string,
+    to: string,
+    type: RelationType | string,
+    properties?: Record<string, any>,
+    userId?: string
+  ): Promise<ServiceResult<Relation>>;
+  getRelation(id: string): Promise<ServiceResult<Relation | null>>;
+  updateRelation(id: string, updates: Record<string, any>): Promise<ServiceResult<Relation>>;
+  deleteRelation(id: string): Promise<ServiceResult<boolean>>;
+
+  // Query operations
+  queryRelations(options: QueryRelationOptions): Promise<ServiceResult<Relation[]>>;
+  getEntityRelations(entityId: string, options?: Partial<QueryRelationOptions>): Promise<ServiceResult<Relation[]>>;
+  relationExists(from: string, to: string, type: RelationType | string): Promise<boolean>;
+
+  // Network operations
+  traverseRelations(startId: string, depth: number, options?: NetworkTraversalOptions): Promise<ServiceResult<any[]>>;
+  getNetwork(options: NetworkQueryOptions): Promise<ServiceResult<NetworkGraph>>;
+  getNetworkGraph(entityId: string, depth?: number, options?: NetworkTraversalOptions): Promise<ServiceResult<NetworkGraph>>;
+  getEntityNetwork(entityId: string, depth?: number): Promise<ServiceResult<any>>;
+  findPath(fromId: string, toId: string, maxDepth?: number): Promise<ServiceResult<string[]>>;
+
+  // Helper operations
+  createSymmetricRelation(options: any): Promise<ServiceResult<Relation[]>>;
+  replaceRelationship(options: any): Promise<ServiceResult<Relation>>;
+  cloneRelationship(relationId: string, newFromEntityId: string): Promise<ServiceResult<Relation>>;
+  mergeRelationships(options: any): Promise<ServiceResult<any>>;
+
+  // Contact helper methods
+  addEmailToContact(contactId: string, email: string, emailType?: string, userId?: string): Promise<ServiceResult<Relation>>;
+  addPhoneToContact(contactId: string, phone: string, phoneType?: string, userId?: string): Promise<ServiceResult<Relation>>;
+  linkContactToCompany(contactId: string, companyId: string, jobTitle?: string, userId?: string): Promise<ServiceResult<Relation>>;
+  addParticipantToMeeting(meetingId: string, participantId: string, userId?: string): Promise<ServiceResult<Relation>>;
+  tagEntity(entityId: string, tagId: string, userId?: string): Promise<ServiceResult<Relation>>;
+
+  // Statistics and analysis
+  getRelationshipStats(entityId: string): Promise<ServiceResult<any>>;
+  findOrphanedEntities(entityType?: string): Promise<ServiceResult<any[]>>;
+  findCommonConnections(entity1Id: string, entity2Id: string, relationTypes?: string[]): Promise<ServiceResult<any[]>>;
+
+  // Batch operations
+  getBatchRelationships(relationIds: string[]): Promise<ServiceResult<Relation[]>>;
+
+  // Validation and events
+  setValidationEnabled(enabled: boolean): void;
+  setEventsEnabled(enabled: boolean): void;
+}

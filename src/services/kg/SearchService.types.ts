@@ -93,3 +93,44 @@ export interface CompanyDashboardItem {
   created_at: string;
   updated_at: string;
 }
+
+/**
+ * SearchService Interface
+ *
+ * This interface defines all public methods of SearchService/SearchServiceFacade.
+ * Import this for type annotations.
+ */
+export interface SearchService {
+  // Initialization
+  initialize(): Promise<void>;
+  isInitialized(): boolean;
+
+  // Full-text search
+  fullTextSearch(query: string, options?: SearchOptions): Promise<ServiceResult<SearchResult[]>>;
+
+  // Semantic search
+  semanticSearch(query: string, options?: SemanticSearchOptions): Promise<ServiceResult<SearchResult[]>>;
+  vectorSemanticSearch(embedding: Float32Array, options?: any): Promise<ServiceResult<SearchResult[]>>;
+
+  // Entity search
+  search(query: string, options?: SearchOptions): Promise<ServiceResult<Entity[]>>;
+  searchEntities(query: string, options?: SearchOptions): Promise<ServiceResult<Entity[]>>;
+  searchByName(name: string, entityType?: EntityType): Promise<ServiceResult<Entity[]>>;
+  findByProperty(entityType: EntityType, property: string, value: any): Promise<ServiceResult<Entity[]>>;
+  findByEmail(email: string): Promise<ServiceResult<Entity | null>>;
+  findByPhone(phone: string): Promise<ServiceResult<Entity | null>>;
+  findCompanyByDomain(domain: string): Promise<ServiceResult<Entity | null>>;
+
+  // Duplicate detection
+  findDuplicates(options: DuplicateSearchOptions): Promise<ServiceResult<SearchResult[]>>;
+  findDuplicateContacts(contactData: Record<string, any>): Promise<ServiceResult<SearchResult[]>>;
+  findVectorDuplicates(entityId: string, threshold?: number): Promise<ServiceResult<SearchResult[]>>;
+
+  // Network search
+  getEntityNetwork(entityId: string, depth?: number): Promise<ServiceResult<EntityNetwork>>;
+  getNetworkStats(entityId: string): Promise<ServiceResult<any>>;
+  findPath(fromId: string, toId: string, maxDepth?: number): Promise<ServiceResult<string[]>>;
+
+  // Dashboard and aggregations
+  getCompanyDashboard(options?: CompanyDashboardOptions): Promise<ServiceResult<CompanyDashboardItem[]>>;
+}

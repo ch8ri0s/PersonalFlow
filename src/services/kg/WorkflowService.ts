@@ -199,8 +199,8 @@ export class WorkflowService extends BaseService {
 
       // Merge properties based on strategy
       const mergedProperties = this.mergeProperties(
-        primary.properties,
-        duplicates,
+        primary.properties || {},
+        duplicates.filter(d => d.properties !== null) as Array<{ properties: Record<string, any> }>,
         merge_strategy
       );
       const conflictsResolved: Array<{
@@ -620,10 +620,10 @@ export class WorkflowService extends BaseService {
 
         // Create email relations (support for multiple emails)
         if (
-          contact.properties.emails &&
-          Array.isArray(contact.properties.emails)
+          contact.properties?.emails &&
+          Array.isArray(contact.properties?.emails)
         ) {
-          for (const emailData of contact.properties.emails) {
+          for (const emailData of contact.properties?.emails) {
             const emailResult = await this.entityService.createEntity(
               {
                 type: 'Email' as EntityType,
@@ -660,11 +660,11 @@ export class WorkflowService extends BaseService {
           }
         }
         // Legacy single email support
-        else if (contact.properties.email) {
+        else if (contact.properties?.email) {
           const emailResult = await this.entityService.createEntity(
             {
               type: 'Email' as EntityType,
-              data: { address: contact.properties.email },
+              data: { address: contact.properties?.email },
               userId,
             },
             {
@@ -694,10 +694,10 @@ export class WorkflowService extends BaseService {
 
         // Create phone relations (support for multiple phones)
         if (
-          contact.properties.phones &&
-          Array.isArray(contact.properties.phones)
+          contact.properties?.phones &&
+          Array.isArray(contact.properties?.phones)
         ) {
-          for (const phoneData of contact.properties.phones) {
+          for (const phoneData of contact.properties?.phones) {
             const phoneResult = await this.entityService.createEntity({
               type: 'Phone' as EntityType,
               data: {
@@ -729,10 +729,10 @@ export class WorkflowService extends BaseService {
           }
         }
         // Legacy single phone support
-        else if (contact.properties.phone) {
+        else if (contact.properties?.phone) {
           const phoneResult = await this.entityService.createEntity({
             type: 'Phone' as EntityType,
-            data: { number: contact.properties.phone },
+            data: { number: contact.properties?.phone },
             userId,
           });
 
@@ -751,11 +751,11 @@ export class WorkflowService extends BaseService {
 
         // Create meeting ID relations (video conference platforms)
         if (
-          contact.properties.meetingIds &&
-          Array.isArray(contact.properties.meetingIds)
+          contact.properties?.meetingIds &&
+          Array.isArray(contact.properties?.meetingIds)
         ) {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          for (const _meetingData of contact.properties.meetingIds) {
+          for (const _meetingData of contact.properties?.meetingIds) {
             // Store meeting IDs as properties on the contact entity directly
             // (Meeting entities are for actual scheduled meetings, not recurring IDs)
             // This is metadata, not a separate entity
@@ -764,8 +764,8 @@ export class WorkflowService extends BaseService {
         }
 
         // Create tag relations
-        if (contact.properties.tags && Array.isArray(contact.properties.tags)) {
-          for (const tagName of contact.properties.tags) {
+        if (contact.properties?.tags && Array.isArray(contact.properties?.tags)) {
+          for (const tagName of contact.properties?.tags) {
             // Search for existing tag or create new one
             const tagSearch = await this.searchService.search({
               query: tagName,
@@ -810,10 +810,10 @@ export class WorkflowService extends BaseService {
         }
 
         // Create company relations
-        if (contact.properties.company) {
+        if (contact.properties?.company) {
           // Search for existing company or create new one
           const companySearch = await this.searchService.search({
-            query: contact.properties.company,
+            query: contact.properties?.company,
             entity_types: ['Company'],
             limit: 1,
           });
@@ -826,8 +826,8 @@ export class WorkflowService extends BaseService {
             const companyResult = await this.entityService.createEntity({
               type: 'Company' as EntityType,
               data: {
-                name: contact.properties.company,
-                company_name: contact.properties.company,
+                name: contact.properties?.company,
+                company_name: contact.properties?.company,
               },
               userId,
             });
@@ -843,7 +843,7 @@ export class WorkflowService extends BaseService {
             await this.relationshipService.linkContactToCompany(
               contact.id,
               companyId,
-              contact.properties.jobTitle || contact.properties.job_title
+              contact.properties?.jobTitle || contact.properties?.job_title
             );
 
           if (relationResult.data) {

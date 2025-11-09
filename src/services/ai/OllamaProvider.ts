@@ -4,7 +4,7 @@
  */
 
 import type { DatabaseService } from '../../types/services';
-import type { Entity } from '../kg/EntityService';
+import type { Entity } from '../kg/EntityService.types';
 import type {
   AIProvider,
   Message,
@@ -164,8 +164,11 @@ Respond with ONLY valid JSON, no additional text.`;
         type: extracted.type,
         name: extracted.name,
         properties: extracted.properties || {},
-        is_current: true,
-        created_at: new Date(),
+        is_current: 1,
+        confidence: 1.0,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        deleted_at: null,
       }));
     } catch (error: any) {
       // Return empty array on error instead of throwing

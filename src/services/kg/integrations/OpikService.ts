@@ -121,22 +121,19 @@ export class OpikService {
         properties: { consent_type: 'opik_observability' }
       });
 
-      if (!consents.success || !consents.data || consents.data.length === 0) {
+      if (!consents.success || !consents.data || consents.data.entities.length === 0) {
         // Create consent entity
-        await this.entityService.createEntity({
-          type: 'Consent',
-          data: {
-            consent_type: 'opik_observability',
-            granted: true,
-            purpose: 'LLM observability and performance monitoring',
-            data_categories: ['performance_metrics', 'llm_traces', 'system_telemetry'],
-            granted_at: new Date(),
-            revocable: true,
-            integration_name: 'Opik',
-            auto_granted: true, // Auto-granted based on API key presence
-            notice: 'Opik observability enabled for development and debugging'
-          }
-        } as any);
+        await this.entityService.createEntity('Consent', {
+          consent_type: 'opik_observability',
+          granted: true,
+          purpose: 'LLM observability and performance monitoring',
+          data_categories: ['performance_metrics', 'llm_traces', 'system_telemetry'],
+          granted_at: new Date(),
+          revocable: true,
+          integration_name: 'Opik',
+          auto_granted: true, // Auto-granted based on API key presence
+          notice: 'Opik observability enabled for development and debugging'
+        });
         logger.info('Created Opik observability consent entity');
         this.loggingStartedAt = new Date();
         logger.info(`Opik logging started at: ${this.loggingStartedAt.toISOString()}`);
@@ -160,15 +157,12 @@ export class OpikService {
         properties: { consent_type: 'opik_observability', granted: true }
       });
 
-      if (consents.success && consents.data && consents.data.length > 0) {
-        for (const consent of consents.data) {
-          await this.entityService.updateEntity({
-            id: consent.id,
-            data: {
-              granted: false,
-              revoked_at: new Date(),
-              revoked_reason: 'User disabled Opik observability'
-            }
+      if (consents.success && consents.data && consents.data.entities.length > 0) {
+        for (const consent of consents.data.entities) {
+          await this.entityService.updateEntity(consent.id, {
+            granted: false,
+            revoked_at: new Date(),
+            revoked_reason: 'User disabled Opik observability'
           });
         }
       }
@@ -533,7 +527,7 @@ export class OpikService {
         properties: { consent_type: 'opik_observability', granted: true }
       });
 
-      return !!(consents.success && consents.data && consents.data.length > 0);
+      return !!(consents.success && consents.data && consents.data.entities.length > 0);
     } catch (error) {
       logger.error('Failed to check Opik consent:', error as any);
       return false;

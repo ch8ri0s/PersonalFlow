@@ -101,16 +101,17 @@ export class EntityCRUDService extends BaseService {
       id: row.id,
       type: row.type,
       name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
+      properties: row.properties ? JSON.parse(row.properties) : null,
       embedding: row.embedding,
       confidence: row.confidence,
       source: row.source,
       encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+      valid_from: row.valid_from || undefined,
+      valid_to: row.valid_to || undefined,
+      is_current: row.is_current,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
     };
@@ -194,9 +195,10 @@ export class EntityCRUDService extends BaseService {
           properties: validatedData,
           confidence: options.confidence || 1.0,
           source: options.source || 'manual',
-          is_current: true,
-          created_at: now,
-          updated_at: now,
+          is_current: 1,
+          created_at: now.toISOString(),
+          updated_at: now.toISOString(),
+          deleted_at: null,
           created_by: options.userId || undefined,
           updated_by: options.userId || undefined,
         };
@@ -219,9 +221,9 @@ export class EntityCRUDService extends BaseService {
           JSON.stringify(entity.properties),
           entity.confidence,
           entity.source,
-          entity.is_current ? 1 : 0,
-          entity.created_at?.toISOString() || new Date().toISOString(),
-          entity.updated_at?.toISOString() || new Date().toISOString(),
+          entity.is_current,
+          entity.created_at,
+          entity.updated_at,
           entity.created_by ?? null,
           entity.updated_by ?? null
         );
@@ -360,8 +362,8 @@ export class EntityCRUDService extends BaseService {
 
         // 2. Deep merge updated data with existing properties
         const updatedData = options.data
-          ? this.mergeEntityData(existing.properties, options.data)
-          : existing.properties;
+          ? this.mergeEntityData(existing.properties || {}, options.data)
+          : (existing.properties || {});
 
         // 3. Validate FINAL merged data BEFORE transaction
         const validationResult = await this.validationService.validateEntity(

@@ -152,7 +152,8 @@ export class InsightsService extends BaseService {
               r.relation_type === 'has_social_profile' ||
               r.properties?.platform
           );
-          if (socialRelations.length === 0 && entity.properties.company) {
+          const entityProps = entity.properties || {};
+          if (socialRelations.length === 0 && entityProps.company) {
             insights.push({
               entity_id,
               insight_type: 'preference',
@@ -199,12 +200,13 @@ export class InsightsService extends BaseService {
           }
 
           // Check for company details completeness
-          const hasWebsite = !!entity.properties.website;
-          const hasIndustry = !!entity.properties.industry;
-          const hasSize = !!entity.properties.size || !!entity.properties.employee_count;
+          const props = entity.properties || {};
+          const hasWebsite = !!props.website;
+          const hasIndustry = !!props.industry;
+          const hasSize = !!props.size || !!props.employee_count;
 
           if (!hasWebsite || !hasIndustry || !hasSize) {
-            const missingFields = [];
+            const missingFields: string[] = [];
             if (!hasWebsite) missingFields.push('website');
             if (!hasIndustry) missingFields.push('industry');
             if (!hasSize) missingFields.push('company size');
@@ -226,8 +228,9 @@ export class InsightsService extends BaseService {
 
         // Check for data completeness
         const requiredFields = this.getRequiredFieldsForEntity(entity.type);
+        const entityProperties = entity.properties || {};
         const missingFields = requiredFields.filter(
-          (field) => !entity.properties[field]
+          (field) => !entityProperties[field]
         );
 
         if (missingFields.length > 0) {

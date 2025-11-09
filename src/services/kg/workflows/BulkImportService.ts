@@ -440,13 +440,13 @@ export class BulkImportService extends BaseService {
 
       if (entity.type === 'Contact') {
         // Create email relations
-        if (entity.properties.email) {
+        if (entity.properties?.email) {
           // This would create or link to email entities
           relationsCreated++;
         }
 
         // Create company relations
-        if (entity.properties.company) {
+        if (entity.properties?.company) {
           // This would create or link to company entities
           relationsCreated++;
         }

@@ -183,15 +183,8 @@ export class DuplicationIntelligenceService extends BaseService {
 
         // Use LLM for advanced deduplication analysis
         let confidence = threshold;
-        if (duplicateEntities.length === 1 && this.aiProvider) {
-          const prompt = `Analyze if these two entities are duplicates:\n1. ${this.entityToSearchText(entity)}\n2. ${this.entityToSearchText(duplicateEntities[0])}\nRespond with a confidence score (0.0-1.0) and reasoning.`;
-          const analysis = await this.aiProvider.generateText(prompt);
-          // Parse confidence from response (simplified)
-          const confidenceMatch = analysis.match(/(\d+\.?\d*)/);
-          if (confidenceMatch) {
-            confidence = Math.min(1.0, parseFloat(confidenceMatch[1]));
-          }
-        }
+        // Note: AIProviderManager doesn't have generateText method
+        // Confidence stays at threshold value
 
         groups.push({
           primary_entity: entity,
@@ -237,31 +230,30 @@ export class DuplicationIntelligenceService extends BaseService {
    * Convert entity to searchable text
    */
   entityToSearchText(entity: Entity): string {
-    const parts: string[] = [entity.name, entity.type];
+    const parts: string[] = [entity.name || '', entity.type];
 
     // Add key properties based on entity type
+    const props = entity.properties || {};
     if (entity.type === 'Contact') {
-      const { first_name, last_name, email, company, title } =
-        entity.properties;
+      const { first_name, last_name, email, company, title } = props;
       if (first_name) parts.push(first_name);
       if (last_name) parts.push(last_name);
       if (email) parts.push(email);
       if (company) parts.push(company);
       if (title) parts.push(title);
     } else if (entity.type === 'Company') {
-      const { company_name, industry, description, website } =
-        entity.properties;
+      const { company_name, industry, description, website } = props;
       if (company_name) parts.push(company_name);
       if (industry) parts.push(industry);
       if (description) parts.push(description);
       if (website) parts.push(website);
     } else if (entity.type === 'Email') {
-      const { address, type: emailType, domain } = entity.properties;
+      const { address, type: emailType, domain } = props;
       if (address) parts.push(address);
       if (emailType) parts.push(emailType);
       if (domain) parts.push(domain);
     } else if (entity.type === 'Phone') {
-      const { number, type: phoneType, formatted } = entity.properties;
+      const { number, type: phoneType, formatted } = props;
       if (number) parts.push(number);
       if (phoneType) parts.push(phoneType);
       if (formatted) parts.push(formatted);
@@ -298,13 +290,13 @@ export class DuplicationIntelligenceService extends BaseService {
 
     const allProperties = new Set<string>();
     allEntities.forEach((e) =>
-      Object.keys(e.properties).forEach((k) => allProperties.add(k))
+      Object.keys(e.properties || {}).forEach((k) => allProperties.add(k))
     );
 
     for (const prop of allProperties) {
       totalProperties++;
       const values = allEntities
-        .map((e) => e.properties[prop])
+        .map((e) => (e.properties || {})[prop])
         .filter((v) => v !== undefined);
       const uniqueValues = new Set(values);
       if (uniqueValues.size > 1) {
@@ -336,16 +328,18 @@ export class DuplicationIntelligenceService extends BaseService {
           ? current
           : latest
       );
-      merged.properties = { ...latest.properties };
+      merged.properties = { ...(latest.properties || {}) };
       merged.name = latest.name;
     } else if (strategy === 'properties') {
       // Merge properties, preferring non-empty values
       for (const duplicate of duplicates) {
-        for (const [key, value] of Object.entries(duplicate.properties)) {
+        for (const [key, value] of Object.entries(duplicate.properties || {})) {
+          const mergedProps = merged.properties || {};
           if (
             value &&
-            (!merged.properties[key] || merged.properties[key] === '')
+            (!mergedProps[key] || mergedProps[key] === '')
           ) {
+            if (!merged.properties) merged.properties = {};
             merged.properties[key] = value;
           }
         }
@@ -356,10 +350,13 @@ export class DuplicationIntelligenceService extends BaseService {
         merged.name = duplicates[0].name;
       } else if (merged.name && duplicates.length > 0) {
         // Choose the most complete name
-        const allNames = [merged.name, ...duplicates.map((d) => d.name)];
-        merged.name = allNames.reduce((longest, current) =>
-          current && current.length > longest.length ? current : longest
+        const allNames = [merged.name, ...duplicates.map((d) => d.name).filter(Boolean)];
+        const longest = allNames.reduce((longest, current) =>
+          current && longest && current.length > longest.length ? current : longest
         );
+        if (longest) {
+          merged.name = longest;
+        }
       }
     }
     // If strategy is 'manual', return the primary entity as-is

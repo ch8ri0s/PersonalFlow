@@ -297,6 +297,9 @@ export class RelationshipHelperService extends BaseService {
         if (toCreate.length > 0) {
           try {
             const db = this.db.db;
+            if (!db) {
+              throw new Error('Database not initialized');
+            }
             const transaction = db.transaction(() => {
               const stmt = db.prepare(`
                 INSERT INTO relations (
@@ -503,6 +506,9 @@ export class RelationshipHelperService extends BaseService {
     if (checks.length === 0) return new Set();
 
     const db = this.db.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     const existingSet = new Set<string>();
 
     // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)

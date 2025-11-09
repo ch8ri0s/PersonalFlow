@@ -769,7 +769,7 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     }
 
     // Check if searchable fields changed
-    const fieldsChanged = this.hasSearchableFieldsChanged(oldEntity, entity.properties);
+    const fieldsChanged = this.hasSearchableFieldsChanged(oldEntity, entity.properties || {});
 
     if (!fieldsChanged) {
       logger.debug('Skipping embedding regeneration - no searchable fields changed', {
@@ -1013,7 +1013,9 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
     try {
       if (this.entityRepository) {
         // Use repository pattern (preferred)
-        return await this.entityRepository.getFailedEmbeddings(limit) as Entity[];
+        const repoEntities = await this.entityRepository.getFailedEmbeddings(limit);
+        // Map repository Entity to KG Entity (add deleted_at field)
+        return repoEntities.map(e => ({ ...e, deleted_at: null })) as unknown as Entity[];
       } else {
         // Fallback to direct SQL if repository not available
         const stmt = (this.db as any).db.prepare(`
@@ -1034,13 +1036,14 @@ export class EntityEmbeddingService extends BaseService implements IEntityEmbedd
           id: row.id,
           type: row.type,
           name: row.name,
-          properties: JSON.parse(row.properties || '{}'),
+          properties: row.properties ? JSON.parse(row.properties) : null,
           embedding: row.embedding,
           confidence: row.confidence,
           source: row.source,
-          is_current: Boolean(row.is_current),
-          created_at: row.created_at ? new Date(row.created_at) : undefined,
-          updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
+          is_current: row.is_current,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+          deleted_at: row.deleted_at || null,
           created_by: row.created_by,
           updated_by: row.updated_by,
         }));

@@ -89,8 +89,10 @@ export class EntityServiceEnhanced extends BaseService {
         name: options.name || 'default',
         properties: options.data,
         confidence: options.confidence || 1.0,
-        created_at: new Date(),
-        updated_at: new Date(),
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        deleted_at: null,
       };
 
       // Insert into database...
@@ -287,8 +289,12 @@ export class EntityServiceEnhanced extends BaseService {
         id: options.id,
         type: 'Contact', // Get from existing
         name: options.name || 'updated',
-        properties: options.data || {},
-        updated_at: new Date(),
+        properties: options.data || null,
+        confidence: 1.0,
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        deleted_at: null,
       };
 
       const duration = performance.now() - startTime;

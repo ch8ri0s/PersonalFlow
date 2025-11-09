@@ -93,6 +93,24 @@ export interface EntityUpdateData {
   confidence?: number;
 }
 
+// Single entity operation options
+export interface CreateEntityOptions {
+  type: EntityType;
+  name?: string;
+  data: EntityCreateData;
+  confidence?: number;
+  source?: string;
+  userId?: string;
+}
+
+export interface UpdateEntityOptions {
+  id: string;
+  name?: string;
+  data?: EntityUpdateData;
+  confidence?: number;
+  userId?: string;
+}
+
 export interface EntityQueryFilter {
   type?: EntityType | EntityType[];
   properties?: Record<string, any>;

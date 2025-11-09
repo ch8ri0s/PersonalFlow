@@ -11,7 +11,7 @@ import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity, EntityService } from '../EntityService.types';
-import type { Relation, RelationType } from '../RelationshipService.types';
+import type { Relation, RelationType, RelationshipService } from '../RelationshipService.types';
 import type { SearchService } from '../SearchService.types';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
@@ -451,23 +451,18 @@ export class AppleContactsSyncService extends BaseServiceDB {
 
         if (existingState && existingState.contact_id) {
           // Update existing contact
-          const updateResult = await this.entityService.updateEntity({
-            id: existingState.contact_id,
-            data: {
-              first_name: appleContact.givenName,
-              middle_name: appleContact.middleName,
-              last_name: appleContact.familyName,
-              company: appleContact.organizationName,
-              title: appleContact.jobTitle,
-              department: appleContact.departmentName,
-              notes: appleContact.note,
-              birthday: appleContact.birthday,
-              properties: {
-                apple_identifier: appleContact.identifier,
-                last_apple_sync: new Date(),
-                apple_modification_date: appleContact.modificationDate
-              }
-            }
+          const updateResult = await this.entityService.updateEntity(existingState.contact_id, {
+            first_name: appleContact.givenName,
+            middle_name: appleContact.middleName,
+            last_name: appleContact.familyName,
+            company: appleContact.organizationName,
+            title: appleContact.jobTitle,
+            department: appleContact.departmentName,
+            notes: appleContact.note,
+            birthday: appleContact.birthday,
+            apple_identifier: appleContact.identifier,
+            last_apple_sync: new Date(),
+            apple_modification_date: appleContact.modificationDate
           });
 
           if (!updateResult.success || !updateResult.data) {
@@ -477,24 +472,19 @@ export class AppleContactsSyncService extends BaseServiceDB {
           contact = updateResult.data;
         } else {
           // Create new contact
-          const createResult = await this.entityService.createEntity({
-            type: 'Contact',
-            data: {
-              first_name: appleContact.givenName,
-              middle_name: appleContact.middleName,
-              last_name: appleContact.familyName,
-              company: appleContact.organizationName,
-              title: appleContact.jobTitle,
-              department: appleContact.departmentName,
-              notes: appleContact.note,
-              birthday: appleContact.birthday,
-              properties: {
-                apple_identifier: appleContact.identifier,
-                last_apple_sync: new Date(),
-                apple_creation_date: appleContact.creationDate,
-                apple_modification_date: appleContact.modificationDate
-              }
-            }
+          const createResult = await this.entityService.createEntity('Contact', {
+            first_name: appleContact.givenName,
+            middle_name: appleContact.middleName,
+            last_name: appleContact.familyName,
+            company: appleContact.organizationName,
+            title: appleContact.jobTitle,
+            department: appleContact.departmentName,
+            notes: appleContact.note,
+            birthday: appleContact.birthday,
+            apple_identifier: appleContact.identifier,
+            last_apple_sync: new Date(),
+            apple_creation_date: appleContact.creationDate,
+            apple_modification_date: appleContact.modificationDate
           });
 
           if (!createResult.success || !createResult.data) {
@@ -597,17 +587,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
             });
           } else {
             // Use existing email, just create relation
-            await this.relationshipService.createRelation({
-              from: contactId,
-              to: existing.id,
-              type: 'has_email',
-              properties: {
+            await this.relationshipService.createRelation(
+              contactId,
+              existing.id,
+              'has_email',
+              {
                 type: this.mapAppleLabelToType(emailData.label),
                 is_primary: emailData.label.toLowerCase().includes('main') ||
                            emailData.label.toLowerCase().includes('primary'),
                 source: 'apple_contacts'
               }
-            });
+            );
           }
         }
       }
@@ -662,41 +652,43 @@ export class AppleContactsSyncService extends BaseServiceDB {
             });
           } else {
             // Use existing phone, just create relation
-            await this.relationshipService.createRelation({
-              from: contactId,
-              to: existing.id,
-              type: 'has_phone',
-              properties: {
+            await this.relationshipService.createRelation(
+              contactId,
+              existing.id,
+              'has_phone',
+              {
                 type: this.mapAppleLabelToType(phoneData.label),
                 is_primary: phoneData.label.toLowerCase().includes('main') ||
                            phoneData.label.toLowerCase().includes('primary'),
                 source: 'apple_contacts'
               }
-            });
+            );
           }
         }
       }
 
       // Execute batch operations
       for (const op of emailOperations) {
-        const createResult = await this.entityService.createEntity(op.entity);
+        const createResult = await this.entityService.createEntity(op.entity.type, op.entity.data);
         if (createResult.success && createResult.data) {
-          await this.relationshipService.createRelation({
-            from: contactId,
-            to: createResult.data.id,
-            ...op.relation
-          });
+          await this.relationshipService.createRelation(
+            contactId,
+            createResult.data.id,
+            op.relation.type,
+            op.relation.properties
+          );
         }
       }
 
       for (const op of phoneOperations) {
-        const createResult = await this.entityService.createEntity(op.entity);
+        const createResult = await this.entityService.createEntity(op.entity.type, op.entity.data);
         if (createResult.success && createResult.data) {
-          await this.relationshipService.createRelation({
-            from: contactId,
-            to: createResult.data.id,
-            ...op.relation
-          });
+          await this.relationshipService.createRelation(
+            contactId,
+            createResult.data.id,
+            op.relation.type,
+            op.relation.properties
+          );
         }
       }
 
@@ -726,24 +718,25 @@ export class AppleContactsSyncService extends BaseServiceDB {
     contact: Entity,
     methods: { emails: Entity[]; phones: Entity[] }
   ): Promise<AppleContact> {
+    const props = contact.properties || {};
     return {
-      identifier: contact.properties.apple_identifier || this.generateId(),
-      givenName: contact.properties.first_name,
-      familyName: contact.properties.last_name,
-      middleName: contact.properties.middle_name,
-      organizationName: contact.properties.company,
-      jobTitle: contact.properties.title,
-      departmentName: contact.properties.department,
+      identifier: props.apple_identifier || this.generateId(),
+      givenName: props.first_name,
+      familyName: props.last_name,
+      middleName: props.middle_name,
+      organizationName: props.company,
+      jobTitle: props.title,
+      departmentName: props.department,
       emailAddresses: methods.emails.map(email => ({
-        label: email.properties.type || 'work',
-        value: email.properties.address
+        label: (email.properties || {}).type || 'work',
+        value: (email.properties || {}).address
       })),
       phoneNumbers: methods.phones.map(phone => ({
-        label: phone.properties.type || 'work',
-        value: phone.properties.number
+        label: (phone.properties || {}).type || 'work',
+        value: (phone.properties || {}).number
       })),
-      note: contact.properties.notes,
-      birthday: contact.properties.birthday,
+      note: props.notes,
+      birthday: props.birthday,
       modificationDate: new Date()
     };
   }
@@ -794,10 +787,12 @@ export class AppleContactsSyncService extends BaseServiceDB {
           id: row.id,
           type: row.type,
           name: row.name,
-          properties: row.properties ? JSON.parse(row.properties) : {},
+          properties: row.properties ? JSON.parse(row.properties) : null,
           confidence: row.confidence || 1.0,
-          created_at: new Date(row.created_at),
-          updated_at: row.updated_at ? new Date(row.updated_at) : undefined
+          is_current: row.is_current,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+          deleted_at: row.deleted_at || null
         };
 
         if (row.relation_type === 'has_email') {
@@ -899,10 +894,12 @@ export class AppleContactsSyncService extends BaseServiceDB {
           id: row.id,
           type: row.type,
           name: row.name,
-          properties: row.properties ? JSON.parse(row.properties) : {},
+          properties: row.properties ? JSON.parse(row.properties) : null,
           confidence: row.confidence || 1.0,
-          created_at: new Date(row.created_at),
-          updated_at: row.updated_at ? new Date(row.updated_at) : undefined
+          is_current: row.is_current,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+          deleted_at: row.deleted_at || null
         };
 
         const contactMethods = contactMethodsMap.get(row.contact_id);

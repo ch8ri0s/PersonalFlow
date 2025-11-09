@@ -345,16 +345,17 @@ export class ConflictResolutionAgent implements IAgent {
 
     // Detect conflicts
     const conflicts: string[] = [];
+    const props = local.properties || {};
 
-    if (local.properties.first_name !== apple.givenName) {
+    if (props.first_name !== apple.givenName) {
       conflicts.push('first_name');
     }
 
-    if (local.properties.last_name !== apple.familyName) {
+    if (props.last_name !== apple.familyName) {
       conflicts.push('last_name');
     }
 
-    if (local.properties.company !== apple.organizationName) {
+    if (props.company !== apple.organizationName) {
       conflicts.push('company');
     }
 

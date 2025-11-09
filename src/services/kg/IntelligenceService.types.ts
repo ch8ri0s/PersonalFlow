@@ -9,6 +9,7 @@
 
 import type { Entity, EntityType } from './EntityService.types';
 import type { RelationType } from './RelationshipService.types';
+import type { ServiceResult } from '../../types/services';
 
 export interface EmbeddingOptions {
   text: string;
@@ -75,4 +76,40 @@ export interface InsightGeneration {
   evidence: any[];
   actionable?: boolean;
   recommendations?: string[];
+}
+
+// Re-export ServiceResult for convenience
+export type { ServiceResult } from '../../types/services';
+
+/**
+ * IntelligenceService Interface
+ *
+ * This interface defines all public methods of IntelligenceService/IntelligenceServiceFacade.
+ * Import this for type annotations.
+ */
+export interface IntelligenceService {
+  // Initialization
+  initialize(): Promise<void>;
+  isInitialized(): boolean;
+
+  // Embedding operations
+  generateEmbedding(text: string, options?: EmbeddingOptions): Promise<ServiceResult<Float32Array>>;
+  storeEmbedding(entityId: string, embedding: Float32Array): Promise<ServiceResult<boolean>>;
+
+  // Entity extraction
+  extractEntities(options: EntityExtractionOptions): Promise<ServiceResult<ExtractedEntity[]>>;
+  extractEntitiesFromHTML(html: string, url?: string): Promise<ServiceResult<ExtractedEntity[]>>;
+  processLinkedInProfile(html: string, url: string): Promise<ServiceResult<any>>;
+  processCompanyWebsite(html: string, url: string): Promise<ServiceResult<any>>;
+
+  // Relationship inference
+  inferRelationships(options: RelationshipInferenceOptions): Promise<ServiceResult<InferredRelation[]>>;
+
+  // Deduplication
+  findDuplicateGroups(options: DeduplicationOptions): Promise<ServiceResult<DuplicationGroup[]>>;
+  findDuplicatesWithTransformers(entityId: string, threshold?: number): Promise<ServiceResult<any[]>>;
+
+  // Insights generation
+  generateInsights(entityId: string, options?: any): Promise<ServiceResult<InsightGeneration[]>>;
+  storeInsight(insight: InsightGeneration): Promise<ServiceResult<boolean>>;
 }

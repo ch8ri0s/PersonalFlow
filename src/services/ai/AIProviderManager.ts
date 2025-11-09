@@ -4,7 +4,7 @@
  */
 
 import type { DatabaseService } from '../../types/services';
-import type { Entity } from '../kg/EntityService';
+import type { Entity } from '../kg/EntityService.types';
 import { TransformersProvider } from './TransformersProvider';
 import { OllamaProvider } from './OllamaProvider';
 import type {

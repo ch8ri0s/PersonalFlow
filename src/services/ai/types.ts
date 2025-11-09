@@ -3,7 +3,7 @@
  * Defines the interface for AI providers (Transformers.js, Ollama, etc.)
  */
 
-import type { Entity } from '../kg/EntityService';
+import type { Entity } from '../kg/EntityService.types';
 
 /**
  * Message format for chat interfaces

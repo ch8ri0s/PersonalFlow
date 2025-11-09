@@ -85,6 +85,9 @@ export class RelationshipCRUDService extends BaseService {
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
       const db = this.db.db;
+      if (!db) {
+        throw new Error('Database not initialized');
+      }
       this.stmtCache.set(sql, db.prepare(sql));
     }
     return this.stmtCache.get(sql);
@@ -148,6 +151,9 @@ export class RelationshipCRUDService extends BaseService {
 
         // Additional lightweight existence check (validator already checks, but be defensive)
         const db = this.db.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const fromExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.from);
         const toExists = db.prepare('SELECT 1 FROM entities WHERE id = ? AND is_current = 1').get(options.to);
 
@@ -441,6 +447,9 @@ export class RelationshipCRUDService extends BaseService {
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
         const db = this.db.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(query);
         const rows = stmt.all(...params) as any[];
 
@@ -488,6 +497,9 @@ export class RelationshipCRUDService extends BaseService {
 
         // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
         const db = this.db.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(query);
         const rows = stmt.all(...params) as any[];
 
@@ -517,6 +529,9 @@ export class RelationshipCRUDService extends BaseService {
         // Solution: Query without is_current filter, then filter in application code
         // Bypass cache for dynamic query
         const db = this.db.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(`
           SELECT COUNT(*) as count FROM relations
           WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
@@ -635,6 +650,9 @@ export class RelationshipCRUDService extends BaseService {
 
     // Bypass prepared statement cache to avoid parameter binding issues with dynamic queries
     const db = this.db.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     const stmt = db.prepare(query);
     const rows = stmt.all(...params) as any[];
 

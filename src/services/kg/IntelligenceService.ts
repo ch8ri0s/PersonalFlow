@@ -663,8 +663,9 @@ export class IntelligenceService extends BaseService {
 
         // Check for data completeness
         const requiredFields = this.getRequiredFieldsForEntity(entity.type);
+        const entityProperties = entity.properties || {};
         const missingFields = requiredFields.filter(
-          (field) => !entity.properties[field]
+          (field) => !entityProperties[field]
         );
 
         if (missingFields.length > 0) {
@@ -825,20 +826,19 @@ export class IntelligenceService extends BaseService {
    * Convert entity to searchable text
    */
   private entityToSearchText(entity: Entity): string {
-    const parts: string[] = [entity.name, entity.type];
+    const parts: string[] = [entity.name || '', entity.type];
 
     // Add key properties based on entity type
+    const props = entity.properties || {};
     if (entity.type === 'Contact') {
-      const { first_name, last_name, email, company, title } =
-        entity.properties;
+      const { first_name, last_name, email, company, title } = props;
       if (first_name) parts.push(first_name);
       if (last_name) parts.push(last_name);
       if (email) parts.push(email);
       if (company) parts.push(company);
       if (title) parts.push(title);
     } else if (entity.type === 'Company') {
-      const { company_name, industry, description, website } =
-        entity.properties;
+      const { company_name, industry, description, website } = props;
       if (company_name) parts.push(company_name);
       if (industry) parts.push(industry);
       if (description) parts.push(description);
@@ -1162,7 +1162,7 @@ export class IntelligenceService extends BaseService {
     const createdTimes = allEntities
       .map((e) => e.created_at)
       .filter((t) => t !== undefined)
-      .map((t) => t!.getTime());
+      .map((t) => new Date(t!).getTime());
 
     if (createdTimes.length === allEntities.length) {
       const timeSpread = Math.max(...createdTimes) - Math.min(...createdTimes);
@@ -1178,13 +1178,13 @@ export class IntelligenceService extends BaseService {
 
     const allProperties = new Set<string>();
     allEntities.forEach((e) =>
-      Object.keys(e.properties).forEach((k) => allProperties.add(k))
+      Object.keys(e.properties || {}).forEach((k) => allProperties.add(k))
     );
 
     for (const prop of allProperties) {
       totalProperties++;
       const values = allEntities
-        .map((e) => e.properties[prop])
+        .map((e) => (e.properties || {})[prop])
         .filter((v) => v !== undefined);
       const uniqueValues = new Set(values);
       if (uniqueValues.size > 1) {
@@ -1213,15 +1213,17 @@ export class IntelligenceService extends BaseService {
           ? current
           : latest
       );
-      merged.properties = { ...latest.properties };
+      merged.properties = { ...(latest.properties || {}) };
     } else if (strategy === 'properties') {
       // Merge properties, preferring non-empty values
       for (const duplicate of duplicates) {
-        for (const [key, value] of Object.entries(duplicate.properties)) {
+        for (const [key, value] of Object.entries(duplicate.properties || {})) {
+          const mergedProps = merged.properties || {};
           if (
             value &&
-            (!merged.properties[key] || merged.properties[key] === '')
+            (!mergedProps[key] || mergedProps[key] === '')
           ) {
+            if (!merged.properties) merged.properties = {};
             merged.properties[key] = value;
           }
         }

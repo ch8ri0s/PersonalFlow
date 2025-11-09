@@ -217,15 +217,12 @@ export class GmailService {
       const userInfo = await this.getUserInfo(tokens.access_token);
 
       // Update Integration entity with metadata only (no tokens!)
-      await this.entityService.updateEntity({
-        id: stateData.integration_id,
-        data: {
-          status: 'connected',
-          user_email: userInfo.email,
-          user_id: userInfo.id,
-          user_name: userInfo.name,
-          authorized_at: new Date(),
-        },
+      await this.entityService.updateEntity(stateData.integration_id, {
+        status: 'connected',
+        user_email: userInfo.email,
+        user_id: userInfo.id,
+        user_name: userInfo.name,
+        authorized_at: new Date(),
       });
 
       // Create consent record
@@ -427,7 +424,7 @@ export class GmailService {
       return !!(
         integrations.success &&
         integrations.data &&
-        integrations.data.length > 0
+        integrations.data.entities.length > 0
       );
     } catch (error) {
       logger.error('Gmail connection check error:', error as any);
@@ -449,12 +446,9 @@ export class GmailService {
       });
 
       // Update integration status
-      await this.entityService.updateEntity({
-        id: integration_id,
-        data: {
-          status: 'disconnected',
-          disconnected_at: new Date(),
-        },
+      await this.entityService.updateEntity(integration_id, {
+        status: 'disconnected',
+        disconnected_at: new Date(),
       });
 
       // Revoke consent
@@ -501,16 +495,13 @@ export class GmailService {
   }
 
   private async createIntegrationEntity(config: OAuthConfig): Promise<Entity> {
-    const result = await this.entityService.createEntity({
-      type: 'Integration',
-      data: {
-        integration_type: 'gmail',
-        client_id: config.client_id,
-        redirect_uri: config.redirect_uri,
-        scopes: config.scopes,
-        status: 'pending',
-        provider: 'gmail',
-      },
+    const result = await this.entityService.createEntity('Integration', {
+      integration_type: 'gmail',
+      client_id: config.client_id,
+      redirect_uri: config.redirect_uri,
+      scopes: config.scopes,
+      status: 'pending',
+      provider: 'gmail',
     });
 
     if (!result.success || !result.data) {
@@ -804,16 +795,13 @@ export class GmailService {
   }
 
   private async createConsentEntity(scopes: string[]): Promise<void> {
-    await this.entityService.createEntity({
-      type: 'Consent',
-      data: {
-        consent_type: 'gmail_integration',
-        granted: true,
-        purpose: 'Access Gmail data for contact intelligence',
-        granted_scopes: scopes,
-        granted_at: new Date(),
-        revocable: true,
-      },
+    await this.entityService.createEntity('Consent', {
+      consent_type: 'gmail_integration',
+      granted: true,
+      purpose: 'Access Gmail data for contact intelligence',
+      granted_scopes: scopes,
+      granted_at: new Date(),
+      revocable: true,
     });
   }
 
@@ -823,14 +811,11 @@ export class GmailService {
       properties: { consent_type: 'gmail_integration', granted: true },
     });
 
-    if (consents.success && consents.data && consents.data.length > 0) {
-      for (const consent of consents.data) {
-        await this.entityService.updateEntity({
-          id: consent.id,
-          data: {
-            granted: false,
-            revoked_at: new Date(),
-          },
+    if (consents.success && consents.data && consents.data.entities.length > 0) {
+      for (const consent of consents.data.entities) {
+        await this.entityService.updateEntity(consent.id, {
+          granted: false,
+          revoked_at: new Date(),
         });
       }
     }

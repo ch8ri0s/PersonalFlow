@@ -40,6 +40,9 @@ export class RelationshipNetworkService extends BaseService {
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
       const db = this.db.db;
+      if (!db) {
+        throw new Error('Database not initialized');
+      }
       this.stmtCache.set(sql, db.prepare(sql));
     }
     return this.stmtCache.get(sql);
@@ -208,6 +211,9 @@ export class RelationshipNetworkService extends BaseService {
 
         // Execute single query to get all relations
         const db = this.db.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare(cteQuery);
         const rows = stmt.all(...params) as any[];
 
@@ -271,6 +277,9 @@ export class RelationshipNetworkService extends BaseService {
 
         // Validate and get root entity
         const db = this.db.db;
+        if (!db) {
+          throw new Error('Database not initialized');
+        }
         const stmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
         const rootRow = stmt.get(options.entity_id) as any;
 
@@ -498,6 +507,9 @@ export class RelationshipNetworkService extends BaseService {
     if (ids.length === 0) return [];
 
     const db = this.db.db;
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     const uniqueIds = Array.from(new Set(ids));
 
     // Chunk into groups of 500 to avoid SQLite parameter limit (999)

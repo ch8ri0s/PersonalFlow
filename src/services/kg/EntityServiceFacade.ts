@@ -237,9 +237,9 @@ export class EntityServiceFacade extends BaseService {
     type: EntityType,
     limit?: number
   ): Promise<ServiceResult<Entity[]>> {
-    const result = await this.queryEntities({ type, limit });
+    const result = await this.queryEntities({ type }, { limit });
     if (!result.success) {
-      return result as ServiceResult<Entity[]>;
+      return result as unknown as ServiceResult<Entity[]>;
     }
     return {
       success: true,
@@ -253,7 +253,7 @@ export class EntityServiceFacade extends BaseService {
    */
   async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
     // Query all versions (including historical ones with is_current = 0)
-    const stmt = this.db.prepare(`
+    const stmt = (this.db as any).db.prepare(`
       SELECT * FROM entities
       WHERE id = ?
       ORDER BY created_at DESC
@@ -266,11 +266,11 @@ export class EntityServiceFacade extends BaseService {
       id: row.id,
       type: row.type as EntityType,
       name: row.name || null,
-      properties: row.properties ? JSON.parse(row.properties) : {},
+      properties: row.properties ? JSON.parse(row.properties) : null,
       embedding: row.embedding || null,
       confidence: row.confidence || 1.0,
       source: row.source || null,
-      is_current: row.is_current === 1,
+      is_current: row.is_current,
       valid_from: row.valid_from || null,
       valid_to: row.valid_to || null,
       created_at: row.created_at,

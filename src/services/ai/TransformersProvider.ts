@@ -90,7 +90,7 @@ export class TransformersProvider implements AIProvider {
       type: extracted.type,
       name: extracted.name,
       properties: extracted.properties || {},
-      is_current: 1,
+      is_current: true,
       created_at: new Date(),
     }));
   }

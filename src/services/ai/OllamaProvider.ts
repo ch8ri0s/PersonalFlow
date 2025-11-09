@@ -57,6 +57,7 @@ export class OllamaProvider implements AIProvider {
 
     try {
       // Dynamically import ollama package
+      // @ts-ignore - Ollama is an optional dependency loaded at runtime
       const { Ollama } = await import('ollama');
 
       this.ollama = new Ollama({
@@ -163,7 +164,7 @@ Respond with ONLY valid JSON, no additional text.`;
         type: extracted.type,
         name: extracted.name,
         properties: extracted.properties || {},
-        is_current: 1,
+        is_current: true,
         created_at: new Date(),
       }));
     } catch (error: any) {

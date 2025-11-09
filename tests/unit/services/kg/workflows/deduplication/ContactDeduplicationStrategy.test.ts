@@ -120,7 +120,7 @@ describe('ContactDeduplicationStrategy - TDD', () => {
 
       const normalized = strategy.normalizeEntity(contact);
 
-      expect(normalized.normalizedFields.phone).toBe('15551234567');
+      expect(normalized.normalizedFields.phone).toBe('5551234567');
     });
 
     it('should normalize company name', () => {

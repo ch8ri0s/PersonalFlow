@@ -56,7 +56,7 @@ export class BlockingService {
         }
 
         // Deduplicate blocking keys (handle entities with duplicate keys)
-        const uniqueKeys = [...new Set(entity.blockingKeys)];
+        const uniqueKeys = Array.from(new Set(entity.blockingKeys));
 
         // Add entity to all its blocking key groups
         for (const key of uniqueKeys) {
@@ -104,7 +104,7 @@ export class BlockingService {
       const seenPairs = new Set<string>();
 
       // Generate pairs within each block
-      for (const [_blockKey, blockEntities] of blocks) {
+      for (const [_blockKey, blockEntities] of Array.from(blocks.entries())) {
         // Skip blocks with single entity (can't form pairs)
         if (blockEntities.length < 2) {
           continue;

@@ -118,7 +118,7 @@ class UnionFind {
    */
   getRoots(): Set<string> {
     const roots = new Set<string>();
-    for (const id of this.parent.keys()) {
+    for (const id of Array.from(this.parent.keys())) {
       roots.add(this.find(id));
     }
     return roots;
@@ -129,7 +129,7 @@ class UnionFind {
    */
   getSet(root: string): Set<string> {
     const set = new Set<string>();
-    for (const id of this.parent.keys()) {
+    for (const id of Array.from(this.parent.keys())) {
       if (this.find(id) === root) {
         set.add(id);
       }
@@ -196,7 +196,7 @@ export class ClusteringService {
 
       // Group entities by cluster root
       const clusterMap = new Map<string, Set<string>>();
-      for (const root of uf.getRoots()) {
+      for (const root of Array.from(uf.getRoots())) {
         const members = uf.getSet(root);
         if (members.size > 1) {
           // Only include clusters with 2+ entities
@@ -209,9 +209,9 @@ export class ClusteringService {
 
       // Convert to EntityCluster array
       const clusters: EntityCluster[] = [];
-      for (const [root, memberIds] of clusterMap) {
+      for (const [root, memberIds] of Array.from(clusterMap.entries())) {
         const entities = Array.from(memberIds)
-          .map((id) => entityMap.get(id)!)
+          .map((id: string) => entityMap.get(id)!)
           .filter(Boolean);
 
         // Calculate representative (entity with highest average score)

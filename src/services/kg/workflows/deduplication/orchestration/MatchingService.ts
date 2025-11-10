@@ -98,7 +98,11 @@ export class MatchingService {
       // Validate threshold
       const validationResult = this.validateThreshold(threshold);
       if (!validationResult.success) {
-        return validationResult as ServiceResult<MatchResult>;
+        return {
+          success: false,
+          error: validationResult.error,
+          code: validationResult.code,
+        };
       }
 
       const score = comparisonResult.score.overall;
@@ -168,7 +172,11 @@ export class MatchingService {
       // Validate threshold
       const validationResult = this.validateThreshold(threshold);
       if (!validationResult.success) {
-        return validationResult as ServiceResult<MatchResult[]>;
+        return {
+          success: false,
+          error: validationResult.error,
+          code: validationResult.code,
+        };
       }
 
       // Match all pairs

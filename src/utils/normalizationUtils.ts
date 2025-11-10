@@ -221,8 +221,17 @@ export function normalizeCompanyName(name: string): string {
  * generateBlockingKeys({ properties: { domain: 'apple.com' } }, 'Company')
  * // Returns: ['domain:apple.com', 'domain_tld:com', 'name_initial:a']
  */
+
+/**
+ * Entity-like object for blocking key generation
+ * Can be full Entity or minimal object with properties
+ */
+export interface BlockingKeyEntity {
+  properties?: Record<string, unknown>;
+}
+
 export function generateBlockingKeys(
-  entity: Partial<Entity> | { properties: any },
+  entity: Partial<Entity> | BlockingKeyEntity,
   type: EntityType
 ): string[] {
   const keys: string[] = [];

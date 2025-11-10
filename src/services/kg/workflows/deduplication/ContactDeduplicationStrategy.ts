@@ -40,7 +40,9 @@ import * as fuzz from 'fuzzball';
  * - phone_area:{area_code}
  * - lastname_initial:{letter}
  */
-export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entity> {
+export class ContactDeduplicationStrategy
+  implements DeduplicationStrategy<Entity>
+{
   public readonly entityType = 'Contact';
 
   /**
@@ -54,6 +56,39 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
     lastName: 0.2,
     company: 0.1,
   };
+
+  /**
+   * Normalize a single field value
+   *
+   * Helper method to eliminate code duplication in normalizeEntity.
+   * Handles null/undefined values and preserves empty strings.
+   *
+   * @param value - Field value to normalize (can be null/undefined)
+   * @param normalizer - Function to apply for normalization
+   * @returns Normalized value, undefined for null/undefined, or empty string preserved
+   *
+   * @example
+   * normalizeField('HELLO', v => v.toLowerCase()) // 'hello'
+   * normalizeField('', v => v.toLowerCase())      // ''
+   * normalizeField(null, v => v.toLowerCase())    // undefined
+   */
+  private normalizeField<T>(
+    value: T | null | undefined,
+    normalizer: (v: T) => string
+  ): string | undefined {
+    // Return undefined for null or undefined
+    if (value === null || value === undefined) {
+      return undefined;
+    }
+
+    // Preserve empty strings without normalization
+    if (value === '') {
+      return '';
+    }
+
+    // Apply normalizer to non-empty values
+    return normalizer(value);
+  }
 
   /**
    * Normalize a contact entity for comparison
@@ -71,39 +106,32 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
     const properties = entity.properties || {};
     const normalizedFields: Record<string, any> = {};
 
-    // Normalize email (lowercase) - preserve empty strings
-    if (properties.email !== undefined && properties.email !== null) {
-      normalizedFields.email =
-        properties.email === '' ? '' : properties.email.toLowerCase();
-    }
+    // Normalize email (lowercase)
+    const email = this.normalizeField(properties.email, (v) => v.toLowerCase());
+    if (email !== undefined) normalizedFields.email = email;
 
-    // Normalize phone (digits only) - preserve empty strings
-    if (properties.phone !== undefined && properties.phone !== null) {
-      normalizedFields.phone =
-        properties.phone === '' ? '' : normalizePhone(properties.phone);
-    }
+    // Normalize phone (digits only)
+    const phone = this.normalizeField(properties.phone, normalizePhone);
+    if (phone !== undefined) normalizedFields.phone = phone;
 
-    // Normalize first name (lowercase) - preserve empty strings
-    if (properties.first_name !== undefined && properties.first_name !== null) {
-      normalizedFields.firstName =
-        properties.first_name === ''
-          ? ''
-          : properties.first_name.toLowerCase();
-    }
+    // Normalize first name (lowercase)
+    const firstName = this.normalizeField(properties.first_name, (v) =>
+      v.toLowerCase()
+    );
+    if (firstName !== undefined) normalizedFields.firstName = firstName;
 
-    // Normalize last name (lowercase) - preserve empty strings
-    if (properties.last_name !== undefined && properties.last_name !== null) {
-      normalizedFields.lastName =
-        properties.last_name === '' ? '' : properties.last_name.toLowerCase();
-    }
+    // Normalize last name (lowercase)
+    const lastName = this.normalizeField(properties.last_name, (v) =>
+      v.toLowerCase()
+    );
+    if (lastName !== undefined) normalizedFields.lastName = lastName;
 
-    // Normalize company name (strip suffixes, lowercase) - preserve empty strings
-    if (properties.company !== undefined && properties.company !== null) {
-      normalizedFields.company =
-        properties.company === ''
-          ? ''
-          : normalizeCompanyName(properties.company);
-    }
+    // Normalize company name (strip suffixes, lowercase)
+    const company = this.normalizeField(
+      properties.company,
+      normalizeCompanyName
+    );
+    if (company !== undefined) normalizedFields.company = company;
 
     // Generate blocking keys
     const blockingKeys = generateBlockingKeys(
@@ -152,7 +180,8 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
       normalized2.normalizedFields.email
     ) {
       const emailScore =
-        normalized1.normalizedFields.email === normalized2.normalizedFields.email
+        normalized1.normalizedFields.email ===
+        normalized2.normalizedFields.email
           ? 1.0
           : 0.0;
       fieldScores.email = emailScore;
@@ -166,7 +195,8 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
       normalized2.normalizedFields.phone
     ) {
       const phoneScore =
-        normalized1.normalizedFields.phone === normalized2.normalizedFields.phone
+        normalized1.normalizedFields.phone ===
+        normalized2.normalizedFields.phone
           ? 1.0
           : 0.0;
       fieldScores.phone = phoneScore;

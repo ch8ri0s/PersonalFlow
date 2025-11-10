@@ -1,4 +1,4 @@
-import type { Entity } from '../../EntityService.types';
+import type { Entity } from '../../../../types/kg';
 import type {
   DeduplicationStrategy,
   NormalizedEntity,

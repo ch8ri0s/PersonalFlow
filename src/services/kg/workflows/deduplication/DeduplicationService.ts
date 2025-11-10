@@ -31,19 +31,19 @@
 import { BaseService } from '../../../BaseService';
 import type { ServiceResult } from '../../../../types/services';
 import type { Entity, EntityType } from '../../../../types/kg';
-import { DeduplicationOrchestrator } from './orchestration/DeduplicationOrchestrator';
-import { PreprocessingService } from './orchestration/PreprocessingService';
-import { BlockingService } from './orchestration/BlockingService';
-import { ComparisonService } from './orchestration/ComparisonService';
-import { MatchingService } from './orchestration/MatchingService';
-import { ClusteringService } from './orchestration/ClusteringService';
+import {
+  DeduplicationOrchestrator,
+  PreprocessingService,
+  BlockingService,
+  ComparisonService,
+  MatchingService,
+  ClusteringService,
+  type DeduplicationConfig,
+  type DeduplicationPipelineResult,
+  type EntityCluster,
+} from './orchestration';
 import { ContactDeduplicationStrategy } from './ContactDeduplicationStrategy';
 import { CompanyDeduplicationStrategy } from './CompanyDeduplicationStrategy';
-import type {
-  DeduplicationConfig,
-  DeduplicationPipelineResult,
-  EntityCluster,
-} from './orchestration/DeduplicationOrchestrator';
 
 /**
  * Configuration for entity-specific deduplication
@@ -205,6 +205,15 @@ export class DeduplicationService extends BaseService {
   }
 
   /**
+   * Initialize service (required by BaseService)
+   * DeduplicationService is stateless and doesn't require initialization
+   */
+  protected async initializeService(): Promise<void> {
+    // No initialization needed - service is ready immediately
+    return Promise.resolve();
+  }
+
+  /**
    * Find duplicates for a single entity
    *
    * Checks if the given entity has duplicates among the candidate entities.
@@ -232,45 +241,13 @@ export class DeduplicationService extends BaseService {
     const startTime = Date.now();
 
     try {
-      const { entity, entityType, candidates } = options;
+      const { entity, entityType } = options;
 
-      // Get configuration for this entity type
-      const entityConfig = this.getEntityConfig(entityType);
-
-      // Determine threshold
-      const threshold =
-        options.threshold ??
-        entityConfig.defaultThreshold ??
-        this.config.globalDefaultThreshold;
-
-      // Determine blocking
-      const useBlocking = options.useBlocking ?? entityConfig.useBlocking;
-
-      // Determine maxCandidates
-      const maxCandidates =
-        options.maxCandidates ?? entityConfig.maxCandidates;
-
-      // Build entity list to check
-      let entitiesToCheck: Entity[];
-
-      if (candidates && candidates.length > 0) {
-        // Use provided candidates + the entity itself
-        entitiesToCheck = [entity, ...candidates];
-      } else {
-        // Search all entities of this type (would need SearchService integration)
-        // For now, just check the entity itself (no duplicates possible)
-        entitiesToCheck = [entity];
-      }
+      // Build configuration and entity list
+      const { pipelineConfig, entitiesToCheck } =
+        this.buildPipelineConfig(options);
 
       // Run deduplication pipeline
-      const pipelineConfig: DeduplicationConfig = {
-        threshold,
-        useBlocking,
-        maxCandidates,
-        fieldWeights: entityConfig.fieldWeights,
-        emitEvents: this.config.enableEvents,
-      };
-
       const pipelineResult = await this.orchestrator.deduplicate(
         entitiesToCheck,
         entityType,
@@ -285,33 +262,12 @@ export class DeduplicationService extends BaseService {
         };
       }
 
-      const pipeline = pipelineResult.data;
-
-      // Find the cluster containing this entity
-      const entityCluster = pipeline.clusters.find((cluster) =>
-        cluster.entityIds.includes(entity.id)
-      );
-
-      const result: FindDuplicatesResult = {
+      // Build result from pipeline output
+      return this.buildFindDuplicatesResult(
         entity,
-        clusters: pipeline.clusters,
-        hasDuplicates: !!entityCluster && entityCluster.size > 1,
-        entityCluster,
-        metrics: {
-          totalComparisons: pipeline.totalComparisons,
-          executionTimeMs: Date.now() - startTime,
-          blockingReduction:
-            pipeline.stageMetrics.blocking.reductionRate,
-        },
-      };
-
-      return {
-        success: true,
-        data: result,
-        message: entityCluster
-          ? `Found ${entityCluster.size} duplicates in cluster`
-          : 'No duplicates found',
-      };
+        pipelineResult.data,
+        startTime
+      );
     } catch (error) {
       return {
         success: false,
@@ -319,6 +275,83 @@ export class DeduplicationService extends BaseService {
         code: 500,
       };
     }
+  }
+
+  /**
+   * Build pipeline configuration from options
+   *
+   * @param options - Find duplicates options
+   * @returns Pipeline config and entities to check
+   */
+  private buildPipelineConfig(options: FindDuplicatesOptions): {
+    pipelineConfig: DeduplicationConfig;
+    entitiesToCheck: Entity[];
+  } {
+    const { entity, candidates } = options;
+    const entityConfig = this.getEntityConfig(options.entityType);
+
+    // Determine configuration values
+    const threshold =
+      options.threshold ??
+      entityConfig.defaultThreshold ??
+      this.config.globalDefaultThreshold;
+    const useBlocking = options.useBlocking ?? entityConfig.useBlocking;
+    const maxCandidates = options.maxCandidates ?? entityConfig.maxCandidates;
+
+    // Build entity list to check
+    const entitiesToCheck =
+      candidates && candidates.length > 0
+        ? [entity, ...candidates]
+        : [entity];
+
+    const pipelineConfig: DeduplicationConfig = {
+      threshold,
+      useBlocking,
+      maxCandidates,
+      fieldWeights: entityConfig.fieldWeights,
+      emitEvents: this.config.enableEvents,
+    };
+
+    return { pipelineConfig, entitiesToCheck };
+  }
+
+  /**
+   * Build FindDuplicatesResult from pipeline output
+   *
+   * @param entity - The entity that was checked
+   * @param pipeline - Pipeline result
+   * @param startTime - Start time for metrics
+   * @returns ServiceResult with FindDuplicatesResult
+   */
+  private buildFindDuplicatesResult(
+    entity: Entity,
+    pipeline: DeduplicationPipelineResult,
+    startTime: number
+  ): ServiceResult<FindDuplicatesResult> {
+    // Find the cluster containing this entity
+    const entityCluster = pipeline.clusters.find((cluster) =>
+      cluster.entityIds.includes(entity.id)
+    );
+
+    const result: FindDuplicatesResult = {
+      entity,
+      clusters: pipeline.clusters,
+      hasDuplicates: !!entityCluster && entityCluster.size > 1,
+      entityCluster,
+      metrics: {
+        totalComparisons: pipeline.totalComparisons,
+        executionTimeMs: Date.now() - startTime,
+        blockingReduction: pipeline.stageMetrics.blocking.reductionRate,
+      },
+    };
+
+    return {
+      success: true,
+      data: result,
+      message: entityCluster
+        ? `Found ${entityCluster.size} duplicates in cluster`
+        : 'No duplicates found',
+    };
   }
 
   /**
@@ -408,8 +441,11 @@ export class DeduplicationService extends BaseService {
     entityType: 'Contact' | 'Company',
     config: Partial<EntityTypeConfig>
   ): void {
+    // eslint-disable-next-line security/detect-object-injection
+    const currentConfig = this.config.entityConfigs[entityType];
+    // eslint-disable-next-line security/detect-object-injection
     this.config.entityConfigs[entityType] = {
-      ...this.config.entityConfigs[entityType],
+      ...currentConfig,
       ...config,
     };
   }

@@ -105,30 +105,7 @@ export class BlockingService {
 
       // Generate pairs within each block
       for (const [_blockKey, blockEntities] of Array.from(blocks.entries())) {
-        // Skip blocks with single entity (can't form pairs)
-        if (blockEntities.length < 2) {
-          continue;
-        }
-
-        // Generate all pairs within block
-        for (let i = 0; i < blockEntities.length; i++) {
-          for (let j = i + 1; j < blockEntities.length; j++) {
-            const entity1 = blockEntities[i];
-            const entity2 = blockEntities[j];
-
-            // Create canonical pair key (sorted IDs to avoid duplicates)
-            const pairKey = this.getPairKey(entity1.id, entity2.id);
-
-            // Skip if we've already seen this pair
-            if (seenPairs.has(pairKey)) {
-              continue;
-            }
-
-            // Add pair
-            seenPairs.add(pairKey);
-            pairs.push([entity1, entity2]);
-          }
-        }
+        this.generatePairsFromBlock(blockEntities, pairs, seenPairs);
       }
 
       return {
@@ -142,6 +119,43 @@ export class BlockingService {
         error: `Pair generation failed: ${error instanceof Error ? error.message : String(error)}`,
         code: 500,
       };
+    }
+  }
+
+  /**
+   * Generate pairs from a single block
+   *
+   * @param blockEntities - Entities in the block
+   * @param pairs - Output array to add pairs to
+   * @param seenPairs - Set of seen pair keys to avoid duplicates
+   */
+  private generatePairsFromBlock(
+    blockEntities: NormalizedEntity[],
+    pairs: Array<[NormalizedEntity, NormalizedEntity]>,
+    seenPairs: Set<string>
+  ): void {
+    // Skip blocks with single entity (can't form pairs)
+    if (blockEntities.length < 2) {
+      return;
+    }
+
+    // Generate all pairs within block
+    for (let i = 0; i < blockEntities.length; i++) {
+      for (let j = i + 1; j < blockEntities.length; j++) {
+        // eslint-disable-next-line security/detect-object-injection
+        const entity1 = blockEntities[i];
+        // eslint-disable-next-line security/detect-object-injection
+        const entity2 = blockEntities[j];
+
+        // Create canonical pair key (sorted IDs to avoid duplicates)
+        const pairKey = this.getPairKey(entity1.id, entity2.id);
+
+        // Skip if we've already seen this pair
+        if (!seenPairs.has(pairKey)) {
+          seenPairs.add(pairKey);
+          pairs.push([entity1, entity2]);
+        }
+      }
     }
   }
 

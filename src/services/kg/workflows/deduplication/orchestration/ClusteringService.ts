@@ -209,7 +209,7 @@ export class ClusteringService {
 
       // Convert to EntityCluster array
       const clusters: EntityCluster[] = [];
-      for (const [root, memberIds] of Array.from(clusterMap.entries())) {
+      for (const [_root, memberIds] of Array.from(clusterMap.entries())) {
         const entities = Array.from(memberIds)
           .map((id: string) => entityMap.get(id)!)
           .filter(Boolean);

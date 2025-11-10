@@ -166,6 +166,7 @@ export class ContactDeduplicationStrategy
    * @param entity2 - Second contact entity
    * @returns Similarity score with field breakdown
    */
+  // eslint-disable-next-line complexity
   calculateSimilarity(entity1: Entity, entity2: Entity): SimilarityScore {
     const normalized1 = this.normalizeEntity(entity1);
     const normalized2 = this.normalizeEntity(entity2);

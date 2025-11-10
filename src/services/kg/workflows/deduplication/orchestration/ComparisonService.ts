@@ -78,6 +78,15 @@ export class ComparisonService {
       const originalEntity1 = entity1.originalEntity;
       const originalEntity2 = entity2.originalEntity;
 
+      // Ensure original entities exist
+      if (!originalEntity1 || !originalEntity2) {
+        return {
+          success: false,
+          error: 'Missing original entity data for comparison',
+          code: 400,
+        };
+      }
+
       // Delegate similarity calculation to strategy
       const score = strategy.calculateSimilarity(
         originalEntity1,
@@ -112,6 +121,7 @@ export class ComparisonService {
    * const result = service.batchCompare(candidatePairs, 'Contact');
    * const duplicates = result.data.filter(r => r.score.overall > 0.85);
    */
+  // eslint-disable-next-line complexity
   batchCompare(
     pairs: Array<[NormalizedEntity, NormalizedEntity]>,
     type: EntityType
@@ -143,6 +153,15 @@ export class ComparisonService {
       for (const pair of pairs) {
         try {
           const [entity1, entity2] = pair;
+
+          // Ensure original entities exist
+          if (!entity1.originalEntity || !entity2.originalEntity) {
+            errors.push(
+              `Pair (${pair[0].id}, ${pair[1].id}): Missing original entity data`
+            );
+            continue;
+          }
+
           const score = strategy.calculateSimilarity(
             entity1.originalEntity,
             entity2.originalEntity

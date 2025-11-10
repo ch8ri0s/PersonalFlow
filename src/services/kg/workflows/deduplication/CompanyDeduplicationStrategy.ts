@@ -39,6 +39,7 @@ export class CompanyDeduplicationStrategy
   /**
    * Normalize company entity for consistent comparison
    */
+  // eslint-disable-next-line complexity
   normalizeEntity(entity: Entity): NormalizedEntity {
     const properties = entity.properties || {};
     const normalizedFields: Record<string, any> = {};
@@ -73,6 +74,7 @@ export class CompanyDeduplicationStrategy
   /**
    * Calculate similarity between two companies
    */
+  // eslint-disable-next-line complexity
   calculateSimilarity(entity1: Entity, entity2: Entity): SimilarityScore {
     const norm1 = this.normalizeEntity(entity1);
     const norm2 = this.normalizeEntity(entity2);

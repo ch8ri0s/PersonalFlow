@@ -211,21 +211,17 @@ export interface ValidationResult {
 }
 
 /**
- * Validate deduplication options
+ * Validate confidence thresholds
  *
- * Checks that confidence thresholds are properly ordered and in range,
- * and that field weights sum to 1.0 if provided
- *
- * @param options - Deduplication options to validate
- * @returns Validation result with errors if invalid
+ * @param thresholds - Confidence thresholds to validate
+ * @returns Array of validation errors
  */
-export function validateDeduplicationOptions(
-  options: DeduplicationOptions
-): ValidationResult {
+function validateConfidenceThresholds(thresholds: {
+  high: number;
+  low: number;
+}): string[] {
   const errors: string[] = [];
-
-  // Validate confidence thresholds
-  const { high, low } = options.confidenceThresholds;
+  const { high, low } = thresholds;
 
   if (high < 0 || high > 1) {
     errors.push('High threshold must be between 0 and 1');
@@ -239,24 +235,56 @@ export function validateDeduplicationOptions(
     errors.push('High threshold must be greater than low threshold');
   }
 
-  // Validate field weights if provided
+  return errors;
+}
+
+/**
+ * Validate field weights
+ *
+ * @param fieldWeights - Field weights to validate
+ * @returns Array of validation errors
+ */
+function validateFieldWeights(fieldWeights: FieldWeights): string[] {
+  const errors: string[] = [];
+
+  const sum = Object.values(fieldWeights).reduce(
+    (total, weight) => total + weight,
+    0
+  );
+
+  // Allow small floating point error (0.01 tolerance)
+  if (Math.abs(sum - 1.0) > 0.01) {
+    errors.push('Field weights must sum to 1.0');
+  }
+
+  // Check individual weights are in valid range
+  for (const [field, weight] of Object.entries(fieldWeights)) {
+    if (weight < 0 || weight > 1) {
+      errors.push(`Field weight for "${field}" must be between 0 and 1`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Validate deduplication options
+ *
+ * Checks that confidence thresholds are properly ordered and in range,
+ * and that field weights sum to 1.0 if provided
+ *
+ * @param options - Deduplication options to validate
+ * @returns Validation result with errors if invalid
+ */
+export function validateDeduplicationOptions(
+  options: DeduplicationOptions
+): ValidationResult {
+  const errors: string[] = [
+    ...validateConfidenceThresholds(options.confidenceThresholds),
+  ];
+
   if (options.fieldWeights) {
-    const sum = Object.values(options.fieldWeights).reduce(
-      (total, weight) => total + weight,
-      0
-    );
-
-    // Allow small floating point error (0.01 tolerance)
-    if (Math.abs(sum - 1.0) > 0.01) {
-      errors.push('Field weights must sum to 1.0');
-    }
-
-    // Check individual weights are in valid range
-    for (const [field, weight] of Object.entries(options.fieldWeights)) {
-      if (weight < 0 || weight > 1) {
-        errors.push(`Field weight for "${field}" must be between 0 and 1`);
-      }
-    }
+    errors.push(...validateFieldWeights(options.fieldWeights));
   }
 
   return {

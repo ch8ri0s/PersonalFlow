@@ -1,0 +1,601 @@
+/**
+ * Tests for DeduplicationOrchestrator (Phase 6)
+ *
+ * Tests the full pipeline orchestration including:
+ * - Stage coordination and sequencing
+ * - Event emission for monitoring
+ * - Error handling at each stage
+ * - Configuration validation
+ * - Performance metrics collection
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { DeduplicationOrchestrator } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator';
+import { PreprocessingService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/PreprocessingService';
+import { BlockingService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/BlockingService';
+import { ComparisonService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/ComparisonService';
+import { MatchingService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/MatchingService';
+import { ClusteringService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/ClusteringService';
+import { ContactDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
+import { CompanyDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import type { Entity } from '../../../../../../src/types/kg';
+
+describe('DeduplicationOrchestrator', () => {
+  let orchestrator: DeduplicationOrchestrator;
+  let preprocessingService: PreprocessingService;
+  let blockingService: BlockingService;
+  let comparisonService: ComparisonService;
+  let matchingService: MatchingService;
+  let clusteringService: ClusteringService;
+  let contactStrategy: ContactDeduplicationStrategy;
+  let companyStrategy: CompanyDeduplicationStrategy;
+
+  beforeEach(() => {
+    // Initialize strategies
+    contactStrategy = new ContactDeduplicationStrategy();
+    companyStrategy = new CompanyDeduplicationStrategy();
+
+    // Initialize services
+    preprocessingService = new PreprocessingService(
+      contactStrategy,
+      companyStrategy
+    );
+    blockingService = new BlockingService();
+    comparisonService = new ComparisonService(contactStrategy, companyStrategy);
+    matchingService = new MatchingService();
+    clusteringService = new ClusteringService();
+
+    // Initialize orchestrator with all services
+    orchestrator = new DeduplicationOrchestrator({
+      preprocessingService,
+      blockingService,
+      comparisonService,
+      matchingService,
+      clusteringService,
+    });
+  });
+
+  describe('Configuration Validation', () => {
+    it('should accept valid configuration', () => {
+      const config = {
+        threshold: 0.85,
+        useBlocking: true,
+        maxCandidates: 1000,
+      };
+
+      const result = orchestrator.validateConfig(config);
+
+      expect(result.success).toBe(true);
+    });
+
+    it('should reject invalid threshold (< 0)', () => {
+      const config = { threshold: -0.1 };
+
+      const result = orchestrator.validateConfig(config);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Threshold must be between 0 and 1');
+    });
+
+    it('should reject invalid threshold (> 1)', () => {
+      const config = { threshold: 1.5 };
+
+      const result = orchestrator.validateConfig(config);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Threshold must be between 0 and 1');
+    });
+
+    it('should reject invalid maxCandidates', () => {
+      const config = { maxCandidates: 0 };
+
+      const result = orchestrator.validateConfig(config);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('maxCandidates must be at least 1');
+    });
+
+    it('should reject field weights that do not sum to 1.0', () => {
+      const config = {
+        fieldWeights: {
+          email: 0.3,
+          name: 0.4,
+          // Sum = 0.7, not 1.0
+        },
+      };
+
+      const result = orchestrator.validateConfig(config);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Field weights must sum to 1.0');
+    });
+
+    it('should accept field weights that sum to 1.0', () => {
+      const config = {
+        fieldWeights: {
+          email: 0.35,
+          name: 0.65,
+        },
+      };
+
+      const result = orchestrator.validateConfig(config);
+
+      expect(result.success).toBe(true);
+    });
+  });
+
+  describe('Pipeline Execution - Basic', () => {
+    it('should execute full pipeline with no duplicates', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: {
+            email: 'alice@example.com',
+            first_name: 'Alice',
+            last_name: 'Smith',
+          },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: {
+            email: 'bob@example.com',
+            first_name: 'Bob',
+            last_name: 'Jones',
+          },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBeDefined();
+      expect(result.data!.totalEntities).toBe(2);
+      expect(result.data!.clusters).toHaveLength(0); // No duplicates
+      expect(result.data!.totalComparisons).toBe(1); // Only 1 pair (c1, c2)
+    });
+
+    it('should detect exact duplicates', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: {
+            email: 'john@example.com',
+            first_name: 'John',
+            last_name: 'Doe',
+          },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: {
+            email: 'john@example.com', // Same email
+            first_name: 'John',
+            last_name: 'Doe',
+          },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact', {
+        threshold: 0.8,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.clusters).toHaveLength(1); // One cluster
+      expect(result.data!.clusters[0].size).toBe(2); // Two entities in cluster
+      expect(result.data!.duplicatesFound).toBe(1); // One duplicate pair
+    });
+
+    it('should handle empty entity list', async () => {
+      const entities: Entity[] = [];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(result.success).toBe(true);
+      expect(result.data!.totalEntities).toBe(0);
+      expect(result.data!.clusters).toHaveLength(0);
+    });
+
+    it('should handle single entity', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: {
+            email: 'john@example.com',
+          },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(result.success).toBe(true);
+      expect(result.data!.totalEntities).toBe(1);
+      expect(result.data!.totalComparisons).toBe(0); // No pairs
+      expect(result.data!.clusters).toHaveLength(0);
+    });
+  });
+
+  describe('Pipeline Execution - Transitive Duplicates', () => {
+    it('should group transitive duplicates into single cluster (A=B, B=C → A=B=C)', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: {
+            email: 'john.doe@example.com',
+            first_name: 'John',
+            last_name: 'Doe',
+          },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: {
+            email: 'john.doe@example.com', // Matches c1
+            first_name: 'John',
+            last_name: 'Doe',
+          },
+        },
+        {
+          id: 'c3',
+          type: 'Contact',
+          properties: {
+            email: 'jdoe@example.com',
+            first_name: 'John',
+            last_name: 'Doe', // Matches c2 on name
+          },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact', {
+        threshold: 0.8,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.clusters).toHaveLength(1);
+      expect(result.data!.clusters[0].size).toBe(3); // All three in one cluster
+    });
+  });
+
+  describe('Blocking Optimization', () => {
+    it('should reduce comparisons with blocking enabled', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'user1@example.com' },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: { email: 'user2@example.com' },
+        },
+        {
+          id: 'c3',
+          type: 'Contact',
+          properties: { email: 'user3@other.com' },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact', {
+        useBlocking: true,
+      });
+
+      expect(result.success).toBe(true);
+      // With blocking: c1 and c2 share email_domain:example.com
+      // c3 is in email_domain:other.com
+      // Total pairs: (c1,c2) from example.com block = 1 pair
+      // c3 is isolated (no pair)
+      // Without blocking: (c1,c2), (c1,c3), (c2,c3) = 3 pairs
+      expect(result.data!.totalComparisons).toBeLessThan(3);
+      expect(result.data!.stageMetrics.blocking.reductionRate).toBeGreaterThan(
+        0
+      );
+    });
+
+    it('should compare all pairs with blocking disabled', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'user1@example.com' },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: { email: 'user2@example.com' },
+        },
+        {
+          id: 'c3',
+          type: 'Contact',
+          properties: { email: 'user3@other.com' },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact', {
+        useBlocking: false,
+      });
+
+      expect(result.success).toBe(true);
+      // Without blocking: All pairs (c1,c2), (c1,c3), (c2,c3) = 3 pairs
+      expect(result.data!.totalComparisons).toBe(3);
+      expect(result.data!.stageMetrics.blocking.reductionRate).toBe(0);
+    });
+  });
+
+  describe('Threshold Configuration', () => {
+    it('should find more duplicates with lower threshold', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: {
+            email: 'john@example.com',
+            first_name: 'John',
+            last_name: 'Doe',
+          },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: {
+            email: 'jane@example.com', // Different email
+            first_name: 'John',
+            last_name: 'Doe', // Same name
+          },
+        },
+      ];
+
+      const highThreshold = await orchestrator.deduplicate(
+        entities,
+        'Contact',
+        { threshold: 0.9 }
+      );
+      const lowThreshold = await orchestrator.deduplicate(entities, 'Contact', {
+        threshold: 0.5,
+      });
+
+      expect(lowThreshold.data!.duplicatesFound).toBeGreaterThanOrEqual(
+        highThreshold.data!.duplicatesFound
+      );
+    });
+  });
+
+  describe('Event Emission', () => {
+    it('should emit stage events during pipeline execution', async () => {
+      const events: any[] = [];
+      orchestrator.on('stage', (event) => {
+        events.push(event);
+      });
+
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'test@example.com' },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(result.success).toBe(true);
+
+      // Should emit started and completed events for each stage
+      const stages = ['preprocessing', 'blocking', 'comparison', 'matching', 'clustering'];
+
+      for (const stage of stages) {
+        const started = events.find(
+          (e) => e.stage === stage && e.status === 'started'
+        );
+        const completed = events.find(
+          (e) => e.stage === stage && e.status === 'completed'
+        );
+
+        expect(started).toBeDefined();
+        expect(completed).toBeDefined();
+      }
+    });
+
+    it('should emit completed event when pipeline finishes', async () => {
+      let completedEvent: any = null;
+      orchestrator.on('completed', (result) => {
+        completedEvent = result;
+      });
+
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'test@example.com' },
+        },
+      ];
+
+      await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(completedEvent).toBeDefined();
+      expect(completedEvent.totalEntities).toBe(1);
+    });
+
+    it('should not emit events when emitEvents is false', async () => {
+      const events: any[] = [];
+      orchestrator.on('stage', (event) => {
+        events.push(event);
+      });
+
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'test@example.com' },
+        },
+      ];
+
+      await orchestrator.deduplicate(entities, 'Contact', {
+        emitEvents: false,
+      });
+
+      // Should still log events internally but not emit them
+      expect(events).toHaveLength(0);
+    });
+  });
+
+  describe('Performance Metrics', () => {
+    it('should track execution time for each stage', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'test1@example.com' },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: { email: 'test2@example.com' },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(result.success).toBe(true);
+      expect(result.data!.executionTime).toBeGreaterThan(0);
+      expect(result.data!.stageMetrics.preprocessing.timeMs).toBeGreaterThanOrEqual(0);
+      expect(result.data!.stageMetrics.blocking.timeMs).toBeGreaterThanOrEqual(0);
+      expect(result.data!.stageMetrics.comparison.timeMs).toBeGreaterThanOrEqual(0);
+      expect(result.data!.stageMetrics.matching.timeMs).toBeGreaterThanOrEqual(0);
+      expect(result.data!.stageMetrics.clustering.timeMs).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should include stage-specific metrics', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'test1@example.com' },
+        },
+        {
+          id: 'c2',
+          type: 'Contact',
+          properties: { email: 'test2@example.com' },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(result.success).toBe(true);
+
+      // Preprocessing metrics
+      expect(result.data!.stageMetrics.preprocessing.entitiesNormalized).toBe(2);
+
+      // Blocking metrics
+      expect(
+        result.data!.stageMetrics.blocking.blocksCreated
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        result.data!.stageMetrics.blocking.candidatePairs
+      ).toBeGreaterThanOrEqual(0);
+
+      // Comparison metrics
+      expect(
+        result.data!.stageMetrics.comparison.pairsCompared
+      ).toBeGreaterThanOrEqual(0);
+
+      // Matching metrics
+      expect(
+        result.data!.stageMetrics.matching.pairsMatched
+      ).toBeGreaterThanOrEqual(0);
+      expect(result.data!.stageMetrics.matching.threshold).toBe(0.8);
+
+      // Clustering metrics
+      expect(
+        result.data!.stageMetrics.clustering.clustersFormed
+      ).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  describe('Error Handling', () => {
+    it('should handle preprocessing errors', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'InvalidType' as any, // Invalid entity type
+          properties: {},
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'InvalidType' as any);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('failed');
+    });
+
+    it('should include eventLog on successful execution', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'c1',
+          type: 'Contact',
+          properties: { email: 'test@example.com' },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Contact');
+
+      expect(result.success).toBe(true);
+      expect(result.data!.eventLog).toBeDefined();
+      expect(result.data!.eventLog.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('maxCandidates Limit', () => {
+    it('should limit candidate pairs when maxCandidates is set', async () => {
+      const entities: Entity[] = Array.from({ length: 10 }, (_, i) => ({
+        id: `c${i}`,
+        type: 'Contact',
+        properties: { email: `user${i}@example.com` },
+      }));
+
+      const result = await orchestrator.deduplicate(entities, 'Contact', {
+        maxCandidates: 5,
+        useBlocking: false, // Disable blocking to get all pairs
+      });
+
+      expect(result.success).toBe(true);
+      // Should have limited to 5 pairs
+      expect(result.data!.totalComparisons).toBe(5);
+    });
+  });
+
+  describe('Company Deduplication', () => {
+    it('should deduplicate companies', async () => {
+      const entities: Entity[] = [
+        {
+          id: 'comp1',
+          type: 'Company',
+          properties: {
+            name: 'Acme Corp',
+            domain: 'acme.com',
+          },
+        },
+        {
+          id: 'comp2',
+          type: 'Company',
+          properties: {
+            name: 'Acme Corporation', // Similar name
+            domain: 'acme.com', // Same domain
+          },
+        },
+      ];
+
+      const result = await orchestrator.deduplicate(entities, 'Company', {
+        threshold: 0.7,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.totalEntities).toBe(2);
+      // Should find duplicates based on domain match + name similarity
+      expect(result.data!.duplicatesFound).toBeGreaterThan(0);
+    });
+  });
+});

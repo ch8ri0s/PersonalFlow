@@ -65,8 +65,10 @@ describe('ComparisonService - TDD', () => {
           lastName: 'doe',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createContactEntity('contact-1', {
+          email: 'john@example.com',
+          first_name: 'John',
+          last_name: 'Doe',
         }),
       };
 
@@ -79,8 +81,10 @@ describe('ComparisonService - TDD', () => {
           lastName: 'doe',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createContactEntity('contact-2', {
+          email: 'john@example.com',
+          first_name: 'John',
+          last_name: 'Doe',
         }),
       };
 
@@ -105,8 +109,9 @@ describe('ComparisonService - TDD', () => {
           domain: 'acme.com',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createCompanyEntity('company-1', {
+          name: 'Acme Inc.',
+          domain: 'acme.com',
         }),
       };
 
@@ -118,8 +123,9 @@ describe('ComparisonService - TDD', () => {
           domain: 'acme.com',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createCompanyEntity('company-2', {
+          name: 'Acme Corporation',
+          domain: 'acme.com',
         }),
       };
 
@@ -143,8 +149,10 @@ describe('ComparisonService - TDD', () => {
           lastName: 'doe',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createContactEntity('contact-1', {
+          email: 'john@example.com',
+          first_name: 'John',
+          last_name: 'Doe',
         }),
       };
 
@@ -157,8 +165,10 @@ describe('ComparisonService - TDD', () => {
           lastName: 'smith',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createContactEntity('contact-2', {
+          email: 'jane@different.com',
+          first_name: 'Jane',
+          last_name: 'Smith',
         }),
       };
 
@@ -446,8 +456,9 @@ describe('ComparisonService - TDD', () => {
           phone: '15551234567',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createContactEntity('contact-1', {
+          email: 'john@example.com',
+          phone: '555-123-4567',
         }),
       };
 
@@ -459,8 +470,9 @@ describe('ComparisonService - TDD', () => {
           phone: '15551234567',
         },
         blockingKeys: [],
-        originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+        originalEntity: createContactEntity('contact-2', {
+          email: 'john@example.com',
+          phone: '555-123-4567',
         }),
       };
 

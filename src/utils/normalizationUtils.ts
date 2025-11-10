@@ -162,14 +162,23 @@ export function normalizeCompanyName(name: string): string {
   ];
 
   // Remove suffixes iteratively (handles multiple suffixes)
+  // Safety: Maximum 10 iterations to prevent infinite loops
+  const MAX_ITERATIONS = 10;
+  let iterations = 0;
   let previousLength;
+
   do {
     previousLength = normalized.length;
     for (const suffix of suffixes) {
       normalized = normalized.replace(suffix, '');
     }
     normalized = normalized.trim();
-  } while (normalized.length !== previousLength && normalized.length > 0);
+    iterations++;
+  } while (
+    normalized.length !== previousLength &&
+    normalized.length > 0 &&
+    iterations < MAX_ITERATIONS
+  );
 
   // Remove any trailing commas left after suffix removal
   normalized = normalized.replace(/,\s*$/, '');

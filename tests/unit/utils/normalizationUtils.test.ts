@@ -31,10 +31,19 @@ describe('normalizationUtils - TDD', () => {
       expect(normalizePhone('555.123.4567')).toBe('5551234567');
     });
 
-    it('should strip US country code for matching', () => {
-      expect(normalizePhone('+1 555 123 4567')).toBe('5551234567');
-      expect(normalizePhone('1 555 123 4567')).toBe('5551234567');
-      expect(normalizePhone('555 123 4567')).toBe('5551234567');
+    it('should preserve US country code by default', () => {
+      // CHANGED (2025-11-10): Default behavior now preserves country codes
+      expect(normalizePhone('+1 555 123 4567')).toBe('15551234567');
+      expect(normalizePhone('1 555 123 4567')).toBe('15551234567');
+    });
+
+    it('should strip US country code when explicitly configured', () => {
+      // Use config to strip country code if needed
+      const config = { stripCountryCode: true, countryCode: '1' };
+      expect(normalizePhone('+1 555 123 4567', config)).toBe('5551234567');
+      expect(normalizePhone('1 555 123 4567', config)).toBe('5551234567');
+      // Already without country code
+      expect(normalizePhone('555 123 4567', config)).toBe('5551234567');
     });
 
     it('should handle international formats', () => {
@@ -75,7 +84,9 @@ describe('normalizationUtils - TDD', () => {
     });
 
     it('should extract only digits', () => {
-      expect(normalizePhone('Call: 555-123-4567 ext. 123')).toBe('5551234567123');
+      expect(normalizePhone('Call: 555-123-4567 ext. 123')).toBe(
+        '5551234567123'
+      );
     });
 
     it('should handle empty string', () => {
@@ -121,7 +132,9 @@ describe('normalizationUtils - TDD', () => {
     });
 
     it('should handle complex URLs', () => {
-      expect(normalizeDomain('https://www.example.com/path?query=1')).toBe('example.com');
+      expect(normalizeDomain('https://www.example.com/path?query=1')).toBe(
+        'example.com'
+      );
     });
 
     it('should handle empty string', () => {
@@ -191,7 +204,9 @@ describe('normalizationUtils - TDD', () => {
     });
 
     it('should handle multiple suffixes', () => {
-      expect(normalizeCompanyName('Apple Computer Inc. Corp.')).toBe('apple computer');
+      expect(normalizeCompanyName('Apple Computer Inc. Corp.')).toBe(
+        'apple computer'
+      );
     });
 
     it('should handle empty string', () => {
@@ -203,7 +218,9 @@ describe('normalizationUtils - TDD', () => {
     });
 
     it('should handle ampersand variations', () => {
-      expect(normalizeCompanyName('Johnson & Johnson Inc.')).toBe('johnson & johnson');
+      expect(normalizeCompanyName('Johnson & Johnson Inc.')).toBe(
+        'johnson & johnson'
+      );
     });
   });
 
@@ -389,7 +406,7 @@ describe('normalizationUtils - TDD', () => {
           },
         };
         const keys = generateBlockingKeys(contact, 'Contact');
-        keys.forEach(key => {
+        keys.forEach((key) => {
           expect(key).toBe(key.toLowerCase());
         });
       });

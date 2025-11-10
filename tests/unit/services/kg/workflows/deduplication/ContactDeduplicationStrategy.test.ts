@@ -120,7 +120,8 @@ describe('ContactDeduplicationStrategy - TDD', () => {
 
       const normalized = strategy.normalizeEntity(contact);
 
-      expect(normalized.normalizedFields.phone).toBe('5551234567');
+      // CHANGED (2025-11-10): Now preserves country code by default
+      expect(normalized.normalizedFields.phone).toBe('15551234567');
     });
 
     it('should normalize company name', () => {
@@ -253,7 +254,10 @@ describe('ContactDeduplicationStrategy - TDD', () => {
 
     it('should have weights that sum to 1.0', () => {
       const weights = strategy.getFieldWeights();
-      const sum = Object.values(weights).reduce((total, weight) => total + weight, 0);
+      const sum = Object.values(weights).reduce(
+        (total, weight) => total + weight,
+        0
+      );
 
       expect(sum).toBeCloseTo(1.0);
     });
@@ -516,7 +520,8 @@ describe('ContactDeduplicationStrategy - TDD', () => {
         type: 'Contact',
         name: 'Test',
         properties: {
-          phone: '5551234567',
+          // CHANGED (2025-11-10): Must include country code to match
+          phone: '+1-555-123-4567',
         },
         is_current: 1,
         created_at: new Date().toISOString(),
@@ -525,6 +530,7 @@ describe('ContactDeduplicationStrategy - TDD', () => {
 
       const similarity = strategy.calculateSimilarity(contact1, contact2);
 
+      // Both normalize to '15551234567'
       expect(similarity.fieldScores.phone).toBe(1.0);
     });
 

@@ -15,19 +15,49 @@ import type { Entity } from '../types/kg';
 export type EntityType = 'Contact' | 'Company' | 'Email' | 'Phone' | string;
 
 /**
+ * Configuration options for phone normalization
+ *
+ * @property stripCountryCode - Whether to remove country code from normalized result
+ * @property countryCode - Country code to strip (e.g., '1' for US/Canada, '44' for UK)
+ */
+export interface PhoneNormalizationConfig {
+  /** Whether to strip the country code (default: false) */
+  stripCountryCode?: boolean;
+  /** Country code to strip (e.g., '1', '44', '49') */
+  countryCode?: string;
+}
+
+/**
  * Normalize phone number to digits only
  *
+ * **Behavior Change (2025-11-10)**: Now PRESERVES country codes by default.
+ * Use configuration to strip country codes if needed.
+ *
+ * **Why this matters**: Different countries can share country codes:
+ * - +1: US, Canada, Caribbean (Jamaica +1876, Bahamas +1242, etc.)
+ * - Stripping automatically caused false positives across countries
+ *
  * Removes all formatting characters (spaces, dashes, parentheses, dots)
- * and extracts only digits. Preserves country codes.
+ * and extracts only digits.
  *
  * @param phone - Phone number in any format
+ * @param config - Optional configuration for country code handling
  * @returns Normalized phone number with digits only
  *
  * @example
- * normalizePhone('(555) 123-4567') // '5551234567'
- * normalizePhone('+1-555-123-4567') // '15551234567'
+ * // Default: preserve country codes
+ * normalizePhone('+1 416 123-4567') // '14161234567' (Canadian number)
+ * normalizePhone('+44 20 7123 4567') // '442071234567' (UK number)
+ *
+ * @example
+ * // With config: strip specific country code
+ * normalizePhone('+1 555 123-4567', { stripCountryCode: true, countryCode: '1' })
+ * // '5551234567'
  */
-export function normalizePhone(phone: string): string {
+export function normalizePhone(
+  phone: string,
+  config?: PhoneNormalizationConfig
+): string {
   if (!phone) return '';
 
   // Extract only digits (0-9)
@@ -38,10 +68,14 @@ export function normalizePhone(phone: string): string {
     digits = digits.substring(2);
   }
 
-  // If starts with 1 and has 11 digits, it's likely US with country code
-  // Strip the leading 1 to match phones without country code
-  if (digits.startsWith('1') && digits.length === 11) {
-    return digits.substring(1);
+  // CHANGED (2025-11-10): Only strip country code if explicitly configured
+  // Previous behavior incorrectly stripped +1 from ALL 11-digit numbers,
+  // breaking Canadian (+1 416...) and Caribbean (+1876...) numbers
+  if (config?.stripCountryCode && config.countryCode) {
+    if (digits.startsWith(config.countryCode)) {
+      const codeLength = config.countryCode.length;
+      digits = digits.substring(codeLength);
+    }
   }
 
   return digits;
@@ -232,7 +266,11 @@ export function generateBlockingKeys(
 
     // Company name first letter blocking key
     const companyName = properties.name || properties.company_name;
-    if (companyName && typeof companyName === 'string' && companyName.length > 0) {
+    if (
+      companyName &&
+      typeof companyName === 'string' &&
+      companyName.length > 0
+    ) {
       const normalized = normalizeCompanyName(companyName);
       if (normalized.length > 0) {
         keys.push(`name_initial:${normalized.charAt(0).toLowerCase()}`);

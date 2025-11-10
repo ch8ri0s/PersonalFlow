@@ -18,6 +18,7 @@ export default defineConfig({
           'dompurify',
           'cheerio',
           'bcrypt',
+          'ollama',
         ],
       },
     },

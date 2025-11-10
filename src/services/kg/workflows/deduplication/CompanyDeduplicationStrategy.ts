@@ -80,33 +80,29 @@ export class CompanyDeduplicationStrategy
     const fieldScores: Record<string, number> = {};
 
     // Domain comparison (exact match after normalization)
+    // Only score if both entities have domain
     if (norm1.normalizedFields.domain && norm2.normalizedFields.domain) {
       fieldScores.domain =
         norm1.normalizedFields.domain === norm2.normalizedFields.domain
           ? 1.0
           : 0.0;
-    } else {
-      fieldScores.domain = 0;
     }
 
     // Company name comparison (fuzzy match)
+    // Only score if both entities have name
     if (norm1.normalizedFields.name && norm2.normalizedFields.name) {
-      fieldScores.name = fuzz.ratio(
-        norm1.normalizedFields.name,
-        norm2.normalizedFields.name
-      ) / 100;
-    } else {
-      fieldScores.name = 0;
+      fieldScores.name =
+        fuzz.ratio(norm1.normalizedFields.name, norm2.normalizedFields.name) /
+        100;
     }
 
     // Website comparison (exact match after normalization)
+    // Only score if both entities have website
     if (norm1.normalizedFields.website && norm2.normalizedFields.website) {
       fieldScores.website =
         norm1.normalizedFields.website === norm2.normalizedFields.website
           ? 1.0
           : 0.0;
-    } else {
-      fieldScores.website = 0;
     }
 
     // Calculate weighted overall score

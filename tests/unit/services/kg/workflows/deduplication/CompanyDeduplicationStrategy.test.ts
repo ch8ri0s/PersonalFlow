@@ -347,7 +347,8 @@ describe('CompanyDeduplicationStrategy - TDD', () => {
 
       expect(similarity.overall).toBeGreaterThan(0);
       expect(similarity.fieldScores.name).toBe(1.0);
-      expect(similarity.fieldScores.domain).toBe(0);
+      // Domain should be undefined (not 0) since company2 doesn't have it
+      expect(similarity.fieldScores.domain).toBeUndefined();
     });
 
     it('should calculate weighted overall score', () => {

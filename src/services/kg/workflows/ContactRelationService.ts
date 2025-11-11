@@ -40,12 +40,15 @@ export class ContactRelationService extends BaseService {
   /**
    * Create all relations for a contact entity
    * Handles emails, phones, video accounts, tags, and company relationships
+   *
+   * @returns Object containing created relations and any warnings about failed operations
    */
   async createContactRelations(
     contact: Entity,
     userId?: string
-  ): Promise<Relation[]> {
+  ): Promise<{ relations: Relation[]; warnings: string[] }> {
     const createdRelations: Relation[] = [];
+    const warnings: string[] = [];
 
     // Email relationships
     if (contact.properties.emails && Array.isArray(contact.properties.emails)) {
@@ -476,6 +479,10 @@ export class ContactRelationService extends BaseService {
                 contactId: contact.id,
               });
             } else {
+              // FIXED: Add warning instead of silent failure
+              const errorMsg = `Failed to create tag "${tagName}": ${tagResult.error || 'Unknown error'}`;
+              logger.warn(errorMsg, { contactId: contact.id, tagName });
+              warnings.push(errorMsg);
               continue;
             }
           }

@@ -758,6 +758,80 @@ export class ContactRelationService extends BaseService {
   }
 
   /**
+   * Generic helper: Create or find entity and establish relationship
+   * Reduces code duplication for email/phone/video account creation
+   */
+  private async createOrFindEntityWithRelation(params: {
+    contactId: string;
+    entityType: 'Email' | 'Phone' | 'VideoConferenceAccount';
+    entityData: Record<string, any>;
+    relationType: 'has_email' | 'has_phone' | 'has_video_account';
+    relationProperties?: Record<string, any>;
+    findExisting?: () => Promise<ServiceResult<Entity[]>>;
+    userId?: string;
+  }): Promise<{ entity: Entity; relation: Relation }> {
+    const { contactId, entityType, entityData, relationType, relationProperties, findExisting, userId } = params;
+
+    let entity: Entity;
+
+    // Try to find existing entity if finder function provided
+    if (findExisting) {
+      const existingResult = await findExisting();
+      if (existingResult.data && existingResult.data.length > 0) {
+        entity = existingResult.data[0];
+      } else {
+        // Create new entity if not found
+        const createResult = await this.entityService.createEntity({
+          type: entityType,
+          data: entityData,
+          userId,
+        });
+
+        if (!createResult.success || !createResult.data) {
+          throw new DatabaseError(
+            `Failed to create ${entityType} entity: ${createResult.error || 'Unknown error'}`,
+            { contactId, entityType, operation: 'createOrFindEntityWithRelation' }
+          );
+        }
+        entity = createResult.data;
+      }
+    } else {
+      // Create entity directly (no deduplication needed)
+      const createResult = await this.entityService.createEntity({
+        type: entityType,
+        data: entityData,
+        userId,
+      });
+
+      if (!createResult.success || !createResult.data) {
+        throw new DatabaseError(
+          `Failed to create ${entityType} entity: ${createResult.error || 'Unknown error'}`,
+          { contactId, entityType, operation: 'createOrFindEntityWithRelation' }
+        );
+      }
+      entity = createResult.data;
+    }
+
+    // Create relationship
+    const relationResult = await this.relationshipService.createRelation({
+      from: contactId,
+      to: entity.id,
+      type: relationType,
+      properties: relationProperties || {},
+      userId,
+    });
+
+    if (!relationResult.success || !relationResult.data) {
+      throw new DatabaseError(
+        `Failed to create ${relationType} relationship: ${relationResult.error || 'Unknown error'}`,
+        { contactId, entityId: entity.id, relationType, operation: 'createOrFindEntityWithRelation' }
+      );
+    }
+
+    return { entity, relation: relationResult.data };
+  }
+
+  /**
    * Helper: Create email entity
    */
   async createEmailEntity(emailData: any, userId?: string): Promise<Entity> {

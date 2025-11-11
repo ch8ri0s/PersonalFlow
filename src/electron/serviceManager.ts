@@ -39,6 +39,7 @@ import { CSVParserService } from '../services/kg/workflows/CSVParserService';
 import { ColumnMappingService } from '../services/kg/workflows/ColumnMappingService';
 import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
 import { BulkImportService } from '../services/kg/workflows/BulkImportService';
+import { DeduplicationService } from '../services/kg/workflows/deduplication/DeduplicationService';
 
 // Integration services (KG-compatible)
 import { GmailService } from '../services/kg/integrations/GmailService';
@@ -399,6 +400,7 @@ async function initializeIntegrationServices(
   opikService: OpikService;
   postHogService: PostHogService;
   appleSyncService: AppleContactsSyncService;
+  deduplicationService: DeduplicationService;
 }> {
   const gmailService = new GmailService(kgEntityService, kgSettingsService);
   await gmailService.initialize();
@@ -416,18 +418,39 @@ async function initializeIntegrationServices(
   await postHogService.initialize();
   logger.info('PostHogService initialized (KG-compatible)');
 
+  // Initialize DeduplicationService for Apple Contacts duplicate detection
+  const deduplicationService = new DeduplicationService(db as any, {
+    entityConfigs: {
+      Contact: {
+        defaultThreshold: 0.8,
+        useBlocking: true,
+        maxCandidates: 1000,
+      },
+      Company: {
+        defaultThreshold: 0.85,
+        useBlocking: true,
+        maxCandidates: 1000,
+      },
+    },
+    globalDefaultThreshold: 0.8,
+    enableEvents: true,
+  });
+  await deduplicationService.initialize();
+  logger.info('DeduplicationService initialized (for Apple Contacts sync)');
+
   const appleSyncService = new AppleContactsSyncService(
     db as any,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
     transactionManager,
+    deduplicationService,  // Pass deduplication service
     new PlatformChecker()
   );
   await appleSyncService.initialize();
-  logger.info('AppleContactsSyncService initialized (KG-compatible)');
+  logger.info('AppleContactsSyncService initialized (KG-compatible, with deduplication)');
 
-  return { gmailService, linkedinService, opikService, postHogService, appleSyncService };
+  return { gmailService, linkedinService, opikService, postHogService, appleSyncService, deduplicationService };
 }
 
 /**
@@ -450,6 +473,7 @@ function createServicesObject(
   opikService: OpikService,
   postHogService: PostHogService,
   appleSyncService: AppleContactsSyncService,
+  deduplicationService: DeduplicationService,
   csvParserService: CSVParserService,
   columnMappingService: ColumnMappingService,
   duplicateDetectionService: DuplicateDetectionService,
@@ -558,8 +582,8 @@ export async function initializeServices(): Promise<Services> {
       transactionManager
     );
 
-    // Phase 6: Integration services
-    const { gmailService, linkedinService, opikService, postHogService, appleSyncService } =
+    // Phase 6: Integration services (includes DeduplicationService for Apple Contacts)
+    const { gmailService, linkedinService, opikService, postHogService, appleSyncService, deduplicationService } =
       await initializeIntegrationServices(
         kgEntityService,
         kgRelationshipService,
@@ -612,6 +636,7 @@ export async function initializeServices(): Promise<Services> {
       opikService,
       postHogService,
       appleSyncService,
+      deduplicationService,
       csvParserService,
       columnMappingService,
       duplicateDetectionService,

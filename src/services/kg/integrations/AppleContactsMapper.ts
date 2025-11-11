@@ -18,6 +18,7 @@ import type { DatabaseService } from '../../../types/services';
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { SyncState } from '../../../types/sync';
 import type { AppleSyncStateRepository } from '../../../repositories/AppleSyncStateRepository';
+import type { DeduplicationService } from '../workflows/deduplication/DeduplicationService';
 
 export interface AppleContact {
   identifier: string;
@@ -61,9 +62,94 @@ export class AppleContactsMapper extends BaseServiceDB {
     private relationshipService: RelationshipService,
     private transactionManager: TransactionManager,
     private syncStateRepo: AppleSyncStateRepository,
+    private deduplicationService: DeduplicationService | null,
     private generateId: () => string
   ) {
     super('AppleContactsMapper', db);
+  }
+
+  /**
+   * Check if Apple contact already exists in PersonalFlow
+   * Returns best duplicate match if found
+   */
+  private async checkForDuplicates(
+    appleContact: AppleContact
+  ): Promise<ServiceResult<{ hasDuplicate: boolean; bestMatch?: Entity; confidence?: number }>> {
+    try {
+      // Skip if deduplication service not available
+      if (!this.deduplicationService) {
+        return {
+          success: true,
+          data: { hasDuplicate: false }
+        };
+      }
+
+      // Build entity representation for duplicate checking
+      const candidateEntity: Partial<Entity> = {
+        id: 'temp-check-' + appleContact.identifier,
+        type: 'Contact',
+        name: [appleContact.givenName, appleContact.familyName].filter(Boolean).join(' '),
+        properties: {
+          first_name: appleContact.givenName,
+          last_name: appleContact.familyName,
+          email: appleContact.emailAddresses?.[0]?.value,
+          phone: appleContact.phoneNumbers?.[0]?.value,
+          company: appleContact.organizationName,
+        },
+        confidence: 1.0,
+        created_at: new Date(),
+      };
+
+      // Use DeduplicationService to find duplicates
+      const dedupeResult = await this.deduplicationService.findDuplicates({
+        entity: candidateEntity as Entity,
+        entityType: 'Contact',
+        threshold: 0.8, // 80% confidence threshold
+      });
+
+      if (!dedupeResult.success || !dedupeResult.data.hasDuplicates) {
+        return {
+          success: true,
+          data: { hasDuplicate: false }
+        };
+      }
+
+      // Get the best match from the entity's cluster
+      const cluster = dedupeResult.data.entityCluster;
+      if (cluster && cluster.entities.length > 1) {
+        // Find the entity that's not our temp entity
+        const bestMatch = cluster.entities.find(e => e.id !== candidateEntity.id);
+
+        if (bestMatch) {
+          logger.info('Duplicate found during Apple sync', {
+            appleId: appleContact.identifier,
+            existingContactId: bestMatch.id,
+            confidence: cluster.avgSimilarity
+          });
+
+          return {
+            success: true,
+            data: {
+              hasDuplicate: true,
+              bestMatch,
+              confidence: cluster.avgSimilarity
+            }
+          };
+        }
+      }
+
+      return {
+        success: true,
+        data: { hasDuplicate: false }
+      };
+    } catch (error) {
+      logger.error('Duplicate check failed:', error as Error);
+      // Fail open - continue with sync if dedup fails
+      return {
+        success: true,
+        data: { hasDuplicate: false }
+      };
+    }
   }
 
   /**
@@ -107,7 +193,50 @@ export class AppleContactsMapper extends BaseServiceDB {
 
           contact = updateResult.data;
         } else {
-          // Create new contact
+          // Check for duplicates before creating new contact
+          const duplicateCheck = await this.checkForDuplicates(appleContact);
+
+          if (duplicateCheck.success && duplicateCheck.data.hasDuplicate && duplicateCheck.data.bestMatch) {
+            // Found a duplicate - link to existing contact instead of creating new
+            contact = duplicateCheck.data.bestMatch;
+
+            logger.info('Linking Apple contact to existing PersonalFlow contact', {
+              appleId: appleContact.identifier,
+              existingContactId: contact.id,
+              confidence: duplicateCheck.data.confidence
+            });
+
+            // Create sync state to link Apple ID to existing contact
+            const linkSyncState: SyncState = {
+              id: this.generateId(),
+              contact_id: contact.id,
+              apple_identifier: appleContact.identifier,
+              last_synced: new Date(),
+              sync_status: 'linked_to_existing',
+              sync_direction: 'from_apple',
+              metadata: {
+                duplicate_confidence: duplicateCheck.data.confidence,
+                linked_at: new Date().toISOString(),
+                original_apple_data: {
+                  givenName: appleContact.givenName,
+                  familyName: appleContact.familyName,
+                  email: appleContact.emailAddresses?.[0]?.value
+                }
+              }
+            };
+
+            await this.syncStateRepo.save(linkSyncState);
+
+            // Sync contact methods (emails, phones) to the existing contact
+            await this.syncContactMethods(contact.id, appleContact);
+
+            return {
+              success: true,
+              data: contact
+            };
+          }
+
+          // No duplicate found - create new contact
           const createResult = await this.entityService.createEntity({
             type: 'Contact',
             data: {

@@ -23,6 +23,7 @@ import { getMacContactsBridge } from '../../../electron/native/MacContactsBridge
 import { AppleContactsConflictResolver } from './AppleContactsConflictResolver';
 import { AppleContactsMapper } from './AppleContactsMapper';
 import { AppleContactsBatchSync } from './AppleContactsBatchSync';
+import type { DeduplicationService } from '../workflows/deduplication/DeduplicationService';
 
 /**
  * All Zod validation schemas are now centralized in /src/validation/sync-schemas.ts
@@ -98,6 +99,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     relationshipService: RelationshipService,
     searchService: SearchService,
     transactionManager: TransactionManager,
+    deduplicationService?: DeduplicationService | null,  // Optional for deduplication
     platformChecker?: IPlatformChecker  // Optional for dependency injection
   ) {
     super('AppleContactsSyncService', db);
@@ -116,13 +118,14 @@ export class AppleContactsSyncService extends BaseServiceDB {
       entityService,
       this.syncStateRepo
     );
-    // Data mapper for bidirectional transformation
+    // Data mapper for bidirectional transformation with deduplication support
     this.mapper = new AppleContactsMapper(
       db,
       entityService,
       relationshipService,
       transactionManager,
       this.syncStateRepo,
+      deduplicationService || null,  // Pass dedup service to mapper
       this.generateId.bind(this)
     );
     // Batch operations optimizer

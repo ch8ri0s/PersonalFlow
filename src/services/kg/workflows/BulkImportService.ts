@@ -53,6 +53,12 @@ export interface BulkImportProgress {
 }
 
 export class BulkImportService extends BaseService {
+  // DOS Prevention: Validation limits
+  private static readonly MAX_IMPORT_SIZE = 100_000; // Max items per import
+  private static readonly MIN_BATCH_SIZE = 1; // Minimum batch size
+  private static readonly MAX_BATCH_SIZE = 1_000; // Maximum batch size
+  private static readonly DEFAULT_BATCH_SIZE = 50; // Default if not specified
+
   private entityService: any;
   private relationshipService: any;
   private searchService: any;
@@ -106,15 +112,6 @@ export class BulkImportService extends BaseService {
 
     return safeExecute(
       async () => {
-        const {
-          batch_size = 50,
-          auto_deduplicate = true,
-          create_relations = true,
-          fail_on_error = false,
-          user_id,
-          source = 'bulk_import',
-        } = options;
-
         // Support both 'data' and 'items' parameter names
         const importData = options.items || options.data;
         if (!importData || importData.length === 0) {
@@ -122,6 +119,40 @@ export class BulkImportService extends BaseService {
             'No data or items provided for bulk import',
             {
               operation: 'bulkImport',
+            }
+          );
+        }
+
+        // SECURITY: DOS Prevention - Validate array size
+        if (importData.length > BulkImportService.MAX_IMPORT_SIZE) {
+          throw new ValidationError(
+            `Import size ${importData.length} exceeds maximum allowed size of ${BulkImportService.MAX_IMPORT_SIZE}`,
+            {
+              operation: 'bulkImport',
+              importSize: importData.length,
+              maxSize: BulkImportService.MAX_IMPORT_SIZE,
+            }
+          );
+        }
+
+        const {
+          batch_size = BulkImportService.DEFAULT_BATCH_SIZE,
+          auto_deduplicate = true,
+          create_relations = true,
+          fail_on_error = false,
+          user_id,
+          source = 'bulk_import',
+        } = options;
+
+        // SECURITY: DOS Prevention - Validate batch size
+        if (batch_size < BulkImportService.MIN_BATCH_SIZE || batch_size > BulkImportService.MAX_BATCH_SIZE) {
+          throw new ValidationError(
+            `Batch size ${batch_size} must be between ${BulkImportService.MIN_BATCH_SIZE} and ${BulkImportService.MAX_BATCH_SIZE}`,
+            {
+              operation: 'bulkImport',
+              batchSize: batch_size,
+              minSize: BulkImportService.MIN_BATCH_SIZE,
+              maxSize: BulkImportService.MAX_BATCH_SIZE,
             }
           );
         }

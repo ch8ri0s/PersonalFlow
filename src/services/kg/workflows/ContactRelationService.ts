@@ -505,6 +505,10 @@ export class ContactRelationService extends BaseService {
               contactId: contact.id,
             });
           } else {
+            // FIXED: Add warning instead of silent failure
+            const errorMsg = `Failed to create tag "${tagName}": ${tagResult.error || 'Unknown error'}`;
+            logger.warn(errorMsg, { contactId: contact.id, tagName });
+            warnings.push(errorMsg);
             continue;
           }
         }
@@ -580,7 +584,7 @@ export class ContactRelationService extends BaseService {
       createdRelations.push(companyRelation);
     }
 
-    return createdRelations;
+    return { relations: createdRelations, warnings };
   }
 
   /**

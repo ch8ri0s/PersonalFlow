@@ -387,11 +387,12 @@ export class ContactWorkflowService extends BaseService {
               traceId!,
               'create_relations'
             );
-            const relations = await this.contactRelationService.createContactRelations(
+            const relationResult = await this.contactRelationService.createContactRelations(
               result.contact,
               user_id
             );
-            result.created_relations = relations;
+            result.created_relations = relationResult.relations;
+            result.warnings.push(...relationResult.warnings);
             await this.opikService?.endSpan(relationsSpan!);
           }
 

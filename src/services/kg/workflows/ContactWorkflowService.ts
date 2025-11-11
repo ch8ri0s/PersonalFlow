@@ -7,11 +7,13 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
-import type { Entity } from '../EntityService';
-import type { Relation } from '../RelationshipService';
+import type { Entity, EntityService } from '../EntityService';
+import type { Relation, RelationshipService } from '../RelationshipService';
 import { TransactionManager } from '../TransactionManager';
 import { ValidationService } from '../ValidationService';
 import type { OpikService } from '../integrations/OpikService';
+import type { SearchService } from '../SearchService';
+import type { ContactRelationService } from './ContactRelationService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 
@@ -148,22 +150,22 @@ export interface ContactUpdateResult {
 }
 
 export class ContactWorkflowService extends BaseService {
-  private entityService: any;
-  private relationshipService: any;
-  private searchService: any;
+  private entityService: EntityService;
+  private relationshipService: RelationshipService;
+  private searchService: SearchService;
   private transactionManager: TransactionManager;
   private validationService: ValidationService;
-  private contactRelationService: any;
+  private contactRelationService: ContactRelationService;
   private opikService?: OpikService;
 
   constructor(
     db: DatabaseService,
-    entityService: any,
-    relationshipService: any,
-    searchService: any,
+    entityService: EntityService,
+    relationshipService: RelationshipService,
+    searchService: SearchService,
     validationService: ValidationService,
     transactionManager: TransactionManager,
-    contactRelationService: any,
+    contactRelationService: ContactRelationService,
     opikService?: OpikService
   ) {
     super('ContactWorkflowService', db);

@@ -8,7 +8,9 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity, EntityType } from '../EntityService';
+import type { Entity, EntityType, EntityService } from '../EntityService';
+import type { RelationshipService } from '../RelationshipService';
+import type { SearchService } from '../SearchService';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { ValidationError } from '../../../utils/errors';
@@ -59,17 +61,17 @@ export class BulkImportService extends BaseService {
   private static readonly MAX_BATCH_SIZE = 1_000; // Maximum batch size
   private static readonly DEFAULT_BATCH_SIZE = 50; // Default if not specified
 
-  private entityService: any;
-  private relationshipService: any;
-  private searchService: any;
+  private entityService: EntityService;
+  private relationshipService: RelationshipService;
+  private searchService: SearchService;
   private transactionManager: TransactionManager;
   private progressCallbacks: Array<(progress: BulkImportProgress) => void> = [];
 
   constructor(
     db: DatabaseService,
-    entityService: any,
-    relationshipService: any,
-    searchService: any,
+    entityService: EntityService,
+    relationshipService: RelationshipService,
+    searchService: SearchService,
     transactionManager: TransactionManager
   ) {
     super('BulkImportService', db);

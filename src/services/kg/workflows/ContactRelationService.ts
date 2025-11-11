@@ -7,8 +7,9 @@
 
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
-import type { Entity } from '../EntityService';
-import type { Relation } from '../RelationshipService';
+import type { Entity, EntityService } from '../EntityService';
+import type { Relation, RelationshipService } from '../RelationshipService';
+import type { SearchService } from '../SearchService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 
@@ -17,15 +18,15 @@ import { DatabaseError, ValidationError } from '../../../utils/errors';
  * Manages all relationship operations for contact entities
  */
 export class ContactRelationService extends BaseService {
-  private entityService: any;
-  private relationshipService: any;
-  private searchService: any;
+  private entityService: EntityService;
+  private relationshipService: RelationshipService;
+  private searchService: SearchService;
 
   constructor(
     db: DatabaseService,
-    entityService: any,
-    relationshipService: any,
-    searchService: any
+    entityService: EntityService,
+    relationshipService: RelationshipService,
+    searchService: SearchService
   ) {
     super('ContactRelationService', db);
     this.entityService = entityService;

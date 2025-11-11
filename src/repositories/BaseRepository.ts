@@ -135,6 +135,15 @@ export abstract class BaseRepository<
         // Skip undefined values
         return;
       } else if (Array.isArray(value)) {
+        // FIXED: Handle empty arrays to prevent invalid SQL
+        if (value.length === 0) {
+          logger.warn(`Empty array for column ${key}, treating as false condition`, {
+            column: key,
+            operation: 'buildWhereClause',
+          });
+          conditions.push('1 = 0'); // Always false, safe SQL
+          return;
+        }
         conditions.push(`${key} IN (${value.map(() => '?').join(', ')})`);
         params.push(...value);
       } else {

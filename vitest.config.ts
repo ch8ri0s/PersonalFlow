@@ -42,19 +42,16 @@ export default defineConfig({
     maxConcurrency: process.env.CI ? 1 : 5,
 
     // Worker configuration - optimized for 16GB RAM with better-sqlite3 compatibility
+    // Updated for Vitest 4: maxForks → maxWorkers, memoryLimit → vmMemoryLimit
     pool: 'forks',
+    maxWorkers: 2, // Vitest 4: Replaces poolOptions.forks.maxForks
+    isolate: true, // Enable isolation for better cleanup
+    vmMemoryLimit: 3 * 1024 * 1024 * 1024, // Vitest 4: Moved from poolOptions.forks.memoryLimit
     poolOptions: {
       forks: {
-        singleFork: false, // Allow multiple workers for better memory management
-        isolate: true, // Isolate test environments to prevent memory accumulation
-        minForks: 1,
-        maxForks: 2, // Limit to 2 workers to control memory usage on 16GB RAM
         execArgv: ['--max-old-space-size=4096'], // 4GB per worker
-        // @ts-ignore - memoryLimit is a valid option
-        memoryLimit: 3 * 1024 * 1024 * 1024, // Restart worker at 3GB to prevent memory leaks
       },
     },
-    isolate: true, // Enable isolation for better cleanup
     fileParallelism: true, // Enable parallel file execution with controlled concurrency
 
     // Coverage configuration

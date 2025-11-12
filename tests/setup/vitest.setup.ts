@@ -179,8 +179,9 @@ if (typeof window !== 'undefined') {
   });
 
   // Mock Image constructor for Radix UI Avatar
+  // Fix: Extend EventTarget to support addEventListener/removeEventListener
   Object.defineProperty(window, 'Image', {
-    value: class Image {
+    value: class Image extends EventTarget {
       onload: (() => void) | null = null;
       onerror: (() => void) | null = null;
       src: string = '';
@@ -189,6 +190,7 @@ if (typeof window !== 'undefined') {
       height: number = 0;
 
       constructor(width?: number, height?: number) {
+        super(); // Call EventTarget constructor
         if (width !== undefined) this.width = width;
         if (height !== undefined) this.height = height;
 
@@ -204,34 +206,33 @@ if (typeof window !== 'undefined') {
 }
 
 // Mock Frontend Logger (for all renderer components)
-vi.mock('../../src/renderer/src/utils/logger', () => ({
-  logger: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    setOptions: vi.fn(),
-    getOptions: vi.fn().mockReturnValue({
-      level: 'debug',
-      timestamp: true,
-      console: true,
-      sendToMain: false,
-    }),
-  },
-  default: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    setOptions: vi.fn(),
-    getOptions: vi.fn().mockReturnValue({
-      level: 'debug',
-      timestamp: true,
-      console: true,
-      sendToMain: false,
-    }),
-  },
-}));
+// Fix: Match actual logger structure including formatLogMessage method
+const createLoggerMock = () => ({
+  debug: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+  setOptions: vi.fn(),
+  getOptions: vi.fn().mockReturnValue({
+    level: 'debug',
+    timestamp: true,
+    console: true,
+    sendToMain: false,
+  }),
+  formatLogMessage: vi.fn((level: string, message: string, data = {}) => {
+    const timestamp = `[${new Date().toISOString()}]`;
+    const dataStr = data && Object.keys(data).length > 0 ? JSON.stringify(data) : '';
+    return `${timestamp} ${level.toUpperCase()}: ${message}${dataStr ? ' ' + dataStr : ''}`;
+  }),
+});
+
+vi.mock('../../src/renderer/src/utils/logger', () => {
+  const mockLogger = createLoggerMock();
+  return {
+    logger: mockLogger,
+    default: mockLogger, // Both named and default export point to same mock
+  };
+});
 
 // Continue with window.kg mock
 if (typeof window !== 'undefined') {

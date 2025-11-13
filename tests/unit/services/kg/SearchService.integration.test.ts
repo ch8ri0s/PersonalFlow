@@ -23,7 +23,8 @@ import {
 import Database from 'better-sqlite3';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
+// Import from Facade as per architecture guidelines (CLAUDE.md)
+import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
 import { KG_SCHEMA } from '../../../setup/testSchema';
 import type { DatabaseService } from '../../../../src/types/services';
 

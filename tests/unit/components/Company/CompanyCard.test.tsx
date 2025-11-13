@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import CompanyCard from '../../../../src/renderer/src/components/Company/CompanyCard';
 
 const mockCompany = {
@@ -36,6 +36,10 @@ describe('CompanyCard', () => {
       value: vi.fn(),
       writable: true,
     });
+  });
+
+  afterEach(() => {
+    cleanup();
   });
 
   it('renders company information', () => {

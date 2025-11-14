@@ -28,6 +28,9 @@ describe('contactQueryHandlers', () => {
         findByPhone: vi.fn(),
         searchByName: vi.fn(),
       } as any,
+      deduplicationService: {
+        findDuplicates: vi.fn(),
+      } as any,
     };
 
     // Create factory and capture registered handlers
@@ -258,6 +261,74 @@ describe('contactQueryHandlers', () => {
       expect(handler.rateLimit).toEqual({ maxRequests: 100, windowMs: 60000 });
     });
 
+    it('should use DeduplicationService when available', async () => {
+      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+
+      mockServices.deduplicationService!.findDuplicates = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          hasDuplicates: true,
+          entityCluster: {
+            entities: [
+              { id: 'temp-check-123', type: 'Contact' },
+              { id: 'contact-1', type: 'Contact', properties: { first_name: 'John' } },
+            ],
+            avgSimilarity: 0.85,
+          },
+        },
+      });
+
+      const result = await handler.handler({
+        contactData: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.has_duplicates).toBe(true);
+      expect(result.data.duplicates).toHaveLength(1); // Excludes temp entity
+      expect(mockServices.deduplicationService!.findDuplicates).toHaveBeenCalledWith({
+        entity: expect.objectContaining({
+          type: 'Contact',
+          properties: expect.objectContaining({
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+          }),
+        }),
+        entityType: 'Contact',
+        threshold: 0.8,
+      });
+    });
+
+    it('should fall back to legacy SearchService when DeduplicationService unavailable', async () => {
+      const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
+
+      // Remove deduplicationService
+      delete mockServices.deduplicationService;
+
+      const mockDuplicates = [
+        { id: 'contact-1', properties: { first_name: 'John' } },
+      ];
+
+      mockServices.kgSearchService!.findByEmail = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockDuplicates,
+      });
+
+      const result = await handler.handler({
+        contactData: {
+          email: 'john@example.com',
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.has_duplicates).toBe(true);
+      expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalled();
+    });
+
     it('should find duplicates by email', async () => {
       const handler = registeredHandlers.get('contact:streamlined:checkDuplicates');
 
@@ -396,6 +467,164 @@ describe('contactQueryHandlers', () => {
       expect(handler).toBeDefined();
       expect(handler.schema).toBeDefined();
       expect(handler.rateLimit).toEqual({ maxRequests: 100, windowMs: 60000 });
+    });
+
+    it('should use DeduplicationService for Gmail suggestions when available', async () => {
+      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+
+      mockServices.deduplicationService!.findDuplicates = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          hasDuplicates: true,
+          entityCluster: {
+            entities: [
+              { id: 'temp-check-123', type: 'Contact' },
+              { id: 'contact-1', type: 'Contact', properties: { first_name: 'John' } },
+            ],
+            avgSimilarity: 0.85,
+          },
+        },
+      });
+
+      const result = await handler.handler({
+        formData: {
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john@example.com',
+          company: 'Acme Corp',
+        },
+        backgroundMode: false,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.hasDuplicates).toBe(true);
+      expect(result.data.recommendedAction).toBe('review'); // 85% = review
+      expect(result.data.highestConfidence).toBe(85);
+      expect(mockServices.deduplicationService!.findDuplicates).toHaveBeenCalledWith({
+        entity: expect.objectContaining({
+          type: 'Contact',
+          properties: expect.objectContaining({
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+            company: 'Acme Corp',
+          }),
+        }),
+        entityType: 'Contact',
+        threshold: 0.8,
+      });
+    });
+
+    it('should recommend merge for high confidence duplicates (>= 90%)', async () => {
+      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+
+      mockServices.deduplicationService!.findDuplicates = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          hasDuplicates: true,
+          entityCluster: {
+            entities: [
+              { id: 'temp-check-123', type: 'Contact' },
+              { id: 'contact-1', type: 'Contact', properties: { first_name: 'John' } },
+            ],
+            avgSimilarity: 0.95,
+          },
+        },
+      });
+
+      const result = await handler.handler({
+        formData: {
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john@example.com',
+        },
+        backgroundMode: false,
+      });
+
+      expect(result.data.recommendedAction).toBe('merge');
+      expect(result.data.highestConfidence).toBe(95);
+      expect(result.data.shouldShowMergeScreen).toBe(true);
+    });
+
+    it('should recommend create for low confidence (< 70%)', async () => {
+      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+
+      mockServices.deduplicationService!.findDuplicates = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          hasDuplicates: true,
+          entityCluster: {
+            entities: [
+              { id: 'temp-check-123', type: 'Contact' },
+              { id: 'contact-1', type: 'Contact', properties: { first_name: 'John' } },
+            ],
+            avgSimilarity: 0.65,
+          },
+        },
+      });
+
+      const result = await handler.handler({
+        formData: {
+          firstName: 'John',
+          lastName: 'Smith',
+        },
+        backgroundMode: false,
+      });
+
+      expect(result.data.recommendedAction).toBe('create');
+      expect(result.data.shouldShowMergeScreen).toBe(false);
+    });
+
+    it('should fall back to legacy SearchService when DeduplicationService unavailable', async () => {
+      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+
+      // Remove deduplicationService to test fallback
+      delete mockServices.deduplicationService;
+
+      mockServices.kgSearchService!.findByEmail = vi.fn().mockResolvedValue({
+        success: true,
+        data: [{ id: 'contact-1' }],
+      });
+
+      const result = await handler.handler({
+        formData: {
+          emails: [{ address: 'john@example.com' }],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.hasDuplicates).toBe(true);
+      expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalled();
+    });
+
+    it('should handle ensemble scoring with email + name + company', async () => {
+      const handler = registeredHandlers.get('contact:checkDuplicatesWithDecision');
+
+      mockServices.deduplicationService!.findDuplicates = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          hasDuplicates: true,
+          entityCluster: {
+            entities: [
+              { id: 'temp-check-123', type: 'Contact' },
+              { id: 'contact-1', type: 'Contact', properties: { first_name: 'John' } },
+            ],
+            avgSimilarity: 0.82, // Combined email (35%) + name (40%) + company (10%)
+          },
+        },
+      });
+
+      const result = await handler.handler({
+        formData: {
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john@example.com',
+          company: 'Acme Corp',
+        },
+      });
+
+      expect(result.data.hasDuplicates).toBe(true);
+      expect(result.data.recommendedAction).toBe('review'); // 82% = review
     });
 
     it('should skip duplicate check when flag is set', async () => {

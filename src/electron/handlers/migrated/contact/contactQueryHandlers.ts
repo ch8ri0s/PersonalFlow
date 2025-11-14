@@ -1,40 +1,133 @@
 /**
  * Contact Query IPC Handlers
  * Handles contact queries (relationships, validation, duplicate checking)
+ *
+ * UPDATED: Now uses DeduplicationService for consistent duplicate detection
+ * across all contact sources (Gmail, Apple Contacts, CSV, manual entry)
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+import type { Entity } from '../../../../services/kg/EntityService.types';
 
 /**
- * Helper: Search for duplicates by email
- * Optimized to run searches in parallel instead of sequentially
+ * Helper: Check for duplicates using DeduplicationService
+ * Replaces legacy email/phone/name search helpers with unified framework
  */
-async function findDuplicatesByEmail(
+async function checkForDuplicatesWithDeduplicationService(
+  deduplicationService: any,
+  contactData: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    phone?: string;
+    company?: string;
+    emails?: any[];
+    phones?: any[];
+  }
+): Promise<{ hasDuplicates: boolean; duplicates: any[]; highestConfidence: number }> {
+  try {
+    // Build candidate entity for duplicate checking
+    const candidateEntity: Partial<Entity> = {
+      id: 'temp-check-' + Date.now(),
+      type: 'Contact',
+      name: [contactData.firstName, contactData.lastName].filter(Boolean).join(' '),
+      properties: {
+        first_name: contactData.firstName,
+        last_name: contactData.lastName,
+        // Use first email/phone from arrays if provided
+        email: contactData.email || contactData.emails?.[0]?.address || contactData.emails?.[0],
+        phone: contactData.phone || contactData.phones?.[0]?.number || contactData.phones?.[0],
+        company: contactData.company,
+      },
+      confidence: 1.0,
+      created_at: new Date(),
+    };
+
+    // Use DeduplicationService to find duplicates (80% threshold)
+    const dedupeResult = await deduplicationService.findDuplicates({
+      entity: candidateEntity as Entity,
+      entityType: 'Contact',
+      threshold: 0.8,
+    });
+
+    if (!dedupeResult.success || !dedupeResult.data.hasDuplicates) {
+      return {
+        hasDuplicates: false,
+        duplicates: [],
+        highestConfidence: 0,
+      };
+    }
+
+    // Extract duplicates from cluster
+    const cluster = dedupeResult.data.entityCluster;
+    const duplicates: any[] = [];
+    let highestConfidence = 0;
+
+    if (cluster && cluster.entities.length > 1) {
+      // Filter out the temp candidate entity
+      const realDuplicates = cluster.entities.filter(e => e.id !== candidateEntity.id);
+
+      for (const dup of realDuplicates) {
+        const confidence = cluster.avgSimilarity || 0;
+        duplicates.push({
+          ...dup,
+          confidence,
+          matchReason: 'deduplication_service', // Ensemble of email, phone, name, company
+        });
+        highestConfidence = Math.max(highestConfidence, confidence);
+      }
+    }
+
+    logger.debug('Duplicate check via DeduplicationService', {
+      candidateName: candidateEntity.name,
+      duplicatesFound: duplicates.length,
+      highestConfidence,
+    });
+
+    return {
+      hasDuplicates: duplicates.length > 0,
+      duplicates,
+      highestConfidence,
+    };
+  } catch (error) {
+    logger.error('Deduplication check failed:', error as Error);
+    // Fail open - return no duplicates on error
+    return {
+      hasDuplicates: false,
+      duplicates: [],
+      highestConfidence: 0,
+    };
+  }
+}
+
+/**
+ * Legacy fallback: Search for duplicates using SearchService
+ * Used only when DeduplicationService is unavailable
+ * @deprecated Use DeduplicationService instead for better accuracy
+ */
+async function checkForDuplicatesLegacy(
   searchService: any,
-  emails: any[]
-): Promise<any[]> {
+  contactData: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    phone?: string;
+    emails?: any[];
+    phones?: any[];
+  }
+): Promise<{ hasDuplicates: boolean; duplicates: any[]; highestConfidence: number }> {
   const duplicates: any[] = [];
+  let highestConfidence = 0;
 
-  if (!emails || emails.length === 0) return duplicates;
+  // Extract first email/phone from arrays
+  const email = contactData.email || contactData.emails?.[0]?.address || contactData.emails?.[0];
+  const phone = contactData.phone || contactData.phones?.[0]?.number || contactData.phones?.[0];
 
-  // Extract email addresses
-  const emailAddresses = emails
-    .map((email) => (typeof email === 'string' ? email : email.address))
-    .filter((addr) => !!addr);
-
-  if (emailAddresses.length === 0) return duplicates;
-
-  // Run all searches in parallel (much faster than sequential)
-  const searchPromises = emailAddresses.map((emailAddress) =>
-    searchService.findByEmail(emailAddress)
-  );
-
-  const results = await Promise.all(searchPromises);
-
-  // Collect all duplicates from results
-  for (const emailResult of results) {
+  // Search by email if provided
+  if (email) {
+    const emailResult = await searchService.findByEmail(email);
     if (emailResult.success && emailResult.data) {
       for (const dup of emailResult.data) {
         const confidence = 0.95; // High confidence for email match
@@ -43,92 +136,55 @@ async function findDuplicatesByEmail(
           confidence,
           matchReason: 'email',
         });
+        highestConfidence = Math.max(highestConfidence, confidence);
       }
     }
   }
 
-  return duplicates;
-}
-
-/**
- * Helper: Search for duplicates by phone
- * Optimized to run searches in parallel instead of sequentially
- */
-async function findDuplicatesByPhone(
-  searchService: any,
-  phones: any[],
-  currentHighestConfidence: number
-): Promise<any[]> {
-  const duplicates: any[] = [];
-
-  if (!phones || phones.length === 0 || currentHighestConfidence >= 0.9) {
-    return duplicates;
-  }
-
-  // Extract phone numbers
-  const phoneNumbers = phones
-    .map((phone) => (typeof phone === 'string' ? phone : phone.number))
-    .filter((num) => !!num);
-
-  if (phoneNumbers.length === 0) return duplicates;
-
-  // Run all searches in parallel (much faster than sequential)
-  const searchPromises = phoneNumbers.map((phoneNumber) =>
-    searchService.findByPhone(phoneNumber)
-  );
-
-  const results = await Promise.all(searchPromises);
-
-  // Collect all duplicates from results
-  for (const phoneResult of results) {
+  // Search by phone if provided and no high-confidence duplicates yet
+  if (phone && highestConfidence < 0.9) {
+    const phoneResult = await searchService.findByPhone(phone);
     if (phoneResult.success && phoneResult.data) {
       for (const dup of phoneResult.data) {
-        const confidence = 0.9; // High confidence for phone match
-        duplicates.push({
-          ...dup,
-          confidence,
-          matchReason: 'phone',
-        });
+        if (!duplicates.find(d => d.id === dup.id)) {
+          const confidence = 0.9; // High confidence for phone match
+          duplicates.push({
+            ...dup,
+            confidence,
+            matchReason: 'phone',
+          });
+          highestConfidence = Math.max(highestConfidence, confidence);
+        }
       }
     }
   }
 
-  return duplicates;
-}
-
-/**
- * Helper: Search for duplicates by name
- */
-// eslint-disable-next-line complexity
-async function findDuplicatesByName(
-  searchService: any,
-  firstName: string,
-  lastName: string,
-  currentHighestConfidence: number
-): Promise<any[]> {
-  const duplicates: any[] = [];
-
-  if ((!firstName && !lastName) || currentHighestConfidence >= 0.8) {
-    return duplicates;
-  }
-
-  const nameQuery = `${firstName || ''} ${lastName || ''}`.trim();
-  if (nameQuery) {
-    const nameResult = await searchService.searchByName(nameQuery);
-    if (nameResult.success && nameResult.data) {
-      for (const dup of nameResult.data) {
-        // Use a lower confidence for name-only matches
-        const confidence = (dup.score || 0.5) * 0.8;
-        duplicates.push({
-          ...dup,
-          confidence,
-          matchReason: 'name',
-        });
+  // Search by name if no high-confidence duplicates yet
+  if ((contactData.firstName || contactData.lastName) && highestConfidence < 0.8) {
+    const nameQuery = `${contactData.firstName || ''} ${contactData.lastName || ''}`.trim();
+    if (nameQuery) {
+      const nameResult = await searchService.searchByName(nameQuery);
+      if (nameResult.success && nameResult.data) {
+        for (const dup of nameResult.data) {
+          if (!duplicates.find(d => d.id === dup.id)) {
+            const confidence = (dup.score || 0.5) * 0.8;
+            duplicates.push({
+              ...dup,
+              confidence,
+              matchReason: 'name',
+            });
+            highestConfidence = Math.max(highestConfidence, confidence);
+          }
+        }
       }
     }
   }
 
-  return duplicates;
+  return {
+    hasDuplicates: duplicates.length > 0,
+    duplicates,
+    highestConfidence,
+  };
 }
 
 /**
@@ -272,65 +328,64 @@ export function registerContactQueryHandlers(
     channel: 'contact:streamlined:checkDuplicates',
     schema: schemas.workflow.checkDuplicates,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
     handler: async (params: any) => {
-      logger.debug('Check contact duplicates', params);
+      logger.debug('Check contact duplicates (DeduplicationService)', params);
 
-      if (!services.kgSearchService) {
+      const data = params.contactData || params;
+
+      // Try DeduplicationService first (preferred)
+      if (services.deduplicationService) {
+        const contactData = {
+          firstName: data.first_name || data.firstName,
+          lastName: data.last_name || data.lastName,
+          email: data.email,
+          phone: data.phone,
+          company: data.company,
+        };
+
+        const result = await checkForDuplicatesWithDeduplicationService(
+          services.deduplicationService,
+          contactData
+        );
+
         return {
-          success: false,
-          error: 'Search service is not available',
+          success: true,
+          data: {
+            has_duplicates: result.hasDuplicates,
+            duplicates: result.duplicates.slice(0, 5), // Return max 5 duplicates
+            count: result.duplicates.length,
+          },
         };
       }
 
-      const data = params.contactData || params;
-      const duplicates: any[] = [];
-
-      // Search by email if provided
-      if (data.email) {
-        const emailResult = await services.kgSearchService.findByEmail(
-          data.email
-        );
-        if (emailResult.success && emailResult.data) {
-          duplicates.push(...emailResult.data);
-        }
+      // Fallback to legacy SearchService if DeduplicationService unavailable
+      if (!services.kgSearchService) {
+        return {
+          success: false,
+          error: 'Deduplication and search services not available',
+        };
       }
 
-      // Search by phone if provided
-      if (data.phone && duplicates.length === 0) {
-        const phoneResult = await services.kgSearchService.findByPhone(
-          data.phone
-        );
-        if (phoneResult.success && phoneResult.data) {
-          duplicates.push(...phoneResult.data);
-        }
-      }
+      logger.warn('DeduplicationService unavailable, using legacy fallback');
 
-      // Search by name if no duplicates found yet
-      if (
-        (data.first_name || data.last_name) &&
-        duplicates.length === 0
-      ) {
-        const nameQuery = `${data.first_name || ''} ${data.last_name || ''}`.trim();
-        if (nameQuery) {
-          const nameResult = await services.kgSearchService.searchByName(
-            nameQuery
-          );
-          if (nameResult.success && nameResult.data) {
-            // Filter to high-confidence matches only
-            duplicates.push(
-              ...nameResult.data.filter((c: any) => c.score && c.score > 0.8)
-            );
-          }
-        }
-      }
+      const contactData = {
+        firstName: data.first_name || data.firstName,
+        lastName: data.last_name || data.lastName,
+        email: data.email,
+        phone: data.phone,
+      };
+
+      const result = await checkForDuplicatesLegacy(
+        services.kgSearchService,
+        contactData
+      );
 
       return {
         success: true,
         data: {
-          has_duplicates: duplicates.length > 0,
-          duplicates: duplicates.slice(0, 5), // Return max 5 duplicates
-          count: duplicates.length,
+          has_duplicates: result.hasDuplicates,
+          duplicates: result.duplicates.slice(0, 5), // Return max 5 duplicates
+          count: result.duplicates.length,
         },
       };
     },
@@ -342,18 +397,11 @@ export function registerContactQueryHandlers(
     schema: schemas.workflow.checkDuplicatesWithDecision,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
     handler: async (params: any) => {
-      logger.debug('Check duplicates with decision', {
+      logger.debug('Check duplicates with decision (DeduplicationService)', {
         hasFormData: !!params.formData,
         skipDuplicateCheck: params.skipDuplicateCheck,
         backgroundMode: params.backgroundMode,
       });
-
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service is not available',
-        };
-      }
 
       // If skip duplicate check is enabled, return immediately
       if (params.skipDuplicateCheck) {
@@ -369,67 +417,70 @@ export function registerContactQueryHandlers(
       }
 
       const formData = params.formData;
-      const allDuplicates: any[] = [];
-      let highestConfidence = 0;
+      let result: { hasDuplicates: boolean; duplicates: any[]; highestConfidence: number };
 
-      // Search by email using helper
-      const emailDupes = await findDuplicatesByEmail(
-        services.kgSearchService,
-        formData.emails
-      );
-      allDuplicates.push(...emailDupes);
-      highestConfidence = Math.max(
-        highestConfidence,
-        ...emailDupes.map(d => d.confidence)
-      );
+      // Try DeduplicationService first (preferred for Gmail suggestions)
+      if (services.deduplicationService) {
+        logger.debug('Using DeduplicationService for Gmail contact suggestion');
 
-      // Search by phone using helper
-      const phoneDupes = await findDuplicatesByPhone(
-        services.kgSearchService,
-        formData.phones,
-        highestConfidence
-      );
-      // Avoid adding same duplicate twice
-      for (const dup of phoneDupes) {
-        if (!allDuplicates.find(d => d.id === dup.id)) {
-          allDuplicates.push(dup);
-          highestConfidence = Math.max(highestConfidence, dup.confidence);
+        const contactData = {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          email: formData.email,
+          phone: formData.phone,
+          company: formData.company,
+          emails: formData.emails,
+          phones: formData.phones,
+        };
+
+        result = await checkForDuplicatesWithDeduplicationService(
+          services.deduplicationService,
+          contactData
+        );
+      } else {
+        // Fallback to legacy SearchService
+        if (!services.kgSearchService) {
+          return {
+            success: false,
+            error: 'Deduplication and search services not available',
+          };
         }
+
+        logger.warn('DeduplicationService unavailable, using legacy fallback for Gmail suggestion');
+
+        const contactData = {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          email: formData.email,
+          phone: formData.phone,
+          emails: formData.emails,
+          phones: formData.phones,
+        };
+
+        result = await checkForDuplicatesLegacy(
+          services.kgSearchService,
+          contactData
+        );
       }
 
-      // Search by name using helper
-      const nameDupes = await findDuplicatesByName(
-        services.kgSearchService,
-        formData.firstName,
-        formData.lastName,
-        highestConfidence
-      );
-      // Avoid adding same duplicate twice
-      for (const dup of nameDupes) {
-        if (!allDuplicates.find(d => d.id === dup.id)) {
-          allDuplicates.push(dup);
-          highestConfidence = Math.max(highestConfidence, dup.confidence);
-        }
-      }
+      // Sort duplicates by confidence (highest first)
+      result.duplicates.sort((a, b) => b.confidence - a.confidence);
 
-      // Sort by confidence (highest first)
-      allDuplicates.sort((a, b) => b.confidence - a.confidence);
-
-      // Determine recommended action using helper
+      // Determine recommended action based on confidence
       const decision = determineRecommendedAction(
-        highestConfidence,
+        result.highestConfidence,
         params.backgroundMode
       );
 
       return {
         success: true,
         data: {
-          hasDuplicates: allDuplicates.length > 0,
+          hasDuplicates: result.hasDuplicates,
           recommendedAction: decision.recommendedAction,
           shouldShowMergeScreen: decision.shouldShowMergeScreen,
-          duplicatesForMerge: allDuplicates.slice(0, 5), // Return top 5
-          highestConfidence: highestConfidence * 100, // Convert to percentage
-          totalFound: allDuplicates.length,
+          duplicatesForMerge: result.duplicates.slice(0, 5), // Return top 5
+          highestConfidence: result.highestConfidence * 100, // Convert to percentage
+          totalFound: result.duplicates.length,
         },
       } as any;
     },

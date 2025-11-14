@@ -502,7 +502,7 @@ describe('MergeContactDialog', () => {
   });
 
   describe('UI Interactions', () => {
-    it('should close dialog when BACK button is clicked', () => {
+    it('should close dialog when BACK button is clicked', async () => {
       render(
         <MergeContactDialog
           open={true}
@@ -516,7 +516,9 @@ describe('MergeContactDialog', () => {
       const backButton = screen.getByRole('button', { name: /back/i });
       fireEvent.click(backButton);
 
-      expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      await waitFor(() => {
+        expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      });
     });
 
     it('should disable buttons during merge execution', async () => {

@@ -190,7 +190,10 @@ describe('AboutModal', () => {
 
       // First click should work
       await user.click(checkButton);
-      expect(mockApi.invoke).toHaveBeenCalledWith('version:check');
+
+      await waitFor(() => {
+        expect(mockApi.invoke).toHaveBeenCalledWith('version:check');
+      });
 
       const callCount = mockApi.invoke.mock.calls.length;
 
@@ -333,7 +336,9 @@ describe('AboutModal', () => {
 
       await user.click(screen.getByRole('button', { name: /Download Update/i }));
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('version:download');
+      await waitFor(() => {
+        expect(mockApi.invoke).toHaveBeenCalledWith('version:download');
+      });
     });
 
     it('should handle view release notes link', async () => {
@@ -363,7 +368,9 @@ describe('AboutModal', () => {
 
       await user.click(screen.getByText(/View Release Notes/i));
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('version:openReleases');
+      await waitFor(() => {
+        expect(mockApi.invoke).toHaveBeenCalledWith('version:openReleases');
+      });
     });
 
     it('should close modal on close button click', async () => {
@@ -374,7 +381,9 @@ describe('AboutModal', () => {
       const closeButton = screen.getByRole('button', { name: /Close/i });
       await user.click(closeButton);
 
-      expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      await waitFor(() => {
+        expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      });
     });
   });
 

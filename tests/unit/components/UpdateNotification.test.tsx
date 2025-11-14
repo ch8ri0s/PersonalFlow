@@ -148,7 +148,9 @@ describe('UpdateNotification', () => {
 
       await user.click(downloadButton);
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('version:download');
+      await waitFor(() => {
+        expect(mockApi.invoke).toHaveBeenCalledWith('version:download');
+      });
     });
 
     it('should show download progress', async () => {
@@ -228,7 +230,9 @@ describe('UpdateNotification', () => {
 
       await user.click(installButton);
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('version:install');
+      await waitFor(() => {
+        expect(mockApi.invoke).toHaveBeenCalledWith('version:install');
+      });
     });
 
     it('should show installing state', async () => {
@@ -291,7 +295,9 @@ describe('UpdateNotification', () => {
 
       await user.click(viewReleaseButton);
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('version:openReleases');
+      await waitFor(() => {
+        expect(mockApi.invoke).toHaveBeenCalledWith('version:openReleases');
+      });
     });
 
     it('should handle GitHub link with fallback', async () => {
@@ -303,10 +309,12 @@ describe('UpdateNotification', () => {
       await user.click(viewReleaseButton);
 
       // Should attempt fallback
-      expect(mockApi.invoke).toHaveBeenCalledWith(
-        'system:openExternal',
-        expect.stringContaining('github.com')
-      );
+      await waitFor(() => {
+        expect(mockApi.invoke).toHaveBeenCalledWith(
+          'system:openExternal',
+          expect.stringContaining('github.com')
+        );
+      });
     });
   });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useGraphInteractions } from '../../../../src/renderer/src/hooks/useGraphInteractions';
+import { useGraphInteractions } from '@renderer/hooks/useGraphInteractions';
 import type { Node, Edge } from '@xyflow/react';
 
 describe('useGraphInteractions', () => {

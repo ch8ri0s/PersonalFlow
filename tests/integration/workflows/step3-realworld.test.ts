@@ -15,16 +15,16 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../src/services/kg/SearchService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
 import {
   extractCompanyFromEmailDomain,
   extractCompanyFromJobTitle,
   extractCompaniesFromText,
   normalizeCompanyName,
   calculateCompanySimilarity,
-} from '../../../src/utils/companyExtraction';
+} from '@utils/companyExtraction';
 import { KG_SCHEMA } from '../../setup/testSchema';
 
 describe('Step 3: Real-World Scenarios', () => {

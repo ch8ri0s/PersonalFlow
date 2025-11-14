@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CompanyDeduplicationService } from '../../../../src/services/company/CompanyDeduplicationService';
-import DatabaseService from '../../../../src/services/database';
+import { CompanyDeduplicationService } from '@services/company/CompanyDeduplicationService';
+import DatabaseService from '@services/database';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';

@@ -4,8 +4,8 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { ConnectorAnalyticsService } from '../../../src/services/kg/integrations/connectors/ConnectorAnalyticsService';
-import type { DatabaseService as DatabaseServiceType } from '../../../src/types/services';
+import { ConnectorAnalyticsService } from '@services/kg/integrations/connectors/ConnectorAnalyticsService';
+import type { DatabaseService as DatabaseServiceType } from '@types/services';
 
 describe('ConnectorAnalyticsService', () => {
   let db: Database.Database;

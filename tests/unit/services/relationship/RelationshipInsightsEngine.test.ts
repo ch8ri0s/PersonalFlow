@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { RelationshipInsightsEngine } from '../../../../src/services/relationship/RelationshipInsightsEngine';
-import { DatabaseService } from '../../../../src/types/services';
-import { Contact } from '../../../../src/types/database';
+import { RelationshipInsightsEngine } from '@services/relationship/RelationshipInsightsEngine';
+import { DatabaseService } from '@types/services';
+import { Contact } from '@types/database';
 import {
   IRelationshipMetricsStore,
   ICommunicationStatsCalculator
-} from '../../../../src/services/relationship/interfaces';
+} from '@services/relationship/interfaces';
 import {
   RecommendationOptions,
   Recommendation,
@@ -14,7 +14,7 @@ import {
   ActionableInsight,
   CommunicationStats,
   RelationshipAnalysis
-} from '../../../../src/services/relationship/types';
+} from '@services/relationship/types';
 
 describe('RelationshipInsightsEngine', () => {
   let insightsEngine: RelationshipInsightsEngine;

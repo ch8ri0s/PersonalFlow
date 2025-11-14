@@ -10,7 +10,7 @@ import {
   calculatePayloadSize,
   requiresAudit,
   defaultIPCSecurityConfig
-} from '../../../../src/electron/handlers/securityConfig'
+} from '@electron/handlers/securityConfig'
 
 describe('securityConfig', () => {
   describe('isChannelWhitelisted', () => {

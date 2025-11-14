@@ -29,9 +29,9 @@ vi.mock('../../../src/services/kg/WorkflowService', () => ({
   })),
 }));
 
-import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
-import { WorkflowService } from '../../../src/services/kg/WorkflowService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { WorkflowService } from '@services/kg/WorkflowService';
 
 describe('Knowledge Graph Core Contact Operations', () => {
   let entityService: EntityService;

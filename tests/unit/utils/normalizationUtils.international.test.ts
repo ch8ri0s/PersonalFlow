@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { normalizePhone } from '../../../src/utils/normalizationUtils';
+import { normalizePhone } from '@utils/normalizationUtils';
 
 describe('normalizePhone - International Edge Cases', () => {
   describe('NANP (North American Numbering Plan)', () => {

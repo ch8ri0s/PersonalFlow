@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
 import { performance } from 'perf_hooks';
-import { UnifiedHandlerFactory } from '../../../src/electron/handlers/UnifiedHandlerFactory';
+import { UnifiedHandlerFactory } from '@electron/handlers/UnifiedHandlerFactory';
 
 // Performance monitoring utilities
 class PerformanceMonitor {

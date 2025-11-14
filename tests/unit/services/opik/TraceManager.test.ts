@@ -3,14 +3,14 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { OpikTraceManager, CreateTraceParams, UpdateTraceParams, LogFeedbackParams } from '../../../../src/services/opik/TraceManager';
-import { OpikClientManager } from '../../../../src/services/opik/OpikClientManager';
+import { OpikTraceManager, CreateTraceParams, UpdateTraceParams, LogFeedbackParams } from '@services/opik/TraceManager';
+import { OpikClientManager } from '@services/opik/OpikClientManager';
 import {
   OpikConfiguration,
   DEFAULT_OPIK_CONFIG,
   TraceStatus,
   OpikClientError
-} from '../../../../src/services/opik/types';
+} from '@services/opik/types';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({

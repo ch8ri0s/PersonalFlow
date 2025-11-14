@@ -6,9 +6,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { CSVParserService } from '../../../../../src/services/kg/workflows/CSVParserService';
-import type { DatabaseService } from '../../../../../src/types/services';
-import type { RepositoryManager } from '../../../../../src/repositories/RepositoryManager';
+import { CSVParserService } from '@services/kg/workflows/CSVParserService';
+import type { DatabaseService } from '@types/services';
+import type { RepositoryManager } from '@/repositories/RepositoryManager';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 import * as fs from 'fs';
 import * as path from 'path';

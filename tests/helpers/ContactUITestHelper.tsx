@@ -1,4 +1,4 @@
-import type { Contact } from '../../src/types/database';
+import type { Contact } from '@types/database';
 
 /**
  * Helper for UI component tests with modern contact schema

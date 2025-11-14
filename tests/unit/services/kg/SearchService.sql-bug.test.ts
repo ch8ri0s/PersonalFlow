@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3';
-import { SearchService } from '../../../../src/services/kg/SearchService';
-import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
+import { SearchService } from '@services/kg/SearchService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
 // Import from Facade as per architecture guidelines (CLAUDE.md)
-import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
-import type { DatabaseService } from '../../../../src/types/services';
-import type { RequestContext } from '../../../../src/types/RequestContext';
+import { RelationshipService } from '@services/kg/RelationshipServiceFacade';
+import type { DatabaseService } from '@types/services';
+import type { RequestContext } from '@types/RequestContext';
 import { v4 as uuidv4 } from 'uuid';
 
 describe('SearchService SQL Bug - findByProperty returns wrong entity type', () => {

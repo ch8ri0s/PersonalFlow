@@ -21,7 +21,7 @@ import {
   RATE_LIMIT_CONFIGS,
   RateLimitConfig,
   RateLimitResult
-} from '../../../src/utils/rateLimiter';
+} from '@utils/rateLimiter';
 
 describe('Rate Limiting System', () => {
   const activeRateLimiters: RateLimiter[] = [];

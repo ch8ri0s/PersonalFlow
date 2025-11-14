@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import PrivacySettingsPanel from '../../../../src/renderer/src/components/settings/panels/PrivacySettingsPanel';
+import PrivacySettingsPanel from '@renderer/components/settings/panels/PrivacySettingsPanel';
 
 // Minimal mocks for UI primitives used in the panel
 vi.mock('../../../../src/renderer/src/ui/Card', () => ({

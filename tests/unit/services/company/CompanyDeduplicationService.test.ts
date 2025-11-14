@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { CompanyDeduplicationService } from '../../../../src/services/company/CompanyDeduplicationService';
-import { Company } from '../../../../src/services/company/CompanyService';
+import { CompanyDeduplicationService } from '@services/company/CompanyDeduplicationService';
+import { Company } from '@services/company/CompanyService';
 
 // Mock the dependencies
 vi.mock('../../../../src/services/TransformersService', () => ({

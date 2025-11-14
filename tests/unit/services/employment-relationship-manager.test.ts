@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { EmploymentRelationshipManager } from '../../../src/services/contact/EmploymentRelationshipManager';
-import KnowledgeGraphService from '../../../src/services/KnowledgeGraphService';
+import { EmploymentRelationshipManager } from '@services/contact/EmploymentRelationshipManager';
+import KnowledgeGraphService from '@services/KnowledgeGraphService';
 
 describe('EmploymentRelationshipManager', () => {
   let employmentManager: EmploymentRelationshipManager;

@@ -5,8 +5,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { UnifiedHandlerFactory, type EntityConfig } from '../../../src/electron/handlers/UnifiedHandlerFactory';
-import { ServiceResult } from '../../../src/types/services';
+import { UnifiedHandlerFactory, type EntityConfig } from '@electron/handlers/UnifiedHandlerFactory';
+import { ServiceResult } from '@types/services';
 import { performance } from 'perf_hooks';
 
 // Mock service with detailed tracking

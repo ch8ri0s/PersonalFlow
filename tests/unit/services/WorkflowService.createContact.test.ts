@@ -13,10 +13,10 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { WorkflowService } from '../../../src/services/kg/WorkflowService';
-import type { ContactCreationWorkflowOptions, ContactCreationResult } from '../../../src/services/kg/WorkflowService';
-import type { Entity } from '../../../src/services/kg/EntityServiceFacade';
-import type { Relation } from '../../../src/services/kg/RelationshipService';
+import { WorkflowService } from '@services/kg/WorkflowService';
+import type { ContactCreationWorkflowOptions, ContactCreationResult } from '@services/kg/WorkflowService';
+import type { Entity } from '@services/kg/EntityServiceFacade';
+import type { Relation } from '@services/kg/RelationshipService';
 
 describe('WorkflowService.createContact - Comprehensive Coverage', () => {
   let workflowService: WorkflowService;

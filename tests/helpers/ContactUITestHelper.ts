@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import type { Contact } from '../../src/types/database';
+import type { Contact } from '@types/database';
 import {
   createModernMockContact,
   createContactServiceInput,

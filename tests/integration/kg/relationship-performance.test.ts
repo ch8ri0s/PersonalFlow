@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
-import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
 
 describe('Relationship Performance Integration', () => {
   let db: Database.Database;

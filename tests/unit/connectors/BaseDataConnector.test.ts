@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { BaseDataConnector } from '../../../src/services/kg/integrations/connectors/BaseDataConnector';
+import { BaseDataConnector } from '@services/kg/integrations/connectors/BaseDataConnector';
 import type {
   ConnectorMetadata,
   AuthState,
@@ -11,8 +11,8 @@ import type {
   SyncResult,
   ContactData,
   InteractionData,
-} from '../../../src/services/kg/integrations/connectors/types';
-import type { ServiceResult } from '../../../src/types/services';
+} from '@services/kg/integrations/connectors/types';
+import type { ServiceResult } from '@types/services';
 
 // Test implementation of BaseDataConnector
 class TestConnector extends BaseDataConnector {

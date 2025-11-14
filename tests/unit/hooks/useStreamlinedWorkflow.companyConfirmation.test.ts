@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useStreamlinedWorkflow } from '../../../src/renderer/src/hooks/useStreamlinedWorkflow';
-import type { StreamlinedContactData, WorkflowOptions } from '../../../src/renderer/src/components/contact/StreamlinedContactModal';
+import { useStreamlinedWorkflow } from '@renderer/hooks/useStreamlinedWorkflow';
+import type { StreamlinedContactData, WorkflowOptions } from '@renderer/components/contact/StreamlinedContactModal';
 
 // Mock the useUnifiedMutation hook
 vi.mock('../../../src/renderer/src/hooks/useUnifiedData', () => ({

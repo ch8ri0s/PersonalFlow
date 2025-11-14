@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { SearchService } from '../../src/services/kg/SearchService';
-import type { DatabaseService } from '../../src/types/services';
-import { createRequestContext } from '../../src/utils/requestContext';
-import { KG_SCHEMA } from '../../src/database/schema';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { SearchService } from '@services/kg/SearchService';
+import type { DatabaseService } from '@types/services';
+import { createRequestContext } from '@utils/requestContext';
+import { KG_SCHEMA } from '@database/schema';
 
 /**
  * Integration tests for RequestContext retry logic with real SQLite database

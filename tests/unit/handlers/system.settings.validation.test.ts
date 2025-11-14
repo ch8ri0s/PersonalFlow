@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { IpcMain } from 'electron';
-import { registerSystemHandlers } from '../../../src/electron/handlers/systemHandlers';
+import { registerSystemHandlers } from '@electron/handlers/systemHandlers';
 
 // Minimal harness to call the handler via ipcMain.handle mock would be extensive;
 // here we validate the Zod schema behavior indirectly by calling the handler factory would require integration.

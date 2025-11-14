@@ -4,8 +4,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ipcMain } from 'electron';
-import type { DatabaseService } from '../../../src/services/kg/DatabaseService';
-import { logger } from '../../../src/utils/logger';
+import type { DatabaseService } from '@services/kg/DatabaseService';
+import { logger } from '@utils/logger';
 
 vi.mock('electron', () => ({
   ipcMain: {

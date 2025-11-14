@@ -16,14 +16,14 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { BulkImportService } from '../../../../src/services/kg/workflows/BulkImportService';
+import { BulkImportService } from '@services/kg/workflows/BulkImportService';
 import type {
   BulkImportItem,
   BulkImportProgress,
-} from '../../../../src/services/kg/workflows/BulkImportService';
-import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
-import type { ServiceResult } from '../../../../src/types/services';
-import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
+} from '@services/kg/workflows/BulkImportService';
+import { TransactionManager } from '@services/kg/TransactionManager';
+import type { ServiceResult } from '@types/services';
+import type { Entity } from '@services/kg/EntityServiceFacade';
 
 // Mock services
 class MockEntityService {

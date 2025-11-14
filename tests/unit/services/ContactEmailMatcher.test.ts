@@ -3,8 +3,8 @@
  */
 
 import { vi } from 'vitest';
-import { ContactEmailMatcher, ContactMatch, ContactInteraction } from '../../../src/services/ContactEmailMatcher';
-import { Contact } from '../../../src/types/database';
+import { ContactEmailMatcher, ContactMatch, ContactInteraction } from '@services/ContactEmailMatcher';
+import { Contact } from '@types/database';
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({

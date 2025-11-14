@@ -7,17 +7,17 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import type { DatabaseService } from '../../src/types/services';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { TransactionManager } from '../../src/services/kg/TransactionManager';
-import { ContactWorkflowOrchestrator } from '../../src/services/contact-simplified/ContactWorkflowOrchestrator';
-import { CompanyWorkflowOrchestrator } from '../../src/services/company/CompanyWorkflowOrchestrator';
-import { TagWorkflowOrchestrator } from '../../src/services/tag/TagWorkflowOrchestrator';
-import { WorkflowService } from '../../src/services/kg/WorkflowService';
-import { ContactIntelligenceService } from '../../src/services/contact-simplified/ContactIntelligenceService';
-import { ContactKnowledgeGraphAdapter } from '../../src/services/contact-simplified/ContactKnowledgeGraphAdapter';
+import type { DatabaseService } from '@types/services';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import { TransactionManager } from '@services/kg/TransactionManager';
+import { ContactWorkflowOrchestrator } from '@services/contact-simplified/ContactWorkflowOrchestrator';
+import { CompanyWorkflowOrchestrator } from '@services/company/CompanyWorkflowOrchestrator';
+import { TagWorkflowOrchestrator } from '@services/tag/TagWorkflowOrchestrator';
+import { WorkflowService } from '@services/kg/WorkflowService';
+import { ContactIntelligenceService } from '@services/contact-simplified/ContactIntelligenceService';
+import { ContactKnowledgeGraphAdapter } from '@services/contact-simplified/ContactKnowledgeGraphAdapter';
 // Removed KGTestUtils import - we'll initialize manually
 import Database from 'better-sqlite3';
 

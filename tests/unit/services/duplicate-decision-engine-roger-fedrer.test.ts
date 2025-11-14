@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DuplicateDecisionEngine } from '../../../src/services/contact/DuplicateDecisionEngine';
+import { DuplicateDecisionEngine } from '@services/contact/DuplicateDecisionEngine';
 
 describe('DuplicateDecisionEngine - Roger Fedrer Fix', () => {
   it('should show confirmation for Roger Fedrer (97% confidence)', () => {

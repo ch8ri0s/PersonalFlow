@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useContactTableActions } from '../../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions';
-import type { Contact } from '../../../../src/renderer/src/types/contacts';
+import { useContactTableActions } from '@renderer/components/ContactTable/hooks/useContactTableActions';
+import type { Contact } from '@renderer/types/contacts';
 
 // Mock window.api
 const mockUpdateContact = vi.fn();

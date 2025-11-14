@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 // Jest globals are automatically available
-import GeneralSettingsPanel from '../../../../../src/renderer/src/components/settings/panels/GeneralSettingsPanel';
+import GeneralSettingsPanel from '@renderer/components/settings/panels/GeneralSettingsPanel';
 
 const mockSettings = {
   language: 'en' as const,

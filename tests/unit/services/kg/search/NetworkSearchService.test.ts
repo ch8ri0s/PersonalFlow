@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { NetworkSearchService } from '../../../../../src/services/kg/search/NetworkSearchService';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { NetworkSearchService } from '@services/kg/search/NetworkSearchService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('NetworkSearchService', () => {

@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import CompanyFilters from '../../../../src/renderer/src/components/Company/CompanyFilters';
+import CompanyFilters from '@renderer/components/Company/CompanyFilters';
 
 // Mock hasPointerCapture for Radix UI Select component
 Object.defineProperty(Element.prototype, 'hasPointerCapture', {

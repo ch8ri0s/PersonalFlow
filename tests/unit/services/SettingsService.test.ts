@@ -1,7 +1,7 @@
 import { vi, MockedObject } from 'vitest';
-import SettingsService from '../../../src/services/SettingsService';
-import { DatabaseService } from '../../../src/services/DatabaseService';
-import { logger } from '../../../src/utils/logger';
+import SettingsService from '@services/SettingsService';
+import { DatabaseService } from '@services/DatabaseService';
+import { logger } from '@utils/logger';
 
 // Mock logger to prevent actual logging during tests
 vi.mock('../../../src/utils/logger', () => ({

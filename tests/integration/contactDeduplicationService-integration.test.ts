@@ -4,10 +4,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { logger } from '../../src/utils/logger';
-import { DIContainer } from '../../src/services/di/DIContainer';
-import ServiceRegistry from '../../src/services/di/ServiceRegistry';
-import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { logger } from '@utils/logger';
+import { DIContainer } from '@services/di/DIContainer';
+import ServiceRegistry from '@services/di/ServiceRegistry';
+import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
 
 // Mock the logger
 vi.mock('../../src/utils/logger', () => ({

@@ -15,14 +15,14 @@ import {
   vi,
 } from 'vitest';
 import Database from 'better-sqlite3';
-import { ContactWorkflowService } from '../../../../../src/services/kg/workflows/ContactWorkflowService';
-import { EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../../../src/services/kg/SearchService';
-import { ValidationService } from '../../../../../src/services/kg/ValidationService';
-import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
+import { ContactWorkflowService } from '@services/kg/workflows/ContactWorkflowService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import { ValidationService } from '@services/kg/ValidationService';
+import { TransactionManager } from '@services/kg/TransactionManager';
 import { KG_SCHEMA } from '../../../../setup/testSchema';
-import type { DatabaseService } from '../../../../../src/types/services';
+import type { DatabaseService } from '@types/services';
 
 describe.sequential('ContactWorkflowService - Video Account Tests', () => {
   let db: Database.Database;

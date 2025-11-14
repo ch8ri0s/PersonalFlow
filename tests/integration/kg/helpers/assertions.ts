@@ -4,8 +4,8 @@
  */
 
 import { expect } from 'vitest';
-import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
-import type { Relation } from '../../../../src/services/kg/RelationshipService';
+import type { Entity } from '@services/kg/EntityServiceFacade';
+import type { Relation } from '@services/kg/RelationshipService';
 import type Database from 'better-sqlite3';
 
 /**

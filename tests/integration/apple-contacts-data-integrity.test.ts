@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { AppleContactsSyncService } from '../../src/services/sync/AppleContactsSyncService';
-import { DatabaseService } from '../../src/types/services';
-import { ContactService } from '../../src/services/ContactService';
-import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { AppleContactsSyncService } from '@services/sync/AppleContactsSyncService';
+import { DatabaseService } from '@types/services';
+import { ContactService } from '@services/ContactService';
+import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
 
 /**
  * Integration tests for Apple Contacts data integrity

@@ -16,7 +16,7 @@ import {
   sanitizeLogMessage,
   truncateString,
   hashString
-} from '../../../src/utils/security/inputSanitization'
+} from '@utils/security/inputSanitization'
 
 describe('inputSanitization', () => {
   describe('sanitizeHTML', () => {

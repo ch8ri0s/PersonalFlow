@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ServiceRegistry, ServiceCategory } from '../../../../src/services/di/ServiceRegistry';
-import { DIContainer } from '../../../../src/services/di/DIContainer';
+import { ServiceRegistry, ServiceCategory } from '@services/di/ServiceRegistry';
+import { DIContainer } from '@services/di/DIContainer';
 
 describe('CompanyDeduplicationService - DI Registration', () => {
   it('should register companyDeduplicationService in the DI container', async () => {

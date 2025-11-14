@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { validateContactFormData } from '../../src/services/kg/schemas/ContactValidationSchemas';
+import { validateContactFormData } from '@services/kg/schemas/ContactValidationSchemas';
 import {
   generate1000Contacts,
   getContactStatistics,

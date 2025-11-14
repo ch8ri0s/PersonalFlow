@@ -3,7 +3,7 @@
  * Tests the enhanced formatPhoneToE164 function for Swiss phone numbers
  */
 
-import { formatPhoneToE164 } from '../../../src/utils/contactHelpers';
+import { formatPhoneToE164 } from '@utils/contactHelpers';
 
 describe('Swiss Phone Number Support', () => {
   it('should correctly format Swiss phone numbers with country code', () => {

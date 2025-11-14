@@ -11,14 +11,14 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { DatabaseService } from '../../../../src/services/DatabaseService';
-import { KG_SCHEMA } from '../../../../src/database/schema';
-import { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
-import { EmbeddingService } from '../../../../src/services/kg/intelligence/EmbeddingService';
-import { EntityExtractionService } from '../../../../src/services/kg/intelligence/EntityExtractionService';
-import { DuplicationIntelligenceService } from '../../../../src/services/kg/intelligence/DuplicationIntelligenceService';
-import { EntityServiceFacade } from '../../../../src/services/kg/EntityServiceFacade';
-import { SearchServiceFacade } from '../../../../src/services/kg/SearchServiceFacade';
+import { DatabaseService } from '@services/DatabaseService';
+import { KG_SCHEMA } from '@database/schema';
+import { AIProviderManager } from '@services/ai/AIProviderManager';
+import { EmbeddingService } from '@services/kg/intelligence/EmbeddingService';
+import { EntityExtractionService } from '@services/kg/intelligence/EntityExtractionService';
+import { DuplicationIntelligenceService } from '@services/kg/intelligence/DuplicationIntelligenceService';
+import { EntityServiceFacade } from '@services/kg/EntityServiceFacade';
+import { SearchServiceFacade } from '@services/kg/SearchServiceFacade';
 
 describe('AIProviderManager Integration Tests', () => {
   let db: Database.Database;

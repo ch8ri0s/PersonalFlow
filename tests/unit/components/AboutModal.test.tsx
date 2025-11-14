@@ -7,7 +7,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AboutModal } from '../../../src/renderer/src/components/AboutModal';
+import { AboutModal } from '@renderer/components/AboutModal';
 
 // Mock fetch for GitHub API calls
 global.fetch = vi.fn();

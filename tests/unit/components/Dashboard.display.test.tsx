@@ -7,7 +7,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { Dashboard } from '../../../src/renderer/src/pages/Dashboard';
+import { Dashboard } from '@renderer/pages/Dashboard';
 import {
   mockContactsUIList,
   mockDashboardMetrics,
@@ -15,7 +15,7 @@ import {
 } from '../../fixtures/screenTestData';
 
 // Import the hook to be mocked
-import * as useUnifiedDataModule from '../../../src/renderer/src/hooks/useUnifiedData';
+import * as useUnifiedDataModule from '@renderer/hooks/useUnifiedData';
 
 // Mock useUnifiedData hook
 vi.mock('../../../src/renderer/src/hooks/useUnifiedData', () => ({

@@ -15,8 +15,8 @@ import {
   type CrudService,
   type ServiceOperationContext,
   type ServiceValidationOptions,
-} from '../../../../src/electron/handlers/utils/ServiceUtils';
-import { ServiceResult } from '../../../../src/types/services';
+} from '@electron/handlers/utils/ServiceUtils';
+import { ServiceResult } from '@types/services';
 
 // Mock dependencies
 vi.mock('../../../../src/utils/logger', () => ({
@@ -45,9 +45,9 @@ vi.mock('../../../../src/utils/ipcErrorHandler', () => ({
 }));
 
 // Import mocked functions for assertions
-import { logger } from '../../../../src/utils/logger';
-import { ErrorMigrationHelpers } from '../../../../src/utils/modernErrorHandling';
-import { createSuccessResult, createErrorResult } from '../../../../src/utils/ipcErrorHandler';
+import { logger } from '@utils/logger';
+import { ErrorMigrationHelpers } from '@utils/modernErrorHandling';
+import { createSuccessResult, createErrorResult } from '@utils/ipcErrorHandler';
 
 describe('ServiceUtils', () => {
   beforeEach(() => {

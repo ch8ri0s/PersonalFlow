@@ -6,10 +6,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ColumnMappingService } from '../../../../../src/services/kg/workflows/ColumnMappingService';
-import type { DatabaseService } from '../../../../../src/types/services';
-import type { RepositoryManager } from '../../../../../src/repositories/RepositoryManager';
-import type { ColumnMapping } from '../../../../../src/types/bulkImport';
+import { ColumnMappingService } from '@services/kg/workflows/ColumnMappingService';
+import type { DatabaseService } from '@types/services';
+import type { RepositoryManager } from '@/repositories/RepositoryManager';
+import type { ColumnMapping } from '@types/bulkImport';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('ColumnMappingService', () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { OpikService } from '../../../src/services/observability/OpikService';
-import { SettingsService } from '../../../src/types/services';
-import { PrivacyCompliantAnalyticsService } from '../../../src/services/analytics/PrivacyCompliantAnalyticsService';
+import { OpikService } from '@services/observability/OpikService';
+import { SettingsService } from '@types/services';
+import { PrivacyCompliantAnalyticsService } from '@services/analytics/PrivacyCompliantAnalyticsService';
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({

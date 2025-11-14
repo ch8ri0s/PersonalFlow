@@ -6,11 +6,11 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ComparisonService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/ComparisonService';
-import { ContactDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
-import { CompanyDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
-import type { NormalizedEntity } from '../../../../../../../src/services/kg/workflows/deduplication/interfaces';
-import type { Entity } from '../../../../../../../src/types/kg';
+import { ComparisonService } from '@services/kg/workflows/deduplication/orchestration/ComparisonService';
+import { ContactDeduplicationStrategy } from '@services/kg/workflows/deduplication/ContactDeduplicationStrategy';
+import { CompanyDeduplicationStrategy } from '@services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import type { NormalizedEntity } from '@services/kg/workflows/deduplication/interfaces';
+import type { Entity } from '@types/kg';
 
 // Helper to create Entity objects for testing
 function createContactEntity(

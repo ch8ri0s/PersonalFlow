@@ -11,8 +11,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import { KnowledgeGraphView } from '../../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView';
-import type { GraphData } from '../../../../src/types/graph';
+import { KnowledgeGraphView } from '@renderer/components/RelationshipGraph/KnowledgeGraphView';
+import type { GraphData } from '@types/graph';
 
 // Mock window.electron
 const mockElectron = {

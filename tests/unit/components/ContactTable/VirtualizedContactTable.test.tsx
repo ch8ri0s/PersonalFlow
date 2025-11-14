@@ -10,8 +10,8 @@ import {
   expect,
   jest,
 } from 'vitest';
-import { VirtualizedContactTable } from '../../../../src/renderer/src/components/ContactTable/VirtualizedContactTable';
-import type { Contact } from '../../../../src/renderer/src/types/contacts';
+import { VirtualizedContactTable } from '@renderer/components/ContactTable/VirtualizedContactTable';
+import type { Contact } from '@renderer/types/contacts';
 
 // Mock the virtualization library
 vi.mock('@tanstack/react-virtual', () => ({

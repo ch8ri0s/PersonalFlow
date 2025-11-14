@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import CompanyLLMExtractionService from '../../../../src/services/company/CompanyLLMExtractionService';
+import CompanyLLMExtractionService from '@services/company/CompanyLLMExtractionService';
 
 describe('CompanyLLMExtractionService', () => {
   const makeServices = (resp: any) => {

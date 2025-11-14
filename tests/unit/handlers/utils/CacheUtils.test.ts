@@ -9,7 +9,7 @@ import {
   executeWithCaching,
   type CacheConfig,
   type CacheContext,
-} from '../../../../src/electron/handlers/utils/CacheUtils';
+} from '@electron/handlers/utils/CacheUtils';
 
 // Mock dependencies
 vi.mock('../../../../src/utils/logger', () => ({
@@ -22,7 +22,7 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 // Import mocked logger for assertions
-import { logger } from '../../../../src/utils/logger';
+import { logger } from '@utils/logger';
 
 describe('CacheUtils', () => {
   beforeEach(() => {

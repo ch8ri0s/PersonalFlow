@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 // Jest globals are automatically available
-import SettingsSelect from '../../../../../src/renderer/src/components/settings/components/SettingsSelect';
+import SettingsSelect from '@renderer/components/settings/components/SettingsSelect';
 
 const mockOptions = [
   { value: 'option1', label: 'Option 1' },

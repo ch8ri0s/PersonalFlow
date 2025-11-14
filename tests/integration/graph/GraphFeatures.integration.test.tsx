@@ -18,8 +18,8 @@ import {
   GraphSizeWarning,
   GraphEmptyState,
   GraphLoadingState,
-} from '../../../../src/renderer/src/components/RelationshipGraph';
-import type { LayoutType, ExportFormat } from '../../../../src/types/graph';
+} from '@renderer/components/RelationshipGraph';
+import type { LayoutType, ExportFormat } from '@types/graph';
 
 describe('Graph Advanced Features Integration Tests', () => {
   beforeEach(() => {

@@ -4,10 +4,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { TransformersService } from '../../../../src/services/kg/TransformersService';
-import type { DatabaseService } from '../../../../src/types/services';
+import { TransformersService } from '@services/kg/TransformersService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
-import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
+import type { Entity } from '@services/kg/EntityServiceFacade';
 
 // Mock @xenova/transformers module
 vi.mock('@xenova/transformers', () => ({

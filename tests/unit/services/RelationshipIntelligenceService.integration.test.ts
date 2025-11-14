@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { RelationshipIntelligenceService } from '../../../src/services/RelationshipIntelligenceService';
-import { DatabaseService } from '../../../src/types/services';
-import { Contact } from '../../../src/types/database';
+import { RelationshipIntelligenceService } from '@services/RelationshipIntelligenceService';
+import { DatabaseService } from '@types/services';
+import { Contact } from '@types/database';
 import {
   RelationshipAnalysis,
   CommunicationStats,
@@ -17,7 +17,7 @@ import {
   Recommendation,
   EngagementSuggestion,
   InteractionData
-} from '../../../src/services/relationship/types';
+} from '@services/relationship/types';
 
 describe('RelationshipIntelligenceService Integration', () => {
   let service: RelationshipIntelligenceService;

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { getDeduplicationConfig } from '../../../src/config/deduplication.config';
-import { DuplicateDecisionEngine } from '../../../src/services/contact/DuplicateDecisionEngine';
-import { DuplicateDetectionResult } from '../../../src/renderer/src/types/UnifiedContactModal';
+import { DuplicateDecisionEngine } from '@services/contact/DuplicateDecisionEngine';
+import { DuplicateDetectionResult } from '@renderer/types/UnifiedContactModal';
 
 /**
  * Unit test to verify Roger Fedrer deduplication configuration

@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { logger } from '../../src/utils/logger';
-import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { logger } from '@utils/logger';
+import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
 
 // Mock the logger
 vi.mock('../../src/utils/logger', () => ({

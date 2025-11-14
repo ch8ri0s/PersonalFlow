@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RelationshipHelperService } from '../../../../../src/services/kg/relationship/RelationshipHelperService';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { RelationshipHelperService } from '@services/kg/relationship/RelationshipHelperService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 /**

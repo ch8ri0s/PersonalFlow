@@ -13,7 +13,7 @@ import {
   validateFileUpload,
   preventCsvInjection,
   ValidationResult
-} from '../../../src/utils/validation';
+} from '@utils/validation';
 
 // Mock logger to prevent actual logging during tests
 vi.mock('../../../src/utils/logger', () => ({

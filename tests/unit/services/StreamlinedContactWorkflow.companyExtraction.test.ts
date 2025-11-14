@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { StreamlinedContactWorkflow, StreamlinedContactData, WorkflowOptions } from '../../../src/services/contact/StreamlinedContactWorkflow';
-import { CompanyExtractionService } from '../../../src/services/company/CompanyExtractionService';
-import { ContactService } from '../../../src/services/ContactService';
-import { CompanyService } from '../../../src/services/company/CompanyService';
-import KnowledgeGraphService from '../../../src/services/KnowledgeGraphService';
-import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
+import { StreamlinedContactWorkflow, StreamlinedContactData, WorkflowOptions } from '@services/contact/StreamlinedContactWorkflow';
+import { CompanyExtractionService } from '@services/company/CompanyExtractionService';
+import { ContactService } from '@services/ContactService';
+import { CompanyService } from '@services/company/CompanyService';
+import KnowledgeGraphService from '@services/KnowledgeGraphService';
+import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
 
 // Mock dependencies
 vi.mock('../../../src/services/ContactService');

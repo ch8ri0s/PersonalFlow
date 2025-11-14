@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { NetworkGraphBuilder } from '../../../../src/services/relationship/NetworkGraphBuilder';
-import { DatabaseService } from '../../../../src/types/services';
+import { NetworkGraphBuilder } from '@services/relationship/NetworkGraphBuilder';
+import { DatabaseService } from '@types/services';
 import {
   NetworkGraph,
   NetworkGraphNode,
   NetworkGraphEdge
-} from '../../../../src/services/relationship/types';
+} from '@services/relationship/types';
 
 describe('NetworkGraphBuilder', () => {
   let builder: NetworkGraphBuilder;

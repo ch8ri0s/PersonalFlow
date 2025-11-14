@@ -30,13 +30,13 @@ import {
   useAnalytics,
   withAnalytics,
   useTrackInteraction,
-} from '../../../../src/renderer/src/hooks/useAnalytics';
+} from '@renderer/hooks/useAnalytics';
 import {
   analytics,
   trackEvent,
   trackPage,
   trackError,
-} from '../../../../src/renderer/src/utils/analytics';
+} from '@renderer/utils/analytics';
 
 describe('useAnalytics', () => {
   beforeEach(() => {

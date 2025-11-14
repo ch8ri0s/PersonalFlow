@@ -11,10 +11,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { AppleSyncStateRepository } from '../../src/repositories/AppleSyncStateRepository';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
-import type { DatabaseService } from '../../src/types/services';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import type { DatabaseService } from '@types/services';
 
 // Mock DatabaseService
 class TestDatabaseService implements DatabaseService {

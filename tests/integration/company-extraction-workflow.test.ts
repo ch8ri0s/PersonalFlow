@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { CompanyExtractionService } from '../../src/services/company/CompanyExtractionService';
-import { CompanyDeduplicationService } from '../../src/services/company/CompanyDeduplicationService';
-import { CompanyService } from '../../src/services/company';
-import DatabaseService from '../../src/services/database';
+import { CompanyExtractionService } from '@services/company/CompanyExtractionService';
+import { CompanyDeduplicationService } from '@services/company/CompanyDeduplicationService';
+import { CompanyService } from '@services/company';
+import DatabaseService from '@services/database';
 import { createTestDatabase } from '../helpers/testDatabase';
 
 describe('Company Extraction Workflow Integration', () => {

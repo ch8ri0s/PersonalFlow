@@ -9,10 +9,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
+import { EntityService } from '@services/kg/EntityServiceFacade';
 // Import from Facade as per architecture guidelines (CLAUDE.md)
-import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
-import type { DatabaseService } from '../../../../src/types/services';
+import { RelationshipService } from '@services/kg/RelationshipServiceFacade';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('Contact Update Service - Unit Tests', () => {

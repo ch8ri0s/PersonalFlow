@@ -3,8 +3,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { ConnectorRegistry } from '../../../src/services/kg/integrations/connectors/ConnectorRegistry';
-import type { IDataConnector, ConnectorMetadata } from '../../../src/services/kg/integrations/connectors/types';
+import { ConnectorRegistry } from '@services/kg/integrations/connectors/ConnectorRegistry';
+import type { IDataConnector, ConnectorMetadata } from '@services/kg/integrations/connectors/types';
 
 // Mock connector for testing
 class MockConnector implements IDataConnector {

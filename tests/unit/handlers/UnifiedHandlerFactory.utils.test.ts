@@ -7,10 +7,10 @@ import {
   executeWithMiddleware,
   getCacheKey,
   recordMetrics,
-} from '../../../src/electron/handlers/UnifiedHandlerFactory.utils';
-import { IpcErrorCode } from '../../../src/utils/ipcErrorHandler';
-import { logger } from '../../../src/utils/logger';
-import { MetricsUtils } from '../../../src/utils/MetricsUtils';
+} from '@electron/handlers/UnifiedHandlerFactory.utils';
+import { IpcErrorCode } from '@utils/ipcErrorHandler';
+import { logger } from '@utils/logger';
+import { MetricsUtils } from '@utils/MetricsUtils';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger');

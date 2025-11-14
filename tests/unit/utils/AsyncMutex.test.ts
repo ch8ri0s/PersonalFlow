@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { AsyncMutex } from '../../../src/utils/AsyncMutex';
+import { AsyncMutex } from '@utils/AsyncMutex';
 
 describe('AsyncMutex - Bug 8 Fix Validation', () => {
   let mutex: AsyncMutex;

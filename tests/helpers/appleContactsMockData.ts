@@ -5,7 +5,7 @@
  * including edge cases and performance test scenarios
  */
 
-import { MacContactRecord } from '../../src/electron/services/MacContactsBridge';
+import { MacContactRecord } from '@electron/services/MacContactsBridge';
 import { Contact } from '../../src/types';
 
 export interface MockAppleContactsOptions {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { OpikService } from '../../../src/services/kg/integrations/OpikService';
-import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import type { SettingsService } from '../../../src/types/services';
+import { OpikService } from '@services/kg/integrations/OpikService';
+import type { EntityService } from '@services/kg/EntityServiceFacade';
+import type { SettingsService } from '@types/services';
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({

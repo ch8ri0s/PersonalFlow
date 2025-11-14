@@ -17,7 +17,7 @@ import {
   normalizeColumnName,
   estimateRowCount,
   validateCSVFile,
-} from '../../../src/utils/csvUtils';
+} from '@utils/csvUtils';
 
 vi.mock('fs');
 

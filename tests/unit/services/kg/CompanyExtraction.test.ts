@@ -14,9 +14,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { IntelligenceService } from '../../../../src/services/kg/IntelligenceService';
-import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
-import { SearchService } from '../../../../src/services/kg/SearchService';
+import { IntelligenceService } from '@services/kg/IntelligenceService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { SearchService } from '@services/kg/SearchService';
 import {
   COMPANY_EXTRACTION_TEST_DATA,
   COMPANY_SIMILARITY_TESTS,
@@ -24,7 +24,7 @@ import {
   createContactWithCompanyMention,
   createCompanyEntity,
 } from '../../../fixtures/step2TestData';
-import type { DatabaseService } from '../../../../src/types/services';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('Company Extraction from Contact Data', () => {

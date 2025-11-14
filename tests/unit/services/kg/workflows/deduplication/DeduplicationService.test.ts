@@ -10,11 +10,11 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DeduplicationService } from '../../../../../../src/services/kg/workflows/deduplication/DeduplicationService';
+import { DeduplicationService } from '@services/kg/workflows/deduplication/DeduplicationService';
 import type {
   FindDuplicatesOptions,
   DeduplicationServiceConfig,
-} from '../../../../../../src/services/kg/workflows/deduplication/DeduplicationService';
+} from '@services/kg/workflows/deduplication/DeduplicationService';
 import {
   createContact,
   createCompany,
@@ -22,7 +22,7 @@ import {
   emailDuplicates,
   allUnique,
   singleEntity,
-} from '../../../../../fixtures/deduplication-orchestrator-fixtures';
+} from '@tests/fixtures/deduplication-orchestrator-fixtures';
 
 describe('DeduplicationService', () => {
   let service: DeduplicationService;

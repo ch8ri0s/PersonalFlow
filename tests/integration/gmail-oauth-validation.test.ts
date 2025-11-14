@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GmailAuthenticationService } from '../../src/services/gmail/GmailAuthenticationService';
-import { GmailCredentialManager } from '../../src/services/gmail/credentials/GmailCredentialManager';
-import { OAuthSecurityValidator } from '../../src/services/gmail/security/OAuthSecurityValidator';
-import { OAuthCallbackServer } from '../../src/services/gmail/server/OAuthCallbackServer';
-import { SecureStorage } from '../../src/services/security/secureStorage';
-import { GmailService } from '../../src/services/gmail/index';
-import { registerGmailHandlers } from '../../src/electron/handlers/gmailHandlers';
-import { createSuccessResult } from '../../src/utils/ipcErrorHandler';
+import { GmailAuthenticationService } from '@services/gmail/GmailAuthenticationService';
+import { GmailCredentialManager } from '@services/gmail/credentials/GmailCredentialManager';
+import { OAuthSecurityValidator } from '@services/gmail/security/OAuthSecurityValidator';
+import { OAuthCallbackServer } from '@services/gmail/server/OAuthCallbackServer';
+import { SecureStorage } from '@services/security/secureStorage';
+import { GmailService } from '@services/gmail/index';
+import { registerGmailHandlers } from '@electron/handlers/gmailHandlers';
+import { createSuccessResult } from '@utils/ipcErrorHandler';
 
 // Mock external dependencies
 vi.mock('googleapis', () => ({

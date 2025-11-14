@@ -20,7 +20,7 @@ import {
   extractEmailDomain,
   validateBatch,
   findDuplicates,
-} from '../../../src/utils/validationUtils';
+} from '@utils/validationUtils';
 
 describe('validationUtils', () => {
   describe('validateEmail', () => {

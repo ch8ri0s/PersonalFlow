@@ -5,9 +5,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { DIServiceManager } from '../../src/services/di/DIServiceManager';
+import { DIServiceManager } from '@services/di/DIServiceManager';
 import { getInitializationConfig, conservativeConfig, highPerformanceConfig } from '../../src/config/initializationConfig';
-import { initPerformanceMonitor } from '../../src/utils/initializationPerformance';
+import { initPerformanceMonitor } from '@utils/initializationPerformance';
 
 describe('Parallel Initialization System', () => {
   let serviceManager: DIServiceManager;

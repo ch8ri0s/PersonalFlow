@@ -6,8 +6,8 @@
 import {
   SecurityValidator,
   SecurityError,
-} from '../../../src/utils/securityValidation';
-import { ValidationError } from '../../../src/utils/errors';
+} from '@utils/securityValidation';
+import { ValidationError } from '@utils/errors';
 
 describe('SQL Injection Prevention Tests', () => {
   describe('SecurityValidator.validateColumnName', () => {

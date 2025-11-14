@@ -16,7 +16,7 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
-import type { DatabaseService } from '../../../src/types/services';
+import type { DatabaseService } from '@types/services';
 import type { Entity, EntityCreateData } from '../../../src/repositories/interfaces/IEntityRepository';
 
 describe('EntityRepository', () => {

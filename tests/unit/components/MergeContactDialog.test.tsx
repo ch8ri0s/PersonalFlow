@@ -1,9 +1,9 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { MergeContactDialog } from '../../../src/renderer/src/components/MergeContactDialog';
-import { DuplicateContact, UnifiedContactFormData } from '../../../src/renderer/src/types/UnifiedContactModal';
-import * as contactMergeUtils from '../../../src/renderer/src/utils/contactMerge';
+import { MergeContactDialog } from '@renderer/components/MergeContactDialog';
+import { DuplicateContact, UnifiedContactFormData } from '@renderer/types/UnifiedContactModal';
+import * as contactMergeUtils from '@renderer/utils/contactMerge';
 
 // Mock the contactMerge utilities
 vi.mock('../../../src/renderer/src/utils/contactMerge', () => ({

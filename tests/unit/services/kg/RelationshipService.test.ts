@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // Import from Facade as per architecture guidelines (CLAUDE.md)
-import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
-import type { DatabaseService } from '../../../../src/types/services';
+import { RelationshipService } from '@services/kg/RelationshipServiceFacade';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('RelationshipService', () => {

@@ -4,9 +4,9 @@
  * Addresses Critical Gap: Gmail API testing (currently 25% coverage)
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GmailService } from '../../src/services/kg/integrations/GmailService';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { SettingsService } from '../../src/services/kg/SettingsService';
+import { GmailService } from '@services/kg/integrations/GmailService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { SettingsService } from '@services/kg/SettingsService';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
 import Database from 'better-sqlite3';
 

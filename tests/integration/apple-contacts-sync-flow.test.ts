@@ -6,14 +6,14 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { AppleContactsSyncService } from '../../src/services/kg/integrations/AppleContactsSyncService';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { TransactionManager } from '../../src/services/kg/TransactionManager';
-import { AppleContactsSyncAgentOrchestrator } from '../../src/services/kg/agents/AppleContactsSyncAgent';
+import { AppleContactsSyncService } from '@services/kg/integrations/AppleContactsSyncService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import { TransactionManager } from '@services/kg/TransactionManager';
+import { AppleContactsSyncAgentOrchestrator } from '@services/kg/agents/AppleContactsSyncAgent';
 import type { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
-import type { AppleContact } from '../../src/services/kg/integrations/AppleContactsSyncService';
+import type { AppleContact } from '@services/kg/integrations/AppleContactsSyncService';
 
 describe('Apple Contacts Sync - Integration Tests', () => {
   let db: Database.Database;

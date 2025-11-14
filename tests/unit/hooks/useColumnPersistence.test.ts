@@ -8,7 +8,7 @@ import {
   expect,
   jest,
 } from 'vitest';
-import { useColumnPersistence } from '../../../src/renderer/src/hooks/useColumnPersistence';
+import { useColumnPersistence } from '@renderer/hooks/useColumnPersistence';
 
 // Mock localStorage
 const localStorageMock = {

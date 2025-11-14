@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GmailCredentialManager } from '../../src/services/gmail/credentials/GmailCredentialManager';
-import { SecureStorage } from '../../src/services/security/secureStorage';
+import { GmailCredentialManager } from '@services/gmail/credentials/GmailCredentialManager';
+import { SecureStorage } from '@services/security/secureStorage';
 
 /**
  * Gmail Credential Persistence Test Suite

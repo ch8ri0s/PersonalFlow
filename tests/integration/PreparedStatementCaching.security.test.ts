@@ -10,9 +10,9 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntityService, EntityType } from '../../src/services/kg/EntityServiceFacade';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { EntityService, EntityType } from '@services/kg/EntityServiceFacade';
+import { SearchService } from '@services/kg/SearchService';
+import { RelationshipService } from '@services/kg/RelationshipService';
 import { TestDatabaseService } from '../__mocks__/TestDatabaseService';
 
 describe('Prepared Statement Caching & Security Fixes', () => {

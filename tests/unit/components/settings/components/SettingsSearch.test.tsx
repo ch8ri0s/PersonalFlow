@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import SettingsSearch from '../../../../../src/renderer/src/components/settings/components/SettingsSearch';
+import SettingsSearch from '@renderer/components/settings/components/SettingsSearch';
 
 describe('SettingsSearch', () => {
   it('renders search input with placeholder', () => {

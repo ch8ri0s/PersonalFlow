@@ -28,7 +28,7 @@ vi.mock('../../../src/services/SecureStorageService', () => {
   };
 });
 
-import { DatabaseEncryptionService } from '../../../src/services/database/security/DatabaseEncryptionService';
+import { DatabaseEncryptionService } from '@services/database/security/DatabaseEncryptionService';
 
 describe('DatabaseEncryptionService - AES-256-GCM', () => {
   let encryptionService: DatabaseEncryptionService;

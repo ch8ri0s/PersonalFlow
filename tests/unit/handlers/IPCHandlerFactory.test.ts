@@ -3,7 +3,7 @@
  * Tests handler registration, validation, rate limiting, and error handling
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { IPCHandlerFactory } from '../../../src/electron/handlers/IPCHandlerFactory';
+import { IPCHandlerFactory } from '@electron/handlers/IPCHandlerFactory';
 import { z } from 'zod';
 import type { IpcMainInvokeEvent } from 'electron';
 

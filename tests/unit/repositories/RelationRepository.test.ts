@@ -17,7 +17,7 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { RelationRepository } from '../../../src/repositories/RelationRepository';
-import type { DatabaseService } from '../../../src/types/services';
+import type { DatabaseService } from '@types/services';
 import type { Relation, RelationCreateData } from '../../../src/repositories/interfaces/IRelationRepository';
 
 describe('RelationRepository', () => {

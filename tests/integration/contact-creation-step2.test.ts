@@ -13,14 +13,14 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { IntelligenceService } from '../../src/services/kg/IntelligenceService';
-import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeService';
-import { TransactionManager } from '../../src/services/kg/TransactionManager';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import { IntelligenceService } from '@services/kg/IntelligenceService';
+import { EntityMergeService } from '@services/kg/workflows/EntityMergeService';
+import { TransactionManager } from '@services/kg/TransactionManager';
 import { MERGE_TEST_CONTACTS, createCompanyEntity } from '../fixtures/step2TestData';
-import { KG_SCHEMA } from '../../src/database/schema';
+import { KG_SCHEMA } from '@database/schema';
 
 describe('Step 2 Integration: Merge + Company Extraction', () => {
   let db: Database.Database;

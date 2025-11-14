@@ -17,7 +17,7 @@ import {
   type AIValidationConfig,
   type AIModelValidation,
   type AIOptionsValidation,
-} from '../../../../src/electron/handlers/utils/AIValidation';
+} from '@electron/handlers/utils/AIValidation';
 
 // Mock dependencies
 vi.mock('../../../../src/utils/modernErrorHandling', () => ({
@@ -33,8 +33,8 @@ vi.mock('../../../../src/utils/validation', () => ({
 }));
 
 // Import mocked functions
-import { ErrorMigrationHelpers } from '../../../../src/utils/modernErrorHandling';
-import { validateTextField } from '../../../../src/utils/validation';
+import { ErrorMigrationHelpers } from '@utils/modernErrorHandling';
+import { validateTextField } from '@utils/validation';
 
 describe('AIValidation', () => {
   beforeEach(() => {

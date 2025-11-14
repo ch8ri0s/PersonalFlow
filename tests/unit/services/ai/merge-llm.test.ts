@@ -12,10 +12,10 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { TransformersService } from '../../../../src/services/kg/TransformersService';
-import { StructuredOutputValidator } from '../../../../src/services/kg/StructuredOutputValidator';
+import { TransformersService } from '@services/kg/TransformersService';
+import { StructuredOutputValidator } from '@services/kg/StructuredOutputValidator';
 import { LLM_MERGE_TEST_DATA } from '../../../fixtures/step2TestData';
-import type { DatabaseService } from '../../../../src/types/services';
+import type { DatabaseService } from '@types/services';
 
 describe('Merge LLM Operations', () => {
   let transformersService: TransformersService;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { useGraphData } from '../../../../src/renderer/src/hooks/useGraphData';
-import type { GraphData, GraphOptions } from '../../../../src/types/graph';
+import { useGraphData } from '@renderer/hooks/useGraphData';
+import type { GraphData, GraphOptions } from '@types/graph';
 
 describe('useGraphData', () => {
   describe('Node Transformation', () => {

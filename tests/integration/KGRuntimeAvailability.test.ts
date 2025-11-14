@@ -18,23 +18,23 @@ import {
   vi,
   beforeEach,
 } from 'vitest';
-import { DIContainer } from '../../src/services/di/DIContainer';
-import ServiceRegistry from '../../src/services/di/ServiceRegistry';
-import DatabaseService from '../../src/services/database/index';
-import { logger } from '../../src/utils/logger';
-import type { Services } from '../../src/types/services';
+import { DIContainer } from '@services/di/DIContainer';
+import ServiceRegistry from '@services/di/ServiceRegistry';
+import DatabaseService from '@services/database/index';
+import { logger } from '@utils/logger';
+import type { Services } from '@types/services';
 import path from 'path';
 import fs from 'fs/promises';
 import { ipcMain, BrowserWindow, app } from 'electron';
 
 // KG Services type definitions for testing
-import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import type { RelationshipService } from '../../src/services/kg/RelationshipService';
-import type { SearchService } from '../../src/services/kg/SearchService';
-import type { IntelligenceService } from '../../src/services/kg/IntelligenceService';
-import type { WorkflowService } from '../../src/services/kg/WorkflowService';
-import type { SettingsService as KGSettingsService } from '../../src/services/kg/SettingsService';
-import type { UserService as KGUserService } from '../../src/services/kg/UserService';
+import type { EntityService } from '@services/kg/EntityServiceFacade';
+import type { RelationshipService } from '@services/kg/RelationshipService';
+import type { SearchService } from '@services/kg/SearchService';
+import type { IntelligenceService } from '@services/kg/IntelligenceService';
+import type { WorkflowService } from '@services/kg/WorkflowService';
+import type { SettingsService as KGSettingsService } from '@services/kg/SettingsService';
+import type { UserService as KGUserService } from '@services/kg/UserService';
 
 // Mock electron IPC for testing
 vi.mock('electron', () => ({

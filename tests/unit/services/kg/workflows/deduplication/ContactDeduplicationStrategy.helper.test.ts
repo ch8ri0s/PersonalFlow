@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ContactDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
+import { ContactDeduplicationStrategy } from '@services/kg/workflows/deduplication/ContactDeduplicationStrategy';
 
 describe('ContactDeduplicationStrategy - normalizeField helper', () => {
   const strategy = new ContactDeduplicationStrategy();

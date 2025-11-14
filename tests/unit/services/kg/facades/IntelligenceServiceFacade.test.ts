@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { IntelligenceServiceFacade } from '../../../../../src/services/kg/IntelligenceServiceFacade';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { IntelligenceServiceFacade } from '@services/kg/IntelligenceServiceFacade';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 /**

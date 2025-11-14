@@ -1,10 +1,10 @@
 import { vi } from 'vitest';
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
-import { registerSystemHandlers } from '../../src/electron/handlers/systemHandlers';
-import { Services } from '../../src/types/serviceManager';
-import SettingsService from '../../src/services/SettingsService';
-import { PostHogAnalyticsService } from '../../src/services/PostHogAnalyticsService';
-import { DatabaseService } from '../../src/services/DatabaseService';
+import { registerSystemHandlers } from '@electron/handlers/systemHandlers';
+import { Services } from '@types/serviceManager';
+import SettingsService from '@services/SettingsService';
+import { PostHogAnalyticsService } from '@services/PostHogAnalyticsService';
+import { DatabaseService } from '@services/DatabaseService';
 
 // Mock logger
 vi.mock('../../src/utils/logger', () => ({

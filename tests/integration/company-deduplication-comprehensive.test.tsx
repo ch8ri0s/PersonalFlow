@@ -10,10 +10,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { CompanyDeduplicationService, DuplicateMatch } from '../../src/services/company/CompanyDeduplicationService';
+import { CompanyDeduplicationService, DuplicateMatch } from '@services/company/CompanyDeduplicationService';
 import { getDeduplicationConfig } from '../../src/config/deduplication.config';
-import { Company } from '../../src/services/company/CompanyService';
-import DatabaseService from '../../src/services/database';
+import { Company } from '@services/company/CompanyService';
+import DatabaseService from '@services/database';
 
 // Mock data for testing company deduplication scenarios
 const APPLE_INC: Company = {

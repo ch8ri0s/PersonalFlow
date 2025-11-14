@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import type { DatabaseService } from '../../src/types/services';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import type { DatabaseService } from '@types/services';
 
 describe('Recursive CTE Performance Benchmark', () => {
   let relationshipService: RelationshipService;

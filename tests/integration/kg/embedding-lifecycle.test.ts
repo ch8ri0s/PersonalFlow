@@ -10,14 +10,14 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { DatabaseService } from '../../../src/services/DatabaseService';
-import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { EntityEmbeddingService } from '../../../src/services/kg/EntityEmbeddingService';
-import { TransformersService } from '../../../src/services/kg/TransformersService';
+import { DatabaseService } from '@services/DatabaseService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { EntityEmbeddingService } from '@services/kg/EntityEmbeddingService';
+import { TransformersService } from '@services/kg/TransformersService';
 import { VectorRepository } from '../../../src/repositories/VectorRepository';
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
 import { RepositoryManager } from '../../../src/repositories/RepositoryManager';
-import { KG_SCHEMA } from '../../../src/database/schema';
+import { KG_SCHEMA } from '@database/schema';
 
 describe('Embedding Lifecycle Integration Tests', () => {
   let db: Database.Database;

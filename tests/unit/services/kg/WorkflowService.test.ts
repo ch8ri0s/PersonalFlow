@@ -22,8 +22,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { WorkflowService } from '../../../../src/services/kg/WorkflowService';
-import type { DatabaseService } from '../../../../src/types/services';
+import { WorkflowService } from '@services/kg/WorkflowService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
 
 describe('WorkflowService (Legacy - Backward Compatibility)', () => {

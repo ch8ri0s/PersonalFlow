@@ -3,7 +3,7 @@ import { vi } from 'vitest';
  * Tests for contact validation middleware with Zod tuple schemas
  */
 import { z } from 'zod';
-import { createValidationMiddleware } from '../../../src/electron/handlers/middlewares/sharedMiddlewares';
+import { createValidationMiddleware } from '@electron/handlers/middlewares/sharedMiddlewares';
 import {
   ContactCreateArgsSchema,
   ContactUpdateArgsSchema,

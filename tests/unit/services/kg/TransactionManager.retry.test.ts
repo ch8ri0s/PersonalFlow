@@ -12,8 +12,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
-import { DatabaseError } from '../../../../src/utils/errors';
+import { TransactionManager } from '@services/kg/TransactionManager';
+import { DatabaseError } from '@utils/errors';
 
 // Mock database service
 class MockDatabaseService {

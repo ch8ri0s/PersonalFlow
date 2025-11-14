@@ -133,7 +133,7 @@ vi.mock(
   })
 );
 
-import { ContactModal } from '../../../../src/renderer/src/components/ContactModal';
+import { ContactModal } from '@renderer/components/ContactModal';
 
 // Mock the window.api
 const mockApi = {

@@ -4,9 +4,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { LinkedInConnector } from '../../../src/services/kg/integrations/connectors/LinkedInConnector';
-import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import type { SettingsService } from '../../../src/services/kg/SettingsService';
+import { LinkedInConnector } from '@services/kg/integrations/connectors/LinkedInConnector';
+import type { EntityService } from '@services/kg/EntityServiceFacade';
+import type { SettingsService } from '@services/kg/SettingsService';
 
 // Mock services
 const mockEntityService = {

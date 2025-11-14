@@ -1,8 +1,8 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CompanyExtractionService } from '../../../../src/services/company/CompanyExtractionService';
-import { CompanyDeduplicationService } from '../../../../src/services/company/CompanyDeduplicationService';
-import { CompanyEnrichmentQueue } from '../../../../src/services/company/CompanyEnrichmentQueue';
-import { CompanyIntelligenceCoordinator } from '../../../../src/services/company/CompanyIntelligenceCoordinator';
+import { CompanyExtractionService } from '@services/company/CompanyExtractionService';
+import { CompanyDeduplicationService } from '@services/company/CompanyDeduplicationService';
+import { CompanyEnrichmentQueue } from '@services/company/CompanyEnrichmentQueue';
+import { CompanyIntelligenceCoordinator } from '@services/company/CompanyIntelligenceCoordinator';
 import {
   createMockCompany,
   createMockCompanyList,

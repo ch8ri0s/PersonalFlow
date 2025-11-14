@@ -6,7 +6,7 @@
 
 import { expect, Page, ElectronApplication } from '@playwright/test';
 import { AppleContactsMockData } from '../../helpers/appleContactsMockData';
-import { MacContactRecord } from '../../../src/electron/services/MacContactsBridge';
+import { MacContactRecord } from '@electron/services/MacContactsBridge';
 
 export interface AppleContactsTestContext {
   electronApp: ElectronApplication;

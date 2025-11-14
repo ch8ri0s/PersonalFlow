@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntityExtractionService } from '../../../../../src/services/kg/intelligence/EntityExtractionService';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { EntityExtractionService } from '@services/kg/intelligence/EntityExtractionService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('EntityExtractionService', () => {

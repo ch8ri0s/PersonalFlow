@@ -18,8 +18,8 @@ import {
   EntityService,
   ContactListItem,
   ContactListOptions,
-} from '../../src/services/kg/EntityServiceFacade';
-import { DatabaseService } from '../../src/types/services';
+} from '@services/kg/EntityServiceFacade';
+import { DatabaseService } from '@types/services';
 import { v4 as uuidv4 } from 'uuid';
 
 // Test database setup

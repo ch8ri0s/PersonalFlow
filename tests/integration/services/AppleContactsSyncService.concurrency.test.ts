@@ -8,15 +8,15 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { AppleContactsSyncService } from '../../../src/services/kg/integrations/AppleContactsSyncService';
-import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../src/services/kg/SearchService';
-import { TransactionManager } from '../../../src/services/kg/TransactionManager';
+import { AppleContactsSyncService } from '@services/kg/integrations/AppleContactsSyncService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import { TransactionManager } from '@services/kg/TransactionManager';
 import { DatabaseService } from '../../../src/main/services/DatabaseService';
-import { MockPlatformChecker } from '../../../src/utils/PlatformChecker';
-import { AsyncMutex } from '../../../src/utils/AsyncMutex';
-import type { AppleContact } from '../../../src/services/kg/integrations/AppleContactsSyncService';
+import { MockPlatformChecker } from '@utils/PlatformChecker';
+import { AsyncMutex } from '@utils/AsyncMutex';
+import type { AppleContact } from '@services/kg/integrations/AppleContactsSyncService';
 
 describe('AppleContactsSyncService - Concurrency (Bug 8)', () => {
   let db: Database.Database;

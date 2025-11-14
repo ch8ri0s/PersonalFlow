@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { DatabaseAccess } from '../../../../src/services/kg/DatabaseAccess';
-import type { DatabaseService } from '../../../../src/types/services';
+import { DatabaseAccess } from '@services/kg/DatabaseAccess';
+import type { DatabaseService } from '@types/services';
 
 describe('DatabaseAccess - Type-Safe Database Abstraction', () => {
   let db: Database.Database;

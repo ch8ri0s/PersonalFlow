@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 import {
   up,
   down,
-} from '../../src/database/migrations/20250927-materialized-views-performance';
+} from '@database/migrations/20250927-materialized-views-performance';
 import path from 'path';
 import os from 'os';
 import { mkdtempSync } from 'fs';

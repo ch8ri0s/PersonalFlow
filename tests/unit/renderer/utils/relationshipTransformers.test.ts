@@ -4,8 +4,8 @@ import {
   extractEmploymentDetails,
   extractTagDetails,
   formatRelationLabel,
-} from '../../../../src/renderer/src/utils/relationshipTransformers';
-import type { BackendRelationType, FrontendRelationType } from '../../../../src/types/graph';
+} from '@renderer/utils/relationshipTransformers';
+import type { BackendRelationType, FrontendRelationType } from '@types/graph';
 
 describe('relationshipTransformers', () => {
   describe('transformRelationType', () => {

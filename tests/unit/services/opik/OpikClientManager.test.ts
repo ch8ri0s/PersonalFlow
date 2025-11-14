@@ -3,12 +3,12 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { OpikClientManager } from '../../../../src/services/opik/OpikClientManager';
-import { OpikCircuitBreaker } from '../../../../src/services/opik/CircuitBreaker';
+import { OpikClientManager } from '@services/opik/OpikClientManager';
+import { OpikCircuitBreaker } from '@services/opik/CircuitBreaker';
 import {
   OpikConfiguration,
   DEFAULT_OPIK_CONFIG
-} from '../../../../src/services/opik/types';
+} from '@services/opik/types';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({

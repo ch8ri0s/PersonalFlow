@@ -1,11 +1,11 @@
 import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import IntegrationsPanel from '../../../../src/renderer/src/components/settings/panels/IntegrationsPanel';
+import IntegrationsPanel from '@renderer/components/settings/panels/IntegrationsPanel';
 import {
   IntegrationService,
   IntegrationActions,
-} from '../../../../src/renderer/src/components/settings/types';
+} from '@renderer/components/settings/types';
 import { Mail } from 'lucide-react';
 
 // Mock lucide-react icons

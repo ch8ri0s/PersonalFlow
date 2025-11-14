@@ -10,10 +10,10 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll, afterAll } from 'vitest';
 import { ipcMain, BrowserWindow } from 'electron';
-import { DIServiceManager } from '../../src/services/di/DIServiceManager';
-import DatabaseService from '../../src/services/database';
-import { initializeCompanyIntelligenceHandlers, cleanupCompanyIntelligenceHandlers } from '../../src/electron/handlers/companyIntelligenceHandlers';
-import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../src/utils/ipcErrorHandler';
+import { DIServiceManager } from '@services/di/DIServiceManager';
+import DatabaseService from '@services/database';
+import { initializeCompanyIntelligenceHandlers, cleanupCompanyIntelligenceHandlers } from '@electron/handlers/companyIntelligenceHandlers';
+import { createSuccessResult, createErrorResult, IpcErrorCode } from '@utils/ipcErrorHandler';
 import { setupMockServices } from '../__mocks__/services';
 
 // Mock Electron modules

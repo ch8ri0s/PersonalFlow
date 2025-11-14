@@ -4,8 +4,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { ServiceResult } from '../../../src/types/services';
-import type { Entity } from '../../../src/services/kg/EntityServiceFacade';
+import { ServiceResult } from '@types/services';
+import type { Entity } from '@services/kg/EntityServiceFacade';
 
 // Mock LinkedIn service for integration testing
 class MockLinkedInService {

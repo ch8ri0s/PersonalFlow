@@ -4,8 +4,8 @@ import {
   HandlerFactory,
   CrudService,
   EntityConfig,
-} from '../../../src/electron/handlers/HandlerFactory';
-import { ServiceResult } from '../../../src/types/services';
+} from '@electron/handlers/HandlerFactory';
+import { ServiceResult } from '@types/services';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger');

@@ -10,9 +10,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { StreamlinedContactWorkflow, StreamlinedContactData, WorkflowOptions } from '../../../src/services/contact/StreamlinedContactWorkflow';
-import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
-import { DuplicateDecisionEngine } from '../../../src/services/contact/DuplicateDecisionEngine';
+import { StreamlinedContactWorkflow, StreamlinedContactData, WorkflowOptions } from '@services/contact/StreamlinedContactWorkflow';
+import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
+import { DuplicateDecisionEngine } from '@services/contact/DuplicateDecisionEngine';
 
 // Mock Services
 const createMockContactService = () => ({

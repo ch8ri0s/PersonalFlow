@@ -4,10 +4,10 @@
  * Registers KG handlers for testing with injected IPC main
  */
 import { IpcMain } from 'electron';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { logger } from '../../src/utils/logger';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { SearchService } from '@services/kg/SearchService';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { logger } from '@utils/logger';
 
 /**
  * Register entity handlers for testing

@@ -4,7 +4,7 @@
  */
 
 import { vi } from 'vitest';
-import type { DatabaseService } from '../../src/types/services';
+import type { DatabaseService } from '@types/services';
 
 /**
  * Create a mock DatabaseService with all Phase 2 transaction methods

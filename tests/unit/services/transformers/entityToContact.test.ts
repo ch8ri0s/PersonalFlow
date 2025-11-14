@@ -9,8 +9,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { transformEntityToContact } from '../../../../src/services/transformers/entityToContact';
-import type { Entity } from '../../../../src/types/database';
+import { transformEntityToContact } from '@services/transformers/entityToContact';
+import type { Entity } from '@types/database';
 
 // Mock DatabaseService
 const createMockDb = (mockRelatedData: { emails?: Entity[]; phones?: Entity[] } = {}) => ({

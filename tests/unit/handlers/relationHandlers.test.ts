@@ -4,9 +4,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerRelationHandlers } from '../../../src/electron/handlers/migrated/relationHandlers';
-import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../src/types/serviceManager';
+import { registerRelationHandlers } from '@electron/handlers/migrated/relationHandlers';
+import { IPCHandlerFactory } from '@electron/handlers/ipcHandlerFactory';
+import type { Services } from '@types/serviceManager';
 
 describe('Relation IPC Handlers', () => {
   let factory: IPCHandlerFactory;

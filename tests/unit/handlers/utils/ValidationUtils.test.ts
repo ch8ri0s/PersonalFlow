@@ -15,7 +15,7 @@ import {
   type SchemaValidationOptions,
   type ParamValidationOptions,
   type ZodSchemaLike,
-} from '../../../../src/electron/handlers/utils/ValidationUtils';
+} from '@electron/handlers/utils/ValidationUtils';
 
 // Mock dependencies
 vi.mock('../../../../src/utils/logger', () => ({
@@ -38,7 +38,7 @@ vi.mock('../../../../src/utils/ipcErrorHandler', () => ({
 }));
 
 // Import mocked functions for assertions
-import { validateRequiredParams, validateParamTypes, createErrorResult } from '../../../../src/utils/ipcErrorHandler';
+import { validateRequiredParams, validateParamTypes, createErrorResult } from '@utils/ipcErrorHandler';
 
 describe('ValidationUtils', () => {
   beforeEach(() => {

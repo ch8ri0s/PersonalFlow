@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ContactFormFields } from '../../../../src/renderer/src/components/UnifiedAddContactModal/ContactFormFields';
+import { ContactFormFields } from '@renderer/components/UnifiedAddContactModal/ContactFormFields';
 
 // Mock the translation hook
 vi.mock('../../../../src/renderer/src/hooks/useTranslation', () => ({

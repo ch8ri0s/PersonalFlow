@@ -6,9 +6,9 @@
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { DIContainer } from '../../src/services/di/DIContainer';
-import ServiceRegistry from '../../src/services/di/ServiceRegistry';
-import { logger } from '../../src/utils/logger';
+import { DIContainer } from '@services/di/DIContainer';
+import ServiceRegistry from '@services/di/ServiceRegistry';
+import { logger } from '@utils/logger';
 
 describe('Knowledge Graph Integration Summary', () => {
   let container: DIContainer;

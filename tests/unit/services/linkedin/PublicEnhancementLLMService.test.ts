@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import PublicEnhancementLLMService from '../../../../src/services/linkedin/PublicEnhancementLLMService';
+import PublicEnhancementLLMService from '@services/linkedin/PublicEnhancementLLMService';
 
 describe('PublicEnhancementLLMService', () => {
   const makeDeps = (llmResp: any, searchData: any) => {

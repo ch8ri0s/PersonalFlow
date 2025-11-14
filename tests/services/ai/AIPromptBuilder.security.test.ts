@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { AIPromptBuilder } from '../../../src/services/ai/AIPromptBuilder';
+import { AIPromptBuilder } from '@services/ai/AIPromptBuilder';
 
 describe('AIPromptBuilder Security Tests', () => {
   let promptBuilder: AIPromptBuilder;

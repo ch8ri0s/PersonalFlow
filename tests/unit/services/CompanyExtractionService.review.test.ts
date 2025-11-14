@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { CompanyExtractionService } from '../../../src/services/company/CompanyExtractionService';
-import DatabaseService from '../../../src/services/database';
-import { ServiceResult } from '../../../src/types/services';
+import { CompanyExtractionService } from '@services/company/CompanyExtractionService';
+import DatabaseService from '@services/database';
+import { ServiceResult } from '@types/services';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger');

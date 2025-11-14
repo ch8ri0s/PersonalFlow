@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { toUIContact, toDBContact } from '../../../src/renderer/src/utils/TypeMappers';
+import { toUIContact, toDBContact } from '@renderer/utils/TypeMappers';
 import {
   mockContactBackend,
   mockContactUI,
@@ -14,7 +14,7 @@ import {
   mockContactMinimalUI,
   mockContactWithSpecialCharsBackend,
 } from '../../fixtures/screenTestData';
-import { Contact as DbContact } from '../../../src/types/database';
+import { Contact as DbContact } from '@types/database';
 
 describe('TypeMappers - toUIContact (snake_case → camelCase)', () => {
   describe('Basic Field Transformation', () => {

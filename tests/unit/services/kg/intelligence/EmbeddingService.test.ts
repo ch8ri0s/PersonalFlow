@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EmbeddingService } from '../../../../../src/services/kg/intelligence/EmbeddingService';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { EmbeddingService } from '@services/kg/intelligence/EmbeddingService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('EmbeddingService', () => {

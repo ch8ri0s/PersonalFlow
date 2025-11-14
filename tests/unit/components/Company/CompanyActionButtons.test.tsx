@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import CompanyActionButtons from '../../../../src/renderer/src/components/Company/CompanyActionButtons';
+import CompanyActionButtons from '@renderer/components/Company/CompanyActionButtons';
 
 describe('CompanyActionButtons', () => {
   const mockProps = {

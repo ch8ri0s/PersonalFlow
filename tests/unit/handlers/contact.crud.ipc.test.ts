@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/indexHandlers';
-import type { Services } from '../../../src/types/services';
+import { registerAllHandlers } from '@electron/handlers/indexHandlers';
+import type { Services } from '@types/services';
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn().mockReturnValue('/tmp') },

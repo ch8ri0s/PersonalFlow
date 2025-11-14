@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { CompanyDetail } from '../../../src/renderer/src/components/CompanyTracking/CompanyDetail';
+import { CompanyDetail } from '@renderer/components/CompanyTracking/CompanyDetail';
 
 // Mock Electron IPC
 const mockIpcRenderer = {

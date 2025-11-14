@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { IpcMain } from 'electron';
-import { logger } from '../../../src/utils/logger';
-import DatabaseService from '../../../src/services/database';
-import { CompanyService } from '../../../src/services/company';
-import { CompanyExtractionService } from '../../../src/services/company/CompanyExtractionService';
-import { CompanyDeduplicationService } from '../../../src/services/company/CompanyDeduplicationService';
+import { logger } from '@utils/logger';
+import DatabaseService from '@services/database';
+import { CompanyService } from '@services/company';
+import { CompanyExtractionService } from '@services/company/CompanyExtractionService';
+import { CompanyDeduplicationService } from '@services/company/CompanyDeduplicationService';
 import {
   createSuccessResult,
   createErrorResult,
   IpcErrorCode,
-} from '../../../src/utils/ipcErrorHandler';
+} from '@utils/ipcErrorHandler';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger');

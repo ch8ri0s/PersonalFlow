@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RelationshipServiceFacade } from '../../../../../src/services/kg/RelationshipServiceFacade';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { RelationshipServiceFacade } from '@services/kg/RelationshipServiceFacade';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 /**

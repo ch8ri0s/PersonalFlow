@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { WorkflowService } from '../../src/services/kg/WorkflowService';
-import { ValidationService } from '../../src/services/kg/ValidationService';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import { WorkflowService } from '@services/kg/WorkflowService';
+import { ValidationService } from '@services/kg/ValidationService';
 
 // Mock database for integration tests
 const createMockDatabase = () => {

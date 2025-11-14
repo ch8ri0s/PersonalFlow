@@ -7,14 +7,14 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { DatabaseService } from '../../../../src/services/DatabaseService';
-import { KG_SCHEMA } from '../../../../src/database/schema';
+import { DatabaseService } from '@services/DatabaseService';
+import { KG_SCHEMA } from '@database/schema';
 
 // Import types and classes that DON'T EXIST YET - tests will fail
-import type { AIProvider, DuplicationAnalysis } from '../../../../src/services/ai/types';
-import { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
-import { TransformersProvider } from '../../../../src/services/ai/TransformersProvider';
-import { OllamaProvider } from '../../../../src/services/ai/OllamaProvider';
+import type { AIProvider, DuplicationAnalysis } from '@services/ai/types';
+import { AIProviderManager } from '@services/ai/AIProviderManager';
+import { TransformersProvider } from '@services/ai/TransformersProvider';
+import { OllamaProvider } from '@services/ai/OllamaProvider';
 
 describe('AIProviderManager - TDD Failing Tests', () => {
   let db: Database.Database;

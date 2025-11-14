@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
-import type { DatabaseService } from '../../../src/types/services';
+import type { DatabaseService } from '@types/services';
 
 describe('SQL Injection Prevention', () => {
   let db: MainDatabaseService;

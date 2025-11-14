@@ -3,12 +3,12 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { OpikCircuitBreaker } from '../../../../src/services/opik/CircuitBreaker';
+import { OpikCircuitBreaker } from '@services/opik/CircuitBreaker';
 import {
   CircuitBreakerState,
   OpikCircuitBreakerError,
   DEFAULT_OPIK_CONFIG
-} from '../../../../src/services/opik/types';
+} from '@services/opik/types';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({

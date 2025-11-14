@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntitySearchService } from '../../../../../src/services/kg/search/EntitySearchService';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { EntitySearchService } from '@services/kg/search/EntitySearchService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('EntitySearchService', () => {

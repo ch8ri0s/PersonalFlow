@@ -3,8 +3,8 @@
  * Provides utilities for creating test database instances with secure encryption key handling
  */
 
-import DatabaseService from '../../src/services/database';
-import { logger } from '../../src/utils/logger';
+import DatabaseService from '@services/database';
+import { logger } from '@utils/logger';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';

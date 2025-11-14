@@ -268,7 +268,7 @@ vi.mock(
   })
 );
 
-import UnifiedAddContactModal from '../../../../src/renderer/src/components/UnifiedAddContactModal';
+import UnifiedAddContactModal from '@renderer/components/UnifiedAddContactModal';
 
 // Mock the window.api
 const mockApi = {

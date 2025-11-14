@@ -19,7 +19,7 @@ import {
   type PromptConfig,
   type PromptContext,
   type ProcessedPrompt,
-} from '../../../../src/electron/handlers/utils/AIPromptUtils';
+} from '@electron/handlers/utils/AIPromptUtils';
 
 // Mock dependencies
 vi.mock('../../../../src/utils/piiSanitizer', () => ({
@@ -36,8 +36,8 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 // Import mocked functions
-import { sanitizeForLog } from '../../../../src/utils/piiSanitizer';
-import { logger } from '../../../../src/utils/logger';
+import { sanitizeForLog } from '@utils/piiSanitizer';
+import { logger } from '@utils/logger';
 
 describe('AIPromptUtils', () => {
   beforeEach(() => {

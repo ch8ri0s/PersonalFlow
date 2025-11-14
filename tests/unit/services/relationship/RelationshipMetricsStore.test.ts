@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { RelationshipMetricsStore } from '../../../../src/services/relationship/RelationshipMetricsStore';
-import { DatabaseService } from '../../../../src/types/services';
+import { RelationshipMetricsStore } from '@services/relationship/RelationshipMetricsStore';
+import { DatabaseService } from '@types/services';
 import {
   RelationshipAnalysis,
   DashboardData,
   InteractionData
-} from '../../../../src/services/relationship/types';
+} from '@services/relationship/types';
 
 describe('RelationshipMetricsStore', () => {
   let store: RelationshipMetricsStore;

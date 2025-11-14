@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ContactMergeProcessor } from '../../../src/services/contact/ContactMergeProcessor';
-import { ContactService } from '../../../src/services/ContactService';
-import type { StreamlinedContactData } from '../../../src/services/contact/StreamlinedContactWorkflow';
+import { ContactMergeProcessor } from '@services/contact/ContactMergeProcessor';
+import { ContactService } from '@services/ContactService';
+import type { StreamlinedContactData } from '@services/contact/StreamlinedContactWorkflow';
 
 describe('ContactMergeProcessor', () => {
   let mergeProcessor: ContactMergeProcessor;

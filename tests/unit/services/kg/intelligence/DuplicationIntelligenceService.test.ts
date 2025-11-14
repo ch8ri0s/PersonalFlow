@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { DuplicationIntelligenceService } from '../../../../../src/services/kg/intelligence/DuplicationIntelligenceService';
-import type { DatabaseService } from '../../../../../src/types/services';
+import { DuplicationIntelligenceService } from '@services/kg/intelligence/DuplicationIntelligenceService';
+import type { DatabaseService } from '@types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('DuplicationIntelligenceService', () => {

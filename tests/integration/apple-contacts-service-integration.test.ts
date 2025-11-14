@@ -10,10 +10,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { AppleContactsSyncService } from '../../src/services/sync/AppleContactsSyncService';
-import { ContactService } from '../../src/services/ContactService';
-import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
-import { MacContactsBridge } from '../../src/electron/services/MacContactsBridge';
+import { AppleContactsSyncService } from '@services/sync/AppleContactsSyncService';
+import { ContactService } from '@services/ContactService';
+import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
+import { MacContactsBridge } from '@electron/services/MacContactsBridge';
 import { TestDatabaseService } from '../__mocks__/TestDatabaseService';
 import {
   AppleContactsMockData,

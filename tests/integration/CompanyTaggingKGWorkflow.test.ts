@@ -4,15 +4,15 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { CompanyWorkflowOrchestrator } from '../../src/services/company/CompanyWorkflowOrchestrator';
-import { CompanyServiceFacade } from '../../src/services/company/CompanyServiceFacade';
-import { TagWorkflowOrchestrator } from '../../src/services/tag/TagWorkflowOrchestrator';
-import { TagServiceFacade } from '../../src/services/tag/TagServiceFacade';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { CompanyService } from '../../src/services/company/CompanyService';
-import DatabaseService from '../../src/services/database';
+import { CompanyWorkflowOrchestrator } from '@services/company/CompanyWorkflowOrchestrator';
+import { CompanyServiceFacade } from '@services/company/CompanyServiceFacade';
+import { TagWorkflowOrchestrator } from '@services/tag/TagWorkflowOrchestrator';
+import { TagServiceFacade } from '@services/tag/TagServiceFacade';
+import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '@services/kg/RelationshipService';
+import { SearchService } from '@services/kg/SearchService';
+import { CompanyService } from '@services/company/CompanyService';
+import DatabaseService from '@services/database';
 
 describe('Company and Tagging KG Workflow Integration', () => {
   let db: DatabaseService;

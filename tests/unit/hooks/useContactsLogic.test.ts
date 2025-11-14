@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useContactsLogic } from '../../../src/renderer/src/pages/contacts/useContactsLogic';
+import { useContactsLogic } from '@renderer/pages/contacts/useContactsLogic';
 
 // Mock dependencies
 vi.mock('../../../src/renderer/src/hooks/useUnifiedData', () => ({
@@ -33,8 +33,8 @@ global.window = {
   },
 } as any;
 
-import { useContacts } from '../../../src/renderer/src/hooks/useUnifiedData';
-import { useContactsCRUD } from '../../../src/renderer/src/pages/contacts/useContactsCRUD';
+import { useContacts } from '@renderer/hooks/useUnifiedData';
+import { useContactsCRUD } from '@renderer/pages/contacts/useContactsCRUD';
 
 describe('useContactsLogic', () => {
   const mockContacts = [

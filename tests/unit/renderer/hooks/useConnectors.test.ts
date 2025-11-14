@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useConnectors } from '../../../../src/renderer/src/hooks/app/useConnectors';
+import { useConnectors } from '@renderer/hooks/app/useConnectors';
 
 // Mock window.kg.invoke
 const mockInvoke = vi.fn();

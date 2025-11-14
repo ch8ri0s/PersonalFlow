@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import ContactService from '@services/ContactService';
+import ContactService from '../../../src/services/ContactService';
 import { ContactServiceTestHelper } from '../../helpers/ContactServiceTestHelper';
 
 let db: any;

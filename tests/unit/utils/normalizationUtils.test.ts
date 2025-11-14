@@ -11,7 +11,7 @@ import {
   normalizeDomain,
   normalizeCompanyName,
   generateBlockingKeys,
-} from '@utils/normalizationUtils';
+} from '../../../src/utils/normalizationUtils';
 
 describe('normalizationUtils - TDD', () => {
   describe('normalizePhone', () => {

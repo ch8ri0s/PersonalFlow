@@ -11,9 +11,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { CompanyDeduplicationService } from '@services/company/CompanyDeduplicationService';
+import { CompanyDeduplicationService } from '../../src/services/company/CompanyDeduplicationService';
 import { getDeduplicationConfig } from '../../src/config/deduplication.config';
-import type { Company } from '@services/company/CompanyService';
+import type { Company } from '../../src/services/company/CompanyService';
 
 describe('Company Business Name Deduplication Scenarios', () => {
   let deduplicationService: CompanyDeduplicationService;

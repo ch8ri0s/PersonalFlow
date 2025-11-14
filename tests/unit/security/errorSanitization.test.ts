@@ -10,7 +10,7 @@ import {
   hashErrorForReporting,
   getSafeErrorContext,
   isSafeToDisplay
-} from '@utils/security/errorSanitization'
+} from '../../../src/utils/security/errorSanitization'
 
 describe('errorSanitization', () => {
   describe('sanitizeErrorForDisplay', () => {

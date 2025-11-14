@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import type { DatabaseService } from '@types/services';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
+import type { DatabaseService } from '../../../../src/types/services';
 
 /**
  * CRITICAL ARCHITECTURAL FIX: is_current Filtering

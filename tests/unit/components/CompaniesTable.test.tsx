@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
-import CompaniesTable from '@renderer/components/CompaniesTable';
+import CompaniesTable from '../../../src/renderer/src/components/CompaniesTable';
 
 // Mock Electron API
 const mockElectronAPI = {

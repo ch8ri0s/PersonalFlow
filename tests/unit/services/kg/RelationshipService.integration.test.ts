@@ -22,10 +22,10 @@ import {
 } from 'vitest';
 import Database from 'better-sqlite3';
 // Import from Facade as per architecture guidelines (CLAUDE.md)
-import { RelationshipService } from '@services/kg/RelationshipServiceFacade';
-import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import { KG_SCHEMA } from '../../../setup/testSchema';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../../../src/types/services';
 
 describe.sequential('RelationshipService - Integration Tests', () => {
   let db: Database.Database;

@@ -13,7 +13,7 @@ import {
   GmailStatusTransformer,
   isGmailServiceStatus,
   isGmailStatusDTO,
-} from '@types/gmail.dto';
+} from '../../../src/types/gmail.dto';
 
 describe('Gmail Interface Contract', () => {
   describe('Service to Frontend Contract', () => {

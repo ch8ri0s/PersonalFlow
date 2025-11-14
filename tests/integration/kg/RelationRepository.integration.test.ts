@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { RelationRepository } from '../../../src/repositories/RelationRepository';
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../../src/types/services';
 import type { RelationCreateData } from '../../../src/repositories/interfaces/IRelationRepository';
 
 describe('RelationRepository Integration Tests', () => {

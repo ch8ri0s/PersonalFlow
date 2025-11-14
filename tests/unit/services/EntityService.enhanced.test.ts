@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import type { DatabaseService } from '@types/services';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
+import type { DatabaseService } from '../../../src/types/services';
 import type {
   Entity,
   CreateEntityOptions,
   UpdateEntityOptions,
-} from '@services/kg/EntityServiceFacade';
+} from '../../../src/services/kg/EntityServiceFacade';
 
 /**
  * Comprehensive EntityService Test Suite

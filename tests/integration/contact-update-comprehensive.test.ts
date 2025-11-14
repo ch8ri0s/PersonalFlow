@@ -12,8 +12,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { RelationshipService } from '@services/kg/RelationshipService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
+import { RelationshipService } from '../../src/services/kg/RelationshipService';
 
 describe('Contact Update - Integration Tests', () => {
   let db: MainDatabaseService;

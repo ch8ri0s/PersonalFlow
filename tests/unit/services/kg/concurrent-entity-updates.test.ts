@@ -17,9 +17,9 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { TransactionManager } from '@services/kg/TransactionManager';
-import type { DatabaseService } from '@types/services';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
+import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
+import type { DatabaseService } from '../../../../src/types/services';
 
 // Helper to create mock DatabaseService
 function createDatabaseService(db: Database.Database): DatabaseService {

@@ -8,12 +8,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import ContactDetail from '@renderer/pages/ContactDetail';
+import ContactDetail from '../../../src/renderer/src/pages/ContactDetail';
 import type {
   Contact,
   Company,
   Note,
-} from '@renderer/types/entities';
+} from '../../../src/renderer/src/types/entities';
 
 // Mock navigate function
 let mockNavigate = vi.fn();

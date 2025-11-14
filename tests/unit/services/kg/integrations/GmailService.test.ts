@@ -4,9 +4,9 @@
  * RFC 8252 Compliant OAuth implementation with PKCE
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { GmailService, type OAuthConfig, type OAuthTokens } from '@services/kg/integrations/GmailService';
-import type { EntityService } from '@services/kg/EntityServiceFacade';
-import type { SettingsService } from '@services/kg/SettingsService';
+import { GmailService, type OAuthConfig, type OAuthTokens } from '../../../../../src/services/kg/integrations/GmailService';
+import type { EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
+import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
 import * as crypto from 'crypto';
 import { shell } from 'electron';
 

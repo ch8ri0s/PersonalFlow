@@ -12,8 +12,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { Services } from '@types/serviceManager';
-import { logger } from '@utils/logger';
+import type { Services } from '../../../src/types/serviceManager';
+import { logger } from '../../../src/utils/logger';
 
 /**
  * NOTE: We test handler logic directly rather than via `registerAllHandlers`

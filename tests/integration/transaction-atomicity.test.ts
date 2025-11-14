@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
 import { EntityRepository } from '../../src/repositories/EntityRepository';
 import { RelationRepository } from '../../src/repositories/RelationRepository';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../src/types/services';
 
 describe('Transaction Atomicity Integration Tests', () => {
   let db: MainDatabaseService;

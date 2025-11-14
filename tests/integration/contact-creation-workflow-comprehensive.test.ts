@@ -13,16 +13,16 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ipcMain, BrowserWindow } from 'electron';
-import { registerAllHandlers, cleanupHandlers } from '@electron/handlers/unifiedHandlers';
+import { registerAllHandlers, cleanupHandlers } from '../../src/electron/handlers/unifiedHandlers';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { RelationshipService } from '@services/kg/RelationshipService';
-import { SearchService } from '@services/kg/SearchService';
-import { WorkflowService } from '@services/kg/WorkflowService';
-import { IntelligenceService } from '@services/kg/IntelligenceService';
-import { SettingsService } from '@services/kg/SettingsService';
-import { UserService } from '@services/kg/UserService';
-import type { Services } from '@types/serviceManager';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
+import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { SearchService } from '../../src/services/kg/SearchService';
+import { WorkflowService } from '../../src/services/kg/WorkflowService';
+import { IntelligenceService } from '../../src/services/kg/IntelligenceService';
+import { SettingsService } from '../../src/services/kg/SettingsService';
+import { UserService } from '../../src/services/kg/UserService';
+import type { Services } from '../../src/types/serviceManager';
 import Database from 'better-sqlite3';
 import { KG_SCHEMA } from '../setup/testSchema';
 

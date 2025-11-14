@@ -7,7 +7,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { UpdateNotification } from '@renderer/components/UpdateNotification';
+import { UpdateNotification } from '../../../src/renderer/src/components/UpdateNotification';
 
 // Mock logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SimpleVersionCheckService } from '@services/update/SimpleVersionCheckService';
+import { SimpleVersionCheckService } from '../../../../src/services/update/SimpleVersionCheckService';
 import { app } from 'electron';
 import { autoUpdater } from 'electron-updater';
 

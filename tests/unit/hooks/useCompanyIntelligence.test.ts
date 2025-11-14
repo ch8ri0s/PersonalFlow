@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useCompanyIntelligence } from '@renderer/hooks/useCompanyIntelligence';
+import { useCompanyIntelligence } from '../../../src/renderer/src/hooks/useCompanyIntelligence';
 
 // Mock the logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useGraphNavigation } from '@renderer/hooks/useGraphNavigation';
+import { useGraphNavigation } from '../../../../src/renderer/src/hooks/useGraphNavigation';
 import type { Node } from '@xyflow/react';
 
 // Mock useNavigate from react-router-dom

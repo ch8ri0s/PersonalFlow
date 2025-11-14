@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { StreamlinedContactWorkflow } from '@services/contact/StreamlinedContactWorkflow';
+import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { StreamlinedContactWorkflow } from '../../src/services/contact/StreamlinedContactWorkflow';
 
 describe('Deduplication Bug Regression Tests', () => {
   // Mock contact service with Roger Federer data

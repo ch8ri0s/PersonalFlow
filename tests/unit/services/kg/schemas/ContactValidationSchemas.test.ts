@@ -24,7 +24,7 @@ import {
   validateContactFormData,
   formatZodErrors,
   type RegionalFormat,
-} from '@services/kg/schemas/ContactValidationSchemas';
+} from '../../../../../src/services/kg/schemas/ContactValidationSchemas';
 
 // ============================================================================
 // Email Validation Tests (10 tests)

@@ -5,7 +5,7 @@ import * as childProc from 'child_process';
 vi.mock('child_process');
 
 // Lazy import after mocks
-import { MacContactsBridge } from '@electron/services/MacContactsBridge';
+import { MacContactsBridge } from '../../../src/electron/services/MacContactsBridge';
 
 function createMockProcess() {
   const events: Record<string, Function[]> = {};

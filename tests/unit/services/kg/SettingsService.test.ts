@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SettingsService } from '@services/kg/SettingsService';
-import type { DatabaseService } from '@types/services';
+import { SettingsService } from '../../../../src/services/kg/SettingsService';
+import type { DatabaseService } from '../../../../src/types/services';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({

@@ -12,10 +12,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GmailService } from '@services/kg/integrations/GmailService';
-import type { EntityService } from '@services/kg/EntityServiceFacade';
-import type { SettingsService } from '@services/kg/SettingsService';
-import keychain from '@utils/keychain';
+import { GmailService } from '../../../src/services/kg/integrations/GmailService';
+import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
+import type { SettingsService } from '../../../src/services/kg/SettingsService';
+import keychain from '../../../src/utils/keychain';
 import { safeStorage, shell } from 'electron';
 
 // Mock dependencies

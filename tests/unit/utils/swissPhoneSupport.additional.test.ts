@@ -1,4 +1,4 @@
-import { formatPhoneToE164 } from '@utils/contactHelpers';
+import { formatPhoneToE164 } from '../../../src/utils/contactHelpers';
 
 describe('EU/Swiss Phone Normalization - additional cases', () => {
   it('normalizes Swiss number with leading 0041 to +41', () => {

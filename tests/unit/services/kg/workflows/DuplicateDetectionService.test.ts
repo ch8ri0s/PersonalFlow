@@ -6,11 +6,11 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { DuplicateDetectionService } from '@services/kg/workflows/DuplicateDetectionService';
-import type { DatabaseService } from '@types/services';
-import type { RepositoryManager } from '@/repositories/RepositoryManager';
-import type { Entity } from '@types/kg';
-import type { ContactImportData } from '@types/bulkImport';
+import { DuplicateDetectionService } from '../../../../../src/services/kg/workflows/DuplicateDetectionService';
+import type { DatabaseService } from '../../../../../src/types/services';
+import type { RepositoryManager } from '../../../../../src/repositories/RepositoryManager';
+import type { Entity } from '../../../../../src/types/kg';
+import type { ContactImportData } from '../../../../../src/types/bulkImport';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('DuplicateDetectionService', () => {

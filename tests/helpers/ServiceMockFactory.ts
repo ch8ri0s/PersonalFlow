@@ -6,7 +6,7 @@
  */
 
 import { vi } from 'vitest';
-import type { ServiceResult } from '@types/services';
+import type { ServiceResult } from '../../src/types/services';
 
 /**
  * Mock ContactDeduplicationService with proper strategy implementation

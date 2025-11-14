@@ -8,8 +8,8 @@ import {
   toStreamlinedContactData,
   isStreamlinedFormat,
   type StreamlinedContactData,
-} from '@renderer/utils/contactTransformers';
-import type { Contact } from '@renderer/types/contacts';
+} from '../../../../src/renderer/src/utils/contactTransformers';
+import type { Contact } from '../../../../src/renderer/src/types/contacts';
 
 describe('contactTransformers', () => {
   describe('toStreamlinedContactData', () => {

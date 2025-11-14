@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import CompanyIntelligencePanel from '@renderer/components/AIAssistant/panels/CompanyIntelligencePanel';
+import CompanyIntelligencePanel from '../../../../src/renderer/src/components/AIAssistant/panels/CompanyIntelligencePanel';
 
 // Mock window.api
 const mockApi = {

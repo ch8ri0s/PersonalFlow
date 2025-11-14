@@ -6,10 +6,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ValidationService } from '@services/kg/workflows/ValidationService';
-import type { DatabaseService } from '@types/services';
-import type { RepositoryManager } from '@/repositories/RepositoryManager';
-import type { ContactImportData } from '@types/bulkImport';
+import { ValidationService } from '../../../../../src/services/kg/workflows/ValidationService';
+import type { DatabaseService } from '../../../../../src/types/services';
+import type { RepositoryManager } from '../../../../../src/repositories/RepositoryManager';
+import type { ContactImportData } from '../../../../../src/types/bulkImport';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 import * as fs from 'fs';
 

@@ -10,11 +10,11 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { SearchService } from '@services/kg/SearchService';
-import { RelationshipService } from '@services/kg/RelationshipService';
-import { IntelligenceService } from '@services/kg/IntelligenceService';
-import type { DatabaseService } from '@types/services';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
+import { SearchService } from '../../src/services/kg/SearchService';
+import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { IntelligenceService } from '../../src/services/kg/IntelligenceService';
+import type { DatabaseService } from '../../src/types/services';
 import {
   measurePerformance,
   measureAveragePerformance,

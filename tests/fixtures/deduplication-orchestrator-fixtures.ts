@@ -12,7 +12,7 @@
  * - Large datasets for performance testing
  */
 
-import type { Entity } from '@types/kg';
+import type { Entity } from '../../src/types/kg';
 
 // ============================================================================
 // HELPER FUNCTIONS

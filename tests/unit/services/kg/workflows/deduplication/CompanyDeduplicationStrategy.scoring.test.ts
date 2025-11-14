@@ -10,8 +10,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { CompanyDeduplicationStrategy } from '@services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
-import type { Entity } from '@types/kg';
+import { CompanyDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import type { Entity } from '../../../../../../src/types/kg';
 
 describe('CompanyDeduplicationStrategy - Scoring Logic (TDD)', () => {
   const strategy = new CompanyDeduplicationStrategy();

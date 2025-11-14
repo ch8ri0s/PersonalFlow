@@ -2,7 +2,7 @@
  * Unit tests for the DI Container
  */
 
-import { DIContainer, ServiceLifecycle } from '@services/di/DIContainer';
+import { DIContainer, ServiceLifecycle } from '../../../../src/services/di/DIContainer';
 import { vi } from 'vitest';
 
 describe('DIContainer', () => {

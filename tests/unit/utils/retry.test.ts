@@ -5,9 +5,9 @@ import {
   isRetryableError,
   calculateRetryDelay,
   RETRY_PRESETS,
-} from '@utils/retry';
-import { createRequestContext } from '@utils/requestContext';
-import type { RequestContext } from '@types/RequestContext';
+} from '../../../src/utils/retry';
+import { createRequestContext } from '../../../src/utils/requestContext';
+import type { RequestContext } from '../../../src/types/RequestContext';
 
 describe('Retry Logic', () => {
   let context: RequestContext;

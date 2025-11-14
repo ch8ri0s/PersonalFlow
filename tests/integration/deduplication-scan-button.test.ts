@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, fireEvent, waitFor, screen } from '@testing-library/react';
 import React from 'react';
-import DuplicateContactsPanel from '@renderer/components/ContactIntelligence/DuplicateContactsPanel';
-import { useDuplicateDetection } from '@renderer/components/ContactIntelligence/hooks/useDuplicateDetection';
+import DuplicateContactsPanel from '../../src/renderer/src/components/ContactIntelligence/DuplicateContactsPanel';
+import { useDuplicateDetection } from '../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection';
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
 // Analytics tracking mock

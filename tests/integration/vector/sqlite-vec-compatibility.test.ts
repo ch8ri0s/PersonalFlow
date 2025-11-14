@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as sqliteVec from 'sqlite-vec';
-import { getDatabaseConstructor } from '@database/sqliteLoader';
+import { getDatabaseConstructor } from '../../../src/database/sqliteLoader';
 import type BetterSqlite3 from 'better-sqlite3';
 
 /**

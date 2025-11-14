@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ClusteringService } from '@services/kg/workflows/deduplication/orchestration/ClusteringService';
-import type { MatchResult } from '@services/kg/workflows/deduplication/orchestration/MatchingService';
-import type { NormalizedEntity } from '@services/kg/workflows/deduplication/interfaces';
-import type { Entity } from '@types/kg';
+import { ClusteringService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/ClusteringService';
+import type { MatchResult } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/MatchingService';
+import type { NormalizedEntity } from '../../../../../../../src/services/kg/workflows/deduplication/interfaces';
+import type { Entity } from '../../../../../../../src/types/kg';
 
 /**
  * Test Suite: ClusteringService

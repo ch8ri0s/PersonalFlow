@@ -20,13 +20,13 @@ import {
   vi,
 } from 'vitest';
 import Database from 'better-sqlite3';
-import { SearchService } from '@services/kg/SearchService';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { RelationshipService } from '@services/kg/RelationshipService';
-import { TransformersService } from '@services/kg/intelligence/TransformersService';
-import { VectorService } from '@services/kg/VectorService';
+import { SearchService } from '../../src/services/kg/SearchService';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
+import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { TransformersService } from '../../src/services/kg/intelligence/TransformersService';
+import { VectorService } from '../../src/services/kg/VectorService';
 import { DeduplicationConfigLoader } from '../../src/config/deduplication.config';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../src/types/services';
 
 // Mock logger
 vi.mock('../../src/utils/logger', () => ({

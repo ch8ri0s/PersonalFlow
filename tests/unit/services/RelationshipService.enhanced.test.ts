@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RelationshipService } from '@services/kg/RelationshipService';
-import type { DatabaseService } from '@types/services';
+import { RelationshipService } from '../../../src/services/kg/RelationshipService';
+import type { DatabaseService } from '../../../src/types/services';
 import type {
   Relation,
   CreateRelationOptions,
   NetworkQueryOptions,
-} from '@services/kg/RelationshipService';
+} from '../../../src/services/kg/RelationshipService';
 
 /**
  * Comprehensive RelationshipService Test Suite

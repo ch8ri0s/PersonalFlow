@@ -16,8 +16,8 @@ import {
   withSecurityMiddleware,
   SimpleAuthConfigs,
   initializeSecurityMiddleware
-} from '@electron/handlers/middleware/simpleAuthorization';
-import { AppSecurityService } from '@services/security/AppSecurityService';
+} from '../../src/electron/handlers/middleware/simpleAuthorization';
+import { AppSecurityService } from '../../src/services/security/AppSecurityService';
 
 // Mock dependencies
 vi.mock('../../src/services/security/AppSecurityService');

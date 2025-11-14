@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MatchingService } from '@services/kg/workflows/deduplication/orchestration/MatchingService';
-import type { ComparisonResult } from '@services/kg/workflows/deduplication/orchestration/ComparisonService';
-import type { NormalizedEntity } from '@services/kg/workflows/deduplication/interfaces';
-import type { Entity } from '@types/kg';
-import type { SimilarityScore } from '@services/kg/workflows/deduplication/strategies/types';
+import { MatchingService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/MatchingService';
+import type { ComparisonResult } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/ComparisonService';
+import type { NormalizedEntity } from '../../../../../../../src/services/kg/workflows/deduplication/interfaces';
+import type { Entity } from '../../../../../../../src/types/kg';
+import type { SimilarityScore } from '../../../../../../../src/services/kg/workflows/deduplication/strategies/types';
 
 /**
  * Test Suite: MatchingService

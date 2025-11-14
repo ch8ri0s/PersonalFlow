@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi, Mock } from 'vitest';
-import { AppleContactsSyncService } from '@services/sync/AppleContactsSyncService';
-import { MacContactsBridge } from '@electron/services/MacContactsBridge';
-import { ContactService } from '@services/ContactService';
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { DatabaseService } from '@types/services';
+import { AppleContactsSyncService } from '../../../src/services/sync/AppleContactsSyncService';
+import { MacContactsBridge } from '../../../src/electron/services/MacContactsBridge';
+import { ContactService } from '../../../src/services/ContactService';
+import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
+import { DatabaseService } from '../../../src/types/services';
 
 // Mock MacContactsBridge
 vi.mock('../../../src/electron/services/MacContactsBridge', () => ({

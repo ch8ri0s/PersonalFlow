@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { CommunicationStatsCalculator } from '@services/relationship/CommunicationStatsCalculator';
-import { DatabaseService } from '@types/services';
+import { CommunicationStatsCalculator } from '../../../../src/services/relationship/CommunicationStatsCalculator';
+import { DatabaseService } from '../../../../src/types/services';
 import {
   CommunicationStats,
   ContactHistoryBlock
-} from '@services/relationship/types';
+} from '../../../../src/services/relationship/types';
 
 describe('CommunicationStatsCalculator', () => {
   let calculator: CommunicationStatsCalculator;

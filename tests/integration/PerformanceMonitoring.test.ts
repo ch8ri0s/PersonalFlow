@@ -3,7 +3,7 @@ import {
   PerformanceMonitor,
   globalPerformanceMonitor,
   monitoredExecute,
-} from '@utils/performanceMonitor';
+} from '../../src/utils/performanceMonitor';
 
 /**
  * Performance Monitoring Tests

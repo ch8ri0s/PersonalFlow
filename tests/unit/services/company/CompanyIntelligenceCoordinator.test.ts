@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { CompanyIntelligenceCoordinator, IntelligenceOperation } from '@services/company/CompanyIntelligenceCoordinator';
-import { Company } from '@services/company/CompanyService';
+import { CompanyIntelligenceCoordinator, IntelligenceOperation } from '../../../../src/services/company/CompanyIntelligenceCoordinator';
+import { Company } from '../../../../src/services/company/CompanyService';
 
 // Mock the dependencies
 vi.mock('../../../../src/services/company/CompanyExtractionService', () => ({

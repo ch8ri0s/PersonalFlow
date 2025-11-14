@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { PlatformSecureStorage } from '@services/kg/PlatformSecureStorage';
-import type { OAuthConfig, IntegrationTokens } from '@services/kg/PlatformSecureStorage';
+import { PlatformSecureStorage } from '../../../../src/services/kg/PlatformSecureStorage';
+import type { OAuthConfig, IntegrationTokens } from '../../../../src/services/kg/PlatformSecureStorage';
 
 // Mock keytar
 vi.mock('keytar', () => ({

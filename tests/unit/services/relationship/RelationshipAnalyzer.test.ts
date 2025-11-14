@@ -1,17 +1,17 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { RelationshipAnalyzer } from '@services/relationship/RelationshipAnalyzer';
-import { DatabaseService } from '@types/services';
-import { Contact } from '@types/database';
+import { RelationshipAnalyzer } from '../../../../src/services/relationship/RelationshipAnalyzer';
+import { DatabaseService } from '../../../../src/types/services';
+import { Contact } from '../../../../src/types/database';
 import {
   ICommunicationStatsCalculator,
   IRelationshipMetricsStore
-} from '@services/relationship/interfaces';
+} from '../../../../src/services/relationship/interfaces';
 import {
   RelationshipAnalysis,
   CommunicationStats,
   ContactHistoryBlock,
   Insights
-} from '@services/relationship/types';
+} from '../../../../src/services/relationship/types';
 
 describe('RelationshipAnalyzer', () => {
   let analyzer: RelationshipAnalyzer;

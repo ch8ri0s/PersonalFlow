@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ContactWorkflowOrchestrator } from '@services/contact-simplified/ContactWorkflowOrchestrator';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { RelationshipService } from '@services/kg/RelationshipService';
-import { SearchService } from '@services/kg/SearchService';
-import { DatabaseService } from '@services/database';
-import { ErrorFactory } from '@utils/ErrorFactory';
+import { ContactWorkflowOrchestrator } from '../../src/services/contact-simplified/ContactWorkflowOrchestrator';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
+import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { SearchService } from '../../src/services/kg/SearchService';
+import { DatabaseService } from '../../src/services/database';
+import { ErrorFactory } from '../../src/utils/ErrorFactory';
 
 describe('Contact Creation KG Workflow Validation', () => {
   let workflowOrchestrator: ContactWorkflowOrchestrator;

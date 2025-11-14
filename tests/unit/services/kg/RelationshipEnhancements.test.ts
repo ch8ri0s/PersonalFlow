@@ -10,10 +10,10 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { DatabaseService } from '@services/DatabaseService';
+import { DatabaseService } from '../../../../src/services/DatabaseService';
 // Import from Facade as per architecture guidelines (CLAUDE.md)
-import { RelationshipService } from '@services/kg/RelationshipServiceFacade';
-import { EntityService } from '@services/kg/EntityServiceFacade';
+import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 
 const KG_SCHEMA = `
   CREATE TABLE entities (

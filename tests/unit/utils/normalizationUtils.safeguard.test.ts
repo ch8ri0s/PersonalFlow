@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { normalizeCompanyName } from '@utils/normalizationUtils';
+import { normalizeCompanyName } from '../../../src/utils/normalizationUtils';
 
 describe('normalizeCompanyName - Infinite Loop Safeguard (TDD)', () => {
   describe('Iteration limit safeguard', () => {

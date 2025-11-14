@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { FullTextSearchService } from '@services/kg/search/FullTextSearchService';
-import type { DatabaseService } from '@types/services';
+import { FullTextSearchService } from '../../../../../src/services/kg/search/FullTextSearchService';
+import type { DatabaseService } from '../../../../../src/types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('FullTextSearchService', () => {

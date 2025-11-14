@@ -44,7 +44,7 @@ global.window = {
   },
 } as any;
 
-import { useConnectors } from '@renderer/hooks/app/useConnectors';
+import { useConnectors } from '../../../src/renderer/src/hooks/app/useConnectors';
 
 describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
   beforeEach(() => {

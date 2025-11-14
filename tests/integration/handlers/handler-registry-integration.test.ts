@@ -5,9 +5,9 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { HandlerRegistry, type HandlerRegistryConfig } from '@electron/handlers/HandlerRegistry';
-import { Services } from '@types/serviceManager';
-import { ServiceResult } from '@types/services';
+import { HandlerRegistry, type HandlerRegistryConfig } from '../../../src/electron/handlers/HandlerRegistry';
+import { Services } from '../../../src/types/serviceManager';
+import { ServiceResult } from '../../../src/types/services';
 
 // Mock services for integration testing
 class MockContactService {

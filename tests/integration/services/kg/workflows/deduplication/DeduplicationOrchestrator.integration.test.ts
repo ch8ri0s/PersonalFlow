@@ -15,17 +15,17 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DeduplicationOrchestrator } from '@services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator';
-import { PreprocessingService } from '@services/kg/workflows/deduplication/orchestration/PreprocessingService';
-import { BlockingService } from '@services/kg/workflows/deduplication/orchestration/BlockingService';
-import { ComparisonService } from '@services/kg/workflows/deduplication/orchestration/ComparisonService';
-import { MatchingService } from '@services/kg/workflows/deduplication/orchestration/MatchingService';
-import { ClusteringService } from '@services/kg/workflows/deduplication/orchestration/ClusteringService';
-import { ContactDeduplicationStrategy } from '@services/kg/workflows/deduplication/ContactDeduplicationStrategy';
-import { CompanyDeduplicationStrategy } from '@services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
-import type { Entity } from '@types/kg';
-import type { PipelineStageEvent } from '@services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator';
-import * as fixtures from '@tests/fixtures/deduplication-orchestrator-fixtures';
+import { DeduplicationOrchestrator } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator';
+import { PreprocessingService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/PreprocessingService';
+import { BlockingService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/BlockingService';
+import { ComparisonService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/ComparisonService';
+import { MatchingService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/MatchingService';
+import { ClusteringService } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/ClusteringService';
+import { ContactDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
+import { CompanyDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import type { Entity } from '../../../../../../src/types/kg';
+import type { PipelineStageEvent } from '../../../../../../src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator';
+import * as fixtures from '../../../../../fixtures/deduplication-orchestrator-fixtures';
 
 describe('DeduplicationOrchestrator - Integration Tests', () => {
   let orchestrator: DeduplicationOrchestrator;

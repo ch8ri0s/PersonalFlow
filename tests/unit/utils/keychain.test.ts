@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import keychain from '@utils/keychain';
+import keychain from '../../../src/utils/keychain';
 
 // Mock keytar
 vi.mock('keytar', () => ({

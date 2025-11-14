@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '@services/kg/EntityServiceFacade';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 
 describe('Batch Operations Performance Integration', () => {
   let db: Database.Database;

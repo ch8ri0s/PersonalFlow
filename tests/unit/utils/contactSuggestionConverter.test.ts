@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { convertSuggestionToStreamlinedData, convertStreamlinedDataToLegacyFormat } from '@renderer/utils/contactSuggestionConverter';
-import type { ContactSuggestion } from '@types/shared/ContactSuggestion';
-import type { StreamlinedContactData } from '@renderer/components/contact/StreamlinedContactModal';
+import { convertSuggestionToStreamlinedData, convertStreamlinedDataToLegacyFormat } from '../../../src/renderer/src/utils/contactSuggestionConverter';
+import type { ContactSuggestion } from '../../../src/types/shared/ContactSuggestion';
+import type { StreamlinedContactData } from '../../../src/renderer/src/components/contact/StreamlinedContactModal';
 
 describe('contactSuggestionConverter', () => {
   describe('convertSuggestionToStreamlinedData', () => {

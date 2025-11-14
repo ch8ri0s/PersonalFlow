@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { AppleSyncStateRepository } from '../../src/repositories/AppleSyncStateRepository';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../src/types/services';
 
 // Mock DatabaseService
 class TestDatabaseService implements DatabaseService {

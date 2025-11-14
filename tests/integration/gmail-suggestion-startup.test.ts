@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import React from 'react';
-import ContactIntelligencePanel from '@renderer/components/ContactIntelligence/ContactIntelligencePanel';
+import ContactIntelligencePanel from '../../src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel';
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
 // Analytics tracking mock

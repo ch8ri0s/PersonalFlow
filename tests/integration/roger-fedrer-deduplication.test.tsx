@@ -6,11 +6,11 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { DuplicateDecisionEngine } from '@services/contact/DuplicateDecisionEngine';
+import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { DuplicateDecisionEngine } from '../../src/services/contact/DuplicateDecisionEngine';
 import { getDeduplicationConfig } from '../../src/config/deduplication.config';
 import type { Contact } from '../../src/types';
-import type { UnifiedContactFormData } from '@renderer/types/UnifiedContactModal';
+import type { UnifiedContactFormData } from '../../src/renderer/src/types/UnifiedContactModal';
 
 describe('Roger Federer/Fedrer Deduplication Scenario', () => {
   let deduplicationService: ContactDeduplicationService;

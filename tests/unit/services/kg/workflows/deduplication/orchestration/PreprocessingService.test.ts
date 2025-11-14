@@ -6,10 +6,10 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { PreprocessingService } from '@services/kg/workflows/deduplication/orchestration/PreprocessingService';
-import { ContactDeduplicationStrategy } from '@services/kg/workflows/deduplication/ContactDeduplicationStrategy';
-import { CompanyDeduplicationStrategy } from '@services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
-import type { Entity } from '@types/kg';
+import { PreprocessingService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/PreprocessingService';
+import { ContactDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
+import { CompanyDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import type { Entity } from '../../../../../../../src/types/kg';
 
 describe('PreprocessingService - TDD', () => {
   let preprocessingService: PreprocessingService;

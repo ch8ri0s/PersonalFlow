@@ -3,10 +3,10 @@
  * Tests for Knowledge Graph-based Gmail integration handlers
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { IPCHandlerFactory } from '@electron/handlers/ipcHandlerFactory';
-import { registerGmailHandlers } from '@electron/handlers/migrated/gmailHandlers';
-import type { Services } from '@types/serviceManager';
-import { logger } from '@utils/logger';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import { registerGmailHandlers } from '../../../src/electron/handlers/migrated/gmailHandlers';
+import type { Services } from '../../../src/types/serviceManager';
+import { logger } from '../../../src/utils/logger';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({

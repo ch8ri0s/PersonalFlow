@@ -21,12 +21,12 @@ import {
   afterEach,
 } from 'vitest';
 import Database from 'better-sqlite3';
-import { SearchService } from '@services/kg/SearchService';
-import { EntityService } from '@services/kg/EntityServiceFacade';
+import { SearchService } from '../../../../src/services/kg/SearchService';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 // Import from Facade as per architecture guidelines (CLAUDE.md)
-import { RelationshipService } from '@services/kg/RelationshipServiceFacade';
+import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
 import { KG_SCHEMA } from '../../../setup/testSchema';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../../../src/types/services';
 
 describe.sequential('SearchService - Integration Tests', () => {
   let db: Database.Database;

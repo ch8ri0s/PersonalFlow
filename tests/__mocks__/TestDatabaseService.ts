@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import type { Contact } from '@types/database';
+import type { Contact } from '../../src/types/database';
 
 export interface MockDatabaseResult {
   changes: number;

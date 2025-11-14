@@ -1,6 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
-import { useContactTableState } from '@renderer/components/ContactTable/hooks/useContactTableState';
-import type { Contact } from '@renderer/types/contacts';
+import { useContactTableState } from '../../../../src/renderer/src/components/ContactTable/hooks/useContactTableState';
+import type { Contact } from '../../../../src/renderer/src/types/contacts';
 
 // Mock contacts for testing
 const mockContacts: Contact[] = [

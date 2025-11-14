@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useSettings } from '@renderer/hooks/app/useSettings';
-import { logger } from '@renderer/utils/FrontendLogger';
+import { useSettings } from '../../../../src/renderer/src/hooks/app/useSettings';
+import { logger } from '../../../../src/renderer/src/utils/FrontendLogger';
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
 

@@ -9,7 +9,7 @@ import {
   executeWithMetrics,
   type MetricsContext,
   type MetricsConfig,
-} from '@electron/handlers/utils/MetricsUtils';
+} from '../../../../src/electron/handlers/utils/MetricsUtils';
 
 // Mock dependencies
 vi.mock('../../../../src/utils/logger', () => ({
@@ -22,7 +22,7 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 // Import mocked logger for assertions
-import { logger } from '@utils/logger';
+import { logger } from '../../../../src/utils/logger';
 
 describe('MetricsUtils', () => {
   let originalDateNow: () => number;

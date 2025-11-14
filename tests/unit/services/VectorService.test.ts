@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { VectorService } from '@services/kg/VectorService';
-import type { DatabaseService } from '@types/services';
-import type { Entity } from '@services/kg/EntityServiceFacade';
+import { VectorService } from '../../../src/services/kg/VectorService';
+import type { DatabaseService } from '../../../src/types/services';
+import type { Entity } from '../../../src/services/kg/EntityServiceFacade';
 
 // Mock database service
 const mockDb = {

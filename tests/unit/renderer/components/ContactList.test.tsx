@@ -7,8 +7,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import ContactList from '@renderer/components/ContactList';
-import type { Contact } from '@renderer/types/contacts';
+import ContactList from '../../../../src/renderer/src/components/ContactList';
+import type { Contact } from '../../../../src/renderer/src/types/contacts';
 
 // Mock react-router
 vi.mock('react-router', () => ({

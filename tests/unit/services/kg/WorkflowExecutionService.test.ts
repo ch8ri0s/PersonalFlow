@@ -19,15 +19,15 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { WorkflowExecutionService } from '@services/kg/workflows/WorkflowExecutionService';
+import { WorkflowExecutionService } from '../../../../src/services/kg/workflows/WorkflowExecutionService';
 import type {
   WorkflowOptions,
   WorkflowStep,
   WorkflowCondition,
-} from '@services/kg/workflows/WorkflowExecutionService';
-import { TransactionManager } from '@services/kg/TransactionManager';
-import type { DatabaseService } from '@types/services';
-import type { Entity } from '@services/kg/EntityServiceFacade';
+} from '../../../../src/services/kg/workflows/WorkflowExecutionService';
+import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
+import type { DatabaseService } from '../../../../src/types/services';
+import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
 
 // Helper to create mock DatabaseService
 function createDatabaseService(db: Database.Database): DatabaseService {

@@ -10,9 +10,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi, Mock } from 'vitest';
-import { AppSecurityService, AppState, AppSecurityConfig } from '@services/security/AppSecurityService';
-import { SecureStorageService } from '@services/security/SecureStorageService';
-import { BiometricAuthenticationService } from '@services/security/BiometricAuthenticationService';
+import { AppSecurityService, AppState, AppSecurityConfig } from '../../src/services/security/AppSecurityService';
+import { SecureStorageService } from '../../src/services/security/SecureStorageService';
+import { BiometricAuthenticationService } from '../../src/services/security/BiometricAuthenticationService';
 
 // Mock dependencies
 vi.mock('../../src/services/security/SecureStorageService');

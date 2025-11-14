@@ -15,12 +15,12 @@ import type {
   NormalizedEntity,
   DuplicateMatch,
   MatchType,
-} from '@services/kg/workflows/deduplication/interfaces';
+} from '../../../../../../src/services/kg/workflows/deduplication/interfaces';
 import {
   validateDeduplicationOptions,
   validateSimilarityScore,
   isValidMatchType,
-} from '@services/kg/workflows/deduplication/interfaces';
+} from '../../../../../../src/services/kg/workflows/deduplication/interfaces';
 
 describe('Deduplication Interfaces - TDD', () => {
   describe('NormalizedEntity type', () => {

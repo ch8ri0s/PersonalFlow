@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ValidationService } from '@services/kg/ValidationService';
+import { ValidationService } from '../../../../src/services/kg/ValidationService';
 
 describe('ValidationService', () => {
   let validationService: ValidationService;

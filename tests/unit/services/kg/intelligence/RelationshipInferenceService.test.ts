@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RelationshipInferenceService } from '@services/kg/intelligence/RelationshipInferenceService';
-import type { DatabaseService } from '@types/services';
+import { RelationshipInferenceService } from '../../../../../src/services/kg/intelligence/RelationshipInferenceService';
+import type { DatabaseService } from '../../../../../src/types/services';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('RelationshipInferenceService', () => {

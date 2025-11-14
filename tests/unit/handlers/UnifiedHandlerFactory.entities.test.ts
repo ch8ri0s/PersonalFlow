@@ -4,8 +4,8 @@ import {
   createTagHandlers,
   createSearchHandler,
   createContactSpecificHandlers,
-} from '@electron/handlers/UnifiedHandlerFactory.entities';
-import { logger } from '@utils/logger';
+} from '../../../src/electron/handlers/UnifiedHandlerFactory.entities';
+import { logger } from '../../../src/utils/logger';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger');

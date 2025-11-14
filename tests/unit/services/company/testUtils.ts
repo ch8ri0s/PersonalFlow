@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import { Company } from '@services/company/CompanyService';
-import { EnrichmentJob } from '@services/company/CompanyEnrichmentQueue';
+import { Company } from '../../../../src/services/company/CompanyService';
+import { EnrichmentJob } from '../../../../src/services/company/CompanyEnrichmentQueue';
 
 /**
  * Test utilities for company service testing

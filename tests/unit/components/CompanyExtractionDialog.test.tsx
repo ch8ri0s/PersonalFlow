@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
-import CompanyExtractionDialog from '@renderer/components/Company/CompanyExtractionDialog';
+import CompanyExtractionDialog from '../../../src/renderer/src/components/Company/CompanyExtractionDialog';
 
 // Mock the KG API calls
 const mockKgApi = {

@@ -6,7 +6,7 @@
  */
 
 import { vi } from 'vitest';
-import { StreamlinedContactData, WorkflowOptions } from '@services/contact/StreamlinedContactWorkflow';
+import { StreamlinedContactData, WorkflowOptions } from '../../src/services/contact/StreamlinedContactWorkflow';
 
 /**
  * Create valid test contact data with proper structure

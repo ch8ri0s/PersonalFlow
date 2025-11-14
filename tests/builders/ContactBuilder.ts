@@ -24,7 +24,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { CreateEntityOptions, EntityType } from '@services/kg/EntityServiceFacade';
+import type { CreateEntityOptions, EntityType } from '../../src/services/kg/EntityServiceFacade';
 
 export class ContactBuilder {
   private id: string = uuidv4();

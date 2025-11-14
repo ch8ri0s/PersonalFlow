@@ -10,7 +10,7 @@ import {
   OpikClientError,
   CircuitBreakerState,
   TraceStatus
-} from '@services/opik/types';
+} from '../../../../src/services/opik/types';
 
 describe('Opik Types', () => {
   describe('DEFAULT_OPIK_CONFIG', () => {

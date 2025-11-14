@@ -10,8 +10,8 @@ import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
-import UnifiedAddContactModal from '@renderer/components/UnifiedAddContactModal';
-import { UnifiedContactFormData } from '@renderer/types/UnifiedContactModal';
+import UnifiedAddContactModal from '../../../src/renderer/src/components/UnifiedAddContactModal';
+import { UnifiedContactFormData } from '../../../src/renderer/src/types/UnifiedContactModal';
 
 // Mock the dependencies that the component needs
 vi.mock('../../../src/renderer/src/utils/contactValidation', () => ({

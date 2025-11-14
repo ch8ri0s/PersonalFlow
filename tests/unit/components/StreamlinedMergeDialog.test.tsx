@@ -6,7 +6,7 @@ import {
   StreamlinedMergeDialog,
   StreamlinedContactData,
   DuplicateContact,
-} from '@renderer/components/contact/StreamlinedMergeDialog';
+} from '../../../src/renderer/src/components/contact/StreamlinedMergeDialog';
 
 // Mock the logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({

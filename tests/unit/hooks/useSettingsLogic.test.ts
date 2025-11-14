@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useSettingsLogic } from '@renderer/pages/settings/useSettingsLogic';
+import { useSettingsLogic } from '../../../src/renderer/src/pages/settings/useSettingsLogic';
 
 // Mock dependencies
 vi.mock('../../../src/renderer/src/hooks/app/useSettings', () => ({
@@ -25,9 +25,9 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-import { useSettings } from '@renderer/hooks/app/useSettings';
-import { useSettingsSearch } from '@renderer/hooks/useSettingsSearch';
-import { usePostHogAnalytics } from '@renderer/hooks/usePostHogAnalytics';
+import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
+import { useSettingsSearch } from '../../../src/renderer/src/hooks/useSettingsSearch';
+import { usePostHogAnalytics } from '../../../src/renderer/src/hooks/usePostHogAnalytics';
 
 describe('useSettingsLogic', () => {
   const mockSettings = {

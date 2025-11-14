@@ -20,7 +20,7 @@ import {
   type GraphNode,
   type GraphEdge,
   type GraphData,
-} from '@types/graph';
+} from '../../../src/types/graph';
 
 describe('GraphNodeSchema', () => {
   it('should validate valid node', () => {

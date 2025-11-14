@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import { Contact } from '@types/database';
-import { ServiceResult } from '@types/services';
+import { Contact } from '../../../src/types/database';
+import { ServiceResult } from '../../../src/types/services';
 
 describe('ContactService Interface Contracts', () => {
   describe('Data Schema Validation', () => {

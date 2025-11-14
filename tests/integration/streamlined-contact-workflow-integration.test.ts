@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeIpc } from '../helpers/fakeIpc';
-import { registerStreamlinedContactHandlers } from '@electron/handlers/streamlinedContactHandlers';
-import type { Services } from '@types/services';
+import { registerStreamlinedContactHandlers } from '../../src/electron/handlers/streamlinedContactHandlers';
+import type { Services } from '../../src/types/services';
 
 // Mock electron
 vi.mock('electron', () => ({

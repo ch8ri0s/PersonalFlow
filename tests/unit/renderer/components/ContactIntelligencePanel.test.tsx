@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import ContactIntelligencePanel from '@renderer/components/ContactIntelligence/ContactIntelligencePanel';
+import ContactIntelligencePanel from '../../../../src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel';
 
 // Mock window.api
 const mockApi = {

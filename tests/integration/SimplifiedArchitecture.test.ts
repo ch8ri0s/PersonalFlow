@@ -4,9 +4,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { ipcMain, BrowserWindow } from 'electron';
-import { registerAllHandlers, cleanupHandlers } from '@electron/handlers/unifiedHandlers';
-import { initializeServices, getServices, shutdownServices } from '@electron/serviceManager';
-import { Services } from '@types/serviceManager';
+import { registerAllHandlers, cleanupHandlers } from '../../src/electron/handlers/unifiedHandlers';
+import { initializeServices, getServices, shutdownServices } from '../../src/electron/serviceManager';
+import { Services } from '../../src/types/serviceManager';
 
 // Mock Electron components
 const mockWindow = {

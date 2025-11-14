@@ -6,8 +6,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ContactDeduplicationStrategy } from '@services/kg/workflows/deduplication/ContactDeduplicationStrategy';
-import type { Entity } from '@types/kg';
+import { ContactDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
+import type { Entity } from '../../../../../../src/types/kg';
 
 describe('ContactDeduplicationStrategy - TDD', () => {
   let strategy: ContactDeduplicationStrategy;

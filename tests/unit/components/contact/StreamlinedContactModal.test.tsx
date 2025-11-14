@@ -1,8 +1,8 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { StreamlinedContactModal } from '@renderer/components/contact/StreamlinedContactModal';
-import type { StreamlinedContactData } from '@renderer/components/contact/StreamlinedContactModal';
+import { StreamlinedContactModal } from '../../../../src/renderer/src/components/contact/StreamlinedContactModal';
+import type { StreamlinedContactData } from '../../../../src/renderer/src/components/contact/StreamlinedContactModal';
 
 // Mock the hooks
 vi.mock('../../../../src/renderer/src/hooks/useStreamlinedContactForm');
@@ -86,8 +86,8 @@ vi.mock('../../../../src/renderer/src/ui', () => ({
   ),
 }));
 
-import { useStreamlinedContactForm } from '@renderer/hooks/useStreamlinedContactForm';
-import { useStreamlinedWorkflow } from '@renderer/hooks/useStreamlinedWorkflow';
+import { useStreamlinedContactForm } from '../../../../src/renderer/src/hooks/useStreamlinedContactForm';
+import { useStreamlinedWorkflow } from '../../../../src/renderer/src/hooks/useStreamlinedWorkflow';
 
 const mockUseStreamlinedContactForm = vi.mocked(useStreamlinedContactForm);
 const mockUseStreamlinedWorkflow = vi.mocked(useStreamlinedWorkflow);

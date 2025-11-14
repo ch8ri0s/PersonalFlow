@@ -11,16 +11,16 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 
 // Import the components and services under test
-import UnifiedAddContactModal from '@renderer/components/UnifiedAddContactModal';
-import ContactsUnified from '@renderer/pages/ContactsUnified';
-import { StreamlinedContactWorkflow } from '@services/contact/StreamlinedContactWorkflow';
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { DuplicateDecisionEngine } from '@services/contact/DuplicateDecisionEngine';
-import { MergeContactDialog } from '@renderer/components/dialogs/MergeContactDialog';
+import UnifiedAddContactModal from '../../src/renderer/src/components/UnifiedAddContactModal';
+import ContactsUnified from '../../src/renderer/src/pages/ContactsUnified';
+import { StreamlinedContactWorkflow } from '../../src/services/contact/StreamlinedContactWorkflow';
+import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { DuplicateDecisionEngine } from '../../src/services/contact/DuplicateDecisionEngine';
+import { MergeContactDialog } from '../../src/renderer/src/components/dialogs/MergeContactDialog';
 
 // Types
-import { UnifiedContactFormData, DuplicateContact } from '@renderer/types/UnifiedContactModal';
-import { StreamlinedContactData, WorkflowOptions } from '@services/contact/StreamlinedContactWorkflow';
+import { UnifiedContactFormData, DuplicateContact } from '../../src/renderer/src/types/UnifiedContactModal';
+import { StreamlinedContactData, WorkflowOptions } from '../../src/services/contact/StreamlinedContactWorkflow';
 
 /**
  * Mock Service Setup

@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { OAuthRedirectHandler } from '@electron/oauth/OAuthRedirectHandler';
+import { OAuthRedirectHandler } from '../../../src/electron/oauth/OAuthRedirectHandler';
 import { app } from 'electron';
 import * as http from 'http';
 

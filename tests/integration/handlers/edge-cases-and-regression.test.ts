@@ -11,13 +11,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
 import { performance } from 'perf_hooks';
-import { UnifiedHandlerFactory } from '@electron/handlers/UnifiedHandlerFactory';
-import { ServiceResult } from '@types/services';
+import { UnifiedHandlerFactory } from '../../../src/electron/handlers/UnifiedHandlerFactory';
+import { ServiceResult } from '../../../src/types/services';
 import {
   createSuccessResult,
   createErrorResult,
   IpcErrorCode
-} from '@utils/ipcErrorHandler';
+} from '../../../src/utils/ipcErrorHandler';
 
 // Edge case test data generators
 class EdgeCaseDataGenerator {

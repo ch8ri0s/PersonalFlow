@@ -1,12 +1,12 @@
 import { vi } from 'vitest';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ipcMain } from 'electron';
-import { registerGmailHandlers } from '@electron/handlers/migrated/gmailHandlers';
-import { GmailService } from '@services/gmail/index';
+import { registerGmailHandlers } from '../../src/electron/handlers/migrated/gmailHandlers';
+import { GmailService } from '../../src/services/gmail/index';
 import {
   createSuccessResult,
   createErrorResult,
-} from '@utils/ipcErrorHandler';
+} from '../../src/utils/ipcErrorHandler';
 
 // Mock electron
 vi.mock('electron', () => ({

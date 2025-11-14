@@ -18,8 +18,8 @@ import { homedir, tmpdir } from 'os';
 import Database from 'better-sqlite3';
 import { existsSync, unlinkSync } from 'fs';
 import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
-import { paths } from '@electron/appSetup';
-import { getMigrationDbPath } from '@database/migrationCli';
+import { paths } from '../../../src/electron/appSetup';
+import { getMigrationDbPath } from '../../../src/database/migrationCli';
 
 describe('Database Architecture - Path Configuration', () => {
   describe('Canonical Database Paths', () => {

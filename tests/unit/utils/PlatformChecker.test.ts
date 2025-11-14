@@ -11,7 +11,7 @@ import {
   MockPlatformChecker,
   createPlatformChecker,
   type IPlatformChecker
-} from '@utils/PlatformChecker';
+} from '../../../src/utils/PlatformChecker';
 
 describe('PlatformChecker', () => {
   describe('Real PlatformChecker', () => {

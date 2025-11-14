@@ -5,10 +5,10 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { SettingsService } from '@services/kg/SettingsService';
-import { KG_SCHEMA } from '@database/schema';
-import type { DatabaseService } from '@types/services';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
+import { SettingsService } from '../../../src/services/kg/SettingsService';
+import { KG_SCHEMA } from '../../../src/database/schema';
+import type { DatabaseService } from '../../../src/types/services';
 
 describe('Settings Persistence Integration Tests', () => {
   let db: Database.Database;

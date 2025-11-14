@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   DuplicateDecisionEngine,
   type DuplicateDetectionResult,
-} from '@services/contact/DuplicateDecisionEngine';
-import type { WorkflowOptions } from '@services/contact/StreamlinedContactWorkflow';
+} from '../../../src/services/contact/DuplicateDecisionEngine';
+import type { WorkflowOptions } from '../../../src/services/contact/StreamlinedContactWorkflow';
 
 describe('DuplicateDecisionEngine', () => {
   describe('decideDuplicateAction', () => {

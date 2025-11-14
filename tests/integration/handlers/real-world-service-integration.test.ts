@@ -16,12 +16,12 @@ import { mkdtempSync, rmSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 
 // Import real services for integration testing
-import { DIContainer } from '@services/di/DIContainer';
-import { DIServiceManager } from '@services/di/DIServiceManager';
-import { DatabaseService } from '@services/database';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { SearchService } from '@services/kg/SearchService';
-import { RelationshipService } from '@services/kg/RelationshipService';
+import { DIContainer } from '../../../src/services/di/DIContainer';
+import { DIServiceManager } from '../../../src/services/di/DIServiceManager';
+import { DatabaseService } from '../../../src/services/database';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
+import { SearchService } from '../../../src/services/kg/SearchService';
+import { RelationshipService } from '../../../src/services/kg/RelationshipService';
 import {
   registerTestEntityHandlers,
   registerTestSearchHandlers,
@@ -30,7 +30,7 @@ import {
 import {
   createSuccessResult,
   createErrorResult,
-} from '@utils/ipcErrorHandler';
+} from '../../../src/utils/ipcErrorHandler';
 
 // Test-specific database configuration
 class TestDatabaseConfig {

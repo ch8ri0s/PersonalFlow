@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
-import type { Entity, EntityType } from '@services/kg/EntityServiceFacade';
-import type { Relation } from '@services/kg/RelationshipService';
-import type { DatabaseService } from '@types/services';
+import type { Entity, EntityType } from '../../src/services/kg/EntityServiceFacade';
+import type { Relation } from '../../src/services/kg/RelationshipService';
+import type { DatabaseService } from '../../src/types/services';
 
 /**
  * Test utilities for Knowledge Graph testing

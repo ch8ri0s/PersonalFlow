@@ -15,7 +15,7 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { BaseRepository } from '../../../src/repositories/BaseRepository';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../../src/types/services';
 
 // Test entity type
 interface TestEntity {

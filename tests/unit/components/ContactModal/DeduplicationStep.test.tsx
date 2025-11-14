@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DeduplicationStep } from '@renderer/components/ContactModal/steps/DeduplicationStep';
+import { DeduplicationStep } from '../../../../src/renderer/src/components/ContactModal/steps/DeduplicationStep';
 import {
   createContactInput,
   createDuplicateContact,

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { InformationStep } from '@renderer/components/ContactModal/steps/InformationStep';
+import { InformationStep } from '../../../../src/renderer/src/components/ContactModal/steps/InformationStep';
 import {
   createContactInput,
   createInvalidContact,

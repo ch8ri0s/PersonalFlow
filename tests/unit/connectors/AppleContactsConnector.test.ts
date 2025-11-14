@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { AppleContactsConnector } from '@services/kg/integrations/connectors/AppleContactsConnector';
-import type { AppleContactsSyncService } from '@services/kg/integrations/AppleContactsSyncService';
+import { AppleContactsConnector } from '../../../src/services/kg/integrations/connectors/AppleContactsConnector';
+import type { AppleContactsSyncService } from '../../../src/services/kg/integrations/AppleContactsSyncService';
 
 // Mock AppleContactsSyncService
 const mockAppleSyncService = {

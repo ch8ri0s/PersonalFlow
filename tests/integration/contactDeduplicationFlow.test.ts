@@ -7,19 +7,19 @@ import {
   beforeEach,
   vi,
 } from 'vitest';
-import { ContactService } from '@services/ContactService';
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { ContactWorkflowOrchestrator } from '@services/contact/ContactWorkflowOrchestrator';
-import { CompanyService } from '@services/company/CompanyService';
-import KnowledgeGraphService from '@services/KnowledgeGraphService';
-import { EmbeddingsService } from '@services/EmbeddingsService';
-import VectorStoreService from '@services/vector/VectorStoreService';
-import TransformersService from '@services/TransformersService';
-import PromptManager from '@services/PromptManager';
-import AIService from '@services/AIService';
-import { DatabaseService } from '@services/database';
-import SettingsService from '@services/SettingsService';
-import UserService from '@services/UserService';
+import { ContactService } from '../../src/services/ContactService';
+import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { ContactWorkflowOrchestrator } from '../../src/services/contact/ContactWorkflowOrchestrator';
+import { CompanyService } from '../../src/services/company/CompanyService';
+import KnowledgeGraphService from '../../src/services/KnowledgeGraphService';
+import { EmbeddingsService } from '../../src/services/EmbeddingsService';
+import VectorStoreService from '../../src/services/vector/VectorStoreService';
+import TransformersService from '../../src/services/TransformersService';
+import PromptManager from '../../src/services/PromptManager';
+import AIService from '../../src/services/AIService';
+import { DatabaseService } from '../../src/services/database';
+import SettingsService from '../../src/services/SettingsService';
+import UserService from '../../src/services/UserService';
 import { createTestDatabase, cleanupTestDatabase } from '../helpers/testDatabase';
 import path from 'path';
 import fs from 'fs';

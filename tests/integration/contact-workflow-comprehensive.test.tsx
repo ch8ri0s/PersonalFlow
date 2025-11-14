@@ -11,13 +11,13 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 
 // Components under test
-import { ContactsUnified } from '@renderer/pages/ContactsUnified';
-import UnifiedAddContactModal from '@renderer/components/UnifiedAddContactModal';
-import { MergeContactDialog } from '@renderer/components/MergeContactDialog';
+import { ContactsUnified } from '../../src/renderer/src/pages/ContactsUnified';
+import UnifiedAddContactModal from '../../src/renderer/src/components/UnifiedAddContactModal';
+import { MergeContactDialog } from '../../src/renderer/src/components/MergeContactDialog';
 
 // Services and utilities
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { DuplicateDecisionEngine } from '@services/contact/DuplicateDecisionEngine';
+import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
+import { DuplicateDecisionEngine } from '../../src/services/contact/DuplicateDecisionEngine';
 import { getDeduplicationConfig } from '../../src/config/deduplication.config';
 
 // Types
@@ -25,7 +25,7 @@ import type {
   UnifiedContactFormData,
   DuplicateCheckResult,
   DuplicateContact
-} from '@renderer/types/UnifiedContactModal';
+} from '../../src/renderer/src/types/UnifiedContactModal';
 import type { Contact } from '../../src/types';
 
 // Test data

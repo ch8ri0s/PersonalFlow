@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import type { EntityService } from '@services/kg/EntityServiceFacade';
+import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 
 const mainWindowStub = {} as any;
 

@@ -5,8 +5,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { MacContactsBridge, getMacContactsBridge } from '@electron/native/MacContactsBridge';
-import type { MacContact, ContactsPermission } from '@electron/native/MacContactsBridge';
+import { MacContactsBridge, getMacContactsBridge } from '../../../../src/electron/native/MacContactsBridge';
+import type { MacContact, ContactsPermission } from '../../../../src/electron/native/MacContactsBridge';
 
 describe('MacContactsBridge', () => {
   let bridge: MacContactsBridge;

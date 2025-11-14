@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { ServiceResult } from '@types/services';
+import { ServiceResult } from '../../../src/types/services';
 
 // Mock AI service for integration testing
 class MockAIService {

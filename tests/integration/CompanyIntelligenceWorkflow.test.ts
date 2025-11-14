@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import DatabaseService from '@services/database';
-import { CompanyIntelligenceCoordinator } from '@services/company/CompanyIntelligenceCoordinator';
-import { CompanyEnrichmentQueue } from '@services/company/CompanyEnrichmentQueue';
+import DatabaseService from '../../src/services/database';
+import { CompanyIntelligenceCoordinator } from '../../src/services/company/CompanyIntelligenceCoordinator';
+import { CompanyEnrichmentQueue } from '../../src/services/company/CompanyEnrichmentQueue';
 import { ServiceMockFactory } from '../helpers/ServiceMockFactory';
 import { createTestDatabase } from '../helpers/testDatabase';
-import { logger } from '@utils/logger';
+import { logger } from '../../src/utils/logger';
 
 describe('Company Intelligence Workflow Integration', () => {
   let db: DatabaseService;

@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { DatabaseService } from '@types/services';
+import type { DatabaseService } from '../../src/types/services';
 
 /**
  * Test helper for ContactService with modern schema support

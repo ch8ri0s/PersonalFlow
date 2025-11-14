@@ -9,8 +9,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { UnifiedContactFormData, DuplicateContact } from '@renderer/types/UnifiedContactModal';
+import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
+import { UnifiedContactFormData, DuplicateContact } from '../../../src/renderer/src/types/UnifiedContactModal';
 import { Contact } from '../../../src/types';
 
 // Mock Contact Service

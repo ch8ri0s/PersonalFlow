@@ -7,7 +7,7 @@ import type {
   ContactMethod,
   ContactMeetingId,
   ContactCompany,
-} from '@types/database';
+} from '../../src/types/database';
 
 /**
  * Modern Contact Factory - Mock data factory for modern schema only

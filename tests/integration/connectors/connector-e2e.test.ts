@@ -5,13 +5,13 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { SettingsService } from '@services/kg/SettingsService';
-import { DatabaseService } from '@services/DatabaseService';
-import { connectorRegistry } from '@services/kg/integrations/connectors/ConnectorRegistry';
-import { GmailConnector } from '@services/kg/integrations/connectors/GmailConnector';
-import { LinkedInConnector } from '@services/kg/integrations/connectors/LinkedInConnector';
-import { ConnectorAnalyticsService } from '@services/kg/integrations/connectors/ConnectorAnalyticsService';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
+import { SettingsService } from '../../../src/services/kg/SettingsService';
+import { DatabaseService } from '../../../src/services/DatabaseService';
+import { connectorRegistry } from '../../../src/services/kg/integrations/connectors/ConnectorRegistry';
+import { GmailConnector } from '../../../src/services/kg/integrations/connectors/GmailConnector';
+import { LinkedInConnector } from '../../../src/services/kg/integrations/connectors/LinkedInConnector';
+import { ConnectorAnalyticsService } from '../../../src/services/kg/integrations/connectors/ConnectorAnalyticsService';
 
 describe('Connector End-to-End Integration', () => {
   let db: Database.Database;

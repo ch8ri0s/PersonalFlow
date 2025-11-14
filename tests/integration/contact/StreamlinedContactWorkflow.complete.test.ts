@@ -4,14 +4,14 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ContactWorkflowService } from '@services/kg/workflows/ContactWorkflowService';
-import { EntityService } from '@services/kg/EntityServiceFacade';
-import { RelationshipService } from '@services/kg/RelationshipService';
-import { SearchService } from '@services/kg/SearchService';
-import { ValidationService } from '@services/kg/ValidationService';
-import { TransactionManager } from '@services/kg/TransactionManager';
+import { ContactWorkflowService } from '../../../src/services/kg/workflows/ContactWorkflowService';
+import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
+import { RelationshipService } from '../../../src/services/kg/RelationshipService';
+import { SearchService } from '../../../src/services/kg/SearchService';
+import { ValidationService } from '../../../src/services/kg/ValidationService';
+import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
-import { logger } from '@utils/logger';
+import { logger } from '../../../src/utils/logger';
 
 // Mock external dependencies
 vi.mock('../../../src/utils/logger');

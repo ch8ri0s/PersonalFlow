@@ -7,7 +7,7 @@ import {
   RateLimiter,
   RateLimiterManager,
   RATE_LIMIT_CONFIGS,
-} from '@utils/rateLimiter';
+} from '../../../src/utils/rateLimiter';
 
 describe('Rate Limiting Tests', () => {
   let rateLimiterManager: RateLimiterManager;

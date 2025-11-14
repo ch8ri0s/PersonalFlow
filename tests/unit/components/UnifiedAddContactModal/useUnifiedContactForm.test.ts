@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useUnifiedContactForm } from '@renderer/components/UnifiedAddContactModal/useUnifiedContactForm';
+import { useUnifiedContactForm } from '../../../../src/renderer/src/components/UnifiedAddContactModal/useUnifiedContactForm';
 
 // Mock the validation function
 vi.mock('../../../../src/renderer/src/utils/contactValidation', () => ({

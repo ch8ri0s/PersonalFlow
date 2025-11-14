@@ -11,9 +11,9 @@ import {
   FieldMappingAgent,
   ConflictResolutionAgent,
   AppleContactsSyncAgentOrchestrator,
-} from '@services/kg/agents/AppleContactsSyncAgent';
-import type { AppleContact } from '@services/kg/integrations/AppleContactsSyncService';
-import type { Entity } from '@services/kg/EntityServiceFacade';
+} from '../../../../../src/services/kg/agents/AppleContactsSyncAgent';
+import type { AppleContact } from '../../../../../src/services/kg/integrations/AppleContactsSyncService';
+import type { Entity } from '../../../../../src/services/kg/EntityServiceFacade';
 
 describe('ContactValidationAgent', () => {
   let agent: ContactValidationAgent;

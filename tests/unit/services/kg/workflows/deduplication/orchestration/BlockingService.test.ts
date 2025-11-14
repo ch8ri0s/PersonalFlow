@@ -8,8 +8,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { BlockingService } from '@services/kg/workflows/deduplication/orchestration/BlockingService';
-import type { NormalizedEntity } from '@services/kg/workflows/deduplication/interfaces';
+import { BlockingService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/BlockingService';
+import type { NormalizedEntity } from '../../../../../../../src/services/kg/workflows/deduplication/interfaces';
 
 describe('BlockingService - TDD', () => {
   let blockingService: BlockingService;

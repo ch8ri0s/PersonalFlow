@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 // Jest globals are automatically available
-import SettingsRow from '@renderer/components/settings/components/SettingsRow';
+import SettingsRow from '../../../../../src/renderer/src/components/settings/components/SettingsRow';
 
 describe('SettingsRow', () => {
   it('renders label and description correctly', () => {

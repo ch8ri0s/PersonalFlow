@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import type { StreamlinedContactData, WorkflowOptions } from '@services/contact/StreamlinedContactWorkflow';
-import type { Services } from '@types/services';
+import type { StreamlinedContactData, WorkflowOptions } from '../../src/services/contact/StreamlinedContactWorkflow';
+import type { Services } from '../../src/types/services';
 
 /**
  * Test helpers for Streamlined Contact Workflow testing

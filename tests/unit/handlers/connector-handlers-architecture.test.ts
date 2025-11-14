@@ -13,8 +13,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { Services } from '@types/serviceManager';
-import type { DatabaseService } from '@services/database/DatabaseService';
+import type { Services } from '../../../src/types/serviceManager';
+import type { DatabaseService } from '../../../src/services/database/DatabaseService';
 
 describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () => {
   let mockServices: Services;

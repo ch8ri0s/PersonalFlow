@@ -13,10 +13,10 @@ import { performance } from 'perf_hooks';
 
 // Import real services and utilities for integration testing
 import { EntityService } from '../services/kg/EntityServiceFacade';
-import { ContactDeduplicationService } from '@services/contact/ContactDeduplicationService';
-import { CompanyIntelligenceService } from '@services/company/CompanyIntelligenceService';
-import { UnifiedHandlerFactory } from '@electron/handlers/UnifiedHandlerFactory';
-import { HandlerRegistry } from '@electron/handlers/HandlerRegistry';
+import { ContactDeduplicationService } from '../../../src/services/contact/ContactDeduplicationService';
+import { CompanyIntelligenceService } from '../../../src/services/company/CompanyIntelligenceService';
+import { UnifiedHandlerFactory } from '../../../src/electron/handlers/UnifiedHandlerFactory';
+import { HandlerRegistry } from '../../../src/electron/handlers/HandlerRegistry';
 
 // Test database setup
 class TestDatabaseAdapter {

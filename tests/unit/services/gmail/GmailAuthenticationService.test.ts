@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GmailAuthenticationService } from '@services/gmail/GmailAuthenticationService';
-import { GmailCredentialManager } from '@services/gmail/credentials/GmailCredentialManager';
-import { GmailCallbackServer } from '@services/gmail/oauth/GmailCallbackServer';
-import { GmailSecurityValidator } from '@services/gmail/security/GmailSecurityValidator';
-import { GmailOAuthTokenManager } from '@services/gmail/oauth/GmailOAuthTokenManager';
+import { GmailAuthenticationService } from '../../../../src/services/gmail/GmailAuthenticationService';
+import { GmailCredentialManager } from '../../../../src/services/gmail/credentials/GmailCredentialManager';
+import { GmailCallbackServer } from '../../../../src/services/gmail/oauth/GmailCallbackServer';
+import { GmailSecurityValidator } from '../../../../src/services/gmail/security/GmailSecurityValidator';
+import { GmailOAuthTokenManager } from '../../../../src/services/gmail/oauth/GmailOAuthTokenManager';
 import { google } from 'googleapis';
-import { logger } from '@utils/logger';
+import { logger } from '../../../../src/utils/logger';
 
 vi.mock('../../../../src/services/gmail/credentials/GmailCredentialManager');
 vi.mock('../../../../src/services/gmail/oauth/GmailCallbackServer');

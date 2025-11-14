@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GmailService } from '@services/gmail/index';
-import { GmailCredentialManager } from '@services/gmail/credentials/GmailCredentialManager';
-import { GmailAuthenticationService } from '@services/gmail/GmailAuthenticationService';
+import { GmailService } from '../../src/services/gmail/index';
+import { GmailCredentialManager } from '../../src/services/gmail/credentials/GmailCredentialManager';
+import { GmailAuthenticationService } from '../../src/services/gmail/GmailAuthenticationService';
 
 // Mock dependencies
 vi.mock('../../src/utils/logger', () => ({

@@ -14,7 +14,7 @@ import {
   sanitizeSearchQueryForLog,
   Contact,
   SanitizedContact
-} from '@utils/piiSanitizer';
+} from '../../../src/utils/piiSanitizer';
 
 describe('PII Sanitizer', () => {
   const mockContact: Contact = {

@@ -9,8 +9,8 @@ import {
   logService,
   logIPC,
   logDatabase,
-} from '@utils/logging/StructuredLogger';
-import { createRequestContext } from '@utils/requestContext';
+} from '../../../../src/utils/logging/StructuredLogger';
+import { createRequestContext } from '../../../../src/utils/requestContext';
 
 describe('StructuredLogger', () => {
   let logger: StructuredLogger;

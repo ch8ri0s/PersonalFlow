@@ -13,8 +13,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ReactFlowGraph } from '@renderer/components/RelationshipGraph/ReactFlowGraph';
-import type { GraphData } from '@types/graph';
+import { ReactFlowGraph } from '../../../../src/renderer/src/components/RelationshipGraph/ReactFlowGraph';
+import type { GraphData } from '../../../../src/types/graph';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();

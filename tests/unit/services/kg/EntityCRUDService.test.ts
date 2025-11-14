@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { EntityCRUDService } from '@services/kg/EntityCRUDService';
-import type { DatabaseService } from '@types/services';
+import { EntityCRUDService } from '../../../../src/services/kg/EntityCRUDService';
+import type { DatabaseService } from '../../../../src/types/services';
 
 /**
  * EntityCRUDService - Core CRUD Operations

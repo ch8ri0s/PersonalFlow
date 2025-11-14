@@ -3,8 +3,8 @@
  * Generates 1000 diverse contacts for testing
  */
 
-import type { ContactFormData } from '@types/contactModal';
-import type { MultiValueField, MeetingId } from '@types/contactModal';
+import type { ContactFormData } from '../../src/types/contactModal';
+import type { MultiValueField, MeetingId } from '../../src/types/contactModal';
 
 // ============================================================================
 // Sample Data Pools

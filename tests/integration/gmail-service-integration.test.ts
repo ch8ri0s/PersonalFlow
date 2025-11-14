@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GmailService } from '@services/gmail/index';
-import { registerGmailHandlers } from '@electron/handlers/gmailHandlers';
+import { GmailService } from '../../src/services/gmail/index';
+import { registerGmailHandlers } from '../../src/electron/handlers/gmailHandlers';
 import {
   createSuccessResult,
   createErrorResult,
-} from '@utils/ipcErrorHandler';
+} from '../../src/utils/ipcErrorHandler';
 
 /**
  * Gmail Service Integration Test Suite

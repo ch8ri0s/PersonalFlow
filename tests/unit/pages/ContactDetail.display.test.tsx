@@ -7,7 +7,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import ContactDetail from '@renderer/pages/ContactDetail';
+import ContactDetail from '../../../src/renderer/src/pages/ContactDetail';
 import {
   mockContactUI,
   mockContactWithMethodsUI,

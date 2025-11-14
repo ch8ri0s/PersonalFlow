@@ -6,9 +6,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi, Mock } from 'vitest';
-import { ContactService } from '@services/ContactService';
-import { ContactOrchestratorService } from '@services/contact/ContactOrchestratorService';
-import { DatabaseService } from '@types/services';
+import { ContactService } from '../../../src/services/ContactService';
+import { ContactOrchestratorService } from '../../../src/services/contact/ContactOrchestratorService';
+import { DatabaseService } from '../../../src/types/services';
 import { ContactServiceTestHelper } from '../../helpers/ContactServiceTestHelper';
 
 // Mock the ContactOrchestratorService

@@ -7,12 +7,12 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-// import { TagWorkflowOrchestrator } from '@services/tag/TagWorkflowOrchestrator';
-import { EntityService } from '@services/kg/EntityServiceFacade';
+// import { TagWorkflowOrchestrator } from '../../../../src/services/tag/TagWorkflowOrchestrator';
+import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 // Import from Facade as per architecture guidelines (CLAUDE.md)
-import { RelationshipService } from '@services/kg/RelationshipServiceFacade';
-import { SearchService } from '@services/kg/SearchService';
-import type { DatabaseService } from '@types/services';
+import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
+import { SearchService } from '../../../../src/services/kg/SearchService';
+import type { DatabaseService } from '../../../../src/types/services';
 
 // Mock the services
 vi.mock('../../../../src/services/kg/EntityService');

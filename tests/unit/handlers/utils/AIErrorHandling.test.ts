@@ -21,7 +21,7 @@ import {
   type AIErrorContext,
   type AIErrorResponse,
   type RetryConfig,
-} from '@electron/handlers/utils/AIErrorHandling';
+} from '../../../../src/electron/handlers/utils/AIErrorHandling';
 
 // Mock dependencies
 vi.mock('../../../../src/utils/logger', () => ({
@@ -40,8 +40,8 @@ vi.mock('../../../../src/utils/modernErrorHandling', () => ({
   },
 }));
 
-import { logger } from '@utils/logger';
-import { ErrorMigrationHelpers } from '@utils/modernErrorHandling';
+import { logger } from '../../../../src/utils/logger';
+import { ErrorMigrationHelpers } from '../../../../src/utils/modernErrorHandling';
 
 describe('AIErrorHandling', () => {
   beforeEach(() => {

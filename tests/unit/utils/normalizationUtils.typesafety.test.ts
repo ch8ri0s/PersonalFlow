@@ -8,8 +8,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { generateBlockingKeys } from '@utils/normalizationUtils';
-import type { Entity } from '@types/kg';
+import { generateBlockingKeys } from '../../../src/utils/normalizationUtils';
+import type { Entity } from '../../../src/types/kg';
 
 describe('generateBlockingKeys - Type Safety (TDD)', () => {
   describe('Contact blocking keys with proper types', () => {

@@ -17,15 +17,15 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { WorkflowExecutionService } from '@services/kg/workflows/WorkflowExecutionService';
+import { WorkflowExecutionService } from '../../../../../src/services/kg/workflows/WorkflowExecutionService';
 import type {
   WorkflowOptions,
   WorkflowStep,
-} from '@services/kg/workflows/WorkflowExecutionService';
-import { TransactionManager } from '@services/kg/TransactionManager';
-import type { ServiceResult } from '@types/services';
-import type { Entity } from '@services/kg/EntityServiceFacade';
-import type { Relation } from '@services/kg/RelationshipService';
+} from '../../../../../src/services/kg/workflows/WorkflowExecutionService';
+import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
+import type { ServiceResult } from '../../../../../src/types/services';
+import type { Entity } from '../../../../../src/services/kg/EntityServiceFacade';
+import type { Relation } from '../../../../../src/services/kg/RelationshipService';
 
 // Mock services
 class MockEntityService {

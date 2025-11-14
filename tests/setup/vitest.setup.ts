@@ -3,7 +3,6 @@ import { webcrypto } from 'crypto';
 import { TextEncoder, TextDecoder } from 'util';
 // Import testing library matchers for Vitest
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
@@ -1004,9 +1003,6 @@ global.registerEventListenerForCleanup = (target: any, event: string, handler: a
 
 // Cleanup after each test
 afterEach(async () => {
-  // Clean up React Testing Library components (Phase 1 Fix #3)
-  cleanup();
-
   // Clean up any services that might have timers
   try {
     // Clean up rate limiter if it was used in the test

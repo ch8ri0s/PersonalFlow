@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import CompanyCard from '@renderer/components/Company/CompanyCard';
+import CompanyCard from '../../../../src/renderer/src/components/Company/CompanyCard';
 
 const mockCompany = {
   id: 'comp-1',

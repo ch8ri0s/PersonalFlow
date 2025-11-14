@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerContactDeduplicationHandlers } from '@electron/handlers/contactDeduplicationHandlers';
-import DatabaseService from '@services/database';
+import { registerContactDeduplicationHandlers } from '../../../src/electron/handlers/contactDeduplicationHandlers';
+import DatabaseService from '../../../src/services/database';
 
 // Mock electron minimal API
 vi.mock('electron', () => ({

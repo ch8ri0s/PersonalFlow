@@ -481,10 +481,8 @@ export const VirtualizedDataTable = <TData, TValue>({
       <div className="rounded-md border">
         <div
           ref={tableContainerRef}
-          className={`
-            overflow-auto
-            ${virtualized && rows.length > 50 ? 'h-[600px]' : ''}
-          `}
+          className="overflow-auto max-h-[600px]"
+          style={{ height: '600px' }}
         >
           <Table>
             <TableHeader className="sticky top-0 bg-background z-10">

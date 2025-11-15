@@ -117,6 +117,46 @@ await relationshipService.createRelation(contact.id, email.id, 'has_email', {
 
 → **Complete Guide**: See [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md)
 
+### Modal Data Flow Pattern
+
+**CRITICAL**: Multi-step modals MUST follow the data collection pattern to ensure step data is captured.
+
+**The Pattern**:
+1. Step maintains data in local state
+2. Step's `handleNext()` packages data into stepData object
+3. Step calls `onNext(stepData)` to pass data to modal
+4. Modal's `handleNext()` merges stepData into contactData
+5. Modal calls `handleSubmit()` when on last step
+
+**Common Bug - Footer Button Bypass**:
+```typescript
+// ❌ WRONG - Bypasses step data collection
+<Button onClick={() => {
+  if (isLastStep) {
+    handleSubmit();  // Step data never collected!
+  } else {
+    handleNext();
+  }
+}}>
+
+// ✅ CORRECT - Always goes through data collection flow
+<Button onClick={() => {
+  if (mode === 'update') {
+    handleSubmit();  // Update mode can submit directly
+  } else {
+    handleNext();    // handleNext() calls handleSubmit() on last step
+  }
+}}>
+```
+
+**Why This Matters**:
+- Steps maintain data in local state that must be explicitly flushed
+- The `handleNext()` flow is the ONLY way to capture this data
+- Calling `handleSubmit()` directly skips data collection → data loss
+- Example: CompanyStep's company name would never reach the backend
+
+**See Also**: Bug fix for contact creation company issue (January 2025)
+
 ## 🤖 AI/LLM System
 
 PersonalFlow uses **local-first AI** with Transformers.js for privacy:

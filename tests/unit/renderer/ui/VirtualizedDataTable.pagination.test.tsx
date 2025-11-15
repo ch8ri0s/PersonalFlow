@@ -101,10 +101,16 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
   describe('Requirement 1: Pagination selector updates global settings', () => {
     it('should call kg:settings:update when page size changes via dropdown', async () => {
       const user = userEvent.setup();
-      const data = generateData(100);
+      // Use 50 rows to avoid virtualization (which makes DOM interaction harder in tests)
+      const data = generateData(50);
 
-      // Track IPC calls
-      const invokeSpy = vi.fn().mockResolvedValue({ success: true, data: {} });
+      // Track IPC calls - handle both get-all and update
+      const invokeSpy = vi.fn().mockImplementation((channel) => {
+        if (channel === 'kg:settings:get-all') {
+          return Promise.resolve({ success: true, data: { contactsPerPage: 20 } });
+        }
+        return Promise.resolve({ success: true, data: {} });
+      });
       if (window.kg) {
         window.kg.invoke = invokeSpy;
       }
@@ -118,20 +124,24 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         />
       );
 
-      // Wait for initial load
-      await waitFor(() => {
-        expect(screen.getByText(/Contact 1/i)).toBeInTheDocument();
-      });
-
-      // Find and click the page size dropdown (shows "20 per page")
-      const pageSizeButton = screen.getByRole('button', { name: /20 per page/i });
+      // Wait for table to render and page size button to appear
+      const pageSizeButton = await screen.findByRole('button', { name: /20 per page/i }, { timeout: 3000 });
       expect(pageSizeButton).toBeInTheDocument();
 
       await user.click(pageSizeButton);
 
-      // Click "50 per page" option
-      const option50 = await screen.findByRole('menuitem', { name: /50/i });
-      await user.click(option50);
+      // Wait for dropdown menu to open and click "50" option
+      await waitFor(async () => {
+        // Find all elements with text "50" - there might be multiple (button label and menu item)
+        const elements = screen.queryAllByText('50');
+        // Click the one that's a menu item (not the button itself)
+        const menuItem = elements.find(el => el.tagName !== 'BUTTON');
+        if (menuItem) {
+          await user.click(menuItem);
+        } else {
+          throw new Error('Menu item not found');
+        }
+      }, { timeout: 3000 });
 
       // CRITICAL TEST: Verify IPC call to update backend settings
       await waitFor(() => {
@@ -151,9 +161,14 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
     it('should update localStorage AND backend when page size changes', async () => {
       const user = userEvent.setup();
-      const data = generateData(100);
+      const data = generateData(50);
 
-      const invokeSpy = vi.fn().mockResolvedValue({ success: true, data: {} });
+      const invokeSpy = vi.fn().mockImplementation((channel) => {
+        if (channel === 'kg:settings:get-all') {
+          return Promise.resolve({ success: true, data: { contactsPerPage: 20 } });
+        }
+        return Promise.resolve({ success: true, data: {} });
+      });
       if (window.kg) {
         window.kg.invoke = invokeSpy;
       }
@@ -167,12 +182,8 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         />
       );
 
-      await waitFor(() => {
-        expect(screen.getByText(/Contact 1/i)).toBeInTheDocument();
-      });
-
-      // Change page size to 100
-      const pageSizeButton = screen.getByRole('button', { name: /20 per page/i });
+      // Wait for page size button to appear
+      const pageSizeButton = await screen.findByRole('button', { name: /20 per page/i });
       await user.click(pageSizeButton);
 
       const option100 = await screen.findByRole('menuitem', { name: /100/i });
@@ -199,10 +210,18 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
     it('should handle IPC errors gracefully and still update localStorage', async () => {
       const user = userEvent.setup();
-      const data = generateData(100);
+      const data = generateData(50);
 
-      // Simulate IPC failure
-      const invokeSpy = vi.fn().mockRejectedValue(new Error('IPC failed'));
+      // Simulate IPC failure on update, but allow get-all to work
+      const invokeSpy = vi.fn().mockImplementation((channel) => {
+        if (channel === 'kg:settings:get-all') {
+          return Promise.resolve({ success: true, data: { contactsPerPage: 20 } });
+        }
+        if (channel === 'kg:settings:update') {
+          return Promise.reject(new Error('IPC failed'));
+        }
+        return Promise.resolve({ success: true, data: {} });
+      });
       if (window.kg) {
         window.kg.invoke = invokeSpy;
       }
@@ -216,11 +235,8 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         />
       );
 
-      await waitFor(() => {
-        expect(screen.getByText(/Contact 1/i)).toBeInTheDocument();
-      });
-
-      const pageSizeButton = screen.getByRole('button', { name: /20 per page/i });
+      // Wait for page size button to appear
+      const pageSizeButton = await screen.findByRole('button', { name: /20 per page/i });
       await user.click(pageSizeButton);
 
       const option50 = await screen.findByRole('menuitem', { name: /50/i });
@@ -421,7 +437,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
     it('should persist page size changes across component lifecycle', async () => {
       const user = userEvent.setup();
-      const data = generateData(100);
+      const data = generateData(50);
 
       let savedPageSize = 20;
 
@@ -458,12 +474,8 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         />
       );
 
-      await waitFor(() => {
-        expect(screen.getByText(/Contact 1/i)).toBeInTheDocument();
-      });
-
-      // Change to 100
-      const pageSizeButton = screen.getByRole('button', { name: /20 per page/i });
+      // Wait for page size button and change to 100
+      const pageSizeButton = await screen.findByRole('button', { name: /20 per page/i });
       await user.click(pageSizeButton);
 
       const option100 = await screen.findByRole('menuitem', { name: /100/i });

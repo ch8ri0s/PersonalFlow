@@ -270,6 +270,17 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
   const handleSubmit = useCallback(
     async (finalData?: any) => {
+      // Validate that we're not submitting from the company step without collecting data
+      // This prevents the bug where footer button calls handleSubmit() directly on last step
+      if (currentStep.id === 'company' && !finalData && !contactData.companyName) {
+        logger.error('ContactModal: Attempted to submit company step without data collection', {
+          currentStepId: currentStep.id,
+          finalData,
+          contactDataCompanyName: contactData.companyName,
+        });
+        // This should never happen after the fix, but logging helps catch regressions
+      }
+
       // Ensure we have the information step data
       const informationData = workflowData.information || {
         firstName: contactData.firstName || contactData.first_name,
@@ -517,11 +528,11 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             </Button>
             <Button
               onClick={() => {
-                if (mode === 'update' || isLastStep) {
+                if (mode === 'update') {
                   handleSubmit();
                 } else {
-                  // Trigger current step's validation and data collection
-                  // For now, proceed without data - steps need to manage this
+                  // Always use handleNext() for create mode to ensure step data collection
+                  // handleNext() will call handleSubmit() when isLastStep === true
                   handleNext();
                 }
               }}

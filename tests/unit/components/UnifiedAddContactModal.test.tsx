@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
@@ -180,7 +180,9 @@ describe('UnifiedAddContactModal Component', () => {
       const submitButton = screen.getByRole('button', { name: /add contact/i });
       await user.click(submitButton);
 
-      expect(onSubmit).toHaveBeenCalled();
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalled();
+      });
     });
 
     it('should show correct button text for edit mode', () => {

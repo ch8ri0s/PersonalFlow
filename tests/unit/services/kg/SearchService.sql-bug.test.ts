@@ -1,7 +1,8 @@
 import Database from 'better-sqlite3';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
+// Import from Facade as per architecture guidelines (CLAUDE.md)
+import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
 import type { DatabaseService } from '../../../../src/types/services';
 import type { RequestContext } from '../../../../src/types/RequestContext';
 import { v4 as uuidv4 } from 'uuid';

@@ -267,7 +267,9 @@ describe('StreamlinedMergeDialog', () => {
       const backButton = screen.getByRole('button', { name: /BACK/i });
       fireEvent.click(backButton);
 
-      expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      await waitFor(() => {
+        expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      });
     });
 
     it('should call onSkip when CREATE ANYWAY button is clicked', async () => {
@@ -278,7 +280,9 @@ describe('StreamlinedMergeDialog', () => {
       });
       fireEvent.click(createAnywayButton);
 
-      expect(mockOnSkip).toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mockOnSkip).toHaveBeenCalled();
+      });
     });
 
     it('should call onMergeComplete when MERGE button is clicked', async () => {
@@ -299,7 +303,9 @@ describe('StreamlinedMergeDialog', () => {
       fireEvent.click(mergeButton);
 
       // Should call onMergeComplete
-      expect(mockOnMergeComplete).toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mockOnMergeComplete).toHaveBeenCalled();
+      });
 
       // Buttons should be enabled again after merge completes (component doesn't await onMergeComplete)
       expect(screen.getByRole('button', { name: /BACK/i })).not.toBeDisabled();
@@ -316,10 +322,13 @@ describe('StreamlinedMergeDialog', () => {
       fireEvent.click(mergeButton);
 
       // Should still show MERGE text after execution completes (component doesn't await onMergeComplete)
+      await waitFor(() => {
+        expect(mockOnMergeComplete).toHaveBeenCalled();
+      });
+
       expect(
         screen.getByRole('button', { name: /MERGE/i })
       ).toBeInTheDocument();
-      expect(mockOnMergeComplete).toHaveBeenCalled();
     });
   });
 

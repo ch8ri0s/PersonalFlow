@@ -9,7 +9,8 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 // import { CompanyWorkflowOrchestrator } from '../../../../src/services/company/CompanyWorkflowOrchestrator';
 import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
+// Import from Facade as per architecture guidelines (CLAUDE.md)
+import { RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
 import { SearchService } from '../../../../src/services/kg/SearchService';
 import type { DatabaseService } from '../../../../src/types/services';
 

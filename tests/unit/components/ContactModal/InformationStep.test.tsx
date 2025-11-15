@@ -314,7 +314,9 @@ describe('InformationStep Component', () => {
       const backButton = screen.getByRole('button', { name: /back/i });
       await user.click(backButton);
 
-      expect(mockOnBack).toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mockOnBack).toHaveBeenCalled();
+      });
     });
 
     it('should disable submit button when submitting', async () => {

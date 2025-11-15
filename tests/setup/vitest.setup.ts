@@ -3,6 +3,7 @@ import { webcrypto } from 'crypto';
 import { TextEncoder, TextDecoder } from 'util';
 // Import testing library matchers for Vitest
 import '@testing-library/jest-dom/vitest';
+import { cleanup } from '@testing-library/react';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
@@ -267,6 +268,7 @@ if (typeof window !== 'undefined') {
             data: { id: 'mock-entity-id', type: 'Contact' },
           }),
         get: vi.fn().mockResolvedValue({ success: true, data: null }),
+        query: vi.fn().mockResolvedValue({ success: true, data: [] }),
         update: vi
           .fn()
           .mockResolvedValue({ success: true, data: { id: 'mock-entity-id' } }),
@@ -287,6 +289,7 @@ if (typeof window !== 'undefined') {
         delete: vi.fn().mockResolvedValue({ success: true, data: true }),
         traverse: vi.fn().mockResolvedValue({ success: true, data: [] }),
         network: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        findRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
       },
 
       // Unified search across all entities
@@ -981,6 +984,11 @@ global.createMockDatabaseService = () => ({
 // Clear all mocks before each test
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+// Clean up React Testing Library DOM after each test to prevent pollution
+afterEach(() => {
+  cleanup();
 });
 
 // Track open resources for cleanup

@@ -1,6 +1,6 @@
 # Feature Specification: Vector Similarity for Deduplication
 
-**Feature Branch**: `009-vector-dedup-similarity`
+**Feature Branch**: `010-vector-dedup-similarity`
 **Created**: 2025-12-19
 **Status**: Draft
 **Input**: User description: "I want vector similarities been implemented" - Add embedding-based similarity as a new deduplication path alongside existing hash matching and fuzzy logic.

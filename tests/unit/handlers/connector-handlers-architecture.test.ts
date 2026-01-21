@@ -299,7 +299,6 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
       const mockAnalyticsService = {
         initialize: vi.fn().mockResolvedValue(undefined),
         getAnalytics: vi.fn().mockResolvedValue({ success: true }),
-        feature/4eaf-entityservice-ts
         getAllAnalytics: vi.fn(),
         getHealth: vi.fn(),
         getRecentSyncs: vi.fn(),
@@ -318,7 +317,6 @@ describe('ConnectorHandlers - Architecture: Module-Level State Isolation', () =>
 
       // Verify handlers were registered (service was accepted)
       expect(mockFactory.register).toHaveBeenCalled();
-      feature/4eaf-entityservice-ts
 
       // FIXED: Assert constructor was NOT called (service provided via DI)
       // With proper dependency injection, the provided service should be used

@@ -74,7 +74,10 @@ export class SqliteVecRepository implements IVectorRepository {
       sql += ` ORDER BY distance ASC LIMIT ?`;
       params.push(limit);
 
-      const results = await this.db.query(sql, params) as Array<{ id: string; distance: number }>;
+      const results = (await this.db.query(sql, params)) as Array<{
+        id: string;
+        distance: number;
+      }>;
 
       // Update metrics
       const duration = performance.now() - startTime;
@@ -91,7 +94,10 @@ export class SqliteVecRepository implements IVectorRepository {
     }
   }
 
-  async findDuplicates(embedding: Float32Array, threshold = 0.1): Promise<string[]> {
+  async findDuplicates(
+    embedding: Float32Array,
+    threshold = 0.1
+  ): Promise<string[]> {
     const results = await this.searchSimilar(embedding, {
       limit: 10,
       distanceThreshold: threshold,
@@ -100,9 +106,9 @@ export class SqliteVecRepository implements IVectorRepository {
   }
 
   async indexEmbedding(
-    id: string,
-    embedding: Float32Array,
-    metadata?: Record<string, any>
+    _id: string,
+    _embedding: Float32Array,
+    _metadata?: Record<string, any>
   ): Promise<void> {
     // No-op for sqlite-vec brute-force search
     // Embeddings are stored directly in the entities table by EntityRepository
@@ -111,7 +117,11 @@ export class SqliteVecRepository implements IVectorRepository {
   }
 
   async batchIndex(
-    items: Array<{ id: string; embedding: Float32Array; metadata?: Record<string, any> }>,
+    items: Array<{
+      id: string;
+      embedding: Float32Array;
+      metadata?: Record<string, any>;
+    }>,
     options?: BatchIndexOptions
   ): Promise<void> {
     // No-op for sqlite-vec
@@ -123,26 +133,28 @@ export class SqliteVecRepository implements IVectorRepository {
     }
   }
 
-  async deleteIndex(id: string): Promise<void> {
+  async deleteIndex(_id: string): Promise<void> {
     // No-op for sqlite-vec
     // Deletion is handled by EntityRepository (soft delete via is_current = 0)
   }
 
-  async batchDelete(ids: string[]): Promise<void> {
+  async batchDelete(_ids: string[]): Promise<void> {
     // No-op for sqlite-vec
   }
 
-  async rebuildIndex(options?: BatchIndexOptions): Promise<void> {
+  async rebuildIndex(_options?: BatchIndexOptions): Promise<void> {
     // No-op for sqlite-vec
     // There is no separate index to rebuild - uses direct BLOB storage
-    logger.info('rebuildIndex called, but sqlite-vec uses brute-force search (no index structure)');
+    logger.info(
+      'rebuildIndex called, but sqlite-vec uses brute-force search (no index structure)'
+    );
   }
 
   async getIndexedCount(): Promise<number> {
     try {
-      const result = await this.db.query(
+      const result = (await this.db.query(
         'SELECT COUNT(*) as count FROM entities WHERE embedding IS NOT NULL AND is_current = 1'
-      ) as Array<{ count: number }>;
+      )) as Array<{ count: number }>;
       return result[0]?.count || 0;
     } catch (error) {
       logger.error('Failed to get indexed count', error as Error);
@@ -152,10 +164,10 @@ export class SqliteVecRepository implements IVectorRepository {
 
   async isIndexed(id: string): Promise<boolean> {
     try {
-      const result = await this.db.query(
+      const result = (await this.db.query(
         'SELECT COUNT(*) as count FROM entities WHERE id = ? AND embedding IS NOT NULL',
         [id]
-      ) as Array<{ count: number }>;
+      )) as Array<{ count: number }>;
       return (result[0]?.count || 0) > 0;
     } catch (error) {
       logger.error('Failed to check if entity is indexed', error as Error);
@@ -179,7 +191,9 @@ export class SqliteVecRepository implements IVectorRepository {
   async healthCheck(): Promise<boolean> {
     try {
       // Check if sqlite-vec is loaded by calling vec_version()
-      const result = await this.db.query('SELECT vec_version() as version') as Array<{ version: string }>;
+      const result = (await this.db.query(
+        'SELECT vec_version() as version'
+      )) as Array<{ version: string }>;
       return !!result[0]?.version;
     } catch (error) {
       logger.warn('sqlite-vec health check failed', error as Error);

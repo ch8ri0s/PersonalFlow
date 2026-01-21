@@ -12,11 +12,13 @@ interface UpdateInfo {
 
 interface UpdateNotificationProps {
   className?: string;
+  'data-testid'?: string;
 }
 
-/* eslint-disable max-lines-per-function, complexity */
+ 
 export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   className = '',
+  'data-testid': dataTestId,
 }) => {
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -25,37 +27,35 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    // Listen for update events from main process
-    const handleUpdateAvailable = (_event: unknown, info: UpdateInfo) => {
+    const handleUpdateAvailable = (info: UpdateInfo) => {
       logger.info('Update available:', info);
       setUpdateInfo(info);
       setIsVisible(true);
     };
 
-    const handleUpdateDownloaded = (_event: unknown, info: UpdateInfo) => {
+    const handleUpdateDownloaded = (info: UpdateInfo) => {
       logger.info('Update downloaded:', info);
       setIsDownloading(false);
       setDownloadProgress(100);
     };
 
-    const handleDownloadProgress = (_event: unknown, progress: any) => {
+    const handleDownloadProgress = (progress: any) => {
       logger.info('Download progress:', progress);
       setDownloadProgress(progress.percent || 0);
     };
 
-    // Register event listeners using new update handlers
-    const removeUpdateAvailable = window.Electron?.ipcRenderer.on(
-      'update:available',
+    const removeUpdateAvailable = window.kg.on(
+      'update-available',
       handleUpdateAvailable
-    ) as unknown as (() => void) | undefined;
-    const removeUpdateDownloaded = window.Electron?.ipcRenderer.on(
-      'update:downloaded',
+    );
+    const removeUpdateDownloaded = window.kg.on(
+      'update-downloaded',
       handleUpdateDownloaded
-    ) as unknown as (() => void) | undefined;
-    const removeDownloadProgress = window.Electron?.ipcRenderer.on(
-      'update:download-progress',
+    );
+    const removeDownloadProgress = window.kg.on(
+      'download-progress',
       handleDownloadProgress
-    ) as unknown as (() => void) | undefined;
+    );
 
     return () => {
       if (removeUpdateAvailable) removeUpdateAvailable();
@@ -77,7 +77,6 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         setIsDownloading(false);
         logger.error('Failed to download update:', { result });
       }
-
     } catch (error) {
       logger.error('Failed to download update:', error as Record<string, any>);
       setIsDownloading(false);
@@ -94,7 +93,6 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         setIsInstalling(false);
       }
       // If successful, the app will restart automatically
-
     } catch (error) {
       logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
@@ -111,10 +109,16 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
     try {
       await window.kg.version.openReleases();
     } catch (error) {
-      logger.error('Failed to open releases page:', error as Record<string, any>);
+      logger.error(
+        'Failed to open releases page:',
+        error as Record<string, any>
+      );
       // Fallback to direct URL if available
       if (updateInfo?.version) {
-        window.kg.system('openExternal', `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`);
+        window.kg.system(
+          'openExternal',
+          `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateInfo.version}`
+        );
       }
     }
   };
@@ -124,12 +128,42 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   }
 
   return (
-    <div className={`fixed top-4 right-4 z-50 max-w-md ${className}`}>
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-4">
-        <div className="flex items-start justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Download className="h-5 w-5 text-blue-500" />
-            <h3 className="font-semibold text-gray-900 dark:text-white">
+    <div
+      className={`fixed top-4 right-4 z-50 max-w-md ${className}`}
+      data-testid={dataTestId || 'update-notification'}
+    >
+      <div
+        className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-4"
+        data-testid={
+          dataTestId ? `${dataTestId}-card` : 'update-notification-card'
+        }
+      >
+        <div
+          className="flex items-start justify-between mb-3"
+          data-testid={
+            dataTestId ? `${dataTestId}-header` : 'update-notification-header'
+          }
+        >
+          <div
+            className="flex items-center gap-2"
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-title-section`
+                : 'update-notification-title-section'
+            }
+          >
+            <Download
+              className="h-5 w-5 text-blue-500"
+              data-testid={
+                dataTestId ? `${dataTestId}-icon` : 'update-notification-icon'
+              }
+            />
+            <h3
+              className="font-semibold text-gray-900 dark:text-white"
+              data-testid={
+                dataTestId ? `${dataTestId}-title` : 'update-notification-title'
+              }
+            >
               Update Available
             </h3>
           </div>
@@ -138,19 +172,47 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             size="sm"
             onClick={handleDismiss}
             className="h-6 w-6 p-0"
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-dismiss-button`
+                : 'update-notification-dismiss-button'
+            }
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        <div className="space-y-3">
-          <div>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
+        <div
+          className="space-y-3"
+          data-testid={
+            dataTestId ? `${dataTestId}-content` : 'update-notification-content'
+          }
+        >
+          <div
+            data-testid={
+              dataTestId ? `${dataTestId}-info` : 'update-notification-info'
+            }
+          >
+            <p
+              className="text-sm text-gray-600 dark:text-gray-300"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-version-text`
+                  : 'update-notification-version-text'
+              }
+            >
               Version <span className="font-medium">{updateInfo.version}</span>{' '}
               is now available.
             </p>
             {updateInfo.releaseNotes && (
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
+              <p
+                className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-release-notes`
+                    : 'update-notification-release-notes'
+                }
+              >
                 {updateInfo.releaseNotes}
               </p>
             )}
@@ -158,27 +220,73 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
           {/* Download Progress */}
           {isDownloading && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-gray-500">
+            <div
+              className="space-y-2"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-progress-section`
+                  : 'update-notification-progress-section'
+              }
+            >
+              <div
+                className="flex items-center justify-between text-xs text-gray-500"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-progress-text`
+                    : 'update-notification-progress-text'
+                }
+              >
                 <span>Downloading...</span>
-                <span>{Math.round(downloadProgress)}%</span>
+                <span
+                  data-testid={
+                    dataTestId
+                      ? `${dataTestId}-progress-percent`
+                      : 'update-notification-progress-percent'
+                  }
+                >
+                  {Math.round(downloadProgress)}%
+                </span>
               </div>
-              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+              <div
+                className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-progress-bar-container`
+                    : 'update-notification-progress-bar-container'
+                }
+              >
                 <div
                   className="bg-blue-500 h-2 rounded-full transition-all duration-300"
                   style={{ width: `${downloadProgress}%` }}
+                  data-testid={
+                    dataTestId
+                      ? `${dataTestId}-progress-bar`
+                      : 'update-notification-progress-bar'
+                  }
                 />
               </div>
             </div>
           )}
 
           {/* Action Buttons */}
-          <div className="flex gap-2">
+          <div
+            className="flex gap-2"
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-actions`
+                : 'update-notification-actions'
+            }
+          >
             {!isDownloading && downloadProgress === 0 && (
               <Button
                 onClick={handleDownloadUpdate}
                 size="sm"
                 className="flex items-center gap-2"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-download-button`
+                    : 'update-notification-download-button'
+                }
               >
                 <Download className="h-4 w-4" />
                 Download
@@ -190,6 +298,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                 onClick={handleInstallUpdate}
                 size="sm"
                 className="flex items-center gap-2"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-install-button`
+                    : 'update-notification-install-button'
+                }
               >
                 <RefreshCw className="h-4 w-4" />
                 Install & Restart
@@ -197,8 +310,24 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             )}
 
             {isInstalling && (
-              <Button disabled size="sm" className="flex items-center gap-2">
-                <RefreshCw className="h-4 w-4 animate-spin" />
+              <Button
+                disabled
+                size="sm"
+                className="flex items-center gap-2"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-installing-button`
+                    : 'update-notification-installing-button'
+                }
+              >
+                <RefreshCw
+                  className="h-4 w-4 animate-spin"
+                  data-testid={
+                    dataTestId
+                      ? `${dataTestId}-installing-spinner`
+                      : 'update-notification-installing-spinner'
+                  }
+                />
                 Installing...
               </Button>
             )}
@@ -208,6 +337,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
               size="sm"
               onClick={handleOpenGitHub}
               className="flex items-center gap-2"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-view-release-button`
+                  : 'update-notification-view-release-button'
+              }
             >
               View Release
             </Button>
@@ -215,14 +349,35 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
           {/* Status Messages */}
           {isDownloading && downloadProgress > 0 && downloadProgress < 100 && (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
+            <p
+              className="text-xs text-gray-500 dark:text-gray-400"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-downloading-message`
+                  : 'update-notification-downloading-message'
+              }
+            >
               Downloading update... Please don't close the app.
             </p>
           )}
 
           {downloadProgress === 100 && !isInstalling && (
-            <div className="flex items-center gap-2 text-xs text-green-600 dark:text-green-400">
-              <CheckCircle className="h-4 w-4" />
+            <div
+              className="flex items-center gap-2 text-xs text-green-600 dark:text-green-400"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-success-message`
+                  : 'update-notification-success-message'
+              }
+            >
+              <CheckCircle
+                className="h-4 w-4"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-success-icon`
+                    : 'update-notification-success-icon'
+                }
+              />
               Update downloaded successfully. Ready to install.
             </div>
           )}

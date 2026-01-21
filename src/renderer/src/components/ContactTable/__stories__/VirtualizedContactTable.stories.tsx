@@ -1,4 +1,3 @@
-import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { VirtualizedContactTable } from '../VirtualizedContactTable';
 
@@ -78,5 +77,3 @@ export const WithError: Story = {
     contacts: [],
   },
 };
-
-

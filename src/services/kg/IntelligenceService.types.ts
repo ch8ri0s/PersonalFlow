@@ -93,23 +93,47 @@ export interface IntelligenceService {
   isInitialized(): boolean;
 
   // Embedding operations
-  generateEmbedding(text: string, options?: EmbeddingOptions): Promise<ServiceResult<Float32Array>>;
-  storeEmbedding(entityId: string, embedding: Float32Array): Promise<ServiceResult<boolean>>;
+  generateEmbedding(
+    text: string,
+    options?: EmbeddingOptions
+  ): Promise<ServiceResult<Float32Array>>;
+  storeEmbedding(
+    entityId: string,
+    embedding: Float32Array
+  ): Promise<ServiceResult<boolean>>;
 
   // Entity extraction
-  extractEntities(options: EntityExtractionOptions): Promise<ServiceResult<ExtractedEntity[]>>;
-  extractEntitiesFromHTML(html: string, url?: string): Promise<ServiceResult<ExtractedEntity[]>>;
-  processLinkedInProfile(html: string, url: string): Promise<ServiceResult<any>>;
+  extractEntities(
+    options: EntityExtractionOptions
+  ): Promise<ServiceResult<ExtractedEntity[]>>;
+  extractEntitiesFromHTML(
+    html: string,
+    url?: string
+  ): Promise<ServiceResult<ExtractedEntity[]>>;
+  processLinkedInProfile(
+    html: string,
+    url: string
+  ): Promise<ServiceResult<any>>;
   processCompanyWebsite(html: string, url: string): Promise<ServiceResult<any>>;
 
   // Relationship inference
-  inferRelationships(options: RelationshipInferenceOptions): Promise<ServiceResult<InferredRelation[]>>;
+  inferRelationships(
+    options: RelationshipInferenceOptions
+  ): Promise<ServiceResult<InferredRelation[]>>;
 
   // Deduplication
-  findDuplicateGroups(options: DeduplicationOptions): Promise<ServiceResult<DuplicationGroup[]>>;
-  findDuplicatesWithTransformers(entityId: string, threshold?: number): Promise<ServiceResult<any[]>>;
+  findDuplicateGroups(
+    options: DeduplicationOptions
+  ): Promise<ServiceResult<DuplicationGroup[]>>;
+  findDuplicatesWithTransformers(
+    entityId: string,
+    threshold?: number
+  ): Promise<ServiceResult<any[]>>;
 
   // Insights generation
-  generateInsights(entityId: string, options?: any): Promise<ServiceResult<InsightGeneration[]>>;
+  generateInsights(
+    entityId: string,
+    options?: any
+  ): Promise<ServiceResult<InsightGeneration[]>>;
   storeInsight(insight: InsightGeneration): Promise<ServiceResult<boolean>>;
 }

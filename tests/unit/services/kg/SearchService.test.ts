@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SearchService } from '../../../../src/services/kg/SearchService';
+import { SearchServiceFacade as SearchService } from '../../../../src/services/kg/SearchServiceFacade';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
 

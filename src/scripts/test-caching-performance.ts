@@ -3,11 +3,14 @@
  * Tests prepared statement caching performance improvements
  */
 
+ 
+// Console statements are appropriate for this benchmark script output
+
 import { performance } from 'perf_hooks';
 import { MainDatabaseService } from '../main/db/MainDatabaseService';
 import { EntityService } from '../services/kg/EntityService.types';
-import { SearchService } from '../services/kg/SearchService';
-import { RelationshipService } from '../services/kg/RelationshipService';
+import { SearchServiceFacade as SearchService } from '../services/kg/SearchServiceFacade';
+import { RelationshipServiceFacade as RelationshipService } from '../services/kg/RelationshipServiceFacade';
 
 async function performanceBenchmark() {
   console.log('🚀 Starting Performance Benchmark: Prepared Statement Caching');

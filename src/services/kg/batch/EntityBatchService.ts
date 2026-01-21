@@ -154,27 +154,32 @@ export class EntityBatchService extends BaseDatabaseService {
   }
 
   private extractName(type: EntityType, data: Record<string, any>): string {
-    switch (type) {
-      case 'Contact':
-        return (
-          [data.first_name, data.last_name].filter(Boolean).join(' ') ||
-          'Unknown Contact'
-        );
-      case 'Company':
-        return data.name || 'Unknown Company';
-      case 'Email':
-        return data.address || 'Unknown Email';
-      case 'Phone':
-        return data.number || 'Unknown Phone';
-      case 'Meeting':
-        return data.title || 'Untitled Meeting';
-      case 'Tag':
-        return data.name || 'Unnamed Tag';
-      case 'Note':
-        return data.title || 'Untitled Note';
-      default:
-        return data.name || `${type} Entity`;
-    }
+    const extractors: Partial<Record<EntityType, () => string>> = {
+      Contact: () =>
+        [data.first_name, data.last_name].filter(Boolean).join(' ') ||
+        'Unknown Contact',
+      Company: () => data.name || 'Unknown Company',
+      Email: () => data.address || 'Unknown Email',
+      Phone: () => data.number || 'Unknown Phone',
+      Meeting: () => data.title || 'Untitled Meeting',
+      Tag: () => data.name || 'Unnamed Tag',
+      Note: () => data.title || 'Untitled Note',
+      User: () => data.name || data.email || 'Unknown User',
+      SocialProfile: () => data.url || data.username || 'Unknown Profile',
+      Call: () => data.title || 'Untitled Call',
+      Activity: () => data.title || data.description || 'Unknown Activity',
+      Setting: () => data.key || 'Unknown Setting',
+      Preference: () => data.key || 'Unknown Preference',
+      Consent: () => data.type || 'Unknown Consent',
+      Integration: () => data.name || data.provider || 'Unknown Integration',
+      SyncState: () => data.provider || 'Unknown Sync',
+      SyncConfig: () => data.provider || 'Unknown Config',
+      VideoConferencePlatform: () => data.name || 'Unknown Platform',
+      EmailProvider: () => data.name || data.provider || 'Unknown Provider',
+    };
+
+    const extractor = extractors[type];
+    return extractor ? extractor() : data.name || `${type} Entity`;
   }
 
   async batchUpdate(

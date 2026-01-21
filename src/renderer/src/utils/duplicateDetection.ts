@@ -188,7 +188,7 @@ export function getDuplicateSummary(
  * Extract key fields that matched for duplicate detection
  */
 export function getMatchingSummary(duplicate: DuplicateContact): string {
-  const fields = duplicate.matchingFields;
+  const fields = duplicate.matchingFields ?? [];
   if (fields.length === 0) return 'Similar contact';
 
   if (fields.length === 1) return `Matching ${fields[0]}`;

@@ -77,7 +77,7 @@ export function extractCompanyFromJobTitle(
   }
 
   // Pattern 1: "at Company" or "@ Company"
-  const atPattern = /(?:at|@)\s+([^,\(\)]+?)(?:\s*[\(,]|$)/i;
+  const atPattern = /(?:at|@)\s+([^,()]+?)(?:\s*[(,]|$)/i;
   const atMatch = jobTitle.match(atPattern);
   if (atMatch) {
     return atMatch[1].trim();
@@ -91,7 +91,7 @@ export function extractCompanyFromJobTitle(
   }
 
   // Pattern 3: "- Company" or "for Company"
-  const dashForPattern = /(?:-|for)\s+([^,\(\)]+?)(?:\s*[\(,]|$)/i;
+  const dashForPattern = /(?:-|for)\s+([^,()]+?)(?:\s*[(,]|$)/i;
   const dashForMatch = jobTitle.match(dashForPattern);
   if (dashForMatch) {
     return dashForMatch[1].trim();
@@ -111,8 +111,20 @@ export function extractCompaniesFromText(text: string | undefined): string[] {
 
   const companies: Set<string> = new Set();
 
-  // Pattern 1: "at Company" (captures company name until common stop words)
-  const atPattern = /(?:at|@)\s+([A-Z][A-Za-z0-9&'\.\-\s]+?)(?:\s+(?:as|and|,|\.|\)|$))/gi;
+  extractAtPatternCompanies(text, companies);
+  extractOfPatternCompanies(text, companies);
+  extractWorkAtPatternCompanies(text, companies);
+  extractKnownCompanyNames(text, companies);
+
+  return Array.from(companies);
+}
+
+/**
+ * Extract companies matching "at Company" pattern
+ */
+function extractAtPatternCompanies(text: string, companies: Set<string>): void {
+  const atPattern =
+    /(?:at|@)\s+([A-Z][A-Za-z0-9&'.-\s]+?)(?:\s+(?:as|and|,|\.|\)|$))/gi;
   let match;
   while ((match = atPattern.exec(text)) !== null) {
     const company = match[1].trim();
@@ -120,12 +132,17 @@ export function extractCompaniesFromText(text: string | undefined): string[] {
       companies.add(company);
     }
   }
+}
 
-  // Pattern 2: "of Company" (founder of, CEO of, etc.)
-  const ofPattern = /(?:of|for)\s+([A-Z][A-Za-z0-9&'\.\-\s]+?)(?:\s+(?:as|and|,|\.|\)|$))/gi;
+/**
+ * Extract companies matching "of Company" pattern
+ */
+function extractOfPatternCompanies(text: string, companies: Set<string>): void {
+  const ofPattern =
+    /(?:of|for)\s+([A-Z][A-Za-z0-9&'.-\s]+?)(?:\s+(?:as|and|,|\.|\)|$))/gi;
+  let match;
   while ((match = ofPattern.exec(text)) !== null) {
     const company = match[1].trim();
-    // Filter out common non-company phrases
     if (
       company &&
       company.length > 1 &&
@@ -134,31 +151,41 @@ export function extractCompaniesFromText(text: string | undefined): string[] {
       companies.add(company);
     }
   }
+}
 
-  // Pattern 3: "work at" or "worked at" or "working at"
-  const workAtPattern = /work(?:ed|ing|s)?\s+at\s+([A-Z][A-Za-z0-9&'\.\-\s]+?)(?:\s+(?:as|and|,|\.|\)|$))/gi;
+/**
+ * Extract companies matching "work at" pattern
+ */
+function extractWorkAtPatternCompanies(
+  text: string,
+  companies: Set<string>
+): void {
+  const workAtPattern =
+    /work(?:ed|ing|s)?\s+at\s+([A-Z][A-Za-z0-9&'.-\s]+?)(?:\s+(?:as|and|,|\.|\)|$))/gi;
+  let match;
   while ((match = workAtPattern.exec(text)) !== null) {
     const company = match[1].trim();
     if (company && company.length > 1) {
       companies.add(company);
     }
   }
+}
 
-  // Pattern 4: Single capitalized words (known companies)
+/**
+ * Extract known company names from text
+ */
+function extractKnownCompanyNames(text: string, companies: Set<string>): void {
   const singleCapPattern = /\b([A-Z][a-z]+(?:&[A-Z])?)\b/g;
+  const knownCompanies =
+    /^(Google|Facebook|Netflix|Amazon|Microsoft|Apple|IBM|Oracle|Tesla|Netflix|Adobe|Salesforce)$/;
+
+  let match;
   while ((match = singleCapPattern.exec(text)) !== null) {
     const word = match[1];
-    // Only add well-known company names (single words)
-    if (
-      word.match(
-        /^(Google|Facebook|Netflix|Amazon|Microsoft|Apple|IBM|Oracle|Tesla|Netflix|Adobe|Salesforce)$/
-      )
-    ) {
+    if (word.match(knownCompanies)) {
       companies.add(word);
     }
   }
-
-  return Array.from(companies);
 }
 
 /**
@@ -173,9 +200,12 @@ export function normalizeCompanyName(name: string): string {
   return (
     name
       // Remove "& Co." pattern first (before removing standalone &)
-      .replace(/\s+&\s+Co\.?$/i, '')
+      .replace(/\s+&\s+Co.?$/i, '')
       // Remove common suffixes
-      .replace(/\s+(Inc\.?|Corp\.?|Corporation|LLC|Ltd\.?|Limited|LP|LLP|PLC)$/i, '')
+      .replace(
+        /\s+(Inc.?|Corp.?|Corporation|LLC|Ltd.?|Limited|LP|LLP|PLC)$/i,
+        ''
+      )
       // Remove standalone "&" at the end
       .replace(/\s+&\s*$/, '')
       // Remove extra whitespace
@@ -188,7 +218,10 @@ export function normalizeCompanyName(name: string): string {
  * Calculate similarity between two company names using Levenshtein distance
  * Returns a score between 0 (no match) and 1 (exact match)
  */
-export function calculateCompanySimilarity(name1: string, name2: string): number {
+export function calculateCompanySimilarity(
+  name1: string,
+  name2: string
+): number {
   if (!name1 || !name2) {
     return 0;
   }
@@ -268,7 +301,7 @@ export function parseLinkedInUrlForCompany(
     const path = urlObj.pathname;
 
     // Match company page pattern: /company/google
-    const companyMatch = path.match(/\/company\/([^\/\?#]+)/);
+    const companyMatch = path.match(/\/company\/([^/?#]+)/);
     if (companyMatch) {
       return {
         type: 'company',
@@ -277,7 +310,7 @@ export function parseLinkedInUrlForCompany(
     }
 
     // Match profile pattern: /in/john-doe
-    const profileMatch = path.match(/\/in\/([^\/\?#]+)/);
+    const profileMatch = path.match(/\/in\/([^/?#]+)/);
     if (profileMatch) {
       return {
         type: 'profile',

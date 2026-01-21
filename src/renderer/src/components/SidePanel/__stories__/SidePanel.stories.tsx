@@ -36,25 +36,26 @@ export const Open: Story = {
   ),
 };
 
-export const Toggleable: Story = {
-  render: (args) => {
-    const [open, setOpen] = useState(true);
-    return (
-      <div style={{ height: '80vh', padding: 16 }}>
-        <button onClick={() => setOpen((v) => !v)} style={{ marginBottom: 12 }}>
-          {open ? 'Close' : 'Open'} panel
-        </button>
-        <SidePanel
-          {...args}
-          open={open}
-          onClose={() => setOpen(false)}
-          title="Toggleable panel"
-        >
-          <div style={{ padding: 16 }}>Some content...</div>
-        </SidePanel>
-      </div>
-    );
-  },
+// Separate component to use hooks properly
+const ToggleableStory = (args: React.ComponentProps<typeof SidePanel>) => {
+  const [open, setOpen] = useState(true);
+  return (
+    <div style={{ height: '80vh', padding: 16 }}>
+      <button onClick={() => setOpen((v) => !v)} style={{ marginBottom: 12 }}>
+        {open ? 'Close' : 'Open'} panel
+      </button>
+      <SidePanel
+        {...args}
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Toggleable panel"
+      >
+        <div style={{ padding: 16 }}>Some content...</div>
+      </SidePanel>
+    </div>
+  );
 };
 
-
+export const Toggleable: Story = {
+  render: (args) => <ToggleableStory {...args} />,
+};

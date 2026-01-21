@@ -57,7 +57,7 @@ describe('CompanyCard', () => {
   it('renders analysis badge when analysis is provided', () => {
     render(<CompanyCard company={mockCompany} analysis={mockAnalysis} onAnalyze={mockOnAnalyze} />);
 
-    expect(screen.getByText('strong')).toBeInTheDocument();
+    expect(screen.getByText('Strong')).toBeInTheDocument();
     expect(screen.getByText('Startup')).toBeInTheDocument();
   });
 
@@ -120,13 +120,13 @@ describe('CompanyCard', () => {
       <CompanyCard company={mockCompany} analysis={strongHealthAnalysis} onAnalyze={mockOnAnalyze} />
     );
 
-    expect(screen.getByText('strong')).toHaveClass('bg-green-50', 'text-green-800');
+    expect(screen.getByText('Strong')).toHaveClass('bg-green-50', 'text-green-800');
 
     rerender(<CompanyCard company={mockCompany} analysis={moderateHealthAnalysis} onAnalyze={mockOnAnalyze} />);
-    expect(screen.getByText('moderate')).toHaveClass('bg-yellow-50', 'text-yellow-800');
+    expect(screen.getByText('Moderate')).toHaveClass('bg-yellow-50', 'text-yellow-800');
 
     rerender(<CompanyCard company={mockCompany} analysis={weakHealthAnalysis} onAnalyze={mockOnAnalyze} />);
-    expect(screen.getByText('weak')).toHaveClass('bg-red-50', 'text-red-800');
+    expect(screen.getByText('Weak')).toHaveClass('bg-red-50', 'text-red-800');
   });
 
   it('applies correct growth trend color classes', () => {

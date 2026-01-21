@@ -5,10 +5,15 @@
  * Run with: node --loader ts-node/esm src/database/migrationsTest.ts
  */
 import path from 'path';
+import { fileURLToPath } from 'url';
 import fs from 'fs';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { createMigrator } from './migrationConfig';
 import { logger } from '../utils/logger';
+
+// ESM-native __dirname
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Use an in-memory database for testing
 const TEST_DB = ':memory:';
@@ -91,9 +96,9 @@ async function testMigrations() {
       );
 
       // Verify insertion
-      const reminderCount = (db
-        .prepare(`SELECT COUNT(*) as count FROM reminders`)
-        .get() as any).count;
+      const reminderCount = (
+        db.prepare(`SELECT COUNT(*) as count FROM reminders`).get() as any
+      ).count;
       logger.info(
         `\nInserted test reminder. Total reminders: ${reminderCount}`
       );
@@ -107,7 +112,9 @@ async function testMigrations() {
       const tablesAfterRollback = db
         .prepare(`SELECT name FROM sqlite_master WHERE type='table'`)
         .all();
-      const tableNamesAfterRollback = tablesAfterRollback.map((t: any) => (t as any).name);
+      const tableNamesAfterRollback = tablesAfterRollback.map(
+        (t: any) => (t as any).name
+      );
       logger.info('\nTables after rollback:', tableNamesAfterRollback);
       logger.info(
         `Reminders table exists after rollback: ${tableNamesAfterRollback.includes(

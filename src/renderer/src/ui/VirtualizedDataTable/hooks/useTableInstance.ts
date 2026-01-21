@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import {
+  ColumnDef,
+  ColumnFiltersState,
+  VisibilityState,
+  SortingState,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getSortedRowModel,
+  useReactTable,
+} from '@tanstack/react-table';
+
+interface UseTableInstanceProps<TData, TValue> {
+  columns: ColumnDef<TData, TValue>[];
+  data: TData[];
+  sorting: SortingState;
+  setSorting: (
+    sorting: SortingState | ((prev: SortingState) => SortingState)
+  ) => void;
+  columnVisibility: VisibilityState;
+  setColumnVisibility: (
+    visibility: VisibilityState | ((prev: VisibilityState) => VisibilityState)
+  ) => void;
+  columnSizing: Record<string, number>;
+}
+
+export const useTableInstance = <TData, TValue>({
+  columns,
+  data,
+  sorting,
+  setSorting,
+  columnVisibility,
+  setColumnVisibility,
+  columnSizing,
+}: UseTableInstanceProps<TData, TValue>) => {
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [rowSelection, setRowSelection] = useState({});
+
+  const table = useReactTable({
+    data,
+    columns,
+    enableColumnResizing: true,
+    columnResizeMode: 'onChange',
+    getCoreRowModel: getCoreRowModel(),
+    onSortingChange: setSorting,
+    getSortedRowModel: getSortedRowModel(),
+    onColumnFiltersChange: setColumnFilters,
+    getFilteredRowModel: getFilteredRowModel(),
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    state: {
+      sorting,
+      columnFilters,
+      columnVisibility,
+      rowSelection,
+    },
+    initialState: { columnSizing },
+  });
+
+  const hasSearchFilter = (searchColumn: string | undefined): boolean =>
+    Boolean(
+      searchColumn &&
+        columnFilters.some((filter) => filter.id === searchColumn && filter.value)
+    );
+
+  return { table, hasSearchFilter, columnFilters };
+};

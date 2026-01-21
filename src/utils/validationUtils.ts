@@ -179,6 +179,98 @@ export interface BatchValidationResult {
 }
 
 /**
+ * Validate required fields in a row
+ */
+function validateRequiredFields(
+  row: Record<string, any>,
+  requiredFields: string[],
+  rowIndex: number,
+  errors: Array<{ row: number; field: string; value: any; error: string }>
+): boolean {
+  let allValid = true;
+
+  for (const field of requiredFields) {
+    if (isEmpty(row?.[field])) {
+      errors.push({
+        row: rowIndex + 1,
+        field,
+        value: row?.[field],
+        error: `${field} is required`,
+      });
+      allValid = false;
+    }
+  }
+
+  return allValid;
+}
+
+/**
+ * Validate email field in a row
+ */
+function validateEmailField(
+  row: Record<string, any>,
+  rowIndex: number,
+  errors: Array<{ row: number; field: string; value: any; error: string }>
+): boolean {
+  if (row?.email && !isEmpty(row.email)) {
+    if (!validateEmail(row.email)) {
+      errors.push({
+        row: rowIndex + 1,
+        field: 'email',
+        value: row.email,
+        error: 'Invalid email format',
+      });
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Validate phone field in a row
+ */
+function validatePhoneField(
+  row: Record<string, any>,
+  rowIndex: number,
+  errors: Array<{ row: number; field: string; value: any; error: string }>
+): boolean {
+  if (row?.phone && !isEmpty(row.phone)) {
+    const phoneResult = validatePhone(row.phone);
+    if (!phoneResult.is_valid) {
+      errors.push({
+        row: rowIndex + 1,
+        field: 'phone',
+        value: row.phone,
+        error: 'Invalid phone number format',
+      });
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Validate a single row
+ */
+function validateRow(
+  row: Record<string, any>,
+  rowIndex: number,
+  requiredFields: string[],
+  errors: Array<{ row: number; field: string; value: any; error: string }>
+): boolean {
+  const requiredValid = validateRequiredFields(
+    row,
+    requiredFields,
+    rowIndex,
+    errors
+  );
+  const emailValid = validateEmailField(row, rowIndex, errors);
+  const phoneValid = validatePhoneField(row, rowIndex, errors);
+
+  return requiredValid && emailValid && phoneValid;
+}
+
+/**
  * Validate batch of rows
  */
 export function validateBatch(
@@ -192,50 +284,9 @@ export function validateBatch(
   };
 
   for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    let rowValid = true;
+    const isValid = validateRow(rows[i], i, requiredFields, result.errors);
 
-    // Check required fields
-    for (const field of requiredFields) {
-      if (isEmpty(row?.[field])) {
-        result.errors.push({
-          row: i + 1,
-          field,
-          value: row?.[field],
-          error: `${field} is required`,
-        });
-        rowValid = false;
-      }
-    }
-
-    // Validate email if present
-    if (row?.email && !isEmpty(row.email)) {
-      if (!validateEmail(row.email)) {
-        result.errors.push({
-          row: i + 1,
-          field: 'email',
-          value: row.email,
-          error: 'Invalid email format',
-        });
-        rowValid = false;
-      }
-    }
-
-    // Validate phone if present
-    if (row?.phone && !isEmpty(row.phone)) {
-      const phoneResult = validatePhone(row.phone);
-      if (!phoneResult.is_valid) {
-        result.errors.push({
-          row: i + 1,
-          field: 'phone',
-          value: row.phone,
-          error: 'Invalid phone number format',
-        });
-        rowValid = false;
-      }
-    }
-
-    if (rowValid) {
+    if (isValid) {
       result.valid++;
     } else {
       result.invalid++;

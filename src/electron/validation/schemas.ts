@@ -39,6 +39,21 @@ export const entityCreateSchema = z.object({
   data: z.record(z.string(), z.any()), // Will be validated based on entity type
 });
 
+export const entityCreateWithDuplicateCheckSchema = z.object({
+  type: entityTypeSchema,
+  data: z.record(z.string(), z.any()), // Will be validated based on entity type
+  options: z
+    .object({
+      userId: z.string().optional(),
+      confidence: z.number().min(0).max(1).optional(),
+      source: z.string().optional(),
+      skipDuplicateCheck: z.boolean().optional(),
+      similarityThreshold: z.number().min(0).max(1).optional(),
+      maxDuplicates: z.number().int().positive().max(20).optional(),
+    })
+    .optional(),
+});
+
 export const entityGetSchema = z.object({
   id: z.string().min(1), // Accept any non-empty string ID (not just UUIDs)
 });
@@ -970,6 +985,24 @@ export const aiParseHtmlSchema = z.object({
 
 export const aiGetStatsSchema = z.object({});
 
+// ===== CONTACT DETAIL OPERATION SCHEMAS (Feature: 006) =====
+export const contactDetailGetSchema = z.object({
+  id: uuidSchema,
+  includeEmployment: z.boolean().optional().default(true),
+  includeNotes: z.boolean().optional().default(false),
+});
+
+export const contactTagsUpdateSchema = z.object({
+  contactId: uuidSchema,
+  tags: z.array(z.string().min(1).max(50)),
+  operation: z.enum(['set', 'add', 'remove']).default('set'),
+});
+
+export const contactTagsGetAvailableSchema = z.object({
+  search: z.string().optional(),
+  limit: z.number().min(1).max(100).optional().default(50),
+});
+
 // ===== EMPLOYMENT OPERATION SCHEMAS =====
 export const employmentGetHistorySchema = z.object({
   contactId: uuidSchema,
@@ -1283,6 +1316,7 @@ export function validateInput<T>(schema: z.ZodSchema<T>, input: unknown): T {
 export const schemas = {
   entity: {
     create: entityCreateSchema,
+    createWithDuplicateCheck: entityCreateWithDuplicateCheckSchema,
     get: entityGetSchema,
     update: entityUpdateSchema,
     delete: entityDeleteSchema,
@@ -1416,6 +1450,11 @@ export const schemas = {
   contactIntelligence: {
     autoTag: contactAutoTagSchema,
     enhance: contactEnhanceSchema,
+  },
+  contactDetail: {
+    get: contactDetailGetSchema,
+    updateTags: contactTagsUpdateSchema,
+    getAvailableTags: contactTagsGetAvailableSchema,
   },
   metrics: {
     getAll: metricsGetAllSchema,

@@ -25,7 +25,7 @@ import type {
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
 import type { ServiceResult } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/services/kg/EntityServiceFacade';
-import type { Relation } from '../../../../../src/services/kg/RelationshipService';
+import type { Relation } from '../../../../../src/services/kg/RelationshipService.types';
 
 // Mock services
 class MockEntityService {

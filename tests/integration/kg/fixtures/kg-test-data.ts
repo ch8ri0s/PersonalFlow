@@ -4,7 +4,7 @@
  */
 
 import type { CreateEntityOptions } from '../../../../src/services/kg/EntityServiceFacade';
-import type { CreateRelationOptions } from '../../../../src/services/kg/RelationshipService';
+import type { CreateRelationOptions } from '../../../../src/services/kg/RelationshipService.types';
 
 /**
  * Sample contact data

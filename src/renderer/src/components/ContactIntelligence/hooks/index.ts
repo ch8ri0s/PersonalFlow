@@ -1,6 +1,6 @@
 /**
  * Contact Intelligence Hooks
- * 
+ *
  * Centralized export for all Contact Intelligence custom hooks
  * These hooks encapsulate the business logic for various CI features
  */
@@ -9,6 +9,8 @@
 export { useContactEnhancement } from './useContactEnhancement';
 export { useDuplicateDetection } from './useDuplicateDetection';
 export { useGmailSuggestions } from './useGmailSuggestions';
+export { useGmailStatus } from './useGmailStatus';
+export { useBulkAdd } from './useBulkAdd';
 
 // UI state management hooks
 export { useContactModalState } from './useContactModalState';
@@ -24,5 +26,5 @@ export type {
   UseGmailSuggestionsReturn,
   UseContactModalStateReturn,
   UseContactNameParsingReturn,
-  UseContactIntelligenceAnalyticsReturn
+  UseContactIntelligenceAnalyticsReturn,
 } from '../types/contactIntelligenceTypes';

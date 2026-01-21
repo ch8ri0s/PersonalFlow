@@ -4,69 +4,48 @@
  * This page should only be accessible in development mode
  */
 
-import React, { useState } from 'react'
+import React, { useState } from 'react';
 import {
-  ErrorBoundary,
-  RouteErrorBoundary,
   ComponentErrorBoundary,
-  AsyncErrorBoundary
-} from '../components/ErrorBoundary'
-import { Button } from '../components/ui'
-import { AlertTriangle, Bug, Zap, Loader2 } from 'lucide-react'
+  AsyncErrorBoundary,
+} from '../components/ErrorBoundary';
+import { Button } from '../components/ui';
+import { AlertTriangle, Bug, Zap, Loader2 } from 'lucide-react';
 
 // Component that throws an error immediately
 const ThrowErrorComponent: React.FC = () => {
-  throw new Error('Test error: This component always throws an error!')
-}
+  throw new Error('Test error: This component always throws an error!');
+};
 
 // Component that throws an error on button click
 const ThrowErrorOnClick: React.FC = () => {
-  const [shouldThrow, setShouldThrow] = useState(false)
+  const [shouldThrow, setShouldThrow] = useState(false);
 
   if (shouldThrow) {
-    throw new Error('Test error: Error thrown on button click!')
+    throw new Error('Test error: Error thrown on button click!');
   }
 
   return (
     <Button onClick={() => setShouldThrow(true)} variant="destructive">
       Click to Throw Error
     </Button>
-  )
-}
-
-// Component that throws an error after a delay
-const ThrowErrorDelayed: React.FC = () => {
-  const [shouldThrow, setShouldThrow] = useState(false)
-
-  React.useEffect(() => {
-    if (shouldThrow) {
-      setTimeout(() => {
-        throw new Error('Test error: Delayed error after 1 second!')
-      }, 1000)
-    }
-  }, [shouldThrow])
-
-  return (
-    <Button onClick={() => setShouldThrow(true)} variant="destructive">
-      Click to Throw Delayed Error
-    </Button>
-  )
-}
+  );
+};
 
 // Component that throws an error in async operation
 const ThrowAsyncError: React.FC = () => {
-  const [isLoading, setIsLoading] = useState(false)
-  const [shouldThrow, setShouldThrow] = useState(false)
+  const [isLoading, setIsLoading] = useState(false);
+  const [shouldThrow, setShouldThrow] = useState(false);
 
   const handleClick = async () => {
-    setIsLoading(true)
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-    setIsLoading(false)
-    setShouldThrow(true)
-  }
+    setIsLoading(true);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    setIsLoading(false);
+    setShouldThrow(true);
+  };
 
   if (shouldThrow) {
-    throw new Error('Test error: Async operation failed!')
+    throw new Error('Test error: Async operation failed!');
   }
 
   return (
@@ -80,22 +59,22 @@ const ThrowAsyncError: React.FC = () => {
         'Click to Throw Async Error'
       )}
     </Button>
-  )
-}
+  );
+};
 
 // Component that throws an error during render
 const ThrowRenderError: React.FC<{ data?: unknown }> = ({ data }) => {
   // Simulate accessing undefined property
-  const result = (data as any).nonExistent.property.access
+  const result = (data as any).nonExistent.property.access;
 
-  return <div>{result}</div>
-}
+  return <div>{result}</div>;
+};
 
 // Test card component
 const TestCard: React.FC<{
-  title: string
-  description: string
-  children: React.ReactNode
+  title: string;
+  description: string;
+  children: React.ReactNode;
 }> = ({ title, description, children }) => {
   return (
     <div className="p-6 bg-card rounded-lg border border-border">
@@ -103,19 +82,25 @@ const TestCard: React.FC<{
       <p className="text-sm text-muted-foreground mb-4">{description}</p>
       <div className="mt-4">{children}</div>
     </div>
-  )
-}
+  );
+};
 
 /**
  * Main Error Boundary Test Page
  */
 const ErrorBoundaryTest: React.FC = () => {
-  const [testNumber, setTestNumber] = useState(0)
+  const [testNumber, setTestNumber] = useState(0);
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div
+      className="p-6 max-w-6xl mx-auto"
+      data-testid="page-error-boundary-test"
+    >
       <div className="mb-8">
-        <div className="flex items-center gap-3 mb-4">
+        <div
+          className="flex items-center gap-3 mb-4"
+          data-testid="page-error-boundary-test-header"
+        >
           <div className="w-12 h-12 rounded-full bg-yellow-500/10 flex items-center justify-center">
             <Bug className="w-6 h-6 text-yellow-500" />
           </div>
@@ -132,14 +117,17 @@ const ErrorBoundaryTest: React.FC = () => {
           <div className="text-sm">
             <p className="font-medium text-yellow-500 mb-1">Development Only</p>
             <p className="text-muted-foreground">
-              This page is for testing error boundaries. Each test will throw
-              an error that should be caught by the appropriate error boundary.
+              This page is for testing error boundaries. Each test will throw an
+              error that should be caught by the appropriate error boundary.
             </p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div
+        className="grid grid-cols-1 md:grid-cols-2 gap-6"
+        data-testid="page-error-boundary-test-tests"
+      >
         {/* Test 1: Component Error Boundary - Immediate Error */}
         <TestCard
           title="Test 1: Immediate Component Error"
@@ -152,6 +140,7 @@ const ErrorBoundaryTest: React.FC = () => {
             onClick={() => setTestNumber(1)}
             variant="outline"
             className="mt-4"
+            data-testid="page-error-boundary-test-trigger-1"
           >
             <Zap className="mr-2 h-4 w-4" />
             Trigger Test 1
@@ -164,11 +153,7 @@ const ErrorBoundaryTest: React.FC = () => {
           description="Error thrown when user clicks a button. Should be caught by ComponentErrorBoundary."
         >
           <ComponentErrorBoundary componentName="ClickTestComponent">
-            {testNumber === 2 ? (
-              <ThrowErrorOnClick />
-            ) : (
-              <p>Ready to test</p>
-            )}
+            {testNumber === 2 ? <ThrowErrorOnClick /> : <p>Ready to test</p>}
           </ComponentErrorBoundary>
           <Button
             onClick={() => setTestNumber(2)}
@@ -190,11 +175,7 @@ const ErrorBoundaryTest: React.FC = () => {
             errorMessage="The async operation encountered an error."
             showRetry={true}
           >
-            {testNumber === 3 ? (
-              <ThrowAsyncError />
-            ) : (
-              <p>Ready to test</p>
-            )}
+            {testNumber === 3 ? <ThrowAsyncError /> : <p>Ready to test</p>}
           </AsyncErrorBoundary>
           <Button
             onClick={() => setTestNumber(3)}
@@ -297,7 +278,7 @@ const ErrorBoundaryTest: React.FC = () => {
         </ol>
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default ErrorBoundaryTest
+export default ErrorBoundaryTest;

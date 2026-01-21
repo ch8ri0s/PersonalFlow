@@ -5,12 +5,17 @@
  */
 
 import type { ServiceResult } from '../../../../types/services';
-import type { Entity } from '../../EntityService.types';
 
 /**
  * Connector source type categories
  */
-export type ConnectorSourceType = 'email' | 'social' | 'crm' | 'file' | 'calendar' | 'messaging';
+export type ConnectorSourceType =
+  | 'email'
+  | 'social'
+  | 'crm'
+  | 'file'
+  | 'calendar'
+  | 'messaging';
 
 /**
  * Authentication method supported by a connector
@@ -224,7 +229,9 @@ export interface IDataConnector {
   /**
    * Authenticate with the external service
    */
-  authenticate(credentials: Record<string, string>): Promise<ServiceResult<AuthState>>;
+  authenticate(
+    credentials: Record<string, string>
+  ): Promise<ServiceResult<AuthState>>;
 
   /**
    * Check authentication status
@@ -234,7 +241,9 @@ export interface IDataConnector {
   /**
    * Test connection to the service
    */
-  testConnection(integrationId: string): Promise<ServiceResult<HealthCheckResult>>;
+  testConnection(
+    integrationId: string
+  ): Promise<ServiceResult<HealthCheckResult>>;
 
   /**
    * Fetch data from the external source
@@ -254,7 +263,9 @@ export interface IDataConnector {
   /**
    * Get current rate limit information
    */
-  getRateLimitInfo?(integrationId: string): Promise<ServiceResult<RateLimitInfo>>;
+  getRateLimitInfo?(
+    integrationId: string
+  ): Promise<ServiceResult<RateLimitInfo>>;
 
   /**
    * Disconnect/revoke authentication

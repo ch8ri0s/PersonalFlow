@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../ui';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 interface CompanyFiltersProps {
   searchTerm: string;
@@ -15,6 +15,7 @@ interface CompanyFiltersProps {
   industries: string[];
   onSearchChange: (search: string) => void;
   onIndustryChange: (industry: string) => void;
+  'data-testid'?: string;
 }
 
 const CompanyFilters: React.FC<CompanyFiltersProps> = ({
@@ -23,13 +24,15 @@ const CompanyFilters: React.FC<CompanyFiltersProps> = ({
   industries,
   onSearchChange,
   onIndustryChange,
+  'data-testid': dataTestId,
 }) => {
   const { tCompanies } = useTranslation();
 
   return (
-    <div className="flex gap-3">
+    <div data-testid={dataTestId || 'company-filters'} className="flex gap-3">
       <div className="flex-1">
         <Input
+          data-testid="company-filters-search"
           placeholder={tCompanies('searchCompanies')}
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
@@ -37,7 +40,7 @@ const CompanyFilters: React.FC<CompanyFiltersProps> = ({
         />
       </div>
       <Select value={selectedIndustry} onValueChange={onIndustryChange}>
-        <SelectTrigger className="w-40">
+        <SelectTrigger data-testid="company-filters-industry" className="w-40">
           <SelectValue placeholder={tCompanies('industry')} />
         </SelectTrigger>
         <SelectContent>

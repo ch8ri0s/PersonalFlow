@@ -27,7 +27,7 @@ vi.mock('react-router-dom', async () => {
 });
 
 // Mock hooks
-vi.mock('../../../src/renderer/src/hooks/useColumnPersistence', () => ({
+vi.mock('../../../src/renderer/src/hooks/ui/useColumnPersistence', () => ({
   useColumnPersistence: () => ({}),
 }));
 

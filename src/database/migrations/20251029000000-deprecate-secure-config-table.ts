@@ -25,7 +25,9 @@ import Database from 'better-sqlite3';
  */
 
 export const up = (db: Database.Database): void => {
-  console.log('Deprecating secure_config table in favor of platform keystore...');
+  console.log(
+    'Deprecating secure_config table in favor of platform keystore...'
+  );
 
   // Check if secure_config table exists
   const tableExists = db
@@ -35,7 +37,9 @@ export const up = (db: Database.Database): void => {
     .get();
 
   if (!tableExists) {
-    console.log('  - secure_config table does not exist (nothing to deprecate)');
+    console.log(
+      '  - secure_config table does not exist (nothing to deprecate)'
+    );
     return;
   }
 
@@ -45,12 +49,20 @@ export const up = (db: Database.Database): void => {
     .get() as { count: number };
 
   if (count.count > 0) {
-    console.log(`  ⚠ Found ${count.count} credential(s) in secure_config table`);
-    console.log('  ⚠ These credentials should be migrated to platform keystore');
+    console.log(
+      `  ⚠ Found ${count.count} credential(s) in secure_config table`
+    );
+    console.log(
+      '  ⚠ These credentials should be migrated to platform keystore'
+    );
     console.log('  ⚠ Run: node scripts/migrate-oauth-to-keystore.cjs');
     console.log('');
-    console.log('  Note: After migration, users may need to re-enter OAuth credentials');
-    console.log('        in the PersonalFlow app to store them in the platform keystore.');
+    console.log(
+      '  Note: After migration, users may need to re-enter OAuth credentials'
+    );
+    console.log(
+      '        in the PersonalFlow app to store them in the platform keystore.'
+    );
   }
 
   // Drop the secure_config table (credentials moved to platform keystore)
@@ -60,7 +72,9 @@ export const up = (db: Database.Database): void => {
   console.log('✓ secure_config table deprecated successfully');
   console.log('');
   console.log('Security improvements:');
-  console.log('  ✓ OAuth tokens now in platform keystore (Keychain/Credential Manager)');
+  console.log(
+    '  ✓ OAuth tokens now in platform keystore (Keychain/Credential Manager)'
+  );
   console.log('  ✓ Credentials never stored in database file');
   console.log('  ✓ No credentials in database backups');
   console.log('  ✓ OS-level access control and encryption');
@@ -84,8 +98,12 @@ export const down = (db: Database.Database): void => {
   `
   ).run();
 
-  console.log('  ⚠ WARNING: secure_config table recreated but credentials are LOST');
-  console.log('  ⚠ Credentials were migrated to platform keystore and cannot be restored');
+  console.log(
+    '  ⚠ WARNING: secure_config table recreated but credentials are LOST'
+  );
+  console.log(
+    '  ⚠ Credentials were migrated to platform keystore and cannot be restored'
+  );
   console.log('  ⚠ Users must re-enter OAuth credentials in the application');
 
   console.log('✓ Rollback completed (with data loss)');

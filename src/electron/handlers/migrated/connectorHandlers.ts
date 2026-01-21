@@ -54,7 +54,7 @@ const ConnectorSourceTypeSchema = z.object({
  * @param factory IPC handler factory
  * @param services Service manager
  */
-// eslint-disable-next-line max-lines-per-function
+
 export function registerConnectorHandlers(
   factory: IPCHandlerFactory,
   services: Services

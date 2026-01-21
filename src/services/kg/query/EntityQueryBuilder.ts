@@ -84,7 +84,15 @@ export class EntityQueryBuilder extends BaseServiceDB {
           ${limitClause}
         `;
 
-        const entities = this.executeQuery<Entity>(query, whereParams);
+        const rawRows = this.executeQuery<Entity>(query, whereParams);
+
+        // Parse JSON properties - executeQuery returns raw rows with properties as JSON string
+        const entities = rawRows.map(row => ({
+          ...row,
+          properties: typeof row.properties === 'string'
+            ? JSON.parse(row.properties || '{}')
+            : (row.properties || {}),
+        }));
 
         const countResult = await this.countEntities(filters);
         const total = countResult.success ? (countResult.data ?? 0) : 0;
@@ -128,7 +136,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
   /**
    * Build WHERE clause from filters
    */
-  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- Complex filtering logic requires multiple conditions
+  // eslint-disable-next-line sonarjs/cognitive-complexity -- Complex filtering logic requires multiple conditions
   private buildWhereClause(filters: EntityQueryFilter): {
     sql: string;
     params: any[];

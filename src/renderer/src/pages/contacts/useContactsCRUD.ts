@@ -5,8 +5,12 @@
 
 import { useCallback, useState } from 'react';
 import { Contact } from '../../types';
-import { useUnifiedMutation } from '../../hooks/useUnifiedData';
-import { logger } from '../../utils/logger';
+import { useUnifiedMutation } from '../../hooks/domain/useUnifiedData';
+import {
+  executeDeleteContact,
+  executeCreateContact,
+  executeUpdateContact,
+} from './helpers/contactOperations';
 
 interface UseContactsCRUDProps {
   refetch: () => void;
@@ -31,78 +35,39 @@ export function useContactsCRUD({
 
   const handleDeleteContact = useCallback(
     async (contactId: string) => {
-      try {
-        setSubmitting(true);
-        setLocalError(null);
-        await deleteContact({
-          entityType: 'contact',
-          operation: 'delete',
-          id: contactId,
-        });
-        trackFeatureUsage('contact_deleted');
-        await refetch();
-      } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Failed to delete contact';
-        logger.error('Delete contact error:', err as Record<string, any>);
-        setLocalError(msg);
-      } finally {
-        setSubmitting(false);
-      }
+      await executeDeleteContact(contactId, deleteContact, {
+        setSubmitting,
+        setLocalError,
+        trackFeatureUsage,
+        refetch,
+      });
     },
     [deleteContact, refetch, trackFeatureUsage]
   );
 
   const handleCreateContact = useCallback(
     async (contactData: Partial<Contact>) => {
-      try {
-        setSubmitting(true);
-        setLocalError(null);
-        await createContact({
-          entityType: 'contact',
-          operation: 'create',
-          data: contactData,
-        });
-        trackFeatureUsage('contact_created');
-        setShowAddModal(false);
-        await refetch();
-      } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Failed to create contact';
-        logger.error('Create contact error:', err as Record<string, any>);
-        setLocalError(msg);
-        throw err;
-      } finally {
-        setSubmitting(false);
-      }
+      await executeCreateContact(contactData, createContact, {
+        setSubmitting,
+        setLocalError,
+        trackFeatureUsage,
+        refetch,
+        setShowAddModal,
+      });
     },
     [createContact, refetch, trackFeatureUsage, setShowAddModal]
   );
 
   const handleUpdateContact = useCallback(
     async (contactId: string, updates: Partial<Contact>) => {
-      try {
-        setSubmitting(true);
-        setLocalError(null);
-        await updateContact({
-          entityType: 'contact',
-          operation: 'update',
-          id: contactId,
-          data: updates,
-        });
-        trackFeatureUsage('contact_updated');
-        setShowEditModal(false);
-        setEditingContact(null);
-        await refetch();
-      } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Failed to update contact';
-        logger.error('Update contact error:', err as Record<string, any>);
-        setLocalError(msg);
-        throw err;
-      } finally {
-        setSubmitting(false);
-      }
+      await executeUpdateContact(contactId, updates, updateContact, {
+        setSubmitting,
+        setLocalError,
+        trackFeatureUsage,
+        refetch,
+        setShowEditModal,
+        setEditingContact,
+      });
     },
     [
       updateContact,

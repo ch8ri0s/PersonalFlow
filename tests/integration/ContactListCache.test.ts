@@ -493,7 +493,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
     const emailId = await createTestEmail('john@example.com');
 
     await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -511,7 +511,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
 
     // Add first email as primary
     await createRelation(contactId, email1Id, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -519,7 +519,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
 
     // Add second email as primary (should replace first)
     await createRelation(contactId, email2Id, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     cacheEntry = getCacheEntry(contactId);
@@ -537,7 +537,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
     const email3Id = await createTestEmail('john3@example.com');
 
     await createRelation(contactId, email1Id, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
     await createRelation(contactId, email2Id, 'has_email');
     await createRelation(contactId, email3Id, 'has_email');
@@ -564,7 +564,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
 
     // Now mark one as primary
     await createRelation(contactId, email1Id, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     cacheEntry = getCacheEntry(contactId);
@@ -579,7 +579,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
     const emailId = await createTestEmail('john@example.com');
 
     const relationId = await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -614,7 +614,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
       relationId,
       contactId,
       emailId,
-      JSON.stringify({ is_primary: 'true' })
+      JSON.stringify({ is_primary: 1 })
     );
 
     const cacheEntry = getCacheEntry(contactId);
@@ -638,7 +638,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
     ).run(emailId, JSON.stringify({ address: null }));
 
     await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -655,7 +655,7 @@ describe('Contact List Cache - Email Relation Triggers', () => {
     const emailId = await createTestEmail('john@example.com');
 
     await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -679,7 +679,7 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
     const phoneId = await createTestPhone('+1-555-123-4567');
 
     await createRelation(contactId, phoneId, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -696,10 +696,10 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
     const phone2Id = await createTestPhone('+1-555-987-6543');
 
     await createRelation(contactId, phone1Id, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
     await createRelation(contactId, phone2Id, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -737,7 +737,7 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
     expect(cacheEntry.primary_phone).toBeFalsy();
 
     await createRelation(contactId, phone1Id, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     cacheEntry = getCacheEntry(contactId);
@@ -752,7 +752,7 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
     const phoneId = await createTestPhone('+1-555-123-4567');
 
     const relationId = await createRelation(contactId, phoneId, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -784,7 +784,7 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
       relationId,
       contactId,
       phoneId,
-      JSON.stringify({ is_primary: 'true' })
+      JSON.stringify({ is_primary: 1 })
     );
 
     const cacheEntry = getCacheEntry(contactId);
@@ -807,7 +807,7 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
     ).run(phoneId, JSON.stringify({ number: null }));
 
     await createRelation(contactId, phoneId, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -823,7 +823,7 @@ describe('Contact List Cache - Phone Relation Triggers', () => {
     const phoneId = await createTestPhone('+1-555-123-4567');
 
     await createRelation(contactId, phoneId, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -847,6 +847,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
 
     await createRelation(contactId, companyId, 'works_at', {
       position: 'Software Engineer',
+      is_current: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -865,6 +866,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
     await createRelation(contactId, companyId, 'works_at', {
       position: 'Senior Developer',
       department: 'Engineering',
+      is_current: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -881,6 +883,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
 
     await createRelation(contactId, company1Id, 'works_at', {
       position: 'Developer',
+      is_current: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -890,6 +893,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
     await new Promise((resolve) => setTimeout(resolve, 10)); // Ensure different timestamp
     await createRelation(contactId, company2Id, 'works_at', {
       position: 'Senior Developer',
+      is_current: 1,
     });
 
     cacheEntry = getCacheEntry(contactId);
@@ -906,6 +910,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
 
     await createRelation(contactId, companyId, 'works_at', {
       position: 'Developer',
+      is_current: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -932,13 +937,14 @@ describe('Contact List Cache - Company Relation Triggers', () => {
     // Add old job
     await createRelation(contactId, company1Id, 'works_at', {
       position: 'Junior Dev',
+      is_current: 1,
     });
 
     // Add current job
     await new Promise((resolve) => setTimeout(resolve, 10));
     await createRelation(contactId, company2Id, 'works_at', {
       position: 'Senior Dev',
-      is_current: 'true',
+      is_current: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -994,6 +1000,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
 
     await createRelation(contactId, companyId, 'works_at', {
       position: 'Developer',
+      is_current: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -1019,6 +1026,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
 
     const relationId = await createRelation(contactId, companyId, 'works_at', {
       position: 'Junior Dev',
+      is_current: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -1043,6 +1051,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
 
     const relationId = await createRelation(contactId, companyId, 'works_at', {
       position: 'Developer',
+      is_current: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -1069,8 +1078,8 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     const tag1Id = await createTestTag('VIP');
     const tag2Id = await createTestTag('Customer');
 
-    await createRelation(contactId, tag1Id, 'has_tag');
-    await createRelation(contactId, tag2Id, 'has_tag');
+    await createRelation(contactId, tag1Id, 'tagged_with');
+    await createRelation(contactId, tag2Id, 'tagged_with');
 
     const cacheEntry = getCacheEntry(contactId);
     const tags = JSON.parse(cacheEntry.tags || '[]');
@@ -1086,7 +1095,7 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     });
     const tag1Id = await createTestTag('Important');
 
-    await createRelation(contactId, tag1Id, 'has_tag');
+    await createRelation(contactId, tag1Id, 'tagged_with');
 
     const cacheEntry = getCacheEntry(contactId);
     expect(cacheEntry.tag_count).toBe(1);
@@ -1101,9 +1110,9 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     const tag2Id = await createTestTag('Enterprise');
     const tag3Id = await createTestTag('Priority');
 
-    await createRelation(contactId, tag1Id, 'has_tag');
-    await createRelation(contactId, tag2Id, 'has_tag');
-    await createRelation(contactId, tag3Id, 'has_tag');
+    await createRelation(contactId, tag1Id, 'tagged_with');
+    await createRelation(contactId, tag2Id, 'tagged_with');
+    await createRelation(contactId, tag3Id, 'tagged_with');
 
     const cacheEntry = getCacheEntry(contactId);
     const tags = JSON.parse(cacheEntry.tags || '[]');
@@ -1121,13 +1130,13 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     });
     const tag1Id = await createTestTag('Initial');
 
-    await createRelation(contactId, tag1Id, 'has_tag');
+    await createRelation(contactId, tag1Id, 'tagged_with');
 
     let cacheEntry = getCacheEntry(contactId);
     expect(cacheEntry.tag_count).toBe(1);
 
     const tag2Id = await createTestTag('Added');
-    await createRelation(contactId, tag2Id, 'has_tag');
+    await createRelation(contactId, tag2Id, 'tagged_with');
 
     cacheEntry = getCacheEntry(contactId);
     expect(cacheEntry.tag_count).toBe(2);
@@ -1140,7 +1149,7 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     });
     const tag1Id = await createTestTag('ToRemove');
 
-    const relationId = await createRelation(contactId, tag1Id, 'has_tag');
+    const relationId = await createRelation(contactId, tag1Id, 'tagged_with');
 
     let cacheEntry = getCacheEntry(contactId);
     expect(cacheEntry.tag_count).toBe(1);
@@ -1162,7 +1171,7 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     });
     const tagId = await createTestTag('OldTag');
 
-    await createRelation(contactId, tagId, 'has_tag');
+    await createRelation(contactId, tagId, 'tagged_with');
 
     let cacheEntry = getCacheEntry(contactId);
     let tags = JSON.parse(cacheEntry.tags || '[]');
@@ -1191,7 +1200,7 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     db.prepare(
       `
       INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at)
-      VALUES (?, ?, ?, 'has_tag', ?, 0, datetime('now'))
+      VALUES (?, ?, ?, 'tagged_with', ?, 0, datetime('now'))
     `
     ).run(relationId, contactId, tagId, JSON.stringify({}));
 
@@ -1441,21 +1450,22 @@ describe('EntityService.getContactList() Tests', () => {
     const email2Id = await createTestEmail('jane@test.com');
 
     await createRelation(contact1Id, email1Id, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
     await createRelation(contact2Id, email2Id, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     // Add companies
     const companyId = await createTestCompany('Acme Corp');
     await createRelation(contact1Id, companyId, 'works_at', {
       position: 'Developer',
+      is_current: 1,
     });
 
     // Add tags
     const tagId = await createTestTag('VIP');
-    await createRelation(contact1Id, tagId, 'has_tag');
+    await createRelation(contact1Id, tagId, 'tagged_with');
   });
 
   test('55. Basic list retrieval (no filters)', async () => {
@@ -1525,7 +1535,7 @@ describe('EntityService.getContactList() Tests', () => {
       )
       .get() as any;
     const tag2Id = await createTestTag('Important');
-    await createRelation(contact.id, tag2Id, 'has_tag');
+    await createRelation(contact.id, tag2Id, 'tagged_with');
 
     const result = await entityService.getContactList({
       tags: ['VIP', 'Important'],
@@ -1549,7 +1559,7 @@ describe('EntityService.getContactList() Tests', () => {
       .get() as any;
     const phoneId = await createTestPhone('+1-555-123-4567');
     await createRelation(contact.id, phoneId, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const result = await entityService.getContactList({ hasPhone: true });
@@ -1690,7 +1700,7 @@ describe('Performance Benchmarks', () => {
         // Add email to every 10th contact
         const emailId = await createTestEmail(`contact${i}@example.com`);
         await createRelation(contactId, emailId, 'has_email', {
-          is_primary: 'true',
+          is_primary: 1,
         });
       }
 
@@ -1699,6 +1709,7 @@ describe('Performance Benchmarks', () => {
         const companyId = await createTestCompany(`Company${i}`);
         await createRelation(contactId, companyId, 'works_at', {
           position: 'Employee',
+          is_current: 1,
         });
       }
     }
@@ -1787,7 +1798,7 @@ describe('Performance Benchmarks', () => {
     const startTime = performance.now();
     const emailId = await createTestEmail('trigger@test.com');
     await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
     const endTime = performance.now();
 
@@ -1811,10 +1822,11 @@ describe('Cache Consistency Tests', () => {
     const companyId = await createTestCompany('Test Corp');
 
     await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
     await createRelation(contactId, companyId, 'works_at', {
       position: 'Developer',
+      is_current: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -1861,7 +1873,7 @@ describe('Cache Consistency Tests', () => {
 
     // Create relations concurrently
     await Promise.all([
-      createRelation(contactId, email1Id, 'has_email', { is_primary: 'true' }),
+      createRelation(contactId, email1Id, 'has_email', { is_primary: 1 }),
       createRelation(contactId, email2Id, 'has_email'),
     ]);
 
@@ -1918,7 +1930,7 @@ describe('Cache Consistency Tests', () => {
           uuidv4(),
           contactId,
           emailId,
-          JSON.stringify({ is_primary: 'true' })
+          JSON.stringify({ is_primary: 1 })
         );
 
         // Force rollback
@@ -1982,6 +1994,7 @@ describe('Cache Consistency Tests', () => {
 
     await createRelation(contactId, companyId, 'works_at', {
       position: 'Developer',
+      is_current: 1,
     });
 
     let cacheEntry = getCacheEntry(contactId);
@@ -2018,8 +2031,8 @@ describe('Cache Consistency Tests', () => {
     const tag1Id = await createTestTag('Tag One');
     const tag2Id = await createTestTag('Tag Two');
 
-    await createRelation(contactId, tag1Id, 'has_tag');
-    await createRelation(contactId, tag2Id, 'has_tag');
+    await createRelation(contactId, tag1Id, 'tagged_with');
+    await createRelation(contactId, tag2Id, 'tagged_with');
 
     const cacheEntry = getCacheEntry(contactId);
     expect(cacheEntry.tags).toBeTruthy();
@@ -2061,7 +2074,7 @@ describe('Edge Cases', () => {
         contactId,
         emailId,
         'has_email',
-        isPrimary ? { is_primary: 'true' } : {}
+        isPrimary ? { is_primary: 1 } : {}
       );
     }
 
@@ -2093,12 +2106,14 @@ describe('Edge Cases', () => {
     // Add old job
     await createRelation(contactId, company1Id, 'works_at', {
       position: 'Junior',
+      is_current: 1,
     });
 
     // Add current job (more recent)
     await new Promise((resolve) => setTimeout(resolve, 10));
     await createRelation(contactId, company2Id, 'works_at', {
       position: 'Senior',
+      is_current: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -2126,7 +2141,7 @@ describe('Edge Cases', () => {
     // Add 20 tags
     for (let i = 0; i < 20; i++) {
       const tagId = await createTestTag(`Tag${i}`);
-      await createRelation(contactId, tagId, 'has_tag');
+      await createRelation(contactId, tagId, 'tagged_with');
     }
 
     const cacheEntry = getCacheEntry(contactId);
@@ -2212,7 +2227,7 @@ describe('Edge Cases', () => {
 
     const emailId = await createTestEmail('josé.maría+test@example.com');
     await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const cacheEntry = getCacheEntry(contactId);
@@ -2230,11 +2245,11 @@ describe('Edge Cases', () => {
 
     const emailId = await createTestEmail('张伟@example.中国');
     await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
 
     const tagId = await createTestTag('重要客户');
-    await createRelation(contactId, tagId, 'has_tag');
+    await createRelation(contactId, tagId, 'tagged_with');
 
     const cacheEntry = getCacheEntry(contactId);
     expect(cacheEntry.first_name).toBe('张');
@@ -2260,7 +2275,7 @@ describe('Final Integration Tests', () => {
     const email1Id = await createTestEmail('primary@complete.com');
     const email2Id = await createTestEmail('secondary@complete.com');
     await createRelation(contactId, email1Id, 'has_email', {
-      is_primary: 'true',
+      is_primary: 1,
     });
     await createRelation(contactId, email2Id, 'has_email');
 
@@ -2268,19 +2283,19 @@ describe('Final Integration Tests', () => {
     const phone1Id = await createTestPhone('+1-555-111-1111');
     const phone2Id = await createTestPhone('+1-555-222-2222');
     await createRelation(contactId, phone1Id, 'has_phone', {
-      is_primary: 'true',
+      is_primary: 1,
     });
     await createRelation(contactId, phone2Id, 'has_phone');
 
     // Add company
     const companyId = await createTestCompany('Complete Corp');
-    await createRelation(contactId, companyId, 'works_at', { position: 'CEO' });
+    await createRelation(contactId, companyId, 'works_at', { position: 'CEO', is_current: 1 });
 
     // Add tags
     const tag1Id = await createTestTag('VIP');
     const tag2Id = await createTestTag('Executive');
-    await createRelation(contactId, tag1Id, 'has_tag');
-    await createRelation(contactId, tag2Id, 'has_tag');
+    await createRelation(contactId, tag1Id, 'tagged_with');
+    await createRelation(contactId, tag2Id, 'tagged_with');
 
     // Add interactions
     const meetingId = await createTestMeeting('Board Meeting');

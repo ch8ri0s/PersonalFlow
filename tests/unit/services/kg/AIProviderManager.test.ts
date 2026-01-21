@@ -5,40 +5,24 @@
  * STRICT TDD: These tests MUST fail until implementation is complete
  * NO MOCKING - tests use real implementations
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
-import { DatabaseService } from '../../../../src/services/DatabaseService';
-import { KG_SCHEMA } from '../../../../src/database/schema';
-
-// Import types and classes that DON'T EXIST YET - tests will fail
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 import type { AIProvider, DuplicationAnalysis } from '../../../../src/services/ai/types';
 import { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
 import { TransformersProvider } from '../../../../src/services/ai/TransformersProvider';
 import { OllamaProvider } from '../../../../src/services/ai/OllamaProvider';
 
 describe('AIProviderManager - TDD Failing Tests', () => {
-  let db: Database.Database;
   let dbService: DatabaseService;
   let providerManager: AIProviderManager;
 
   beforeEach(async () => {
-    // Create real in-memory SQLite database
-    db = new Database(':memory:');
-    db.pragma('foreign_keys = ON');
-    db.exec(KG_SCHEMA);
+    // Create mock DatabaseService
+    dbService = createMockDatabase();
 
-    // Create real DatabaseService
-    dbService = new DatabaseService(db);
-    await dbService.initialize();
-
-    // Try to create AIProviderManager (will fail - class doesn't exist)
+    // Create AIProviderManager
     providerManager = new AIProviderManager(dbService);
-  });
-
-  afterEach(() => {
-    if (db) {
-      db.close();
-    }
   });
 
   describe('Initialization', () => {

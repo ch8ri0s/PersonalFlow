@@ -6,7 +6,9 @@ const getDeduplicationStatusIcon = (deduplicationStatus: any) => {
     return <AlertTriangle className="h-4 w-4 text-gray-400" />;
   }
   if (deduplicationStatus.isChecking) {
-    return <div className="h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />;
+    return (
+      <div className="h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+    );
   }
   if (deduplicationStatus.error) {
     return <XCircle className="h-4 w-4 text-red-500" />;
@@ -17,7 +19,9 @@ const getDeduplicationStatusIcon = (deduplicationStatus: any) => {
   return <CheckCircle className="h-4 w-4 text-green-500" />;
 };
 
-export const DeduplicationTab: React.FC<{ deduplicationStatus: any }> = ({ deduplicationStatus }) => (
+export const DeduplicationTab: React.FC<{ deduplicationStatus: any }> = ({
+  deduplicationStatus,
+}) => (
   <div className="space-y-3">
     <div className="flex items-center space-x-2">
       {getDeduplicationStatusIcon(deduplicationStatus)}
@@ -25,8 +29,8 @@ export const DeduplicationTab: React.FC<{ deduplicationStatus: any }> = ({ dedup
         {deduplicationStatus?.isChecking
           ? 'Checking for duplicates...'
           : deduplicationStatus?.result?.hasDuplicates
-          ? 'Potential duplicates found'
-          : 'No duplicates detected'}
+            ? 'Potential duplicates found'
+            : 'No duplicates detected'}
       </span>
     </div>
 
@@ -39,32 +43,64 @@ export const DeduplicationTab: React.FC<{ deduplicationStatus: any }> = ({ dedup
     {deduplicationStatus?.result && (
       <div className="space-y-2">
         <div className="text-xs space-y-1">
-          <div><span className="text-gray-400">Has Duplicates:</span> {deduplicationStatus.result.hasDuplicates ? 'Yes' : 'No'}</div>
-          <div><span className="text-gray-400">Confidence:</span> {deduplicationStatus.result.confidence}%</div>
-          <div><span className="text-gray-400">Duplicates Found:</span> {deduplicationStatus.result.possibleDuplicates?.length || 0}</div>
+          <div>
+            <span className="text-gray-400">Has Duplicates:</span>{' '}
+            {deduplicationStatus.result.hasDuplicates ? 'Yes' : 'No'}
+          </div>
+          <div>
+            <span className="text-gray-400">Confidence:</span>{' '}
+            {deduplicationStatus.result.confidence}%
+          </div>
+          <div>
+            <span className="text-gray-400">Duplicates Found:</span>{' '}
+            {deduplicationStatus.result.possibleDuplicates?.length || 0}
+          </div>
         </div>
 
         {deduplicationStatus.result.reasoning && (
           <div>
-            <h4 className="text-sm font-medium text-blue-400 mb-1">Reasoning</h4>
-            <div className="text-xs text-gray-300">{deduplicationStatus.result.reasoning}</div>
+            <h4 className="text-sm font-medium text-blue-400 mb-1">
+              Reasoning
+            </h4>
+            <div className="text-xs text-gray-300">
+              {deduplicationStatus.result.reasoning}
+            </div>
           </div>
         )}
 
         {deduplicationStatus.result.possibleDuplicates?.length > 0 && (
           <div>
-            <h4 className="text-sm font-medium text-yellow-400 mb-2">Potential Duplicates</h4>
+            <h4 className="text-sm font-medium text-yellow-400 mb-2">
+              Potential Duplicates
+            </h4>
             <div className="space-y-2">
-              {deduplicationStatus.result.possibleDuplicates.map((duplicate: any, index: number) => (
-                <div key={index} className="p-2 bg-yellow-900/30 border border-yellow-700 rounded text-xs">
-                  <div><span className="text-gray-400">Name:</span> {duplicate.name}</div>
-                  <div><span className="text-gray-400">Email:</span> {duplicate.email}</div>
-                  <div><span className="text-gray-400">Confidence:</span> {duplicate.confidence}%</div>
-                  {duplicate.matchingFields && (
-                    <div><span className="text-gray-400">Matching:</span> {duplicate.matchingFields.join(', ')}</div>
-                  )}
-                </div>
-              ))}
+              {deduplicationStatus.result.possibleDuplicates.map(
+                (duplicate: any, index: number) => (
+                  <div
+                    key={index}
+                    className="p-2 bg-yellow-900/30 border border-yellow-700 rounded text-xs"
+                  >
+                    <div>
+                      <span className="text-gray-400">Name:</span>{' '}
+                      {duplicate.name}
+                    </div>
+                    <div>
+                      <span className="text-gray-400">Email:</span>{' '}
+                      {duplicate.email}
+                    </div>
+                    <div>
+                      <span className="text-gray-400">Confidence:</span>{' '}
+                      {duplicate.confidence}%
+                    </div>
+                    {duplicate.matchingFields && (
+                      <div>
+                        <span className="text-gray-400">Matching:</span>{' '}
+                        {duplicate.matchingFields.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                )
+              )}
             </div>
           </div>
         )}

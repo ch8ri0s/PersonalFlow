@@ -2,6 +2,10 @@ import { test, expect } from '@playwright/test';
 import { ElectronApplication, Page } from 'playwright';
 import { _electron as electron } from 'playwright';
 import path from 'path';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -10,12 +14,12 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
   test.beforeAll(async () => {
     // Launch Electron app
     electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../src/main/index.ts')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',
-        ELECTRON_IS_DEV: '1'
-      }
+        ELECTRON_IS_DEV: '1',
+      },
     });
 
     page = await electronApp.firstWindow();
@@ -35,7 +39,9 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
 
   test('should create a contact with initial multi-field data', async () => {
     // Create a test contact first
-    await page.click('button:has-text("Add Contact"), [data-testid="create-contact"]');
+    await page.click(
+      'button:has-text("Add Contact"), [data-testid="create-contact"]'
+    );
     await page.waitForSelector('[role="dialog"]', { timeout: 5000 });
 
     // Fill basic info
@@ -62,11 +68,15 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.selectOption('select:near(input[id="meeting"])', 'zoom');
     const meetingInput = page.locator('input[id="meeting"]');
     await meetingInput.fill('123-456-789');
-    await page.click('button:near(input[id="meeting"]):has([data-testid*="video"], svg)');
+    await page.click(
+      'button:near(input[id="meeting"]):has([data-testid*="video"], svg)'
+    );
 
     await page.selectOption('select:near(input[id="meeting"])', 'teams');
     await meetingInput.fill('teams-meeting-456');
-    await page.click('button:near(input[id="meeting"]):has([data-testid*="video"], svg)');
+    await page.click(
+      'button:near(input[id="meeting"]):has([data-testid*="video"], svg)'
+    );
 
     // Submit form
     await page.click('button:has-text("Save"), button[type="submit"]');
@@ -102,11 +112,17 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.waitForTimeout(2000);
 
     // Verify new email is displayed in contact detail
-    await expect(page.locator('a[href="mailto:john.new@test.com"]')).toBeVisible();
-    
+    await expect(
+      page.locator('a[href="mailto:john.new@test.com"]')
+    ).toBeVisible();
+
     // Should still have original emails
-    await expect(page.locator('a[href="mailto:john.work@test.com"]')).toBeVisible();
-    await expect(page.locator('a[href="mailto:john.personal@test.com"]')).toBeVisible();
+    await expect(
+      page.locator('a[href="mailto:john.work@test.com"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('a[href="mailto:john.personal@test.com"]')
+    ).toBeVisible();
   });
 
   test('should update contact by removing emails', async () => {
@@ -117,23 +133,35 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.waitForSelector('[role="dialog"]');
 
     // Remove one email by clicking its X button
-    const emailBadges = page.locator('[data-testid="badge"]:has-text("john.personal@test.com")');
-    const removeButton = emailBadges.locator('button:has([data-testid*="x"], svg)');
+    const emailBadges = page.locator(
+      '[data-testid="badge"]:has-text("john.personal@test.com")'
+    );
+    const removeButton = emailBadges.locator(
+      'button:has([data-testid*="x"], svg)'
+    );
     await removeButton.click();
 
     // Verify email is removed from form
-    await expect(page.locator('text="john.personal@test.com"')).not.toBeVisible();
+    await expect(
+      page.locator('text="john.personal@test.com"')
+    ).not.toBeVisible();
 
     // Submit changes
     await page.click('button:has-text("Save Changes")');
     await page.waitForTimeout(2000);
 
     // Verify email is removed from contact detail
-    await expect(page.locator('a[href="mailto:john.personal@test.com"]')).not.toBeVisible();
-    
+    await expect(
+      page.locator('a[href="mailto:john.personal@test.com"]')
+    ).not.toBeVisible();
+
     // Other emails should still be there
-    await expect(page.locator('a[href="mailto:john.work@test.com"]')).toBeVisible();
-    await expect(page.locator('a[href="mailto:john.new@test.com"]')).toBeVisible();
+    await expect(
+      page.locator('a[href="mailto:john.work@test.com"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('a[href="mailto:john.new@test.com"]')
+    ).toBeVisible();
   });
 
   test('should update contact by modifying phone numbers', async () => {
@@ -144,8 +172,12 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.waitForSelector('[role="dialog"]');
 
     // Remove existing phone
-    const phoneBadge = page.locator('[data-testid="badge"]:has-text("+0987654321")');
-    const removeButton = phoneBadge.locator('button:has([data-testid*="x"], svg)');
+    const phoneBadge = page.locator(
+      '[data-testid="badge"]:has-text("+0987654321")'
+    );
+    const removeButton = phoneBadge.locator(
+      'button:has([data-testid*="x"], svg)'
+    );
     await removeButton.click();
 
     // Add new phone
@@ -171,15 +203,21 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.waitForSelector('[role="dialog"]');
 
     // Remove existing meeting
-    const meetingBadge = page.locator('[data-testid="badge"]:has-text("teams-meeting-456")');
-    const removeButton = meetingBadge.locator('button:has([data-testid*="x"], svg)');
+    const meetingBadge = page.locator(
+      '[data-testid="badge"]:has-text("teams-meeting-456")'
+    );
+    const removeButton = meetingBadge.locator(
+      'button:has([data-testid*="x"], svg)'
+    );
     await removeButton.click();
 
     // Add new meeting
     await page.selectOption('select:near(input[id="meeting"])', 'google_meet');
     const meetingInput = page.locator('input[id="meeting"]');
     await meetingInput.fill('meet.google.com/new-meeting');
-    await page.click('button:near(input[id="meeting"]):has([data-testid*="video"], svg)');
+    await page.click(
+      'button:near(input[id="meeting"]):has([data-testid*="video"], svg)'
+    );
 
     // Submit changes
     await page.click('button:has-text("Save Changes")');
@@ -187,7 +225,9 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
 
     // Verify meeting changes
     await expect(page.locator('text="teams-meeting-456"')).not.toBeVisible();
-    await expect(page.locator('text="meet.google.com/new-meeting"')).toBeVisible();
+    await expect(
+      page.locator('text="meet.google.com/new-meeting"')
+    ).toBeVisible();
     await expect(page.locator('text="123-456-789"')).toBeVisible(); // Original should remain
   });
 
@@ -197,7 +237,7 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
 
     // Verify primary indicators are shown
     const primaryBadges = page.locator('text="Primary"');
-    
+
     // Should have exactly 3 primary badges (email, phone, meeting)
     await expect(primaryBadges).toHaveCount(3);
 
@@ -227,15 +267,19 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     // Try to add invalid email
     const emailInput = page.locator('input[id="email"]');
     await emailInput.fill('invalid-email-format');
-    
-    const addEmailBtn = page.locator('button:has-text("Add"):near(input[id="email"])');
+
+    const addEmailBtn = page.locator(
+      'button:has-text("Add"):near(input[id="email"])'
+    );
     await expect(addEmailBtn).toBeDisabled();
 
     // Try to add invalid phone
     const phoneInput = page.locator('input[id="phone"]');
     await phoneInput.fill('invalid-phone');
-    
-    const addPhoneBtn = page.locator('button:has-text("Add"):near(input[id="phone"])');
+
+    const addPhoneBtn = page.locator(
+      'button:has-text("Add"):near(input[id="phone"])'
+    );
     await expect(addPhoneBtn).toBeDisabled();
 
     // Valid formats should enable buttons
@@ -258,15 +302,19 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     // Try to add existing email
     const emailInput = page.locator('input[id="email"]');
     await emailInput.fill('john.work@test.com'); // This already exists
-    
-    const addEmailBtn = page.locator('button:has-text("Add"):near(input[id="email"])');
+
+    const addEmailBtn = page.locator(
+      'button:has-text("Add"):near(input[id="email"])'
+    );
     await expect(addEmailBtn).toBeDisabled();
 
     // Try to add existing phone
     const phoneInput = page.locator('input[id="phone"]');
     await phoneInput.fill('+1234567890'); // This already exists
-    
-    const addPhoneBtn = page.locator('button:has-text("Add"):near(input[id="phone"])');
+
+    const addPhoneBtn = page.locator(
+      'button:has-text("Add"):near(input[id="phone"])'
+    );
     await expect(addPhoneBtn).toBeDisabled();
   });
 
@@ -280,7 +328,7 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     // Remove all existing emails
     const emailBadges = page.locator('[data-testid="badge"]:has-text("@")');
     const emailCount = await emailBadges.count();
-    
+
     for (let i = 0; i < emailCount; i++) {
       const badge = emailBadges.nth(0); // Always remove the first one
       const removeBtn = badge.locator('button:has([data-testid*="x"], svg)');
@@ -301,8 +349,12 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.waitForTimeout(2000);
 
     // Verify old emails are gone and new ones are present
-    await expect(page.locator('a[href="mailto:john.work@test.com"]')).not.toBeVisible();
-    await expect(page.locator('a[href="mailto:john.new@test.com"]')).not.toBeVisible();
+    await expect(
+      page.locator('a[href="mailto:john.work@test.com"]')
+    ).not.toBeVisible();
+    await expect(
+      page.locator('a[href="mailto:john.new@test.com"]')
+    ).not.toBeVisible();
     await expect(page.locator('a[href="mailto:new1@test.com"]')).toBeVisible();
     await expect(page.locator('a[href="mailto:new2@test.com"]')).toBeVisible();
   });
@@ -346,12 +398,14 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     // Simulate quick successive submissions
     const saveButton = page.locator('button:has-text("Save Changes")');
     await saveButton.click();
-    
+
     // Wait for first save to complete
     await page.waitForTimeout(1000);
 
     // Verify no errors and contact is properly updated
-    await expect(page.locator('a[href="mailto:concurrent@test.com"]')).toBeVisible();
+    await expect(
+      page.locator('a[href="mailto:concurrent@test.com"]')
+    ).toBeVisible();
   });
 
   test('should rollback changes on API failure', async () => {
@@ -375,8 +429,12 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.waitForTimeout(500);
 
     // Verify no changes were applied
-    await expect(page.locator('a[href^="mailto:"]')).toHaveCount(originalEmailCount);
-    await expect(page.locator('a[href="mailto:rollback@test.com"]')).not.toBeVisible();
+    await expect(page.locator('a[href^="mailto:"]')).toHaveCount(
+      originalEmailCount
+    );
+    await expect(
+      page.locator('a[href="mailto:rollback@test.com"]')
+    ).not.toBeVisible();
   });
 
   test('should clean up test data', async () => {
@@ -385,9 +443,11 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
     await page.waitForLoadState('networkidle');
 
     await page.click('button:has-text("Delete")');
-    
+
     // Confirm deletion
-    await page.click('button:has-text("Confirm"), button:has-text("Yes"), button:has-text("Delete")');
+    await page.click(
+      'button:has-text("Confirm"), button:has-text("Yes"), button:has-text("Delete")'
+    );
     await page.waitForTimeout(1000);
 
     // Verify contact is gone

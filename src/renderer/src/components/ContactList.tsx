@@ -1,6 +1,6 @@
 /* eslint-disable max-lines-per-function, complexity */
 import React from 'react';
-import { Link } from 'react-router';
+import { Link } from 'react-router-dom';
 import {
   FaTrash,
   FaEdit,
@@ -10,7 +10,7 @@ import {
   FaVideo,
 } from 'react-icons/fa';
 import { Contact } from '../types/contacts';
-import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
+import { useDeleteConfirmation, useTranslation } from '../hooks';
 
 interface ContactListProps {
   contacts?: Contact[];
@@ -28,14 +28,29 @@ const ContactList: React.FC<ContactListProps> = ({
   onEditContact,
 }) => {
   const confirmDelete = useDeleteConfirmation();
+  const { tContacts, tCommon } = useTranslation();
 
   const getDisplayName = (contact: Contact): string => {
     // Prefer displayName (from entity.name) over firstName/lastName
-    if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
+    if (
+      contact.displayName &&
+      contact.displayName !== tContacts('unnamedContact')
+    ) {
       return contact.displayName;
     }
     // Fallback to firstName/lastName
-    return `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
+    const fullName =
+      `${contact.firstName || ''} ${contact.lastName || ''}`.trim();
+    if (fullName) return fullName;
+
+    // Fallback to primary email
+    const primaryEmail =
+      contact.emails?.find((e) => e.isPrimary)?.email ||
+      contact.emails?.[0]?.email ||
+      contact.email;
+    if (primaryEmail) return primaryEmail;
+
+    return tContacts('unnamedContact');
   };
 
   const handleDeleteClick = (contact: Contact) => {
@@ -51,7 +66,7 @@ const ContactList: React.FC<ContactListProps> = ({
   if (!contacts || contacts.length === 0) {
     return (
       <div className="flex h-48 flex-col items-center justify-center rounded-md border border-dashed p-8 text-center">
-        <p className="text-muted-foreground">No contacts found</p>
+        <p className="text-muted-foreground">{tCommon('noContactsFound')}</p>
       </div>
     );
   }
@@ -138,7 +153,7 @@ const ContactList: React.FC<ContactListProps> = ({
                     )}
                     {contact.phones.some((p) => p.isWhatsapp) && (
                       <span className="px-2 py-0.5 text-xs bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-200 rounded-full">
-                        WhatsApp
+                        {tCommon('whatsApp')}
                       </span>
                     )}
                   </div>
@@ -186,7 +201,7 @@ const ContactList: React.FC<ContactListProps> = ({
                   className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
                 >
                   <FaEdit className="mr-1.5 h-3.5 w-3.5" />
-                  Edit
+                  {tCommon('edit')}
                 </button>
               ) : (
                 <Link
@@ -194,7 +209,7 @@ const ContactList: React.FC<ContactListProps> = ({
                   className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
                 >
                   <FaEdit className="mr-1.5 h-3.5 w-3.5" />
-                  Edit
+                  {tCommon('edit')}
                 </Link>
               )}
               <Link
@@ -202,7 +217,7 @@ const ContactList: React.FC<ContactListProps> = ({
                 className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
               >
                 <FaStickyNote className="mr-1.5 h-3.5 w-3.5" />
-                Notes
+                {tCommon('notes')}
               </Link>
               {onDeleteContact && (
                 <button
@@ -213,7 +228,7 @@ const ContactList: React.FC<ContactListProps> = ({
                   }}
                 >
                   <FaTrash className="mr-1.5 h-3.5 w-3.5" />
-                  Delete
+                  {tCommon('delete')}
                 </button>
               )}
             </div>

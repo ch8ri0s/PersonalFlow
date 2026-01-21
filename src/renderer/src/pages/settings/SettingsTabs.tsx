@@ -12,7 +12,7 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
-import useTranslation from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 import { changeLanguage } from '../../i18n';
 
 // Import panels
@@ -36,7 +36,7 @@ interface SettingsTabsProps {
   integrationActions: any;
 }
 
-// eslint-disable-next-line max-lines-per-function
+ 
 export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   activeTab,
   onTabChange,
@@ -61,18 +61,31 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   ];
 
   return (
-    <Tabs value={activeTab} onValueChange={onTabChange} className="w-full">
-      <TabsList className="grid w-full grid-cols-6">
+    <Tabs
+      value={activeTab}
+      onValueChange={onTabChange}
+      className="w-full"
+      data-testid="page-settings-tabs-container"
+    >
+      <TabsList
+        className="grid w-full grid-cols-6"
+        data-testid="page-settings-tabs-list"
+      >
         {tabs.map(({ id, label, icon: Icon }) => (
-          <TabsTrigger key={id} value={id} className="flex items-center gap-2">
+          <TabsTrigger
+            key={id}
+            value={id}
+            className="flex items-center gap-2"
+            data-testid={`page-settings-tab-${id}`}
+          >
             <Icon className="h-4 w-4" />
             <span className="hidden sm:inline">{label}</span>
           </TabsTrigger>
         ))}
       </TabsList>
 
-      <div className="mt-6">
-        <TabsContent value="general">
+      <div className="mt-6" data-testid="page-settings-tabs-content">
+        <TabsContent value="general" data-testid="page-settings-general-panel">
           <GeneralSettingsPanel
             settings={settings}
             onSettingsChange={(changes) => {
@@ -87,7 +100,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           />
         </TabsContent>
 
-        <TabsContent value="privacy">
+        <TabsContent value="privacy" data-testid="page-settings-privacy-panel">
           <PrivacySettingsPanel
             settings={settings}
             onSettingsChange={(changes) => {
@@ -118,7 +131,10 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           />
         </TabsContent>
 
-        <TabsContent value="integrations">
+        <TabsContent
+          value="integrations"
+          data-testid="page-settings-integrations-panel"
+        >
           <IntegrationsPanel
             services={integrationServices}
             actions={integrationActions}
@@ -126,11 +142,14 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           />
         </TabsContent>
 
-        <TabsContent value="analytics">
+        <TabsContent
+          value="analytics"
+          data-testid="page-settings-analytics-panel"
+        >
           <ConnectorAnalyticsDashboard />
         </TabsContent>
 
-        <TabsContent value="ai">
+        <TabsContent value="ai" data-testid="page-settings-ai-panel">
           <AISettingsPanel
             settings={settings}
             onSettingsChange={(changes) => {
@@ -143,7 +162,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           />
         </TabsContent>
 
-        <TabsContent value="sync">
+        <TabsContent value="sync" data-testid="page-settings-sync-panel">
           <SyncSettingsPanel />
         </TabsContent>
       </div>

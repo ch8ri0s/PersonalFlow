@@ -1,20 +1,46 @@
-import { vi } from 'vitest';
-import { IpcMain } from 'electron';
-import { registerSystemHandlers } from '../../../src/electron/handlers/systemHandlers';
-
-// Minimal harness to call the handler via ipcMain.handle mock would be extensive;
-// here we validate the Zod schema behavior indirectly by calling the handler factory would require integration.
-// This test ensures the handler registration doesn't throw and simulates a bad payload rejection at wrapper level if invoked.
+import { vi, describe, test, expect, beforeEach } from 'vitest';
+import { registerSystemHandlers } from '../../../src/electron/handlers/migrated/systemHandlers';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import type { Services } from '../../../src/types/serviceManager';
 
 describe('System settings handler validation', () => {
-  test('registerSystemHandlers completes without error', () => {
-    const ipcMainMock = { handle: vi.fn() } as unknown as IpcMain;
-    const services: any = {
-      settingsService: {
+  let factory: IPCHandlerFactory;
+  let mockServices: Services;
+  let registeredHandlers: Map<string, any>;
+
+  beforeEach(() => {
+    // Create a mock factory that stores handlers
+    registeredHandlers = new Map();
+
+    factory = {
+      register: vi.fn((config) => {
+        registeredHandlers.set(config.channel, config);
+      }),
+      handle: vi.fn(),
+      unregister: vi.fn(),
+      unregisterAll: vi.fn(),
+      getMetrics: vi.fn(),
+      resetMetrics: vi.fn(),
+    } as any;
+
+    // Create mock services
+    mockServices = {
+      kgSettingsService: {
+        getSettings: vi.fn(),
         saveSettings: vi.fn().mockResolvedValue({ success: true }),
       },
-      db: { resetDatabase: vi.fn() },
-    };
-    expect(() => registerSystemHandlers(ipcMainMock, services)).not.toThrow();
+      db: {
+        resetDatabase: vi.fn().mockResolvedValue({ success: true }),
+      },
+    } as any;
+  });
+
+  test('registerSystemHandlers completes without error', () => {
+    expect(() => registerSystemHandlers(factory, mockServices)).not.toThrow();
+  });
+
+  test('registers system handlers', () => {
+    registerSystemHandlers(factory, mockServices);
+    expect(factory.register).toHaveBeenCalled();
   });
 });

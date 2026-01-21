@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { WorkflowService } from '../../src/services/kg/WorkflowService';
 import { ValidationService } from '../../src/services/kg/ValidationService';
 

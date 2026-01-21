@@ -18,13 +18,36 @@ import type { ConnectorConfig } from './types';
  *   const result = await connectorRegistry.validateConfig(config);
  * }
  */
-export function isValidConnectorConfig(value: unknown): value is ConnectorConfig {
+export function isValidConnectorConfig(
+  value: unknown
+): value is ConnectorConfig {
   if (!value || typeof value !== 'object') return false;
 
   const config = value as any;
 
-  // Required fields
-  if (typeof config.connectorName !== 'string' || config.connectorName.length === 0) {
+  if (!isValidRequiredFields(config)) {
+    return false;
+  }
+
+  if (!isValidCredentials(config.credentials)) {
+    return false;
+  }
+
+  if (!isValidOptionalFields(config)) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Validate required fields
+ */
+function isValidRequiredFields(config: any): boolean {
+  if (
+    typeof config.connectorName !== 'string' ||
+    config.connectorName.length === 0
+  ) {
     return false;
   }
 
@@ -32,19 +55,33 @@ export function isValidConnectorConfig(value: unknown): value is ConnectorConfig
     return false;
   }
 
-  // Credentials must be Record<string, string>
-  for (const key in config.credentials) {
-    if (typeof config.credentials[key] !== 'string') {
+  return true;
+}
+
+/**
+ * Validate credentials are all strings
+ */
+function isValidCredentials(credentials: any): boolean {
+  for (const key in credentials) {
+    if (typeof credentials[key] !== 'string') {
       return false;
     }
   }
+  return true;
+}
 
-  // Optional fields
+/**
+ * Validate optional fields
+ */
+function isValidOptionalFields(config: any): boolean {
   if (config.settings !== undefined && typeof config.settings !== 'object') {
     return false;
   }
 
-  if (config.integrationId !== undefined && typeof config.integrationId !== 'string') {
+  if (
+    config.integrationId !== undefined &&
+    typeof config.integrationId !== 'string'
+  ) {
     return false;
   }
 

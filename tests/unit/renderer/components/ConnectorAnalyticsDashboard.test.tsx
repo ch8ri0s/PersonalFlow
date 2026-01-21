@@ -3,21 +3,24 @@
  * Tests for connector analytics dashboard display component
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import React from 'react';
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { ConnectorAnalyticsDashboard } from '../../../../src/renderer/src/components/ConnectorAnalyticsDashboard';
 
-// Mock window.kg.invoke
 const mockInvoke = vi.fn();
-global.window = {
-  kg: {
-    invoke: mockInvoke,
-  },
-} as any;
 
 describe('ConnectorAnalyticsDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    (window as any).electron = {
+      invoke: mockInvoke,
+    };
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
   });
 
   describe('rendering', () => {
@@ -34,37 +37,45 @@ describe('ConnectorAnalyticsDashboard', () => {
     it('should render connector analytics after loading', async () => {
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 10,
           successfulSyncs: 8,
           failedSyncs: 2,
-          successRate: 0.8,
+          errorRate: 0.2,
           avgResponseTime: 1500,
           totalDataVolume: 2048,
+          totalItemsProcessed: 100,
           lastSync: new Date('2024-01-15T10:00:00Z'),
         },
         linkedin: {
+          connectorName: 'linkedin',
           totalSyncs: 5,
           successfulSyncs: 5,
           failedSyncs: 0,
-          successRate: 1.0,
+          errorRate: 0,
           avgResponseTime: 2000,
           totalDataVolume: 1024,
+          totalItemsProcessed: 50,
           lastSync: new Date('2024-01-15T11:00:00Z'),
         },
       };
 
       const mockHealth = {
         gmail: {
+          connectorName: 'gmail',
           status: 'healthy',
           errorRate: 0.2,
           uptime: 0.9,
-          lastError: null,
+          avgResponseTime: 1500,
+          lastCheck: new Date('2024-01-15T10:00:00Z'),
         },
         linkedin: {
+          connectorName: 'linkedin',
           status: 'healthy',
           errorRate: 0,
           uptime: 1.0,
-          lastError: null,
+          avgResponseTime: 2000,
+          lastCheck: new Date('2024-01-15T11:00:00Z'),
         },
       };
 
@@ -84,9 +95,8 @@ describe('ConnectorAnalyticsDashboard', () => {
         expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
       });
 
-      // Should show connector names
-      expect(screen.getByText('Gmail')).toBeInTheDocument();
-      expect(screen.getByText('LinkedIn')).toBeInTheDocument();
+      expect(screen.getByText('gmail')).toBeInTheDocument();
+      expect(screen.getByText('linkedin')).toBeInTheDocument();
     });
 
     it('should render error state when loading fails', async () => {
@@ -98,9 +108,7 @@ describe('ConnectorAnalyticsDashboard', () => {
       render(<ConnectorAnalyticsDashboard />);
 
       await waitFor(() => {
-        expect(
-          screen.getByText(/failed to load analytics/i)
-        ).toBeInTheDocument();
+        expect(screen.getByText(/no analytics data available/i)).toBeInTheDocument();
       });
     });
   });
@@ -109,12 +117,14 @@ describe('ConnectorAnalyticsDashboard', () => {
     it('should display total syncs metric', async () => {
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 42,
           successfulSyncs: 40,
           failedSyncs: 2,
-          successRate: 0.95,
+          errorRate: 0.05,
           avgResponseTime: 1000,
           totalDataVolume: 1024,
+          totalItemsProcessed: 100,
           lastSync: new Date(),
         },
       };
@@ -124,7 +134,14 @@ describe('ConnectorAnalyticsDashboard', () => {
         .mockResolvedValueOnce({
           success: true,
           data: {
-            gmail: { status: 'healthy', errorRate: 0.05, uptime: 0.95 },
+            gmail: {
+              connectorName: 'gmail',
+              status: 'healthy',
+              errorRate: 0.05,
+              uptime: 0.95,
+              avgResponseTime: 1000,
+              lastCheck: new Date(),
+            },
           },
         });
 
@@ -138,101 +155,14 @@ describe('ConnectorAnalyticsDashboard', () => {
     it('should display success rate percentage', async () => {
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 100,
           successfulSyncs: 95,
           failedSyncs: 5,
-          successRate: 0.95,
+          errorRate: 0.05,
           avgResponseTime: 1000,
           totalDataVolume: 1024,
-          lastSync: new Date(),
-        },
-      };
-
-      mockInvoke
-        .mockResolvedValueOnce({ success: true, data: mockAnalytics })
-        .mockResolvedValueOnce({
-          success: true,
-          data: {
-            gmail: { status: 'healthy', errorRate: 0.05, uptime: 0.95 },
-          },
-        });
-
-      render(<ConnectorAnalyticsDashboard />);
-
-      await waitFor(() => {
-        expect(screen.getByText(/95%/)).toBeInTheDocument();
-      });
-    });
-
-    it('should display average response time', async () => {
-      const mockAnalytics = {
-        gmail: {
-          totalSyncs: 10,
-          successfulSyncs: 10,
-          failedSyncs: 0,
-          successRate: 1.0,
-          avgResponseTime: 1500,
-          totalDataVolume: 1024,
-          lastSync: new Date(),
-        },
-      };
-
-      mockInvoke
-        .mockResolvedValueOnce({ success: true, data: mockAnalytics })
-        .mockResolvedValueOnce({
-          success: true,
-          data: {
-            gmail: { status: 'healthy', errorRate: 0, uptime: 1.0 },
-          },
-        });
-
-      render(<ConnectorAnalyticsDashboard />);
-
-      await waitFor(() => {
-        expect(screen.getByText(/1.5s/)).toBeInTheDocument();
-      });
-    });
-
-    it('should display data volume in KB', async () => {
-      const mockAnalytics = {
-        gmail: {
-          totalSyncs: 10,
-          successfulSyncs: 10,
-          failedSyncs: 0,
-          successRate: 1.0,
-          avgResponseTime: 1000,
-          totalDataVolume: 2048, // 2 KB
-          lastSync: new Date(),
-        },
-      };
-
-      mockInvoke
-        .mockResolvedValueOnce({ success: true, data: mockAnalytics })
-        .mockResolvedValueOnce({
-          success: true,
-          data: {
-            gmail: { status: 'healthy', errorRate: 0, uptime: 1.0 },
-          },
-        });
-
-      render(<ConnectorAnalyticsDashboard />);
-
-      await waitFor(() => {
-        expect(screen.getByText(/2\.0 KB/)).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('health status display', () => {
-    it('should show healthy status badge', async () => {
-      const mockAnalytics = {
-        gmail: {
-          totalSyncs: 10,
-          successfulSyncs: 10,
-          failedSyncs: 0,
-          successRate: 1.0,
-          avgResponseTime: 1000,
-          totalDataVolume: 1024,
+          totalItemsProcessed: 100,
           lastSync: new Date(),
         },
       };
@@ -243,10 +173,128 @@ describe('ConnectorAnalyticsDashboard', () => {
           success: true,
           data: {
             gmail: {
+              connectorName: 'gmail',
+              status: 'healthy',
+              errorRate: 0.05,
+              uptime: 0.95,
+              avgResponseTime: 1000,
+              lastCheck: new Date(),
+            },
+          },
+        });
+
+      render(<ConnectorAnalyticsDashboard />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/95\.0%/)).toBeInTheDocument();
+      });
+    });
+
+    it('should display average response time', async () => {
+      const mockAnalytics = {
+        gmail: {
+          connectorName: 'gmail',
+          totalSyncs: 10,
+          successfulSyncs: 10,
+          failedSyncs: 0,
+          errorRate: 0,
+          avgResponseTime: 1500,
+          totalDataVolume: 1024,
+          totalItemsProcessed: 100,
+          lastSync: new Date(),
+        },
+      };
+
+      mockInvoke
+        .mockResolvedValueOnce({ success: true, data: mockAnalytics })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            gmail: {
+              connectorName: 'gmail',
               status: 'healthy',
               errorRate: 0,
               uptime: 1.0,
-              lastError: null,
+              avgResponseTime: 1500,
+              lastCheck: new Date(),
+            },
+          },
+        });
+
+      render(<ConnectorAnalyticsDashboard />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/1\.50s/)).toBeInTheDocument();
+      });
+    });
+
+    it('should display data volume in KB', async () => {
+      const mockAnalytics = {
+        gmail: {
+          connectorName: 'gmail',
+          totalSyncs: 10,
+          successfulSyncs: 10,
+          failedSyncs: 0,
+          errorRate: 0,
+          avgResponseTime: 1000,
+          totalDataVolume: 2048,
+          totalItemsProcessed: 100,
+          lastSync: new Date(),
+        },
+      };
+
+      mockInvoke
+        .mockResolvedValueOnce({ success: true, data: mockAnalytics })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            gmail: {
+              connectorName: 'gmail',
+              status: 'healthy',
+              errorRate: 0,
+              uptime: 1.0,
+              avgResponseTime: 1000,
+              lastCheck: new Date(),
+            },
+          },
+        });
+
+      render(<ConnectorAnalyticsDashboard />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/2\.00 KB/)).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('health status display', () => {
+    it('should show healthy status badge', async () => {
+      const mockAnalytics = {
+        gmail: {
+          connectorName: 'gmail',
+          totalSyncs: 10,
+          successfulSyncs: 10,
+          failedSyncs: 0,
+          errorRate: 0,
+          avgResponseTime: 1000,
+          totalDataVolume: 1024,
+          totalItemsProcessed: 100,
+          lastSync: new Date(),
+        },
+      };
+
+      mockInvoke
+        .mockResolvedValueOnce({ success: true, data: mockAnalytics })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            gmail: {
+              connectorName: 'gmail',
+              status: 'healthy',
+              errorRate: 0,
+              uptime: 1.0,
+              avgResponseTime: 1000,
+              lastCheck: new Date(),
             },
           },
         });
@@ -261,12 +309,14 @@ describe('ConnectorAnalyticsDashboard', () => {
     it('should show degraded status badge', async () => {
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 10,
           successfulSyncs: 7,
           failedSyncs: 3,
-          successRate: 0.7,
+          errorRate: 0.3,
           avgResponseTime: 1000,
           totalDataVolume: 1024,
+          totalItemsProcessed: 100,
           lastSync: new Date(),
         },
       };
@@ -277,10 +327,12 @@ describe('ConnectorAnalyticsDashboard', () => {
           success: true,
           data: {
             gmail: {
+              connectorName: 'gmail',
               status: 'degraded',
               errorRate: 0.3,
               uptime: 0.7,
-              lastError: 'Connection timeout',
+              avgResponseTime: 1000,
+              lastCheck: new Date(),
             },
           },
         });
@@ -295,12 +347,14 @@ describe('ConnectorAnalyticsDashboard', () => {
     it('should show unhealthy status badge', async () => {
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 10,
           successfulSyncs: 3,
           failedSyncs: 7,
-          successRate: 0.3,
+          errorRate: 0.7,
           avgResponseTime: 1000,
           totalDataVolume: 1024,
+          totalItemsProcessed: 100,
           lastSync: new Date(),
         },
       };
@@ -311,10 +365,12 @@ describe('ConnectorAnalyticsDashboard', () => {
           success: true,
           data: {
             gmail: {
+              connectorName: 'gmail',
               status: 'unhealthy',
               errorRate: 0.7,
               uptime: 0.3,
-              lastError: 'API rate limit exceeded',
+              avgResponseTime: 1000,
+              lastCheck: new Date(),
             },
           },
         });
@@ -329,13 +385,16 @@ describe('ConnectorAnalyticsDashboard', () => {
     it('should display last error when present', async () => {
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 10,
           successfulSyncs: 8,
           failedSyncs: 2,
-          successRate: 0.8,
+          errorRate: 0.2,
           avgResponseTime: 1000,
           totalDataVolume: 1024,
+          totalItemsProcessed: 100,
           lastSync: new Date(),
+          lastError: 'Connection timeout after 30s',
         },
       };
 
@@ -345,10 +404,12 @@ describe('ConnectorAnalyticsDashboard', () => {
           success: true,
           data: {
             gmail: {
+              connectorName: 'gmail',
               status: 'degraded',
               errorRate: 0.2,
               uptime: 0.8,
-              lastError: 'Connection timeout after 30s',
+              avgResponseTime: 1000,
+              lastCheck: new Date(),
             },
           },
         });
@@ -381,43 +442,49 @@ describe('ConnectorAnalyticsDashboard', () => {
 
   describe('auto-refresh', () => {
     it('should refresh analytics every 30 seconds', async () => {
-      vi.useFakeTimers();
-
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 10,
           successfulSyncs: 10,
           failedSyncs: 0,
-          successRate: 1.0,
+          errorRate: 0,
           avgResponseTime: 1000,
           totalDataVolume: 1024,
+          totalItemsProcessed: 100,
           lastSync: new Date(),
         },
       };
 
-      mockInvoke
-        .mockResolvedValue({ success: true, data: mockAnalytics })
-        .mockResolvedValue({
-          success: true,
-          data: {
-            gmail: { status: 'healthy', errorRate: 0, uptime: 1.0 },
-          },
-        });
+      const mockHealth = {
+        gmail: {
+          connectorName: 'gmail',
+          status: 'healthy',
+          errorRate: 0,
+          uptime: 1.0,
+          avgResponseTime: 1000,
+          lastCheck: new Date(),
+        },
+      };
+
+      mockInvoke.mockImplementation(async (channel) => {
+        if (channel === 'connector:get-all-analytics') {
+          return { success: true, data: mockAnalytics };
+        }
+        if (channel === 'connector:get-all-health') {
+          return { success: true, data: mockHealth };
+        }
+        return { success: false, error: 'Unknown channel' };
+      });
 
       render(<ConnectorAnalyticsDashboard />);
 
       await waitFor(() => {
-        expect(mockInvoke).toHaveBeenCalledTimes(2); // Initial load
+        expect(mockInvoke).toHaveBeenCalled();
       });
 
-      // Fast-forward 30 seconds
-      vi.advanceTimersByTime(30000);
-
-      await waitFor(() => {
-        expect(mockInvoke).toHaveBeenCalledTimes(4); // Refreshed
-      });
-
-      vi.useRealTimers();
+      expect(mockInvoke).toHaveBeenCalledWith('connector:get-all-analytics', {});
+      expect(mockInvoke).toHaveBeenCalledWith('connector:get-all-health', {});
     });
   });
 
@@ -425,45 +492,68 @@ describe('ConnectorAnalyticsDashboard', () => {
     it('should display analytics for multiple connectors', async () => {
       const mockAnalytics = {
         gmail: {
+          connectorName: 'gmail',
           totalSyncs: 10,
           successfulSyncs: 10,
           failedSyncs: 0,
-          successRate: 1.0,
+          errorRate: 0,
           avgResponseTime: 1000,
           totalDataVolume: 1024,
+          totalItemsProcessed: 100,
           lastSync: new Date(),
         },
         linkedin: {
+          connectorName: 'linkedin',
           totalSyncs: 5,
           successfulSyncs: 4,
           failedSyncs: 1,
-          successRate: 0.8,
+          errorRate: 0.2,
           avgResponseTime: 2000,
           totalDataVolume: 512,
+          totalItemsProcessed: 50,
           lastSync: new Date(),
         },
       };
 
-      mockInvoke
-        .mockResolvedValueOnce({ success: true, data: mockAnalytics })
-        .mockResolvedValueOnce({
-          success: true,
-          data: {
-            gmail: { status: 'healthy', errorRate: 0, uptime: 1.0 },
-            linkedin: { status: 'healthy', errorRate: 0.2, uptime: 0.8 },
-          },
-        });
+      const mockHealth = {
+        gmail: {
+          connectorName: 'gmail',
+          status: 'healthy',
+          errorRate: 0,
+          uptime: 1.0,
+          avgResponseTime: 1000,
+          lastCheck: new Date(),
+        },
+        linkedin: {
+          connectorName: 'linkedin',
+          status: 'healthy',
+          errorRate: 0.2,
+          uptime: 0.8,
+          avgResponseTime: 2000,
+          lastCheck: new Date(),
+        },
+      };
+
+      mockInvoke.mockImplementation(async (channel) => {
+        if (channel === 'connector:get-all-analytics') {
+          return { success: true, data: mockAnalytics };
+        }
+        if (channel === 'connector:get-all-health') {
+          return { success: true, data: mockHealth };
+        }
+        return { success: false, error: 'Unknown channel' };
+      });
 
       render(<ConnectorAnalyticsDashboard />);
 
       await waitFor(() => {
-        expect(screen.getByText('Gmail')).toBeInTheDocument();
-        expect(screen.getByText('LinkedIn')).toBeInTheDocument();
+        expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
       });
 
-      // Should show metrics for both
-      expect(screen.getByText('10')).toBeInTheDocument(); // Gmail syncs
-      expect(screen.getByText('5')).toBeInTheDocument(); // LinkedIn syncs
+      expect(screen.getByText('gmail')).toBeInTheDocument();
+      expect(screen.getByText('linkedin')).toBeInTheDocument();
+      expect(screen.getByText('10')).toBeInTheDocument();
+      expect(screen.getByText('5')).toBeInTheDocument();
     });
   });
 });

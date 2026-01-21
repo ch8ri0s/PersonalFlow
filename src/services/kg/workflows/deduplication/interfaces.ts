@@ -335,3 +335,114 @@ export function validateSimilarityScore(
 export function isValidMatchType(value: string): value is MatchType {
   return ['exact', 'high', 'medium', 'llm_verified'].includes(value);
 }
+
+// ============================================================================
+// Hash-Based Deduplication Types (Golden Record Feature)
+// ============================================================================
+
+/**
+ * Collection of hash-based deduplication keys for a contact
+ *
+ * Stored in entities.properties.dedupe_keys for O(1) exact-match detection.
+ * Uses SHA-256 truncated to 16 hex characters.
+ *
+ * @see FR-001 through FR-012 in spec.md
+ */
+export interface DedupeKeySet {
+  /**
+   * Primary composite key: hash of primary email + primary phone
+   * Format: SHA-256 truncated to 16 hex characters
+   * Used for exact-match detection
+   */
+  primary_key: string;
+
+  /**
+   * Individual email hashes for partial matching
+   * One hash per email address the contact has
+   */
+  email_keys: string[];
+
+  /**
+   * Individual phone hashes for partial matching
+   * One hash per phone number the contact has
+   */
+  phone_keys: string[];
+
+  /**
+   * Timestamp when keys were last generated
+   * Used for cache invalidation and debugging
+   */
+  generated_at: string; // ISO8601
+}
+
+/**
+ * Type of dedupe key match found
+ */
+export type DedupeMatchType = 'exact' | 'email_only' | 'phone_only' | 'none';
+
+/**
+ * Result of a dedupe key lookup
+ */
+export interface DedupeMatchResult {
+  /**
+   * Type of match found
+   */
+  matchType: DedupeMatchType;
+
+  /**
+   * IDs of matching entities
+   */
+  matchedEntityIds: string[];
+
+  /**
+   * Confidence level (1.0 for exact match, 0.8 for partial)
+   */
+  confidence: number;
+
+  /**
+   * Which key type matched
+   */
+  matchedKeyType: 'primary' | 'email' | 'phone' | null;
+}
+
+/**
+ * Input for generating dedupe keys
+ */
+export interface GenerateKeysInput {
+  /** Primary email address (normalized) */
+  primaryEmail?: string;
+
+  /** Primary phone number (normalized) */
+  primaryPhone?: string;
+
+  /** All email addresses (normalized) */
+  allEmails?: string[];
+
+  /** All phone numbers (normalized) */
+  allPhones?: string[];
+}
+
+/**
+ * Input for finding matches by dedupe keys
+ */
+export interface FindMatchesInput {
+  /** Dedupe key set to search for */
+  keys: DedupeKeySet;
+
+  /** Entity ID to exclude from results (self) */
+  excludeEntityId?: string;
+
+  /** Limit results */
+  limit?: number;
+}
+
+/**
+ * Extended NormalizedEntity with optional dedupe keys
+ */
+export interface NormalizedEntityWithDedupeKeys extends NormalizedEntity {
+  /**
+   * Hash-based deduplication keys (optional for backward compatibility)
+   * Generated during preprocessing if emails/phones present
+   */
+  dedupeKeys?: DedupeKeySet;
+}

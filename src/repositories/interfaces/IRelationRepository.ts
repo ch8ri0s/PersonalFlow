@@ -42,7 +42,10 @@ export interface RelationCreateData extends Omit<RelationData, 'id'> {
   // All fields from RelationData except id
 }
 
-export interface RelationUpdateData extends Partial<Omit<RelationData, 'id' | 'from_entity_id' | 'to_entity_id'>> {
+export interface RelationUpdateData
+  extends Partial<
+    Omit<RelationData, 'id' | 'from_entity_id' | 'to_entity_id'>
+  > {
   // Partial update data, cannot change id or entity IDs
 }
 
@@ -56,36 +59,56 @@ export interface EntityWithRelations {
   related_entity_properties: Record<string, any>;
 }
 
-export interface IRelationRepository extends IRepository<Relation, RelationCreateData, RelationUpdateData> {
+export interface IRelationRepository
+  extends IRepository<Relation, RelationCreateData, RelationUpdateData> {
   /**
    * Find relations by entity ID (from or to)
    */
-  findByEntityId(entityId: string, options?: Omit<RelationSearchOptions, 'from_entity_id' | 'to_entity_id'>): Promise<Relation[]>;
+  findByEntityId(
+    entityId: string,
+    options?: Omit<RelationSearchOptions, 'from_entity_id' | 'to_entity_id'>
+  ): Promise<Relation[]>;
 
   /**
    * Find outgoing relations from an entity
    */
-  findFromEntity(fromEntityId: string, options?: Omit<RelationSearchOptions, 'from_entity_id'>): Promise<Relation[]>;
+  findFromEntity(
+    fromEntityId: string,
+    options?: Omit<RelationSearchOptions, 'from_entity_id'>
+  ): Promise<Relation[]>;
 
   /**
    * Find incoming relations to an entity
    */
-  findToEntity(toEntityId: string, options?: Omit<RelationSearchOptions, 'to_entity_id'>): Promise<Relation[]>;
+  findToEntity(
+    toEntityId: string,
+    options?: Omit<RelationSearchOptions, 'to_entity_id'>
+  ): Promise<Relation[]>;
 
   /**
    * Find relations between two entities
    */
-  findBetweenEntities(entityId1: string, entityId2: string, bidirectional?: boolean): Promise<Relation[]>;
+  findBetweenEntities(
+    entityId1: string,
+    entityId2: string,
+    bidirectional?: boolean
+  ): Promise<Relation[]>;
 
   /**
    * Find relations by type
    */
-  findByType(relationType: string, options?: Omit<RelationSearchOptions, 'relation_type'>): Promise<Relation[]>;
+  findByType(
+    relationType: string,
+    options?: Omit<RelationSearchOptions, 'relation_type'>
+  ): Promise<Relation[]>;
 
   /**
    * Find relations by types
    */
-  findByTypes(relationTypes: string[], options?: Omit<RelationSearchOptions, 'relation_types'>): Promise<Relation[]>;
+  findByTypes(
+    relationTypes: string[],
+    options?: Omit<RelationSearchOptions, 'relation_types'>
+  ): Promise<Relation[]>;
 
   /**
    * Search relations with filters
@@ -95,7 +118,11 @@ export interface IRelationRepository extends IRepository<Relation, RelationCreat
   /**
    * Get entity network (entity with all its relations and related entities)
    */
-  getEntityNetwork(entityId: string, depth?: number, relationTypes?: string[]): Promise<EntityWithRelations[]>;
+  getEntityNetwork(
+    entityId: string,
+    depth?: number,
+    relationTypes?: string[]
+  ): Promise<EntityWithRelations[]>;
 
   /**
    * Traverse relations from an entity
@@ -110,7 +137,11 @@ export interface IRelationRepository extends IRepository<Relation, RelationCreat
   /**
    * Find shortest path between two entities
    */
-  findShortestPath(fromEntityId: string, toEntityId: string, maxDepth?: number): Promise<Relation[] | null>;
+  findShortestPath(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number
+  ): Promise<Relation[] | null>;
 
   /**
    * Soft delete relation (set is_current = false)
@@ -150,10 +181,16 @@ export interface IRelationRepository extends IRepository<Relation, RelationCreat
   /**
    * Check if relation exists between entities
    */
-  existsBetween(fromEntityId: string, toEntityId: string, relationType?: string): Promise<boolean>;
+  existsBetween(
+    fromEntityId: string,
+    toEntityId: string,
+    relationType?: string
+  ): Promise<boolean>;
 
   /**
    * Validate relation data before creation/update
    */
-  validateRelation(data: RelationCreateData | RelationUpdateData): Promise<{ valid: boolean; errors: string[] }>;
+  validateRelation(
+    data: RelationCreateData | RelationUpdateData
+  ): Promise<{ valid: boolean; errors: string[] }>;
 }

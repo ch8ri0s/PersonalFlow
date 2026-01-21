@@ -1,5 +1,5 @@
 import React from 'react';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 interface CompanyAnalysis {
   financialHealth?: 'strong' | 'moderate' | 'weak';
@@ -10,6 +10,7 @@ interface CompanyStatsCardProps {
   analyzedCount: number;
   analyses: CompanyAnalysis[];
   industriesCount: number;
+  'data-testid'?: string;
 }
 
 const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
@@ -17,14 +18,20 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
   analyzedCount,
   analyses,
   industriesCount,
+  'data-testid': dataTestId,
 }) => {
   const { tCompanies } = useTranslation();
-  const strongHealthCount = analyses.filter((a) => a.financialHealth === 'strong').length;
+  const strongHealthCount = analyses.filter(
+    (a) => a.financialHealth === 'strong'
+  ).length;
 
   return (
-    <div className="flex-shrink-0 p-4 border-b border-border">
+    <div
+      data-testid={dataTestId || 'company-stats-card'}
+      className="flex-shrink-0 p-4 border-b border-border"
+    >
       <div className="grid grid-cols-4 gap-4">
-        <div className="text-center">
+        <div data-testid="company-stats-card-total" className="text-center">
           <div className="text-2xl font-bold text-foreground">
             {totalCompanies}
           </div>
@@ -32,7 +39,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
             {tCompanies('totalCompanies')}
           </div>
         </div>
-        <div className="text-center">
+        <div data-testid="company-stats-card-analyzed" className="text-center">
           <div className="text-2xl font-bold text-blue-primary">
             {analyzedCount}
           </div>
@@ -40,7 +47,7 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
             {tCompanies('analyzed')}
           </div>
         </div>
-        <div className="text-center">
+        <div data-testid="company-stats-card-strong" className="text-center">
           <div className="text-2xl font-bold text-green-600">
             {strongHealthCount}
           </div>
@@ -48,7 +55,10 @@ const CompanyStatsCard: React.FC<CompanyStatsCardProps> = ({
             {tCompanies('strongHealth')}
           </div>
         </div>
-        <div className="text-center">
+        <div
+          data-testid="company-stats-card-industries"
+          className="text-center"
+        >
           <div className="text-2xl font-bold text-blue-primary">
             {industriesCount}
           </div>

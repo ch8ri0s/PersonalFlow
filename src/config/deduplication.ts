@@ -26,7 +26,7 @@ export const CONTACT_FIELD_WEIGHTS = {
   phone: 0.25, // Phone is strong indicator
   first_name: 0.15, // Names can vary (nicknames)
   last_name: 0.15, // Last names are more stable
-  company: 0.10, // Company context helps
+  company: 0.1, // Company context helps
 };
 
 /**
@@ -36,9 +36,9 @@ export const CONTACT_FIELD_WEIGHTS = {
  * similarity scores for companies.
  */
 export const COMPANY_FIELD_WEIGHTS = {
-  domain: 0.50, // Domain is strongest indicator
-  name: 0.40, // Company name (normalized)
-  website: 0.10, // Full website URL
+  domain: 0.5, // Domain is strongest indicator
+  name: 0.4, // Company name (normalized)
+  website: 0.1, // Full website URL
 };
 
 /**
@@ -56,13 +56,13 @@ export const COMPANY_FIELD_WEIGHTS = {
  */
 export const DEDUPLICATION_THRESHOLDS = {
   /** Contact duplicate threshold */
-  contact: 0.80,
+  contact: 0.8,
 
   /** Company duplicate threshold (higher due to less data variance) */
   company: 0.85,
 
   /** Global fallback threshold */
-  default: 0.80,
+  default: 0.8,
 };
 
 /**
@@ -170,7 +170,7 @@ export const DEDUPLICATION_PRESETS = {
    * Use for: General deduplication, manual review
    */
   standard: {
-    contact: 0.80,
+    contact: 0.8,
     company: 0.85,
   },
 
@@ -179,7 +179,7 @@ export const DEDUPLICATION_PRESETS = {
    * Use for: Discovery, data cleanup, manual review
    */
   lenient: {
-    contact: 0.70,
+    contact: 0.7,
     company: 0.75,
   },
 
@@ -188,7 +188,7 @@ export const DEDUPLICATION_PRESETS = {
    * Use for: Data exploration, finding all possible matches
    */
   aggressive: {
-    contact: 0.60,
+    contact: 0.6,
     company: 0.65,
   },
 };
@@ -203,6 +203,7 @@ export function applyPreset(
   preset: keyof typeof DEDUPLICATION_PRESETS
 ): DeduplicationServiceConfig {
   const config = { ...DEFAULT_DEDUPLICATION_CONFIG };
+  // eslint-disable-next-line security/detect-object-injection
   const thresholds = DEDUPLICATION_PRESETS[preset];
 
   config.entityConfigs.Contact.defaultThreshold = thresholds.contact;

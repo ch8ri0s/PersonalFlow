@@ -9,8 +9,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { DatabaseService } from '../../src/types/services';
 import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import { ContactWorkflowOrchestrator } from '../../src/services/contact-simplified/ContactWorkflowOrchestrator';
 import { CompanyWorkflowOrchestrator } from '../../src/services/company/CompanyWorkflowOrchestrator';

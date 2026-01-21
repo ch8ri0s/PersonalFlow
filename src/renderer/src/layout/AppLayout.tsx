@@ -1,6 +1,6 @@
 import React, { useEffect, Suspense, lazy } from 'react';
-import { useLocation } from 'react-router';
-import { useTranslation } from '../hooks/useTranslation';
+import { useLocation } from 'react-router-dom';
+import { useTranslation } from '../hooks';
 import { Toaster } from 'react-hot-toast';
 
 // Essential components (loaded synchronously)
@@ -41,10 +41,10 @@ const UpdateNotification = lazy(() =>
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
-import { useAppState } from '../hooks/app/useAppState';
 
-// Context
-import { SidebarContext } from '../App';
+// Stores
+import { useUIStore } from '../stores';
+
 
 // Utils
 import { logger } from '../utils/logger';
@@ -73,17 +73,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Custom hooks
   const { isDarkMode, themeMode, setThemeMode } = useTheme();
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
-  const {
-    appState,
-    closeDrawer,
-    setDetailsSidebarOpen,
-    setEnhancementSidebarOpen,
-    setAiSidebarOpen,
-    toggleAiAssistant,
-    setAiAssistantOpen,
-    setAiAssistantWidth,
-    setShowGlobalAddModal,
-  } = useAppState();
+  // UI Store state and actions
+  const drawerOpen = useUIStore((state) => state.drawerOpen);
+  const selectedEntityId = useUIStore((state) => state.selectedEntityId);
+  const enhancementSidebarOpen = useUIStore((state) => state.enhancementSidebarOpen);
+  const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
+  const aiAssistantWidth = useUIStore((state) => state.aiAssistantWidth);
+  const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);
+
+  const closeDrawer = useUIStore((state) => state.closeDrawer);
+  const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
+  const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
+  const setAiAssistantWidth = useUIStore((state) => state.setAiAssistantWidth);
+  const setShowGlobalAddModal = useUIStore((state) => state.setShowGlobalAddModal);
 
   // Route-based flags
   const isContactDetail = isContactDetailPage(location.pathname);
@@ -96,32 +98,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     tTooltips
   );
 
-  // Sidebar context value
-  const sidebarContextValue = {
-    detailsSidebarOpen: appState.detailsSidebarOpen,
-    enhancementSidebarOpen: appState.enhancementSidebarOpen,
-    aiSidebarOpen: appState.aiSidebarOpen,
-    aiAssistantOpen: appState.aiAssistantOpen,
-    setDetailsSidebarOpen,
-    setEnhancementSidebarOpen,
-    setAiSidebarOpen,
-    setAiAssistantOpen,
-  };
-
   // Toast configuration
   const toastConfig = getToastConfig(isDarkMode);
 
   // Update CSS variable when AI assistant width changes
   useEffect(() => {
-    if (appState.aiAssistantOpen) {
+    if (aiAssistantOpen) {
       document.documentElement.style.setProperty(
         '--ai-panel-width',
-        `${appState.aiAssistantWidth}px`
+        `${aiAssistantWidth}px`
       );
     } else {
       document.documentElement.style.removeProperty('--ai-panel-width');
     }
-  }, [appState.aiAssistantWidth, appState.aiAssistantOpen]);
+  }, [aiAssistantWidth, aiAssistantOpen]);
 
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
@@ -129,7 +119,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       document.body.classList.add('contact-details-page');
       document.body.classList.toggle(
         'enhancement-sidebar-open',
-        appState.enhancementSidebarOpen
+        enhancementSidebarOpen
       );
     } else {
       document.body.classList.remove(
@@ -144,13 +134,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         'enhancement-sidebar-open'
       );
     };
-  }, [isContactDetail, appState.enhancementSidebarOpen]);
+  }, [isContactDetail, enhancementSidebarOpen]);
 
   /**
    * Handle global contact creation
    * Uses UnifiedDataService for consistency with Contacts page workflow
    */
-  // eslint-disable-next-line complexity -- Contact creation handler requires error handling and validation logic
+   
   const handleContactCreated = async (data: any) => {
     logger.info('Creating contact from topbar', {
       data,
@@ -205,15 +195,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   };
 
   return (
-    <SidebarContext.Provider value={sidebarContextValue}>
-      <div
-        className={`flex h-screen w-screen bg-background ${
-          isContactDetail && appState.enhancementSidebarOpen
+    <div
+      className={`flex h-screen w-screen bg-background ${
+          isContactDetail && enhancementSidebarOpen
             ? 'contact-details-page enhancement-sidebar-open'
             : isContactDetail
               ? 'contact-details-page'
               : ''
-        } ${appState.aiAssistantOpen ? 'ai-assistant-open' : ''}`}
+        } ${aiAssistantOpen ? 'ai-assistant-open' : ''}`}
       >
         <Sidebar
           collapsed={sidebarCollapsed}
@@ -235,7 +224,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             onSidebarOpen={toggleSidebar}
             onNewContact={() => setShowGlobalAddModal(true)}
             onToggleAiAssistant={toggleAiAssistant}
-            aiAssistantOpen={appState.aiAssistantOpen}
+            aiAssistantOpen={aiAssistantOpen}
           />
 
           <main className="flex-1 overflow-auto p-4 bg-background text-foreground main-content-wrapper">
@@ -243,10 +232,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           </main>
         </div>
 
-        {appState.drawerOpen && (
+        {drawerOpen && (
           <Suspense fallback={<div />}>
             <ContextualDrawer
-              entityId={appState.selectedEntityId}
+              entityId={selectedEntityId}
               entityType={
                 location.pathname.includes('/contacts')
                   ? 'contact'
@@ -261,7 +250,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         {isCompanies ? (
           <Suspense fallback={<div />}>
             <CompanyIntelligencePanel
-              isOpen={appState.aiAssistantOpen}
+              isOpen={aiAssistantOpen}
               onClose={() => setAiAssistantOpen(false)}
               onWidthChange={setAiAssistantWidth}
             />
@@ -269,7 +258,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         ) : (
           <Suspense fallback={<div />}>
             <AIAssistantPanel
-              isOpen={appState.aiAssistantOpen}
+              isOpen={aiAssistantOpen}
               onClose={() => setAiAssistantOpen(false)}
               currentPage={getCurrentPage(
                 location.pathname,
@@ -291,7 +280,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         <Suspense fallback={<div />}>
           <ContactModal
             mode="create"
-            open={appState.showGlobalAddModal}
+            open={showGlobalAddModal}
             onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
             onSubmit={handleContactCreated}
             initialData={{}}
@@ -307,6 +296,5 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         {/* Toast Notifications */}
         <Toaster {...toastConfig} />
       </div>
-    </SidebarContext.Provider>
   );
 };

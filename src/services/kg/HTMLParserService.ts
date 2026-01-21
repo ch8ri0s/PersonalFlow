@@ -106,125 +106,13 @@ export class HTMLParserService extends BaseService {
   ): Promise<ServiceResult<ParsedHTML>> {
     return safeExecute(
       async () => {
-        // Validate input
-        if (!html || typeof html !== 'string') {
-          throw new Error('Invalid HTML content provided');
-        }
+        this.validateHTMLInput(html);
 
-        if (html.length > this.MAX_CONTENT_LENGTH) {
-          throw new Error(
-            `HTML content too large (${html.length} bytes, max: ${this.MAX_CONTENT_LENGTH})`
-          );
-        }
+        const cached = this.checkCache(options.url || '');
+        if (cached) return cached;
 
-        // Check cache if URL provided
-        const cacheKey = options.url || '';
-        if (cacheKey && this.cache.has(cacheKey)) {
-          const cached = this.cache.get(cacheKey)!;
-          if (Date.now() - cached.timestamp < this.CACHE_TTL) {
-            return cached.data;
-          }
-          this.cache.delete(cacheKey);
-        }
-
-        // Load HTML with cheerio
-        const $ = cheerio.load(html);
-
-        // Remove scripts and styles if requested
-        if (options.removeScripts !== false) {
-          $('script').remove();
-        }
-        if (options.removeStyles !== false) {
-          $('style').remove();
-        }
-
-        // Extract basic information
-        const title =
-          $('title').first().text().trim() ||
-          $('meta[property="og:title"]').attr('content') ||
-          $('h1').first().text().trim();
-
-        // Extract meta tags
-        const meta: Record<string, string> = {};
-        $('meta').each((_, element) => {
-          const $meta = $(element);
-          const name =
-            $meta.attr('name') ||
-            $meta.attr('property') ||
-            $meta.attr('http-equiv');
-          const content = $meta.attr('content');
-          if (name && content) {
-            meta[name] = content;
-          }
-        });
-
-        // Extract links
-        const links: Array<{ href: string; text: string }> = [];
-        $('a[href]').each((_, element) => {
-          const $link = $(element);
-          const href = $link.attr('href');
-          const text = $link.text().trim();
-          if (href && text) {
-            links.push({ href, text });
-          }
-        });
-
-        // Extract images
-        const images: Array<{ src: string; alt: string }> = [];
-        $('img[src]').each((_, element) => {
-          const $img = $(element);
-          const src = $img.attr('src');
-          const alt = $img.attr('alt') || '';
-          if (src) {
-            images.push({ src, alt });
-          }
-        });
-
-        // Extract structured data (JSON-LD)
-        let structuredData: any = null;
-        $('script[type="application/ld+json"]').each((_, element) => {
-          try {
-            const jsonText = $(element).html();
-            if (jsonText) {
-              structuredData = JSON.parse(jsonText);
-            }
-          } catch (error) {
-            // Ignore malformed JSON-LD
-          }
-        });
-
-        // Extract main text content
-        const textContent = this.extractTextContent($, options);
-
-        // Detect language
-        const language =
-          $('html').attr('lang') ||
-          meta['language'] ||
-          this.detectLanguage(textContent);
-
-        // Count words
-        const wordCount = textContent
-          .split(/\s+/)
-          .filter((word) => word.length > 0).length;
-
-        const result: ParsedHTML = {
-          title,
-          text: textContent,
-          meta,
-          links,
-          images,
-          structuredData,
-          wordCount,
-          language,
-        };
-
-        // Cache result if URL provided
-        if (cacheKey) {
-          this.cache.set(cacheKey, {
-            data: result,
-            timestamp: Date.now(),
-          });
-        }
+        const result = await this.parseHTMLInternal(html, options);
+        this.updateCache(options.url || '', result);
 
         return result;
       },
@@ -235,6 +123,79 @@ export class HTMLParserService extends BaseService {
     );
   }
 
+  private validateHTMLInput(html: string): void {
+    if (!html || typeof html !== 'string') {
+      throw new Error('Invalid HTML content provided');
+    }
+    if (html.length > this.MAX_CONTENT_LENGTH) {
+      throw new Error(
+        `HTML content too large (${html.length} bytes, max: ${this.MAX_CONTENT_LENGTH})`
+      );
+    }
+  }
+
+  private checkCache(cacheKey: string): ParsedHTML | null {
+    if (!cacheKey || !this.cache.has(cacheKey)) return null;
+    const cached = this.cache.get(cacheKey)!;
+    if (Date.now() - cached.timestamp < this.CACHE_TTL) {
+      return cached.data;
+    }
+    this.cache.delete(cacheKey);
+    return null;
+  }
+
+  private updateCache(cacheKey: string, result: ParsedHTML): void {
+    if (cacheKey) {
+      this.cache.set(cacheKey, { data: result, timestamp: Date.now() });
+    }
+  }
+
+  private async parseHTMLInternal(
+    html: string,
+    options: HTMLParseOptions
+  ): Promise<ParsedHTML> {
+    const {
+      extractMetaTags,
+      extractLinks,
+      extractImages,
+      extractStructuredData,
+      extractTitle,
+      detectLanguage,
+    } = await import('./parsers/HTMLParsingHelpers');
+
+    const $ = cheerio.load(html);
+
+    if (options.removeScripts !== false) {
+      $('script').remove();
+    }
+    if (options.removeStyles !== false) {
+      $('style').remove();
+    }
+
+    const title = extractTitle($);
+    const meta = extractMetaTags($);
+    const links = extractLinks($);
+    const images = extractImages($);
+    const structuredData = extractStructuredData($);
+    const textContent = this.extractTextContent($, options);
+    const language =
+      $('html').attr('lang') || meta['language'] || detectLanguage(textContent);
+    const wordCount = textContent
+      .split(/\s+/)
+      .filter((word) => word.length > 0).length;
+
+    return {
+      title,
+      text: textContent,
+      meta,
+      links,
+      images,
+      structuredData,
+      wordCount,
+      language,
+    };
+  }
+
   /**
    * Extract LinkedIn profile data from HTML
    */
@@ -243,94 +204,25 @@ export class HTMLParserService extends BaseService {
   ): Promise<ServiceResult<LinkedInProfileData>> {
     return safeExecute(
       async () => {
+        const {
+          parseLinkedInBasicInfo,
+          parseLinkedInExperience,
+          parseLinkedInSkills,
+        } = await import('./parsers/LinkedInParser');
+
         const $ = cheerio.load(html);
+        const profile = parseLinkedInBasicInfo($);
+        const experience = parseLinkedInExperience($);
+        const skills = parseLinkedInSkills($);
 
-        const profile: LinkedInProfileData = {};
-
-        // Extract name
-        profile.name =
-          $('.text-heading-xlarge').first().text().trim() ||
-          $('h1.top-card-layout__title').text().trim() ||
-          $('[data-generated-suggestion-target]').first().text().trim();
-
-        // Extract headline
-        profile.headline =
-          $('.text-body-medium.break-words').first().text().trim() ||
-          $('.top-card-layout__headline').text().trim();
-
-        // Extract location
-        profile.location =
-          $('.text-body-small.inline.t-black--light.break-words')
-            .first()
-            .text()
-            .trim() || $('.top-card-layout__first-subline').text().trim();
-
-        // Extract about section
-        profile.about =
-          $('.core-section-container__content .break-words')
-            .first()
-            .text()
-            .trim() ||
-          $('.summary-section .core-section-container__content').text().trim();
-
-        // Extract profile URL if available
-        const canonicalUrl = $('link[rel="canonical"]').attr('href');
-        if (canonicalUrl && canonicalUrl.includes('linkedin.com')) {
-          profile.profileUrl = canonicalUrl;
-        }
-
-        // Extract profile image
-        const profileImg =
-          $('.presence-entity__image').attr('src') ||
-          $('.profile-photo-edit__preview').attr('src') ||
-          $('img[data-delayed-url*="profile-displayphoto"]').attr(
-            'data-delayed-url'
-          );
-        if (profileImg) {
-          profile.imageUrl = profileImg;
-        }
-
-        // Extract experience (basic parsing)
-        const experience: any[] = [];
-        $(
-          '.experience-section .core-section-container__content .experience-item'
-        ).each((_, element) => {
-          const $item = $(element);
-          const title = $item.find('.experience-item__title').text().trim();
-          const company = $item
-            .find('.experience-item__subtitle')
-            .text()
-            .trim();
-          const duration = $item
-            .find('.experience-item__duration')
-            .text()
-            .trim();
-          const description = $item
-            .find('.experience-item__description')
-            .text()
-            .trim();
-
-          if (title || company) {
-            experience.push({ title, company, duration, description });
-          }
-        });
         if (experience.length > 0) {
           profile.experience = experience;
         }
-
-        // Extract skills (basic parsing)
-        const skills: string[] = [];
-        $('.skills-section .skill-category-entity__name').each((_, element) => {
-          const skill = $(element).text().trim();
-          if (skill) {
-            skills.push(skill);
-          }
-        });
         if (skills.length > 0) {
           profile.skills = skills;
         }
 
-        return profile;
+        return profile as LinkedInProfileData;
       },
       {
         service: this.serviceName,
@@ -345,80 +237,20 @@ export class HTMLParserService extends BaseService {
   async parseCompanyData(html: string): Promise<ServiceResult<CompanyData>> {
     return safeExecute(
       async () => {
+        const {
+          parseCompanyBasicInfo,
+          parseCompanySpecialties,
+          parseCompanySocialLinks,
+        } = await import('./parsers/CompanyParser');
+
         const $ = cheerio.load(html);
+        const company = parseCompanyBasicInfo($, html);
+        const specialties = parseCompanySpecialties($);
+        const socialLinks = parseCompanySocialLinks($);
 
-        const company: CompanyData = {};
-
-        // Extract company name from various sources
-        company.name =
-          $('h1').first().text().trim() ||
-          $('meta[property="og:title"]').attr('content') ||
-          $('title').text().split(/[-|–]/)[0].trim();
-
-        // Extract description
-        company.description =
-          $('meta[name="description"]').attr('content') ||
-          $('meta[property="og:description"]').attr('content') ||
-          $('.company-description').first().text().trim();
-
-        // Extract industry
-        company.industry =
-          $('.industry').text().trim() ||
-          $('[data-industry]').attr('data-industry') ||
-          $('.company-info .industry').text().trim();
-
-        // Extract website
-        company.website =
-          $('.company-website a').attr('href') ||
-          $('[data-website]').attr('data-website') ||
-          $('link[rel="canonical"]').attr('href');
-
-        // Extract location
-        company.location =
-          $('.company-location').text().trim() ||
-          $('.location').text().trim() ||
-          $('[data-location]').text().trim();
-
-        // Extract company size
-        company.size =
-          $('.company-size').text().trim() || $('[data-size]').text().trim();
-
-        // Extract founded year
-        const foundedMatch = html.match(/founded[\s:]+(19|20)\d{2}/i);
-        if (foundedMatch) {
-          company.founded = foundedMatch[1] + foundedMatch[2];
-        }
-
-        // Extract specialties
-        const specialties: string[] = [];
-        $('.specialties li, .company-specialties li').each((_, element) => {
-          const specialty = $(element).text().trim();
-          if (specialty) {
-            specialties.push(specialty);
-          }
-        });
         if (specialties.length > 0) {
           company.specialties = specialties;
         }
-
-        // Extract logo
-        company.logo =
-          $('img.company-logo').attr('src') ||
-          $('meta[property="og:image"]').attr('content') ||
-          $('.logo img').attr('src');
-
-        // Extract social links
-        const socialLinks: Record<string, string> = {};
-        $(
-          'a[href*="linkedin.com"], a[href*="twitter.com"], a[href*="facebook.com"]'
-        ).each((_, element) => {
-          const href = $(element).attr('href');
-          if (href) {
-            if (href.includes('linkedin.com')) socialLinks.linkedin = href;
-            if (href.includes('twitter.com')) socialLinks.twitter = href;
-            if (href.includes('facebook.com')) socialLinks.facebook = href;
-          }
-        });
         if (Object.keys(socialLinks).length > 0) {
           company.socialLinks = socialLinks;
         }
@@ -438,56 +270,24 @@ export class HTMLParserService extends BaseService {
   async extractContent(html: string): Promise<ServiceResult<ExtractedContent>> {
     return safeExecute(
       async () => {
+        const { extractEmails, extractPhoneNumbers, extractURLs } =
+          await import('./parsers/ContentExtractor');
+        const { extractStructuredData } = await import(
+          './parsers/HTMLParsingHelpers'
+        );
+
         const $ = cheerio.load(html);
+        const textContent = $.text();
 
         const content: ExtractedContent = {
           contacts: [],
           companies: [],
-          emails: [],
-          phones: [],
-          urls: [],
-          text: '',
+          emails: extractEmails(textContent),
+          phones: extractPhoneNumbers(textContent),
+          urls: extractURLs($),
+          text: this.extractTextContent($),
+          structured: extractStructuredData($),
         };
-
-        // Extract emails
-        const emailRegex =
-          /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
-        const textContent = $.text();
-        const emailMatches = textContent.match(emailRegex);
-        if (emailMatches) {
-          content.emails = [...new Set(emailMatches)]; // Remove duplicates
-        }
-
-        // Extract phone numbers
-        const phoneRegex =
-          /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g;
-        const phoneMatches = textContent.match(phoneRegex);
-        if (phoneMatches) {
-          content.phones = [...new Set(phoneMatches)];
-        }
-
-        // Extract URLs
-        $('a[href]').each((_, element) => {
-          const href = $(element).attr('href');
-          if (href && (href.startsWith('http') || href.startsWith('https'))) {
-            content.urls!.push(href);
-          }
-        });
-
-        // Extract main text
-        content.text = this.extractTextContent($);
-
-        // Try to extract structured data
-        $('script[type="application/ld+json"]').each((_, element) => {
-          try {
-            const jsonText = $(element).html();
-            if (jsonText) {
-              content.structured = JSON.parse(jsonText);
-            }
-          } catch (error) {
-            // Ignore malformed JSON-LD
-          }
-        });
 
         return content;
       },
@@ -596,39 +396,6 @@ export class HTMLParserService extends BaseService {
     } else {
       return $.text().trim();
     }
-  }
-
-  /**
-   * Basic language detection
-   */
-  private detectLanguage(text: string): string | undefined {
-    // Very basic language detection based on common words
-    const englishWords = [
-      'the',
-      'and',
-      'or',
-      'but',
-      'in',
-      'on',
-      'at',
-      'to',
-      'for',
-      'of',
-      'with',
-      'by',
-    ];
-    const words = text.toLowerCase().split(/\s+/).slice(0, 100); // Check first 100 words
-
-    const englishMatches = words.filter((word) =>
-      englishWords.includes(word)
-    ).length;
-    const englishRatio = englishMatches / Math.min(words.length, 100);
-
-    if (englishRatio > 0.1) {
-      return 'en';
-    }
-
-    return undefined;
   }
 
   protected async execute<T>(

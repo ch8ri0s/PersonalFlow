@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import type { DatabaseService } from '../../src/types/services';
 import {
   measurePerformance,

@@ -1,0 +1,109 @@
+import { Contact } from '../../../types';
+import { logger } from '../../../utils/logger';
+
+interface ContactOperationOptions {
+  setSubmitting: (submitting: boolean) => void;
+  setLocalError: (error: string | null) => void;
+  trackFeatureUsage: (event: string, data?: any) => void;
+  refetch: () => void;
+}
+
+export async function executeDeleteContact(
+  contactId: string,
+  deleteContact: (data: any) => Promise<void>,
+  options: ContactOperationOptions
+) {
+  const { setSubmitting, setLocalError, trackFeatureUsage, refetch } = options;
+  try {
+    setSubmitting(true);
+    setLocalError(null);
+    await deleteContact({
+      entityType: 'contact',
+      operation: 'delete',
+      id: contactId,
+    });
+    trackFeatureUsage('contact_deleted');
+    await refetch();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to delete contact';
+    logger.error('Delete contact error:', err as Record<string, any>);
+    setLocalError(msg);
+  } finally {
+    setSubmitting(false);
+  }
+}
+
+export async function executeCreateContact(
+  contactData: Partial<Contact>,
+  createContact: (data: any) => Promise<void>,
+  options: ContactOperationOptions & {
+    setShowAddModal: (show: boolean) => void;
+  }
+) {
+  const {
+    setSubmitting,
+    setLocalError,
+    trackFeatureUsage,
+    refetch,
+    setShowAddModal,
+  } = options;
+  try {
+    setSubmitting(true);
+    setLocalError(null);
+    await createContact({
+      entityType: 'contact',
+      operation: 'create',
+      data: contactData,
+    });
+    trackFeatureUsage('contact_created');
+    setShowAddModal(false);
+    await refetch();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to create contact';
+    logger.error('Create contact error:', err as Record<string, any>);
+    setLocalError(msg);
+    throw err;
+  } finally {
+    setSubmitting(false);
+  }
+}
+
+export async function executeUpdateContact(
+  contactId: string,
+  updates: Partial<Contact>,
+  updateContact: (data: any) => Promise<void>,
+  options: ContactOperationOptions & {
+    setShowEditModal: (show: boolean) => void;
+    setEditingContact: (contact: Contact | null) => void;
+  }
+) {
+  const {
+    setSubmitting,
+    setLocalError,
+    trackFeatureUsage,
+    refetch,
+    setShowEditModal,
+    setEditingContact,
+  } = options;
+  try {
+    setSubmitting(true);
+    setLocalError(null);
+    await updateContact({
+      entityType: 'contact',
+      operation: 'update',
+      id: contactId,
+      data: updates,
+    });
+    trackFeatureUsage('contact_updated');
+    setShowEditModal(false);
+    setEditingContact(null);
+    await refetch();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to update contact';
+    logger.error('Update contact error:', err as Record<string, any>);
+    setLocalError(msg);
+    throw err;
+  } finally {
+    setSubmitting(false);
+  }
+}

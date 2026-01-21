@@ -1,6 +1,6 @@
 /* eslint-disable max-lines-per-function */
 import { useCallback, useEffect } from 'react';
-import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
+import { usePostHogAnalytics } from '../hooks';
 import { Contact } from '../types/contacts';
 import { logger } from '../utils/logger';
 
@@ -24,11 +24,12 @@ export const useContactTableAnalytics = ({
   sortDirection,
 }: ContactTableAnalyticsProps) => {
   const { trackEvent, trackPageView } = usePostHogAnalytics();
+  const contactCount = contacts?.length || 0;
 
   // Track page view when component mounts
   useEffect(() => {
     logger.debug('[ContactTable Analytics] Tracking page view', {
-      contactCount: contacts?.length || 0,
+      contactCount,
       currentPage,
       itemsPerPage,
       hasSearch: !!searchQuery,
@@ -38,7 +39,7 @@ export const useContactTableAnalytics = ({
     });
 
     trackPageView('/contacts', {
-      contactCount: contacts?.length || 0,
+      contactCount: contactCount,
       currentPage,
       itemsPerPage,
       hasSearch: !!searchQuery,
@@ -48,7 +49,7 @@ export const useContactTableAnalytics = ({
     });
   }, [
     trackPageView,
-    contacts?.length || 0,
+    contactCount,
     currentPage,
     itemsPerPage,
     searchQuery,
@@ -168,10 +169,10 @@ export const useContactTableAnalytics = ({
       trackEvent('contact_sorted', {
         field,
         direction,
-        contactCount: contacts?.length || 0,
+        contactCount,
       });
     },
-    [trackEvent, contacts?.length || 0]
+    [trackEvent, contactCount]
   );
 
   // Track pagination
@@ -180,11 +181,11 @@ export const useContactTableAnalytics = ({
       trackEvent('contact_paginated', {
         page,
         itemsPerPage,
-        totalContacts: contacts?.length || 0,
-        totalPages: Math.ceil(contacts?.length || 0 / itemsPerPage),
+        totalContacts: contactCount,
+        totalPages: Math.ceil(contactCount / itemsPerPage),
       });
     },
-    [trackEvent, contacts?.length || 0]
+    [trackEvent, contactCount]
   );
 
   // Track AI enhancement request

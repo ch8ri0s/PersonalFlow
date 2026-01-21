@@ -5,6 +5,7 @@ interface SettingsRowProps {
   label: string;
   description: string;
   children: React.ReactNode;
+  'data-testid'?: string;
 }
 
 /**
@@ -15,9 +16,10 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   label,
   description,
   children,
+  'data-testid': dataTestId,
 }) => {
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex items-center justify-between" data-testid={dataTestId}>
       <div className="space-y-0.5">
         <Label className="text-foreground font-medium">{label}</Label>
         <p className="text-sm text-muted-foreground">{description}</p>

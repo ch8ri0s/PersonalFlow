@@ -56,7 +56,10 @@ export const GraphLoadingState: React.FC<GraphLoadingStateProps> = ({
 
           {/* Inner icon */}
           <div className="relative bg-background rounded-full p-6">
-            <Network className="h-12 w-12 text-primary animate-pulse" strokeWidth={1.5} />
+            <Network
+              className="h-12 w-12 text-primary animate-pulse"
+              strokeWidth={1.5}
+            />
           </div>
         </div>
 

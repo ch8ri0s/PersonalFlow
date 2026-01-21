@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function */
+ 
 import React from 'react';
 import {
   RefreshCw,
@@ -10,7 +10,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { Button } from '../../ui';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 interface CompanyActionButtonsProps {
   isAnalyzing: boolean;
@@ -22,6 +22,7 @@ interface CompanyActionButtonsProps {
   onScanDuplicates: () => void;
   onExtractFromContacts: () => void;
   onAutoExtract?: () => void;
+  'data-testid'?: string;
 }
 
 const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
@@ -34,14 +35,19 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
   onScanDuplicates,
   onExtractFromContacts,
   onAutoExtract,
+  'data-testid': dataTestId,
 }) => {
-  const { tCompanies, tCommon } = useTranslation();
+  const { tCompanies } = useTranslation();
 
   return (
-    <div className="flex flex-col gap-3 mb-4">
+    <div
+      data-testid={dataTestId || 'company-action-buttons'}
+      className="flex flex-col gap-3 mb-4"
+    >
       {/* Primary Actions */}
       <div className="flex items-center gap-2">
         <Button
+          data-testid="company-action-buttons-update"
           onClick={onUpdateCompanies}
           disabled={isAnalyzing}
           className="flex items-center gap-2"
@@ -52,10 +58,13 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
           ) : (
             <RefreshCw className="w-4 h-4" />
           )}
-          {isAnalyzing ? tCompanies('processing') : tCompanies('updateCompanies')}
+          {isAnalyzing
+            ? tCompanies('processing')
+            : tCompanies('updateCompanies')}
         </Button>
 
         <Button
+          data-testid="company-action-buttons-bulk-enrich"
           variant="outline"
           onClick={onBulkEnrichment}
           disabled={isAnalyzing}
@@ -68,6 +77,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
 
         {onAutoExtract && (
           <Button
+            data-testid="company-action-buttons-auto-extract"
             variant="outline"
             onClick={onAutoExtract}
             disabled={isAnalyzing}
@@ -81,6 +91,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
 
         {duplicatesCount > 0 && (
           <Button
+            data-testid="company-action-buttons-merge-duplicates"
             variant="outline"
             size="sm"
             onClick={onMergeDuplicates}
@@ -96,6 +107,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
       {/* Secondary Actions */}
       <div className="flex items-center gap-2">
         <Button
+          data-testid="company-action-buttons-scan-duplicates"
           variant="ghost"
           size="sm"
           onClick={onScanDuplicates}
@@ -107,6 +119,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
         </Button>
 
         <Button
+          data-testid="company-action-buttons-extract"
           variant="ghost"
           size="sm"
           onClick={onExtractFromContacts}
@@ -117,7 +130,10 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
           {tCompanies('extractFromContacts')}
         </Button>
 
-        <div className="ml-auto text-xs text-muted-foreground">
+        <div
+          data-testid="company-action-buttons-count"
+          className="ml-auto text-xs text-muted-foreground"
+        >
           {tCompanies('companies', { count: companiesCount })}
         </div>
       </div>

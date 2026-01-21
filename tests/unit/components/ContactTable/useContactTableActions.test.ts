@@ -124,11 +124,11 @@ describe('useContactTableActions', () => {
       emails: [
         {
           id: '',
-          contact_id: 'test-contact-1',
+          contactId: 'test-contact-1',
           email: 'test@example.com',
           type: 'work',
-          is_primary: true,
-          created_at: expect.any(String),
+          isPrimary: true,
+          createdAt: expect.any(String),
         },
       ],
     });
@@ -157,12 +157,12 @@ describe('useContactTableActions', () => {
       phones: [
         {
           id: '',
-          contact_id: 'test-contact-1',
+          contactId: 'test-contact-1',
           phone: '555-1234',
           type: 'work',
-          is_primary: true,
-          is_whatsapp: false,
-          created_at: expect.any(String),
+          isPrimary: true,
+          isWhatsapp: false,
+          createdAt: expect.any(String),
         },
       ],
     });

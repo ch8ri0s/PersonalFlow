@@ -12,6 +12,10 @@
 
 import { test, expect, _electron as electron } from '@playwright/test';
 import path from 'path';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 import { SearchPage } from '../pages/SearchPage';
 import { ContactsPage } from '../pages/ContactsPage';
 import { CompaniesPage } from '../pages/CompaniesPage';
@@ -32,7 +36,7 @@ test.describe('Search Workflow', () => {
   test.beforeAll(async () => {
     // Launch Electron app
     const app = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.js')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: { ...process.env, NODE_ENV: 'test' },
     });
 
@@ -149,7 +153,7 @@ test.describe('Search Workflow', () => {
       expect(results.length).toBeGreaterThan(0);
 
       // Verify contact name is in results
-      const found = results.some(result =>
+      const found = results.some((result) =>
         result.includes(testData.firstName)
       );
       expect(found).toBe(true);

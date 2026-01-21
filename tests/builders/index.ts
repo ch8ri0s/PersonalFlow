@@ -40,3 +40,13 @@ export {
   createContactCompanyRelation,
   createContactMeetingRelation,
 } from './RelationBuilder';
+
+// Scenario Builder for complex test workflows
+export {
+  TestScenarioBuilder,
+  ScenarioPresets,
+  type ScenarioEntity,
+  type ScenarioRelation,
+  type BuiltScenario,
+  type MockServiceProvider,
+} from './TestScenarioBuilder';

@@ -86,7 +86,9 @@ export async function up(db: Database.Database): Promise<void> {
   console.log('  - failed: Embedding generation failed after retries');
   console.log('');
   console.log('Tables Created:');
-  console.log('  - embeddings_errors: Tracks all embedding generation failures for debugging');
+  console.log(
+    '  - embeddings_errors: Tracks all embedding generation failures for debugging'
+  );
 }
 
 export async function down(db: Database.Database): Promise<void> {

@@ -26,7 +26,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { CreateRelationOptions, RelationType } from '../../src/services/kg/RelationshipService';
+import type { CreateRelationOptions, RelationType } from '../../src/services/kg/RelationshipService.types';
 
 export class RelationBuilder {
   private fromEntityId?: string;

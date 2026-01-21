@@ -151,9 +151,19 @@ export const mapOrganizationFromDb = (
   dbOrganization: DbOrganization
 ): Organization => {
   return {
-    ...dbOrganization,
-    created_at: new Date(dbOrganization.created_at).getTime(),
-    updated_at: new Date(dbOrganization.updated_at).getTime(),
-    // any other transformations
+    id: dbOrganization.id,
+    name: dbOrganization.name,
+    domain: dbOrganization.domain ?? undefined,
+    industry: dbOrganization.industry ?? undefined,
+    sector: dbOrganization.sector ?? undefined,
+    size: dbOrganization.size ?? undefined,
+    location: dbOrganization.location ?? undefined,
+    website: dbOrganization.website ?? undefined,
+    description: dbOrganization.description ?? undefined,
+    linkedinUrl: dbOrganization.linkedin ?? undefined,
+    logoUrl: dbOrganization.logo_url ?? undefined,
+    // Convert snake_case timestamps to camelCase strings
+    createdAt: dbOrganization.created_at,
+    updatedAt: dbOrganization.updated_at,
   };
 };

@@ -7,7 +7,10 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-export function registerRelationHandlers(factory: IPCHandlerFactory, services: Services): void {
+export function registerRelationHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   // Relation Create
   factory.register({
     channel: 'kg:relation:create',
@@ -25,7 +28,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
         throw new Error('Relationship service not available');
       }
       return result;
-    }
+    },
   });
 
   // Relation Get
@@ -44,7 +47,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
         throw new Error('Relationship service not available');
       }
       return result;
-    }
+    },
   });
 
   // Relation Delete
@@ -54,12 +57,14 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Deleting relation', { id: params.id });
-      const result = await services.kgRelationshipService?.deleteRelation(params.id);
+      const result = await services.kgRelationshipService?.deleteRelation(
+        params.id
+      );
       if (!result) {
         throw new Error('Relationship service not available');
       }
       return result;
-    }
+    },
   });
 
   // Relation Traverse
@@ -79,7 +84,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
         throw new Error('Relationship service not available');
       }
       return result;
-    }
+    },
   });
 
   // Network Analysis
@@ -97,7 +102,7 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
         throw new Error('Relationship service not available');
       }
       return result;
-    }
+    },
   });
 
   // Batch Get Relationships - Eliminates N+1 query problem
@@ -108,17 +113,18 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
     handler: async (params) => {
       logger.debug('Getting batch relationships', {
         entityCount: params.entity_ids.length,
-        relationTypes: params.relation_types
+        relationTypes: params.relation_types,
       });
-      const result = await services.kgRelationshipService?.getBatchRelationships(
-        params.entity_ids,
-        params.relation_types
-      );
+      const result =
+        await services.kgRelationshipService?.getBatchRelationships(
+          params.entity_ids,
+          params.relation_types
+        );
       if (!result) {
         throw new Error('Relationship service not available');
       }
       return result;
-    }
+    },
   });
 
   // Relation Query - Query relations with filters
@@ -133,12 +139,12 @@ export function registerRelationHandlers(factory: IPCHandlerFactory, services: S
         return {
           success: false,
           error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
       return await services.kgRelationshipService.queryRelations(params);
-    }
+    },
   });
 
   logger.info('Relationship handlers registered with factory');

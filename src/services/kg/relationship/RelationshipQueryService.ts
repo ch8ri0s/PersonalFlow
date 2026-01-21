@@ -4,9 +4,7 @@ import type { DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 
 // Import types from RelationshipService.types
-import type {
-  RelationType,
-} from '../RelationshipService.types';
+import type { RelationType } from '../RelationshipService.types';
 
 /**
  * Handles advanced query operations for relationships and entities.
@@ -28,14 +26,14 @@ export class RelationshipQueryService extends BaseService {
    * const stats = await relationshipService.getRelationshipStats(contactId);
    * // { total: 15, byType: { has_email: 3, has_phone: 2, works_at: 1, ... }}
    */
-  async getRelationshipStats(
-    entityId: string
-  ): Promise<ServiceResult<{
-    total: number;
-    byType: Record<string, number>;
-    incoming: number;
-    outgoing: number;
-  }>> {
+  async getRelationshipStats(entityId: string): Promise<
+    ServiceResult<{
+      total: number;
+      byType: Record<string, number>;
+      incoming: number;
+      outgoing: number;
+    }>
+  > {
     return safeExecute(
       async () => {
         const db = this.db!.db;
@@ -50,7 +48,10 @@ export class RelationshipQueryService extends BaseService {
           WHERE from_entity_id = ? AND is_current = 1 AND deleted_at IS NULL
           GROUP BY relation_type
         `);
-        const outgoingRows = outgoingStmt.all(entityId) as Array<{ relation_type: string; count: number }>;
+        const outgoingRows = outgoingStmt.all(entityId) as Array<{
+          relation_type: string;
+          count: number;
+        }>;
 
         // Count incoming relationships
         const incomingStmt = db.prepare(`
@@ -185,9 +186,7 @@ export class RelationshipQueryService extends BaseService {
         }
 
         const stmt = db.prepare(query);
-        const rows = stmt.all(...params) as any[];
-
-        return rows;
+        return stmt.all(...params) as any[];
       },
       {
         service: this.serviceName,
@@ -222,20 +221,26 @@ export class RelationshipQueryService extends BaseService {
       const chunk = checks.slice(i, i + chunkSize);
 
       // Build UNION ALL query for batch checking
-      const queries = chunk.map(() => `
+      const queries = chunk
+        .map(
+          () => `
         SELECT from_entity_id, to_entity_id, relation_type
         FROM relations
         WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
           AND is_current = 1 AND deleted_at IS NULL
-      `).join(' UNION ALL ');
+      `
+        )
+        .join(' UNION ALL ');
 
-      const params = chunk.flatMap(c => [c.from, c.to, c.type]);
+      const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
       const stmt = db.prepare(queries);
       const rows = stmt.all(...params) as any[];
 
       // Add to set
       for (const row of rows) {
-        existingSet.add(`${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`);
+        existingSet.add(
+          `${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`
+        );
       }
     }
 

@@ -15,7 +15,9 @@ export interface ContactContextData extends AIContextData {
   pageType: 'contacts' | 'contact-detail';
   selectedItems: Contact[];
   currentView: 'list' | 'detail' | 'edit' | 'new';
-  userActions: Array<'viewing' | 'editing' | 'creating' | 'searching' | 'filtering'>;
+  userActions: Array<
+    'viewing' | 'editing' | 'creating' | 'searching' | 'filtering'
+  >;
   metadata?: {
     totalContacts?: number;
     filteredCount?: number;
@@ -40,7 +42,9 @@ export interface ReminderContextData extends AIContextData {
   pageType: 'reminders';
   selectedItems: Reminder[];
   currentView: 'list' | 'calendar' | 'detail';
-  userActions: Array<'viewing' | 'creating' | 'editing' | 'completing' | 'scheduling'>;
+  userActions: Array<
+    'viewing' | 'creating' | 'editing' | 'completing' | 'scheduling'
+  >;
   metadata?: {
     totalReminders?: number;
     upcomingCount?: number;
@@ -53,7 +57,9 @@ export interface NetworkContextData extends AIContextData {
   pageType: 'network';
   selectedItems: Report[];
   currentView: 'list' | 'detail' | 'analytics' | 'export';
-  userActions: Array<'viewing' | 'generating' | 'exporting' | 'analyzing' | 'filtering'>;
+  userActions: Array<
+    'viewing' | 'generating' | 'exporting' | 'analyzing' | 'filtering'
+  >;
   metadata?: {
     reportType?: string;
     dateRange?: {
@@ -120,12 +126,12 @@ export interface Report {
 }
 
 // Union type for all context data
-export type AIContext = 
-  | ContactContextData 
-  | CompanyContextData 
-  | ReminderContextData 
-  | NetworkContextData 
-  | DashboardContextData 
+export type AIContext =
+  | ContactContextData
+  | CompanyContextData
+  | ReminderContextData
+  | NetworkContextData
+  | DashboardContextData
   | SettingsContextData;
 
 // Helper function to create context data
@@ -141,6 +147,6 @@ export function createAIContext<T extends AIContextData>(
     selectedItems,
     currentView,
     userActions,
-    metadata
+    metadata,
   } as T;
 }

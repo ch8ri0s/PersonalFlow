@@ -5,42 +5,26 @@
  * STRICT TDD: These tests MUST fail until implementation is complete
  * NO MOCKING - tests use real Ollama service (if available)
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
-import { DatabaseService } from '../../../../src/services/DatabaseService';
-import { KG_SCHEMA } from '../../../../src/database/schema';
-
-// Import class that DOESN'T EXIST YET - tests will fail
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { DatabaseService } from '../../../../src/types/services';
+import { createMockDatabase } from '../../../helpers/mockDatabase';
 import type { AIProvider } from '../../../../src/services/ai/types';
 import { OllamaProvider } from '../../../../src/services/ai/OllamaProvider';
 
 describe('OllamaProvider - TDD Failing Tests', () => {
-  let db: Database.Database;
   let dbService: DatabaseService;
   let provider: OllamaProvider;
   let ollamaAvailable: boolean;
 
   beforeEach(async () => {
-    // Create real in-memory SQLite database
-    db = new Database(':memory:');
-    db.pragma('foreign_keys = ON');
-    db.exec(KG_SCHEMA);
+    // Create mock DatabaseService
+    dbService = createMockDatabase();
 
-    // Create real DatabaseService
-    dbService = new DatabaseService(db);
-    await dbService.initialize();
-
-    // Try to create OllamaProvider (will fail - class doesn't exist)
+    // Create OllamaProvider
     provider = new OllamaProvider(dbService);
 
     // Check if Ollama is actually available on the system
     ollamaAvailable = await provider.isAvailable();
-  });
-
-  afterEach(() => {
-    if (db) {
-      db.close();
-    }
   });
 
   describe('Provider Interface Implementation', () => {

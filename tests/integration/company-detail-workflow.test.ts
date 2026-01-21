@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { EntityService, Entity } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService, Relation } from '../../src/services/kg/RelationshipService';
+import { RelationshipServiceFacade as RelationshipService, Relation  } from '../../src/services/kg/RelationshipServiceFacade';
 
 // Database schema (from migration 20251001000000-create-kg-core-tables.ts)
 const KG_SCHEMA = `

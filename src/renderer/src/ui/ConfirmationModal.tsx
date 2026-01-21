@@ -16,6 +16,7 @@ interface ConfirmationModalProps {
   loadingText?: string;
 }
 
+ 
 export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   isOpen,
   onClose,
@@ -46,17 +47,10 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
 
   const getVariantStyles = () => {
     switch (variant) {
-      case 'danger':
-        return {
-          iconColor: 'text-destructive',
-          confirmButtonClass:
-            'bg-destructive hover:bg-destructive/90 text-destructive-foreground',
-        };
       case 'warning':
         return {
           iconColor: 'text-orange-600 dark:text-orange-400',
-          confirmButtonClass:
-            'bg-orange-600 hover:bg-orange-700 text-white',
+          confirmButtonClass: 'bg-orange-600 hover:bg-orange-700 text-white',
         };
       case 'info':
         return {
@@ -64,6 +58,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           confirmButtonClass:
             'bg-blue-primary hover:bg-blue-primary/90 text-blue-primary-foreground',
         };
+      case 'danger':
       default:
         return {
           iconColor: 'text-destructive',
@@ -105,15 +100,13 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             className="h-8 w-8 p-0"
             aria-label="Close"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
 
         {/* Content */}
         <div className="px-6 pb-6">
-          <p className="text-sm text-muted-foreground mb-6">
-            {message}
-          </p>
+          <p className="text-sm text-muted-foreground mb-6">{message}</p>
 
           {/* Actions */}
           <div className="flex gap-3 justify-end">

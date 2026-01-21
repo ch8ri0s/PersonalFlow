@@ -11,4 +11,4 @@ export interface CompanyTrackingConfig {
   prompt_template: string;
   show_previous_companies: boolean;
   [key: string]: any;
-} 
+}

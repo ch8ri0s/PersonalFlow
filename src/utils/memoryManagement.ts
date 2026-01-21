@@ -1,6 +1,6 @@
 /**
  * Memory Management Utilities
- * 
+ *
  * Provides utilities for memory optimization, leak detection, and resource cleanup
  * to improve performance and prevent memory issues in PersonalFlow CRM.
  */
@@ -45,14 +45,19 @@ class ResourceRegistry {
    */
   register(id: string, resource: Disposable): void {
     if (this.resources.has(id)) {
-      logger.warn('Replacing existing resource in registry', { resourceId: id });
+      logger.warn('Replacing existing resource in registry', {
+        resourceId: id,
+      });
       // Dispose existing resource before replacing
       const existing = this.resources.get(id)!;
       this.disposeResource(existing, id);
     }
-    
+
     this.resources.set(id, resource);
-    logger.debug('Resource registered', { resourceId: id, totalResources: this.resources.size });
+    logger.debug('Resource registered', {
+      resourceId: id,
+      totalResources: this.resources.size,
+    });
   }
 
   /**
@@ -63,7 +68,10 @@ class ResourceRegistry {
     if (resource) {
       await this.disposeResource(resource, id);
       this.resources.delete(id);
-      logger.debug('Resource unregistered', { resourceId: id, totalResources: this.resources.size });
+      logger.debug('Resource unregistered', {
+        resourceId: id,
+        totalResources: this.resources.size,
+      });
     }
   }
 
@@ -73,10 +81,10 @@ class ResourceRegistry {
   async disposeAll(): Promise<void> {
     const resourceIds = Array.from(this.resources.keys());
     logger.info(`Disposing ${resourceIds.length} registered resources`);
-    
-    const disposePromises = resourceIds.map(id => this.unregister(id));
+
+    const disposePromises = resourceIds.map((id) => this.unregister(id));
     await Promise.allSettled(disposePromises);
-    
+
     this.resources.clear();
     logger.info('All resources disposed');
   }
@@ -95,7 +103,10 @@ class ResourceRegistry {
     return Array.from(this.resources.keys());
   }
 
-  private async disposeResource(resource: Disposable, id: string): Promise<void> {
+  private async disposeResource(
+    resource: Disposable,
+    id: string
+  ): Promise<void> {
     try {
       await resource.dispose();
     } catch (error) {
@@ -109,7 +120,7 @@ class ResourceRegistry {
  */
 export class MemoryMonitor {
   private static lastMemoryReport: NodeJS.MemoryUsage | null = null;
-  
+
   /**
    * Get current memory usage statistics
    */
@@ -123,16 +134,17 @@ export class MemoryMonitor {
   static logMemoryUsage(context: string): void {
     const usage = this.getMemoryUsage();
     const usageMB = {
-      rss: Math.round(usage.rss / 1024 / 1024 * 100) / 100,
-      heapUsed: Math.round(usage.heapUsed / 1024 / 1024 * 100) / 100,
-      heapTotal: Math.round(usage.heapTotal / 1024 / 1024 * 100) / 100,
-      external: Math.round(usage.external / 1024 / 1024 * 100) / 100
+      rss: Math.round((usage.rss / 1024 / 1024) * 100) / 100,
+      heapUsed: Math.round((usage.heapUsed / 1024 / 1024) * 100) / 100,
+      heapTotal: Math.round((usage.heapTotal / 1024 / 1024) * 100) / 100,
+      external: Math.round((usage.external / 1024 / 1024) * 100) / 100,
     };
 
-    logger.info('Memory usage report', { 
+    logger.info('Memory usage report', {
       context,
       memoryMB: usageMB,
-      heapUtilization: Math.round((usage.heapUsed / usage.heapTotal) * 100) + '%'
+      heapUtilization:
+        Math.round((usage.heapUsed / usage.heapTotal) * 100) + '%',
     });
 
     this.lastMemoryReport = usage;
@@ -148,14 +160,15 @@ export class MemoryMonitor {
     }
 
     const current = this.getMemoryUsage();
-    const growthMB = (current.heapUsed - this.lastMemoryReport.heapUsed) / 1024 / 1024;
-    
+    const growthMB =
+      (current.heapUsed - this.lastMemoryReport.heapUsed) / 1024 / 1024;
+
     if (growthMB > thresholdMB) {
       logger.warn('Significant memory growth detected', {
         context,
         growthMB: Math.round(growthMB * 100) / 100,
-        currentHeapMB: Math.round(current.heapUsed / 1024 / 1024 * 100) / 100,
-        threshold: thresholdMB
+        currentHeapMB: Math.round((current.heapUsed / 1024 / 1024) * 100) / 100,
+        threshold: thresholdMB,
       });
       return true;
     }
@@ -202,30 +215,30 @@ export class BatchProcessor<T, R> {
 
     const results: R[] = [];
     const totalBatches = Math.ceil(items.length / this.batchSize);
-    
+
     logger.info('Starting batch processing', {
       totalItems: items.length,
       batchSize: this.batchSize,
-      totalBatches: totalBatches
+      totalBatches: totalBatches,
     });
 
     for (let i = 0; i < items.length; i += this.batchSize) {
       const batchIndex = Math.floor(i / this.batchSize);
       const batch = items.slice(i, i + this.batchSize);
-      
+
       // Monitor memory usage
       const memoryUsage = MemoryMonitor.getMemoryUsage();
       const heapUsedMB = memoryUsage.heapUsed / 1024 / 1024;
-      
+
       if (heapUsedMB > this.memoryThresholdMB) {
         logger.warn('Memory threshold exceeded during batch processing', {
           heapUsedMB: Math.round(heapUsedMB),
           threshold: this.memoryThresholdMB,
-          batchIndex
+          batchIndex,
         });
-        
+
         options.onMemoryWarning?.(heapUsedMB);
-        
+
         // Force garbage collection if available
         MemoryMonitor.forceGarbageCollection();
       }
@@ -233,21 +246,22 @@ export class BatchProcessor<T, R> {
       try {
         const batchResults = await processor(batch);
         results.push(...batchResults);
-        
+
         options.onBatchComplete?.(batchIndex, batchResults);
-        
+
         logger.debug('Batch processed successfully', {
           batchIndex: batchIndex + 1,
           totalBatches,
           batchSize: batch.length,
-          progress: Math.round(((batchIndex + 1) / totalBatches) * 100) + '%'
+          progress: Math.round(((batchIndex + 1) / totalBatches) * 100) + '%',
         });
-        
+
         // Add delay between batches if specified
         if (this.processDelay > 0 && i + this.batchSize < items.length) {
-          await new Promise(resolve => setTimeout(resolve, this.processDelay));
+          await new Promise((resolve) =>
+            setTimeout(resolve, this.processDelay)
+          );
         }
-        
       } catch (error) {
         logger.error('Batch processing failed', { batchIndex, error });
         throw new Error(`Batch ${batchIndex} failed: ${error}`);
@@ -257,7 +271,9 @@ export class BatchProcessor<T, R> {
     logger.info('Batch processing completed', {
       totalItems: items.length,
       totalResults: results.length,
-      finalMemoryMB: Math.round(MemoryMonitor.getMemoryUsage().heapUsed / 1024 / 1024)
+      finalMemoryMB: Math.round(
+        MemoryMonitor.getMemoryUsage().heapUsed / 1024 / 1024
+      ),
     });
 
     return results;
@@ -323,7 +339,7 @@ export class TTLCache<K, V> implements Disposable, MemoryUsageReporter {
     return {
       cacheSize: this.cache.size,
       itemCount: this.cache.size,
-      estimatedMemoryMB: (this.cache.size * 0.001) // Rough estimate
+      estimatedMemoryMB: this.cache.size * 0.001, // Rough estimate
     };
   }
 
@@ -336,7 +352,7 @@ export class TTLCache<K, V> implements Disposable, MemoryUsageReporter {
   private cleanup(): void {
     const now = Date.now();
     const expiredKeys: K[] = [];
-    
+
     for (const [key, entry] of this.cache.entries()) {
       if (now > entry.expiry) {
         expiredKeys.push(key);
@@ -350,7 +366,7 @@ export class TTLCache<K, V> implements Disposable, MemoryUsageReporter {
     if (expiredKeys.length > 0) {
       logger.debug('TTL cache cleanup completed', {
         expiredItems: expiredKeys.length,
-        remainingItems: this.cache.size
+        remainingItems: this.cache.size,
       });
     }
   }

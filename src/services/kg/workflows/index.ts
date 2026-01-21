@@ -7,7 +7,7 @@
 export { ContactWorkflowService } from './ContactWorkflowService';
 export type {
   ContactCreationWorkflowOptions,
-  ContactCreationResult
+  ContactCreationResult,
 } from './ContactWorkflowService';
 
 // Contact relation service
@@ -17,7 +17,7 @@ export { ContactRelationService } from './ContactRelationService';
 export { EntityMergeService } from './EntityMergeService';
 export type {
   EntityMergeOptions,
-  EntityMergeResult
+  EntityMergeResult,
 } from './EntityMergeService';
 
 // Bulk import service
@@ -26,7 +26,7 @@ export type {
   BulkImportOptions,
   BulkImportResult,
   BulkImportItem,
-  BulkImportProgress
+  BulkImportProgress,
 } from './BulkImportService';
 
 // Workflow execution service
@@ -36,5 +36,5 @@ export type {
   WorkflowStep,
   WorkflowCondition,
   WorkflowExecution,
-  WorkflowExecutionResult
+  WorkflowExecutionResult,
 } from './WorkflowExecutionService';

@@ -8,6 +8,10 @@
 import { test, expect, Page, ElectronApplication } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'path';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 interface TestContact {
   firstName: string;
@@ -29,13 +33,18 @@ class ContactCreationWorkflowPage {
 
   async openAddContactModal() {
     await this.page.click('[data-testid="add-contact-button"]');
-    await this.page.waitForSelector('[data-testid="unified-add-contact-modal"]');
+    await this.page.waitForSelector(
+      '[data-testid="unified-add-contact-modal"]'
+    );
   }
 
   // Form filling
   async fillBasicInformation(contact: Partial<TestContact>) {
     if (contact.firstName) {
-      await this.page.fill('[data-testid="first-name-input"]', contact.firstName);
+      await this.page.fill(
+        '[data-testid="first-name-input"]',
+        contact.firstName
+      );
     }
     if (contact.lastName) {
       await this.page.fill('[data-testid="last-name-input"]', contact.lastName);
@@ -85,11 +94,15 @@ class ContactCreationWorkflowPage {
   }
 
   async expectSubmitButtonDisabled() {
-    await expect(this.page.locator('[data-testid="submit-contact-button"]')).toBeDisabled();
+    await expect(
+      this.page.locator('[data-testid="submit-contact-button"]')
+    ).toBeDisabled();
   }
 
   async expectSubmitButtonEnabled() {
-    await expect(this.page.locator('[data-testid="submit-contact-button"]')).not.toBeDisabled();
+    await expect(
+      this.page.locator('[data-testid="submit-contact-button"]')
+    ).not.toBeDisabled();
   }
 
   async expectLoadingState() {
@@ -97,13 +110,19 @@ class ContactCreationWorkflowPage {
   }
 
   async expectModalClosed() {
-    await expect(this.page.locator('[data-testid="unified-add-contact-modal"]')).not.toBeVisible();
+    await expect(
+      this.page.locator('[data-testid="unified-add-contact-modal"]')
+    ).not.toBeVisible();
   }
 
   // Merge Dialog interactions
   async expectMergeDialog() {
-    await expect(this.page.locator('[data-testid="merge-contact-dialog"]')).toBeVisible();
-    await expect(this.page.locator('text=Potential Duplicate Contact Detected')).toBeVisible();
+    await expect(
+      this.page.locator('[data-testid="merge-contact-dialog"]')
+    ).toBeVisible();
+    await expect(
+      this.page.locator('text=Potential Duplicate Contact Detected')
+    ).toBeVisible();
   }
 
   async expectDuplicateWithConfidence(name: string, confidence: number) {
@@ -132,7 +151,9 @@ class ContactCreationWorkflowPage {
   // Contact list verification
   async expectContactInList(contact: Partial<TestContact>) {
     if (contact.firstName && contact.lastName) {
-      await expect(this.page.locator(`text=${contact.firstName} ${contact.lastName}`)).toBeVisible();
+      await expect(
+        this.page.locator(`text=${contact.firstName} ${contact.lastName}`)
+      ).toBeVisible();
     }
     if (contact.email) {
       await expect(this.page.locator(`text=${contact.email}`)).toBeVisible();
@@ -165,11 +186,11 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
   test.beforeAll(async () => {
     // Launch Electron app
     electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.js')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         NODE_ENV: 'test',
-        TESTING: 'true'
-      }
+        TESTING: 'true',
+      },
     });
 
     // Get the first window
@@ -198,7 +219,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'john.doe@example.com',
         phone: '+1-555-123-4567',
         company: 'Example Corp',
-        jobTitle: 'Software Engineer'
+        jobTitle: 'Software Engineer',
       };
 
       await workflowPage.openAddContactModal();
@@ -220,7 +241,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'jane.work@example.com',
         phone: '+1-555-987-6543',
         company: 'Tech Corp',
-        jobTitle: 'Product Manager'
+        jobTitle: 'Product Manager',
       };
 
       await workflowPage.openAddContactModal();
@@ -242,7 +263,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'mike@company.com',
         phone: '+1-555-111-2222',
         company: 'StartupCo',
-        jobTitle: 'CTO'
+        jobTitle: 'CTO',
       };
 
       await workflowPage.openAddContactModal();
@@ -272,11 +293,11 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
 
       await workflowPage.fillBasicInformation({
         firstName: 'Test',
-        lastName: 'User'
+        lastName: 'User',
       });
 
       await workflowPage.fillContactMethods({
-        email: 'invalid-email-format'
+        email: 'invalid-email-format',
       });
 
       await workflowPage.waitForFormValidation();
@@ -289,12 +310,12 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
 
       await workflowPage.fillBasicInformation({
         firstName: 'Test',
-        lastName: 'User'
+        lastName: 'User',
       });
 
       await workflowPage.fillContactMethods({
         email: 'test@example.com',
-        phone: 'invalid-phone'
+        phone: 'invalid-phone',
       });
 
       await workflowPage.waitForFormValidation();
@@ -307,12 +328,12 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
 
       await workflowPage.fillBasicInformation({
         firstName: 'Valid',
-        lastName: 'User'
+        lastName: 'User',
       });
 
       await workflowPage.fillContactMethods({
         email: 'valid@example.com',
-        phone: '+1-555-999-8888'
+        phone: '+1-555-999-8888',
       });
 
       await workflowPage.waitForFormValidation();
@@ -329,7 +350,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'roger@tennis.com',
         phone: '+41-79-123-4567',
         company: 'RF Foundation',
-        jobTitle: 'Tennis Player'
+        jobTitle: 'Tennis Player',
       };
 
       await workflowPage.openAddContactModal();
@@ -346,7 +367,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'roger@tennis.com',
         phone: '+41-79-123-4567',
         company: 'RF Foundation',
-        jobTitle: 'Tennis Player'
+        jobTitle: 'Tennis Player',
       };
 
       await workflowPage.openAddContactModal();
@@ -367,7 +388,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'roger@tennis.com',
         phone: '+41-79-123-4567',
         company: 'RF Foundation Updated',
-        jobTitle: 'Retired Tennis Player'
+        jobTitle: 'Retired Tennis Player',
       };
 
       await workflowPage.openAddContactModal();
@@ -383,7 +404,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.expectContactInList({
         firstName: 'Roger',
         lastName: 'Federer',
-        company: 'RF Foundation Updated'
+        company: 'RF Foundation Updated',
       });
     });
 
@@ -394,7 +415,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'roger@tennis.com',
         phone: '+41-79-123-4567',
         company: 'RF Foundation',
-        jobTitle: 'Tennis Player'
+        jobTitle: 'Tennis Player',
       };
 
       await workflowPage.openAddContactModal();
@@ -406,8 +427,12 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.clickCancelMerge();
 
       // Should return to the form without closing modal
-      await expect(page.locator('[data-testid="unified-add-contact-modal"]')).toBeVisible();
-      await expect(page.locator('[data-testid="merge-contact-dialog"]')).not.toBeVisible();
+      await expect(
+        page.locator('[data-testid="unified-add-contact-modal"]')
+      ).toBeVisible();
+      await expect(
+        page.locator('[data-testid="merge-contact-dialog"]')
+      ).not.toBeVisible();
     });
   });
 
@@ -420,7 +445,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'roger@tennis.com',
         phone: '+41-79-123-4567',
         company: 'RF Foundation',
-        jobTitle: 'Tennis Player'
+        jobTitle: 'Tennis Player',
       };
 
       await workflowPage.openAddContactModal();
@@ -437,7 +462,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'roger@tennis.com',
         phone: '+41-79-123-4567',
         company: 'RF Foundation',
-        jobTitle: 'Tennis Player'
+        jobTitle: 'Tennis Player',
       };
 
       await workflowPage.openAddContactModal();
@@ -449,7 +474,9 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.expectDuplicateWithConfidence('Roger Federer', 92); // Approximate confidence
 
       // Should have enabled "Create Anyway" button
-      await expect(page.locator('[data-testid="proceed-anyway-button"]')).not.toBeDisabled();
+      await expect(
+        page.locator('[data-testid="proceed-anyway-button"]')
+      ).not.toBeDisabled();
     });
 
     test('should allow proceeding anyway with medium confidence duplicate', async () => {
@@ -459,7 +486,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'roger@tennis.com',
         phone: '+41-79-123-4567',
         company: 'RF Foundation',
-        jobTitle: 'Tennis Player'
+        jobTitle: 'Tennis Player',
       };
 
       const initialContactCount = await workflowPage.getContactCount();
@@ -487,7 +514,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Bob',
         lastName: 'Smith',
-        email: 'bob.smith@example.com'
+        email: 'bob.smith@example.com',
       });
       await workflowPage.submitForm();
       await workflowPage.expectModalClosed();
@@ -497,7 +524,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Robert',
         lastName: 'Smith',
-        email: 'bob.smith@example.com'
+        email: 'bob.smith@example.com',
       });
       await workflowPage.submitForm();
 
@@ -511,7 +538,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'John',
         lastName: 'Doe',
-        email: 'john.doe@example.com'
+        email: 'john.doe@example.com',
       });
       await workflowPage.submitForm();
       await workflowPage.expectModalClosed();
@@ -521,7 +548,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'J.',
         lastName: 'Doe',
-        email: 'john.doe@example.com'
+        email: 'john.doe@example.com',
       });
       await workflowPage.submitForm();
 
@@ -537,7 +564,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Skip',
         lastName: 'Test',
-        email: 'skip@example.com'
+        email: 'skip@example.com',
       });
       await workflowPage.submitForm();
       await workflowPage.expectModalClosed();
@@ -549,7 +576,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Skip',
         lastName: 'Test',
-        email: 'skip@example.com'
+        email: 'skip@example.com',
       });
       await workflowPage.toggleSkipDuplicateCheck();
       await workflowPage.submitForm();
@@ -569,7 +596,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Network',
         lastName: 'Error',
-        email: 'network.error@invalid-domain-that-should-fail.com'
+        email: 'network.error@invalid-domain-that-should-fail.com',
       });
       await workflowPage.submitForm();
 
@@ -578,7 +605,9 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await page.waitForTimeout(2000);
 
       // Form should still be visible for retry
-      await expect(page.locator('[data-testid="unified-add-contact-modal"]')).toBeVisible();
+      await expect(
+        page.locator('[data-testid="unified-add-contact-modal"]')
+      ).toBeVisible();
     });
 
     test('should handle special characters in names', async () => {
@@ -588,7 +617,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
         email: 'jose.oconnor@example.com',
         phone: '+1-555-777-8888',
         company: 'Åcme Corp',
-        jobTitle: 'Engineer'
+        jobTitle: 'Engineer',
       };
 
       await workflowPage.openAddContactModal();
@@ -607,7 +636,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Loading',
         lastName: 'Test',
-        email: 'loading@example.com'
+        email: 'loading@example.com',
       });
       await workflowPage.submitForm();
 
@@ -628,7 +657,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Duplicate',
         lastName: 'Check',
-        email: 'duplicate@example.com'
+        email: 'duplicate@example.com',
       });
       await workflowPage.submitForm();
       await workflowPage.expectModalClosed();
@@ -638,13 +667,15 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Duplicate',
         lastName: 'Check',
-        email: 'duplicate@example.com'
+        email: 'duplicate@example.com',
       });
       await workflowPage.submitForm();
 
       // Should show "Checking for duplicates..." text briefly
       try {
-        await expect(page.locator('text=Checking for duplicates...')).toBeVisible();
+        await expect(
+          page.locator('text=Checking for duplicates...')
+        ).toBeVisible();
       } catch {
         // Duplicate check might be too fast to catch
       }
@@ -671,7 +702,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.expectModalClosed();
       await workflowPage.expectContactInList({
         firstName: 'Keyboard',
-        lastName: 'Navigation'
+        lastName: 'Navigation',
       });
     });
 
@@ -702,7 +733,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.fillBasicInformation({
         firstName: 'Immediate',
         lastName: 'Update',
-        email: 'immediate@example.com'
+        email: 'immediate@example.com',
       });
       await workflowPage.submitForm();
 
@@ -711,7 +742,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       // Contact should appear immediately
       await workflowPage.expectContactInList({
         firstName: 'Immediate',
-        lastName: 'Update'
+        lastName: 'Update',
       });
 
       const finalCount = await workflowPage.getContactCount();
@@ -724,7 +755,7 @@ test.describe('Contact Creation Workflow E2E Tests', () => {
       await workflowPage.openAddContactModal();
       await workflowPage.fillBasicInformation({
         firstName: 'Will',
-        lastName: 'Cancel'
+        lastName: 'Cancel',
       });
 
       // Cancel without submitting

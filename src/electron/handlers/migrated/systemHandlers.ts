@@ -8,7 +8,6 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-// eslint-disable-next-line max-lines-per-function
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -39,23 +38,47 @@ export function registerSystemHandlers(
     schema: undefined,
     handler: async () => {
       try {
-        const ready =
+        // Core services required for basic operation
+        const coreServicesReady =
           !!services.kgEntityService &&
           !!services.kgRelationshipService &&
           !!services.kgSearchService;
+
+        // All services status
+        const serviceStatus = {
+          entity: !!services.kgEntityService,
+          relationship: !!services.kgRelationshipService,
+          search: !!services.kgSearchService,
+          intelligence: !!services.kgIntelligenceService,
+          settings: !!services.kgSettingsService,
+          user: !!services.kgUserService,
+        };
+
+        // Build available/unavailable service lists
+        const availableServices: string[] = [];
+        const unavailableServices: string[] = [];
+
+        for (const [name, isAvailable] of Object.entries(serviceStatus)) {
+          if (isAvailable) {
+            availableServices.push(name);
+          } else {
+            unavailableServices.push(name);
+          }
+        }
+
+        const totalServices = Object.keys(serviceStatus).length;
+        const ready = availableServices.length === totalServices;
 
         return {
           success: true,
           data: {
             ready,
-            services: {
-              entity: !!services.kgEntityService,
-              relationship: !!services.kgRelationshipService,
-              search: !!services.kgSearchService,
-              intelligence: !!services.kgIntelligenceService,
-              settings: !!services.kgSettingsService,
-              user: !!services.kgUserService,
-            },
+            coreServicesReady,
+            availableServices,
+            unavailableServices,
+            totalServices,
+            // Keep legacy services object for backward compatibility
+            services: serviceStatus,
           },
         };
       } catch (error: any) {
@@ -111,15 +134,12 @@ export function registerSystemHandlers(
   factory.register({
     channel: 'kg:entity:getByType',
     schema: undefined,
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
       try {
         if (!services.kgEntityService) {
           return { success: false, error: 'Entity service not available' };
         }
-
-        // DEBUG: Log the incoming parameters
-        logger.info('kg:entity:getByType params:', params);
 
         // Use the entity service search method to get entities by type
         const result = await services.kgEntityService.queryEntities(
@@ -137,12 +157,25 @@ export function registerSystemHandlers(
         // Transform Contact and Company entities to include camelCase properties
         if (result.success && result.data?.entities && services.db) {
           if (params.type === 'Contact') {
+            // Auto-hydrate contacts with emails/phones using batch hydration
+            let entitiesToTransform = result.data.entities;
+            if (services.contactHydrationService) {
+              const hydrationResult =
+                await services.contactHydrationService.hydrateContacts(
+                  result.data.entities,
+                  { gracefulFallback: true }
+                );
+              if (hydrationResult.success && hydrationResult.data) {
+                entitiesToTransform = hydrationResult.data;
+              }
+            }
+
             const { transformEntityToContact } = await import(
               '../../../services/transformers/entityToContact.js'
             );
 
             const transformedEntities = await Promise.all(
-              result.data.entities.map(async (entity: any) => {
+              entitiesToTransform.map(async (entity: any) => {
                 return await transformEntityToContact(
                   entity,
                   services.db! as any

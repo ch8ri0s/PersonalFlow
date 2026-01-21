@@ -15,7 +15,11 @@ import type BetterSqlite3 from 'better-sqlite3';
  */
 function isElectron(): boolean {
   // Check for process.versions.electron
-  if (typeof process !== 'undefined' && process.versions && process.versions.electron) {
+  if (
+    typeof process !== 'undefined' &&
+    process.versions &&
+    process.versions.electron
+  ) {
     return true;
   }
 
@@ -81,10 +85,8 @@ export function getSqliteModule(): typeof BetterSqlite3 {
   try {
     // Dynamic import based on environment
     if (useMultipleCiphers) {
-       
       return require('better-sqlite3-multiple-ciphers');
     } else {
-       
       return require('better-sqlite3');
     }
   } catch (error) {
@@ -95,14 +97,14 @@ export function getSqliteModule(): typeof BetterSqlite3 {
     if (useMultipleCiphers) {
       throw new Error(
         `Failed to load better-sqlite3-multiple-ciphers. ` +
-        `This is required for Electron. ` +
-        `Run: npm run rebuild:electron`
+          `This is required for Electron. ` +
+          `Run: npm run rebuild:electron`
       );
     } else {
       throw new Error(
         `Failed to load better-sqlite3. ` +
-        `This is required for tests. ` +
-        `Run: npm run rebuild:node`
+          `This is required for tests. ` +
+          `Run: npm run rebuild:node`
       );
     }
   }
@@ -118,7 +120,10 @@ export function getDatabaseConstructor(): typeof BetterSqlite3 {
 /**
  * Create a new SQLite database instance
  */
-export function createDatabase(path: string, options?: BetterSqlite3.Options): BetterSqlite3.Database {
+export function createDatabase(
+  path: string,
+  options?: BetterSqlite3.Options
+): BetterSqlite3.Database {
   const DatabaseConstructor = getDatabaseConstructor();
   return new DatabaseConstructor(path, options);
 }

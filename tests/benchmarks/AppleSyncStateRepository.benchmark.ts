@@ -12,12 +12,72 @@ import Database from 'better-sqlite3';
 import { AppleSyncStateRepository } from '../../src/repositories/AppleSyncStateRepository';
 import type { DatabaseService } from '../../src/types/services';
 
-// Mock DatabaseService
-class TestDatabaseService implements DatabaseService {
-  constructor(private db: Database.Database) {}
-  prepare(sql: string) { return this.db.prepare(sql); }
-  exec(sql: string) { return this.db.exec(sql); }
-  close() { return this.db.close(); }
+/**
+ * Create a DatabaseService wrapper for benchmark tests.
+ *
+ * Note: Uses custom sync state schema for performance comparison benchmarks.
+ */
+function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
+  return {
+    db,
+    prepare: (sql: string) => db.prepare(sql),
+    isConnected: () => db.open,
+    isInitialized: () => true,
+    initialize: async () => {},
+    close: async () => {},
+    shutdown: async () => {
+      if (db.open) db.close();
+    },
+    beginTransaction: async () => { db.prepare('BEGIN TRANSACTION').run(); },
+    commitTransaction: async () => { db.prepare('COMMIT').run(); },
+    rollbackTransaction: async () => { db.prepare('ROLLBACK').run(); },
+    dbGet: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params ? stmt.get(...params) : stmt.get();
+    },
+    dbAll: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params ? stmt.all(...params) : stmt.all();
+    },
+    dbRun: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      const result = params ? stmt.run(...params) : stmt.run();
+      return { changes: result.changes, lastID: result.lastInsertRowid as number };
+    },
+    dbExec: async (sql: string) => { db.exec(sql); },
+    backup: async () => { throw new Error('Not implemented'); },
+    restore: async () => { throw new Error('Not implemented'); },
+    vacuum: async () => { db.exec('VACUUM'); },
+    getTableInfo: async (tableName: string) => db.pragma(`table_info(${tableName})`),
+    getTableNames: async () => {
+      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>;
+      return tables.map(t => t.name);
+    },
+    getIndexes: async (tableName: string) => db.pragma(`index_list(${tableName})`),
+    createIndex: async () => {},
+    dropIndex: async () => {},
+    getVersion: async () => {
+      const result = db.prepare('SELECT sqlite_version() as version').get() as { version: string };
+      return result.version;
+    },
+    migrate: async () => {},
+    runMigrations: async () => {},
+    revertLastMigration: async () => {},
+    createMigration: () => '',
+    getPendingMigrations: async () => [],
+    getExecutedMigrations: async () => [],
+    getDatabaseStats: async () => ({
+      page_count: 0, page_size: 4096, freelist_count: 0, schema_version: 0,
+      user_version: 0, application_id: 0, auto_vacuum: 0, incremental_vacuum: 0, wal_autocheckpoint: 0
+    }),
+    getRawDatabase: () => db,
+    getEncryptionKeyStatus: async () => ({
+      isSecureStorageAvailable: false, hasSecureKey: false, hasLegacyKey: false, storageMethod: 'none' as const
+    }),
+    migrateLegacyEncryptionKey: async () => false,
+    regenerateEncryptionKey: async () => {},
+    getCurrentEncryptionKey: () => null,
+  };
 }
 
 const SYNC_STATE_SCHEMA = `
@@ -89,7 +149,7 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
   beforeEach(() => {
     db = new Database(':memory:');
     db.exec(SYNC_STATE_SCHEMA);
-    dbService = new TestDatabaseService(db);
+    dbService = createAppleSyncTestDbService(db);
     repository = new AppleSyncStateRepository(dbService);
   });
 

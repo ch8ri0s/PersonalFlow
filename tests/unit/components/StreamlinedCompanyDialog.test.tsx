@@ -1,7 +1,8 @@
+import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { StreamlinedCompanyDialog } from '../../../src/renderer/src/components/contact/StreamlinedCompanyDialog';
-import type { CompanyExtractionData } from '../../../src/renderer/src/hooks/useStreamlinedWorkflow';
+import type { CompanyExtractionData } from '../../../src/renderer/src/hooks/domain/useStreamlinedWorkflow';
 
 describe('StreamlinedCompanyDialog', () => {
   const mockOnOpenChange = vi.fn();

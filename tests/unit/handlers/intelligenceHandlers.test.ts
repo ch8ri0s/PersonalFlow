@@ -1,0 +1,1122 @@
+/**
+ * Intelligence IPC Handlers Unit Tests
+ * Tests for intelligence IPC handlers with factory pattern and Zod validation
+ *
+ * Tests cover:
+ * - Handler registration with proper rate limits
+ * - Text generation operations
+ * - Entity enrichment operations
+ * - Entity extraction from text/HTML
+ * - Embedding generation
+ * - Error handling and service availability
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { registerIntelligenceHandlers } from '../../../src/electron/handlers/migrated/intelligenceHandlers';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import type { Services } from '../../../src/types/serviceManager';
+
+describe('Intelligence IPC Handlers', () => {
+  let factory: IPCHandlerFactory;
+  let mockServices: Services;
+  let registeredHandlers: Map<string, any>;
+
+  beforeEach(() => {
+    // Create a mock factory that stores handlers
+    registeredHandlers = new Map();
+
+    factory = {
+      register: vi.fn((config) => {
+        registeredHandlers.set(config.channel, config);
+      }),
+      handle: vi.fn(),
+      unregister: vi.fn(),
+      unregisterAll: vi.fn(),
+      getMetrics: vi.fn(),
+      resetMetrics: vi.fn(),
+    } as any;
+
+    // Create mock intelligence service with all required methods
+    mockServices = {
+      kgIntelligenceService: {
+        generateText: vi.fn(),
+        enrichEntity: vi.fn(),
+        extractEntities: vi.fn(),
+        generateEmbedding: vi.fn(),
+        storeEmbedding: vi.fn(),
+        extractEntitiesFromHTML: vi.fn(),
+        processLinkedInProfile: vi.fn(),
+        processCompanyWebsite: vi.fn(),
+        inferRelationships: vi.fn(),
+        findDuplicateGroups: vi.fn(),
+        findDuplicatesWithTransformers: vi.fn(),
+        generateInsights: vi.fn(),
+        storeInsight: vi.fn(),
+      },
+    } as any;
+
+    // Register handlers
+    registerIntelligenceHandlers(factory, mockServices);
+  });
+
+  describe('Handler Registration', () => {
+    it('should register all 4 intelligence handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(4);
+    });
+
+    it('should register kg:intelligence:generateText handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:intelligence:generateText',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 30,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:intelligence:enrichEntity handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:intelligence:enrichEntity',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 20,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:intelligence:extractEntities handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:intelligence:extractEntities',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 30,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register kg:intelligence:generateEmbedding handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:intelligence:generateEmbedding',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 100,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should have Zod schema for each handler', () => {
+      const channels = [
+        'kg:intelligence:generateText',
+        'kg:intelligence:enrichEntity',
+        'kg:intelligence:extractEntities',
+        'kg:intelligence:generateEmbedding',
+      ];
+
+      channels.forEach((channel) => {
+        const config = registeredHandlers.get(channel);
+        expect(config).toBeDefined();
+        expect(config.schema).toBeDefined();
+        expect(config.schema).toHaveProperty('parse');
+      });
+    });
+  });
+
+  describe('kg:intelligence:generateText Handler', () => {
+    it('should generate text successfully with prompt only', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          text: 'Generated text response',
+          confidence: 0.95,
+          model: 'flan-t5-base',
+        },
+      };
+
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const result = await handlerConfig.handler({
+        prompt: 'Generate a summary of this contact',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith(
+        'Generate a summary of this contact',
+        undefined
+      );
+    });
+
+    it('should generate text with prompt and options', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          text: 'Customized generated text',
+          confidence: 0.92,
+          model: 'flan-t5-base',
+        },
+      };
+
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const result = await handlerConfig.handler({
+        prompt: 'Summarize this profile',
+        options: {
+          max_length: 100,
+          temperature: 0.7,
+        },
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith(
+        'Summarize this profile',
+        {
+          max_length: 100,
+          temperature: 0.7,
+        }
+      );
+    });
+
+    it('should handle long prompts', async () => {
+      const longPrompt = 'A'.repeat(5000);
+      const mockResult = {
+        success: true,
+        data: {
+          text: 'Response to long prompt',
+          confidence: 0.85,
+          model: 'flan-t5-base',
+        },
+      };
+
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const result = await handlerConfig.handler({
+        prompt: longPrompt,
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith(
+        longPrompt,
+        undefined
+      );
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgIntelligenceService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+
+      await expect(
+        handlerConfig.handler({ prompt: 'test' })
+      ).rejects.toThrow('Intelligence service not available');
+    });
+
+    it('should handle service errors', async () => {
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'AI model not loaded',
+          code: 'MODEL_UNAVAILABLE',
+        });
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const result = await handlerConfig.handler({
+        prompt: 'test',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('AI model not loaded');
+      expect(result.code).toBe('MODEL_UNAVAILABLE');
+    });
+
+    it('should respect rate limit of 30 requests per minute', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(30);
+      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
+    });
+  });
+
+  describe('kg:intelligence:enrichEntity Handler', () => {
+    it('should enrich entity successfully', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          entity_id: 'entity-123',
+          enriched_properties: {
+            bio: 'Enriched biography',
+            company: 'Tech Corp',
+            title: 'Software Engineer',
+          },
+          confidence: 0.88,
+          sources: ['linkedin', 'company_website'],
+        },
+      };
+
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const result = await handlerConfig.handler({
+        entityId: 'entity-123',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.enrichEntity).toHaveBeenCalledWith(
+        'entity-123',
+        undefined
+      );
+    });
+
+    it('should enrich entity with custom options', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          entity_id: 'entity-456',
+          enriched_properties: {
+            linkedin_url: 'https://linkedin.com/in/johndoe',
+          },
+          confidence: 0.92,
+        },
+      };
+
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const result = await handlerConfig.handler({
+        entityId: 'entity-456',
+        options: {
+          sources: ['linkedin'],
+          fetch_profile: true,
+        },
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.enrichEntity).toHaveBeenCalledWith(
+        'entity-456',
+        {
+          sources: ['linkedin'],
+          fetch_profile: true,
+        }
+      );
+    });
+
+    it('should handle enrichment of non-existent entity', async () => {
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Entity not found',
+          code: 'ENTITY_NOT_FOUND',
+        });
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const result = await handlerConfig.handler({
+        entityId: 'non-existent-id',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity not found');
+      expect(result.code).toBe('ENTITY_NOT_FOUND');
+    });
+
+    it('should handle enrichment failures gracefully', async () => {
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'External API unavailable',
+          code: 'EXTERNAL_SERVICE_ERROR',
+        });
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const result = await handlerConfig.handler({
+        entityId: 'entity-789',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('External API unavailable');
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgIntelligenceService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+
+      await expect(
+        handlerConfig.handler({ entityId: 'entity-123' })
+      ).rejects.toThrow('Intelligence service not available');
+    });
+
+    it('should respect rate limit of 20 requests per minute', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(20);
+      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
+    });
+  });
+
+  describe('kg:intelligence:extractEntities Handler', () => {
+    it('should extract entities from text only', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            type: 'Contact',
+            name: 'John Doe',
+            properties: {
+              first_name: 'John',
+              last_name: 'Doe',
+              email: 'john@example.com',
+            },
+            confidence: 0.95,
+          },
+          {
+            type: 'Company',
+            name: 'Acme Corp',
+            properties: {
+              name: 'Acme Corp',
+              domain: 'acme.com',
+            },
+            confidence: 0.88,
+          },
+        ],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const result = await handlerConfig.handler({
+        text: 'John Doe works at Acme Corp. Email: john@example.com',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+        'John Doe works at Acme Corp. Email: john@example.com',
+        {
+          text: 'John Doe works at Acme Corp. Email: john@example.com',
+        }
+      );
+    });
+
+    it('should extract entities from HTML', async () => {
+      const htmlContent = '<div><h1>John Doe</h1><p>Software Engineer at Acme Corp</p></div>';
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            type: 'Contact',
+            name: 'John Doe',
+            properties: {
+              first_name: 'John',
+              last_name: 'Doe',
+              title: 'Software Engineer',
+            },
+            confidence: 0.92,
+          },
+        ],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const result = await handlerConfig.handler({
+        html: htmlContent,
+        parse_html: true,
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+        '',
+        expect.objectContaining({
+          html: htmlContent,
+          parse_html: true,
+        })
+      );
+    });
+
+    it('should extract entities with custom entity types filter', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            type: 'Contact',
+            name: 'Jane Smith',
+            properties: {
+              first_name: 'Jane',
+              last_name: 'Smith',
+            },
+            confidence: 0.94,
+          },
+        ],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const result = await handlerConfig.handler({
+        text: 'Jane Smith from Tech Corp met with Bob Johnson',
+        entity_types: ['Contact'],
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+        'Jane Smith from Tech Corp met with Bob Johnson',
+        expect.objectContaining({
+          entity_types: ['Contact'],
+        })
+      );
+    });
+
+    it('should extract entities with use_llm option', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            type: 'Contact',
+            name: 'Alice Johnson',
+            properties: {
+              first_name: 'Alice',
+              last_name: 'Johnson',
+              bio: 'CEO of StartupXYZ',
+            },
+            confidence: 0.96,
+          },
+        ],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const result = await handlerConfig.handler({
+        text: 'Alice Johnson is the CEO of StartupXYZ',
+        use_llm: true,
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+        'Alice Johnson is the CEO of StartupXYZ',
+        expect.objectContaining({
+          use_llm: true,
+        })
+      );
+    });
+
+    it('should extract entities without LLM (regex-based)', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            type: 'Email',
+            properties: {
+              address: 'contact@example.com',
+            },
+            confidence: 1.0,
+          },
+        ],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const result = await handlerConfig.handler({
+        text: 'Contact me at contact@example.com',
+        use_llm: false,
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+        'Contact me at contact@example.com',
+        expect.objectContaining({
+          use_llm: false,
+        })
+      );
+    });
+
+    it('should handle empty text extraction', async () => {
+      const mockResult = {
+        success: true,
+        data: [],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const result = await handlerConfig.handler({
+        text: '',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(result.data).toHaveLength(0);
+    });
+
+    it('should handle extraction failures', async () => {
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'LLM service unavailable',
+          code: 'LLM_UNAVAILABLE',
+        });
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const result = await handlerConfig.handler({
+        text: 'test text',
+        use_llm: true,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('LLM service unavailable');
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgIntelligenceService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+
+      await expect(
+        handlerConfig.handler({ text: 'test' })
+      ).rejects.toThrow('Intelligence service not available');
+    });
+
+    it('should pass options object to service when options provided', async () => {
+      const mockResult = {
+        success: true,
+        data: [],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      await handlerConfig.handler({
+        text: 'test',
+        html: '<p>test</p>',
+        parse_html: true,
+        use_llm: false,
+        entity_types: ['Contact', 'Company'],
+        options: {
+          max_entities: 10,
+        },
+      });
+
+      // Handler passes params.options when options is provided
+      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+        'test',
+        {
+          max_entities: 10,
+        }
+      );
+    });
+
+    it('should pass full params object to service when options not provided', async () => {
+      const mockResult = {
+        success: true,
+        data: [],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      await handlerConfig.handler({
+        text: 'test',
+        html: '<p>test</p>',
+        parse_html: true,
+        use_llm: false,
+        entity_types: ['Contact', 'Company'],
+      });
+
+      // Handler passes full params when options is not provided
+      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+        'test',
+        {
+          text: 'test',
+          html: '<p>test</p>',
+          parse_html: true,
+          use_llm: false,
+          entity_types: ['Contact', 'Company'],
+        }
+      );
+    });
+
+    it('should respect rate limit of 30 requests per minute', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(30);
+      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
+    });
+  });
+
+  describe('kg:intelligence:generateEmbedding Handler', () => {
+    it('should generate embedding successfully', async () => {
+      const mockEmbedding = new Float32Array(384);
+      for (let i = 0; i < 384; i++) {
+        mockEmbedding[i] = Math.random();
+      }
+
+      const mockResult = {
+        success: true,
+        data: mockEmbedding,
+        metadata: {
+          model: 'all-MiniLM-L6-v2',
+          dimensions: 384,
+        },
+      };
+
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const result = await handlerConfig.handler({
+        text: 'Software engineer with 5 years of experience',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
+        'Software engineer with 5 years of experience'
+      );
+    });
+
+    it('should generate embedding for short text', async () => {
+      const mockEmbedding = new Float32Array(384);
+      const mockResult = {
+        success: true,
+        data: mockEmbedding,
+      };
+
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const result = await handlerConfig.handler({
+        text: 'Hi',
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith('Hi');
+    });
+
+    it('should generate embedding for long text', async () => {
+      const longText = 'A'.repeat(10000);
+      const mockEmbedding = new Float32Array(384);
+      const mockResult = {
+        success: true,
+        data: mockEmbedding,
+      };
+
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const result = await handlerConfig.handler({
+        text: longText,
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
+        longText
+      );
+    });
+
+    it('should handle embedding generation errors', async () => {
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Embedding model not loaded',
+          code: 'MODEL_NOT_LOADED',
+        });
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const result = await handlerConfig.handler({
+        text: 'test',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Embedding model not loaded');
+      expect(result.code).toBe('MODEL_NOT_LOADED');
+    });
+
+    it('should handle model timeout errors', async () => {
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Model inference timeout',
+          code: 'TIMEOUT',
+        });
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const result = await handlerConfig.handler({
+        text: 'test',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('timeout');
+    });
+
+    it('should throw error when service is not available', async () => {
+      mockServices.kgIntelligenceService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+
+      await expect(
+        handlerConfig.handler({ text: 'test' })
+      ).rejects.toThrow('Intelligence service not available');
+    });
+
+    it('should respect rate limit of 100 requests per minute (cheap operation)', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
+      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
+    });
+
+    it('should handle embedding for multi-line text', async () => {
+      const multiLineText = `John Doe
+        Software Engineer
+        Tech Corp
+        john@example.com`;
+
+      const mockEmbedding = new Float32Array(384);
+      const mockResult = {
+        success: true,
+        data: mockEmbedding,
+      };
+
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const result = await handlerConfig.handler({
+        text: multiLineText,
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
+        multiLineText
+      );
+    });
+
+    it('should handle special characters in text', async () => {
+      const specialText = 'Name: John O\'Brien (Software Engineer) @ Tech Corp. Email: john@example.com';
+      const mockEmbedding = new Float32Array(384);
+      const mockResult = {
+        success: true,
+        data: mockEmbedding,
+      };
+
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const result = await handlerConfig.handler({
+        text: specialText,
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
+        specialText
+      );
+    });
+  });
+
+  describe('Error Handling', () => {
+    it('should handle service throwing exceptions in generateText', async () => {
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockRejectedValue(new Error('Model initialization failed'));
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+
+      await expect(
+        handlerConfig.handler({ prompt: 'test' })
+      ).rejects.toThrow('Model initialization failed');
+    });
+
+    it('should handle service throwing exceptions in enrichEntity', async () => {
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockRejectedValue(new Error('External API connection failed'));
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+
+      await expect(
+        handlerConfig.handler({ entityId: 'entity-123' })
+      ).rejects.toThrow('External API connection failed');
+    });
+
+    it('should handle service throwing exceptions in extractEntities', async () => {
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockRejectedValue(new Error('HTML parsing error'));
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+
+      await expect(
+        handlerConfig.handler({ text: 'test' })
+      ).rejects.toThrow('HTML parsing error');
+    });
+
+    it('should handle service throwing exceptions in generateEmbedding', async () => {
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockRejectedValue(new Error('GPU memory allocation failed'));
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+
+      await expect(
+        handlerConfig.handler({ text: 'test' })
+      ).rejects.toThrow('GPU memory allocation failed');
+    });
+
+    it('should handle service returning error ServiceResult', async () => {
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Internal service error',
+          code: 'INTERNAL_ERROR',
+        });
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const result = await handlerConfig.handler({
+        prompt: 'test',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Internal service error');
+      expect(result.code).toBe('INTERNAL_ERROR');
+    });
+
+    it('should handle null/undefined service gracefully', async () => {
+      mockServices.kgIntelligenceService = null as any;
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+
+      await expect(
+        handlerConfig.handler({ prompt: 'test' })
+      ).rejects.toThrow('Intelligence service not available');
+    });
+  });
+
+  describe('Rate Limiting Configuration', () => {
+    it('should have highest rate limit for embedding generation (cheap operation)', () => {
+      const embeddingConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const textConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const extractConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const enrichConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+
+      expect(embeddingConfig.rateLimit.maxRequests).toBe(100);
+      expect(embeddingConfig.rateLimit.maxRequests).toBeGreaterThan(
+        textConfig.rateLimit.maxRequests
+      );
+      expect(embeddingConfig.rateLimit.maxRequests).toBeGreaterThan(
+        extractConfig.rateLimit.maxRequests
+      );
+      expect(embeddingConfig.rateLimit.maxRequests).toBeGreaterThan(
+        enrichConfig.rateLimit.maxRequests
+      );
+    });
+
+    it('should have moderate rate limits for text generation and extraction', () => {
+      const textConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const extractConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+
+      expect(textConfig.rateLimit.maxRequests).toBe(30);
+      expect(extractConfig.rateLimit.maxRequests).toBe(30);
+    });
+
+    it('should have strictest rate limit for entity enrichment (expensive operation)', () => {
+      const enrichConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const textConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const extractConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+
+      expect(enrichConfig.rateLimit.maxRequests).toBe(20);
+      expect(enrichConfig.rateLimit.maxRequests).toBeLessThan(
+        textConfig.rateLimit.maxRequests
+      );
+      expect(enrichConfig.rateLimit.maxRequests).toBeLessThan(
+        extractConfig.rateLimit.maxRequests
+      );
+    });
+
+    it('should use consistent time windows for all handlers', () => {
+      const configs = Array.from(registeredHandlers.values());
+      const windows = configs.map((c) => c.rateLimit.windowMs);
+
+      // All should use 60 second windows
+      expect(windows.every((w) => w === 60000)).toBe(true);
+    });
+  });
+
+  describe('Validation Integration', () => {
+    it('should validate prompt is required for generateText', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      expect(handlerConfig.schema).toBeDefined();
+
+      // Schema should require prompt
+      expect(() => handlerConfig.schema.parse({})).toThrow();
+      expect(() => handlerConfig.schema.parse({ prompt: '' })).toThrow();
+      expect(() => handlerConfig.schema.parse({ prompt: 'valid prompt' })).not.toThrow();
+    });
+
+    it('should validate entityId is required for enrichEntity', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      expect(handlerConfig.schema).toBeDefined();
+
+      // Schema should require entityId
+      expect(() => handlerConfig.schema.parse({})).toThrow();
+      expect(() => handlerConfig.schema.parse({ entityId: '' })).toThrow();
+      expect(() => handlerConfig.schema.parse({ entityId: 'entity-123' })).not.toThrow();
+    });
+
+    it('should validate text is required for generateEmbedding', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      expect(handlerConfig.schema).toBeDefined();
+
+      // Schema should require text
+      expect(() => handlerConfig.schema.parse({})).toThrow();
+      expect(() => handlerConfig.schema.parse({ text: '' })).toThrow();
+      expect(() => handlerConfig.schema.parse({ text: 'valid text' })).not.toThrow();
+    });
+
+    it('should allow optional fields in extractEntities', () => {
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      expect(handlerConfig.schema).toBeDefined();
+
+      // Should allow various combinations
+      expect(() => handlerConfig.schema.parse({ text: 'test' })).not.toThrow();
+      expect(() => handlerConfig.schema.parse({ html: '<p>test</p>' })).not.toThrow();
+      expect(() =>
+        handlerConfig.schema.parse({
+          text: 'test',
+          parse_html: true,
+          use_llm: false,
+          entity_types: ['Contact'],
+        })
+      ).not.toThrow();
+    });
+  });
+
+  describe('Handler Logging and Debugging', () => {
+    it('should log prompt length for generateText', async () => {
+      const mockResult = {
+        success: true,
+        data: { text: 'result' },
+      };
+
+      mockServices.kgIntelligenceService!.generateText = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+
+      // Should not throw when logging
+      await expect(
+        handlerConfig.handler({ prompt: 'test prompt' })
+      ).resolves.toEqual(mockResult);
+    });
+
+    it('should log entity ID for enrichEntity', async () => {
+      const mockResult = {
+        success: true,
+        data: { entity_id: 'entity-123' },
+      };
+
+      mockServices.kgIntelligenceService!.enrichEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+
+      // Should not throw when logging
+      await expect(
+        handlerConfig.handler({ entityId: 'entity-123' })
+      ).resolves.toEqual(mockResult);
+    });
+
+    it('should log extraction parameters for extractEntities', async () => {
+      const mockResult = {
+        success: true,
+        data: [],
+      };
+
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+
+      // Should not throw when logging
+      await expect(
+        handlerConfig.handler({
+          text: 'test',
+          parse_html: true,
+          use_llm: false,
+        })
+      ).resolves.toEqual(mockResult);
+    });
+
+    it('should log text length for generateEmbedding', async () => {
+      const mockResult = {
+        success: true,
+        data: new Float32Array(384),
+      };
+
+      mockServices.kgIntelligenceService!.generateEmbedding = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+
+      // Should not throw when logging
+      await expect(
+        handlerConfig.handler({ text: 'test text for embedding' })
+      ).resolves.toEqual(mockResult);
+    });
+  });
+});

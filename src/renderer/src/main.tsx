@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { HashRouter } from 'react-router';
+import { HashRouter } from 'react-router-dom';
 import App from './App';
 import './styles/tailwind.css';
 import '@xyflow/react/dist/style.css';
@@ -9,24 +9,27 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 // import './index.css';
 
 // Create the root and render the app
-const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
+const root = ReactDOM.createRoot(
+  document.getElementById('root') as HTMLElement
+);
 
 // Remove StrictMode in development to prevent double execution of effects
 // Keep it in production for better debugging
-const AppWrapper = process.env.NODE_ENV === 'development' ? (
-  <ErrorBoundary>
-    <HashRouter>
-      <App />
-    </HashRouter>
-  </ErrorBoundary>
-) : (
-  <React.StrictMode>
+const AppWrapper =
+  process.env.NODE_ENV === 'development' ? (
     <ErrorBoundary>
       <HashRouter>
         <App />
       </HashRouter>
     </ErrorBoundary>
-  </React.StrictMode>
-);
+  ) : (
+    <React.StrictMode>
+      <ErrorBoundary>
+        <HashRouter>
+          <App />
+        </HashRouter>
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
 
 root.render(AppWrapper);

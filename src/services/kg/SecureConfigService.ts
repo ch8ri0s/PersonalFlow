@@ -63,7 +63,8 @@ export class SecureConfigService extends BaseService {
       }
 
       // Try to get from platform keystore
-      const keystoreResult = await this.platformStorage.getOAuthConfig(provider);
+      const keystoreResult =
+        await this.platformStorage.getOAuthConfig(provider);
 
       if (keystoreResult.success && keystoreResult.data) {
         this.cache.set(cacheKey, keystoreResult.data);
@@ -108,7 +109,10 @@ export class SecureConfigService extends BaseService {
   ): Promise<ServiceResult<void>> {
     try {
       // Store in platform keystore
-      const result = await this.platformStorage.storeOAuthConfig(provider, config);
+      const result = await this.platformStorage.storeOAuthConfig(
+        provider,
+        config
+      );
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to store OAuth config');
@@ -290,7 +294,10 @@ export class SecureConfigService extends BaseService {
     }
   ): Promise<ServiceResult<void>> {
     try {
-      return await this.platformStorage.storeIntegrationTokens(integrationId, tokens);
+      return await this.platformStorage.storeIntegrationTokens(
+        integrationId,
+        tokens
+      );
     } catch (error) {
       logger.error(
         `Failed to store integration credentials for ${integrationId}:`,
@@ -301,7 +308,7 @@ export class SecureConfigService extends BaseService {
         error:
           error instanceof Error
             ? error.message
-            : 'Failed to store integration credentials'
+            : 'Failed to store integration credentials',
       };
     }
   }
@@ -346,7 +353,9 @@ export class SecureConfigService extends BaseService {
   /**
    * Delete integration credentials from platform keystore
    */
-  async deleteIntegrationCredentials(integrationId: string): Promise<ServiceResult<void>> {
+  async deleteIntegrationCredentials(
+    integrationId: string
+  ): Promise<ServiceResult<void>> {
     try {
       return await this.platformStorage.deleteIntegrationTokens(integrationId);
     } catch (error) {
@@ -359,7 +368,7 @@ export class SecureConfigService extends BaseService {
         error:
           error instanceof Error
             ? error.message
-            : 'Failed to delete integration credentials'
+            : 'Failed to delete integration credentials',
       };
     }
   }

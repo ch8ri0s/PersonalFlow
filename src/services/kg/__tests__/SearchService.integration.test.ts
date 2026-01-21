@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SearchService } from '../SearchService';
+import { SearchServiceFacade as SearchService } from '../SearchServiceFacade';
 import { EntityService } from '../EntityService.types';
-import { RelationshipService } from '../RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../RelationshipServiceFacade';
 import type { DatabaseService } from '../../../types/services';
 
 /**

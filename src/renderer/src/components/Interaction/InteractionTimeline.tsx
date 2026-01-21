@@ -7,11 +7,15 @@ interface InteractionTimelineProps {
   t: (key: string) => string;
 }
 
-export const InteractionTimeline: React.FC<InteractionTimelineProps> = ({ t }) => {
+export const InteractionTimeline: React.FC<InteractionTimelineProps> = ({
+  t,
+}) => {
   return (
     <Card>
       <CardHeader>
-        <h2 className="text-lg font-semibold">{t('contacts.interactionTimeline')}</h2>
+        <h2 className="text-lg font-semibold">
+          {t('contacts.interactionTimeline')}
+        </h2>
       </CardHeader>
       <CardContent>
         <div className="text-center py-8">

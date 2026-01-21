@@ -5,16 +5,20 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { Mail, Linkedin, User } from 'lucide-react';
-import { useSettings, Message } from '../../hooks/app/useSettings';
-import { useIntegrationStatus } from '../../hooks/app/useIntegrationStatus';
-import { useSettingsSearch } from '../../hooks/useSettingsSearch';
-import { usePostHogAnalytics } from '../../hooks/usePostHogAnalytics';
+import {
+  useSettings,
+  useIntegrationStatus,
+  useSettingsSearch,
+  usePostHogAnalytics,
+} from '../../hooks';
+import type { Message } from '../../hooks/app/useSettings';
 import { logger } from '../../utils/logger';
 import type {
   IntegrationService,
   IntegrationActions,
 } from '../../components/settings/types';
 import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
+import { updatePromptInCategory } from './helpers/promptHelpers';
 
 export interface SettingsTab {
   id: string;
@@ -152,7 +156,7 @@ export interface UseSettingsLogicReturn {
   handleResetPrompts: () => Promise<void>;
 }
 
-// eslint-disable-next-line max-lines-per-function
+ 
 export function useSettingsLogic(
   themeMode: 'light' | 'dark' | 'system',
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void
@@ -267,30 +271,16 @@ export function useSettingsLogic(
     async (category: string, key: string, template: string) => {
       try {
         // Save to settings via IPC
+        const settingsKey = `ai_prompts_${category}_${key}`;
         const result = await window.kg.invoke('kg:settings:update', {
-          [`ai_prompts_${category}_${key}`]: template,
+          [settingsKey]: template,
         });
 
         if (result.success) {
           // Update local state
-          setAvailablePrompts((prev) => {
-            // eslint-disable-next-line max-nested-callbacks
-            return prev.map((cat) => {
-              if (cat.name === category) {
-                return {
-                  ...cat,
-                  prompts: {
-                    ...cat.prompts,
-                    [key]: {
-                      ...cat.prompts[key],
-                      template,
-                    },
-                  },
-                };
-              }
-              return cat;
-            });
-          });
+          setAvailablePrompts((prev) =>
+            updatePromptInCategory(prev, category, key, template)
+          );
 
           trackEvent('prompt_saved', { category, key });
         } else {

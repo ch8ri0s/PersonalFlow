@@ -55,7 +55,8 @@ import { BlockingService } from './BlockingService';
 import { ComparisonService } from './ComparisonService';
 import { MatchingService } from './MatchingService';
 import { ClusteringService, type EntityCluster } from './ClusteringService';
-import type { FieldWeights } from '../interfaces';
+import type { FieldWeights, NormalizedEntityWithDedupeKeys } from '../interfaces';
+import { logger } from '../../../../../utils/logger';
 
 /**
  * Configuration for deduplication orchestration
@@ -82,6 +83,7 @@ export interface DeduplicationConfig {
  */
 export type PipelineStage =
   | 'preprocessing'
+  | 'hash_matching'
   | 'blocking'
   | 'comparison'
   | 'matching'
@@ -121,6 +123,12 @@ export interface DeduplicationPipelineResult {
   stageMetrics: {
     preprocessing: {
       entitiesNormalized: number;
+      timeMs: number;
+    };
+    hash_matching: {
+      exactMatchClusters: number;
+      exactMatchEntities: number;
+      entitiesSkipped: number; // Entities that don't need further comparison
       timeMs: number;
     };
     blocking: {
@@ -216,7 +224,6 @@ export class DeduplicationOrchestrator extends EventEmitter {
    * }
    * ```
    */
-  /* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
   async deduplicate(
     entities: Entity[],
     entityType: EntityType,
@@ -237,10 +244,48 @@ export class DeduplicationOrchestrator extends EventEmitter {
       }
     };
 
+    // Track current stage for accurate error attribution
+    let currentStage: PipelineStage = 'preprocessing';
+
     try {
+      // ====================================================================
+      // INPUT VALIDATION
+      // ====================================================================
+      // Validate all entities match the specified entityType
+      const mismatchedEntities = entities.filter((e) => e.type !== entityType);
+      if (mismatchedEntities.length > 0) {
+        const mismatchedIds = mismatchedEntities
+          .slice(0, 5)
+          .map((e) => e.id)
+          .join(', ');
+        return {
+          success: false,
+          error: `Entity type mismatch: ${mismatchedEntities.length} entities have type different from '${entityType}'. IDs: ${mismatchedIds}${mismatchedEntities.length > 5 ? '...' : ''}`,
+          code: 400,
+        };
+      }
+
+      // Validate unique entity IDs
+      const idSet = new Set<string>();
+      const duplicateIds: string[] = [];
+      for (const entity of entities) {
+        if (idSet.has(entity.id)) {
+          duplicateIds.push(entity.id);
+        }
+        idSet.add(entity.id);
+      }
+      if (duplicateIds.length > 0) {
+        return {
+          success: false,
+          error: `Duplicate entity IDs found: ${duplicateIds.slice(0, 5).join(', ')}${duplicateIds.length > 5 ? '...' : ''}`,
+          code: 400,
+        };
+      }
+
       // ====================================================================
       // STAGE 1: PREPROCESSING
       // ====================================================================
+      currentStage = 'preprocessing';
       emitStageEvent({
         stage: 'preprocessing',
         status: 'started',
@@ -270,6 +315,17 @@ export class DeduplicationOrchestrator extends EventEmitter {
       const normalized = normalizedResult.data;
       const preprocessingTime = Date.now() - preprocessingStart;
 
+      // Debug: Log blocking keys for each normalized entity
+      logger.info('Deduplication: preprocessing completed', {
+        entity_count: normalized.length,
+        entities_with_blocking_keys: normalized.map((e) => ({
+          id: e.id.slice(0, 8),
+          type: e.type,
+          blocking_keys: e.blockingKeys,
+          normalized_fields: e.normalizedFields,
+        })),
+      });
+
       emitStageEvent({
         stage: 'preprocessing',
         status: 'completed',
@@ -281,8 +337,48 @@ export class DeduplicationOrchestrator extends EventEmitter {
       });
 
       // ====================================================================
+      // STAGE 0: HASH MATCHING (Exact Match Detection)
+      // ====================================================================
+      // Group entities by their primary hash key for O(1) exact-match detection
+      currentStage = 'hash_matching';
+      emitStageEvent({
+        stage: 'hash_matching',
+        status: 'started',
+        timestamp: new Date(),
+      });
+
+      const hashMatchingStart = Date.now();
+      const hashMatchResult = this.performHashMatching(
+        normalized as NormalizedEntityWithDedupeKeys[]
+      );
+      const hashMatchingTime = Date.now() - hashMatchingStart;
+
+      // Log hash matching results
+      logger.info('Deduplication: hash matching completed', {
+        exact_match_clusters: hashMatchResult.exactMatchClusters.length,
+        exact_match_entities: hashMatchResult.exactMatchEntities,
+        entities_for_further_processing: hashMatchResult.remainingEntities.length,
+      });
+
+      emitStageEvent({
+        stage: 'hash_matching',
+        status: 'completed',
+        timestamp: new Date(),
+        metrics: {
+          exactMatchClusters: hashMatchResult.exactMatchClusters.length,
+          exactMatchEntities: hashMatchResult.exactMatchEntities,
+          entitiesSkipped: normalized.length - hashMatchResult.remainingEntities.length,
+          timeMs: hashMatchingTime,
+        },
+      });
+
+      // Use remaining entities for further processing
+      const entitiesForBlocking = hashMatchResult.remainingEntities;
+
+      // ====================================================================
       // STAGE 2: BLOCKING
       // ====================================================================
+      currentStage = 'blocking';
       emitStageEvent({
         stage: 'blocking',
         status: 'started',
@@ -299,8 +395,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
       let reductionRate = 0;
 
       if (mergedConfig.useBlocking) {
-        // Create blocks
-        const blocksResult = this.blockingService.createBlocks(normalized);
+        // Create blocks from entities not already matched by hash
+        const blocksResult = this.blockingService.createBlocks(entitiesForBlocking);
 
         if (!blocksResult.success || !blocksResult.data) {
           emitStageEvent({
@@ -339,18 +435,30 @@ export class DeduplicationOrchestrator extends EventEmitter {
 
         candidatePairs = pairsResult.data;
         reductionRate =
-          ((maxPossiblePairs - candidatePairs.length) / maxPossiblePairs) *
-          100;
+          ((maxPossiblePairs - candidatePairs.length) / maxPossiblePairs) * 100;
+
+        // Debug: Log blocking details
+        logger.info('Deduplication: blocking completed', {
+          blocks_created: blocksResult.data.size,
+          candidate_pairs: candidatePairs.length,
+          block_keys: Array.from(blocksResult.data.keys()),
+          block_sizes: Array.from(blocksResult.data.entries()).map(
+            ([key, entities]) => ({
+              key,
+              size: entities.length,
+              entity_ids: entities.map((e) => e.id.slice(0, 8)),
+            })
+          ),
+        });
       } else {
-        // No blocking: compare all pairs (O(n²))
+        // No blocking: compare all pairs (O(n²)) for remaining entities
         candidatePairs = [];
-        const normalizedLength = normalized.length;
-        for (let i = 0; i < normalizedLength; i++) {
-          for (let j = i + 1; j < normalizedLength; j++) {
-            // eslint-disable-next-line security/detect-object-injection
-            const entity1 = normalized[i];
-            // eslint-disable-next-line security/detect-object-injection
-            const entity2 = normalized[j];
+        const remainingLength = entitiesForBlocking.length;
+        for (let i = 0; i < remainingLength; i++) {
+          for (let j = i + 1; j < remainingLength; j++) {
+            const entity1 = entitiesForBlocking[i];
+
+            const entity2 = entitiesForBlocking[j];
             candidatePairs.push([entity1, entity2]);
           }
         }
@@ -382,6 +490,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
       // ====================================================================
       // STAGE 3: COMPARISON
       // ====================================================================
+      currentStage = 'comparison';
       emitStageEvent({
         stage: 'comparison',
         status: 'started',
@@ -425,6 +534,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
       // ====================================================================
       // STAGE 4: MATCHING
       // ====================================================================
+      currentStage = 'matching';
       emitStageEvent({
         stage: 'matching',
         status: 'started',
@@ -472,6 +582,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
       // ====================================================================
       // STAGE 5: CLUSTERING
       // ====================================================================
+      currentStage = 'clustering';
       emitStageEvent({
         stage: 'clustering',
         status: 'started',
@@ -520,16 +631,32 @@ export class DeduplicationOrchestrator extends EventEmitter {
       // ====================================================================
       const totalTime = Date.now() - startTime;
 
+      // Merge hash-matched clusters with similarity-based clusters
+      const allClusters = [...hashMatchResult.exactMatchClusters, ...clusters];
+      const totalDuplicatesFound = duplicatesIdentified + hashMatchResult.exactMatchEntities;
+
+      // Calculate combined average cluster size
+      const combinedAverageClusterSize =
+        allClusters.length > 0
+          ? allClusters.reduce((sum, c) => sum + c.size, 0) / allClusters.length
+          : 0;
+
       const result: DeduplicationPipelineResult = {
-        clusters,
+        clusters: allClusters,
         totalEntities: entities.length,
         totalComparisons: candidatePairs.length,
-        duplicatesFound: duplicatesIdentified,
+        duplicatesFound: totalDuplicatesFound,
         executionTime: totalTime,
         stageMetrics: {
           preprocessing: {
             entitiesNormalized: normalized.length,
             timeMs: preprocessingTime,
+          },
+          hash_matching: {
+            exactMatchClusters: hashMatchResult.exactMatchClusters.length,
+            exactMatchEntities: hashMatchResult.exactMatchEntities,
+            entitiesSkipped: normalized.length - hashMatchResult.remainingEntities.length,
+            timeMs: hashMatchingTime,
           },
           blocking: {
             blocksCreated,
@@ -548,8 +675,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
             timeMs: matchingTime,
           },
           clustering: {
-            clustersFormed: clusters.length,
-            averageClusterSize,
+            clustersFormed: allClusters.length,
+            averageClusterSize: combinedAverageClusterSize,
             timeMs: clusteringTime,
           },
         },
@@ -563,12 +690,12 @@ export class DeduplicationOrchestrator extends EventEmitter {
       return {
         success: true,
         data: result,
-        message: `Deduplication completed: ${clusters.length} clusters found from ${entities.length} entities`,
+        message: `Deduplication completed: ${allClusters.length} clusters found (${hashMatchResult.exactMatchClusters.length} exact, ${clusters.length} similarity) from ${entities.length} entities`,
       };
     } catch (error) {
-      // Emit error event
+      // Emit error event with accurate stage attribution
       const errorEvent: PipelineStageEvent = {
-        stage: 'preprocessing', // Default to first stage
+        stage: currentStage,
         status: 'failed',
         timestamp: new Date(),
         error: error instanceof Error ? error.message : String(error),
@@ -583,7 +710,36 @@ export class DeduplicationOrchestrator extends EventEmitter {
       };
     }
   }
-  /* eslint-enable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
+
+  /**
+   * Validate field weights configuration
+   *
+   * @param fieldWeights - Field weights to validate
+   * @returns Array of validation error messages
+   */
+  private validateFieldWeights(fieldWeights: Record<string, number>): string[] {
+    const errors: string[] = [];
+    const weights = Object.entries(fieldWeights);
+
+    // Validate individual weight values
+    for (const [field, weight] of weights) {
+      if (weight < 0 || weight > 1) {
+        errors.push(`Field weight for "${field}" must be between 0 and 1`);
+      }
+    }
+
+    // Validate sum equals 1.0 (only if weights are provided)
+    if (weights.length > 0) {
+      const sum = weights.reduce((total, [, weight]) => total + weight, 0);
+      if (Math.abs(sum - 1.0) > 0.01) {
+        errors.push(
+          `Field weights must sum to 1.0 (currently ${sum.toFixed(2)})`
+        );
+      }
+    }
+
+    return errors;
+  }
 
   /**
    * Validate deduplication configuration
@@ -603,22 +759,13 @@ export class DeduplicationOrchestrator extends EventEmitter {
     }
 
     // Validate maxCandidates
-    if (
-      config.maxCandidates !== undefined &&
-      config.maxCandidates < 1
-    ) {
+    if (config.maxCandidates !== undefined && config.maxCandidates < 1) {
       errors.push('maxCandidates must be at least 1');
     }
 
     // Validate field weights if provided
     if (config.fieldWeights) {
-      const sum = Object.values(config.fieldWeights).reduce(
-        (total, weight) => total + weight,
-        0
-      );
-      if (Math.abs(sum - 1.0) > 0.01) {
-        errors.push('Field weights must sum to 1.0');
-      }
+      errors.push(...this.validateFieldWeights(config.fieldWeights));
     }
 
     if (errors.length > 0) {
@@ -630,5 +777,76 @@ export class DeduplicationOrchestrator extends EventEmitter {
     }
 
     return { success: true };
+  }
+
+  /**
+   * Perform hash-based exact match detection (Stage 0)
+   *
+   * Groups entities by their primary hash key to identify exact matches.
+   * Entities with matching primary keys are 100% duplicates and can be
+   * clustered without similarity scoring.
+   *
+   * @param entities - Normalized entities with dedupe keys
+   * @returns Hash matching result with clusters and remaining entities
+   */
+  private performHashMatching(entities: NormalizedEntityWithDedupeKeys[]): {
+    exactMatchClusters: EntityCluster[];
+    exactMatchEntities: number;
+    remainingEntities: NormalizedEntityWithDedupeKeys[];
+  } {
+    // Group entities by their primary_key
+    const keyGroups = new Map<string, NormalizedEntityWithDedupeKeys[]>();
+    const entitiesWithoutKeys: NormalizedEntityWithDedupeKeys[] = [];
+
+    for (const entity of entities) {
+      const primaryKey = entity.dedupeKeys?.primary_key;
+
+      // Skip entities without dedupe keys or with empty primary keys
+      if (!primaryKey) {
+        entitiesWithoutKeys.push(entity);
+        continue;
+      }
+
+      const group = keyGroups.get(primaryKey);
+      if (group) {
+        group.push(entity);
+      } else {
+        keyGroups.set(primaryKey, [entity]);
+      }
+    }
+
+    // Build clusters from groups with more than one entity (exact duplicates)
+    const exactMatchClusters: EntityCluster[] = [];
+    const matchedEntityIds = new Set<string>();
+
+    for (const [primaryKey, group] of keyGroups) {
+      if (group.length > 1) {
+        // This group contains exact duplicates
+        const cluster: EntityCluster = {
+          id: `hash-cluster-${primaryKey}`,
+          entities: group, // Include full entities for consistency
+          entityIds: group.map((e) => e.id),
+          size: group.length,
+          representative: group[0], // First entity as representative
+          representativeId: group[0].id,
+          confidence: 1.0, // 100% confidence for hash matches
+          matchType: 'exact', // Mark as exact hash match
+        };
+        exactMatchClusters.push(cluster);
+        group.forEach((e) => matchedEntityIds.add(e.id));
+      }
+    }
+
+    // Remaining entities = entities without keys + singletons (no hash matches)
+    const remainingEntities = [
+      ...entitiesWithoutKeys,
+      ...entities.filter((e) => !matchedEntityIds.has(e.id) && e.dedupeKeys?.primary_key),
+    ];
+
+    return {
+      exactMatchClusters,
+      exactMatchEntities: matchedEntityIds.size,
+      remainingEntities,
+    };
   }
 }

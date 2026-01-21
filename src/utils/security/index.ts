@@ -14,13 +14,13 @@ export {
   sanitizePhone,
   sanitizeLogMessage,
   truncateString,
-  hashString
-} from './inputSanitization'
+  hashString,
+} from './inputSanitization';
 
 export {
   sanitizeErrorForDisplay,
   sanitizeComponentStack,
   hashErrorForReporting,
   getSafeErrorContext,
-  isSafeToDisplay
-} from './errorSanitization'
+  isSafeToDisplay,
+} from './errorSanitization';

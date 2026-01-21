@@ -36,15 +36,19 @@ export class SearchServiceEnhanced extends BaseService {
   }
 
   protected async initializeService(): Promise<void> {
-    logService.info('SearchService initialized', this.createDefaultContext('initialize'), {
-      service: 'SearchService',
-      operation: 'initialize',
-      metadata: {
-        supportsSemanticSearch: true,
-        supportsKeywordSearch: true,
-        supportsDuplicateDetection: true,
-      },
-    });
+    logService.info(
+      'SearchService initialized',
+      this.createDefaultContext('initialize'),
+      {
+        service: 'SearchService',
+        operation: 'initialize',
+        metadata: {
+          supportsSemanticSearch: true,
+          supportsKeywordSearch: true,
+          supportsDuplicateDetection: true,
+        },
+      }
+    );
   }
 
   /**
@@ -106,7 +110,8 @@ export class SearchServiceEnhanced extends BaseService {
           resultCount: results.length,
           avgRelevance:
             results.length > 0
-              ? results.reduce((sum, r) => sum + r.relevance, 0) / results.length
+              ? results.reduce((sum, r) => sum + r.relevance, 0) /
+                results.length
               : 0,
         },
       });
@@ -266,7 +271,8 @@ export class SearchServiceEnhanced extends BaseService {
 
       // Log with appropriate level based on results
       const logLevel = results.length > 0 ? 'warn' : 'debug';
-      const logMethod = logLevel === 'warn' ? logService.warn : logService.debug;
+      const logMethod =
+        logLevel === 'warn' ? logService.warn : logService.debug;
 
       logMethod('Duplicate detection completed', reqContext, {
         service: 'SearchService',

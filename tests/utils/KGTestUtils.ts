@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import type { Entity, EntityType } from '../../src/services/kg/EntityServiceFacade';
-import type { Relation } from '../../src/services/kg/RelationshipService';
+import type { Relation } from '../../src/services/kg/RelationshipService.types';
 import type { DatabaseService } from '../../src/types/services';
 
 /**

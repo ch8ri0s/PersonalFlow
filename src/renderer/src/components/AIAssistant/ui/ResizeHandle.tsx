@@ -29,30 +29,30 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
     document.body.style.userSelect = 'none';
   };
 
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!isResizing.current) return;
-
-    // Calculate new width (subtract because we're resizing from the right)
-    const deltaX = startX.current - e.clientX;
-    const newWidth = Math.max(
-      minWidth,
-      Math.min(maxWidth, startWidth.current + deltaX)
-    );
-
-    onResize(newWidth);
-  };
-
-  const handleMouseUp = () => {
-    if (isResizing.current) {
-      isResizing.current = false;
-
-      // Remove cursor styles
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    }
-  };
-
   useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isResizing.current) return;
+
+      // Calculate new width (subtract because we're resizing from the right)
+      const deltaX = startX.current - e.clientX;
+      const newWidth = Math.max(
+        minWidth,
+        Math.min(maxWidth, startWidth.current + deltaX)
+      );
+
+      onResize(newWidth);
+    };
+
+    const handleMouseUp = () => {
+      if (isResizing.current) {
+        isResizing.current = false;
+
+        // Remove cursor styles
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      }
+    };
+
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
 
@@ -60,7 +60,7 @@ const ResizeHandle: React.FC<ResizeHandleProps> = ({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [initialWidth, minWidth, maxWidth]);
+  }, [initialWidth, minWidth, maxWidth, onResize]);
 
   return (
     <div

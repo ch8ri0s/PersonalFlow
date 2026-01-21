@@ -27,21 +27,21 @@ export interface ContactFormData {
   // Basic Information
   firstName: string;
   lastName: string;
-  
+
   // Contact Methods
   emails: MultiValueField[];
   phones: MultiValueField[];
-  
+
   // Professional Information
   company?: string;
   companyId?: string;
   jobTitle?: string;
   linkedinUrl?: string;
-  
+
   // Communication
   meetingIds?: MeetingId[];
   notes?: string;
-  
+
   // Metadata
   source?: 'manual' | 'gmail' | 'linkedin' | 'import';
   sourceId?: string;
@@ -200,7 +200,7 @@ export interface ICompanyAutocompleteService {
  * Analytics event types
  */
 export interface ContactModalAnalytics {
-  event: 
+  event:
     | 'modal_opened'
     | 'modal_closed'
     | 'contact_created'

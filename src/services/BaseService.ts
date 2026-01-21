@@ -467,9 +467,10 @@ export abstract class DatabaseService extends BaseService {
     ) as any;
     return {
       changes: result.changes,
-      lastInsertRowid: typeof result.lastInsertRowid === 'bigint'
-        ? Number(result.lastInsertRowid)
-        : result.lastInsertRowid
+      lastInsertRowid:
+        typeof result.lastInsertRowid === 'bigint'
+          ? Number(result.lastInsertRowid)
+          : result.lastInsertRowid,
     };
   }
 

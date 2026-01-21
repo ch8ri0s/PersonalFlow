@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function, max-lines, max-depth, complexity, sonarjs/cognitive-complexity, security/detect-object-injection */
+/* eslint-disable max-lines-per-function, max-lines, complexity, sonarjs/cognitive-complexity */
 /**
  * Contact Relation Service
  * Handles relationship management for contacts including emails, phones, companies, video accounts, and tags
@@ -8,7 +8,7 @@
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
-import type { Relation } from '../RelationshipService';
+import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 
@@ -132,10 +132,7 @@ export class ContactRelationService extends BaseService {
     }
 
     // Single email (for backward compatibility)
-    if (
-      props.email &&
-      typeof props.email === 'string'
-    ) {
+    if (props.email && typeof props.email === 'string') {
       const existingEmailResult = await this.searchService.findByEmail(
         props.email
       );
@@ -280,10 +277,7 @@ export class ContactRelationService extends BaseService {
     }
 
     // Single phone (for backward compatibility)
-    if (
-      props.phone &&
-      typeof props.phone === 'string'
-    ) {
+    if (props.phone && typeof props.phone === 'string') {
       const phoneResult = await this.entityService.createEntity({
         type: 'Phone',
         data: {
@@ -346,10 +340,7 @@ export class ContactRelationService extends BaseService {
     }
 
     // Video account relationships (if provided in video_accounts array)
-    if (
-      props.video_accounts &&
-      Array.isArray(props.video_accounts)
-    ) {
+    if (props.video_accounts && Array.isArray(props.video_accounts)) {
       for (const videoData of props.video_accounts) {
         // Create VideoConferenceAccount entity
         const videoResult = await this.entityService.createEntity({
@@ -424,10 +415,7 @@ export class ContactRelationService extends BaseService {
     }
 
     // Meeting relationships (legacy support for meetingIds array)
-    if (
-      props.meetingIds &&
-      Array.isArray(props.meetingIds)
-    ) {
+    if (props.meetingIds && Array.isArray(props.meetingIds)) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       for (const _meetingData of props.meetingIds) {
         // Assume meeting entities already exist
@@ -444,13 +432,13 @@ export class ContactRelationService extends BaseService {
         let tagEntity: Entity;
         if (tagSearch.data && tagSearch.data.length > 0) {
           // Filter for exact matches (case-insensitive) to prevent wrong tag reuse
-          const exactMatches = tagSearch.data.filter(
-            (tag: Entity) => {
-              const tagProps = tag.properties || {};
-              return tagProps.name?.toLowerCase().trim() ===
-                tagName.toLowerCase().trim();
-            }
-          );
+          const exactMatches = tagSearch.data.filter((tag: Entity) => {
+            const tagProps = tag.properties || {};
+            return (
+              tagProps.name?.toLowerCase().trim() ===
+              tagName.toLowerCase().trim()
+            );
+          });
 
           if (exactMatches.length > 0) {
             // Use existing tag with exact name match
@@ -527,8 +515,7 @@ export class ContactRelationService extends BaseService {
     if (!props.company) {
       // Try to extract company from primary email
       const primaryEmail =
-        props.emails?.find((e: any) => e.isPrimary || e.is_primary)
-          ?.value ||
+        props.emails?.find((e: any) => e.isPrimary || e.is_primary)?.value ||
         props.emails?.[0]?.value ||
         props.email;
 
@@ -927,9 +914,7 @@ export class ContactRelationService extends BaseService {
     );
 
     if (relation) {
-      const result = await this.relationshipService.deleteRelation(
-        relation.id
-      );
+      const result = await this.relationshipService.deleteRelation(relation.id);
       if (!result.success) {
         logger.error(
           'Failed to delete relation when removing contact relation',
@@ -1041,12 +1026,9 @@ export class ContactRelationService extends BaseService {
       );
     }
 
-    const result = await this.relationshipService.updateRelation(
-      relation.id,
-      {
-        properties: { ...relation.properties, ...properties },
-      }
-    );
+    const result = await this.relationshipService.updateRelation(relation.id, {
+      properties: { ...relation.properties, ...properties },
+    });
 
     if (!result.success) {
       logger.error('Failed to update relation properties', {

@@ -7,7 +7,6 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-// eslint-disable-next-line max-lines-per-function
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -31,6 +30,33 @@ export function registerEntityHandlers(
       return await services.kgEntityService.createEntity(
         params.type as any,
         params.data
+      );
+    },
+  });
+
+  // Entity Create with Duplicate Check
+  factory.register({
+    channel: 'kg:entity:createWithDuplicateCheck',
+    schema: schemas.entity.createWithDuplicateCheck,
+    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (more expensive operation)
+    handler: async (params) => {
+      logger.debug('Creating entity with duplicate check', {
+        type: params.type,
+        skipCheck: params.options?.skipDuplicateCheck,
+      });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgEntityService.createEntityWithDuplicateCheck(
+        params.type as any,
+        params.data,
+        params.options
       );
     },
   });
@@ -60,11 +86,23 @@ export function registerEntityHandlers(
         result.data.type === 'Contact' &&
         services.db
       ) {
+        // Auto-hydrate contact with emails/phones
+        let entityToTransform = result.data;
+        if (services.contactHydrationService) {
+          const hydrationResult =
+            await services.contactHydrationService.hydrateContact(result.data, {
+              gracefulFallback: true,
+            });
+          if (hydrationResult.success && hydrationResult.data) {
+            entityToTransform = hydrationResult.data;
+          }
+        }
+
         const { transformEntityToContact } = await import(
           '../../../services/transformers/entityToContact.js'
         );
         const transformedContact = await transformEntityToContact(
-          result.data,
+          entityToTransform,
           services.db as any
         );
         return {
@@ -160,6 +198,24 @@ export function registerEntityHandlers(
 
       // Transform Contact and Company entities to include proper camelCase
       if (result.success && result.data?.entities && services.db) {
+        // Auto-hydrate Contact entities
+        const contactEntities = result.data.entities.filter(
+          (e: any) => e.type === 'Contact'
+        );
+        let hydratedContacts: Map<string, any> = new Map();
+        if (contactEntities.length > 0 && services.contactHydrationService) {
+          const hydrationResult =
+            await services.contactHydrationService.hydrateContacts(
+              contactEntities,
+              { gracefulFallback: true }
+            );
+          if (hydrationResult.success && hydrationResult.data) {
+            hydrationResult.data.forEach((c: any) =>
+              hydratedContacts.set(c.id, c)
+            );
+          }
+        }
+
         const { transformEntityToContact } = await import(
           '../../../services/transformers/entityToContact.js'
         );
@@ -170,8 +226,9 @@ export function registerEntityHandlers(
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {
             if (entity.type === 'Contact') {
+              const hydratedEntity = hydratedContacts.get(entity.id) || entity;
               return await transformEntityToContact(
-                entity,
+                hydratedEntity,
                 services.db! as any
               );
             }
@@ -222,6 +279,24 @@ export function registerEntityHandlers(
 
       // Transform Contact and Company entities to include proper camelCase
       if (result.success && result.data && services.db) {
+        // Auto-hydrate Contact entities
+        const contactEntities = result.data.filter(
+          (e: any) => e.type === 'Contact'
+        );
+        let hydratedContacts: Map<string, any> = new Map();
+        if (contactEntities.length > 0 && services.contactHydrationService) {
+          const hydrationResult =
+            await services.contactHydrationService.hydrateContacts(
+              contactEntities,
+              { gracefulFallback: true }
+            );
+          if (hydrationResult.success && hydrationResult.data) {
+            hydrationResult.data.forEach((c: any) =>
+              hydratedContacts.set(c.id, c)
+            );
+          }
+        }
+
         const { transformEntityToContact } = await import(
           '../../../services/transformers/entityToContact.js'
         );
@@ -232,8 +307,9 @@ export function registerEntityHandlers(
         const transformedEntities = await Promise.all(
           result.data.map(async (entity: any) => {
             if (entity.type === 'Contact') {
+              const hydratedEntity = hydratedContacts.get(entity.id) || entity;
               return await transformEntityToContact(
-                entity,
+                hydratedEntity,
                 services.db! as any
               );
             }
@@ -277,6 +353,24 @@ export function registerEntityHandlers(
 
       // Transform Contact and Company entities to include proper camelCase
       if (result.success && result.data?.entities && services.db) {
+        // Auto-hydrate Contact entities
+        const contactEntities = result.data.entities.filter(
+          (e: any) => e.type === 'Contact'
+        );
+        let hydratedContacts: Map<string, any> = new Map();
+        if (contactEntities.length > 0 && services.contactHydrationService) {
+          const hydrationResult =
+            await services.contactHydrationService.hydrateContacts(
+              contactEntities,
+              { gracefulFallback: true }
+            );
+          if (hydrationResult.success && hydrationResult.data) {
+            hydrationResult.data.forEach((c: any) =>
+              hydratedContacts.set(c.id, c)
+            );
+          }
+        }
+
         const { transformEntityToContact } = await import(
           '../../../services/transformers/entityToContact.js'
         );
@@ -287,8 +381,9 @@ export function registerEntityHandlers(
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {
             if (entity.type === 'Contact') {
+              const hydratedEntity = hydratedContacts.get(entity.id) || entity;
               return await transformEntityToContact(
-                entity,
+                hydratedEntity,
                 services.db! as any
               );
             }

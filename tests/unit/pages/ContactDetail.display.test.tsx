@@ -23,7 +23,7 @@ const mockWindowKG = {
 };
 
 // Mock hooks
-vi.mock('../../../src/renderer/src/hooks/useEntityNavigation', () => ({
+vi.mock('../../../src/renderer/src/hooks/domain/useEntityNavigation', () => ({
   useEntityNavigation: () => ({
     navigateToPrevious: vi.fn(),
     navigateToNext: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock('../../../src/renderer/src/hooks/useEntityNavigation', () => ({
   }),
 }));
 
-vi.mock('../../../src/renderer/src/hooks/useEntityNotes', () => ({
+vi.mock('../../../src/renderer/src/hooks/domain/useEntityNotes', () => ({
   useEntityNotes: () => ({
     notes: [],
     isLoadingNotes: false,
@@ -61,11 +61,94 @@ vi.mock('react-i18next', () => ({
         'contacts.notFound': 'Contact not found',
         'contacts.errorLoadingDetails': 'Error loading contact details',
         'contacts.errorOccurred': 'An error occurred',
+        'contacts.position': 'Position',
+        'forms.contactInformation': 'Contact Information',
         'common.delete': 'Delete',
       };
       return translations[key] || key;
     },
   }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+
+// Mock ErrorBoundary
+vi.mock('../../../src/renderer/src/components/ErrorBoundary', () => ({
+  ErrorBoundary: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+
+// Mock ErrorState
+vi.mock('../../../src/renderer/src/components/ErrorState', () => ({
+  ErrorState: ({ title, message, onRetry, onBack }: any) => (
+    <div data-testid="contact-detail-error-state">
+      <div>{title}</div>
+      <div>{message}</div>
+      <button onClick={onRetry}>Retry</button>
+      <button onClick={onBack}>Back</button>
+    </div>
+  ),
+}));
+
+// Mock DetailPageHeader
+vi.mock(
+  '../../../src/renderer/src/components/DetailPage/DetailPageHeader',
+  () => ({
+    DetailPageHeader: ({ children, onBack, actions }: any) => (
+      <div data-testid="contact-detail-header">
+        <button onClick={onBack}>Back</button>
+        {actions?.map((action: any, index: number) => (
+          <button key={index} onClick={action.onClick} data-testid={action['data-testid']}>
+            {action.label}
+          </button>
+        ))}
+        {children}
+      </div>
+    ),
+    EntityCard: ({ name, status, subtitle, tags }: any) => (
+      <div data-testid="contact-entity-card">
+        <div data-testid="entity-name">{name}</div>
+        <div data-testid="entity-status">{status}</div>
+        {subtitle && <div data-testid="entity-subtitle">{subtitle}</div>}
+        {tags && (
+          <div data-testid="entity-tags">
+            {tags.map((tag: string, i: number) => (
+              <span key={i}>{tag}</span>
+            ))}
+          </div>
+        )}
+      </div>
+    ),
+  })
+);
+
+// Mock StreamlinedContactModal
+vi.mock('../../../src/renderer/src/components/contact/StreamlinedContactModal', () => ({
+  StreamlinedContactModal: ({ isOpen, onClose }: any) =>
+    isOpen ? (
+      <div data-testid="streamlined-contact-modal">
+        <button onClick={onClose}>Close</button>
+      </div>
+    ) : null,
+}));
+
+// Mock ContactDetailSkeleton
+vi.mock('../../../src/renderer/src/components/ui/ContactDetailSkeleton', () => ({
+  ContactDetailSkeleton: () => (
+    <div data-testid="contact-detail-skeleton" className="animate-pulse">
+      Loading...
+    </div>
+  ),
+}));
+
+// Mock EmptyState
+vi.mock('../../../src/renderer/src/components/ui/EmptyState', () => ({
+  EmptyState: ({ title, description }: any) => (
+    <div data-testid="empty-state">
+      <div>{title}</div>
+      <div>{description}</div>
+    </div>
+  ),
 }));
 
 // Mock sub-components
@@ -174,7 +257,8 @@ describe('ContactDetail - Data Display Validation', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText('Software Engineer')).toBeInTheDocument();
+        const subtitle = screen.getByTestId('entity-subtitle');
+        expect(subtitle).toHaveTextContent('Software Engineer');
       });
     });
 

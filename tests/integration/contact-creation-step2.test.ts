@@ -14,8 +14,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { IntelligenceService } from '../../src/services/kg/IntelligenceService';
 import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeService';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';

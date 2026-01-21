@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import type { DatabaseService } from '../../src/types/services';
 
 describe('Recursive CTE Performance Benchmark', () => {

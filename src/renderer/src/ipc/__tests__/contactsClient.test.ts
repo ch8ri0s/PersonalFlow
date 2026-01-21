@@ -22,7 +22,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { contactsClient } from '../contactsClient';
 import type { Contact } from '../../types/contacts';
-import type { ContactCreateInput, ContactUpdateInput, ContactIdParam } from '../../../../contracts/contacts';
+import type {
+  ContactCreateInput,
+  ContactUpdateInput,
+  ContactIdParam,
+} from '../../../../contracts/contacts';
 
 // Mock window.kg API
 const mockInvoke = vi.fn();
@@ -143,7 +147,9 @@ describe('contactsClient - Type Safety Tests', () => {
         data: mockContact,
       });
 
-      const input: ContactIdParam = { id: '123e4567-e89b-12d3-a456-426614174000' };
+      const input: ContactIdParam = {
+        id: '123e4567-e89b-12d3-a456-426614174000',
+      };
       const result = await contactsClient.getById(input);
 
       if (result.success) {
@@ -277,7 +283,9 @@ describe('contactsClient - Type Safety Tests', () => {
         data: true,
       });
 
-      const input: ContactIdParam = { id: '123e4567-e89b-12d3-a456-426614174000' };
+      const input: ContactIdParam = {
+        id: '123e4567-e89b-12d3-a456-426614174000',
+      };
       const result = await contactsClient.delete(input);
 
       if (result.success) {
@@ -304,7 +312,9 @@ describe('contactsClient - Type Safety Tests', () => {
         data: mockMergedContact,
       });
 
-      const result = await contactsClient.mergeDuplicate('223e4567-e89b-12d3-a456-426614174001');
+      const result = await contactsClient.mergeDuplicate(
+        '223e4567-e89b-12d3-a456-426614174001'
+      );
 
       if (result.success) {
         const contact: Contact = result.data;
@@ -337,7 +347,9 @@ describe('contactsClient - Type Safety Tests', () => {
         data: mockContact,
       });
 
-      const result = await contactsClient.getById({ id: '123e4567-e89b-12d3-a456-426614174000' });
+      const result = await contactsClient.getById({
+        id: '123e4567-e89b-12d3-a456-426614174000',
+      });
 
       if (result.success) {
         // TypeScript should provide autocomplete for these properties
@@ -362,7 +374,9 @@ describe('contactsClient - Type Safety Tests', () => {
         data: { id: '123', firstName: 'John', lastName: 'Doe' } as Contact,
       });
 
-      const result = await contactsClient.getById({ id: '123e4567-e89b-12d3-a456-426614174000' });
+      const result = await contactsClient.getById({
+        id: '123e4567-e89b-12d3-a456-426614174000',
+      });
 
       // ServiceResult should have either success+data or success+error
       if (result.success) {
@@ -400,7 +414,8 @@ describe('contactsClient - Type Safety Tests', () => {
 
       // This test will FAIL if CreateDataType is 'any'
       // We check by trying to assign a non-Contact type
-      const typeCheck: CreateDataType extends Contact ? 'PASS' : 'FAIL' = 'PASS';
+      const typeCheck: CreateDataType extends Contact ? 'PASS' : 'FAIL' =
+        'PASS';
 
       // If this compiles, the type is NOT 'any' (good)
       // If this doesn't compile or equals 'FAIL', the type IS 'any' (bad)

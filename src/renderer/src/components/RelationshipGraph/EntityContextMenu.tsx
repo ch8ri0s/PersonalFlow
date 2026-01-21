@@ -8,7 +8,7 @@
 import React, { useEffect } from 'react';
 import { Eye, ExternalLink, Edit, Trash2 } from 'lucide-react';
 import { cn } from '../../utils/cn';
-import type { EntityNodeData } from '../../hooks/useGraphData';
+import type { EntityNodeData } from '../../hooks';
 
 export interface EntityContextMenuProps {
   x: number;
@@ -76,7 +76,10 @@ export const EntityContextMenu: React.FC<EntityContextMenuProps> = ({
       {onDelete && (
         <>
           <div className="border-t my-1" />
-          <ContextMenuItem onClick={onDelete} className="text-destructive hover:bg-destructive/10">
+          <ContextMenuItem
+            onClick={onDelete}
+            className="text-destructive hover:bg-destructive/10"
+          >
             <Trash2 className="h-4 w-4" />
             Delete
           </ContextMenuItem>

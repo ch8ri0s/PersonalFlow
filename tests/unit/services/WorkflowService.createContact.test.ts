@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { WorkflowService } from '../../../src/services/kg/WorkflowService';
 import type { ContactCreationWorkflowOptions, ContactCreationResult } from '../../../src/services/kg/WorkflowService';
 import type { Entity } from '../../../src/services/kg/EntityServiceFacade';
-import type { Relation } from '../../../src/services/kg/RelationshipService';
+import type { Relation } from '../../../src/services/kg/RelationshipService.types';
 
 describe('WorkflowService.createContact - Comprehensive Coverage', () => {
   let workflowService: WorkflowService;

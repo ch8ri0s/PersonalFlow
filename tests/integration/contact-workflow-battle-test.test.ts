@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { WorkflowService } from '../../src/services/kg/WorkflowService';
 import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import type { RelationshipService } from '../../src/services/kg/RelationshipService';
+import type { RelationshipService } from '../../src/services/kg/RelationshipService.types';
 import type { SearchService } from '../../src/services/kg/SearchService';
 import type { IntelligenceService } from '../../src/services/kg/IntelligenceService';
 import type { ValidationService } from '../../src/services/kg/ValidationService';

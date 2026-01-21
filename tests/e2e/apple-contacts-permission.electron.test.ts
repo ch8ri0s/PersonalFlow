@@ -7,11 +7,11 @@
 
 import { test, expect, _electron as electron } from '@playwright/test';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { cwd } from 'process';
 import { AppleContactsMockData } from '../helpers/appleContactsMockData';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 test.describe('Apple Contacts Permission Flow', () => {
   let electronApp: any;
@@ -20,14 +20,14 @@ test.describe('Apple Contacts Permission Flow', () => {
   test.beforeEach(async () => {
     // Launch Electron app with test environment
     electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.cjs')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',
         TESTING: 'true',
         PLATFORM: 'darwin', // Force macOS platform for testing
         // Mock the MacContactsBridge for permission testing
-        MOCK_APPLE_CONTACTS: 'true'
+        MOCK_APPLE_CONTACTS: 'true',
       },
       timeout: 60000,
     });
@@ -35,7 +35,7 @@ test.describe('Apple Contacts Permission Flow', () => {
     // Wait for window and find main window
     await electronApp.waitForEvent('window', { timeout: 30000 });
     const windows = electronApp.windows();
-    mainWindow = windows.find(w => !w.url().includes('devtools://'));
+    mainWindow = windows.find((w) => !w.url().includes('devtools://'));
 
     // Wait for app to be ready
     await mainWindow.waitForLoadState('domcontentloaded');
@@ -62,12 +62,12 @@ test.describe('Apple Contacts Permission Flow', () => {
                 platform: 'darwin',
                 supported: true,
                 authorized: false,
-                connected: false
-              }
+                connected: false,
+              },
             };
           }
           return { success: false, error: 'Not implemented in test' };
-        }
+        },
       };
     });
 
@@ -78,7 +78,8 @@ test.describe('Apple Contacts Permission Flow', () => {
     });
 
     // Look for Apple Contacts integration option
-    const appleContactsButton = mainWindow.locator('[data-testid="apple-contacts-integration"]')
+    const appleContactsButton = mainWindow
+      .locator('[data-testid="apple-contacts-integration"]')
       .or(mainWindow.locator('text=Apple Contacts'))
       .or(mainWindow.locator('button:has-text("Import from Apple Contacts")'));
 
@@ -88,16 +89,19 @@ test.describe('Apple Contacts Permission Flow', () => {
     await appleContactsButton.click();
 
     // Should show permission request dialog or status
-    const permissionDialog = mainWindow.locator('[data-testid="permission-dialog"]')
+    const permissionDialog = mainWindow
+      .locator('[data-testid="permission-dialog"]')
       .or(mainWindow.locator('text=Permission Required'))
       .or(mainWindow.locator('text=Apple Contacts Access'));
 
     await expect(permissionDialog).toBeVisible({ timeout: 5000 });
 
     // Should show current permission status
-    await expect(mainWindow.locator('text=Not Authorized').or(
-      mainWindow.locator('text=Permission Denied')
-    )).toBeVisible();
+    await expect(
+      mainWindow
+        .locator('text=Not Authorized')
+        .or(mainWindow.locator('text=Permission Denied'))
+    ).toBeVisible();
   });
 
   test('should handle permission grant flow', async () => {
@@ -115,8 +119,8 @@ test.describe('Apple Contacts Permission Flow', () => {
                 platform: 'darwin',
                 supported: true,
                 authorized: authorizationGranted,
-                connected: authorizationGranted
-              }
+                connected: authorizationGranted,
+              },
             };
           }
           if (channel === 'contactsNative:enable') {
@@ -128,34 +132,41 @@ test.describe('Apple Contacts Permission Flow', () => {
                 platform: 'darwin',
                 supported: true,
                 authorized: true,
-                connected: true
-              }
+                connected: true,
+              },
             };
           }
           return { success: false, error: 'Not implemented in test' };
-        }
+        },
       };
     });
 
     // Navigate to Apple Contacts integration
     await mainWindow.goto('/#/contacts');
 
-    const enableButton = mainWindow.locator('[data-testid="enable-apple-contacts"]')
+    const enableButton = mainWindow
+      .locator('[data-testid="enable-apple-contacts"]')
       .or(mainWindow.locator('button:has-text("Enable Apple Contacts")'))
       .or(mainWindow.locator('button:has-text("Grant Permission")'));
 
     await enableButton.click();
 
     // Should show permission granted status
-    await expect(mainWindow.locator('text=Authorized').or(
-      mainWindow.locator('text=Connected').or(
-        mainWindow.locator('text=Permission Granted')
-      )
-    )).toBeVisible({ timeout: 10000 });
+    await expect(
+      mainWindow
+        .locator('text=Authorized')
+        .or(
+          mainWindow
+            .locator('text=Connected')
+            .or(mainWindow.locator('text=Permission Granted'))
+        )
+    ).toBeVisible({ timeout: 10000 });
 
     // Should enable additional Apple Contacts features
-    await expect(mainWindow.locator('[data-testid="import-apple-contacts"]')
-      .or(mainWindow.locator('button:has-text("Import Contacts")'))
+    await expect(
+      mainWindow
+        .locator('[data-testid="import-apple-contacts"]')
+        .or(mainWindow.locator('button:has-text("Import Contacts")'))
     ).toBeVisible({ timeout: 5000 });
   });
 
@@ -173,8 +184,8 @@ test.describe('Apple Contacts Permission Flow', () => {
                 supported: true,
                 authorized: false,
                 connected: false,
-                error: 'Permission denied by user'
-              }
+                error: 'Permission denied by user',
+              },
             };
           }
           if (channel === 'contactsNative:enable') {
@@ -185,36 +196,45 @@ test.describe('Apple Contacts Permission Flow', () => {
                 platform: 'darwin',
                 supported: true,
                 authorized: false,
-                connected: false
-              }
+                connected: false,
+              },
             };
           }
           return { success: false, error: 'Not implemented in test' };
-        }
+        },
       };
     });
 
     await mainWindow.goto('/#/contacts');
 
-    const enableButton = mainWindow.locator('button:has-text("Enable Apple Contacts")')
+    const enableButton = mainWindow
+      .locator('button:has-text("Enable Apple Contacts")')
       .or(mainWindow.locator('[data-testid="enable-apple-contacts"]'));
 
     await enableButton.click();
 
     // Should show helpful error message
-    await expect(mainWindow.locator('text=Permission denied').or(
-      mainWindow.locator('text=Access to Apple Contacts was denied')
-    )).toBeVisible({ timeout: 5000 });
+    await expect(
+      mainWindow
+        .locator('text=Permission denied')
+        .or(mainWindow.locator('text=Access to Apple Contacts was denied'))
+    ).toBeVisible({ timeout: 5000 });
 
     // Should provide instructions for manual permission grant
-    await expect(mainWindow.locator('text=System Preferences').or(
-      mainWindow.locator('text=Privacy & Security').or(
-        mainWindow.locator('text=manually grant permission')
-      )
-    )).toBeVisible();
+    await expect(
+      mainWindow
+        .locator('text=System Preferences')
+        .or(
+          mainWindow
+            .locator('text=Privacy & Security')
+            .or(mainWindow.locator('text=manually grant permission'))
+        )
+    ).toBeVisible();
 
     // Should not show import options
-    await expect(mainWindow.locator('[data-testid="import-apple-contacts"]')).not.toBeVisible();
+    await expect(
+      mainWindow.locator('[data-testid="import-apple-contacts"]')
+    ).not.toBeVisible();
   });
 
   test('should handle runtime permission changes', async () => {
@@ -234,23 +254,27 @@ test.describe('Apple Contacts Permission Flow', () => {
                 platform: 'darwin',
                 supported: true,
                 authorized,
-                connected: authorized
-              }
+                connected: authorized,
+              },
             };
           }
           return { success: false, error: 'Not implemented in test' };
         },
         // Expose method to simulate permission revocation
-        _revokePermission: () => { authorized = false; }
+        _revokePermission: () => {
+          authorized = false;
+        },
       };
     });
 
     await mainWindow.goto('/#/contacts');
 
     // Should show authorized state initially
-    await expect(mainWindow.locator('text=Authorized').or(
-      mainWindow.locator('text=Connected')
-    )).toBeVisible({ timeout: 5000 });
+    await expect(
+      mainWindow
+        .locator('text=Authorized')
+        .or(mainWindow.locator('text=Connected'))
+    ).toBeVisible({ timeout: 5000 });
 
     // Simulate permission revocation (e.g., user changes it in System Preferences)
     await mainWindow.evaluate(() => {
@@ -258,7 +282,8 @@ test.describe('Apple Contacts Permission Flow', () => {
     });
 
     // Trigger status check (e.g., by trying to import)
-    const importButton = mainWindow.locator('button:has-text("Import")')
+    const importButton = mainWindow
+      .locator('button:has-text("Import")')
       .or(mainWindow.locator('[data-testid="import-apple-contacts"]'));
 
     if (await importButton.isVisible()) {
@@ -266,14 +291,20 @@ test.describe('Apple Contacts Permission Flow', () => {
     }
 
     // Should detect permission revocation and update UI
-    await expect(mainWindow.locator('text=Permission revoked').or(
-      mainWindow.locator('text=Not authorized').or(
-        mainWindow.locator('text=Access denied')
-      )
-    )).toBeVisible({ timeout: 10000 });
+    await expect(
+      mainWindow
+        .locator('text=Permission revoked')
+        .or(
+          mainWindow
+            .locator('text=Not authorized')
+            .or(mainWindow.locator('text=Access denied'))
+        )
+    ).toBeVisible({ timeout: 10000 });
 
     // Should hide import functionality
-    await expect(mainWindow.locator('[data-testid="import-apple-contacts"]')).not.toBeVisible();
+    await expect(
+      mainWindow.locator('[data-testid="import-apple-contacts"]')
+    ).not.toBeVisible();
   });
 
   test('should handle unsupported platform gracefully', async () => {
@@ -290,22 +321,25 @@ test.describe('Apple Contacts Permission Flow', () => {
                 supported: false,
                 authorized: false,
                 connected: false,
-                error: 'Not macOS'
-              }
+                error: 'Not macOS',
+              },
             };
           }
           return { success: false, error: 'Not supported on this platform' };
-        }
+        },
       };
     });
 
     await mainWindow.goto('/#/contacts');
 
     // Should not show Apple Contacts options on non-macOS
-    await expect(mainWindow.locator('button:has-text("Apple Contacts")')).not.toBeVisible();
+    await expect(
+      mainWindow.locator('button:has-text("Apple Contacts")')
+    ).not.toBeVisible();
 
     // Or should show disabled state with explanation
-    const unsupportedMessage = mainWindow.locator('text=Apple Contacts integration is only available on macOS')
+    const unsupportedMessage = mainWindow
+      .locator('text=Apple Contacts integration is only available on macOS')
       .or(mainWindow.locator('text=Not supported on this platform'));
 
     if (await unsupportedMessage.isVisible()) {
@@ -322,23 +356,24 @@ test.describe('Apple Contacts Permission Flow', () => {
           if (channel === 'contactsNative:getStatus') {
             return {
               success: false,
-              error: 'ContactsHelper not available'
+              error: 'ContactsHelper not available',
             };
           }
           if (channel === 'contactsNative:enable') {
             return {
               success: false,
-              error: 'Failed to start ContactsHelper process'
+              error: 'Failed to start ContactsHelper process',
             };
           }
           return { success: false, error: 'Service error' };
-        }
+        },
       };
     });
 
     await mainWindow.goto('/#/contacts');
 
-    const enableButton = mainWindow.locator('button:has-text("Enable Apple Contacts")')
+    const enableButton = mainWindow
+      .locator('button:has-text("Enable Apple Contacts")')
       .or(mainWindow.locator('[data-testid="enable-apple-contacts"]'));
 
     if (await enableButton.isVisible()) {
@@ -346,18 +381,26 @@ test.describe('Apple Contacts Permission Flow', () => {
     }
 
     // Should show service error message
-    await expect(mainWindow.locator('text=Service unavailable').or(
-      mainWindow.locator('text=ContactsHelper not available').or(
-        mainWindow.locator('text=Unable to connect')
-      )
-    )).toBeVisible({ timeout: 5000 });
+    await expect(
+      mainWindow
+        .locator('text=Service unavailable')
+        .or(
+          mainWindow
+            .locator('text=ContactsHelper not available')
+            .or(mainWindow.locator('text=Unable to connect'))
+        )
+    ).toBeVisible({ timeout: 5000 });
 
     // Should provide troubleshooting information
-    await expect(mainWindow.locator('text=Try restarting').or(
-      mainWindow.locator('text=reinstall').or(
-        mainWindow.locator('text=troubleshoot')
-      )
-    )).toBeVisible();
+    await expect(
+      mainWindow
+        .locator('text=Try restarting')
+        .or(
+          mainWindow
+            .locator('text=reinstall')
+            .or(mainWindow.locator('text=troubleshoot'))
+        )
+    ).toBeVisible();
   });
 
   test('should provide clear permission status indicators', async () => {
@@ -365,19 +408,35 @@ test.describe('Apple Contacts Permission Flow', () => {
     const states = [
       {
         name: 'unauthorized',
-        data: { platform: 'darwin', supported: true, authorized: false, connected: false },
-        expectedIndicator: 'Not Authorized'
+        data: {
+          platform: 'darwin',
+          supported: true,
+          authorized: false,
+          connected: false,
+        },
+        expectedIndicator: 'Not Authorized',
       },
       {
         name: 'authorized',
-        data: { platform: 'darwin', supported: true, authorized: true, connected: true },
-        expectedIndicator: 'Connected'
+        data: {
+          platform: 'darwin',
+          supported: true,
+          authorized: true,
+          connected: true,
+        },
+        expectedIndicator: 'Connected',
       },
       {
         name: 'error',
-        data: { platform: 'darwin', supported: true, authorized: false, connected: false, error: 'Helper unavailable' },
-        expectedIndicator: 'Service Error'
-      }
+        data: {
+          platform: 'darwin',
+          supported: true,
+          authorized: false,
+          connected: false,
+          error: 'Helper unavailable',
+        },
+        expectedIndicator: 'Service Error',
+      },
     ];
 
     for (const state of states) {
@@ -388,18 +447,19 @@ test.describe('Apple Contacts Permission Flow', () => {
             if (channel === 'contactsNative:getStatus') {
               return {
                 success: true,
-                data: stateData.data
+                data: stateData.data,
               };
             }
             return { success: false, error: 'Not implemented in test' };
-          }
+          },
         };
       }, state);
 
       await mainWindow.goto('/#/contacts');
 
       // Check for status indicator
-      const statusIndicator = mainWindow.locator(`[data-testid="apple-contacts-status"]`)
+      const statusIndicator = mainWindow
+        .locator(`[data-testid="apple-contacts-status"]`)
         .or(mainWindow.locator(`text=${state.expectedIndicator}`));
 
       await expect(statusIndicator).toBeVisible({ timeout: 5000 });

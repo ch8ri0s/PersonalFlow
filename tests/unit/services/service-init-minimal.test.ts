@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { SearchService } from '../../../src/services/kg/SearchService';
+import { SearchServiceFacade as SearchService } from '../../../src/services/kg/SearchServiceFacade';
 import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { DatabaseService } from '../../../src/types/services';
 

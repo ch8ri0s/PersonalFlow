@@ -6,7 +6,6 @@
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
 import type { RepositoryManager } from '../../../repositories/RepositoryManager';
@@ -21,7 +20,6 @@ import {
   normalizeEmail,
   validatePhone,
   isEmpty,
-  validateBatch,
   findDuplicates,
 } from '../../../utils/validationUtils';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -160,51 +158,77 @@ export class ValidationService extends BaseService {
   }
 
   /**
+   * Check if at least one required field is present
+   */
+  private checkRequiredFieldPresence(
+    data: ContactImportData,
+    errors: Array<{ field: string; error: string }>
+  ): void {
+    if (
+      isEmpty(data.first_name) &&
+      isEmpty(data.last_name) &&
+      isEmpty(data.email)
+    ) {
+      errors.push({
+        field: 'contact',
+        error: 'At least one of first_name, last_name, or email is required',
+      });
+    }
+  }
+
+  /**
+   * Validate email field if provided
+   */
+  private validateEmailField(
+    data: ContactImportData,
+    errors: Array<{ field: string; error: string }>
+  ): void {
+    if (isEmpty(data.email)) {
+      return;
+    }
+
+    const emailValidation = this.validateEmailAddress(data.email!);
+    if (!emailValidation.success) {
+      errors.push({
+        field: 'email',
+        error: emailValidation.error || 'Invalid email',
+      });
+    }
+  }
+
+  /**
+   * Validate phone field if provided
+   */
+  private validatePhoneField(
+    data: ContactImportData,
+    errors: Array<{ field: string; error: string }>
+  ): void {
+    if (isEmpty(data.phone)) {
+      return;
+    }
+
+    const phoneValidation = this.validatePhoneNumber(data.phone!);
+    if (!phoneValidation.success) {
+      errors.push({
+        field: 'phone',
+        error: phoneValidation.error || 'Invalid phone number',
+      });
+    }
+  }
+
+  /**
    * Validate required fields in contact data (T065)
    */
-  validateRequiredFields(
-    data: ContactImportData
-  ): ServiceResult<{
+  validateRequiredFields(data: ContactImportData): ServiceResult<{
     valid: boolean;
     errors: Array<{ field: string; error: string }>;
   }> {
     try {
       const errors: Array<{ field: string; error: string }> = [];
 
-      // At least one of first_name, last_name, or email is required
-      if (
-        isEmpty(data.first_name) &&
-        isEmpty(data.last_name) &&
-        isEmpty(data.email)
-      ) {
-        errors.push({
-          field: 'contact',
-          error:
-            'At least one of first_name, last_name, or email is required',
-        });
-      }
-
-      // If email provided, must be valid
-      if (!isEmpty(data.email)) {
-        const emailValidation = this.validateEmailAddress(data.email!);
-        if (!emailValidation.success) {
-          errors.push({
-            field: 'email',
-            error: emailValidation.error || 'Invalid email',
-          });
-        }
-      }
-
-      // If phone provided, must be valid
-      if (!isEmpty(data.phone)) {
-        const phoneValidation = this.validatePhoneNumber(data.phone!);
-        if (!phoneValidation.success) {
-          errors.push({
-            field: 'phone',
-            error: phoneValidation.error || 'Invalid phone number',
-          });
-        }
-      }
+      this.checkRequiredFieldPresence(data, errors);
+      this.validateEmailField(data, errors);
+      this.validatePhoneField(data, errors);
 
       return {
         success: true,
@@ -225,9 +249,7 @@ export class ValidationService extends BaseService {
   /**
    * Find duplicates within CSV data (T066)
    */
-  async findDuplicatesInCSV(
-    rows: ContactImportData[]
-  ): Promise<
+  async findDuplicatesInCSV(rows: ContactImportData[]): Promise<
     ServiceResult<
       Array<{
         duplicateKey: string;
@@ -273,6 +295,137 @@ export class ValidationService extends BaseService {
   }
 
   /**
+   * Validate required fields and add errors
+   */
+  private validateRowRequiredFields(
+    row: ContactImportData,
+    rowIndex: number,
+    errors: ValidationError[]
+  ): boolean {
+    const requiredValidation = this.validateRequiredFields(row);
+    if (
+      requiredValidation.success &&
+      requiredValidation.data &&
+      !requiredValidation.data.valid
+    ) {
+      for (const error of requiredValidation.data.errors) {
+        errors.push({
+          row_number: rowIndex + 1,
+          field_name: error.field,
+          error_type: 'missing_required',
+          error_message: error.error,
+        });
+      }
+      return false;
+    }
+    return true;
+  }
+  /**
+   * Validate email format and add errors
+   */
+  private validateRowEmail(
+    row: ContactImportData,
+    rowIndex: number,
+    errors: ValidationError[]
+  ): boolean {
+    if (isEmpty(row.email)) return true;
+    const emailValidation = this.validateEmailAddress(row.email!);
+    if (!emailValidation.success) {
+      errors.push({
+        row_number: rowIndex + 1,
+        field_name: 'email',
+        error_type: 'invalid_format',
+        error_message: emailValidation.error || 'Invalid email format',
+      });
+      return false;
+    }
+    return true;
+  }
+  /**
+   * Validate phone format and add errors
+   */
+  private validateRowPhone(
+    row: ContactImportData,
+    rowIndex: number,
+    errors: ValidationError[]
+  ): boolean {
+    if (isEmpty(row.phone)) return true;
+    const phoneValidation = this.validatePhoneNumber(row.phone!);
+    if (!phoneValidation.success) {
+      errors.push({
+        row_number: rowIndex + 1,
+        field_name: 'phone',
+        error_type: 'invalid_format',
+        error_message: phoneValidation.error || 'Invalid phone number format',
+      });
+      return false;
+    }
+    return true;
+  }
+  /**
+   * Validate a single row and collect errors
+   */
+  private validateSingleRow(
+    row: ContactImportData,
+    rowIndex: number,
+    errors: ValidationError[]
+  ): boolean {
+    const requiredValid = this.validateRowRequiredFields(row, rowIndex, errors);
+    const emailValid = this.validateRowEmail(row, rowIndex, errors);
+    const phoneValid = this.validateRowPhone(row, rowIndex, errors);
+    return requiredValid && emailValid && phoneValid;
+  }
+
+  /**
+   * Validate all rows in the batch
+   */
+  private validateAllRows(
+    rows: ContactImportData[],
+    errors: ValidationError[]
+  ): { validCount: number; invalidCount: number } {
+    let validCount = 0;
+    let invalidCount = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const rowValid = this.validateSingleRow(rows[i], i, errors);
+      if (rowValid) {
+        validCount++;
+      } else {
+        invalidCount++;
+      }
+    }
+
+    return { validCount, invalidCount };
+  }
+
+  /**
+   * Process duplicate detection for CSV
+   */
+  private async processDuplicateDetection(
+    rows: ContactImportData[],
+    errors: ValidationError[]
+  ): Promise<number> {
+    let duplicateCount = 0;
+    const duplicatesResult = await this.findDuplicatesInCSV(rows);
+
+    if (duplicatesResult.success && duplicatesResult.data) {
+      for (const group of duplicatesResult.data) {
+        duplicateCount += group.rows.length;
+        for (const duplicate of group.rows) {
+          errors.push({
+            row_number: duplicate.index + 1,
+            field_name: 'email',
+            error_type: 'duplicate_in_csv',
+            error_message: `Duplicate email found in CSV (appears ${group.rows.length} times)`,
+          });
+        }
+      }
+    }
+
+    return duplicateCount;
+  }
+
+  /**
    * Validate batch of contacts (T067)
    */
   async validateBatchContacts(
@@ -285,86 +438,14 @@ export class ValidationService extends BaseService {
     return safeExecute(
       async () => {
         const errors: ValidationError[] = [];
-        let validCount = 0;
-        let invalidCount = 0;
 
-        // Validate each row
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i];
-          let rowValid = true;
-
-          // Validate required fields
-          const requiredValidation = this.validateRequiredFields(row);
-          if (
-            requiredValidation.success &&
-            requiredValidation.data &&
-            !requiredValidation.data.valid
-          ) {
-            for (const error of requiredValidation.data.errors) {
-              errors.push({
-                row_number: i + 1,
-                field_name: error.field,
-                error_type: 'missing_required',
-                error_message: error.error,
-              });
-              rowValid = false;
-            }
-          }
-
-          // Validate email format if provided
-          if (!isEmpty(row.email)) {
-            const emailValidation = this.validateEmailAddress(row.email!);
-            if (!emailValidation.success) {
-              errors.push({
-                row_number: i + 1,
-                field_name: 'email',
-                error_type: 'invalid_format',
-                error_message: emailValidation.error || 'Invalid email format',
-              });
-              rowValid = false;
-            }
-          }
-
-          // Validate phone format if provided
-          if (!isEmpty(row.phone)) {
-            const phoneValidation = this.validatePhoneNumber(row.phone!);
-            if (!phoneValidation.success) {
-              errors.push({
-                row_number: i + 1,
-                field_name: 'phone',
-                error_type: 'invalid_format',
-                error_message:
-                  phoneValidation.error || 'Invalid phone number format',
-              });
-              rowValid = false;
-            }
-          }
-
-          if (rowValid) {
-            validCount++;
-          } else {
-            invalidCount++;
-          }
-        }
+        // Validate all rows
+        const { validCount, invalidCount } = this.validateAllRows(rows, errors);
 
         // Check for duplicates within CSV if requested
-        let duplicateCount = 0;
-        if (options?.check_duplicates) {
-          const duplicatesResult = await this.findDuplicatesInCSV(rows);
-          if (duplicatesResult.success && duplicatesResult.data) {
-            for (const group of duplicatesResult.data) {
-              duplicateCount += group.rows.length;
-              for (const duplicate of group.rows) {
-                errors.push({
-                  row_number: duplicate.index + 1,
-                  field_name: 'email',
-                  error_type: 'duplicate_in_csv',
-                  error_message: `Duplicate email found in CSV (appears ${group.rows.length} times)`,
-                });
-              }
-            }
-          }
-        }
+        const duplicateCount = options?.check_duplicates
+          ? await this.processDuplicateDetection(rows, errors)
+          : 0;
 
         const result: ValidationResult = {
           session_id: '', // Will be set by caller
@@ -410,7 +491,11 @@ export class ValidationService extends BaseService {
 
         // Escape CSV values
         const escapeCSVValue = (value: string): string => {
-          if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+          if (
+            value.includes(',') ||
+            value.includes('"') ||
+            value.includes('\n')
+          ) {
             return `"${value.replace(/"/g, '""')}"`;
           }
           return value;

@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { vi, type MockedObject } from 'vitest';
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { registerSystemHandlers } from '../../src/electron/handlers/systemHandlers';
 import { Services } from '../../src/types/serviceManager';
@@ -22,7 +22,7 @@ describe('Analytics Consent Storage and Retrieval', () => {
   let services: Services;
   let settingsService: SettingsService;
   let analyticsService: PostHogAnalyticsService;
-  let mockDb: jest.Mocked<DatabaseService>;
+  let mockDb: MockedObject<DatabaseService>;
   let handlers: Map<string, Function>;
   let storedSettings: Map<string, any>;
 

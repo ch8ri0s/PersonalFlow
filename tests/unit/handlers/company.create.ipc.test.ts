@@ -1,19 +1,22 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ipcMain } from 'electron';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/unifiedHandlers';
+import { registerHandlersWithFactory } from '../../../src/electron/handlers/registerHandlers';
 import type { Services } from '../../../src/types/services';
-
-vi.mock('electron', () => ({
-  app: { getPath: vi.fn().mockReturnValue('/tmp') },
-  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
-  BrowserWindow: class {},
-}));
 
 const mainWindowStub = {} as any;
 
 describe('IPC | entity:create Company (KG-first)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('creates a Company entity and retrieves it by id', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     // Mock KG services only - no legacy services
     const entityService = {
@@ -79,7 +82,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     // Test entity creation
     const res = await invoke('kg:entity:create', {
@@ -110,7 +113,11 @@ describe('IPC | entity:create Company (KG-first)', () => {
   });
 
   it('creates Company entity with basic properties', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const entityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -139,7 +146,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const payload = {
       name: 'Ada Corp',
@@ -160,7 +167,11 @@ describe('IPC | entity:create Company (KG-first)', () => {
   });
 
   it('handles Company entity creation validation errors', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const entityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -179,7 +190,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const invalidPayload = {
       industry: 'Technology',
@@ -200,7 +211,11 @@ describe('IPC | entity:create Company (KG-first)', () => {
   });
 
   it('creates Company with Contact relationship', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const relationshipService = {
       createRelation: vi.fn().mockResolvedValue({
@@ -228,12 +243,12 @@ describe('IPC | entity:create Company (KG-first)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const relationPayload = {
-      fromId: 'contact-c_1',
-      toId: 'company-co_3',
-      type: 'works_at',
+      from_entity_id: '550e8400-e29b-41d4-a716-446655440001',  // UUID for contact-c_1
+      to_entity_id: '550e8400-e29b-41d4-a716-446655440003',   // UUID for company-co_3
+      relation_type: 'works_at',
       properties: {
         job_title: 'CEO',
         start_date: '2024-01-01',
@@ -243,8 +258,8 @@ describe('IPC | entity:create Company (KG-first)', () => {
     const res = await invoke('kg:relation:create', relationPayload);
 
     expect(relationshipService.createRelation).toHaveBeenCalledWith(
-      'contact-c_1',
-      'company-co_3',
+      '550e8400-e29b-41d4-a716-446655440001',
+      '550e8400-e29b-41d4-a716-446655440003',
       'works_at',
       { job_title: 'CEO', start_date: '2024-01-01' }
     );
@@ -254,7 +269,11 @@ describe('IPC | entity:create Company (KG-first)', () => {
   });
 
   it('creates various Company entity types', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const entityService = {
       createEntity: vi
@@ -297,7 +316,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     // Test startup company
     const startup = await invoke('kg:entity:create', {

@@ -46,28 +46,26 @@ function registerExportHandlers(
         try {
           // Ask user where to save the file
 
-          const result = await dialog.showSaveDialog(
-            mainWindow,
-            {
-              title: 'Export Contacts',
-              defaultPath: path.join(
-                app.getPath('documents'),
-                `contacts.${format}`
-              ),
-              filters: [{ name: format.toUpperCase(), extensions: [format] }],
-            }
-          );
+          const result = await dialog.showSaveDialog(mainWindow, {
+            title: 'Export Contacts',
+            defaultPath: path.join(
+              app.getPath('documents'),
+              `contacts.${format}`
+            ),
+            filters: [{ name: format.toUpperCase(), extensions: [format] }],
+          });
 
           if ((result as any).canceled || !(result as any).filePath) {
-
             return { success: false, message: 'Export canceled by user' };
           }
 
           // Execute the export
           await contactService.exportContacts((result as any).filePath, format);
 
-          return { success: true, data: { filePath: (result as any).filePath } };
-
+          return {
+            success: true,
+            data: { filePath: (result as any).filePath },
+          };
         } catch (error) {
           logger.error('Error exporting contacts:', { error });
           return { success: false, message: (error as Error).message };
@@ -88,17 +86,14 @@ function registerExportHandlers(
 
           // Ask user where to save the file
 
-          const result = await dialog.showSaveDialog(
-            mainWindow,
-            {
-              title: 'Export Contact Details',
-              defaultPath: path.join(
-                app.getPath('documents'),
-                `contact_${contactId}.${format}`
-              ),
-              filters: [{ name: format.toUpperCase(), extensions: [format] }],
-            }
-          );
+          const result = await dialog.showSaveDialog(mainWindow, {
+            title: 'Export Contact Details',
+            defaultPath: path.join(
+              app.getPath('documents'),
+              `contact_${contactId}.${format}`
+            ),
+            filters: [{ name: format.toUpperCase(), extensions: [format] }],
+          });
 
           if ((result as any).canceled || !(result as any).filePath) {
             return { success: false, message: 'Export canceled by user' };
@@ -112,7 +107,10 @@ function registerExportHandlers(
             format
           );
 
-          return { success: true, data: { filePath: (result as any).filePath } };
+          return {
+            success: true,
+            data: { filePath: (result as any).filePath },
+          };
         } catch (error) {
           logger.error('Error exporting contact details:', { error });
           return { success: false, message: (error as Error).message };

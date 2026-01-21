@@ -71,8 +71,9 @@ export const GraphEmptyState: React.FC<GraphEmptyStateProps> = ({
         {/* Optional tips */}
         <div className="mt-4 p-4 bg-muted/50 rounded-lg border border-border w-full">
           <p className="text-xs text-muted-foreground">
-            <strong className="text-foreground">Tip:</strong> The knowledge graph visualizes
-            connections between contacts, companies, tags, and other entities in your CRM.
+            <strong className="text-foreground">Tip:</strong> The knowledge
+            graph visualizes connections between contacts, companies, tags, and
+            other entities in your CRM.
           </p>
         </div>
       </div>

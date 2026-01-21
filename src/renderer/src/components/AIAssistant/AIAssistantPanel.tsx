@@ -1,4 +1,4 @@
-/* eslint-disable max-lines, max-lines-per-function, complexity */
+/* eslint-disable max-lines, max-lines-per-function */
 import React from 'react';
 import {
   X,
@@ -513,9 +513,6 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   const renderContent = () => {
     switch (activeMode) {
       case 'contact-intelligence':
-        return (
-          <ContactIntelligencePanel selectedContactId={selectedData?.id} />
-        );
       case 'contact-enhancement':
         return (
           <ContactIntelligencePanel selectedContactId={selectedData?.id} />

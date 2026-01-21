@@ -1,22 +1,22 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ipcMain } from 'electron';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/unifiedHandlers';
+import { registerHandlersWithFactory } from '../../../src/electron/handlers/registerHandlers';
 import type { Services } from '../../../src/types/services';
-
-// Mock electron to avoid real runtime and provide app.getPath for services needing it
-vi.mock('electron', () => ({
-  app: {
-    getPath: vi.fn().mockReturnValue('/tmp'),
-  },
-  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
-  BrowserWindow: class {},
-}));
 
 const mainWindowStub = {} as any;
 
 describe('IPC | entity:create (KG-first Contact Creation)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('creates a Contact entity and supports read-after-write', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     // Mock KG services (the only services that should exist)
     const entityService = {
@@ -75,7 +75,7 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const payload = {
       first_name: 'Ada',
@@ -98,7 +98,11 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
   });
 
   it('creates Contact with Email relationship using WorkflowService', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const workflowService = {
       createContact: vi.fn().mockResolvedValue({
@@ -129,14 +133,15 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     const services = {
       kgEntityService: {} as any,
       kgRelationshipService: {} as any,
-      kgWorkflowService: workflowService,
+      kgWorkflowService: {} as any,
+      kgContactWorkflowService: workflowService,
       kgSearchService: {} as any,
       kgIntelligenceService: {} as any,
       kgSettingsService: {} as any,
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const payload = {
       contact: {
@@ -152,7 +157,14 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
     };
 
     const res = await invoke('kg:workflow:createContact', payload);
-    expect(workflowService.createContact).toHaveBeenCalledWith(payload);
+
+    // The handler transforms the payload before calling the service
+    expect(workflowService.createContact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contact_data: expect.any(Object),
+        create_relations: true,
+      })
+    );
     expect(res?.success).toBe(true);
     expect(res?.data?.contact?.name).toBe('Grace Hopper');
     expect(res?.data?.email?.properties?.address).toBe('grace@example.com');
@@ -160,7 +172,11 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
   });
 
   it('rejects invalid Contact entity creation via validation', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const entityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -179,7 +195,7 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const invalidPayload = { bio: 'Person without a name' };
 
@@ -192,7 +208,11 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
   });
 
   it('creates Email entity separately from Contact', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const entityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -216,7 +236,7 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const emailPayload = {
       address: 'test@example.com',
@@ -231,7 +251,11 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
   });
 
   it('creates relationship between Contact and Email entities', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+    const { ipcMain: fakeIpcMain, invoke } = createFakeIpc();
+
+    // Mock the global ipcMain to use our fake IPC
+    vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
 
     const relationshipService = {
       createRelation: vi.fn().mockResolvedValue({
@@ -256,19 +280,19 @@ describe('IPC | entity:create (KG-first Contact Creation)', () => {
       kgUserService: {} as any,
     } as unknown as Services;
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
+    await registerHandlersWithFactory(services, mainWindowStub);
 
     const relationPayload = {
-      fromId: 'contact-c_3',
-      toId: 'email-e_3',
-      type: 'has_email',
+      from_entity_id: '550e8400-e29b-41d4-a716-446655440003',  // UUID for contact-c_3
+      to_entity_id: '550e8400-e29b-41d4-a716-446655440013',   // UUID for email-e_3
+      relation_type: 'has_email',
       properties: { is_primary: true, type: 'work' },
     };
 
     const res = await invoke('kg:relation:create', relationPayload);
     expect(relationshipService.createRelation).toHaveBeenCalledWith(
-      'contact-c_3',
-      'email-e_3',
+      '550e8400-e29b-41d4-a716-446655440003',
+      '550e8400-e29b-41d4-a716-446655440013',
       'has_email',
       { is_primary: true, type: 'work' }
     );

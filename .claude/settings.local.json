@@ -38,7 +38,11 @@
       "Bash(NODE_OPTIONS='--max-old-space-size=2048' npx vitest:*)",
       "Bash(cat:*)",
       "Bash(python3:*)",
-      "Bash(npx tsc:*)"
+      "Bash(npx tsc:*)",
+      "Bash(timeout 120 npx vitest:*)",
+      "Bash(timeout 180 npx vitest:*)",
+      "Bash(timeout 180 npm run test:unit:*)",
+      "Bash(timeout 60 npx vitest run:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"
@@ -53,6 +57,18 @@
     "supabase"
   ],
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skill-activation-check.py",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|MultiEdit",
@@ -99,6 +115,18 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/prevent-direct-push.py"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/error-handling-check.py",
+            "timeout": 5
           }
         ]
       }

@@ -1,3 +1,4 @@
+/* eslint-disable security/detect-non-literal-fs-filename */
 /**
  * Centralized AI/LLM Configuration for PersonalFlow CRM
  * Single source of truth for all AI provider settings and runtime switching

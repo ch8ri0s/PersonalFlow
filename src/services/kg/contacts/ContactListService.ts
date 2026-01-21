@@ -41,7 +41,12 @@ export class ContactListService extends BaseServiceDB {
         );
 
         if (!cacheCount || cacheCount[0]?.count === 0) {
-          await this.refreshContactCache();
+          const refreshResult = await this.refreshContactCache();
+          if (!refreshResult.success) {
+            throw new Error(
+              `Failed to refresh contact cache: ${refreshResult.error}`
+            );
+          }
         }
 
         // Build query
@@ -57,8 +62,12 @@ export class ContactListService extends BaseServiceDB {
         }));
 
         // Get total
-        const { sql: countSql, params: countParams } = this.buildCountQuery(options);
-        const totalResult = this.executeQuery<{ total: number }>(countSql, countParams);
+        const { sql: countSql, params: countParams } =
+          this.buildCountQuery(options);
+        const totalResult = this.executeQuery<{ total: number }>(
+          countSql,
+          countParams
+        );
         const total = totalResult[0]?.total || 0;
 
         return {
@@ -85,27 +94,35 @@ export class ContactListService extends BaseServiceDB {
         this.executeStatement('DELETE FROM contact_list_cache');
 
         // Rebuild (simplified version)
+        // Schema must match EntityCacheService's schema
         const insertSql = `
           INSERT INTO contact_list_cache (
-            contact_id, full_name, first_name, last_name,
-            primary_email, primary_phone, company_name, company_id,
-            job_title, interaction_count, tags, confidence, created_at, updated_at
+            id, name, primary_email, primary_phone,
+            email_count, phone_count, current_company, current_company_id,
+            current_position, tags, tag_count,
+            last_interaction_date, last_interaction_type,
+            meeting_count, note_count,
+            created_at, updated_at, cached_at
           )
           SELECT
-            e.id as contact_id,
-            COALESCE(e.name, json_extract(e.properties, '$.first_name') || ' ' || json_extract(e.properties, '$.last_name')) as full_name,
-            json_extract(e.properties, '$.first_name') as first_name,
-            json_extract(e.properties, '$.last_name') as last_name,
+            e.id,
+            COALESCE(e.name, json_extract(e.properties, '$.first_name') || ' ' || json_extract(e.properties, '$.last_name')) as name,
             NULL as primary_email,
             NULL as primary_phone,
-            NULL as company_name,
-            NULL as company_id,
-            json_extract(e.properties, '$.job_title') as job_title,
-            0 as interaction_count,
+            0 as email_count,
+            0 as phone_count,
+            NULL as current_company,
+            NULL as current_company_id,
+            json_extract(e.properties, '$.job_title') as current_position,
             '[]' as tags,
-            e.confidence,
+            0 as tag_count,
+            NULL as last_interaction_date,
+            NULL as last_interaction_type,
+            0 as meeting_count,
+            0 as note_count,
             e.created_at,
-            e.updated_at
+            e.updated_at,
+            CURRENT_TIMESTAMP as cached_at
           FROM entities e
           WHERE e.type = 'Contact'
             AND e.deleted_at IS NULL
@@ -127,25 +144,41 @@ export class ContactListService extends BaseServiceDB {
   async getContactListStats(): Promise<ServiceResult<ContactListStats>> {
     return safeExecute(
       async () => {
+        // Check cache population (same as getContactList)
+        const cacheCount = this.executeQuery<{ count: number }>(
+          'SELECT COUNT(*) as count FROM contact_list_cache'
+        );
+
+        if (!cacheCount || cacheCount[0]?.count === 0) {
+          const refreshResult = await this.refreshContactCache();
+          if (!refreshResult.success) {
+            throw new Error(
+              `Failed to refresh contact cache: ${refreshResult.error}`
+            );
+          }
+        }
+
         const stats = this.executeQuery<ContactListStats>(`
           SELECT
             COUNT(*) as total_contacts,
             SUM(CASE WHEN primary_email IS NOT NULL THEN 1 ELSE 0 END) as with_email,
             SUM(CASE WHEN primary_phone IS NOT NULL THEN 1 ELSE 0 END) as with_phone,
-            SUM(CASE WHEN company_id IS NOT NULL THEN 1 ELSE 0 END) as with_company,
+            SUM(CASE WHEN current_company_id IS NOT NULL THEN 1 ELSE 0 END) as with_company,
             COUNT(*) as cache_size,
-            MAX(updated_at) as last_refreshed
+            MAX(cached_at) as last_refreshed
           FROM contact_list_cache
         `);
 
-        return stats[0] || {
-          total_contacts: 0,
-          with_email: 0,
-          with_phone: 0,
-          with_company: 0,
-          cache_size: 0,
-          last_refreshed: null,
-        };
+        return (
+          stats[0] || {
+            total_contacts: 0,
+            with_email: 0,
+            with_phone: 0,
+            with_company: 0,
+            cache_size: 0,
+            last_refreshed: null,
+          }
+        );
       },
       {
         service: this.serviceName,
@@ -156,26 +189,31 @@ export class ContactListService extends BaseServiceDB {
 
   /**
    * Ensure cache table exists
+   * Note: This table is also managed by EntityCacheService
+   * Schema must match EntityCacheService's schema
    */
   private async ensureCacheTable(): Promise<void> {
     const createSql = `
       CREATE TABLE IF NOT EXISTS contact_list_cache (
-        contact_id TEXT PRIMARY KEY,
-        full_name TEXT,
-        first_name TEXT,
-        last_name TEXT,
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
         primary_email TEXT,
         primary_phone TEXT,
-        company_name TEXT,
-        company_id TEXT,
-        job_title TEXT,
-        last_interaction_date TEXT,
-        interaction_count INTEGER DEFAULT 0,
+        email_count INTEGER DEFAULT 0,
+        phone_count INTEGER DEFAULT 0,
+        current_company TEXT,
+        current_company_id TEXT,
+        current_position TEXT,
         tags TEXT,
-        confidence REAL DEFAULT 1.0,
-        created_at TEXT,
-        updated_at TEXT,
-        FOREIGN KEY (contact_id) REFERENCES entities(id)
+        tag_count INTEGER DEFAULT 0,
+        last_interaction_date TEXT,
+        last_interaction_type TEXT,
+        meeting_count INTEGER DEFAULT 0,
+        note_count INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        cached_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (id) REFERENCES entities(id) ON DELETE CASCADE
       )
     `;
 
@@ -194,28 +232,37 @@ export class ContactListService extends BaseServiceDB {
 
     if (options.search) {
       conditions.push(`(
-        full_name LIKE ? OR
+        name LIKE ? OR
         primary_email LIKE ? OR
-        company_name LIKE ?
+        current_company LIKE ?
       )`);
       const searchPattern = `%${options.search}%`;
       params.push(searchPattern, searchPattern, searchPattern);
     }
 
     if (options.company_id) {
-      conditions.push('company_id = ?');
+      conditions.push('current_company_id = ?');
       params.push(options.company_id);
     }
 
     if (options.has_email !== undefined) {
-      conditions.push(options.has_email ? 'primary_email IS NOT NULL' : 'primary_email IS NULL');
+      conditions.push(
+        options.has_email
+          ? 'primary_email IS NOT NULL'
+          : 'primary_email IS NULL'
+      );
     }
 
     if (options.has_phone !== undefined) {
-      conditions.push(options.has_phone ? 'primary_phone IS NOT NULL' : 'primary_phone IS NULL');
+      conditions.push(
+        options.has_phone
+          ? 'primary_phone IS NOT NULL'
+          : 'primary_phone IS NULL'
+      );
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const whereClause =
+      conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const orderClause = this.buildOrderClause(options);
     const limit = options.limit || 100;
     const offset = options.offset || 0;
@@ -244,20 +291,21 @@ export class ContactListService extends BaseServiceDB {
 
     if (options.search) {
       conditions.push(`(
-        full_name LIKE ? OR
+        name LIKE ? OR
         primary_email LIKE ? OR
-        company_name LIKE ?
+        current_company LIKE ?
       )`);
       const searchPattern = `%${options.search}%`;
       params.push(searchPattern, searchPattern, searchPattern);
     }
 
     if (options.company_id) {
-      conditions.push('company_id = ?');
+      conditions.push('current_company_id = ?');
       params.push(options.company_id);
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const whereClause =
+      conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const sql = `SELECT COUNT(*) as total FROM contact_list_cache ${whereClause}`;
 
@@ -272,14 +320,14 @@ export class ContactListService extends BaseServiceDB {
 
     switch (options.order_by) {
       case 'company':
-        return `ORDER BY company_name ${direction}, full_name ${direction}`;
+        return `ORDER BY current_company ${direction}, name ${direction}`;
       case 'last_interaction':
-        return `ORDER BY last_interaction_date ${direction} NULLS LAST, full_name ASC`;
+        return `ORDER BY last_interaction_date ${direction} NULLS LAST, name ASC`;
       case 'created_at':
         return `ORDER BY created_at ${direction}`;
       case 'name':
       default:
-        return `ORDER BY full_name ${direction}`;
+        return `ORDER BY name ${direction}`;
     }
   }
 

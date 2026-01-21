@@ -1,6 +1,6 @@
 /**
  * Standardized IPC Error Handling Utility
- * 
+ *
  * This utility provides consistent error handling patterns for all IPC handlers,
  * ensuring they return ServiceResult objects and handle errors uniformly.
  */
@@ -18,7 +18,7 @@ export enum IpcErrorCode {
   INTERNAL_ERROR = 500,
   SERVICE_UNAVAILABLE = 503,
   OPERATION_FAILED = 422,
-  UNKNOWN_ERROR = 520
+  UNKNOWN_ERROR = 520,
 }
 
 /**
@@ -34,12 +34,15 @@ interface ErrorHandlingOptions {
 /**
  * Creates a standardized success ServiceResult
  */
-export function createSuccessResult<T>(data: T, message?: string): ServiceResult<T> {
+export function createSuccessResult<T>(
+  data: T,
+  message?: string
+): ServiceResult<T> {
   return {
     success: true,
     data,
     message,
-    code: 200
+    code: 200,
   };
 }
 
@@ -52,15 +55,14 @@ export function createErrorResult<T>(
   context?: string
 ): ServiceResult<T> {
   const errorMessage = extractErrorMessage(error);
-  
+
   return {
     success: false,
     error: errorMessage,
     code,
-    message: context ? `${context}: ${errorMessage}` : errorMessage
+    message: context ? `${context}: ${errorMessage}` : errorMessage,
   };
 }
-
 
 /**
  * Validates required parameters and creates appropriate error if validation fails
@@ -69,7 +71,7 @@ export function validateRequiredParams(
   params: Record<string, any>,
   requiredFields: string[]
 ): ServiceResult<null> | null {
-  const missingFields = requiredFields.filter(field => {
+  const missingFields = requiredFields.filter((field) => {
     const value = params[field];
     return value === undefined || value === null || value === '';
   });
@@ -97,7 +99,7 @@ export function validateParamTypes(
   for (const [field, expectedType] of Object.entries(typeChecks)) {
     const value = params[field];
     const actualType = typeof value;
-    
+
     if (value !== undefined && value !== null && actualType !== expectedType) {
       typeErrors.push(`${field} expected ${expectedType}, got ${actualType}`);
     }
@@ -121,7 +123,7 @@ export async function withServiceCall<T>(
   serviceName: string,
   service: any,
   operation: () => Promise<ServiceResult<T> | T>,
-  options: ErrorHandlingOptions = {}
+  _options: ErrorHandlingOptions = {}
 ): Promise<ServiceResult<T>> {
   if (!service) {
     return createErrorResult<T>(
@@ -133,12 +135,12 @@ export async function withServiceCall<T>(
 
   try {
     const result = await operation();
-    
+
     // If the service returns a ServiceResult, use it directly
     if (result && typeof result === 'object' && 'success' in result) {
       return result as ServiceResult<T>;
     }
-    
+
     // If the service returns raw data, wrap it in a success result
     return createSuccessResult(result as T);
   } catch (error) {
@@ -155,43 +157,51 @@ function extractErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
-  
+
   if (typeof error === 'string') {
     return error;
   }
-  
+
   if (error && typeof error === 'object' && 'message' in error) {
     return String((error as any).message);
   }
-  
+
   return 'Unknown error occurred';
 }
 
 /**
  * Determines appropriate error code based on error type and message
  */
-function determineErrorCode(error: unknown, errorMessage: string): IpcErrorCode {
+function determineErrorCode(
+  error: unknown,
+  errorMessage: string
+): IpcErrorCode {
   // Check for validation errors
-  if (errorMessage.toLowerCase().includes('required') ||
-      errorMessage.toLowerCase().includes('invalid') ||
-      errorMessage.toLowerCase().includes('validation')) {
+  if (
+    errorMessage.toLowerCase().includes('required') ||
+    errorMessage.toLowerCase().includes('invalid') ||
+    errorMessage.toLowerCase().includes('validation')
+  ) {
     return IpcErrorCode.VALIDATION_ERROR;
   }
-  
+
   // Check for not found errors
-  if (errorMessage.toLowerCase().includes('not found') ||
-      errorMessage.toLowerCase().includes('does not exist')) {
+  if (
+    errorMessage.toLowerCase().includes('not found') ||
+    errorMessage.toLowerCase().includes('does not exist')
+  ) {
     return IpcErrorCode.NOT_FOUND;
   }
-  
+
   // Check for service unavailable
-  if (errorMessage.toLowerCase().includes('not available') ||
-      errorMessage.toLowerCase().includes('service') ||
-      errorMessage.toLowerCase().includes('unavailable')) {
+  if (
+    errorMessage.toLowerCase().includes('not available') ||
+    errorMessage.toLowerCase().includes('service') ||
+    errorMessage.toLowerCase().includes('unavailable')
+  ) {
     return IpcErrorCode.SERVICE_UNAVAILABLE;
   }
-  
+
   // Default to internal error
   return IpcErrorCode.INTERNAL_ERROR;
 }
-

@@ -13,7 +13,6 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
-import type { EntityType } from '../EntityService.types';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type {
   HTMLParserService,
@@ -26,17 +25,35 @@ import type {
   ExtractedEntity,
 } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import {
+  convertLinkedInToContact,
+  convertToCompanyEntity,
+  seemsLikeCompanyPage,
+  isValidPersonName,
+} from './helpers/EntityExtractionHelpers';
+
+interface ServiceDependencies {
+  entityService: any;
+  relationshipService: any;
+  aiProvider?: AIProviderManager;
+  htmlParserService?: HTMLParserService;
+  validatorService?: StructuredOutputValidator;
+}
 
 export class EntityExtractionService extends BaseService {
-  constructor(
-    db: DatabaseService,
-    private entityService: any, // Will be injected
-    private relationshipService: any, // Will be injected
-    private aiProvider?: AIProviderManager, // AI provider abstraction
-    private htmlParserService?: HTMLParserService, // Optional HTML parser service
-    private validatorService?: StructuredOutputValidator // Optional validator service
-  ) {
+  private readonly entityService: any;
+  private readonly relationshipService: any;
+  private readonly aiProvider?: AIProviderManager;
+  private readonly htmlParserService?: HTMLParserService;
+  private readonly validatorService?: StructuredOutputValidator;
+
+  constructor(db: DatabaseService, dependencies: ServiceDependencies) {
     super('EntityExtractionService', db);
+    this.entityService = dependencies.entityService;
+    this.relationshipService = dependencies.relationshipService;
+    this.aiProvider = dependencies.aiProvider;
+    this.htmlParserService = dependencies.htmlParserService;
+    this.validatorService = dependencies.validatorService;
   }
 
   protected async initializeService(): Promise<void> {
@@ -51,8 +68,7 @@ export class EntityExtractionService extends BaseService {
   ): Promise<ServiceResult<ExtractedEntity[]>> {
     return safeExecute(
       async () => {
-        let {
-          text,
+        const {
           html,
           url,
           entity_types,
@@ -61,185 +77,32 @@ export class EntityExtractionService extends BaseService {
           parse_html = true,
         } = options;
 
+        let { text } = options;
         const extractedEntities: ExtractedEntity[] = [];
 
-        // If HTML is provided and parsing is enabled, extract clean text
+        // Extract from HTML if available
         if (html && parse_html && this.htmlParserService) {
-          const parsedResult = await this.htmlParserService.cleanForLLM(html);
-          if (parsedResult.data) {
-            text = text ? `${text}\n\n${parsedResult.data}` : parsedResult.data;
-          }
-
-          // Try to extract LinkedIn profile data if URL suggests it
-          if (url?.includes('linkedin.com')) {
-            const linkedInResult =
-              await this.htmlParserService.parseLinkedInProfile(html);
-            if (linkedInResult.data) {
-              const contact = this.convertLinkedInToContact(
-                linkedInResult.data,
-                url
-              );
-              if (contact) {
-                extractedEntities.push(contact);
-              }
-            }
-          }
-
-          // Try to extract company data if HTML suggests it's a company page
-          if (this.seemsLikeCompanyPage(html)) {
-            const companyResult =
-              await this.htmlParserService.parseCompanyData(html);
-            if (companyResult.data) {
-              const company = this.convertToCompanyEntity(companyResult.data);
-              if (company) {
-                extractedEntities.push(company);
-              }
-            }
-          }
-        }
-
-        // Use LLM for advanced extraction if available
-        if (use_llm && this.aiProvider && text && text.length > 50) {
-          const llmEntities = await this.aiProvider.extractEntities(
-            text,
-            entity_types || ['Contact', 'Company', 'Email', 'Phone']
+          text = await this.extractTextFromHTML(html, text);
+          await this.extractStructuredHTMLEntities(
+            html,
+            url,
+            extractedEntities
           );
-
-          if (llmEntities.length > 0) {
-            // Validate LLM results if validator is available
-            if (this.validatorService) {
-              const validationResults =
-                await this.validatorService.validateEntities(llmEntities, {
-                  confidence_threshold,
-                });
-
-              if (validationResults.data) {
-                for (const result of validationResults.data) {
-                  if (result.success && result.data) {
-                    extractedEntities.push({
-                      type: result.data.type,
-                      name: result.data.name,
-                      properties: result.data.properties,
-                      confidence: result.data.confidence || 0.8,
-                      source_text: text.substring(0, 200),
-                    } as ExtractedEntity);
-                  }
-                }
-              }
-            } else {
-              // Use LLM results without validation
-              for (const entity of llmEntities) {
-                if (entity.type && entity.name) {
-                  extractedEntities.push({
-                    type: entity.type,
-                    name: entity.name,
-                    properties: entity.properties || {},
-                    confidence: entity.confidence || 0.8,
-                    source_text: text.substring(0, 200),
-                  } as ExtractedEntity);
-                }
-              }
-            }
-          }
         }
 
-        // Fall back to regex-based extraction for basic patterns if we have text
+        // Extract using LLM
+        if (use_llm && text) {
+          await this.extractLLMEntities(
+            text,
+            entity_types,
+            confidence_threshold,
+            extractedEntities
+          );
+        }
+
+        // Extract using regex patterns
         if (text) {
-          // Extract email addresses
-          if (!entity_types || entity_types.includes('Email')) {
-            const emailRegex =
-              /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
-            let match;
-            while ((match = emailRegex.exec(text)) !== null) {
-              extractedEntities.push({
-                type: 'Email',
-                name: match[0],
-                properties: { address: match[0] },
-                confidence: 0.95,
-                source_text: match[0],
-                position: {
-                  start: match.index,
-                  end: match.index + match[0].length,
-                },
-              });
-            }
-          }
-
-          // Extract phone numbers
-          if (!entity_types || entity_types.includes('Phone')) {
-            const phoneRegex =
-              /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g;
-            let match;
-            while ((match = phoneRegex.exec(text)) !== null) {
-              extractedEntities.push({
-                type: 'Phone',
-                name: match[0],
-                properties: { number: match[0].replace(/\D/g, '') },
-                confidence: 0.85,
-                source_text: match[0],
-                position: {
-                  start: match.index,
-                  end: match.index + match[0].length,
-                },
-              });
-            }
-          }
-
-          // Extract company names (simple pattern-based approach)
-          if (!entity_types || entity_types.includes('Company')) {
-            const companyPatterns = [
-              /\b([A-Z][a-z]+ (?:Inc|LLC|Corp|Corporation|Co|Company|Ltd|Limited)\.?)/g,
-              /\b([A-Z][A-Za-z]+ & [A-Z][A-Za-z]+)/g,
-              /\b([A-Z][a-z]+ [A-Z][a-z]+ (?:Inc|LLC|Corp|Co)\.?)/g,
-            ];
-
-            for (const pattern of companyPatterns) {
-              let match;
-              while ((match = pattern.exec(text)) !== null) {
-                extractedEntities.push({
-                  type: 'Company',
-                  name: match[1],
-                  properties: { name: match[1], company_name: match[1] },
-                  confidence: 0.75,
-                  source_text: match[0],
-                  position: {
-                    start: match.index,
-                    end: match.index + match[0].length,
-                  },
-                });
-              }
-            }
-          }
-
-          // Extract person names (basic approach)
-          if (!entity_types || entity_types.includes('Contact')) {
-            const namePattern = /\b([A-Z][a-z]+ [A-Z][a-z]+)\b/g;
-            let match;
-            while ((match = namePattern.exec(text)) !== null) {
-              const fullName = match[1];
-              const nameParts = fullName.split(' ');
-
-              // Skip if it looks like a company or common words
-              const skipWords = ['The', 'And', 'Inc', 'LLC', 'Corp', 'Ltd', 'Co'];
-              if (!skipWords.some((word) => fullName.includes(word))) {
-                extractedEntities.push({
-                  type: 'Contact',
-                  name: fullName,
-                  properties: {
-                    first_name: nameParts[0],
-                    last_name: nameParts.slice(1).join(' '),
-                    full_name: fullName,
-                  },
-                  confidence: 0.65,
-                  source_text: fullName,
-                  position: {
-                    start: match.index,
-                    end: match.index + match[0].length,
-                  },
-                });
-              }
-            }
-          }
+          this.extractRegexEntities(text, entity_types, extractedEntities);
         }
 
         // Filter by confidence threshold
@@ -254,64 +117,252 @@ export class EntityExtractionService extends BaseService {
     );
   }
 
+  private async extractTextFromHTML(
+    html: string,
+    existingText?: string
+  ): Promise<string> {
+    if (!this.htmlParserService) return existingText || '';
+    const parsedResult = await this.htmlParserService.cleanForLLM(html);
+    if (!parsedResult.data) return existingText || '';
+    return existingText
+      ? `${existingText}\n\n${parsedResult.data}`
+      : parsedResult.data;
+  }
+
+  private async extractStructuredHTMLEntities(
+    html: string,
+    url: string | undefined,
+    entities: ExtractedEntity[]
+  ): Promise<void> {
+    if (!this.htmlParserService) return;
+
+    if (url?.includes('linkedin.com')) {
+      const linkedInResult =
+        await this.htmlParserService.parseLinkedInProfile(html);
+      if (linkedInResult.data) {
+        const contact = convertLinkedInToContact(linkedInResult.data, url);
+        if (contact) entities.push(contact);
+      }
+    }
+
+    if (seemsLikeCompanyPage(html)) {
+      const companyResult = await this.htmlParserService.parseCompanyData(html);
+      if (companyResult.data) {
+        const company = convertToCompanyEntity(companyResult.data);
+        if (company) entities.push(company);
+      }
+    }
+  }
+
+  private async extractLLMEntities(
+    text: string,
+    entityTypes: string[] | undefined,
+    confidenceThreshold: number,
+    entities: ExtractedEntity[]
+  ): Promise<void> {
+    if (!this.aiProvider || text.length <= 50) return;
+
+    const llmEntities = await this.aiProvider.extractEntities(
+      text,
+      entityTypes || ['Contact', 'Company', 'Email', 'Phone']
+    );
+
+    if (llmEntities.length === 0) return;
+
+    if (this.validatorService) {
+      await this.extractValidatedLLMEntities(
+        llmEntities,
+        text,
+        confidenceThreshold,
+        entities
+      );
+    } else {
+      this.extractUnvalidatedLLMEntities(llmEntities, text, entities);
+    }
+  }
+
+  private async extractValidatedLLMEntities(
+    llmEntities: any[],
+    text: string,
+    confidenceThreshold: number,
+    entities: ExtractedEntity[]
+  ): Promise<void> {
+    const validationResults = await this.validatorService!.validateEntities(
+      llmEntities,
+      {
+        confidence_threshold: confidenceThreshold,
+      }
+    );
+
+    if (!validationResults.data) return;
+
+    for (const result of validationResults.data) {
+      if (result.success && result.data) {
+        entities.push({
+          type: result.data.type,
+          name: result.data.name,
+          properties: result.data.properties,
+          confidence: result.data.confidence || 0.8,
+          source_text: text.substring(0, 200),
+        } as ExtractedEntity);
+      }
+    }
+  }
+
+  private extractUnvalidatedLLMEntities(
+    llmEntities: any[],
+    text: string,
+    entities: ExtractedEntity[]
+  ): void {
+    for (const entity of llmEntities) {
+      if (entity.type && entity.name) {
+        entities.push({
+          type: entity.type,
+          name: entity.name,
+          properties: entity.properties || {},
+          confidence: entity.confidence || 0.8,
+          source_text: text.substring(0, 200),
+        } as ExtractedEntity);
+      }
+    }
+  }
+
+  /**
+   * Extract entities using regex patterns
+   */
+  private extractRegexEntities(
+    text: string,
+    entityTypes: string[] | undefined,
+    entities: ExtractedEntity[]
+  ): void {
+    const shouldExtract = (type: string) =>
+      !entityTypes || entityTypes.includes(type);
+
+    if (shouldExtract('Email')) {
+      this.extractEmails(text, entities);
+    }
+    if (shouldExtract('Phone')) {
+      this.extractPhones(text, entities);
+    }
+    if (shouldExtract('Company')) {
+      this.extractCompanies(text, entities);
+    }
+    if (shouldExtract('Contact')) {
+      this.extractContacts(text, entities);
+    }
+  }
+
+  /**
+   * Extract email addresses
+   */
+  private extractEmails(text: string, entities: ExtractedEntity[]): void {
+    const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
+    this.extractWithRegex(text, emailRegex, entities, (match) => ({
+      type: 'Email',
+      name: match[0],
+      properties: { address: match[0] },
+      confidence: 0.95,
+    }));
+  }
+
+  /**
+   * Extract phone numbers
+   */
+  private extractPhones(text: string, entities: ExtractedEntity[]): void {
+    const phoneRegex =
+      /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g;
+    this.extractWithRegex(text, phoneRegex, entities, (match) => ({
+      type: 'Phone',
+      name: match[0],
+      properties: { number: match[0].replace(/\D/g, '') },
+      confidence: 0.85,
+    }));
+  }
+
+  /**
+   * Generic regex extraction helper
+   */
+  private extractWithRegex(
+    text: string,
+    regex: RegExp,
+    entities: ExtractedEntity[],
+    createEntity: (match: RegExpExecArray) => Partial<ExtractedEntity>
+  ): void {
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      const entity = createEntity(match);
+      entities.push({
+        ...entity,
+        source_text: entity.source_text || match[0],
+        position: {
+          start: match.index,
+          end: match.index + match[0].length,
+        },
+      } as ExtractedEntity);
+    }
+  }
+
+  /**
+   * Extract company names
+   */
+  private extractCompanies(text: string, entities: ExtractedEntity[]): void {
+    const companyPatterns = [
+      /\b([A-Z][a-z]+ (?:Inc|LLC|Corp|Corporation|Co|Company|Ltd|Limited)\.?)/g,
+      /\b([A-Z][A-Za-z]+ & [A-Z][A-Za-z]+)/g,
+      /\b([A-Z][a-z]+ [A-Z][a-z]+ (?:Inc|LLC|Corp|Co)\.?)/g,
+    ];
+
+    companyPatterns.forEach((pattern) => {
+      this.extractWithRegex(text, pattern, entities, (match) => ({
+        type: 'Company',
+        name: match[1],
+        properties: { name: match[1], company_name: match[1] },
+        confidence: 0.75,
+      }));
+    });
+  }
+
+  /**
+   * Extract person names
+   */
+  private extractContacts(text: string, entities: ExtractedEntity[]): void {
+    const namePattern = /\b([A-Z][a-z]+ [A-Z][a-z]+)\b/g;
+    const skipWords = ['The', 'And', 'Inc', 'LLC', 'Corp', 'Ltd', 'Co'];
+
+    this.extractWithRegex(text, namePattern, entities, (match) => {
+      const fullName = match[1];
+      if (!isValidPersonName(fullName, skipWords)) {
+        return { type: 'Contact', name: '', confidence: 0 };
+      }
+
+      const nameParts = fullName.split(' ');
+      return {
+        type: 'Contact',
+        name: fullName,
+        properties: {
+          first_name: nameParts[0],
+          last_name: nameParts.slice(1).join(' '),
+          full_name: fullName,
+        },
+        confidence: 0.65,
+      };
+    });
+  }
+
   /**
    * Extract entities from HTML content
    */
   async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        // Parse HTML
-        if (!this.htmlParserService) {
-          return [];
-        }
-        const parseResult = await this.htmlParserService.parseHTML(html);
-        if (!parseResult.success || !parseResult.data) {
-          return [];
-        }
+        const parsed = await this.parseHTMLContent(html);
+        if (!parsed) return [];
 
-        const parsed = parseResult.data;
         const entities: any[] = [];
 
-        // Check if it's a LinkedIn profile
-        if (
-          parsed.title?.includes('LinkedIn') ||
-          html.includes('linkedin.com')
-        ) {
-          const profileResult = this.htmlParserService ?
-            await this.htmlParserService.parseLinkedInProfile(html) : null;
-          if (profileResult && profileResult.success && profileResult.data) {
-            const contactEntity = this.convertLinkedInToContact(
-              profileResult.data,
-              profileResult.data.profileUrl || ''
-            );
-            if (contactEntity) {
-              entities.push(contactEntity);
-            }
-          }
-        }
-
-        // Check if it's a company page
-        if (this.seemsLikeCompanyPage(html) && this.htmlParserService) {
-          const companyResult =
-            await this.htmlParserService.parseCompanyData(html);
-          if (companyResult.success && companyResult.data) {
-            const companyEntity = this.convertToCompanyEntity(
-              companyResult.data
-            );
-            if (companyEntity) {
-              entities.push(companyEntity);
-            }
-          }
-        }
-
-        // Extract general entities using LLM
-        const extractResult = await this.extractEntities({
-          text: parsed.text,
-          context: 'web_content'
-        });
-        if (extractResult.success && extractResult.data) {
-          entities.push(...extractResult.data);
-        }
+        await this.extractLinkedInFromHTML(html, parsed, entities);
+        await this.extractCompanyFromHTML(html, entities);
+        await this.extractGeneralEntitiesFromHTML(parsed, entities);
 
         return entities;
       },
@@ -323,62 +374,103 @@ export class EntityExtractionService extends BaseService {
   }
 
   /**
+   * Parse HTML content
+   */
+  private async parseHTMLContent(html: string): Promise<any | null> {
+    if (!this.htmlParserService) return null;
+
+    const parseResult = await this.htmlParserService.parseHTML(html);
+    return parseResult.success && parseResult.data ? parseResult.data : null;
+  }
+
+  /**
+   * Extract LinkedIn profile from HTML
+   */
+  private async extractLinkedInFromHTML(
+    html: string,
+    parsed: any,
+    entities: any[]
+  ): Promise<void> {
+    const isLinkedIn =
+      parsed.title?.includes('LinkedIn') || html.includes('linkedin.com');
+
+    if (!isLinkedIn || !this.htmlParserService) return;
+
+    const profileResult =
+      await this.htmlParserService.parseLinkedInProfile(html);
+
+    if (profileResult?.success && profileResult.data) {
+      const contactEntity = convertLinkedInToContact(
+        profileResult.data,
+        profileResult.data.profileUrl || ''
+      );
+      if (contactEntity) entities.push(contactEntity);
+    }
+  }
+
+  /**
+   * Extract company data from HTML
+   */
+  private async extractCompanyFromHTML(
+    html: string,
+    entities: any[]
+  ): Promise<void> {
+    if (!seemsLikeCompanyPage(html) || !this.htmlParserService) return;
+
+    const companyResult = await this.htmlParserService.parseCompanyData(html);
+
+    if (companyResult.success && companyResult.data) {
+      const companyEntity = convertToCompanyEntity(companyResult.data);
+      if (companyEntity) entities.push(companyEntity);
+    }
+  }
+
+  /**
+   * Extract general entities from parsed HTML
+   */
+  private async extractGeneralEntitiesFromHTML(
+    parsed: any,
+    entities: any[]
+  ): Promise<void> {
+    const extractResult = await this.extractEntities({
+      text: parsed.text,
+      context: 'web_content',
+    });
+
+    if (extractResult.success && extractResult.data) {
+      entities.push(...extractResult.data);
+    }
+  }
+
+  /**
    * Process LinkedIn profile HTML
    */
   async processLinkedInProfile(html: string): Promise<ServiceResult<any>> {
     return safeExecute(
       async () => {
-        if (!this.htmlParserService) {
-          throw new Error('HTMLParserService not initialized');
-        }
-        const profileResult =
-          await this.htmlParserService.parseLinkedInProfile(html);
-        if (!profileResult.success || !profileResult.data) {
-          throw new Error('Failed to extract LinkedIn profile data');
-        }
-
-        const contactEntity = this.convertLinkedInToContact(
-          profileResult.data,
-          profileResult.data.profileUrl || ''
+        this.ensureHTMLParserAvailable();
+        const profileData = await this.parseLinkedInProfile(html);
+        const contactEntity = convertLinkedInToContact(
+          profileData,
+          profileData.profileUrl || ''
         );
         if (!contactEntity) {
           throw new Error('Failed to convert LinkedIn profile to contact');
         }
+
         const createdContact = await this.entityService.createEntity(
           'Contact',
           contactEntity.properties
         );
 
-        // Create related entities
-        if (profileResult.data.experience) {
-          for (const exp of profileResult.data.experience) {
-            // Create or find company entity
-            const companyEntity = await this.entityService.createEntity(
-              'Company',
-              {
-                company_name: exp.company,
-              }
-            );
-
-            // Create relationship
-            await this.relationshipService.createRelation(
-              createdContact.data!.id,
-              companyEntity.data!.id,
-              'works_at',
-              {
-                title: exp.title,
-                duration: exp.duration,
-              }
-            );
-          }
-        }
+        await this.createExperienceRelationships(
+          profileData.experience,
+          createdContact.data!.id
+        );
 
         return createdContact.data;
       },
-      {
-        service: this.serviceName,
-        operation: 'processLinkedInProfile',
-      }
+      { service: this.serviceName, operation: 'processLinkedInProfile' }
     );
   }
 
@@ -388,16 +480,9 @@ export class EntityExtractionService extends BaseService {
   async processCompanyWebsite(html: string): Promise<ServiceResult<any>> {
     return safeExecute(
       async () => {
-        if (!this.htmlParserService) {
-          throw new Error('HTMLParserService not initialized');
-        }
-        const companyResult =
-          await this.htmlParserService.parseCompanyData(html);
-        if (!companyResult.success || !companyResult.data) {
-          throw new Error('Failed to extract company data');
-        }
-
-        const companyEntity = this.convertToCompanyEntity(companyResult.data);
+        this.ensureHTMLParserAvailable();
+        const companyData = await this.parseCompanyWebsite(html);
+        const companyEntity = convertToCompanyEntity(companyData);
         if (!companyEntity) {
           throw new Error('Failed to convert company data');
         }
@@ -406,116 +491,66 @@ export class EntityExtractionService extends BaseService {
           companyEntity.properties
         );
       },
-      {
-        service: this.serviceName,
-        operation: 'processCompanyWebsite',
-      }
+      { service: this.serviceName, operation: 'processCompanyWebsite' }
     );
   }
 
   /**
-   * Convert LinkedIn profile data to Contact entity
+   * Ensure HTML parser service is available
    */
-  private convertLinkedInToContact(
-    profile: LinkedInProfileData,
-    profileUrl: string
-  ): ExtractedEntity | null {
-    if (!profile.name) return null;
-
-    const nameParts = profile.name.split(' ');
-    const properties: any = {
-      full_name: profile.name,
-      first_name: nameParts[0] || '',
-      last_name: nameParts.slice(1).join(' ') || '',
-    };
-
-    if (profile.headline) properties.title = profile.headline;
-    if (profile.location) properties.location = profile.location;
-    if (profile.about) properties.bio = profile.about;
-    if (profileUrl) properties.linkedin_url = profileUrl;
-    if (profile.imageUrl) properties.image_url = profile.imageUrl;
-
-    // Add experience as company if available
-    if (profile.experience && profile.experience.length > 0) {
-      const currentJob = profile.experience[0];
-      if (currentJob.company) properties.company = currentJob.company;
-      if (currentJob.title) properties.job_title = currentJob.title;
+  private ensureHTMLParserAvailable(): void {
+    if (!this.htmlParserService) {
+      throw new Error('HTMLParserService not initialized');
     }
-
-    // Add skills as tags
-    if (profile.skills) properties.tags = profile.skills;
-
-    return {
-      type: 'Contact',
-      name: profile.name,
-      properties,
-      confidence: 0.9,
-      source_text: `LinkedIn profile: ${profile.name}`,
-    };
   }
 
   /**
-   * Convert company data to Company entity
+   * Parse LinkedIn profile from HTML
    */
-  private convertToCompanyEntity(company: CompanyData): ExtractedEntity | null {
-    if (!company.name) return null;
-
-    const properties: any = {
-      company_name: company.name,
-    };
-
-    if (company.description) properties.description = company.description;
-    if (company.industry) properties.industry = company.industry;
-    if (company.website) properties.website = company.website;
-    if (company.location) properties.location = company.location;
-    if (company.size) properties.size = company.size;
-    if (company.founded) properties.founded = company.founded;
-    if (company.logo) properties.logo_url = company.logo;
-    if (company.specialties) properties.specialties = company.specialties;
-    if (company.socialLinks) {
-      if (company.socialLinks.linkedin)
-        properties.linkedin_url = company.socialLinks.linkedin;
-      if (company.socialLinks.twitter)
-        properties.twitter_url = company.socialLinks.twitter;
+  private async parseLinkedInProfile(
+    html: string
+  ): Promise<LinkedInProfileData> {
+    const profileResult =
+      await this.htmlParserService!.parseLinkedInProfile(html);
+    if (!profileResult.success || !profileResult.data) {
+      throw new Error('Failed to extract LinkedIn profile data');
     }
-
-    return {
-      type: 'Company',
-      name: company.name,
-      properties,
-      confidence: 0.85,
-      source_text: `Company data: ${company.name}`,
-    };
+    return profileResult.data;
   }
 
   /**
-   * Check if HTML content seems like a company page
+   * Parse company website from HTML
    */
-  private seemsLikeCompanyPage(html: string): boolean {
-    const companyIndicators = [
-      'about us',
-      'our company',
-      'company overview',
-      'founded in',
-      'headquarters',
-      'employees',
-      'our mission',
-      'leadership team',
-      'careers',
-      'contact us',
-    ];
-
-    const lowerHTML = html.toLowerCase();
-    const matches = companyIndicators.filter((indicator) =>
-      lowerHTML.includes(indicator)
-    );
-    return matches.length >= 3;
+  private async parseCompanyWebsite(html: string): Promise<CompanyData> {
+    const companyResult = await this.htmlParserService!.parseCompanyData(html);
+    if (!companyResult.success || !companyResult.data) {
+      throw new Error('Failed to extract company data');
+    }
+    return companyResult.data;
   }
 
-  protected async execute<T>(
-    operation: () => Promise<T> | T,
-    operationName: string
-  ): Promise<ServiceResult<T>> {
-    return this.withErrorHandling(async () => operation(), operationName);
+  /**
+   * Create work experience relationships
+   */
+  private async createExperienceRelationships(
+    experience:
+      | Array<{ company?: string; title?: string; duration?: string }>
+      | undefined,
+    contactId: string
+  ): Promise<void> {
+    if (!experience) return;
+
+    for (const exp of experience) {
+      const companyEntity = await this.entityService.createEntity('Company', {
+        company_name: exp.company,
+      });
+
+      await this.relationshipService.createRelation(
+        contactId,
+        companyEntity.data!.id,
+        'works_at',
+        { title: exp.title, duration: exp.duration }
+      );
+    }
   }
 }

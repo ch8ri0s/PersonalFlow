@@ -9,11 +9,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContactDetail from '../../../src/renderer/src/pages/ContactDetail';
-import type {
-  Contact,
-  Company,
-  Note,
-} from '../../../src/renderer/src/types/entities';
+import type { Contact, Note } from '../../../src/renderer/src/types/contacts';
+import type { Company } from '../../../src/renderer/src/types/entities';
 
 // Mock navigate function
 let mockNavigate = vi.fn();
@@ -35,6 +32,67 @@ vi.mock('react-hot-toast', () => ({
     loading: vi.fn(),
   },
   Toaster: () => null,
+}));
+
+// Mock i18next
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => {
+      const translations: Record<string, string> = {
+        'contacts.backToContacts': 'Back to Contacts',
+        'contacts.addNote': 'Add Note',
+        'contacts.addTag': 'Add Tag',
+        'contacts.editContact': 'Edit Contact',
+        'contacts.information': 'Information',
+        'contacts.company': 'Company',
+        'contacts.notes': 'Notes',
+        'contacts.unnamedContact': 'Unnamed Contact',
+        'contacts.notFound': 'Contact not found',
+        'contacts.errorLoadingDetails': 'Error loading contact details',
+        'contacts.errorOccurred': 'An error occurred',
+        'contacts.position': 'Position',
+        'contacts.companyDetails': 'Company Details',
+        'contacts.companyName': 'Company Name',
+        'contacts.viewFullProfile': 'View Full Profile',
+        'contacts.confirmDelete': 'Confirm Delete',
+        'contacts.confirmDeleteDescription': 'Are you sure you want to delete this contact?',
+        'forms.contactInformation': 'Contact Information',
+        'common.delete': 'Delete',
+        'common.cancel': 'Cancel',
+      };
+      return translations[key] || key;
+    },
+  }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+
+const { mockRefreshNotes } = vi.hoisted(() => ({
+  mockRefreshNotes: vi.fn(),
+}));
+
+// Mock hooks
+vi.mock('../../../src/renderer/src/hooks/domain/useEntityNavigation', () => ({
+  useEntityNavigation: () => ({
+    navigateToPrevious: vi.fn(),
+    navigateToNext: vi.fn(),
+    hasPrevious: false,
+    hasNext: false,
+    currentPosition: 1,
+    totalItems: 2,
+  }),
+}));
+
+vi.mock('../../../src/renderer/src/hooks/domain/useEntityNotes', () => ({
+  useEntityNotes: () => ({
+    notes: [],
+    isLoadingNotes: false,
+    refreshNotes: mockRefreshNotes,
+    isAddNoteDialogOpen: false,
+    openAddNoteDialog: vi.fn(),
+    closeAddNoteDialog: vi.fn(),
+    handleNoteAdded: vi.fn(),
+    handleNoteDeleted: vi.fn(),
+  }),
 }));
 
 // Mock ErrorBoundary
@@ -88,30 +146,59 @@ vi.mock(
   })
 );
 
-// Mock AddNoteDialog and NotesList
-vi.mock(
-  '../../../src/renderer/src/components/CompanyDetail/AddNoteDialog',
-  () => ({
-    AddNoteDialog: ({ open, onNoteAdded }: any) =>
-      open ? (
-        <div data-testid="add-note-dialog">
-          <button onClick={onNoteAdded}>Save Note</button>
-        </div>
-      ) : null,
-  })
-);
+// Mock StreamlinedContactModal
+vi.mock('../../../src/renderer/src/components/contact/StreamlinedContactModal', () => ({
+  StreamlinedContactModal: ({ isOpen, onClose, contact }: any) =>
+    isOpen ? (
+      <div data-testid="streamlined-contact-modal">
+        <button onClick={onClose}>Close</button>
+      </div>
+    ) : null,
+}));
 
-vi.mock('../../../src/renderer/src/components/CompanyDetail/NotesList', () => ({
-  NotesList: ({ notes, isLoading, onAddNote }: any) => (
-    <div data-testid="notes-list">
-      {isLoading && <div>Loading notes...</div>}
-      {!isLoading && notes.length === 0 && (
-        <div data-testid="no-notes">
-          <p>No notes yet</p>
-          <button onClick={onAddNote}>Add First Note</button>
-        </div>
-      )}
-      {notes.map((note: Note) => (
+// Mock ContactDetailSkeleton
+vi.mock('../../../src/renderer/src/components/ui/ContactDetailSkeleton', () => ({
+  ContactDetailSkeleton: () => (
+    <div data-testid="contact-detail-skeleton" className="animate-pulse">
+      Loading...
+    </div>
+  ),
+}));
+
+// Mock EmptyState
+vi.mock('../../../src/renderer/src/components/ui/EmptyState', () => ({
+  EmptyState: ({ title, description }: any) => (
+    <div data-testid="empty-state">
+      <div>{title}</div>
+      <div>{description}</div>
+    </div>
+  ),
+}));
+
+// Mock ContactMethods
+vi.mock('../../../src/renderer/src/components/ContactMethods', () => ({
+  ContactMethodsList: ({ emails, phones }: any) => (
+    <div data-testid="contact-methods-list">
+      {emails?.map((email: any) => (
+        <a key={email.id} href={`mailto:${email.email}`}>
+          {email.email}
+        </a>
+      ))}
+      {phones?.map((phone: any) => (
+        <a key={phone.id} href={`tel:${phone.phone}`}>
+          {phone.phone}
+        </a>
+      ))}
+    </div>
+  ),
+}));
+
+// Mock EntityNotesTab
+vi.mock('../../../src/renderer/src/components/Notes', () => ({
+  EntityNotesTab: ({ notes }: any) => (
+    <div data-testid="entity-notes-tab">
+      {notes?.length === 0 && <div data-testid="no-notes">No notes yet</div>}
+      {notes?.map((note: any) => (
         <div key={note.id} data-testid={`note-${note.id}`}>
           {note.content}
         </div>
@@ -120,30 +207,41 @@ vi.mock('../../../src/renderer/src/components/CompanyDetail/NotesList', () => ({
   ),
 }));
 
+// Mock EmploymentHistoryCard
+vi.mock('../../../src/renderer/src/components/Employment', () => ({
+  EmploymentHistoryCard: () => (
+    <div data-testid="employment-history">Employment</div>
+  ),
+}));
+
+// Mock InteractionTimeline
+vi.mock('../../../src/renderer/src/components/Interaction', () => ({
+  InteractionTimeline: () => (
+    <div data-testid="interaction-timeline">Timeline</div>
+  ),
+}));
+
 // Test data factories
 const createMockContact = (overrides: Partial<Contact> = {}): Contact => ({
   id: 'contact-123',
-  type: 'Contact',
-  first_name: 'John',
-  last_name: 'Doe',
+  firstName: 'John',
+  lastName: 'Doe',
   email: 'john.doe@example.com',
   phone: '+1-555-0100',
-  job_title: 'Software Engineer',
-  company_id: 'company-456',
+  jobTitle: 'Software Engineer',
+  companyId: 'company-456',
   location: 'San Francisco, CA',
   bio: 'Experienced software engineer specializing in web development',
   tags: ['client', 'high-priority'],
-  avatar_url: 'https://example.com/avatar.jpg',
-  created_at: '2024-01-15T10:00:00Z',
-  updated_at: '2024-01-20T14:30:00Z',
+  avatarUrl: 'https://example.com/avatar.jpg',
+  createdAt: '2024-01-15T10:00:00Z',
+  updatedAt: '2024-01-20T14:30:00Z',
   ...overrides,
 });
 
 const createMockCompany = (overrides: Partial<Company> = {}): Company => ({
   id: 'company-456',
-  type: 'Company',
   name: 'Acme Corp',
-  domain: 'acme.com',
   industry: 'Technology',
   description: 'Leading technology company',
   website: 'https://acme.com',
@@ -158,10 +256,10 @@ const createMockCompany = (overrides: Partial<Company> = {}): Company => ({
 
 const createMockNote = (overrides: Partial<Note> = {}): Note => ({
   id: 'note-789',
-  type: 'Note',
+  contactId: 'contact-123',
   content: 'Had a great meeting about the new project.',
-  created_at: '2024-01-20T10:00:00Z',
-  updated_at: '2024-01-20T10:00:00Z',
+  createdAt: Date.parse('2024-01-20T10:00:00Z'),
+  updatedAt: Date.parse('2024-01-20T10:00:00Z'),
   ...overrides,
 });
 
@@ -190,7 +288,7 @@ describe('ContactDetail Page', () => {
   describe('Component Rendering', () => {
     it('should render loading state initially', () => {
       // Mock pending API call
-      window.kg.entity.get = vi.fn(() => new Promise(() => {}));
+      window.kg.entity.get = vi.fn(() => new Promise(() => { }));
       window.kg.entity.query = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -198,7 +296,8 @@ describe('ContactDetail Page', () => {
 
       renderContactDetail();
 
-      expect(screen.getByText(/loading contact details/i)).toBeInTheDocument();
+      // Check for loading skeleton by testid instead of text
+      expect(screen.getByTestId('contact-detail-skeleton')).toBeInTheDocument();
     });
 
     it('should render contact details after data loads', async () => {
@@ -219,9 +318,11 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
-      });
+      }, { timeout: 3000 });
 
-      expect(screen.getByTestId('entity-status')).toHaveTextContent('active');
+      await waitFor(() => {
+        expect(screen.getByTestId('entity-status')).toHaveTextContent('active');
+      }, { timeout: 3000 });
     });
 
     it('should display contact avatar with correct initials', async () => {
@@ -241,7 +342,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Avatar initials are rendered in the Avatar component (may not be directly accessible)
       // Check that the entity name is displayed instead
@@ -266,12 +367,14 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
-      });
+      }, { timeout: 3000 });
 
       // Subtitle should contain job title and company
-      const subtitle = screen.getByTestId('entity-subtitle');
-      expect(subtitle).toHaveTextContent(/Software Engineer/);
-      expect(subtitle).toHaveTextContent(/Acme Corp/);
+      await waitFor(() => {
+        const subtitle = screen.getByTestId('entity-subtitle');
+        expect(subtitle).toHaveTextContent(/Software Engineer/);
+        expect(subtitle).toHaveTextContent(/Acme Corp/);
+      }, { timeout: 3000 });
     });
 
     it('should display status badge', async () => {
@@ -291,7 +394,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('entity-status')).toHaveTextContent('active');
-      });
+      }, { timeout: 3000 });
     });
 
     it('should show tags', async () => {
@@ -316,13 +419,13 @@ describe('ContactDetail Page', () => {
         expect(tags).toHaveTextContent('client');
         expect(tags).toHaveTextContent('high-priority');
         expect(tags).toHaveTextContent('vip');
-      });
+      }, { timeout: 3000 });
     });
 
     it('should handle contact without company', async () => {
       const mockContact = createMockContact({
-        company_id: undefined,
-        job_title: 'Freelance Developer',
+        companyId: undefined,
+        jobTitle: 'Freelance Developer',
       });
 
       window.kg.entity.get = vi.fn().mockResolvedValue({
@@ -339,11 +442,13 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Should show job title without company
-      const subtitle = screen.getByTestId('entity-subtitle');
-      expect(subtitle).toHaveTextContent('Freelance Developer');
+      await waitFor(() => {
+        const subtitle = screen.getByTestId('entity-subtitle');
+        expect(subtitle).toHaveTextContent('Freelance Developer');
+      }, { timeout: 3000 });
     });
   });
 
@@ -365,11 +470,11 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(mockGet).toHaveBeenCalledWith({ id: 'contact-123' });
-      });
+      }, { timeout: 3000 });
     });
 
     it('should fetch related company if company_id exists', async () => {
-      const mockContact = createMockContact({ company_id: 'company-456' });
+      const mockContact = createMockContact({ companyId: 'company-456' });
       const mockCompany = createMockCompany();
       const mockGet = vi
         .fn()
@@ -387,7 +492,7 @@ describe('ContactDetail Page', () => {
       await waitFor(() => {
         expect(mockGet).toHaveBeenCalledWith({ id: 'contact-123' });
         expect(mockGet).toHaveBeenCalledWith({ id: 'company-456' });
-      });
+      }, { timeout: 3000 });
     });
 
     it('should fetch notes when Notes tab is activated', async () => {
@@ -413,18 +518,15 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Click Notes tab
       const notesTab = screen.getByRole('tab', { name: /notes/i });
       await user.click(notesTab);
 
       await waitFor(() => {
-        expect(window.kg.relation.findRelations).toHaveBeenCalledWith({
-          fromEntityId: 'contact-123',
-          relationType: 'has_note',
-        });
-      });
+        expect(mockRefreshNotes).toHaveBeenCalled();
+      }, { timeout: 3000 });
     });
 
     it('should handle API errors gracefully', async () => {
@@ -442,13 +544,10 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('error-state')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
-      // Check for translated key or actual text
-      expect(
-        screen.getByText(/contacts.errorLoadingDetails/i) ||
-          screen.getByText(/error loading/i)
-      ).toBeInTheDocument();
+      // Check for translated error text
+      expect(screen.getByText(/error loading/i)).toBeInTheDocument();
     });
 
     it('should handle network errors', async () => {
@@ -465,7 +564,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('error-state')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
     });
   });
 
@@ -496,7 +595,7 @@ describe('ContactDetail Page', () => {
           screen.getByRole('tab', { name: /company/i })
         ).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: /notes/i })).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
     });
 
     it('should switch between tabs correctly', async () => {
@@ -506,7 +605,7 @@ describe('ContactDetail Page', () => {
         expect(
           screen.getByRole('tab', { name: /information/i })
         ).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Click Company tab
       const companyTab = screen.getByRole('tab', { name: /company/i });
@@ -514,15 +613,15 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByText(/company details/i)).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Click Notes tab
       const notesTab = screen.getByRole('tab', { name: /notes/i });
       await user.click(notesTab);
 
       await waitFor(() => {
-        expect(screen.getByTestId('notes-list')).toBeInTheDocument();
-      });
+        expect(screen.getByTestId('contact-notes-tab')).toBeInTheDocument();
+      }, { timeout: 3000 });
     });
 
     it('should show appropriate content in each tab', async () => {
@@ -532,17 +631,19 @@ describe('ContactDetail Page', () => {
         expect(
           screen.getByRole('tab', { name: /information/i })
         ).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Information tab should show contact details
-      expect(screen.getByText(/contact information/i)).toBeInTheDocument();
-      expect(screen.getByText('john.doe@example.com')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByText(/contact information/i)).toBeInTheDocument();
+        expect(screen.getByText('john.doe@example.com')).toBeInTheDocument();
+      }, { timeout: 3000 });
 
       // Switch to Company tab
       await user.click(screen.getByRole('tab', { name: /company/i }));
       await waitFor(() => {
         expect(screen.getByText('Acme Corp')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
     });
   });
 
@@ -565,7 +666,7 @@ describe('ContactDetail Page', () => {
       await waitFor(() => {
         const emailLink = screen.getByRole('link', {
           name: /john.doe@example.com/i,
-        });
+        }, { timeout: 3000 });
         expect(emailLink).toHaveAttribute(
           'href',
           'mailto:john.doe@example.com'
@@ -589,7 +690,7 @@ describe('ContactDetail Page', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        const phoneLink = screen.getByRole('link', { name: /\+1-555-0100/i });
+        const phoneLink = screen.getByRole('link', { name: /\+1-555-0100/i }, { timeout: 3000 });
         expect(phoneLink).toHaveAttribute('href', 'tel:+1-555-0100');
       });
     });
@@ -611,7 +712,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByText('New York, NY')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
     });
 
     it('should display bio', async () => {
@@ -635,7 +736,7 @@ describe('ContactDetail Page', () => {
         expect(
           screen.getByText(/passionate about building great software/i)
         ).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
     });
 
     it('should show metadata with creation and update dates', async () => {
@@ -655,7 +756,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByText(/metadata/i)).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       expect(screen.getByText('1/15/2024')).toBeInTheDocument(); // Created date
       expect(screen.getByText('1/20/2024')).toBeInTheDocument(); // Updated date
@@ -679,7 +780,7 @@ describe('ContactDetail Page', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        const backButton = screen.getByRole('button', { name: /back/i });
+        const backButton = screen.getByRole('button', { name: /back/i }, { timeout: 3000 });
         expect(backButton).toBeInTheDocument();
       });
 
@@ -708,7 +809,7 @@ describe('ContactDetail Page', () => {
       await waitFor(() => {
         const editButton = screen.getByRole('button', {
           name: /edit contact/i,
-        });
+        }, { timeout: 3000 });
         expect(editButton).toBeInTheDocument();
       });
 
@@ -738,7 +839,7 @@ describe('ContactDetail Page', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        const deleteButton = screen.getByRole('button', { name: /delete/i });
+        const deleteButton = screen.getByRole('button', { name: /delete/i }, { timeout: 3000 });
         expect(deleteButton).toBeInTheDocument();
       });
 
@@ -766,7 +867,7 @@ describe('ContactDetail Page', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        const addNoteButton = screen.getByRole('button', { name: /add note/i });
+        const addNoteButton = screen.getByRole('button', { name: /add note/i }, { timeout: 3000 });
         expect(addNoteButton).toBeInTheDocument();
       });
 
@@ -775,7 +876,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('add-note-dialog')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
     });
 
     it('should navigate to company detail when clicking company link', async () => {
@@ -798,13 +899,13 @@ describe('ContactDetail Page', () => {
         expect(
           screen.getByRole('tab', { name: /company/i })
         ).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Switch to Company tab
       await user.click(screen.getByRole('tab', { name: /company/i }));
 
       await waitFor(() => {
-        const companyLink = screen.getByRole('link', { name: /acme corp/i });
+        const companyLink = screen.getByRole('link', { name: /acme corp/i }, { timeout: 3000 });
         expect(companyLink).toBeInTheDocument();
       });
     });
@@ -834,7 +935,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByRole('tab', { name: /notes/i })).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Switch to Notes tab
       const notesTab = screen.getByRole('tab', { name: /notes/i });
@@ -872,14 +973,14 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByRole('tab', { name: /notes/i })).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       // Switch to Notes tab
       await user.click(screen.getByRole('tab', { name: /notes/i }));
 
       await waitFor(() => {
         expect(screen.getByTestId('no-notes')).toBeInTheDocument();
-      });
+      }, { timeout: 3000 });
 
       expect(screen.getByText(/no notes yet/i)).toBeInTheDocument();
     });
@@ -888,7 +989,7 @@ describe('ContactDetail Page', () => {
   describe('Edge Cases', () => {
     it('should handle contact not found', async () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
-        success: true,
+        success: false,
         data: null,
       });
 
@@ -901,7 +1002,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(
         () => {
-          expect(screen.getByText(/contact not found/i)).toBeInTheDocument();
+          expect(screen.getByTestId('error-state')).toBeInTheDocument();
         },
         { timeout: 3000 }
       );
@@ -909,12 +1010,12 @@ describe('ContactDetail Page', () => {
 
     it('should handle contact with minimal data', async () => {
       const minimalContact = createMockContact({
-        first_name: 'Jane',
-        last_name: '',
+        firstName: 'Jane',
+        lastName: '',
         email: undefined,
         phone: undefined,
-        job_title: undefined,
-        company_id: undefined,
+        jobTitle: undefined,
+        companyId: undefined,
         location: undefined,
         bio: undefined,
         tags: [],
@@ -934,7 +1035,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toHaveTextContent('Jane');
-      });
+      }, { timeout: 3000 });
     });
 
     it('should handle company fetch error gracefully', async () => {
@@ -954,7 +1055,7 @@ describe('ContactDetail Page', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
-      });
+      }, { timeout: 3000 });
 
       // Should still render contact even if company fetch fails
       expect(screen.getByText('Software Engineer')).toBeInTheDocument();

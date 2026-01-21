@@ -1,13 +1,13 @@
 <!--
-Version Change: 0.0.0 → 1.0.0 (INITIAL CONSTITUTION)
-Modified Principles: N/A (Initial creation)
-Added Sections: All sections (initial constitution)
+Version Change: 1.0.0 → 1.1.0 (WORKFLOW METADATA EXCEPTION)
+Modified Principles: I. Knowledge Graph First - Added workflow metadata exception
+Added Sections: Approved Workflow Tables list under Principle I
 Removed Sections: None
 Templates Requiring Updates:
-  ✅ .specify/templates/plan-template.md - Updated Constitution Check section
+  ⏳ .specify/templates/plan-template.md - Add Workflow Metadata justification guidance
   ✅ .specify/templates/spec-template.md - Validated alignment with principles
   ✅ .specify/templates/tasks-template.md - Validated task structure aligns with testing principles
-Follow-up TODOs: None - all placeholders filled
+Follow-up TODOs: Review future features for similar workflow metadata patterns
 -->
 
 # PersonalFlow CRM Constitution
@@ -17,6 +17,14 @@ Follow-up TODOs: None - all placeholders filled
 ### I. Knowledge Graph First
 
 **Everything is an entity.** All data MUST be stored in the Knowledge Graph architecture (entities, relations, observations tables). No data SHALL bypass the graph structure through separate tables or ad-hoc storage mechanisms.
+
+**Exception - Workflow Metadata Tables**: Specialized tables MAY be created for workflow orchestration, audit trails, and batch processing when:
+1. The data is transient/operational rather than core business entities
+2. Relational queries (filtering, sorting, time-based expiration) would be inefficient via KG traversal
+3. The tables do NOT duplicate entity data but reference entities by ID
+4. A constitutional justification is documented in the feature's plan.md Complexity Tracking section
+
+**Approved Workflow Tables** (v1.1.0): duplicate_groups, duplicate_group_members, merge_history, contact_snapshots
 
 **Rationale**: Eliminates data duplication, ensures flexibility, enables rich relationship traversal, and maintains a single source of truth. The Knowledge Graph architecture is the foundational pattern that enables PersonalFlow's flexibility and scalability.
 
@@ -261,4 +269,4 @@ This constitution supersedes all other development practices and guidelines. Whe
 
 Runtime development guidance for AI assistants (Claude Code) is maintained in `CLAUDE.md`. This file provides tactical implementation patterns while the constitution defines strategic principles.
 
-**Version**: 1.0.0 | **Ratified**: 2025-11-04 | **Last Amended**: 2025-11-04
+**Version**: 1.1.0 | **Ratified**: 2025-11-04 | **Last Amended**: 2025-01-29

@@ -3,15 +3,10 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useDuplicateDetection } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection';
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
-// Analytics tracking mock
+// Analytics tracking mock - properly mock on window.kg
 const mockAnalytics = {
   track: vi.fn(),
 };
-
-Object.defineProperty(window, 'analytics', {
-  value: mockAnalytics,
-  writable: true,
-});
 
 // Mock logger
 vi.mock('../../../../src/renderer/src/utils/logger', () => ({
@@ -26,6 +21,12 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
 describe('useDuplicateDetection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    // Setup window.kg.analytics for tracking
+    if (!window.kg) {
+      (window as any).kg = {};
+    }
+    (window as any).kg.analytics = mockAnalytics;
   });
 
   afterEach(() => {
@@ -33,27 +34,58 @@ describe('useDuplicateDetection', () => {
   });
 
   describe('scanForDuplicates', () => {
-    it('should call the correct intelligence service endpoint', async () => {
-      const mockDuplicates = [
-        {
-          id: 'dup-1',
-          name: 'John Doe',
-          email: 'john@example.com',
-          company: 'ACME Corp',
-          confidence: 95,
-          conflictFields: ['email'],
-          mergePreview: {
-            primaryContact: { id: '1', first_name: 'John', last_name: 'Doe' },
-            duplicateContact: { id: '2', first_name: 'Jon', last_name: 'Doe' },
-            suggestedMerge: { action: 'merge' }
-          }
-        }
-      ];
-
-      window.kg.invoke.mockResolvedValue({
+    it('should call the correct duplicate detection endpoint', async () => {
+      const mockApiResponse = {
         success: true,
-        data: mockDuplicates
-      });
+        data: {
+          duplicate_groups: [
+            {
+              id: 'group-1',
+              confidence_score: 0.95,
+              members: [
+                {
+                  entity_id: '1',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: {
+                    id: '1',
+                    entity_type: 'Contact',
+                    properties: {
+                      first_name: 'John',
+                      last_name: 'Doe',
+                      email: 'john@example.com',
+                      company: 'ACME Corp'
+                    }
+                  }
+                },
+                {
+                  entity_id: 'dup-1',
+                  is_representative: false,
+                  field_scores: { email: 1.0 },
+                  entity: {
+                    id: 'dup-1',
+                    entity_type: 'Contact',
+                    properties: {
+                      first_name: 'Jon',
+                      last_name: 'Doe',
+                      email: 'john@example.com',
+                      company: 'ACME Corp'
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          total_groups: 1,
+          total_entities_affected: 2,
+          detection_time_ms: 100
+        }
+      };
+
+      // Mock the new duplicate.findAll endpoint
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue(mockApiResponse)
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -61,22 +93,28 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      // Should call the correct intelligence service endpoint
-      expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-      
+      // Should call the new duplicate detection endpoint
+      expect(window.kg.duplicate.findAll).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        similarityThreshold: 0.6
+      });
+
       await waitFor(() => {
         expect(result.current.duplicates).toHaveLength(1);
         expect(result.current.duplicates[0]).toEqual(expect.objectContaining({
           id: 'dup-1',
-          name: 'John Doe',
+          name: 'Jon Doe',
           email: 'john@example.com',
-          confidence: 95
+          company: 'ACME Corp',
+          confidence: 0.95
         }));
       });
     });
 
     it('should handle service errors gracefully', async () => {
-      window.kg.invoke.mockRejectedValue(new Error('Service unavailable'));
+      window.kg.duplicate = {
+        findAll: vi.fn().mockRejectedValue(new Error('Service unavailable'))
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -90,10 +128,12 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should handle invalid response format', async () => {
-      window.kg.invoke.mockResolvedValue({
-        success: false,
-        error: 'No handler registered for intelligence:findDuplicates'
-      });
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Failed to scan for duplicates'
+        })
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -101,22 +141,51 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      expect(result.current.error).toBe('No handler registered for intelligence:findDuplicates');
+      expect(result.current.error).toBe('Failed to scan for duplicates');
       expect(result.current.loading).toBe(false);
     });
   });
 
   describe('mergeDuplicate', () => {
     it('should call the correct merge service endpoint', async () => {
-      const mockDuplicates = [
-        { id: 'dup-1', name: 'John Doe', confidence: 95 }
-      ];
+      const mockApiResponse = {
+        success: true,
+        data: {
+          duplicate_groups: [
+            {
+              id: 'group-1',
+              confidence_score: 0.95,
+              members: [
+                {
+                  entity_id: '1',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: {
+                    id: '1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'John', last_name: 'Doe' }
+                  }
+                },
+                {
+                  entity_id: 'dup-1',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: {
+                    id: 'dup-1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'Jon', last_name: 'Doe' }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      };
 
       // Setup initial duplicates
-      window.kg.invoke.mockResolvedValueOnce({
-        success: true,
-        data: mockDuplicates
-      });
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue(mockApiResponse)
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -125,7 +194,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Mock successful merge
-      window.kg.invoke.mockResolvedValueOnce({
+      window.kg.invoke = vi.fn().mockResolvedValue({
         success: true,
         data: { mergedContactId: 'contact-1' }
       });
@@ -134,23 +203,55 @@ describe('useDuplicateDetection', () => {
         await result.current.mergeDuplicate('dup-1');
       });
 
-      // Should call the correct merge endpoint with proper parameters
-      expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:mergeDuplicates', 'dup-1');
-      
+      // Should call the workflow merge endpoint with proper parameters
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:workflow:mergeEntities', {
+        primaryEntityId: '1',
+        duplicateEntityIds: ['dup-1']
+      });
+
       // Should remove merged duplicate from list
       expect(result.current.duplicates).toHaveLength(0);
     });
 
     it('should handle merge errors', async () => {
-      const mockDuplicates = [
-        { id: 'dup-1', name: 'John Doe', confidence: 95 }
-      ];
+      const mockApiResponse = {
+        success: true,
+        data: {
+          duplicate_groups: [
+            {
+              id: 'group-1',
+              confidence_score: 0.95,
+              members: [
+                {
+                  entity_id: '1',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: {
+                    id: '1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'John', last_name: 'Doe' }
+                  }
+                },
+                {
+                  entity_id: 'dup-1',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: {
+                    id: 'dup-1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'Jon', last_name: 'Doe' }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      };
 
       // Setup initial duplicates
-      window.kg.invoke.mockResolvedValueOnce({
-        success: true,
-        data: mockDuplicates
-      });
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue(mockApiResponse)
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -159,7 +260,7 @@ describe('useDuplicateDetection', () => {
       });
 
       // Mock merge failure
-      window.kg.invoke.mockResolvedValueOnce({
+      window.kg.invoke = vi.fn().mockResolvedValue({
         success: false,
         error: 'Merge failed'
       });
@@ -175,10 +276,45 @@ describe('useDuplicateDetection', () => {
 
   describe('analytics tracking', () => {
     it('should track duplicate detection events', async () => {
-      window.kg.invoke.mockResolvedValue({
+      const mockApiResponse = {
         success: true,
-        data: [{ id: 'dup-1', name: 'Test', confidence: 90 }]
-      });
+        data: {
+          duplicate_groups: [
+            {
+              id: 'group-1',
+              confidence_score: 0.9,
+              members: [
+                {
+                  entity_id: '1',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: {
+                    id: '1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'Test', last_name: 'User' }
+                  }
+                },
+                {
+                  entity_id: 'dup-1',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: {
+                    id: 'dup-1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'Test', last_name: 'User' }
+                  }
+                }
+              ]
+            }
+          ],
+          total_groups: 1,
+          total_entities_affected: 2
+        }
+      };
+
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue(mockApiResponse)
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -197,27 +333,50 @@ describe('useDuplicateDetection', () => {
         'duplicate_detection_completed',
         expect.objectContaining({
           duplicates_found: 1,
-          average_confidence: 90,
+          average_confidence: 0.9,
           source: 'contact_intelligence_panel'
         })
       );
     });
 
     it('should track merge events', async () => {
-      const mockDuplicates = [
-        { 
-          id: 'dup-1', 
-          name: 'John Doe', 
-          email: 'john@example.com',
-          confidence: 95,
-          conflictFields: ['email']
-        }
-      ];
-
-      window.kg.invoke.mockResolvedValueOnce({
+      const mockApiResponse = {
         success: true,
-        data: mockDuplicates
-      });
+        data: {
+          duplicate_groups: [
+            {
+              id: 'group-1',
+              confidence_score: 0.95,
+              members: [
+                {
+                  entity_id: '1',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: {
+                    id: '1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' }
+                  }
+                },
+                {
+                  entity_id: 'dup-1',
+                  is_representative: false,
+                  field_scores: { email: 1.0 },
+                  entity: {
+                    id: 'dup-1',
+                    entity_type: 'Contact',
+                    properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      };
+
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue(mockApiResponse)
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -225,7 +384,7 @@ describe('useDuplicateDetection', () => {
         await result.current.scanForDuplicates();
       });
 
-      window.kg.invoke.mockResolvedValueOnce({
+      window.kg.invoke = vi.fn().mockResolvedValue({
         success: true,
         data: { mergedContactId: 'contact-1' }
       });
@@ -240,7 +399,7 @@ describe('useDuplicateDetection', () => {
           duplicate_id: 'dup-1',
           duplicate_name: 'John Doe',
           duplicate_email: 'john@example.com',
-          confidence: 95,
+          confidence: 0.95,
           source: 'contact_intelligence_panel'
         })
       );
@@ -258,16 +417,71 @@ describe('useDuplicateDetection', () => {
 
   describe('utility methods', () => {
     it('should provide correct statistics', async () => {
-      const mockDuplicates = [
-        { id: 'dup-1', confidence: 0.9 },
-        { id: 'dup-2', confidence: 0.7 },
-        { id: 'dup-3', confidence: 0.5 }
-      ];
-
-      window.kg.invoke.mockResolvedValue({
+      const mockApiResponse = {
         success: true,
-        data: mockDuplicates
-      });
+        data: {
+          duplicate_groups: [
+            {
+              id: 'group-1',
+              confidence_score: 0.9,
+              members: [
+                {
+                  entity_id: '1',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: { id: '1', entity_type: 'Contact', properties: {} }
+                },
+                {
+                  entity_id: 'dup-1',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: { id: 'dup-1', entity_type: 'Contact', properties: {} }
+                }
+              ]
+            },
+            {
+              id: 'group-2',
+              confidence_score: 0.7,
+              members: [
+                {
+                  entity_id: '2',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: { id: '2', entity_type: 'Contact', properties: {} }
+                },
+                {
+                  entity_id: 'dup-2',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: { id: 'dup-2', entity_type: 'Contact', properties: {} }
+                }
+              ]
+            },
+            {
+              id: 'group-3',
+              confidence_score: 0.5,
+              members: [
+                {
+                  entity_id: '3',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: { id: '3', entity_type: 'Contact', properties: {} }
+                },
+                {
+                  entity_id: 'dup-3',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: { id: 'dup-3', entity_type: 'Contact', properties: {} }
+                }
+              ]
+            }
+          ]
+        }
+      };
+
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue(mockApiResponse)
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 
@@ -287,16 +501,71 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should filter duplicates by confidence', async () => {
-      const mockDuplicates = [
-        { id: 'dup-1', confidence: 0.9 },
-        { id: 'dup-2', confidence: 0.7 },
-        { id: 'dup-3', confidence: 0.5 }
-      ];
-
-      window.kg.invoke.mockResolvedValue({
+      const mockApiResponse = {
         success: true,
-        data: mockDuplicates
-      });
+        data: {
+          duplicate_groups: [
+            {
+              id: 'group-1',
+              confidence_score: 0.9,
+              members: [
+                {
+                  entity_id: '1',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: { id: '1', entity_type: 'Contact', properties: {} }
+                },
+                {
+                  entity_id: 'dup-1',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: { id: 'dup-1', entity_type: 'Contact', properties: {} }
+                }
+              ]
+            },
+            {
+              id: 'group-2',
+              confidence_score: 0.7,
+              members: [
+                {
+                  entity_id: '2',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: { id: '2', entity_type: 'Contact', properties: {} }
+                },
+                {
+                  entity_id: 'dup-2',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: { id: 'dup-2', entity_type: 'Contact', properties: {} }
+                }
+              ]
+            },
+            {
+              id: 'group-3',
+              confidence_score: 0.5,
+              members: [
+                {
+                  entity_id: '3',
+                  is_representative: true,
+                  field_scores: {},
+                  entity: { id: '3', entity_type: 'Contact', properties: {} }
+                },
+                {
+                  entity_id: 'dup-3',
+                  is_representative: false,
+                  field_scores: {},
+                  entity: { id: 'dup-3', entity_type: 'Contact', properties: {} }
+                }
+              ]
+            }
+          ]
+        }
+      };
+
+      window.kg.duplicate = {
+        findAll: vi.fn().mockResolvedValue(mockApiResponse)
+      };
 
       const { result } = renderHook(() => useDuplicateDetection());
 

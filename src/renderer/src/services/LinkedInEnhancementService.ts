@@ -45,7 +45,10 @@ export class LinkedInEnhancementService {
     credentials: LinkedInCredentials
   ): Promise<boolean> {
     try {
-      const result = await window.kg.invoke('linkedin:saveCredentials', credentials);
+      const result = await window.kg.invoke(
+        'linkedin:saveCredentials',
+        credentials
+      );
       return result.success;
     } catch (error) {
       logger.error('Error saving LinkedIn credentials:', { error });
@@ -85,7 +88,7 @@ export class LinkedInEnhancementService {
             !domain.includes('yahoo.com') &&
             !domain.includes('hotmail.com')
           ) {
-            // eslint-disable-next-line max-depth
+             
             if (!query.includes(domain.split('.')[0])) {
               query += ` ${domain.split('.')[0]}`;
             }

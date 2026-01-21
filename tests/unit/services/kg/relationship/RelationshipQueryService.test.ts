@@ -1,7 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { RelationshipQueryService } from '../../../../../src/services/kg/relationship/RelationshipQueryService';
 import type { DatabaseService } from '../../../../../src/types/services';
-import { createMockDatabase } from '../../../../helpers/mockDatabase';
+import {
+  createTestDatabaseService,
+  createTestEntity,
+  cleanTestDatabase,
+} from '../../../../helpers/test-database';
+
+// Unmock better-sqlite3 for these tests - we need real database
+vi.unmock('better-sqlite3');
 
 /**
  * RelationshipQueryService Test Suite
@@ -16,15 +23,28 @@ import { createMockDatabase } from '../../../../helpers/mockDatabase';
  */
 describe('RelationshipQueryService', () => {
   let service: RelationshipQueryService;
-  let mockDb: any;
+  let testDb: DatabaseService;
 
   beforeEach(async () => {
-    mockDb = createMockDatabase();
-    service = new RelationshipQueryService(mockDb as DatabaseService);
+    testDb = createTestDatabaseService();
+    service = new RelationshipQueryService(testDb);
     await service.initialize();
+
+    // Create common test entities
+    createTestEntity(testDb, 'contact-1', 'Contact');
+    createTestEntity(testDb, 'contact-2', 'Contact');
+    createTestEntity(testDb, 'contact-3', 'Contact');
+    createTestEntity(testDb, 'email-1', 'Email');
+    createTestEntity(testDb, 'email-2', 'Email');
+    createTestEntity(testDb, 'phone-1', 'Phone');
+    createTestEntity(testDb, 'phone-2', 'Phone');
+    createTestEntity(testDb, 'company-1', 'Company');
+    createTestEntity(testDb, 'tag-1', 'Tag');
+    createTestEntity(testDb, 'tag-2', 'Tag');
   });
 
   afterEach(() => {
+    cleanTestDatabase(testDb);
     vi.clearAllMocks();
   });
 

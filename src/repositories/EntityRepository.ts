@@ -16,6 +16,7 @@ import type { DatabaseService } from '../types/services';
 import { logger } from '../utils/logger';
 import { SecurityValidator } from '../utils/securityValidation';
 import { ValidationError } from '../utils/errors';
+import * as EmbeddingHelper from './helpers/EntityEmbeddingHelper';
 
 export class EntityRepository
   extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
@@ -29,7 +30,7 @@ export class EntityRepository
    * Synchronous entity creation for use within transactions
    * This method should be used when creating entities within transaction boundaries
    */
-  // eslint-disable-next-line complexity
+   
   private createSync(data: EntityCreateData): Entity {
     const id = uuidv4();
     const now = new Date();
@@ -573,18 +574,7 @@ export class EntityRepository
     id: string,
     status: 'none' | 'pending' | 'ready' | 'failed'
   ): Promise<boolean> {
-    const sql = `
-      UPDATE entities
-      SET embedding_status = ?, updated_at = ?
-      WHERE id = ? AND is_current = 1
-    `;
-
-    const result = this.executeStatement(sql, [
-      status,
-      new Date().toISOString(),
-      id,
-    ]);
-    return result.changes > 0;
+    return EmbeddingHelper.updateEmbeddingStatus(this.db, id, status);
   }
 
   /**
@@ -597,53 +587,13 @@ export class EntityRepository
     error: { message: string; stack?: string },
     attemptCount: number = 1
   ): Promise<void> {
-    // Check if error entry already exists
-    const existingSql = `
-      SELECT id, attempt_count FROM embeddings_errors
-      WHERE entity_id = ?
-    `;
-
-    const existing = this.executeQueryOne<{
-      id: string;
-      attempt_count: number;
-    }>(existingSql, [entityId]);
-
-    if (existing) {
-      // Update existing error entry
-      const updateSql = `
-        UPDATE embeddings_errors
-        SET error_message = ?,
-            error_stack = ?,
-            attempt_count = ?,
-            last_attempt_at = CURRENT_TIMESTAMP
-        WHERE entity_id = ?
-      `;
-
-      this.executeStatement(updateSql, [
-        error.message,
-        error.stack || null,
-        existing.attempt_count + 1,
-        entityId,
-      ]);
-    } else {
-      // Create new error entry
-      const insertSql = `
-        INSERT INTO embeddings_errors (
-          id, entity_id, entity_type, error_message, error_stack,
-          attempt_count, created_at, last_attempt_at
-        ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      `;
-
-      const errorId = uuidv4();
-      this.executeStatement(insertSql, [
-        errorId,
-        entityId,
-        entityType,
-        error.message,
-        error.stack || null,
-        attemptCount,
-      ]);
-    }
+    EmbeddingHelper.trackEmbeddingError(
+      this.db,
+      entityId,
+      entityType,
+      error,
+      attemptCount
+    );
   }
 
   /**
@@ -656,44 +606,7 @@ export class EntityRepository
     failureRate: number;
     pendingCount: number;
   }> {
-    const sql = `
-      SELECT
-        COUNT(CASE WHEN embedding_status = 'ready' THEN 1 END) as ready_count,
-        COUNT(CASE WHEN embedding_status = 'failed' THEN 1 END) as failed_count,
-        COUNT(CASE WHEN embedding_status = 'pending' THEN 1 END) as pending_count
-      FROM entities
-      WHERE type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
-        AND is_current = 1
-    `;
-
-    const result = this.executeQueryOne<{
-      ready_count: number;
-      failed_count: number;
-      pending_count: number;
-    }>(sql);
-
-    if (!result) {
-      return {
-        totalGenerated: 0,
-        totalFailed: 0,
-        failureRate: 0,
-        pendingCount: 0,
-      };
-    }
-
-    const totalGenerated = result.ready_count || 0;
-    const totalFailed = result.failed_count || 0;
-    const pendingCount = result.pending_count || 0;
-    const total = totalGenerated + totalFailed;
-
-    const failureRate = total > 0 ? (totalFailed / total) * 100 : 0;
-
-    return {
-      totalGenerated,
-      totalFailed,
-      failureRate: Math.round(failureRate * 100) / 100,
-      pendingCount,
-    };
+    return EmbeddingHelper.getEmbeddingMetrics(this.db);
   }
 
   /**
@@ -701,19 +614,11 @@ export class EntityRepository
    * Part of Phase 1B: Retry mechanism
    */
   async getFailedEmbeddings(limit: number = 100): Promise<Entity[]> {
-    const sql = `
-      SELECT e.*
-      FROM entities e
-      LEFT JOIN embeddings_errors ee ON e.id = ee.entity_id
-      WHERE e.embedding_status = 'failed'
-        AND e.is_current = 1
-        AND e.type IN ('Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note')
-      ORDER BY COALESCE(ee.attempt_count, 0) ASC, e.created_at DESC
-      LIMIT ?
-    `;
-
-    const rows = this.executeQuery<any>(sql, [limit]);
-    return rows.map((row) => this.mapRowToEntity(row));
+    return EmbeddingHelper.getFailedEmbeddings(
+      this.db,
+      this.mapRowToEntity.bind(this),
+      limit
+    );
   }
 
   /**

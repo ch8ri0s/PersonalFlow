@@ -34,6 +34,7 @@ export default defineConfig({
 
     // Setup files
     setupFiles: ['./tests/setup/vitest.setup.ts'],
+    globalSetup: './tests/setup/global-setup.ts',
 
     // Test execution
     testTimeout: process.env.CI ? 30000 : 15000,
@@ -41,18 +42,21 @@ export default defineConfig({
     teardownTimeout: 10000,
     maxConcurrency: process.env.CI ? 1 : 5,
 
-    // Worker configuration - optimized for 2GB memory constraint with better-sqlite3 compatibility
-    // Updated for Vitest 4: maxForks → maxWorkers, memoryLimit → vmMemoryLimit
+    // Ensure workers are properly killed after tests complete
+    forceExit: true,
+    passWithNoTests: true,
+
+    // Worker configuration - optimized to prevent OOM crashes
+    // Single worker prevents memory duplication across forks
     pool: 'forks',
-    maxWorkers: process.env.CI ? 1 : 2, // Use single worker in CI to conserve memory
-    isolate: true, // Enable isolation for better cleanup
-    vmMemoryLimit: 2 * 1024 * 1024 * 1024, // Reduced from 3GB to 2GB per memory constraint
+    maxWorkers: 1, // Single worker to prevent memory duplication and OOM
+    isolate: false, // Disable isolation to reduce memory overhead
     poolOptions: {
       forks: {
-        execArgv: ['--max-old-space-size=2048'], // Reduced from 4GB to 2GB per worker
+        execArgv: ['--max-old-space-size=4096'], // 4GB for single worker
       },
     },
-    fileParallelism: true, // Enable parallel file execution with controlled concurrency
+    fileParallelism: false, // Sequential file execution to control memory
 
     // Coverage configuration
     coverage: {
@@ -76,10 +80,62 @@ export default defineConfig({
         'build/**',
       ],
       thresholds: {
-        branches: 60,
-        functions: 60,
-        lines: 60,
-        statements: 60,
+        // Global thresholds (baseline for all code)
+        branches: 65,
+        functions: 65,
+        lines: 65,
+        statements: 65,
+
+        // Per-module thresholds (critical paths require higher coverage)
+        // Services layer - core business logic
+        'src/services/kg/**/*.ts': {
+          branches: 75,
+          functions: 80,
+          lines: 80,
+          statements: 80,
+        },
+        // Repository layer - data access
+        'src/repositories/**/*.ts': {
+          branches: 70,
+          functions: 75,
+          lines: 75,
+          statements: 75,
+        },
+        // IPC Handlers - API surface
+        'src/electron/handlers/**/*.ts': {
+          branches: 70,
+          functions: 75,
+          lines: 75,
+          statements: 75,
+        },
+        // Database migrations - critical infrastructure
+        'src/database/migrations/**/*.ts': {
+          branches: 60,
+          functions: 70,
+          lines: 70,
+          statements: 70,
+        },
+        // React hooks - reusable logic
+        'src/renderer/src/hooks/**/*.ts': {
+          branches: 65,
+          functions: 70,
+          lines: 70,
+          statements: 70,
+        },
+        // React components - UI layer (lower thresholds due to JSX)
+        'src/renderer/src/components/**/*.tsx': {
+          branches: 50,
+          functions: 55,
+          lines: 55,
+          statements: 55,
+        },
+        // Utility functions - shared helpers
+        'src/utils/**/*.ts': {
+          branches: 70,
+          functions: 75,
+          lines: 75,
+          statements: 75,
+        },
       },
     },
 
@@ -104,6 +160,7 @@ export default defineConfig({
             'tests/unit/repositories/**/*.{test,spec}.{js,ts}',
             'tests/unit/database/**/*.{test,spec}.{js,ts}',
             'tests/unit/security/**/*.{test,spec}.{js,ts}',
+            'tests/unit/helpers/**/*.{test,spec}.{js,ts}',
             'tests/integration/**/*.{test,spec}.{js,ts}',
             'tests/performance/**/*.perf.test.{js,ts}',
             'src/services/**/*.{test,spec}.{js,ts}',
@@ -117,7 +174,8 @@ export default defineConfig({
             'tests/unit/contactRanking.test.ts',
             'tests/unit/emailParser.test.ts',
             'tests/unit/esModuleTest.test.ts',
-            'tests/unit/FormHandling.test.js',
+            'tests/unit/legacy/**/*.{test,spec}.{js,ts}',
+            'tests/factories/**/*.{test,spec}.{js,ts}',
           ],
           exclude: [
             // Exclude React component tests from Node environment
@@ -137,15 +195,13 @@ export default defineConfig({
             'tests/unit/pages/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'tests/unit/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'tests/unit/hooks/**/*.{test,spec}.{js,ts,jsx,tsx}',
+            'tests/unit/stores/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
-            // Include React component integration tests
-            'tests/integration/**/*.{test,spec}.{js,ts,jsx,tsx}',
+            // Only include React component integration tests (.tsx/.jsx)
+            'tests/integration/**/*.{test,spec}.{jsx,tsx}',
           ],
           exclude: [
-            // Exclude database integration tests from happy-dom (they need node environment)
-            'tests/integration/contact-update-delete.test.ts',
-            'tests/integration/contact-comprehensive-edgecases.test.ts',
-            'tests/integration/kg/**/*.test.ts',
+            // All .ts/.js integration tests run in node environment only
           ],
         },
       },
@@ -165,7 +221,10 @@ export default defineConfig({
       '@database': resolve(__dirname, './src/database'),
       // Renderer-specific aliases for frontend tests
       '@renderer': resolve(__dirname, './src/renderer/src'),
-      '@renderer/components': resolve(__dirname, './src/renderer/src/components'),
+      '@renderer/components': resolve(
+        __dirname,
+        './src/renderer/src/components'
+      ),
       '@renderer/hooks': resolve(__dirname, './src/renderer/src/hooks'),
       '@renderer/utils': resolve(__dirname, './src/renderer/src/utils'),
       '@renderer/ui': resolve(__dirname, './src/renderer/src/ui'),

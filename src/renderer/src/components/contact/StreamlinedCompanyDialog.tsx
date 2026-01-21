@@ -9,7 +9,7 @@ import {
   Card,
   Badge,
 } from '../ui';
-import type { CompanyExtractionData } from '../../hooks/useStreamlinedWorkflow';
+import type { CompanyExtractionData } from '../../hooks/domain/useStreamlinedWorkflow';
 
 export interface StreamlinedCompanyDialogProps {
   open: boolean;
@@ -23,18 +23,22 @@ export interface StreamlinedCompanyDialogProps {
   isExecuting?: boolean;
 }
 
-export const StreamlinedCompanyDialog: React.FC<StreamlinedCompanyDialogProps> = ({
+export const StreamlinedCompanyDialog: React.FC<
+  StreamlinedCompanyDialogProps
+> = ({
   open,
   onOpenChange,
   companyExtractionData,
   onConfirm,
-  isExecuting = false
+  isExecuting = false,
 }) => {
-  const [selectedAction, setSelectedAction] = useState<'create' | 'select' | 'skip'>('create');
+  const [selectedAction, setSelectedAction] = useState<
+    'create' | 'select' | 'skip'
+  >('create');
   const [companyName, setCompanyName] = useState(
     companyExtractionData.extractedCompanies[0]?.name || ''
   );
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  const [selectedCompanyId] = useState<string>('');
 
   const handleConfirm = useCallback(() => {
     let decision: {
@@ -55,8 +59,12 @@ export const StreamlinedCompanyDialog: React.FC<StreamlinedCompanyDialogProps> =
   }, [selectedAction, companyName, selectedCompanyId, onConfirm]);
 
   const extractedCompany = companyExtractionData.extractedCompanies[0];
-  const confidenceColor = extractedCompany?.confidence > 0.8 ? 'green' :
-                         extractedCompany?.confidence > 0.6 ? 'yellow' : 'red';
+  const confidenceColor =
+    extractedCompany?.confidence > 0.8
+      ? 'green'
+      : extractedCompany?.confidence > 0.6
+        ? 'yellow'
+        : 'red';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -77,7 +85,8 @@ export const StreamlinedCompanyDialog: React.FC<StreamlinedCompanyDialogProps> =
                   variant="secondary"
                   className={`bg-${confidenceColor}-100 text-${confidenceColor}-800 dark:bg-${confidenceColor}-900 dark:text-${confidenceColor}-200`}
                 >
-                  {Math.round((extractedCompany?.confidence || 0) * 100)}% confidence
+                  {Math.round((extractedCompany?.confidence || 0) * 100)}%
+                  confidence
                 </Badge>
               </div>
               {extractedCompany?.domain && (
@@ -86,7 +95,10 @@ export const StreamlinedCompanyDialog: React.FC<StreamlinedCompanyDialogProps> =
                 </p>
               )}
               <p className="text-xs text-blue-600 dark:text-blue-400">
-                Source: {extractedCompany?.source === 'domain' ? 'Email domain' : 'Email signature'}
+                Source:{' '}
+                {extractedCompany?.source === 'domain'
+                  ? 'Email domain'
+                  : 'Email signature'}
               </p>
             </div>
           </Card>
@@ -109,11 +121,18 @@ export const StreamlinedCompanyDialog: React.FC<StreamlinedCompanyDialogProps> =
               <div className="flex items-center space-x-2">
                 <input
                   type="radio"
+                  id="action-create"
+                  name="company-action"
                   checked={selectedAction === 'create'}
                   onChange={() => setSelectedAction('create')}
                   className="text-blue-600"
                 />
-                <label className="font-medium cursor-pointer">Create new company</label>
+                <label
+                  htmlFor="action-create"
+                  className="font-medium cursor-pointer"
+                >
+                  Create new company
+                </label>
               </div>
               {selectedAction === 'create' && (
                 <div className="mt-2">
@@ -139,16 +158,24 @@ export const StreamlinedCompanyDialog: React.FC<StreamlinedCompanyDialogProps> =
               <div className="flex items-center space-x-2">
                 <input
                   type="radio"
+                  id="action-select"
+                  name="company-action"
                   checked={selectedAction === 'select'}
                   onChange={() => setSelectedAction('select')}
                   className="text-blue-600"
                 />
-                <label className="font-medium cursor-pointer">Select existing company</label>
+                <label
+                  htmlFor="action-select"
+                  className="font-medium cursor-pointer"
+                >
+                  Select existing company
+                </label>
               </div>
               {selectedAction === 'select' && (
                 <div className="mt-2">
                   <p className="text-sm text-gray-600 dark:text-gray-400">
-                    You can search and select an existing company from your database.
+                    You can search and select an existing company from your
+                    database.
                   </p>
                   {/* TODO: Add company search/select component */}
                 </div>
@@ -167,11 +194,18 @@ export const StreamlinedCompanyDialog: React.FC<StreamlinedCompanyDialogProps> =
               <div className="flex items-center space-x-2">
                 <input
                   type="radio"
+                  id="action-skip"
+                  name="company-action"
                   checked={selectedAction === 'skip'}
                   onChange={() => setSelectedAction('skip')}
                   className="text-blue-600"
                 />
-                <label className="font-medium cursor-pointer">Skip company creation</label>
+                <label
+                  htmlFor="action-skip"
+                  className="font-medium cursor-pointer"
+                >
+                  Skip company creation
+                </label>
               </div>
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                 Create contact without company association

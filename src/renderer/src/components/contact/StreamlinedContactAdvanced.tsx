@@ -1,12 +1,10 @@
 import React from 'react';
-import { 
-  Input,
-  Label,
-  Textarea,
-  Switch,
-} from '../ui';
-import type { UseStreamlinedContactFormReturn } from '../../hooks/useStreamlinedContactForm';
-import type { StreamlinedContactData, WorkflowOptions } from './StreamlinedContactModal';
+import { Input, Label, Textarea, Switch } from '../ui';
+import type { UseStreamlinedContactFormReturn } from '../../hooks/domain/useStreamlinedContactForm';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions,
+} from '../../types/streamlinedContact';
 
 interface StreamlinedContactAdvancedProps {
   formHook: UseStreamlinedContactFormReturn;
@@ -43,7 +41,10 @@ const ContactInfoSection: React.FC<{
 
 const ProcessingOptionsSection: React.FC<{
   workflowOptions: any;
-  updateWorkflowOption: <K extends keyof WorkflowOptions>(key: K, value: WorkflowOptions[K]) => void;
+  updateWorkflowOption: <K extends keyof WorkflowOptions>(
+    key: K,
+    value: WorkflowOptions[K]
+  ) => void;
 }> = ({ workflowOptions, updateWorkflowOption }) => (
   <div className="space-y-3">
     <Label className="text-sm font-medium">Processing Options</Label>
@@ -52,11 +53,15 @@ const ProcessingOptionsSection: React.FC<{
     <div className="flex items-center justify-between">
       <div className="flex flex-col">
         <span className="text-sm">Skip duplicate check</span>
-        <span className="text-xs text-gray-500">Create contact without checking for duplicates</span>
+        <span className="text-xs text-gray-500">
+          Create contact without checking for duplicates
+        </span>
       </div>
       <Switch
         checked={workflowOptions.skipDuplicateCheck || false}
-        onCheckedChange={(checked) => updateWorkflowOption('skipDuplicateCheck', checked)}
+        onCheckedChange={(checked) =>
+          updateWorkflowOption('skipDuplicateCheck', checked)
+        }
       />
     </div>
   </div>
@@ -64,8 +69,11 @@ const ProcessingOptionsSection: React.FC<{
 
 const ThresholdsSection: React.FC<{
   workflowOptions: any;
-  updateWorkflowOption: <K extends keyof WorkflowOptions>(key: K, value: WorkflowOptions[K]) => void;
-}> = ({ workflowOptions, updateWorkflowOption }) => {
+  updateWorkflowOption: <K extends keyof WorkflowOptions>(
+    key: K,
+    value: WorkflowOptions[K]
+  ) => void;
+}> = ({ workflowOptions, updateWorkflowOption: _updateWorkflowOption }) => {
   // Only show in DEV mode
   if (process.env.NODE_ENV !== 'development') {
     return null;
@@ -89,16 +97,19 @@ const ThresholdsSection: React.FC<{
   );
 };
 
-export const StreamlinedContactAdvanced: React.FC<StreamlinedContactAdvancedProps> = ({ formHook }) => {
-  const { formData, workflowOptions, updateFormField, updateWorkflowOption } = formHook;
+export const StreamlinedContactAdvanced: React.FC<
+  StreamlinedContactAdvancedProps
+> = ({ formHook }) => {
+  const { formData, workflowOptions, updateFormField, updateWorkflowOption } =
+    formHook;
 
   return (
     <div className="space-y-4 pt-4 border-t">
-      <ContactInfoSection 
+      <ContactInfoSection
         formData={formData}
         updateFormField={updateFormField}
       />
-      
+
       <ProcessingOptionsSection
         workflowOptions={workflowOptions}
         updateWorkflowOption={updateWorkflowOption}

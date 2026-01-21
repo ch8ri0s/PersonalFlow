@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { RelationshipService } from '../RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../RelationshipServiceFacade';
 import { EntityService } from '../EntityService.types';
 import { ValidationService } from '../ValidationService';
 import type { DatabaseService } from '../../../types/services';

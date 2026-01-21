@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { cn } from "../../utils/cn";
+import { cn } from '../../utils/cn';
 import { X } from 'lucide-react';
 
 interface SidePanelProps {
@@ -23,7 +23,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   minWidth = 300,
   maxWidth = 800,
   className,
-  persistKey
+  persistKey,
 }) => {
   // Initialize width state from localStorage if persistKey is provided
   const [width, setWidth] = useState(() => {
@@ -39,7 +39,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
     }
     return defaultWidth;
   });
-  
+
   const [isResizing, setIsResizing] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const resizerRef = useRef<HTMLDivElement>(null);
@@ -55,27 +55,27 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isResizing) return;
-      
+
       // Calculate from the right edge of the screen
       const newWidth = window.innerWidth - e.clientX;
-      
+
       // Apply min/max constraints
       if (newWidth >= minWidth && newWidth <= maxWidth) {
         setWidth(newWidth);
       }
     };
-    
+
     const handleMouseUp = () => {
       setIsResizing(false);
       document.body.style.cursor = 'default';
     };
-    
+
     if (isResizing) {
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);
       document.body.style.cursor = 'ew-resize';
     }
-    
+
     return () => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
@@ -91,33 +91,24 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   if (!open) return null;
 
   return (
-    <div 
-      className={cn(
-        "side-panel-container",
-        open && "side-panel-open"
-      )}
+    <div
+      className={cn('side-panel-container', open && 'side-panel-open')}
       style={{ width: `${width}px` }}
     >
       {/* Resizer handle */}
-      <div 
+      <div
         ref={resizerRef}
         className="side-panel-resizer"
         onMouseDown={startResizing}
         title="Drag to resize"
       />
-      
+
       {/* Main panel content */}
-      <div 
-        ref={panelRef}
-        className={cn(
-          "side-panel",
-          className
-        )}
-      >
+      <div ref={panelRef} className={cn('side-panel', className)}>
         {/* Header */}
         <div className="side-panel-header">
           <h2 className="side-panel-title">{title}</h2>
-          <button 
+          <button
             className="side-panel-close"
             onClick={onClose}
             title="Close panel"
@@ -125,11 +116,9 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             <X size={18} />
           </button>
         </div>
-        
+
         {/* Content */}
-        <div className="side-panel-content">
-          {children}
-        </div>
+        <div className="side-panel-content">{children}</div>
       </div>
     </div>
   );

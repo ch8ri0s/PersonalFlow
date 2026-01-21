@@ -6,7 +6,7 @@ import {
   parseEmbedding,
   JsonParseError,
   JsonValidationError,
-  CommonSchemas
+  CommonSchemas,
 } from './jsonValidation';
 
 describe('SafeJsonParser', () => {
@@ -24,7 +24,7 @@ describe('SafeJsonParser', () => {
     it('should return default value when provided for invalid JSON', () => {
       const result = SafeJsonParser.parse('invalid json', undefined, {
         defaultValue: { default: true },
-        logErrors: false
+        logErrors: false,
       });
       expect(result).toEqual({ default: true });
     });
@@ -64,7 +64,9 @@ describe('SafeJsonParser', () => {
 
     it('should detect script tags', () => {
       expect(() => {
-        SafeJsonParser.validateJsonSafety('{"content": "<script>alert(1)</script>"}');
+        SafeJsonParser.validateJsonSafety(
+          '{"content": "<script>alert(1)</script>"}'
+        );
       }).toThrow(JsonParseError);
     });
 
@@ -82,7 +84,9 @@ describe('SafeJsonParser', () => {
     });
 
     it('parseCompanyProperties should use company schema', () => {
-      const result = parseCompanyProperties('{"industry": "tech", "size": "large"}');
+      const result = parseCompanyProperties(
+        '{"industry": "tech", "size": "large"}'
+      );
       expect(result).toEqual({ industry: 'tech', size: 'large' });
     });
 
@@ -103,7 +107,7 @@ describe('SafeJsonParser', () => {
       expect(() => {
         SafeJsonParser.parse(`"${longString}"`, undefined, {
           maxLength: 1000,
-          logErrors: false
+          logErrors: false,
         });
       }).toThrow(JsonParseError);
     });
@@ -115,7 +119,9 @@ describe('SafeJsonParser', () => {
         SafeJsonParser.parse('invalid json', undefined, { logErrors: false });
       } catch (error) {
         expect(error).toBeInstanceOf(JsonParseError);
-        expect((error as JsonParseError).message).toContain('Failed to parse JSON');
+        expect((error as JsonParseError).message).toContain(
+          'Failed to parse JSON'
+        );
       }
     });
 
@@ -123,7 +129,7 @@ describe('SafeJsonParser', () => {
       try {
         SafeJsonParser.parse('invalid json', undefined, {
           context: 'test context',
-          logErrors: false
+          logErrors: false,
         });
       } catch (error) {
         expect((error as JsonParseError).message).toContain('test context');
@@ -137,7 +143,7 @@ describe('CommonSchemas', () => {
     const validData = {
       industry: 'technology',
       size: 'large',
-      location: 'San Francisco'
+      location: 'San Francisco',
     };
     const result = CommonSchemas.companyProperties.parse(validData);
     expect(result).toEqual(validData);
@@ -147,7 +153,7 @@ describe('CommonSchemas', () => {
     const validData = {
       title: 'Software Engineer',
       start_date: '2023-01-01',
-      is_current: true
+      is_current: true,
     };
     const result = CommonSchemas.employmentProperties.parse(validData);
     expect(result).toEqual(validData);

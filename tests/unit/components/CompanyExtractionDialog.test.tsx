@@ -3,23 +3,13 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import CompanyExtractionDialog from '../../../src/renderer/src/components/Company/CompanyExtractionDialog';
 
-// Mock the KG API calls
-const mockKgApi = {
-  entity: {
-    create: vi.fn(),
-    getByType: vi.fn(),
-  },
-  workflow: {
-    extractCompanies: vi.fn(),
-  },
-  intelligence: {
-    extractEntities: vi.fn(),
-  },
-};
+// Mock window.kg with invoke function
+const mockInvoke = vi.fn();
 
-// Mock window.kg
 Object.defineProperty(window, 'kg', {
-  value: mockKgApi,
+  value: {
+    invoke: mockInvoke,
+  },
   writable: true,
 });
 
@@ -96,11 +86,7 @@ describe('CompanyExtractionDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    window.kg.invoke.mockClear();
-    mockKgApi.entity.create.mockClear();
-    mockKgApi.entity.getByType.mockClear();
-    mockKgApi.workflow.extractCompanies.mockClear();
-    mockKgApi.intelligence.extractEntities.mockClear();
+    mockInvoke.mockClear();
   });
 
   afterEach(() => {
@@ -115,7 +101,8 @@ describe('CompanyExtractionDialog', () => {
       screen.getByText('Extract Companies from Contacts')
     ).toBeInTheDocument();
     expect(screen.getByText('Start Extraction')).toBeInTheDocument();
-    expect(screen.getByTestId('building2-icon')).toBeInTheDocument();
+    // Multiple building2 icons are present (title, content, button)
+    expect(screen.getAllByTestId('building2-icon').length).toBeGreaterThan(0);
   });
 
   it('does not render when isOpen is false', () => {
@@ -150,7 +137,7 @@ describe('CompanyExtractionDialog', () => {
       errors: [],
     };
 
-    mockKgApi.workflow.extractCompanies.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -165,12 +152,7 @@ describe('CompanyExtractionDialog', () => {
 
     // Test that the API is called correctly
     await waitFor(() => {
-      expect(window.kg.invoke).toHaveBeenCalledWith('company:extractCompaniesForReview');
-    });
-
-    // Test that the underlying KG workflow is called through the redirect
-    await waitFor(() => {
-      expect(mockKgApi.workflow.extractCompanies).toHaveBeenCalled();
+      expect(mockInvoke).toHaveBeenCalledWith('company:extractCompaniesForReview');
     });
 
     expect(screen.getByText('Test Company')).toBeInTheDocument();
@@ -179,7 +161,7 @@ describe('CompanyExtractionDialog', () => {
   });
 
   it('shows error when extraction fails', async () => {
-    window.kg.invoke.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: false,
       error: 'Extraction failed',
     });
@@ -190,7 +172,7 @@ describe('CompanyExtractionDialog', () => {
     fireEvent.click(startButton);
 
     await waitFor(() => {
-      expect(window.kg.invoke).toHaveBeenCalledWith(
+      expect(mockInvoke).toHaveBeenCalledWith(
         'company:extractCompaniesForReview'
       );
     });
@@ -231,7 +213,7 @@ describe('CompanyExtractionDialog', () => {
       },
     ];
 
-    window.kg.invoke.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -281,7 +263,7 @@ describe('CompanyExtractionDialog', () => {
     ];
 
     // Mock extraction response
-    window.kg.invoke.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -290,7 +272,7 @@ describe('CompanyExtractionDialog', () => {
     });
 
     // Mock batch creation response
-    window.kg.invoke.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: true,
       data: {
         created: 1,
@@ -313,7 +295,7 @@ describe('CompanyExtractionDialog', () => {
     // Create companies
     fireEvent.click(screen.getByText('Create 1 Companies'));
 
-    expect(window.kg.invoke).toHaveBeenCalledWith(
+    expect(mockInvoke).toHaveBeenCalledWith(
       'company:batchCreateCompanies',
       mockExtractedCompanies
     );
@@ -346,7 +328,7 @@ describe('CompanyExtractionDialog', () => {
     ];
 
     // Mock extraction response
-    window.kg.invoke.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -355,7 +337,7 @@ describe('CompanyExtractionDialog', () => {
     });
 
     // Mock batch creation failure
-    window.kg.invoke.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: false,
       error: 'Creation failed',
     });
@@ -375,7 +357,7 @@ describe('CompanyExtractionDialog', () => {
     fireEvent.click(screen.getByText('Create 1 Companies'));
 
     await waitFor(() => {
-      expect(window.kg.invoke).toHaveBeenCalledWith(
+      expect(mockInvoke).toHaveBeenCalledWith(
         'company:batchCreateCompanies',
         mockExtractedCompanies
       );
@@ -428,7 +410,7 @@ describe('CompanyExtractionDialog', () => {
       },
     ];
 
-    window.kg.invoke.mockResolvedValueOnce({
+    mockInvoke.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -475,7 +457,7 @@ describe('CompanyExtractionDialog', () => {
 
   it('calls onClose when Done is clicked on complete step', async () => {
     // Mock successful flow
-    window.kg.invoke
+    mockInvoke
       .mockResolvedValueOnce({
         success: true,
         data: {

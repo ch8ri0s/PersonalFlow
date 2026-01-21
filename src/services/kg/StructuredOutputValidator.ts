@@ -392,26 +392,10 @@ export class StructuredOutputValidator extends BaseService {
   async validateRelationship(
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
-    return safeExecute(
-      async () => {
-        const result = RelationshipSchema.safeParse(data);
-
-        return {
-          success: result.success,
-          data: result.success ? result.data : undefined,
-          errors: result.success ? undefined : result.error.issues,
-          formatted_errors: result.success
-            ? undefined
-            : result.error.issues.map(
-                (issue) => `${issue.path.join('.')}: ${issue.message}`
-              ),
-        };
-      },
-      {
-        service: this.serviceName,
-        operation: 'validateRelationship',
-      }
+    const { validateRelationship } = await import(
+      './validators/ValidationHelpers'
     );
+    return validateRelationship(data, this.serviceName);
   }
 
   /**
@@ -420,26 +404,10 @@ export class StructuredOutputValidator extends BaseService {
   async validateLinkedInProfile(
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
-    return safeExecute(
-      async () => {
-        const result = LinkedInProfileSchema.safeParse(data);
-
-        return {
-          success: result.success,
-          data: result.success ? result.data : undefined,
-          errors: result.success ? undefined : result.error.issues,
-          formatted_errors: result.success
-            ? undefined
-            : result.error.issues.map(
-                (issue) => `${issue.path.join('.')}: ${issue.message}`
-              ),
-        };
-      },
-      {
-        service: this.serviceName,
-        operation: 'validateLinkedInProfile',
-      }
+    const { validateLinkedInProfile } = await import(
+      './validators/ValidationHelpers'
     );
+    return validateLinkedInProfile(data, this.serviceName);
   }
 
   /**
@@ -448,26 +416,10 @@ export class StructuredOutputValidator extends BaseService {
   async validateCompanyData(
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
-    return safeExecute(
-      async () => {
-        const result = CompanyDataSchema.safeParse(data);
-
-        return {
-          success: result.success,
-          data: result.success ? result.data : undefined,
-          errors: result.success ? undefined : result.error.issues,
-          formatted_errors: result.success
-            ? undefined
-            : result.error.issues.map(
-                (issue) => `${issue.path.join('.')}: ${issue.message}`
-              ),
-        };
-      },
-      {
-        service: this.serviceName,
-        operation: 'validateCompanyData',
-      }
+    const { validateCompanyData } = await import(
+      './validators/ValidationHelpers'
     );
+    return validateCompanyData(data, this.serviceName);
   }
 
   /**
@@ -479,64 +431,22 @@ export class StructuredOutputValidator extends BaseService {
   ): Promise<ServiceResult<any>> {
     return safeExecute(
       async () => {
+        const { removeNullValues, cleanProperties, applyTypeSanitization } =
+          await import('./validators/SanitizationHelpers');
+
         // Basic sanitization
         const sanitized = { ...data };
 
         // Remove null values
-        Object.keys(sanitized).forEach((key) => {
-          if (sanitized[key] === null) {
-            delete sanitized[key];
-          }
-        });
+        removeNullValues(sanitized);
 
         // Clean properties object
         if (sanitized.properties) {
-          Object.keys(sanitized.properties).forEach((key) => {
-            const value = sanitized.properties[key];
-            if (value === null || value === '' || value === undefined) {
-              delete sanitized.properties[key];
-            } else if (typeof value === 'string') {
-              sanitized.properties[key] = value.trim();
-            }
-          });
+          cleanProperties(sanitized.properties);
         }
 
         // Type-specific sanitization
-        if (entityType === 'Contact') {
-          // Ensure full_name is constructed if missing
-          if (
-            !sanitized.properties?.full_name &&
-            (sanitized.properties?.first_name ||
-              sanitized.properties?.last_name)
-          ) {
-            sanitized.properties.full_name =
-              `${sanitized.properties.first_name || ''} ${sanitized.properties.last_name || ''}`.trim();
-          }
-
-          // Normalize email
-          if (sanitized.properties?.email) {
-            sanitized.properties.email =
-              sanitized.properties.email.toLowerCase();
-          }
-        } else if (entityType === 'Company') {
-          // Ensure company_name exists
-          if (!sanitized.properties?.company_name && sanitized.name) {
-            sanitized.properties.company_name = sanitized.name;
-          }
-        } else if (entityType === 'Email') {
-          // Normalize email address
-          if (sanitized.properties?.address) {
-            sanitized.properties.address =
-              sanitized.properties.address.toLowerCase();
-            sanitized.name = sanitized.properties.address;
-
-            // Extract domain
-            const domain = sanitized.properties.address.split('@')[1];
-            if (domain) {
-              sanitized.properties.domain = domain;
-            }
-          }
-        }
+        applyTypeSanitization(entityType, sanitized);
 
         return sanitized;
       },
@@ -558,22 +468,12 @@ export class StructuredOutputValidator extends BaseService {
     return safeExecute(
       async () => {
         try {
+          const { extractJSON } = await import(
+            './validators/JSONParserHelpers'
+          );
+
           // Try to extract JSON from the string
-          let jsonData;
-          try {
-            jsonData = JSON.parse(jsonString);
-          } catch (parseError) {
-            // Try to extract JSON from text that might contain extra content
-            const jsonMatch =
-              jsonString.match(/\{.*\}/s) || jsonString.match(/\[.*\]/s);
-            if (jsonMatch) {
-              jsonData = JSON.parse(jsonMatch[0]);
-            } else {
-              throw new Error(
-                `Could not extract valid JSON from: ${jsonString.substring(0, 100)}...`
-              );
-            }
-          }
+          const jsonData = extractJSON(jsonString);
 
           // Validate using appropriate schema
           if (schemaName === 'entities' && Array.isArray(jsonData)) {

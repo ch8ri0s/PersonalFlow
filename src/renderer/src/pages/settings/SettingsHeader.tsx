@@ -7,7 +7,7 @@ import React from 'react';
 import { Save } from 'lucide-react';
 import { Button } from '../../ui';
 import SettingsSearch from '../../components/settings/components/SettingsSearch';
-import useTranslation from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 interface SettingsHeaderProps {
   isSaving: boolean;
@@ -25,13 +25,24 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
   const { tSettings, tCommon } = useTranslation();
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4" data-testid="page-settings-header-container">
+      <div
+        className="flex items-center justify-between"
+        data-testid="page-settings-title-section"
+      >
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">
+          <h1
+            className="text-3xl font-bold tracking-tight"
+            data-testid="page-settings-title-text"
+          >
             {tSettings('title')}
           </h1>
-          <p className="text-muted-foreground">{tSettings('subtitle')}</p>
+          <p
+            className="text-muted-foreground"
+            data-testid="page-settings-subtitle-text"
+          >
+            {tSettings('subtitle')}
+          </p>
         </div>
 
         {onSave && (
@@ -39,6 +50,7 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
             onClick={onSave}
             disabled={isSaving}
             className="flex items-center gap-2"
+            data-testid="page-settings-save-button"
           >
             <Save className="h-4 w-4" />
             {isSaving ? tCommon('saving') : tCommon('save')}
@@ -46,12 +58,16 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div
+        className="flex items-center gap-4"
+        data-testid="page-settings-search-container"
+      >
         <div className="flex-1">
           <SettingsSearch
             value={searchQuery}
             onValueChange={onSearch}
             placeholder={tSettings('searchPlaceholder')}
+            data-testid="page-settings-search-input"
           />
         </div>
       </div>

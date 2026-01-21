@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, CheckCircle, XCircle } from 'lucide-react';
 import { logger } from '../utils/logger';
 
-// eslint-disable-next-line max-lines-per-function
+ 
 export const OAuthCallback: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -74,20 +74,23 @@ export const OAuthCallback: React.FC = () => {
   }, [searchParams, navigate]);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
+    <div
+      className="flex items-center justify-center min-h-screen bg-background"
+      data-testid="page-oauth-callback"
+    >
       <div className="max-w-md w-full p-8 text-center">
         {status === 'processing' && (
-          <>
+          <div data-testid="page-oauth-callback-processing">
             <Loader2 className="w-16 h-16 mx-auto mb-4 animate-spin text-blue-600" />
             <h2 className="text-2xl font-semibold mb-2">Connecting to Gmail</h2>
             <p className="text-muted-foreground">
               Please wait while we complete the authentication...
             </p>
-          </>
+          </div>
         )}
 
         {status === 'success' && (
-          <>
+          <div data-testid="page-oauth-callback-success">
             <CheckCircle className="w-16 h-16 mx-auto mb-4 text-green-600" />
             <h2 className="text-2xl font-semibold mb-2">
               Successfully Connected!
@@ -95,18 +98,18 @@ export const OAuthCallback: React.FC = () => {
             <p className="text-muted-foreground">
               Your Gmail account has been connected. Redirecting to settings...
             </p>
-          </>
+          </div>
         )}
 
         {status === 'error' && (
-          <>
+          <div data-testid="page-oauth-callback-error">
             <XCircle className="w-16 h-16 mx-auto mb-4 text-red-600" />
             <h2 className="text-2xl font-semibold mb-2">Connection Failed</h2>
             <p className="text-muted-foreground mb-4">{errorMessage}</p>
             <p className="text-sm text-muted-foreground">
               Redirecting to settings in a few seconds...
             </p>
-          </>
+          </div>
         )}
       </div>
     </div>

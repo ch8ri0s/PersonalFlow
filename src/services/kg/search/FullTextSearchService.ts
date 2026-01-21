@@ -1,4 +1,3 @@
-/* eslint-disable max-lines-per-function -- FTS initialization requires extensive SQL setup */
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
@@ -72,14 +71,12 @@ export class FullTextSearchService extends BaseService {
     return safeExecute(
       async () => {
         // Check if FTS table exists and is populated
-        const ftsExists = this.db!.db
-          .prepare(
-            `
+        const ftsExists = this.db!.db.prepare(
+          `
         SELECT name FROM sqlite_master
         WHERE type='table' AND name='entities_fts'
       `
-          )
-          .get();
+        ).get();
 
         if (!ftsExists) {
           // Fall back to regular search if FTS not available
@@ -168,9 +165,9 @@ export class FullTextSearchService extends BaseService {
 
       // Populate FTS table if empty
       // Use a safer query that handles missing rowid gracefully
-      const ftsCountResult = this.db!.db
-        .prepare(`SELECT COUNT(*) as count FROM entities_fts`)
-        .get() as { count: number } | undefined;
+      const ftsCountResult = this.db!.db.prepare(
+        `SELECT COUNT(*) as count FROM entities_fts`
+      ).get() as { count: number } | undefined;
 
       if (ftsCountResult && ftsCountResult.count === 0) {
         // Only populate if entities table has rowid column

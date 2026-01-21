@@ -42,10 +42,7 @@ export const Clickable: Story = {
     value: 99,
     label: 'Clickable',
     onClick: () => {
-       
       alert('Stat clicked');
     },
   },
 };
-
-

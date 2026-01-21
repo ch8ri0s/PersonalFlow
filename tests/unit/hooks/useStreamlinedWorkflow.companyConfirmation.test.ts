@@ -1,14 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useStreamlinedWorkflow } from '../../../src/renderer/src/hooks/useStreamlinedWorkflow';
-import type { StreamlinedContactData, WorkflowOptions } from '../../../src/renderer/src/components/contact/StreamlinedContactModal';
+import { useStreamlinedWorkflow } from '../../../src/renderer/src/hooks/domain/useStreamlinedWorkflow';
+import { useUnifiedMutation } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
+import type { StreamlinedContactData, WorkflowOptions } from '../../../src/renderer/src/types/streamlinedContact';
 
-// Mock the useUnifiedMutation hook
-vi.mock('../../../src/renderer/src/hooks/useUnifiedData', () => ({
-  useUnifiedMutation: () => ({
-    mutate: vi.fn()
-  })
-}));
+vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData');
 
 describe('useStreamlinedWorkflow - Company Confirmation', () => {
   let mockMutate: vi.Mock;
@@ -29,10 +25,12 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Get the mocked mutation function
-    const { useUnifiedMutation } = require('../../../src/renderer/src/hooks/useUnifiedData');
     mockMutate = vi.fn();
-    useUnifiedMutation.mockReturnValue({ mutate: mockMutate });
+    vi.mocked(useUnifiedMutation).mockReturnValue({
+      mutate: mockMutate,
+      loading: false,
+      error: null
+    });
   });
 
   describe('Company Extraction Flow', () => {

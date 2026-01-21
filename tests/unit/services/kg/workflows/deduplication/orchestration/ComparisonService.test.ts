@@ -13,6 +13,7 @@ import type { NormalizedEntity } from '../../../../../../../src/services/kg/work
 import type { Entity } from '../../../../../../../src/types/kg';
 
 // Helper to create Entity objects for testing
+// Note: Contact schema uses emails/phones arrays, not email/phone strings
 function createContactEntity(
   id: string,
   properties: Record<string, any>
@@ -20,7 +21,11 @@ function createContactEntity(
   return {
     id,
     type: 'Contact',
-    name: properties.first_name || properties.email || 'Test',
+    name:
+      properties.first_name ||
+      properties.emails?.[0]?.value ||
+      properties.email ||
+      'Test',
     properties,
     is_current: 1,
     created_at: new Date().toISOString(),
@@ -66,7 +71,7 @@ describe('ComparisonService - TDD', () => {
         },
         blockingKeys: [],
         originalEntity: createContactEntity('contact-1', {
-          email: 'john@example.com',
+          emails: [{ value: 'john@example.com', isPrimary: true }],
           first_name: 'John',
           last_name: 'Doe',
         }),
@@ -82,7 +87,7 @@ describe('ComparisonService - TDD', () => {
         },
         blockingKeys: [],
         originalEntity: createContactEntity('contact-2', {
-          email: 'john@example.com',
+          emails: [{ value: 'john@example.com', isPrimary: true }],
           first_name: 'John',
           last_name: 'Doe',
         }),
@@ -150,7 +155,7 @@ describe('ComparisonService - TDD', () => {
         },
         blockingKeys: [],
         originalEntity: createContactEntity('contact-1', {
-          email: 'john@example.com',
+          emails: [{ value: 'john@example.com', isPrimary: true }],
           first_name: 'John',
           last_name: 'Doe',
         }),
@@ -166,7 +171,7 @@ describe('ComparisonService - TDD', () => {
         },
         blockingKeys: [],
         originalEntity: createContactEntity('contact-2', {
-          email: 'jane@different.com',
+          emails: [{ value: 'jane@different.com', isPrimary: true }],
           first_name: 'Jane',
           last_name: 'Smith',
         }),
@@ -194,7 +199,9 @@ describe('ComparisonService - TDD', () => {
           id: 'contact-1',
           type: 'Contact',
           name: 'John',
-          properties: { email: 'john@example.com' },
+          properties: {
+            emails: [{ value: 'john@example.com', isPrimary: true }],
+          },
           is_current: 1,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -240,7 +247,7 @@ describe('ComparisonService - TDD', () => {
         normalizedFields: {},
         blockingKeys: [],
         originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+          emails: [{ value: 'test@example.com', isPrimary: true }],
         }),
       };
 
@@ -250,7 +257,7 @@ describe('ComparisonService - TDD', () => {
         normalizedFields: {},
         blockingKeys: [],
         originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+          emails: [{ value: 'test@example.com', isPrimary: true }],
         }),
       };
 
@@ -271,7 +278,7 @@ describe('ComparisonService - TDD', () => {
         normalizedFields: null as any, // Potentially problematic
         blockingKeys: [],
         originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+          emails: [{ value: 'test@example.com', isPrimary: true }],
         }),
       };
 
@@ -281,7 +288,7 @@ describe('ComparisonService - TDD', () => {
         normalizedFields: null as any,
         blockingKeys: [],
         originalEntity: createContactEntity('contact-tmp', {
-          email: 'test@example.com',
+          emails: [{ value: 'test@example.com', isPrimary: true }],
         }),
       };
 
@@ -306,8 +313,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: { email: 'john@example.com' },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-1', {
+              emails: [{ value: 'john@example.com', isPrimary: true }],
             }),
           },
           {
@@ -315,8 +322,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: { email: 'john@example.com' },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-2', {
+              emails: [{ value: 'john@example.com', isPrimary: true }],
             }),
           },
         ],
@@ -326,8 +333,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: { email: 'jane@example.com' },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-3', {
+              emails: [{ value: 'jane@example.com', isPrimary: true }],
             }),
           },
           {
@@ -335,8 +342,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: { email: 'jane@example.com' },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-4', {
+              emails: [{ value: 'jane@example.com', isPrimary: true }],
             }),
           },
         ],
@@ -368,8 +375,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact' as const,
             normalizedFields: { email: `user${i}@example.com` },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity(`contact-${i}-1`, {
+              emails: [{ value: `user${i}@example.com`, isPrimary: true }],
             }),
           },
           {
@@ -377,8 +384,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact' as const,
             normalizedFields: { email: `user${i}@example.com` },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity(`contact-${i}-2`, {
+              emails: [{ value: `user${i}@example.com`, isPrimary: true }],
             }),
           },
         ]
@@ -402,8 +409,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: { email: 'john@example.com' },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-1', {
+              emails: [{ value: 'john@example.com', isPrimary: true }],
             }),
           },
           {
@@ -411,8 +418,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: { email: 'john@example.com' },
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-2', {
+              emails: [{ value: 'john@example.com', isPrimary: true }],
             }),
           },
         ],
@@ -422,8 +429,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: null as any, // Potentially problematic
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-3', {
+              emails: [{ value: 'test@example.com', isPrimary: true }],
             }),
           },
           {
@@ -431,8 +438,8 @@ describe('ComparisonService - TDD', () => {
             type: 'Contact',
             normalizedFields: null as any,
             blockingKeys: [],
-            originalEntity: createContactEntity('contact-tmp', {
-              email: 'test@example.com',
+            originalEntity: createContactEntity('contact-4', {
+              emails: [{ value: 'test@example.com', isPrimary: true }],
             }),
           },
         ],
@@ -457,8 +464,8 @@ describe('ComparisonService - TDD', () => {
         },
         blockingKeys: [],
         originalEntity: createContactEntity('contact-1', {
-          email: 'john@example.com',
-          phone: '555-123-4567',
+          emails: [{ value: 'john@example.com', isPrimary: true }],
+          phones: [{ value: '555-123-4567', isPrimary: true }],
         }),
       };
 
@@ -471,8 +478,8 @@ describe('ComparisonService - TDD', () => {
         },
         blockingKeys: [],
         originalEntity: createContactEntity('contact-2', {
-          email: 'john@example.com',
-          phone: '555-123-4567',
+          emails: [{ value: 'john@example.com', isPrimary: true }],
+          phones: [{ value: '555-123-4567', isPrimary: true }],
         }),
       };
 
@@ -542,7 +549,7 @@ describe('ComparisonService - TDD', () => {
         },
         blockingKeys: [],
         originalEntity: createContactEntity('contact-1', {
-          email: 'john@example.com',
+          emails: [{ value: 'john@example.com', isPrimary: true }],
           first_name: 'John',
           last_name: 'Doe',
         }),
@@ -602,7 +609,9 @@ describe('ComparisonService - TDD', () => {
         id: 'contact-1',
         type: 'Contact',
         name: 'John Doe',
-        properties: { email: 'JOHN@EXAMPLE.COM' },
+        properties: {
+          emails: [{ value: 'JOHN@EXAMPLE.COM', isPrimary: true }],
+        },
         is_current: 1,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),

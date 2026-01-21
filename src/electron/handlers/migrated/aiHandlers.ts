@@ -7,7 +7,6 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-/* eslint-disable max-lines-per-function */
 export function registerAiHandlers(
   factory: IPCHandlerFactory,
   services: Services

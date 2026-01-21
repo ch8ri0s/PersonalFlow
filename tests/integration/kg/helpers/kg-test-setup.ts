@@ -4,9 +4,15 @@
  */
 
 import Database from 'better-sqlite3';
-import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../../src/services/kg/SearchService';
+import {
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+  createDatabaseWrapper,
+} from '../../../helpers/facade-factory';
+import type { EntityServiceFacade as EntityService } from '../../../../src/services/kg/EntityServiceFacade';
+import type { RelationshipServiceFacade as RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
+import type { SearchServiceFacade as SearchService } from '../../../../src/services/kg/SearchServiceFacade';
 import { ValidationService } from '../../../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import { ContactWorkflowService } from '../../../../src/services/kg/workflows/ContactWorkflowService';
@@ -14,6 +20,8 @@ import { ContactRelationService } from '../../../../src/services/kg/workflows/Co
 import { EntityMergeService } from '../../../../src/services/kg/workflows/EntityMergeService';
 import { BulkImportService } from '../../../../src/services/kg/workflows/BulkImportService';
 import { WorkflowExecutionService } from '../../../../src/services/kg/workflows/WorkflowExecutionService';
+import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistoryRepository';
+import { ContactSnapshotRepository } from '../../../../src/repositories/ContactSnapshotRepository';
 
 // Full KG schema from migration
 export const KG_SCHEMA = `
@@ -88,6 +96,43 @@ export const KG_SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_relations_covering
   ON relations(from_entity_id, relation_type, to_entity_id, created_at, properties)
   WHERE deleted_at IS NULL;
+
+  -- Merge History table for EntityMergeService
+  CREATE TABLE IF NOT EXISTS merge_history (
+    id TEXT PRIMARY KEY,
+    source_entity_ids TEXT NOT NULL,
+    source_entity_type TEXT NOT NULL,
+    target_entity_id TEXT NOT NULL,
+    field_selections TEXT NOT NULL,
+    relationship_handling TEXT,
+    merged_by TEXT NOT NULL,
+    merged_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    merge_strategy TEXT DEFAULT 'manual',
+    is_undone INTEGER DEFAULT 0,
+    undone_at DATETIME,
+    undone_by TEXT,
+    undo_reason TEXT,
+    duplicate_group_id TEXT,
+    FOREIGN KEY (target_entity_id) REFERENCES entities(id)
+  );
+
+  -- Contact Snapshots table for undo support
+  CREATE TABLE IF NOT EXISTS contact_snapshots (
+    id TEXT PRIMARY KEY,
+    entity_id TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    snapshot_data TEXT NOT NULL,
+    snapshot_relationships TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    snapshot_reason TEXT DEFAULT 'pre_merge',
+    merge_history_id TEXT,
+    expires_at DATETIME,
+    FOREIGN KEY (entity_id) REFERENCES entities(id),
+    FOREIGN KEY (merge_history_id) REFERENCES merge_history(id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_merge_history_target ON merge_history(target_entity_id);
+  CREATE INDEX IF NOT EXISTS idx_contact_snapshots_entity ON contact_snapshots(entity_id);
 `;
 
 /**
@@ -146,14 +191,15 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
     get: (sql: string) => db.prepare(sql).get(),
   };
 
-  // Initialize core KG services
-  const entityService = new EntityService(dbService);
+  // Initialize core KG services using facade factory pattern
+  // This ensures all specialized sub-services are properly initialized
+  const entityService = createEntityServiceFacade(db);
   await entityService.initialize();
 
-  const relationshipService = new RelationshipService(dbService);
+  const relationshipService = createRelationshipServiceFacade(db);
   await relationshipService.initialize();
 
-  const searchService = new SearchService(dbService);
+  const searchService = createSearchServiceFacade(db);
   await searchService.initialize();
 
   // Initialize supporting services
@@ -181,13 +227,18 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   );
   await contactWorkflowService.initialize();
 
-  const entityMergeService = new EntityMergeService(
-    dbService,
+  // Create repositories for EntityMergeService
+  const mergeHistoryRepo = new MergeHistoryRepository(dbService);
+  const snapshotRepo = new ContactSnapshotRepository(dbService);
+
+  const entityMergeService = new EntityMergeService(dbService, {
     entityService,
     relationshipService,
     searchService,
-    transactionManager
-  );
+    transactionManager,
+    mergeHistoryRepo,
+    snapshotRepo,
+  });
   await entityMergeService.initialize();
 
   const bulkImportService = new BulkImportService(

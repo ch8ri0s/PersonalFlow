@@ -20,15 +20,25 @@ import AIAssistantPanel from '../AIAssistantPanel';
 
 // Mock all child components to avoid complex rendering issues
 vi.mock('../../ContactIntelligence/ContactIntelligencePanel', () => ({
-  default: () => <div data-testid="contact-intelligence-panel">Mock Contact Intelligence</div>,
+  default: () => (
+    <div data-testid="contact-intelligence-panel">
+      Mock Contact Intelligence
+    </div>
+  ),
 }));
 
 vi.mock('../panels/CompanyIntelligencePanel', () => ({
-  default: () => <div data-testid="company-intelligence-panel">Mock Company Intelligence</div>,
+  default: () => (
+    <div data-testid="company-intelligence-panel">
+      Mock Company Intelligence
+    </div>
+  ),
 }));
 
 vi.mock('../panels/ReportInsightsPanel', () => ({
-  default: () => <div data-testid="report-insights-panel">Mock Report Insights</div>,
+  default: () => (
+    <div data-testid="report-insights-panel">Mock Report Insights</div>
+  ),
 }));
 
 vi.mock('../components/AIContextualChat', () => ({
@@ -36,7 +46,9 @@ vi.mock('../components/AIContextualChat', () => ({
 }));
 
 vi.mock('../components/AIProcessingDashboard', () => ({
-  default: () => <div data-testid="ai-processing-dashboard">Mock AI Processing</div>,
+  default: () => (
+    <div data-testid="ai-processing-dashboard">Mock AI Processing</div>
+  ),
 }));
 
 vi.mock('../ui/AIContextBar', () => ({
@@ -44,7 +56,11 @@ vi.mock('../ui/AIContextBar', () => ({
 }));
 
 vi.mock('../ui/ResizeHandle', () => ({
-  default: ({ onResize }: any) => <div data-testid="resize-handle" onClick={() => onResize(450)}>Resize</div>,
+  default: ({ onResize }: any) => (
+    <div data-testid="resize-handle" onClick={() => onResize(450)}>
+      Resize
+    </div>
+  ),
 }));
 
 // Mock logger
@@ -136,7 +152,9 @@ describe('AIAssistantPanel - Issue #3: API Usage', () => {
     });
 
     it('should handle settings.get error gracefully', async () => {
-      mockSettingsGet.mockRejectedValue(new Error('Settings service unavailable'));
+      mockSettingsGet.mockRejectedValue(
+        new Error('Settings service unavailable')
+      );
 
       const { container } = renderPanel();
 

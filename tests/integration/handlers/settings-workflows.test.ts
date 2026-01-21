@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
 import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../../../src/services/kg/RelationshipServiceFacade';
 
 // Knowledge Graph schema
 const KG_SCHEMA = `

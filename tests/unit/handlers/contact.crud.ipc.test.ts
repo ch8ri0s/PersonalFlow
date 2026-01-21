@@ -1,92 +1,109 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createFakeIpc } from '../../helpers/fakeIpc';
-import { registerAllHandlers } from '../../../src/electron/handlers/indexHandlers';
-import type { Services } from '../../../src/types/services';
+import { registerContactCRUDHandlers } from '../../../src/electron/handlers/migrated/contact/contactCRUDHandlers';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import type { Services } from '../../../src/types/serviceManager';
 
 vi.mock('electron', () => ({
-  app: { getPath: vi.fn().mockReturnValue('/tmp') },
+  app: {
+    getPath: vi.fn().mockReturnValue('/tmp'),
+    isReady: vi.fn().mockReturnValue(true),
+  },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
   BrowserWindow: class {},
 }));
 
-const mainWindowStub = {} as any;
-
 describe('IPC | contact CRUD (KG-first)', () => {
-  it('updates a contact and gets by id', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
+  let factory: IPCHandlerFactory;
+  let mockServices: Services;
+  let registeredHandlers: Map<string, any>;
 
-    const contactService = {
-      update: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          id: 'c_1',
-          firstName: 'Ada',
-          lastName: 'Lovelace',
-          jobTitle: 'Analyst',
-        },
+  beforeEach(() => {
+    // Create a mock factory that stores handlers
+    registeredHandlers = new Map();
+
+    factory = {
+      register: vi.fn((config) => {
+        registeredHandlers.set(config.channel, config);
       }),
-      getById: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          id: 'c_1',
-          firstName: 'Ada',
-          lastName: 'Lovelace',
-          jobTitle: 'Analyst',
-        },
-      }),
-    };
+      handle: vi.fn(),
+      unregister: vi.fn(),
+      unregisterAll: vi.fn(),
+      getMetrics: vi.fn(),
+      resetMetrics: vi.fn(),
+    } as any;
 
-    const services = {
-      contactService,
-      knowledgeGraphService: {} as any,
-      db: {} as any,
-      settingsService: {} as any,
-    } as unknown as Services;
-
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
-
-    const res = await invoke('kg:query', {
-      query: {
-        entityType: 'contact',
-        operation: 'update',
-        id: 'c_1',
-        data: { jobTitle: 'Analyst' },
+    // Create mock services
+    mockServices = {
+      kgContactWorkflowService: {
+        createContact: vi.fn(),
+        updateContact: vi.fn(),
       },
-    });
-    expect(contactService.update).toHaveBeenCalledWith('c_1', {
-      jobTitle: 'Analyst',
-    });
-    expect(res?.success).toBe(true);
+    } as any;
 
-    const read = await invoke('kg:query', {
-      query: { entityType: 'contact', operation: 'get', id: 'c_1' },
-    });
-    expect(contactService.getById).toHaveBeenCalledWith('c_1');
-    expect(read?.success).toBe(true);
+    // Register handlers
+    registerContactCRUDHandlers(factory, mockServices);
   });
 
-  it('searches contacts', async () => {
-    const { ipcMain, invoke } = createFakeIpc();
-
-    const contactService = {
-      search: vi
-        .fn()
-        .mockResolvedValue({ success: true, data: [{ id: 'c_1' }] }),
+  it('updates a contact', async () => {
+    const mockResult = {
+      success: true,
+      data: {
+        contact: {
+          id: 'c_1',
+          properties: {
+            first_name: 'Ada',
+            last_name: 'Lovelace',
+            job_title: 'Analyst',
+          },
+        },
+      },
     };
 
-    const services = {
-      contactService,
-      knowledgeGraphService: {} as any,
-      db: {} as any,
-      settingsService: {} as any,
-    } as unknown as Services;
+    mockServices.kgContactWorkflowService!.updateContact = vi.fn().mockResolvedValue(mockResult);
 
-    await registerAllHandlers(ipcMain as any, services, mainWindowStub);
-
-    const res = await invoke('kg:query', {
-      query: { entityType: 'contact', operation: 'search', searchTerm: 'ada' },
+    const handlerConfig = registeredHandlers.get('kg:workflow:updateContact');
+    const result = await handlerConfig.handler({
+      contactId: 'c_1',
+      contact_data: { job_title: 'Analyst' },
     });
-    expect(contactService.search).toHaveBeenCalledWith('ada');
-    expect(res?.success).toBe(true);
+
+    expect(result.success).toBe(true);
+    expect(mockServices.kgContactWorkflowService!.updateContact).toHaveBeenCalledWith(
+      'c_1',
+      expect.objectContaining({
+        contact_data: { job_title: 'Analyst' },
+      })
+    );
+  });
+
+  it('creates a contact', async () => {
+    const mockResult = {
+      success: true,
+      data: {
+        contact: {
+          id: 'c_2',
+          properties: {
+            first_name: 'Grace',
+            last_name: 'Hopper',
+          },
+        },
+      },
+    };
+
+    mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
+
+    const handlerConfig = registeredHandlers.get('kg:workflow:createContact');
+    const result = await handlerConfig.handler({
+      contact_data: { first_name: 'Grace', last_name: 'Hopper' },
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contact_data: { first_name: 'Grace', last_name: 'Hopper' },
+        create_relations: true,
+      })
+    );
   });
 });

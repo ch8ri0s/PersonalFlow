@@ -811,7 +811,11 @@ export class GmailService {
       properties: { consent_type: 'gmail_integration', granted: true },
     });
 
-    if (consents.success && consents.data && consents.data.entities.length > 0) {
+    if (
+      consents.success &&
+      consents.data &&
+      consents.data.entities.length > 0
+    ) {
       for (const consent of consents.data.entities) {
         await this.entityService.updateEntity(consent.id, {
           granted: false,

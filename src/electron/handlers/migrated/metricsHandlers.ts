@@ -8,7 +8,6 @@ import { schemas } from '../../validation/schemas';
 import { metrics } from '../../../services/MetricsCollectionService';
 import { logger } from '../../../utils/logger';
 
-// eslint-disable-next-line max-lines-per-function
 export function registerMetricsHandlers(
   factory: IPCHandlerFactory,
   _services: Services

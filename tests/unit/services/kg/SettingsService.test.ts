@@ -577,4 +577,204 @@ describe('SettingsService', () => {
       // Should handle gracefully with undefined value
     });
   });
+
+  describe('Corrupted Properties Detection', () => {
+    it('should detect and recreate setting with corrupted numeric key properties', async () => {
+      // Simulate corrupted properties with numeric keys (from string spread bug)
+      const corruptedProperties: Record<string, string> = {};
+      for (let i = 0; i < 100; i++) {
+        corruptedProperties[String(i)] = String.fromCharCode(65 + (i % 26));
+      }
+
+      const corruptedSetting = {
+        id: 'corrupted_setting_1',
+        type: 'Setting',
+        properties: corruptedProperties,
+      };
+
+      // First query returns corrupted setting
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: [corruptedSetting],
+      });
+
+      // Delete should be called for corrupted entity
+      mockEntityService.deleteEntity.mockResolvedValueOnce({
+        success: true,
+      });
+
+      // Create should be called with fresh data
+      mockEntityService.createEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'new_setting_1',
+          type: 'Setting',
+          name: 'app.language',
+          properties: {
+            key: 'app.language',
+            value: 'fr',
+            category: 'general',
+          },
+        },
+      });
+
+      const result = await settingsService.setSetting({
+        key: 'app.language',
+        value: 'fr',
+        category: 'general',
+      });
+
+      expect(result.success).toBe(true);
+      // Should have deleted the corrupted entity
+      expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(
+        'corrupted_setting_1',
+        undefined
+      );
+      // Should have created a new clean entity
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'Setting',
+          name: 'app.language',
+          data: expect.objectContaining({
+            key: 'app.language',
+            value: 'fr',
+          }),
+        })
+      );
+      // Should NOT have called updateEntity (since we recreated)
+      expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
+    });
+
+    it('should not flag valid settings with few numeric-like keys as corrupted', async () => {
+      // Valid setting that happens to have a few properties
+      const validSetting = {
+        id: 'valid_setting_1',
+        type: 'Setting',
+        properties: {
+          key: 'contactsPerPage',
+          value: 50,
+          category: 'general',
+          '0': 'some_legacy_value', // Only a few numeric keys is fine
+        },
+      };
+
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: [validSetting],
+      });
+
+      mockEntityService.updateEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'valid_setting_1',
+          properties: {
+            key: 'contactsPerPage',
+            value: 100,
+          },
+        },
+      });
+
+      const result = await settingsService.setSetting({
+        key: 'contactsPerPage',
+        value: 100,
+      });
+
+      expect(result.success).toBe(true);
+      // Should update normally, not delete and recreate
+      expect(mockEntityService.deleteEntity).not.toHaveBeenCalled();
+      expect(mockEntityService.updateEntity).toHaveBeenCalled();
+    });
+
+    it('should handle corrupted setting with thousands of properties', async () => {
+      // Simulate the actual bug: JSON string spread into object
+      // This creates {"0": "{", "1": "\"", "2": "k", ...} pattern
+      const jsonString = JSON.stringify({ key: 'test', value: 'corrupted' });
+      const corruptedProperties: Record<string, string> = {};
+      for (let i = 0; i < jsonString.length; i++) {
+        corruptedProperties[String(i)] = jsonString[i];
+      }
+
+      const corruptedSetting = {
+        id: 'severely_corrupted',
+        type: 'Setting',
+        properties: corruptedProperties,
+      };
+
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: [corruptedSetting],
+      });
+
+      mockEntityService.deleteEntity.mockResolvedValueOnce({
+        success: true,
+      });
+
+      mockEntityService.createEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'fresh_setting',
+          type: 'Setting',
+          properties: {
+            key: 'test.setting',
+            value: 'new_value',
+          },
+        },
+      });
+
+      const result = await settingsService.setSetting({
+        key: 'test.setting',
+        value: 'new_value',
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(
+        'severely_corrupted',
+        undefined
+      );
+      expect(mockEntityService.createEntity).toHaveBeenCalled();
+    });
+
+    it('should preserve user_id when recreating corrupted setting', async () => {
+      const corruptedProperties: Record<string, string> = {};
+      for (let i = 0; i < 50; i++) {
+        corruptedProperties[String(i)] = 'x';
+      }
+
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            id: 'corrupted_user_setting',
+            type: 'Setting',
+            properties: corruptedProperties,
+          },
+        ],
+      });
+
+      mockEntityService.deleteEntity.mockResolvedValueOnce({ success: true });
+      mockEntityService.createEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'new_setting' },
+      });
+
+      await settingsService.setSetting({
+        key: 'user.preference',
+        value: 'custom',
+        user_id: 'user_123',
+      });
+
+      expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(
+        'corrupted_user_setting',
+        'user_123'
+      );
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            user_id: 'user_123',
+          }),
+          userId: 'user_123',
+        })
+      );
+    });
+  });
 });

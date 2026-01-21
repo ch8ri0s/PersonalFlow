@@ -1,3 +1,5 @@
+import type React from 'react';
+
 export interface Message {
   type: 'success' | 'error' | 'info';
   text: string;

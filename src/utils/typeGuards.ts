@@ -46,7 +46,9 @@ export function isDatabaseService(value: unknown): value is DatabaseService {
  *   const stmt = db.prepare('SELECT 1');
  * }
  */
-export function isSqliteDatabase(value: unknown): value is BetterSqlite3.Database {
+export function isSqliteDatabase(
+  value: unknown
+): value is BetterSqlite3.Database {
   if (!value || typeof value !== 'object') return false;
 
   const v = value as any;
@@ -65,7 +67,9 @@ export function isSqliteDatabase(value: unknown): value is BetterSqlite3.Databas
  * @param value - Value to check
  * @returns True if value is a Statement
  */
-export function isSqliteStatement(value: unknown): value is BetterSqlite3.Statement {
+export function isSqliteStatement(
+  value: unknown
+): value is BetterSqlite3.Statement {
   if (!value || typeof value !== 'object') return false;
 
   const v = value as any;

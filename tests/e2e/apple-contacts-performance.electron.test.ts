@@ -1,7 +1,11 @@
 import { test, expect, Page, ElectronApplication } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'path';
+import { cwd } from 'process';
 import { AppleContactsMockData } from '../helpers/appleContactsMockData';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 /**
  * E2E Tests for Apple Contacts Performance Boundaries
@@ -15,16 +19,12 @@ test.describe('Apple Contacts Performance Boundaries', () => {
   test.beforeEach(async () => {
     // Launch Electron app
     electronApp = await electron.launch({
-      args: [
-        path.join(__dirname, '../../..'),
-        '--no-sandbox',
-        '--disable-setuid-sandbox'
-      ],
+      args: [PROJECT_ROOT, '--no-sandbox', '--disable-setuid-sandbox'],
       env: {
         ...process.env,
         NODE_ENV: 'test',
-        TEST_MODE: 'true'
-      }
+        TEST_MODE: 'true',
+      },
     });
 
     page = await electronApp.firstWindow();
@@ -37,7 +37,7 @@ test.describe('Apple Contacts Performance Boundaries', () => {
         contacts: [],
         importStartTime: null,
         importedCount: 0,
-        batchTimes: []
+        batchTimes: [],
       };
 
       // Mock status handler
@@ -47,8 +47,8 @@ test.describe('Apple Contacts Performance Boundaries', () => {
           platform: 'darwin',
           supported: true,
           authorized: mockState.authorized,
-          connected: mockState.authorized
-        }
+          connected: mockState.authorized,
+        },
       }));
 
       // Mock import handler with timing tracking
@@ -72,8 +72,8 @@ test.describe('Apple Contacts Performance Boundaries', () => {
           data: {
             contacts: batch,
             total: mockState.contacts.length,
-            hasMore: offset + batchSize < mockState.contacts.length
-          }
+            hasMore: offset + batchSize < mockState.contacts.length,
+          },
         };
       });
 
@@ -82,7 +82,7 @@ test.describe('Apple Contacts Performance Boundaries', () => {
         importStartTime: mockState.importStartTime,
         importedCount: mockState.importedCount,
         batchTimes: mockState.batchTimes,
-        memoryUsage: process.memoryUsage()
+        memoryUsage: process.memoryUsage(),
       }));
 
       global.mockAppleContactsState = mockState;
@@ -97,15 +97,20 @@ test.describe('Apple Contacts Performance Boundaries', () => {
 
   test('should respect 2 contacts per second rate limit', async () => {
     // Generate 10 contacts for testing
-    const testContacts = AppleContactsMockData.generateAppleContactsBatch({ count: 10 });
+    const testContacts = AppleContactsMockData.generateAppleContactsBatch({
+      count: 10,
+    });
 
     // Setup mock contacts
-    await electronApp.evaluate(async ({ contacts }) => {
-      global.mockAppleContactsState.contacts = contacts;
-      global.mockAppleContactsState.importStartTime = null;
-      global.mockAppleContactsState.importedCount = 0;
-      global.mockAppleContactsState.batchTimes = [];
-    }, { contacts: testContacts });
+    await electronApp.evaluate(
+      async ({ contacts }) => {
+        global.mockAppleContactsState.contacts = contacts;
+        global.mockAppleContactsState.importStartTime = null;
+        global.mockAppleContactsState.importedCount = 0;
+        global.mockAppleContactsState.batchTimes = [];
+      },
+      { contacts: testContacts }
+    );
 
     // Navigate to import settings
     await page.goto('#/settings/integrations/apple-contacts');
@@ -122,7 +127,9 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     await page.click('[data-testid="start-import-button"]');
 
     // Wait for import to complete
-    await page.waitForSelector('[data-testid="import-complete-toast"]', { timeout: 30000 });
+    await page.waitForSelector('[data-testid="import-complete-toast"]', {
+      timeout: 30000,
+    });
     const importEndTime = Date.now();
 
     // Get performance metrics
@@ -141,7 +148,8 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     // Verify batch timing
     if (metrics.batchTimes.length > 1) {
       for (let i = 1; i < metrics.batchTimes.length; i++) {
-        const timeBetweenBatches = metrics.batchTimes[i] - metrics.batchTimes[i - 1];
+        const timeBetweenBatches =
+          metrics.batchTimes[i] - metrics.batchTimes[i - 1];
         expect(timeBetweenBatches).toBeGreaterThanOrEqual(900); // Allow 100ms variance
       }
     }
@@ -155,7 +163,9 @@ test.describe('Apple Contacts Performance Boundaries', () => {
 
   test('should handle large dataset (1000+ contacts) without memory issues', async () => {
     // Generate large dataset
-    const largeDataset = AppleContactsMockData.generateAppleContactsBatch({ count: 1000 });
+    const largeDataset = AppleContactsMockData.generateAppleContactsBatch({
+      count: 1000,
+    });
 
     // Get initial memory usage
     const initialMetrics = await electronApp.evaluate(async () => {
@@ -163,9 +173,12 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     });
 
     // Setup mock contacts
-    await electronApp.evaluate(async ({ contacts }) => {
-      global.mockAppleContactsState.contacts = contacts;
-    }, { contacts: largeDataset });
+    await electronApp.evaluate(
+      async ({ contacts }) => {
+        global.mockAppleContactsState.contacts = contacts;
+      },
+      { contacts: largeDataset }
+    );
 
     // Navigate and start import
     await page.goto('#/settings/integrations/apple-contacts');
@@ -189,7 +202,9 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     await page.click('[data-testid="start-import-button"]');
 
     // Wait for completion (longer timeout for large dataset)
-    await page.waitForSelector('[data-testid="import-complete-toast"]', { timeout: 120000 });
+    await page.waitForSelector('[data-testid="import-complete-toast"]', {
+      timeout: 120000,
+    });
 
     // Get memory samples
     const memorySamples = await electronApp.evaluate(async () => {
@@ -202,29 +217,38 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     });
 
     // Calculate memory increase
-    const memoryIncreaseMB = (finalMetrics.heapUsed - initialMetrics.heapUsed) / 1024 / 1024;
+    const memoryIncreaseMB =
+      (finalMetrics.heapUsed - initialMetrics.heapUsed) / 1024 / 1024;
 
     // Verify memory usage stays under 100MB limit
     expect(memoryIncreaseMB).toBeLessThan(100);
 
     // Verify no memory spikes during import
     const maxMemoryUsed = Math.max(...memorySamples);
-    const maxIncreaseMB = (maxMemoryUsed - initialMetrics.heapUsed) / 1024 / 1024;
+    const maxIncreaseMB =
+      (maxMemoryUsed - initialMetrics.heapUsed) / 1024 / 1024;
     expect(maxIncreaseMB).toBeLessThan(150); // Allow temporary spike up to 150MB
 
     // Verify all contacts imported
     await page.goto('#/contacts');
-    const importSummary = await page.textContent('[data-testid="contact-count"]');
+    const importSummary = await page.textContent(
+      '[data-testid="contact-count"]'
+    );
     expect(importSummary).toContain('1000');
   });
 
   test('should maintain UI responsiveness during large import', async () => {
     // Generate dataset
-    const contacts = AppleContactsMockData.generateAppleContactsBatch({ count: 200 });
+    const contacts = AppleContactsMockData.generateAppleContactsBatch({
+      count: 200,
+    });
 
-    await electronApp.evaluate(async ({ contacts }) => {
-      global.mockAppleContactsState.contacts = contacts;
-    }, { contacts });
+    await electronApp.evaluate(
+      async ({ contacts }) => {
+        global.mockAppleContactsState.contacts = contacts;
+      },
+      { contacts }
+    );
 
     // Navigate to import
     await page.goto('#/settings/integrations/apple-contacts');
@@ -255,7 +279,9 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     // Verify progress updates are smooth
     const progressValues = [];
     for (let i = 0; i < 3; i++) {
-      const progress = await page.textContent('[data-testid="import-progress"]');
+      const progress = await page.textContent(
+        '[data-testid="import-progress"]'
+      );
       progressValues.push(parseInt(progress?.replace('%', '') || '0'));
       await page.waitForTimeout(1000);
     }
@@ -267,11 +293,16 @@ test.describe('Apple Contacts Performance Boundaries', () => {
   });
 
   test('should handle concurrent operations without performance degradation', async () => {
-    const contacts = AppleContactsMockData.generateAppleContactsBatch({ count: 50 });
+    const contacts = AppleContactsMockData.generateAppleContactsBatch({
+      count: 50,
+    });
 
-    await electronApp.evaluate(async ({ contacts }) => {
-      global.mockAppleContactsState.contacts = contacts;
-    }, { contacts });
+    await electronApp.evaluate(
+      async ({ contacts }) => {
+        global.mockAppleContactsState.contacts = contacts;
+      },
+      { contacts }
+    );
 
     // Start import
     await page.goto('#/settings/integrations/apple-contacts');
@@ -282,26 +313,32 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     const operations = [];
 
     // Operation 1: Search contacts
-    operations.push(page.evaluate(async () => {
-      const startTime = Date.now();
-      await window.electronAPI.invoke('contacts:search', { query: 'test' });
-      return Date.now() - startTime;
-    }));
+    operations.push(
+      page.evaluate(async () => {
+        const startTime = Date.now();
+        await window.electronAPI.invoke('contacts:search', { query: 'test' });
+        return Date.now() - startTime;
+      })
+    );
 
     // Operation 2: Load contact details
-    operations.push(page.evaluate(async () => {
-      const startTime = Date.now();
-      await window.electronAPI.invoke('contacts:get', { id: 1 });
-      return Date.now() - startTime;
-    }));
+    operations.push(
+      page.evaluate(async () => {
+        const startTime = Date.now();
+        await window.electronAPI.invoke('contacts:get', { id: 1 });
+        return Date.now() - startTime;
+      })
+    );
 
     // Operation 3: Navigate UI
-    operations.push((async () => {
-      const startTime = Date.now();
-      await page.goto('#/contacts');
-      await page.goto('#/settings');
-      return Date.now() - startTime;
-    })());
+    operations.push(
+      (async () => {
+        const startTime = Date.now();
+        await page.goto('#/contacts');
+        await page.goto('#/settings');
+        return Date.now() - startTime;
+      })()
+    );
 
     // Wait for all operations
     const operationTimes = await Promise.all(operations);
@@ -312,16 +349,23 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     }
 
     // Wait for import to complete
-    await page.waitForSelector('[data-testid="import-complete-toast"]', { timeout: 60000 });
+    await page.waitForSelector('[data-testid="import-complete-toast"]', {
+      timeout: 60000,
+    });
   });
 
   test('should properly throttle and batch with custom settings', async () => {
-    const contacts = AppleContactsMockData.generateAppleContactsBatch({ count: 20 });
+    const contacts = AppleContactsMockData.generateAppleContactsBatch({
+      count: 20,
+    });
 
-    await electronApp.evaluate(async ({ contacts }) => {
-      global.mockAppleContactsState.contacts = contacts;
-      global.mockAppleContactsState.batchTimes = [];
-    }, { contacts });
+    await electronApp.evaluate(
+      async ({ contacts }) => {
+        global.mockAppleContactsState.contacts = contacts;
+        global.mockAppleContactsState.batchTimes = [];
+      },
+      { contacts }
+    );
 
     // Configure custom batch size and throttle
     await page.goto('#/settings/integrations/apple-contacts');
@@ -336,7 +380,9 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     await page.click('[data-testid="start-import-button"]');
 
     // Wait for completion
-    await page.waitForSelector('[data-testid="import-complete-toast"]', { timeout: 30000 });
+    await page.waitForSelector('[data-testid="import-complete-toast"]', {
+      timeout: 30000,
+    });
     const endTime = Date.now();
 
     // Get batch timing info
@@ -367,24 +413,35 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     });
 
     // Try to import large dataset
-    const contacts = AppleContactsMockData.generateAppleContactsBatch({ count: 500 });
+    const contacts = AppleContactsMockData.generateAppleContactsBatch({
+      count: 500,
+    });
 
-    await electronApp.evaluate(async ({ contacts }) => {
-      global.mockAppleContactsState.contacts = contacts;
-    }, { contacts });
+    await electronApp.evaluate(
+      async ({ contacts }) => {
+        global.mockAppleContactsState.contacts = contacts;
+      },
+      { contacts }
+    );
 
     await page.goto('#/settings/integrations/apple-contacts');
     await page.click('[data-testid="import-contacts-button"]');
     await page.click('[data-testid="start-import-button"]');
 
     // System should automatically reduce batch size
-    await page.waitForSelector('[data-testid="performance-warning"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="performance-warning"]', {
+      timeout: 5000,
+    });
 
-    const warningText = await page.textContent('[data-testid="performance-warning"]');
+    const warningText = await page.textContent(
+      '[data-testid="performance-warning"]'
+    );
     expect(warningText).toContain('Reduced batch size for optimal performance');
 
     // Import should still complete successfully
-    await page.waitForSelector('[data-testid="import-complete-toast"]', { timeout: 120000 });
+    await page.waitForSelector('[data-testid="import-complete-toast"]', {
+      timeout: 120000,
+    });
 
     // Verify all contacts imported despite memory pressure
     const summary = await page.textContent('[data-testid="import-summary"]');
@@ -392,11 +449,16 @@ test.describe('Apple Contacts Performance Boundaries', () => {
   });
 
   test('should measure and report import performance metrics', async () => {
-    const contacts = AppleContactsMockData.generateAppleContactsBatch({ count: 100 });
+    const contacts = AppleContactsMockData.generateAppleContactsBatch({
+      count: 100,
+    });
 
-    await electronApp.evaluate(async ({ contacts }) => {
-      global.mockAppleContactsState.contacts = contacts;
-    }, { contacts });
+    await electronApp.evaluate(
+      async ({ contacts }) => {
+        global.mockAppleContactsState.contacts = contacts;
+      },
+      { contacts }
+    );
 
     // Enable performance monitoring
     await page.goto('#/settings/integrations/apple-contacts');
@@ -409,7 +471,9 @@ test.describe('Apple Contacts Performance Boundaries', () => {
     await page.click('[data-testid="start-import-button"]');
 
     // Wait for completion
-    await page.waitForSelector('[data-testid="import-complete-toast"]', { timeout: 60000 });
+    await page.waitForSelector('[data-testid="import-complete-toast"]', {
+      timeout: 60000,
+    });
 
     // Check performance report
     await page.click('[data-testid="view-performance-report"]');
@@ -421,7 +485,9 @@ test.describe('Apple Contacts Performance Boundaries', () => {
       contactsPerSecond: await page.textContent('[data-testid="metric-rate"]'),
       memoryUsed: await page.textContent('[data-testid="metric-memory"]'),
       batchCount: await page.textContent('[data-testid="metric-batches"]'),
-      avgBatchTime: await page.textContent('[data-testid="metric-avg-batch-time"]')
+      avgBatchTime: await page.textContent(
+        '[data-testid="metric-avg-batch-time"]'
+      ),
     };
 
     // Verify metrics are reasonable

@@ -23,7 +23,10 @@ import type {
   CacheStats,
 } from '../../types/kg';
 
-import { EntityCRUDService } from './crud/EntityCRUDService';
+import {
+  EntityCRUDService,
+  type DuplicateCheckCreateResult,
+} from './crud/EntityCRUDService';
 import { EntityBatchService } from './batch/EntityBatchService';
 import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
@@ -70,19 +73,52 @@ export class EntityServiceFacade extends BaseService {
           name?: string;
           data: EntityCreateData;
           userId?: string;
+          confidence?: number;
+          source?: string;
         },
     data?: EntityCreateData
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:
     // 1. createEntity(type, data) - new signature
-    // 2. createEntity({ type, name, data, userId }) - legacy signature
+    // 2. createEntity({ type, name, data, userId, confidence, source }) - legacy signature
     if (typeof typeOrOptions === 'string') {
       // New signature: createEntity(type, data)
       return this.entityCRUD.create(typeOrOptions, data!);
     } else {
       // Legacy signature: createEntity({ type, name, data, userId })
-      return this.entityCRUD.create(typeOrOptions.type, typeOrOptions.data);
+      return this.entityCRUD.create(typeOrOptions.type, typeOrOptions.data, {
+        userId: typeOrOptions.userId,
+        confidence: typeOrOptions.confidence,
+        source: typeOrOptions.source,
+      });
     }
+  }
+
+  /**
+   * Create entity with optional duplicate detection
+   * Returns duplicates if found, allowing caller to decide action (skip, merge, or create anyway)
+   *
+   * @param type - Entity type (Contact, Company, etc.)
+   * @param data - Entity data to create
+   * @param options - Create options including duplicate check settings
+   * @returns Result containing either created entity or duplicate information
+   */
+  async createEntityWithDuplicateCheck(
+    type: EntityType,
+    data: EntityCreateData,
+    options?: {
+      userId?: string;
+      confidence?: number;
+      source?: string;
+      /** Skip duplicate check and create anyway (default: false) */
+      skipDuplicateCheck?: boolean;
+      /** Similarity threshold for duplicate detection (0-1, default: 0.7) */
+      similarityThreshold?: number;
+      /** Maximum duplicates to return (default: 5) */
+      maxDuplicates?: number;
+    }
+  ): Promise<ServiceResult<DuplicateCheckCreateResult>> {
+    return this.entityCRUD.createWithDuplicateCheck(type, data, options);
   }
 
   async getEntity(id: string): Promise<ServiceResult<Entity | null>> {
@@ -100,15 +136,28 @@ export class EntityServiceFacade extends BaseService {
     // 2. updateEntity({ id, data, userId }) - legacy signature
     if (typeof idOrOptions === 'string') {
       // New signature: updateEntity(id, updates)
-      return this.entityCRUD.update(idOrOptions, updates!);
+      // Wrap direct properties into EntityUpdateData structure if needed
+      const updateData: EntityUpdateData = updates!.properties
+        ? updates!
+        : { properties: updates as any };
+      return this.entityCRUD.update(idOrOptions, updateData);
     } else {
       // Legacy signature: updateEntity({ id, data, userId })
-      return this.entityCRUD.update(idOrOptions.id, idOrOptions.data);
+      // Wrap direct properties into EntityUpdateData structure if needed
+      const updateData: EntityUpdateData = idOrOptions.data.properties
+        ? idOrOptions.data
+        : { properties: idOrOptions.data as any };
+      return this.entityCRUD.update(idOrOptions.id, updateData, {
+        userId: idOrOptions.userId,
+      });
     }
   }
 
-  async deleteEntity(id: string): Promise<ServiceResult<boolean>> {
-    return this.entityCRUD.delete(id);
+  async deleteEntity(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>> {
+    return this.entityCRUD.delete(id, { userId });
   }
 
   async entityExists(id: string): Promise<ServiceResult<boolean>> {
@@ -252,7 +301,6 @@ export class EntityServiceFacade extends BaseService {
    * Returns entities ordered by created_at DESC
    */
   async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
-    // Query all versions (including historical ones with is_current = 0)
     const stmt = (this.db as any).db.prepare(`
       SELECT * FROM entities
       WHERE id = ?
@@ -260,29 +308,31 @@ export class EntityServiceFacade extends BaseService {
     `);
 
     const rows = stmt.all(id) as any[];
-
-    // Convert rows to entities
-    const entities = rows.map((row) => ({
-      id: row.id,
-      type: row.type as EntityType,
-      name: row.name || null,
-      properties: row.properties ? JSON.parse(row.properties) : null,
-      embedding: row.embedding || null,
-      confidence: row.confidence || 1.0,
-      source: row.source || null,
-      is_current: row.is_current,
-      valid_from: row.valid_from || null,
-      valid_to: row.valid_to || null,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at || null,
-      created_by: row.created_by || null,
-      updated_by: row.updated_by || null,
-    }));
+    const entities = rows.map((row) => this.rowToEntity(row));
 
     return {
       success: true,
       data: entities,
+    };
+  }
+
+  private rowToEntity(row: any): Entity {
+    return {
+      id: row.id,
+      type: row.type as EntityType,
+      name: row.name,
+      properties: row.properties ? JSON.parse(row.properties) : null,
+      embedding: row.embedding,
+      confidence: row.confidence || 1.0,
+      source: row.source,
+      is_current: row.is_current,
+      valid_from: row.valid_from,
+      valid_to: row.valid_to,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      deleted_at: row.deleted_at,
+      created_by: row.created_by,
+      updated_by: row.updated_by,
     };
   }
 

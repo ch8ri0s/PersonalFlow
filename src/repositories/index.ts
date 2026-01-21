@@ -14,7 +14,7 @@ export {
   EntityData,
   EntityCreateData,
   EntityUpdateData,
-  EntitySearchOptions
+  EntitySearchOptions,
 } from './interfaces/IEntityRepository';
 export {
   IRelationRepository,
@@ -23,7 +23,7 @@ export {
   RelationCreateData,
   RelationUpdateData,
   RelationSearchOptions,
-  EntityWithRelations
+  EntityWithRelations,
 } from './interfaces/IRelationRepository';
 
 // Implementations

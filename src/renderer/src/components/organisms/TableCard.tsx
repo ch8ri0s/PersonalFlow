@@ -40,13 +40,20 @@ export const TableCard: React.FC<TableCardProps> = ({
 }) => {
   return (
     <Card className={cn('w-full', className)} elevation={elevation} {...rest}>
-      <PageHeader title={title} description={description} actions={actions}
-rightSlot={headerRightSlot}>
+      <PageHeader
+        title={title}
+        description={description}
+        actions={actions}
+        rightSlot={headerRightSlot}
+      >
         {headerChildren}
       </PageHeader>
 
       <CardContent>
-        <div id={contentId} className="relative -mx-[var(--spacing-4)] px-[var(--spacing-4)]">
+        <div
+          id={contentId}
+          className="relative -mx-[var(--spacing-4)] px-[var(--spacing-4)]"
+        >
           {/*
             Avoid borders; rely on spacing & subtle background. Keep table components
             responsible for their own internal spacing and virtualized heights.
@@ -61,4 +68,3 @@ rightSlot={headerRightSlot}>
 };
 
 export default TableCard;
-

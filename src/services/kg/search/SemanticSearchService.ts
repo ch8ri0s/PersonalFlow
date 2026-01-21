@@ -1,10 +1,8 @@
-/* eslint-disable max-lines-per-function -- Semantic search requires extensive logic for vector operations */
-/* global performance */
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity, EntityType } from '../EntityService.types';
-import type { Relation } from '../RelationshipService';
+import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';
 import type { RequestContext } from '../../../types/RequestContext';
 import type { TransformersService } from '../TransformersService';
@@ -81,7 +79,11 @@ export class SemanticSearchService extends BaseService {
     return this.withRetryAndContext(
       async () => {
         // Use vector search if available and requested
-        if (options.use_embeddings && this.transformersService && this.vectorRepository) {
+        if (
+          options.use_embeddings &&
+          this.transformersService &&
+          this.vectorRepository
+        ) {
           const results = await this.vectorSemanticSearch(options);
           const duration = performance.now() - startTime;
 
@@ -95,7 +97,8 @@ export class SemanticSearchService extends BaseService {
               resultCount: results.length,
               avgRelevance:
                 results.length > 0
-                  ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+                  ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) /
+                    results.length
                   : 0,
             },
           });
@@ -104,7 +107,9 @@ export class SemanticSearchService extends BaseService {
         }
 
         // No embedding services available
-        logger.warn('Semantic search requested but embedding services not available');
+        logger.warn(
+          'Semantic search requested but embedding services not available'
+        );
         return [];
       },
       'semanticSearch',
@@ -120,66 +125,50 @@ export class SemanticSearchService extends BaseService {
   ): Promise<SearchResult[]> {
     // Check if required services are available
     if (!this.transformersService || !this.vectorRepository) {
-      logger.warn('Vector search dependencies not available, returning empty results');
+      logger.warn(
+        'Vector search dependencies not available, returning empty results'
+      );
       return [];
     }
 
     try {
       // 1. Generate query embedding using TransformersService
-      const embeddingResult = await this.transformersService.generateEmbedding(options.query);
+      const embeddingResult = await this.transformersService.generateEmbedding(
+        options.query
+      );
 
       if (!embeddingResult.success || !embeddingResult.data) {
-        logger.warn('Failed to generate embedding for query', { query: options.query });
+        logger.warn('Failed to generate embedding for query', {
+          query: options.query,
+        });
         return [];
       }
 
       const queryEmbedding = embeddingResult.data.embedding;
 
       // 2. Search for similar entities using VectorRepository
-      const vectorResults = await this.vectorRepository.searchSimilar(queryEmbedding, {
-        limit: options.limit || 20,
-        distanceThreshold: options.similarity_threshold ? 1 / options.similarity_threshold - 1 : undefined,
-        entityType: options.entity_types?.[0], // Use first type if multiple specified
-      });
+      const vectorResults = await this.vectorRepository.searchSimilar(
+        queryEmbedding,
+        {
+          limit: options.limit || 20,
+          distanceThreshold: options.similarity_threshold
+            ? 1 / options.similarity_threshold - 1
+            : undefined,
+          entityType: options.entity_types?.[0], // Use first type if multiple specified
+        }
+      );
 
       // 3. Hydrate entities and build SearchResult objects
-      const results: SearchResult[] = [];
-
-      for (const vectorResult of vectorResults) {
-        const entity = await this.getEntityById(vectorResult.id);
-
-        if (!entity) {
-          logger.warn('Entity not found for vector result', { id: vectorResult.id });
-          continue;
-        }
-
-        // Filter by entity type if multiple types specified
-        if (options.entity_types && options.entity_types.length > 0) {
-          if (!options.entity_types.includes(entity.type as EntityType)) {
-            continue;
-          }
-        }
-
-        // Include relations if requested
-        let relations: Relation[] | undefined;
-        if (options.include_relations) {
-          relations = await this.getEntityRelations(entity.id);
-        }
-
-        results.push({
-          entity,
-          similarity: vectorResult.similarity ?? 0,
-          score: (vectorResult.similarity ?? 0) * 100, // Convert to 0-100 scale
-          relations,
-        });
-      }
+      const results = await this.hydrateVectorResults(vectorResults, options);
 
       logger.info('Vector semantic search completed', {
         query: options.query,
         resultCount: results.length,
-        avgSimilarity: results.length > 0
-          ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
-          : 0,
+        avgSimilarity:
+          results.length > 0
+            ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) /
+              results.length
+            : 0,
       });
 
       return results;
@@ -190,31 +179,126 @@ export class SemanticSearchService extends BaseService {
   }
 
   /**
+   * Hydrate vector search results into full SearchResult objects
+   */
+  private async hydrateVectorResults(
+    vectorResults: Array<{ id: string; similarity?: number }>,
+    options: SemanticSearchOptions
+  ): Promise<SearchResult[]> {
+    const results: SearchResult[] = [];
+
+    for (const vectorResult of vectorResults) {
+      const entity = await this.getEntityById(vectorResult.id);
+
+      if (!entity) {
+        logger.warn('Entity not found for vector result', {
+          id: vectorResult.id,
+        });
+        continue;
+      }
+
+      // Filter by entity type if multiple types specified
+      if (!this.matchesEntityTypeFilter(entity, options.entity_types)) {
+        continue;
+      }
+
+      const searchResult = await this.buildSearchResult(
+        entity,
+        vectorResult.similarity,
+        options.include_relations
+      );
+      results.push(searchResult);
+    }
+
+    return results;
+  }
+
+  /**
+   * Check if entity matches the type filter
+   */
+  private matchesEntityTypeFilter(
+    entity: Entity,
+    entityTypes?: EntityType[]
+  ): boolean {
+    if (!entityTypes || entityTypes.length === 0) {
+      return true;
+    }
+    return entityTypes.includes(entity.type as EntityType);
+  }
+
+  /**
+   * Build a SearchResult from an entity with optional relations
+   */
+  private async buildSearchResult(
+    entity: Entity,
+    similarity: number | undefined,
+    includeRelations?: boolean
+  ): Promise<SearchResult> {
+    const relations = includeRelations
+      ? await this.getEntityRelations(entity.id)
+      : undefined;
+
+    return {
+      entity,
+      similarity: similarity ?? 0,
+      score: (similarity ?? 0) * 100, // Convert to 0-100 scale
+      relations,
+    };
+  }
+
+  /**
+   * Strategy map for extracting searchable fields from entity types
+   */
+  private readonly searchTextStrategies: Record<string, string[]> = {
+    Contact: ['first_name', 'last_name', 'job_title', 'company', 'bio'],
+    Company: ['name', 'description', 'industry', 'location'],
+  };
+
+  /**
    * Create searchable text from entity properties for embedding generation
    */
-  createSearchTextFromProperties(entityType: EntityType, properties: Record<string, any>): string {
-    // Build text representation based on entity type
+  createSearchTextFromProperties(
+    entityType: EntityType,
+    properties: Record<string, any>
+  ): string {
+    const fields = this.searchTextStrategies[entityType];
+
+    if (fields) {
+      return this.extractFieldValues(properties, fields);
+    }
+
+    // Generic approach for other entity types
+    return this.extractGenericValues(properties);
+  }
+
+  /**
+   * Extract values from specific fields
+   */
+  private extractFieldValues(
+    properties: Record<string, any>,
+    fields: string[]
+  ): string {
+    return fields
+      .map((field) => properties[field])
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+  }
+
+  /**
+   * Extract generic string values from properties
+   */
+  private extractGenericValues(properties: Record<string, any>): string {
     const parts: string[] = [];
 
-    if (entityType === 'Contact') {
-      if (properties.first_name) parts.push(properties.first_name);
-      if (properties.last_name) parts.push(properties.last_name);
-      if (properties.job_title) parts.push(properties.job_title);
-      if (properties.company) parts.push(properties.company);
-      if (properties.bio) parts.push(properties.bio);
-    } else if (entityType === 'Company') {
-      if (properties.name) parts.push(properties.name);
-      if (properties.description) parts.push(properties.description);
-      if (properties.industry) parts.push(properties.industry);
-      if (properties.location) parts.push(properties.location);
-    } else {
-      // Generic approach for other entity types
-      if (properties.name) parts.push(properties.name);
-      Object.values(properties).forEach((value) => {
-        if (typeof value === 'string' && value.length > 0 && value.length < 200) {
-          parts.push(value);
-        }
-      });
+    if (properties.name) {
+      parts.push(properties.name);
+    }
+
+    for (const value of Object.values(properties)) {
+      if (typeof value === 'string' && value.length > 0 && value.length < 200) {
+        parts.push(value);
+      }
     }
 
     return parts.join(' ').trim();

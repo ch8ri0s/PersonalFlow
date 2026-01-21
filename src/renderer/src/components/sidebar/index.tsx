@@ -5,23 +5,61 @@ import { SidebarProps } from '../../types';
 
 export const Sidebar: React.FC<
   SidebarProps & {
-    contextVariant?: 'default' | 'companies' | 'contacts' | 'settings' | 'network';
+    contextVariant?:
+      | 'default'
+      | 'companies'
+      | 'contacts'
+      | 'settings'
+      | 'network';
     density?: 'compact' | 'spacious';
+    'data-testid'?: string;
   }
-> = ({ collapsed, currentPath, onCollapse, contextVariant = 'default', density = 'compact' }) => {
+> = ({
+  collapsed,
+  currentPath,
+  onCollapse,
+  contextVariant = 'default',
+  density = 'compact',
+  'data-testid': dataTestId,
+}) => {
   const className = `sidebar sidebar--${contextVariant} sidebar--${density}`;
-  if (collapsed) return (
-    <div className={className}>
-      <CollapsedSidebar currentPath={currentPath} collapsed={collapsed} onCollapse={onCollapse} />
-    </div>
-  ) as any;
+  if (collapsed)
+    return (
+      <div
+        data-testid={
+          dataTestId ? `${dataTestId}-collapsed` : 'sidebar-collapsed'
+        }
+        className={className}
+      >
+        <CollapsedSidebar
+          currentPath={currentPath}
+          collapsed={collapsed}
+          onCollapse={onCollapse}
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-collapsed-content`
+              : 'sidebar-collapsed-content'
+          }
+        />
+      </div>
+    ) as any;
   return (
-    <div className={className}>
-      <ExpandedSidebar currentPath={currentPath} collapsed={collapsed} onCollapse={onCollapse} />
+    <div
+      data-testid={dataTestId ? `${dataTestId}-expanded` : 'sidebar-expanded'}
+      className={className}
+    >
+      <ExpandedSidebar
+        currentPath={currentPath}
+        collapsed={collapsed}
+        onCollapse={onCollapse}
+        data-testid={
+          dataTestId
+            ? `${dataTestId}-expanded-content`
+            : 'sidebar-expanded-content'
+        }
+      />
     </div>
   ) as any;
 };
 
 export default Sidebar;
-
-

@@ -16,7 +16,7 @@
 import { BaseService } from '../../BaseService';
 import type { DatabaseService, ServiceResult } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { RelationType } from '../RelationshipService';
+import type { RelationType } from '../RelationshipService.types';
 
 export interface ValidationRule {
   name: string;
@@ -60,7 +60,8 @@ export interface TypeCompatibilityRule {
  * - Cycle detection in hierarchical relationships
  */
 export class RelationshipValidator extends BaseService {
-  private typeCompatibilityRules: Map<string, TypeCompatibilityRule> = new Map();
+  private typeCompatibilityRules: Map<string, TypeCompatibilityRule> =
+    new Map();
   private cardinalityRules: Map<string, CardinalityRule> = new Map();
   private customValidators: Map<string, ValidationRule[]> = new Map();
 
@@ -110,7 +111,8 @@ export class RelationshipValidator extends BaseService {
         // 3. Validate cardinality constraints
         const cardinalityResult = await this.validateCardinality(context);
         errors.push(...cardinalityResult.errors);
-        if (cardinalityResult.warnings) warnings.push(...cardinalityResult.warnings);
+        if (cardinalityResult.warnings)
+          warnings.push(...cardinalityResult.warnings);
 
         // 4. Run custom validators for this relation type
         const customResult = await this.runCustomValidators(context);
@@ -266,7 +268,6 @@ export class RelationshipValidator extends BaseService {
   private async validateProperties(
     context: ValidationContext
   ): Promise<ValidationResult> {
-    const errors: string[] = [];
     const props = context.properties || {};
 
     // Validate based on relation type
@@ -295,7 +296,18 @@ export class RelationshipValidator extends BaseService {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    // Validate employment dates
+    this.validateEmploymentDates(props, errors);
+    this.validateEmploymentDateLogic(props, errors);
+    this.validateCurrentStatusConsistency(props, warnings);
+    this.validateEmploymentType(props, warnings);
+
+    return { valid: errors.length === 0, errors, warnings };
+  }
+
+  private validateEmploymentDates(
+    props: Record<string, any>,
+    errors: string[]
+  ): void {
     if (props.start_date && !this.isValidDate(props.start_date)) {
       errors.push(`Invalid start_date format: ${props.start_date}`);
     }
@@ -303,8 +315,12 @@ export class RelationshipValidator extends BaseService {
     if (props.end_date && !this.isValidDate(props.end_date)) {
       errors.push(`Invalid end_date format: ${props.end_date}`);
     }
+  }
 
-    // Check date logic
+  private validateEmploymentDateLogic(
+    props: Record<string, any>,
+    errors: string[]
+  ): void {
     if (props.start_date && props.end_date) {
       const start = new Date(props.start_date);
       const end = new Date(props.end_date);
@@ -313,8 +329,12 @@ export class RelationshipValidator extends BaseService {
         errors.push('Employment end_date cannot be before start_date');
       }
     }
+  }
 
-    // Validate is_current consistency
+  private validateCurrentStatusConsistency(
+    props: Record<string, any>,
+    warnings: string[]
+  ): void {
     if (props.is_current === true && props.end_date) {
       warnings.push(
         'Relationship marked as current (is_current=true) but has an end_date. ' +
@@ -328,10 +348,20 @@ export class RelationshipValidator extends BaseService {
           'Consider adding an end_date for clarity.'
       );
     }
+  }
 
-    // Validate employment_type
+  private validateEmploymentType(
+    props: Record<string, any>,
+    warnings: string[]
+  ): void {
     if (props.employment_type) {
-      const validTypes = ['full_time', 'part_time', 'contract', 'freelance', 'internship'];
+      const validTypes = [
+        'full_time',
+        'part_time',
+        'contract',
+        'freelance',
+        'internship',
+      ];
       if (!validTypes.includes(props.employment_type)) {
         warnings.push(
           `Unusual employment_type: ${props.employment_type}. ` +
@@ -339,8 +369,6 @@ export class RelationshipValidator extends BaseService {
         );
       }
     }
-
-    return { valid: errors.length === 0, errors, warnings };
   }
 
   /**
@@ -473,7 +501,15 @@ export class RelationshipValidator extends BaseService {
 
     // tagged_with: Any entity -> Tag
     this.typeCompatibilityRules.set('tagged_with', {
-      from_types: ['Contact', 'Company', 'Email', 'Phone', 'Meeting', 'Note', 'Tag'],
+      from_types: [
+        'Contact',
+        'Company',
+        'Email',
+        'Phone',
+        'Meeting',
+        'Note',
+        'Tag',
+      ],
       to_types: ['Tag'],
     });
 
@@ -572,10 +608,7 @@ export class RelationshipValidator extends BaseService {
   /**
    * Register a custom validation rule
    */
-  registerValidator(
-    relationType: string,
-    validator: ValidationRule
-  ): void {
+  registerValidator(relationType: string, validator: ValidationRule): void {
     const existing = this.customValidators.get(relationType) || [];
     this.customValidators.set(relationType, [...existing, validator]);
   }
@@ -593,10 +626,7 @@ export class RelationshipValidator extends BaseService {
   /**
    * Register a cardinality rule
    */
-  registerCardinalityRule(
-    relationType: string,
-    rule: CardinalityRule
-  ): void {
+  registerCardinalityRule(relationType: string, rule: CardinalityRule): void {
     this.cardinalityRules.set(relationType, rule);
   }
 

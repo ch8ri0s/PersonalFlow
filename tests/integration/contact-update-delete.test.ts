@@ -20,9 +20,9 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
 import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import { WorkflowService } from '../../src/services/kg/WorkflowService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { IntelligenceService } from '../../src/services/kg/IntelligenceService';
 import type { Entity } from '../../src/services/kg/EntityServiceFacade';
 

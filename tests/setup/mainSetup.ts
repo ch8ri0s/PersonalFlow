@@ -1,50 +1,50 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 // Mock Electron main process APIs
-jest.mock('electron', () => ({
+vi.mock('electron', () => ({
   app: {
-    getPath: jest.fn().mockReturnValue('/tmp/test'),
-    getVersion: jest.fn().mockReturnValue('1.0.0'),
+    getPath: vi.fn().mockReturnValue('/tmp/test'),
+    getVersion: vi.fn().mockReturnValue('1.0.0'),
     isPackaged: false,
-    quit: jest.fn(),
-    on: jest.fn(),
-    whenReady: jest.fn().mockResolvedValue(undefined),
+    quit: vi.fn(),
+    on: vi.fn(),
+    whenReady: vi.fn().mockResolvedValue(undefined),
   },
   ipcMain: {
-    handle: jest.fn(),
-    on: jest.fn(),
-    removeAllListeners: jest.fn(),
+    handle: vi.fn(),
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
   },
-  BrowserWindow: jest.fn().mockImplementation(() => ({
-    loadURL: jest.fn(),
-    show: jest.fn(),
-    close: jest.fn(),
-    isDestroyed: jest.fn().mockReturnValue(false),
+  BrowserWindow: vi.fn().mockImplementation(() => ({
+    loadURL: vi.fn(),
+    show: vi.fn(),
+    close: vi.fn(),
+    isDestroyed: vi.fn().mockReturnValue(false),
     webContents: {
-      send: jest.fn(),
-      openDevTools: jest.fn(),
+      send: vi.fn(),
+      openDevTools: vi.fn(),
     },
   })),
   dialog: {
-    showOpenDialog: jest.fn(),
-    showSaveDialog: jest.fn(),
-    showMessageBox: jest.fn(),
+    showOpenDialog: vi.fn(),
+    showSaveDialog: vi.fn(),
+    showMessageBox: vi.fn(),
   },
   shell: {
-    openExternal: jest.fn(),
-    showItemInFolder: jest.fn(),
+    openExternal: vi.fn(),
+    showItemInFolder: vi.fn(),
   },
 }));
 
 // Mock better-sqlite3 for main process services
-jest.mock('better-sqlite3');
+vi.mock('better-sqlite3');
 
 // Set test environment
 process.env.NODE_ENV = 'test';
 process.env.TESTING = 'true';
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
 });
 
 console.log('Main process test setup complete');

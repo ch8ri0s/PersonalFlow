@@ -2,313 +2,291 @@
 
 ## Overview
 
-PersonalFlow employs a sophisticated multi-layered deduplication system to prevent duplicate contacts while maintaining high accuracy and performance. The system uses vector embeddings as its primary detection method, with optional LLM verification for borderline cases and fuzzy string matching as a fallback.
+PersonalFlow employs a 6-stage deduplication pipeline for detecting and managing duplicate contacts with high accuracy and performance. The system uses configurable similarity algorithms, intelligent clustering, and user-driven merge resolution.
 
 ## Architecture
 
-### System Components
+### 6-Stage Pipeline
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                   Contact Entry                          │
-└────────────────────────┬─────────────────────────────────┘
-                         ↓
-┌─────────────────────────────────────────────────────────┐
-│            ContactDeduplicationService                   │
-│                 (Orchestrator)                           │
-└────────────────────────┬─────────────────────────────────┘
-                         ↓
-         ┌───────────────┼───────────────┐
-         ↓               ↓               ↓
-┌──────────────┐ ┌──────────────┐ ┌──────────────┐
-│    Vector    │ │     LLM      │ │    Fuzzy     │
-│   Service    │ │ Verification │ │   Matching   │
-│  (Primary)   │ │  (Optional)  │ │  (Fallback)  │
-└──────────────┘ └──────────────┘ └──────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                        Contact Entry                                 │
+└──────────────────────────────┬──────────────────────────────────────┘
+                               ↓
+┌──────────────────────────────────────────────────────────────────────┐
+│  Stage 1: Normalization                                              │
+│  NameNormalizer, EmailNormalizer, PhoneNormalizer, AddressNormalizer │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               ↓
+┌──────────────────────────────────────────────────────────────────────┐
+│  Stage 2: Blocking                                                   │
+│  BlockingKeyGenerator (email domain, phone prefix, name soundex)     │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               ↓
+┌──────────────────────────────────────────────────────────────────────┐
+│  Stage 3: Similarity Calculation                                     │
+│  Exact, JaroWinkler, Levenshtein, Phonetic (Double Metaphone)       │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               ↓
+┌──────────────────────────────────────────────────────────────────────┐
+│  Stage 4: Composite Scoring                                          │
+│  Weighted field aggregation (email: 35%, phone: 25%, name: 20%...)  │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               ↓
+┌──────────────────────────────────────────────────────────────────────┐
+│  Stage 5: Clustering                                                 │
+│  UnionFind data structure for transitive duplicate grouping         │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               ↓
+┌──────────────────────────────────────────────────────────────────────┐
+│  Stage 6: Merge                                                      │
+│  GoldenRecordBuilder with configurable precedence rules             │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-## Detection Methods
+## Stage Details
 
-### 1. Vector-Based Deduplication (Primary Method)
+### Stage 1: Normalization
 
-The `ContactVectorDeduplicationService` converts contacts into high-dimensional vectors that capture semantic meaning.
+Normalizers clean and standardize field values before comparison.
 
-#### How It Works
+#### NameNormalizer
+- Preserves hyphens in hyphenated names
+- Removes accents (Jean-François → jean-francois)
+- Lowercases all characters
+- Trims whitespace
 
-1. **Embedding Generation**
-   - Each contact is converted to a numerical vector representation
-   - Embeddings capture semantic meaning of all contact fields:
-     - Name (first and last)
-     - Email addresses
-     - Phone numbers
-     - Company
-     - Job title
-     - Notes
-   - Uses transformer-based models for embedding generation
+#### EmailNormalizer
+- Lowercases entire email
+- Removes dots from Gmail addresses (j.doe@gmail.com → jdoe@gmail.com)
+- Removes plus aliases (user+tag@domain.com → user@domain.com)
+- Validates email format
 
-2. **Vector Database Storage**
-   - All contacts are indexed in LanceDB (vector database)
-   - Existing contacts indexed on service startup (batches of 50)
-   - New contacts automatically indexed upon creation
-   - Supports fast similarity search (milliseconds)
+#### PhoneNormalizer
+- Extracts digits only
+- Handles international prefixes (+1, +44, etc.)
+- Normalizes to consistent format
 
-3. **Similarity Search Process**
+#### AddressNormalizer
+- Standardizes abbreviations (St. → Street, Ave → Avenue)
+- Normalizes case and whitespace
 
-   ```
-   New Contact → Generate Embedding → Search Vector DB → Return Top K Matches
-   ```
+### Stage 2: Blocking
 
-   - Uses cosine similarity for comparison
-   - Returns top 10 most similar contacts by default
-   - Filters results by confidence thresholds
+Blocking reduces comparison space from O(n²) to O(n) by grouping likely duplicates.
 
-4. **Confidence Thresholds**
-   - **≥85% similarity**: Definite duplicate (triggers merge screen)
-   - **70-85% similarity**: Borderline case (LLM verification if enabled)
-   - **<70% similarity**: Not considered a duplicate
+#### Blocking Keys
+- **Email domain**: `example.com`
+- **Phone prefix**: First 6 digits
+- **Name soundex**: Phonetic encoding of name
 
-#### Advantages
+Records sharing any blocking key are compared; others are skipped.
 
-- **Fast**: Millisecond search times
-- **Semantic Understanding**: Catches variations like "Bob" vs "Robert"
-- **Typo Resilient**: Handles misspellings (e.g., "Fedrer" vs "Federer")
-- **Offline Capable**: Works without internet once embeddings are generated
-- **Scalable**: Efficient even with thousands of contacts
+### Stage 3: Similarity Calculation
 
-### 2. LLM Verification (Optional Enhancement)
+Each field is compared using appropriate algorithms:
 
-For borderline cases (70-85% vector similarity), an LLM provides deeper analysis.
+#### Available Calculators
+- **ExactCalculator**: Binary match (0 or 1)
+- **JaroWinklerCalculator**: String similarity with prefix bonus (0.0 - 1.0)
+- **LevenshteinCalculator**: Edit distance normalized (0.0 - 1.0)
+- **PhoneticCalculator**: Double Metaphone encoding (0.0 - 1.0)
 
-#### When Used
-
-- Vector similarity falls in the 70-85% range
-- `useLLMVerification` is enabled (default: true)
-- LLM service is available and configured
-
-#### How It Works
-
-1. Vector search identifies borderline matches
-2. Borderline cases sent to LLM with full context
-3. LLM performs nuanced analysis:
-   - Understands abbreviations ("CEO" vs "Chief Executive Officer")
-   - Recognizes nicknames and variations
-   - Considers all fields holistically
-   - Makes context-aware decisions
-
-#### Benefits
-
-- Higher accuracy for edge cases
-- Reduces false positives
-- Handles complex name variations
-- Understands domain-specific context
-
-### 3. Fuzzy String Matching (Fallback Method)
-
-The `FuzzyMatchingStrategy` provides algorithmic string comparison when vector services are unavailable.
-
-#### When Used
-
-- Vector database not initialized
-- Embeddings service unavailable
-- As emergency fallback
-- For systems without ML capabilities
-
-#### How It Works
-
-- Character-by-character string comparison
-- Uses Levenshtein distance and similar algorithms
-- Compares names, emails, and phone numbers
-- Returns confidence based on string similarity
-
-#### Limitations
-
-- Less sophisticated than vector approach
-- May miss semantic similarities
-- Higher false positive rate
-- Slower for large contact databases
-
-## Decision Flow
-
-```mermaid
-flowchart TD
-    A[New Contact Entry] --> B[Generate Vector Embedding]
-    B --> C{Vector DB Ready?}
-    C -->|Yes| D[Search Vector Database]
-    C -->|No| E[Fuzzy String Matching]
-
-    D --> F{Similarity Score}
-    F -->|≥85%| G[Show Merge Screen]
-    F -->|70-85%| H{LLM Verification Enabled?}
-    F -->|<70%| I[Create New Contact]
-
-    H -->|Yes| J[LLM Analysis]
-    H -->|No| I
-
-    J --> K{LLM Decision}
-    K -->|Duplicate| G
-    K -->|Not Duplicate| I
-
-    E --> L{Fuzzy Match Score}
-    L -->|≥80%| G
-    L -->|<80%| I
+#### Field-Algorithm Mapping
+```typescript
+{
+  fullName: ['jaro-winkler', 'phonetic'],  // Combined approach
+  email: ['exact', 'levenshtein'],         // Exact preferred, fuzzy fallback
+  phone: ['exact'],                         // Normalized phone comparison
+  company: ['jaro-winkler'],               // Company name variations
+  address: ['levenshtein']                 // Address variations
+}
 ```
+
+### Stage 4: Composite Scoring
+
+Weighted aggregation of field scores:
+
+```typescript
+const DEFAULT_FIELD_WEIGHTS = {
+  email: 0.35,      // Email is most reliable identifier
+  phone: 0.25,      // Phone is highly reliable
+  fullName: 0.20,   // Names have variations
+  company: 0.10,    // Company context
+  address: 0.10     // Address context
+};
+```
+
+**Formula**: `finalScore = Σ(fieldScore × fieldWeight)`
+
+### Stage 5: Clustering
+
+The UnionFind data structure groups transitively related duplicates:
+
+- If A matches B (score > threshold) and B matches C, then {A, B, C} form a cluster
+- Efficient union-find with path compression
+- Maximum cluster size enforced (default: 10)
+
+### Stage 6: Merge
+
+GoldenRecordBuilder creates merged records with configurable precedence:
+
+#### Precedence Rules
+1. **Completeness**: Non-null values preferred over null
+2. **Recency**: More recent values preferred (when `preferRecent: true`)
+3. **Source priority**: `manual > import > api > sync`
+
+#### Field Handling
+- **Scalar fields**: Best value selected by precedence
+- **Array fields**: Merged and deduplicated (emails, phones)
+- **Nested objects**: Deep merge with precedence
 
 ## Configuration
 
 ### Default Thresholds
 
 ```typescript
-{
-  // Core thresholds
-  duplicateThreshold: 85,        // Show merge screen
-  autoMergeThreshold: 98,        // Auto-merge (very high confidence)
-
-  // Vector-based detection
-  vector: {
-    enabled: true,
-    similarityThreshold: 0.85,      // 85% = definite duplicate
-    llmVerificationThreshold: 0.70, // 70% = check with LLM
-    topK: 10,                       // Examine top 10 matches
-    useLLMVerification: true,       // Use LLM for borderline
-    indexAllContacts: true          // Index on startup
+const DEFAULT_DEDUP_CONFIG = {
+  similarity: {
+    autoMergeThreshold: 0.85,    // Automatic merge
+    reviewThreshold: 0.65,       // Manual review required
+    noMatchThreshold: 0.65       // Below = not a duplicate
   },
-
-  // Fuzzy matching fallback
-  fuzzy: {
-    enabled: true,
-    confidenceThreshold: 80         // 80% = potential duplicate
+  blocking: {
+    useEmailDomain: true,
+    usePhonePrefix: true,
+    useNameSoundex: true
   },
-
-  // Strategy preferences
-  strategy: {
-    preferVector: true,             // Use vector first
-    allowFallback: true            // Fall back if needed
+  merge: {
+    preferRecent: true,
+    preferComplete: true,
+    sourcePriority: ['manual', 'import', 'api', 'sync']
+  },
+  clustering: {
+    maxClusterSize: 10
   }
-}
+};
 ```
 
-### Tuning Guidelines
+### Match Classifications
 
-#### For Stricter Deduplication
+| Score Range | Classification | Action |
+|-------------|----------------|--------|
+| ≥ 0.85 | `auto_merge` | Automatic merge |
+| 0.65 - 0.85 | `review` | User review required |
+| < 0.65 | `no_match` | Not considered duplicate |
 
-- Decrease `vector.llmVerificationThreshold` to 0.65
-- Decrease `duplicateThreshold` to 80
-- Increase `vector.topK` to 15
+## UI Components
 
-#### For Looser Deduplication
+### DuplicateListView
+- Virtualized list for 100+ duplicate groups
+- Debounced filter changes (300ms)
+- Status, entity type, and confidence filters
+- Batch review capability
 
-- Increase `vector.similarityThreshold` to 0.90
-- Increase `duplicateThreshold` to 90
-- Decrease `vector.topK` to 5
+### SideBySideComparisonView
+- Field-by-field comparison table
+- Radio button selection for each field
+- Visual diff highlighting
+- Keyboard navigation support (Enter/Space)
 
-#### For Performance Optimization
+### MergePreviewPanel
+- Preview of merged golden record
+- Validation errors and warnings
+- Confirm/cancel actions
 
-- Disable `vector.useLLMVerification`
-- Reduce `vector.topK` to 5
-- Set `vector.indexAllContacts` to false
+## Accessibility
 
-## Example Scenarios
+### ARIA Implementation
+- `role="radiogroup"` for field selection rows
+- `role="radio"` with `aria-checked` for value cells
+- `aria-label` with field names and values
+- `sr-only` descriptions for difference reasons
+- `tabIndex={0}` for keyboard focus
 
-### Scenario 1: Typo Detection
+### Keyboard Navigation
+- **Tab**: Navigate between interactive elements
+- **Enter/Space**: Select field value
+- **Arrow keys**: Navigate within radiogroups
 
-**Input**: "Roger Fedrer" (missing 'e')  
-**Existing**: "Roger Federer"
+## Data Flow
 
-1. Vector embedding captures semantic similarity
-2. Similarity score: ~92%
-3. Result: Triggers merge screen (>85% threshold)
+### Merge History & Undo
 
-### Scenario 2: Nickname Variation
+```
+Merge Operation
+    ↓
+Create Snapshots (pre-merge state of all entities)
+    ↓
+Execute Merge (create golden record, soft-delete duplicates)
+    ↓
+Record in merge_history table
+    ↓
+Undo Available for 90 days (snapshot retention)
+```
 
-**Input**: "Bob Smith, CEO at TechCorp"  
-**Existing**: "Robert Smith, Chief Executive at TechCorp"
-
-1. Vector similarity: ~78%
-2. Falls in LLM verification range (70-85%)
-3. LLM recognizes "Bob" = "Robert", "CEO" = "Chief Executive"
-4. Result: Identified as duplicate
-
-### Scenario 3: Different Persons, Similar Names
-
-**Input**: "John Smith, Developer at Google"  
-**Existing**: "John Smith, Teacher at Local School"
-
-1. Vector similarity: ~65% (different companies/roles)
-2. Below duplicate threshold
-3. Result: Created as new contact
+### Snapshot Schema
+- Full entity properties (PII preserved for restoration)
+- Relationship snapshots
+- TTL expiration (90 days default)
 
 ## Performance Characteristics
 
-### Vector Search
+### Blocking Efficiency
+- **Without blocking**: O(n²) comparisons
+- **With blocking**: O(n × k) where k = average block size
 
-- **Index Time**: ~50ms per contact
-- **Search Time**: 10-50ms for 10,000 contacts
-- **Memory**: ~1KB per contact embedding
-- **Accuracy**: 95%+ duplicate detection rate
+### Virtualization
+- Enabled for lists with 50+ items
+- Uses `@tanstack/react-virtual`
+- Estimated item height: 160px
+- Overscan: 5 items
 
-### LLM Verification
+### Debouncing
+- Filter changes: 300ms debounce
+- Prevents excessive IPC calls
 
-- **Processing Time**: 200-500ms per verification
-- **Accuracy**: 98%+ for borderline cases
-- **Cost**: API calls for borderline cases only
+## Testing
 
-### Fuzzy Matching
+### Test Coverage
+- **Unit tests**: Individual calculators, normalizers, clustering
+- **Integration tests**: Full pipeline with realistic data
+- **Accessibility tests**: ARIA compliance, keyboard navigation
 
-- **Search Time**: 100-500ms for 1,000 contacts
-- **Accuracy**: 80-85% duplicate detection rate
-- **Memory**: Minimal
+### Test Data Patterns
+```typescript
+// High confidence match
+{ email: 'same@email.com', phone: '+1234567890' }
 
-## Implementation Details
+// Name variation match
+{ fullName: 'Jean-François Müller' } vs { fullName: 'Jean Francois Muller' }
 
-### Service Priority Order
+// Company match
+{ company: 'Acme Corp' } vs { company: 'ACME Corporation' }
+```
 
-1. `ContactVectorDeduplicationService` (if ready)
-2. Strategy-based approaches (sorted by priority):
-   - LLM-based strategies (priority: 90)
-   - Fuzzy matching (priority: 50)
-3. Basic exact match (last resort)
+## Error Handling
 
-### Caching Strategy
+### Graceful Degradation
+1. Blocking failure → Full pairwise comparison (slower)
+2. Similarity calculation error → Skip field, continue
+3. Clustering error → Return ungrouped pairs
+4. Merge error → Rollback with snapshot restoration
 
-- Vector embeddings cached in LanceDB
-- LLM decisions can be cached for 24 hours
-- Fuzzy match results not cached (fast enough)
-
-### Error Handling
-
-- Vector service failure → Falls back to fuzzy matching
-- LLM service failure → Uses vector score only
-- All services fail → Conservative approach (no duplicate detected)
-
-## Best Practices
-
-### For Developers
-
-1. Always generate embeddings for new contacts
-2. Handle service initialization asynchronously
-3. Log deduplication decisions for debugging
-4. Monitor vector index size and performance
-
-### For Users
-
-1. Review merge suggestions carefully
-2. Adjust thresholds based on use case
-3. Keep contact information complete for better matching
-4. Report false positives/negatives for system improvement
+### Validation
+- Maximum cluster size enforced
+- Invalid entity data skipped with warning
+- Merge conflicts logged for debugging
 
 ## Future Enhancements
 
-### Planned Improvements
+### Planned
+- Machine learning for threshold optimization
+- User feedback loop for false positive/negative learning
+- Cross-entity deduplication (Contact-Company links)
+- Incremental reprocessing after edits
 
-- Active learning from user merge decisions
-- Multi-language name support
-- Company name normalization
-- Phone number international format handling
-- Email domain similarity detection
-
-### Experimental Features
-
-- Graph-based relationship analysis
-- Historical merge pattern learning
-- Bulk deduplication operations
-- Cross-platform contact sync deduplication
+### Experimental
+- Vector embedding similarity (complementary to string matching)
+- Active learning from merge decisions
+- Automated confidence calibration

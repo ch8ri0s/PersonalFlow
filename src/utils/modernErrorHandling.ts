@@ -16,6 +16,35 @@ export interface ErrorOptions {
 }
 
 /**
+ * Log error with appropriate level
+ */
+function logOperationFailure(
+  service: string,
+  operation: string,
+  message: string,
+  logLevel: 'debug' | 'info' | 'warn' | 'error',
+  logData: Record<string, any>
+): void {
+  const logMessage = `${service} operation failed: ${operation}`;
+  const fullLogData = { service, operation, error: message, ...logData };
+
+  switch (logLevel) {
+    case 'debug':
+      logger.debug(logMessage, fullLogData);
+      break;
+    case 'info':
+      logger.info(logMessage, fullLogData);
+      break;
+    case 'warn':
+      logger.warn(logMessage, fullLogData);
+      break;
+    case 'error':
+      logger.error(logMessage, fullLogData);
+      break;
+  }
+}
+
+/**
  * Create a failure ServiceResult instead of throwing an error
  * Use this to replace: throw new Error(message)
  * With: return createFailureResult(message)
@@ -30,38 +59,17 @@ export function createFailureResult<T = any>(
     service = 'Unknown Service',
     operation = context,
     additionalData = {},
-    logLevel = 'error'
+    logLevel = 'error',
   } = options;
 
   // Log the error with appropriate level
-  const logData = {
-    service,
-    operation,
-    error: message,
-    code,
-    ...additionalData
-  };
-
-  switch (logLevel) {
-    case 'debug':
-      logger.debug(`${service} operation failed: ${operation}`, logData);
-      break;
-    case 'info':
-      logger.info(`${service} operation failed: ${operation}`, logData);
-      break;
-    case 'warn':
-      logger.warn(`${service} operation failed: ${operation}`, logData);
-      break;
-    case 'error':
-    default:
-      logger.error(`${service} operation failed: ${operation}`, logData);
-      break;
-  }
+  const logData = { code, ...additionalData };
+  logOperationFailure(service, operation, message, logLevel, logData);
 
   return {
     success: false,
     error: message,
-    code: typeof code === 'number' ? code : undefined
+    code: typeof code === 'number' ? code : undefined,
   };
 }
 
@@ -80,19 +88,25 @@ export function createSuccessResult<T>(
   if (context && service) {
     const logData = {
       service,
-      operation: operation || context
+      operation: operation || context,
     };
 
     if (logLevel === 'info') {
-      logger.info(`${service} operation succeeded: ${operation || context}`, logData);
+      logger.info(
+        `${service} operation succeeded: ${operation || context}`,
+        logData
+      );
     } else if (logLevel === 'debug') {
-      logger.debug(`${service} operation succeeded: ${operation || context}`, logData);
+      logger.debug(
+        `${service} operation succeeded: ${operation || context}`,
+        logData
+      );
     }
   }
 
   return {
     success: true,
-    data
+    data,
   };
 }
 
@@ -108,16 +122,16 @@ export async function safeExecute<T>(
     context = 'Operation',
     service = 'Service',
     operation: operationName = context,
-    logLevel = 'error'
+    logLevel = 'error',
   } = options;
 
   try {
     const result = await operation();
-    return createSuccessResult(result, { 
-      context, 
-      service, 
+    return createSuccessResult(result, {
+      context,
+      service,
       operation: operationName,
-      logLevel: 'debug' 
+      logLevel: 'debug',
     });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -126,7 +140,7 @@ export async function safeExecute<T>(
       context,
       service,
       operation: operationName,
-      logLevel
+      logLevel,
     });
   }
 }
@@ -177,7 +191,7 @@ export class ErrorMigrationHelpers {
   ): T | ServiceResult<never> {
     return requireValue(param, `${paramName} is required`, {
       code: 400,
-      ...options
+      ...options,
     });
   }
 
@@ -194,7 +208,7 @@ export class ErrorMigrationHelpers {
     if (!isValid) {
       return createFailureResult<boolean>(message, {
         code: 400,
-        ...options
+        ...options,
       });
     }
     return null;
@@ -212,7 +226,7 @@ export class ErrorMigrationHelpers {
   ): T | ServiceResult<never> {
     return requireValue(service, `${serviceName} service not available`, {
       code: 503,
-      ...options
+      ...options,
     });
   }
 }
@@ -250,9 +264,11 @@ export async function chainResults<T1, T2>(
 ): Promise<ServiceResult<T2>> {
   const firstResult = await first;
   if (!firstResult.success) {
-    return createFailureResult<T2>(firstResult.error || 'First operation failed');
+    return createFailureResult<T2>(
+      firstResult.error || 'First operation failed'
+    );
   }
-  
+
   return await second(firstResult.data!);
 }
 
@@ -322,7 +338,7 @@ const lengthCheck = failIf(
   { service: 'AuthService', operation: 'validatePassword' }
 );
 if (lengthCheck) return lengthCheck;
-  `
+  `,
 };
 
 export default {
@@ -335,5 +351,5 @@ export default {
   isServiceResult,
   unwrapResult,
   chainResults,
-  MigrationExamples
+  MigrationExamples,
 };

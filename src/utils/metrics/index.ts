@@ -5,7 +5,10 @@
  */
 
 // Export metrics service
-export { metrics, MetricsCollectionService } from '../../services/MetricsCollectionService';
+export {
+  metrics,
+  MetricsCollectionService,
+} from '../../services/MetricsCollectionService';
 export type {
   MetricType,
   MetricLabels,

@@ -9,21 +9,21 @@
  * </ComponentErrorBoundary>
  */
 
-import React, { Component, ErrorInfo, ReactNode } from 'react'
-import { logger } from '../../utils/logger'
-import { AlertCircle, RefreshCw } from 'lucide-react'
+import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { logger } from '../../utils/logger';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 
 export interface ComponentErrorBoundaryProps {
-  children: ReactNode
-  componentName?: string
-  fallback?: ReactNode
-  inline?: boolean
-  onError?: (error: Error, errorInfo: ErrorInfo) => void
+  children: ReactNode;
+  componentName?: string;
+  fallback?: ReactNode;
+  inline?: boolean;
+  onError?: (error: Error, errorInfo: ErrorInfo) => void;
 }
 
 export interface ComponentErrorBoundaryState {
-  hasError: boolean
-  error: Error | null
+  hasError: boolean;
+  error: Error | null;
 }
 
 export class ComponentErrorBoundary extends Component<
@@ -31,48 +31,53 @@ export class ComponentErrorBoundary extends Component<
   ComponentErrorBoundaryState
 > {
   constructor(props: ComponentErrorBoundaryProps) {
-    super(props)
+    super(props);
     this.state = {
       hasError: false,
-      error: null
-    }
+      error: null,
+    };
   }
 
-  static getDerivedStateFromError(error: Error): Partial<ComponentErrorBoundaryState> {
+  static getDerivedStateFromError(
+    error: Error
+  ): Partial<ComponentErrorBoundaryState> {
     return {
       hasError: true,
-      error
-    }
+      error,
+    };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    const { componentName, onError } = this.props
+    const { componentName, onError } = this.props;
 
     logger.error(`Component error in ${componentName || 'unknown component'}`, {
       error: error.toString(),
-      componentStack: errorInfo.componentStack?.split('\n').slice(0, 5).join('\n'),
-      componentName
-    })
+      componentStack: errorInfo.componentStack
+        ?.split('\n')
+        .slice(0, 5)
+        .join('\n'),
+      componentName,
+    });
 
     if (onError) {
-      onError(error, errorInfo)
+      onError(error, errorInfo);
     }
   }
 
   handleRetry = (): void => {
     this.setState({
       hasError: false,
-      error: null
-    })
-  }
+      error: null,
+    });
+  };
 
   render(): ReactNode {
-    const { hasError, error } = this.state
-    const { children, componentName, fallback, inline = false } = this.props
+    const { hasError, error } = this.state;
+    const { children, componentName, fallback, inline = false } = this.props;
 
     if (hasError) {
       if (fallback) {
-        return fallback
+        return fallback;
       }
 
       if (inline) {
@@ -87,7 +92,7 @@ export class ComponentErrorBoundary extends Component<
               Retry
             </button>
           </div>
-        )
+        );
       }
 
       return (
@@ -120,11 +125,11 @@ export class ComponentErrorBoundary extends Component<
             </div>
           </div>
         </div>
-      )
+      );
     }
 
-    return children
+    return children;
   }
 }
 
-export default ComponentErrorBoundary
+export default ComponentErrorBoundary;

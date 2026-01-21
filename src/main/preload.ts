@@ -3,42 +3,67 @@
  * Single-user desktop app - no complex security abstractions needed
  */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+import type { FindAllDuplicatesRequest } from '../contracts/dedup/duplicate-detection.contract';
 
-// Simple fallback logger for preload context
+// IPC Channel Security - Inlined for Electron sandbox compatibility
+const ALLOWED_CHANNEL_PREFIXES = [
+  'kg:', 'entity:', 'relation:', 'search:', 'contact:', 'contactsNative:',
+  'company:', 'organization:', 'workflow:', 'contact-workflow:', 'merge-workflow:',
+  'import-workflow:', 'bulk-import:', 'duplicate:', 'merge:', 'gmail:', 'linkedin:',
+  'public-linkedin:', 'mac-contacts:', 'macContacts:', 'analytics:', 'opik:', 'posthog:',
+  'settings:', 'user:', 'intelligence:', 'ai:', 'update:', 'version:', 'system:', 'app:',
+  'sync:', 'migration:', 'tag:', 'relationship:', 'data:', 'database:', 'connector:',
+  'note:', 'reminder:', 'enrichment:', 'keychain:',
+] as const;
+
+const ALLOWED_EXACT_CHANNELS = new Set<string>([
+  'enhance-contact', 'clear-model-cache', 'preload-log', 'start-sync',
+  'stop-sync', 'get-sync-status', 'services-ready', 'log', 'getAvailablePrompts',
+]);
+
+const VALID_EVENT_CHANNELS = new Set<string>([
+  'sync-progress', 'import-progress', 'services-ready', 'update-available',
+  'update-downloaded', 'download-progress', 'data-changed', 'linkedin:profileCandidates', 'kg:change',
+]);
+
+function isAllowedChannel(channel: string): boolean {
+  if (!channel || typeof channel !== 'string') return false;
+  if (ALLOWED_EXACT_CHANNELS.has(channel)) return true;
+  for (const prefix of ALLOWED_CHANNEL_PREFIXES) {
+    if (channel.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
+function isValidEventChannel(channel: string): boolean {
+  if (!channel || typeof channel !== 'string') return false;
+  return VALID_EVENT_CHANNELS.has(channel);
+}
+
+/* eslint-disable no-console */
 const log = {
-  error: (msg: string, args?: any) => {
-    if (args) {
-      // eslint-disable-next-line no-console
-      console.error(`[PRELOAD-ERROR] ${msg}`, args);
-    } else {
-      // eslint-disable-next-line no-console
-      console.error(`[PRELOAD-ERROR] ${msg}`);
-    }
-  },
-  warn: (msg: string, args?: any) => {
-    if (args) {
-      // eslint-disable-next-line no-console
-      console.warn(`[PRELOAD-WARN] ${msg}`, args);
-    } else {
-      // eslint-disable-next-line no-console
-      console.warn(`[PRELOAD-WARN] ${msg}`);
-    }
-  },
-  info: (msg: string, args?: any) => {
-    if (args) {
-      // eslint-disable-next-line no-console
-      console.info(`[PRELOAD-INFO] ${msg}`, args);
-    } else {
-      // eslint-disable-next-line no-console
-      console.info(`[PRELOAD-INFO] ${msg}`);
-    }
-  },
+  error: (msg: string, args?: any) => args ? console.error(`[PRELOAD-ERROR] ${msg}`, args) : console.error(`[PRELOAD-ERROR] ${msg}`),
+  warn: (msg: string, args?: any) => args ? console.warn(`[PRELOAD-WARN] ${msg}`, args) : console.warn(`[PRELOAD-WARN] ${msg}`),
+  info: (msg: string, args?: any) => args ? console.info(`[PRELOAD-INFO] ${msg}`, args) : console.info(`[PRELOAD-INFO] ${msg}`),
 };
+/* eslint-enable no-console */
 
 // Define nested APIs as separate constants for better contextBridge serialization
 const entityAPI = {
   create: (params: { type: string; data: any }) =>
     ipcRenderer.invoke('kg:entity:create', params),
+  createWithDuplicateCheck: (params: {
+    type: string;
+    data: any;
+    options?: {
+      userId?: string;
+      confidence?: number;
+      source?: string;
+      skipDuplicateCheck?: boolean;
+      similarityThreshold?: number;
+      maxDuplicates?: number;
+    };
+  }) => ipcRenderer.invoke('kg:entity:createWithDuplicateCheck', params),
   get: (params: { id: string }) => ipcRenderer.invoke('kg:entity:get', params),
   update: (params: { id: string; updates: any }) =>
     ipcRenderer.invoke('kg:entity:update', {
@@ -74,9 +99,9 @@ const relationAPI = {
     properties?: any;
   }) =>
     ipcRenderer.invoke('kg:relation:create', {
-      fromId: params.from,
-      toId: params.to,
-      type: params.type,
+      from_entity_id: params.from,
+      to_entity_id: params.to,
+      relation_type: params.type,
       properties: params.properties,
     }),
   get: (id: string) => ipcRenderer.invoke('kg:relation:get', { id }),
@@ -129,6 +154,21 @@ const searchAPI = {
 const workflowAPI = {
   createContact: (params: { data: any }) =>
     ipcRenderer.invoke('kg:workflow:createContact', params.data),
+  updateContact: (params: {
+    contactId: string;
+    contact_data?: Record<string, any>;
+    add_emails?: Array<{
+      address: string;
+      type?: string;
+      is_primary?: boolean;
+    }>;
+    remove_emails?: string[];
+    update_emails?: Array<{ id: string; is_primary?: boolean; type?: string }>;
+    add_phones?: Array<{ number: string; type?: string; is_primary?: boolean }>;
+    remove_phones?: string[];
+    update_phones?: Array<{ id: string; is_primary?: boolean; type?: string }>;
+    user_id?: string;
+  }) => ipcRenderer.invoke('kg:workflow:updateContact', params),
   mergeEntities: (params: {
     primaryEntityId: string;
     duplicateEntityIds: string[];
@@ -169,6 +209,157 @@ const userAPI = {
     ipcRenderer.invoke('kg:user:setPreference', { key, value }),
 };
 
+// Duplicate detection API (Feature: 002-dedup-merge-optimization)
+const duplicateAPI = {
+  findAll: (params?: {
+    entityType?: 'Contact' | 'Company';
+    similarityThreshold?: number;
+  }) => {
+    // Zod schema will apply defaults for missing fields in options
+    const payload = {
+      entity_type: params?.entityType ?? 'Contact',
+      options:
+        params?.similarityThreshold !== undefined
+          ? { threshold: params.similarityThreshold }
+          : undefined,
+    } as FindAllDuplicatesRequest;
+
+    return ipcRenderer.invoke('duplicate:find-all', payload);
+  },
+  findForEntity: (
+    entityId: string,
+    params?: { similarityThreshold?: number }
+  ) =>
+    ipcRenderer.invoke('duplicate:find-for-entity', {
+      entity_id: entityId,
+      options: params?.similarityThreshold
+        ? {
+            threshold: params.similarityThreshold,
+          }
+        : undefined,
+    }),
+  getGroups: (params?: {
+    filters?: {
+      status?: 'pending' | 'reviewed' | 'dismissed';
+      entity_type?: 'Contact' | 'Company';
+      confidence_min?: number;
+      confidence_max?: number;
+      batch_id?: string;
+    };
+    pagination?: {
+      limit?: number;
+      offset?: number;
+    };
+    include_members?: boolean;
+  }) => ipcRenderer.invoke('duplicate:get-groups', params || {}),
+  getGroup: (groupId: string) =>
+    ipcRenderer.invoke('duplicate:get-group', { group_id: groupId }),
+  createBatch: (params: { groupIds: string[]; batchName?: string }) =>
+    ipcRenderer.invoke('duplicate:create-batch', {
+      group_ids: params.groupIds,
+      batch_name: params.batchName,
+    }),
+  getBatchQueue: (batchId: string) =>
+    ipcRenderer.invoke('duplicate:get-batch-queue', { batch_id: batchId }),
+  markReviewed: (groupId: string, action: 'merge' | 'keep-separate') =>
+    ipcRenderer.invoke('duplicate:mark-reviewed', {
+      group_id: groupId,
+      decision: action === 'merge' ? 'merge' : 'skip',
+    }),
+  dismiss: (groupId: string) =>
+    ipcRenderer.invoke('duplicate:dismiss', { group_id: groupId }),
+};
+
+// Merge operations API (Feature: 002-dedup-merge-optimization)
+const mergeAPI = {
+  preview: (params: {
+    primaryEntityId: string;
+    duplicateEntityIds: string[];
+    fieldSelections?: Record<string, string>;
+  }) => ipcRenderer.invoke('merge:preview', params),
+  execute: (params: {
+    primaryEntityId: string;
+    duplicateEntityIds: string[];
+    fieldSelections: Record<string, string>;
+    createSnapshot?: boolean;
+  }) => ipcRenderer.invoke('merge:execute', params),
+  validate: (params: {
+    primaryEntityId: string;
+    duplicateEntityIds: string[];
+    fieldSelections: Record<string, string>;
+  }) => ipcRenderer.invoke('merge:validate', params),
+  undo: (mergeId: string) => ipcRenderer.invoke('merge:undo', { mergeId }),
+  canUndo: (mergeId: string) =>
+    ipcRenderer.invoke('merge:can-undo', { mergeId }),
+  getHistory: (params?: {
+    entityId?: string;
+    limit?: number;
+    offset?: number;
+  }) => ipcRenderer.invoke('merge:get-history', params || {}),
+  getRecent: (limit?: number) =>
+    ipcRenderer.invoke('merge:get-recent', { limit: limit || 10 }),
+  createSnapshot: (params: {
+    entityId: string;
+    metadata?: Record<string, any>;
+  }) => ipcRenderer.invoke('merge:create-snapshot', params),
+  getSnapshots: (entityId: string) =>
+    ipcRenderer.invoke('merge:get-snapshots', { entityId }),
+  restoreFromSnapshot: (snapshotId: string) =>
+    ipcRenderer.invoke('merge:restore-from-snapshot', { snapshotId }),
+
+  // Feature: 004-merge-field-selection - N-way merge with field selections
+  getCandidates: (groupId: string) =>
+    ipcRenderer.invoke('merge:get-candidates', { duplicate_group_id: groupId }),
+  executeWithSelections: (request: {
+    duplicate_group_id: string;
+    representative_entity_id: string;
+    duplicate_entity_ids: string[];
+    field_selections: {
+      first_name: string | null;
+      last_name: string | null;
+      company_id: string | null;
+      selected_email_ids: string[];
+      selected_phone_ids: string[];
+      selected_meeting_ids: string[];
+    };
+  }) => ipcRenderer.invoke('merge:execute-with-selections', request),
+  previewWithSelections: (request: {
+    duplicate_group_id: string;
+    field_selections: {
+      first_name: string | null;
+      last_name: string | null;
+      company_id: string | null;
+      selected_email_ids: string[];
+      selected_phone_ids: string[];
+      selected_meeting_ids: string[];
+    };
+  }) => ipcRenderer.invoke('merge:preview-with-selections', request),
+  validateSelections: (selections: {
+    first_name: string | null;
+    last_name: string | null;
+    company_id: string | null;
+    selected_email_ids: string[];
+    selected_phone_ids: string[];
+    selected_meeting_ids: string[];
+  }) => ipcRenderer.invoke('merge:validate-selections', { field_selections: selections }),
+};
+
+// Contact detail API (Feature: 006-contact-details-page)
+const contactDetailAPI = {
+  getDetail: (params: {
+    id: string;
+    includeEmployment?: boolean;
+    includeNotes?: boolean;
+  }) => ipcRenderer.invoke('contact:getDetail', params),
+  updateTags: (params: {
+    contactId: string;
+    tags: string[];
+    operation?: 'set' | 'add' | 'remove';
+  }) => ipcRenderer.invoke('contact:updateTags', params),
+  getAvailableTags: (params?: { search?: string; limit?: number }) =>
+    ipcRenderer.invoke('contact:getAvailableTags', params || {}),
+};
+
 // Version check API
 const versionAPI = {
   check: () => ipcRenderer.invoke('version:check'),
@@ -179,19 +370,8 @@ const versionAPI = {
 };
 
 // Simplified event validation without dictionary or array methods
-const isValidEvent = (channel: string): boolean => {
-  return (
-    channel === 'sync-progress' ||
-    channel === 'import-progress' ||
-    channel === 'services-ready' ||
-    channel === 'update-available' ||
-    channel === 'update-downloaded' ||
-    channel === 'download-progress' ||
-    channel === 'data-changed' ||
-    channel === 'linkedin:profileCandidates' ||
-    channel === 'kg:change'
-  ); // Added for Knowledge Graph real-time updates
-};
+// Security validation functions are imported from ../preload/security
+// This ensures a single source of truth for IPC channel whitelists
 
 const systemAPI = {
   isServicesReady: () => ipcRenderer.invoke('kg:system:isReady'),
@@ -199,11 +379,33 @@ const systemAPI = {
     ipcRenderer.invoke('kg:system:operation', { action, data }),
 };
 
+/**
+ * Secured invoke API with channel whitelist validation
+ * Prevents arbitrary IPC channel access from renderer code
+ */
 const invokeAPI = {
-  invoke: (channel: string, params?: any) =>
-    ipcRenderer.invoke(channel, params),
-  query: (operation: string, params?: any) =>
-    ipcRenderer.invoke(operation, params),
+  invoke: (channel: string, params?: any): Promise<any> => {
+    if (!isAllowedChannel(channel)) {
+      log.error(`Blocked IPC invoke to non-whitelisted channel: ${channel}`);
+      return Promise.reject(
+        new Error(
+          `IPC channel "${channel}" is not allowed. Contact support if this is a legitimate channel.`
+        )
+      );
+    }
+    return ipcRenderer.invoke(channel, params);
+  },
+  query: (operation: string, params?: any): Promise<any> => {
+    if (!isAllowedChannel(operation)) {
+      log.error(`Blocked IPC query to non-whitelisted channel: ${operation}`);
+      return Promise.reject(
+        new Error(
+          `IPC channel "${operation}" is not allowed. Contact support if this is a legitimate channel.`
+        )
+      );
+    }
+    return ipcRenderer.invoke(operation, params);
+  },
 };
 
 const listenerRegistry = new Map<
@@ -213,7 +415,7 @@ const listenerRegistry = new Map<
 
 const eventAPI = {
   on: (channel: string, callback: (arg?: any) => void) => {
-    if (isValidEvent(channel)) {
+    if (isValidEventChannel(channel)) {
       const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
 
       let channelListeners = listenerRegistry.get(channel);
@@ -262,14 +464,10 @@ const eventAPI = {
       ipcRenderer.removeAllListeners(channel);
       listenerRegistry.delete(channel);
     } else {
-      ipcRenderer.removeAllListeners('sync-progress');
-      ipcRenderer.removeAllListeners('import-progress');
-      ipcRenderer.removeAllListeners('services-ready');
-      ipcRenderer.removeAllListeners('update-available');
-      ipcRenderer.removeAllListeners('update-downloaded');
-      ipcRenderer.removeAllListeners('download-progress');
-      ipcRenderer.removeAllListeners('data-changed');
-      ipcRenderer.removeAllListeners('linkedin:profileCandidates');
+      // Remove all listeners for valid event channels (from single source of truth)
+      for (const eventChannel of VALID_EVENT_CHANNELS) {
+        ipcRenderer.removeAllListeners(eventChannel);
+      }
       listenerRegistry.clear();
     }
   },
@@ -288,6 +486,9 @@ contextBridge.exposeInMainWorld('kg', {
   intelligence: intelligenceAPI,
   settings: settingsAPI,
   user: userAPI,
+  duplicate: duplicateAPI, // Feature: 002-dedup-merge-optimization
+  merge: mergeAPI, // Feature: 002-dedup-merge-optimization
+  contact: contactDetailAPI, // Feature: 006-contact-details-page
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

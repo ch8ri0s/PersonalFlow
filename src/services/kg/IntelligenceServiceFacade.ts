@@ -51,6 +51,7 @@ export class IntelligenceServiceFacade extends BaseService {
   private duplicationIntelligenceService: DuplicationIntelligenceService;
   private insightsService: InsightsService;
 
+  // eslint-disable-next-line max-params
   constructor(
     db: DatabaseService,
     private entityService: any, // Will be injected
@@ -63,20 +64,15 @@ export class IntelligenceServiceFacade extends BaseService {
     super('IntelligenceService', db);
 
     // Initialize specialized services with AI provider
-    this.embeddingService = new EmbeddingService(
-      db,
-      entityService,
-      aiProvider
-    );
+    this.embeddingService = new EmbeddingService(db, entityService, aiProvider);
 
-    this.entityExtractionService = new EntityExtractionService(
-      db,
+    this.entityExtractionService = new EntityExtractionService(db, {
       entityService,
       relationshipService,
       aiProvider,
       htmlParserService,
-      validatorService
-    );
+      validatorService,
+    });
 
     this.relationshipInferenceService = new RelationshipInferenceService(
       db,
@@ -91,7 +87,11 @@ export class IntelligenceServiceFacade extends BaseService {
       aiProvider
     );
 
-    this.insightsService = new InsightsService(db, entityService, searchService);
+    this.insightsService = new InsightsService(
+      db,
+      entityService,
+      searchService
+    );
   }
 
   protected async initializeService(): Promise<void> {

@@ -1,6 +1,18 @@
-import React from 'react';
-import { Card, CardContent, Button } from '../../ui';
-import { FileText, Plus } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Card,
+  CardContent,
+  Button,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../ui';
+import { FileText, Plus, Trash2 } from 'lucide-react';
 
 interface Note {
   id: string;
@@ -26,12 +38,37 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
   notes,
   isLoadingNotes,
   onOpenAddNoteDialog,
+  onNoteDeleted,
   t,
 }) => {
+  // Delete confirmation dialog state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
+
+  const handleDeleteClick = (note: Note) => {
+    setNoteToDelete(note);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = () => {
+    if (noteToDelete) {
+      onNoteDeleted(noteToDelete.id);
+    }
+    setDeleteDialogOpen(false);
+    setNoteToDelete(null);
+  };
+
+  const handleDeleteCancel = () => {
+    setDeleteDialogOpen(false);
+    setNoteToDelete(null);
+  };
+
   if (isLoadingNotes) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-muted-foreground">{t('contacts.loadingNotes')}</div>
+        <div className="text-muted-foreground">
+          {t('contacts.loadingNotes')}
+        </div>
       </div>
     );
   }
@@ -64,15 +101,53 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
       </div>
 
       {notes.map((note) => (
-        <Card key={note.id}>
+        <Card key={note.id} data-testid={`note-card-${note.id}`}>
           <CardContent className="p-4">
-            <p className="text-sm whitespace-pre-wrap">{note.content}</p>
-            <p className="text-xs text-muted-foreground mt-2">
-              {new Date(note.created_at).toLocaleDateString()}
-            </p>
+            <div className="flex justify-between items-start gap-2">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm whitespace-pre-wrap">{note.content}</p>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {new Date(note.created_at).toLocaleDateString()}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive flex-shrink-0"
+                onClick={() => handleDeleteClick(note)}
+                aria-label={t('contacts.deleteNote')}
+                data-testid={`note-delete-button-${note.id}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
           </CardContent>
         </Card>
       ))}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent data-testid="note-delete-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('contacts.deleteNoteTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('contacts.deleteNoteConfirmation')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleDeleteCancel} data-testid="note-delete-cancel">
+              {t('common.cancel')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteConfirm}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="note-delete-confirm"
+            >
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

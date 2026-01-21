@@ -15,7 +15,21 @@ export default defineConfig({
      * Maximum time expect() should wait for the condition to be met
      */
     timeout: 10000, // Increased for slower CI environments
+
+    /* Visual regression comparison settings */
+    toHaveScreenshot: {
+      threshold: 0.1, // Allow 10% pixel difference for anti-aliasing
+      maxDiffPixelRatio: 0.01, // Allow 1% of pixels to differ
+      animations: 'disabled', // Disable animations for consistent screenshots
+    },
+    toMatchSnapshot: {
+      threshold: 0.1,
+    },
   },
+
+  /* Snapshot directory for visual regression baselines */
+  snapshotDir: './tests/e2e/visual-baselines',
+  snapshotPathTemplate: '{snapshotDir}/{testFileDir}/{testFileName}-{arg}{ext}',
 
   /* Run tests in files in parallel */
   fullyParallel: false, // Electron apps need sequential execution
@@ -66,7 +80,7 @@ export default defineConfig({
         // Electron-specific configuration
         // electronApplication.launch() configuration is in test files
       },
-      testMatch: /.*\.electron\.spec\.ts/,
+      testMatch: /.*\.electron\.(spec|test)\.ts/,
     },
 
     // Uncomment to add web browser testing
@@ -97,7 +111,7 @@ export default defineConfig({
   // globalTeardown: './tests/e2e/global-teardown.ts',
 
   /* Test match patterns */
-  testMatch: '**/*.electron.spec.ts',
+  testMatch: ['**/*.electron.spec.ts', '**/*.electron.test.ts'],
 
   /* Test ignore patterns */
   testIgnore: ['**/node_modules/**', '**/dist/**', '**/dist-electron/**'],

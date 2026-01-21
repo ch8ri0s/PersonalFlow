@@ -1,6 +1,27 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Separator, Progress, ScrollArea } from '../ui';
-import { Calendar, Clock, Mail, Phone, Coffee, Users, MessageCircle, Briefcase, ArrowUpRight, Filter, Download } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Button,
+  Badge,
+  Separator,
+  Progress,
+  ScrollArea,
+} from '../ui';
+import {
+  Calendar,
+  Clock,
+  Mail,
+  Phone,
+  Coffee,
+  Users,
+  MessageCircle,
+  ArrowUpRight,
+  Filter,
+  Download,
+} from 'lucide-react';
 import { logger } from '../../utils/logger';
 
 /**
@@ -62,7 +83,9 @@ interface RelationshipTimelineComponentProps {
   onTimelineUpdate?: () => void;
 }
 
-export const RelationshipTimelineComponent: React.FC<RelationshipTimelineComponentProps> = ({
+export const RelationshipTimelineComponent: React.FC<
+  RelationshipTimelineComponentProps
+> = ({
   contactId,
   startDate,
   endDate,
@@ -70,12 +93,12 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
   className,
   height = 500,
   onInteractionClick,
-  onTimelineUpdate,
+  onTimelineUpdate: _onTimelineUpdate,
 }) => {
   const [timelineData, setTimelineData] = useState<TimelineData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedTypes, setSelectedTypes] = useState<string[]>(
+  const [selectedTypes] = useState<string[]>(
     interactionTypes || ['email', 'call', 'meeting', 'message']
   );
 
@@ -84,7 +107,7 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
     try {
       setLoading(true);
       setError(null);
-      
+
       logger.info('Fetching interaction timeline', {
         contactId,
         startDate,
@@ -93,12 +116,15 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
       });
 
       // Call the relationship intelligence IPC handler
-      const result = await window.kg.invoke('relationship:getInteractionTimeline', {
-        contactId,
-        startDate,
-        endDate,
-        interactionTypes: selectedTypes,
-      });
+      const result = await window.kg.invoke(
+        'relationship:getInteractionTimeline',
+        {
+          contactId,
+          startDate,
+          endDate,
+          interactionTypes: selectedTypes,
+        }
+      );
 
       if (result.success) {
         setTimelineData(result.data);
@@ -123,7 +149,7 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
     if (!timelineData) return {};
 
     const groups: Record<string, InteractionEvent[]> = {};
-    
+
     timelineData.interactions.forEach((interaction) => {
       const date = new Date(interaction.date).toDateString();
       if (!groups[date]) {
@@ -135,12 +161,15 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
     // Sort groups by date (most recent first)
     return Object.keys(groups)
       .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())
-      .reduce((sorted, date) => {
-        sorted[date] = groups[date].sort((a, b) => 
-          new Date(b.date).getTime() - new Date(a.date).getTime()
-        );
-        return sorted;
-      }, {} as Record<string, InteractionEvent[]>);
+      .reduce(
+        (sorted, date) => {
+          sorted[date] = groups[date].sort(
+            (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+          );
+          return sorted;
+        },
+        {} as Record<string, InteractionEvent[]>
+      );
   }, [timelineData]);
 
   // Get icon for interaction type
@@ -201,7 +230,7 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
     const eventDate = new Date(date);
     const diffMs = now.getTime() - eventDate.getTime();
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-    
+
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Yesterday';
     if (diffDays < 7) return `${diffDays} days ago`;
@@ -287,24 +316,35 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
               <div className="text-2xl font-bold text-blue-600">
                 {timelineData.summary.totalInteractions}
               </div>
-              <div className="text-sm text-muted-foreground">Total Interactions</div>
+              <div className="text-sm text-muted-foreground">
+                Total Interactions
+              </div>
             </div>
-            
+
             <div className="text-center p-3 bg-muted/50 rounded-lg">
               <div className="text-2xl font-bold text-purple-600">
                 {timelineData.summary.averageGapDays}
               </div>
-              <div className="text-sm text-muted-foreground">Avg Days Between</div>
+              <div className="text-sm text-muted-foreground">
+                Avg Days Between
+              </div>
             </div>
 
             <div className="text-center p-3 bg-muted/50 rounded-lg">
-              <div className={`text-2xl font-bold ${
-                timelineData.summary.trendDirection === 'increasing' ? 'text-green-600' :
-                timelineData.summary.trendDirection === 'decreasing' ? 'text-red-600' :
-                'text-gray-600'
-              }`}>
-                {timelineData.summary.trendDirection === 'increasing' ? '↗' :
-                 timelineData.summary.trendDirection === 'decreasing' ? '↘' : '→'}
+              <div
+                className={`text-2xl font-bold ${
+                  timelineData.summary.trendDirection === 'increasing'
+                    ? 'text-green-600'
+                    : timelineData.summary.trendDirection === 'decreasing'
+                      ? 'text-red-600'
+                      : 'text-gray-600'
+                }`}
+              >
+                {timelineData.summary.trendDirection === 'increasing'
+                  ? '↗'
+                  : timelineData.summary.trendDirection === 'decreasing'
+                    ? '↘'
+                    : '→'}
               </div>
               <div className="text-sm text-muted-foreground">Trend</div>
             </div>
@@ -313,7 +353,9 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
               <div className="text-2xl font-bold text-amber-600">
                 {Object.keys(timelineData.summary.frequencyByType).length}
               </div>
-              <div className="text-sm text-muted-foreground">Interaction Types</div>
+              <div className="text-sm text-muted-foreground">
+                Interaction Types
+              </div>
             </div>
           </div>
         )}
@@ -324,123 +366,156 @@ export const RelationshipTimelineComponent: React.FC<RelationshipTimelineCompone
           {Object.keys(groupedInteractions).length === 0 ? (
             <div className="text-center py-12">
               <Clock className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-medium mb-2">No interactions found</h3>
+              <h3 className="text-lg font-medium mb-2">
+                No interactions found
+              </h3>
               <p className="text-muted-foreground">
                 Try adjusting your filters or date range to see more results.
               </p>
             </div>
           ) : (
             <div className="space-y-6">
-              {Object.entries(groupedInteractions).map(([date, interactions]) => (
-                <div key={date} className="relative">
-                  {/* Date Header */}
-                  <div className="flex items-center gap-4 mb-4">
-                    <Badge variant="outline" className="shrink-0">
-                      {getRelativeTime(date)}
-                    </Badge>
-                    <div className="text-sm text-muted-foreground">
-                      {new Date(date).toLocaleDateString('en-US', {
-                        weekday: 'long',
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
-                      })}
-                    </div>
-                    <Separator className="flex-1" />
-                  </div>
-
-                  {/* Interactions for this date */}
-                  <div className="space-y-4 ml-4">
-                    {interactions.map((interaction, index) => (
-                      <div
-                        key={interaction.id}
-                        className="relative flex gap-4 p-4 border rounded-lg hover:bg-muted/50 cursor-pointer transition-colors"
-                        onClick={() => onInteractionClick?.(interaction)}
-                      >
-                        {/* Timeline line */}
-                        {index < interactions.length - 1 && (
-                          <div className="absolute left-6 top-12 bottom-0 w-px bg-border" />
-                        )}
-
-                        {/* Icon */}
-                        <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${getTypeColor(interaction.type)}`}>
-                          {getInteractionIcon(interaction.type)}
-                        </div>
-
-                        {/* Content */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between mb-2">
-                            <div className="flex-1">
-                              <h4 className="font-medium text-sm leading-tight">
-                                {interaction.title}
-                              </h4>
-                              {interaction.description && (
-                                <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                                  {interaction.description}
-                                </p>
-                              )}
-                            </div>
-                            
-                            <div className="flex items-center gap-2 ml-4">
-                              {interaction.metadata?.importance && (
-                                <Badge
-                                  variant="secondary"
-                                  className={
-                                    interaction.metadata.importance === 'high' ? 'bg-red-100 text-red-800' :
-                                    interaction.metadata.importance === 'medium' ? 'bg-amber-100 text-amber-800' :
-                                    'bg-green-100 text-green-800'
-                                  }
-                                >
-                                  {interaction.metadata.importance}
-                                </Badge>
-                              )}
-                              <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
-                            </div>
-                          </div>
-
-                          {/* Metadata */}
-                          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                            <span>{new Date(interaction.date).toLocaleTimeString('en-US', { 
-                              hour: '2-digit', 
-                              minute: '2-digit' 
-                            })}</span>
-                            
-                            {interaction.duration && (
-                              <span>{formatDuration(interaction.duration)}</span>
-                            )}
-                            
-                            {interaction.participants.length > 1 && (
-                              <span>{interaction.participants.length} participants</span>
-                            )}
-
-                            {interaction.metadata?.sentiment && (
-                              <span className={getSentimentColor(interaction.metadata.sentiment)}>
-                                {interaction.metadata.sentiment}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Tags */}
-                          {interaction.metadata?.tags && interaction.metadata.tags.length > 0 && (
-                            <div className="flex gap-1 mt-2">
-                              {interaction.metadata.tags.slice(0, 3).map((tag) => (
-                                <Badge key={tag} variant="secondary" className="text-xs">
-                                  {tag}
-                                </Badge>
-                              ))}
-                              {interaction.metadata.tags.length > 3 && (
-                                <Badge variant="secondary" className="text-xs">
-                                  +{interaction.metadata.tags.length - 3} more
-                                </Badge>
-                              )}
-                            </div>
-                          )}
-                        </div>
+              {Object.entries(groupedInteractions).map(
+                ([date, interactions]) => (
+                  <div key={date} className="relative">
+                    {/* Date Header */}
+                    <div className="flex items-center gap-4 mb-4">
+                      <Badge variant="outline" className="shrink-0">
+                        {getRelativeTime(date)}
+                      </Badge>
+                      <div className="text-sm text-muted-foreground">
+                        {new Date(date).toLocaleDateString('en-US', {
+                          weekday: 'long',
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric',
+                        })}
                       </div>
-                    ))}
+                      <Separator className="flex-1" />
+                    </div>
+
+                    {/* Interactions for this date */}
+                    <div className="space-y-4 ml-4">
+                      {interactions.map((interaction, index) => (
+                        <div
+                          key={interaction.id}
+                          className="relative flex gap-4 p-4 border rounded-lg hover:bg-muted/50 cursor-pointer transition-colors"
+                          onClick={() => onInteractionClick?.(interaction)}
+                        >
+                          {/* Timeline line */}
+                          {index < interactions.length - 1 && (
+                            <div className="absolute left-6 top-12 bottom-0 w-px bg-border" />
+                          )}
+
+                          {/* Icon */}
+                          <div
+                            className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${getTypeColor(interaction.type)}`}
+                          >
+                            {getInteractionIcon(interaction.type)}
+                          </div>
+
+                          {/* Content */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-start justify-between mb-2">
+                              <div className="flex-1">
+                                <h4 className="font-medium text-sm leading-tight">
+                                  {interaction.title}
+                                </h4>
+                                {interaction.description && (
+                                  <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                                    {interaction.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2 ml-4">
+                                {interaction.metadata?.importance && (
+                                  <Badge
+                                    variant="secondary"
+                                    className={
+                                      interaction.metadata.importance === 'high'
+                                        ? 'bg-red-100 text-red-800'
+                                        : interaction.metadata.importance ===
+                                            'medium'
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-green-100 text-green-800'
+                                    }
+                                  >
+                                    {interaction.metadata.importance}
+                                  </Badge>
+                                )}
+                                <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
+                              </div>
+                            </div>
+
+                            {/* Metadata */}
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                              <span>
+                                {new Date(interaction.date).toLocaleTimeString(
+                                  'en-US',
+                                  {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  }
+                                )}
+                              </span>
+
+                              {interaction.duration && (
+                                <span>
+                                  {formatDuration(interaction.duration)}
+                                </span>
+                              )}
+
+                              {interaction.participants.length > 1 && (
+                                <span>
+                                  {interaction.participants.length} participants
+                                </span>
+                              )}
+
+                              {interaction.metadata?.sentiment && (
+                                <span
+                                  className={getSentimentColor(
+                                    interaction.metadata.sentiment
+                                  )}
+                                >
+                                  {interaction.metadata.sentiment}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Tags */}
+                            {interaction.metadata?.tags &&
+                              interaction.metadata.tags.length > 0 && (
+                                <div className="flex gap-1 mt-2">
+                                  {interaction.metadata.tags
+                                    .slice(0, 3)
+                                    .map((tag) => (
+                                      <Badge
+                                        key={tag}
+                                        variant="secondary"
+                                        className="text-xs"
+                                      >
+                                        {tag}
+                                      </Badge>
+                                    ))}
+                                  {interaction.metadata.tags.length > 3 && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-xs"
+                                    >
+                                      +{interaction.metadata.tags.length - 3}{' '}
+                                      more
+                                    </Badge>
+                                  )}
+                                </div>
+                              )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              )}
             </div>
           )}
         </ScrollArea>

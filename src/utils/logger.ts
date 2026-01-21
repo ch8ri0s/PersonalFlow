@@ -4,7 +4,12 @@
  *
  * Migration: All logging now uses electron-log for better reliability and features
  */
-import { logger as electronLogger, logError as electronLogError, logWarning as electronLogWarning, logDebug as electronLogDebug } from './electronLogger';
+import {
+  logger as electronLogger,
+  logError as electronLogError,
+  logWarning as electronLogWarning,
+  logDebug as electronLogDebug,
+} from './electronLogger';
 
 // Re-export the electron-log based logger as the default logger
 export const logger = electronLogger;

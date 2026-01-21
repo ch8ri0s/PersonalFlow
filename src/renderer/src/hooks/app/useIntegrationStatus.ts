@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
-import { useToast } from '../useToast';
+import { useToast } from './useToast';
 
 export interface IntegrationStatus {
   connected: boolean;
@@ -22,7 +22,7 @@ interface UseIntegrationStatusReturn {
  * Hook for managing integration statuses
  * Handles OAuth connections, disconnections, and status management for integrations
  */
-// eslint-disable-next-line max-lines-per-function -- Integration hook requires multiple service-specific handlers
+
 export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const [gmailStatus, setGmailStatus] = useState<IntegrationStatus | null>(
     null
@@ -107,7 +107,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   }, [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus]);
 
   // Service-specific OAuth flows require conditionals
-  /* eslint-disable complexity, sonarjs/cognitive-complexity */
+
   const connectIntegration = useCallback(
     async (serviceId: string) => {
       try {
@@ -140,10 +140,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           logger.info('[Frontend] Apple Contacts permission result received:', {
             hasResult: !!result,
             success: result?.success,
-            hasData: !!(result?.data),
+            hasData: !!result?.data,
             data: result?.data,
             error: result?.error,
-            fullResult: JSON.stringify(result)
+            fullResult: JSON.stringify(result),
           });
         } else {
           result = await window.kg.invoke(`${serviceId}:connect`, {});
@@ -177,7 +177,6 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     },
     [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast]
   );
-  /* eslint-enable complexity, sonarjs/cognitive-complexity */
 
   const disconnectIntegration = useCallback(
     async (serviceId: string) => {

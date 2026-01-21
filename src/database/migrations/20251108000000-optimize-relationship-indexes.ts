@@ -18,10 +18,17 @@ import type Database from 'better-sqlite3-multiple-ciphers';
  *
  * Migration: 20251108000000-optimize-relationship-indexes
  * Created: 2025-11-08
+ *
+ * SCHEMA NOTES:
+ * - entities table has: id, type, name, properties, is_current, valid_from, valid_to, deleted_at, ...
+ * - relations table has: id, from_entity_id, to_entity_id, relation_type, properties, confidence, deleted_at, ...
+ * - relations table does NOT have: is_current, valid_from, valid_to
  */
 
 export async function up(db: Database.Database): Promise<void> {
-  console.log('Adding optimized indexes for RelationshipService performance...');
+  console.log(
+    'Adding optimized indexes for RelationshipService performance...'
+  );
 
   // ==========================================
   // CRITICAL INDEXES FOR VALIDATION QUERIES
@@ -38,11 +45,11 @@ export async function up(db: Database.Database): Promise<void> {
   `);
 
   // 2. Relationship validation queries (cardinality checks, duplicate detection)
-  // Optimizes: SELECT * FROM relations WHERE from_entity_id = ? AND relation_type = ? AND is_current = 1
+  // Optimizes: SELECT * FROM relations WHERE from_entity_id = ? AND relation_type = ? AND deleted_at IS NULL
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_validation
-    ON relations(from_entity_id, relation_type, is_current, deleted_at)
-    WHERE is_current = 1 AND deleted_at IS NULL
+    ON relations(from_entity_id, relation_type, deleted_at)
+    WHERE deleted_at IS NULL
   `);
 
   // ==========================================
@@ -55,16 +62,16 @@ export async function up(db: Database.Database): Promise<void> {
   // Optimizes: GROUP BY queries on relation_type
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_stats_outgoing
-    ON relations(from_entity_id, relation_type, is_current, deleted_at)
-    WHERE is_current = 1 AND deleted_at IS NULL
+    ON relations(from_entity_id, relation_type, deleted_at)
+    WHERE deleted_at IS NULL
   `);
 
   // 4. Incoming relationship counts
   // Optimizes: COUNT queries for incoming relationships
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_stats_incoming
-    ON relations(to_entity_id, is_current, deleted_at)
-    WHERE is_current = 1 AND deleted_at IS NULL
+    ON relations(to_entity_id, deleted_at)
+    WHERE deleted_at IS NULL
   `);
 
   // ==========================================
@@ -78,7 +85,7 @@ export async function up(db: Database.Database): Promise<void> {
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_relations_unique_active
     ON relations(from_entity_id, to_entity_id, relation_type)
-    WHERE is_current = 1 AND deleted_at IS NULL
+    WHERE deleted_at IS NULL
   `);
 
   // ==========================================
@@ -91,16 +98,16 @@ export async function up(db: Database.Database): Promise<void> {
   // Optimizes: Complex JOINs in findCommonConnections
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_bidirectional
-    ON relations(to_entity_id, from_entity_id, relation_type, is_current)
-    WHERE is_current = 1 AND deleted_at IS NULL
+    ON relations(to_entity_id, from_entity_id, relation_type)
+    WHERE deleted_at IS NULL
   `);
 
   // 7. Temporal relationship queries (works_at history, etc.)
-  // Optimizes: Queries with valid_from/valid_to filters
+  // Uses created_at for temporal ordering since relations doesn't have valid_from/valid_to
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_temporal
-    ON relations(from_entity_id, valid_from, valid_to, is_current)
-    WHERE is_current = 1
+    ON relations(from_entity_id, created_at)
+    WHERE deleted_at IS NULL
   `);
 
   // ==========================================
@@ -113,8 +120,8 @@ export async function up(db: Database.Database): Promise<void> {
   // Composite index on both entity references for efficient lookups
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_all_entities
-    ON relations(from_entity_id, to_entity_id, is_current, deleted_at)
-    WHERE is_current = 1 AND deleted_at IS NULL
+    ON relations(from_entity_id, to_entity_id, deleted_at)
+    WHERE deleted_at IS NULL
   `);
 
   // ==========================================
@@ -128,15 +135,15 @@ export async function up(db: Database.Database): Promise<void> {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_email_primary
     ON relations(from_entity_id, json_extract(properties, '$.is_primary'))
-    WHERE relation_type = 'has_email' AND is_current = 1 AND deleted_at IS NULL
+    WHERE relation_type = 'has_email' AND deleted_at IS NULL
   `);
 
-  // 10. Extract and index is_current from works_at relationships
+  // 10. Extract and index is_current from works_at relationships (property, not column)
   // Optimizes: Finding current employment quickly
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_relations_employment_current
     ON relations(from_entity_id, json_extract(properties, '$.is_current'))
-    WHERE relation_type = 'works_at' AND is_current = 1 AND deleted_at IS NULL
+    WHERE relation_type = 'works_at' AND deleted_at IS NULL
   `);
 
   // ==========================================
@@ -157,7 +164,7 @@ export async function up(db: Database.Database): Promise<void> {
       confidence,
       created_at
     )
-    WHERE is_current = 1 AND deleted_at IS NULL
+    WHERE deleted_at IS NULL
   `);
 
   // ==========================================
@@ -178,13 +185,17 @@ export async function up(db: Database.Database): Promise<void> {
 
   console.log('  - Verifying index creation...');
 
-  const indexes = db.prepare(`
+  const indexes = db
+    .prepare(
+      `
     SELECT name FROM sqlite_master
     WHERE type = 'index'
       AND tbl_name IN ('entities', 'relations')
       AND name LIKE 'idx_%'
     ORDER BY name
-  `).all() as Array<{ name: string }>;
+  `
+    )
+    .all() as Array<{ name: string }>;
 
   console.log(`  ✓ Created/verified ${indexes.length} indexes`);
 
@@ -215,7 +226,7 @@ export async function down(db: Database.Database): Promise<void> {
     'idx_relations_all_entities',
     'idx_relations_email_primary',
     'idx_relations_employment_current',
-    'idx_relations_covering_full'
+    'idx_relations_covering_full',
   ];
 
   for (const indexName of indexesToDrop) {

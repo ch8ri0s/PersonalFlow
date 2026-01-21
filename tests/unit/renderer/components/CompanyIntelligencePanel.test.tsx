@@ -250,7 +250,7 @@ const {
   };
 });
 
-vi.mock('../../../../src/renderer/src/hooks/useCompanyIntelligence', () => ({
+vi.mock('../../../../src/renderer/src/hooks/domain/useCompanyIntelligence', () => ({
   useCompanyIntelligence: mockUseCompanyIntelligence,
 }));
 

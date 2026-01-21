@@ -33,7 +33,7 @@ export function useStartupOptimization() {
       }, delay);
       return () => clearTimeout(timer);
     },
-    
+
     deferredAsyncAction: (action: () => Promise<void>, delay: number = 200) => {
       const timer = setTimeout(async () => {
         try {
@@ -43,6 +43,6 @@ export function useStartupOptimization() {
         }
       }, delay);
       return () => clearTimeout(timer);
-    }
+    },
   };
 }

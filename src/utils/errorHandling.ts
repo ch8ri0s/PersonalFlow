@@ -34,21 +34,22 @@ export async function withServiceErrorHandling<T>(
     const result = await operation();
     return { success: true, data: result };
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
+
     logger.error(`Failed to ${context.operation}`, {
       error: errorMessage,
       service: context.service,
       userId: context.userId,
       additionalData: context.additionalData,
-      stack: error instanceof Error ? error.stack : undefined
+      stack: error instanceof Error ? error.stack : undefined,
     });
 
     return {
       success: false,
       error: errorMessage,
       code: getErrorCode(error),
-      data: fallbackValue
+      data: fallbackValue,
     };
   }
 }
@@ -65,21 +66,22 @@ export function withSyncErrorHandling<T>(
     const result = operation();
     return { success: true, data: result };
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
+
     logger.error(`Failed to ${context.operation}`, {
       error: errorMessage,
       service: context.service,
       userId: context.userId,
       additionalData: context.additionalData,
-      stack: error instanceof Error ? error.stack : undefined
+      stack: error instanceof Error ? error.stack : undefined,
     });
 
     return {
       success: false,
       error: errorMessage,
       code: getErrorCode(error),
-      data: fallbackValue
+      data: fallbackValue,
     };
   }
 }
@@ -93,49 +95,50 @@ export async function withDatabaseErrorHandling<T>(
   retries: number = 0
 ): Promise<ServiceResult<T>> {
   let lastError: any;
-  
+
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const result = await operation();
       if (attempt > 0) {
         logger.info(`Database operation succeeded on retry ${attempt}`, {
           operation: context.operation,
-          service: context.service
+          service: context.service,
         });
       }
       return { success: true, data: result };
     } catch (error) {
       lastError = error;
-      
+
       if (attempt < retries && isDatabaseRetryableError(error)) {
         const delay = Math.pow(2, attempt) * 1000; // Exponential backoff
         logger.warn(`Database operation failed, retrying in ${delay}ms`, {
           operation: context.operation,
           attempt: attempt + 1,
           maxRetries: retries,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
-        await new Promise(resolve => setTimeout(resolve, delay));
+        await new Promise((resolve) => setTimeout(resolve, delay));
         continue;
       }
-      
+
       break;
     }
   }
-  
-  const errorMessage = lastError instanceof Error ? lastError.message : 'Unknown database error';
-  
+
+  const errorMessage =
+    lastError instanceof Error ? lastError.message : 'Unknown database error';
+
   logger.error(`Database operation failed after ${retries + 1} attempts`, {
     operation: context.operation,
     service: context.service,
     error: errorMessage,
-    stack: lastError instanceof Error ? lastError.stack : undefined
+    stack: lastError instanceof Error ? lastError.stack : undefined,
   });
 
   return {
     success: false,
     error: errorMessage,
-    code: getErrorCode(lastError)
+    code: getErrorCode(lastError),
   };
 }
 
@@ -152,7 +155,7 @@ export async function withApiErrorHandling<T>(
     return { success: true, data: result };
   } catch (error) {
     const errorDetails = categorizeApiError(error, apiName);
-    
+
     logger.error(`API call failed: ${apiName}`, {
       operation: context.operation,
       service: context.service,
@@ -160,13 +163,13 @@ export async function withApiErrorHandling<T>(
       errorType: errorDetails.type,
       errorMessage: errorDetails.message,
       statusCode: errorDetails.statusCode,
-      retryable: errorDetails.retryable
+      retryable: errorDetails.retryable,
     });
 
     return {
       success: false,
       error: errorDetails.message,
-      code: errorDetails.statusCode
+      code: errorDetails.statusCode,
     };
   }
 }
@@ -182,12 +185,13 @@ export function withComponentErrorHandling<T>(
   try {
     return operation();
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
+
     logger.error(`Component error in ${componentName}`, {
       error: errorMessage,
       component: componentName,
-      stack: error instanceof Error ? error.stack : undefined
+      stack: error instanceof Error ? error.stack : undefined,
     });
 
     // In development, re-throw to trigger error boundaries
@@ -210,18 +214,19 @@ export function withValidationErrorHandling<T>(
     const result = operation();
     return { success: true, data: result };
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Validation failed';
-    
+    const errorMessage =
+      error instanceof Error ? error.message : 'Validation failed';
+
     logger.warn(`Validation failed: ${context.operation}`, {
       error: errorMessage,
       service: context.service,
-      additionalData: context.additionalData
+      additionalData: context.additionalData,
     });
 
     return {
       success: false,
       error: errorMessage,
-      code: 400 // Bad Request
+      code: 400, // Bad Request
     };
   }
 }
@@ -247,11 +252,11 @@ function isDatabaseRetryableError(error: any): boolean {
     'SQLITE_LOCKED',
     'ECONNRESET',
     'ETIMEDOUT',
-    'ENOTFOUND'
+    'ENOTFOUND',
   ];
-  
+
   const errorMessage = error instanceof Error ? error.message : String(error);
-  return retryableErrors.some(retryableError => 
+  return retryableErrors.some((retryableError) =>
     errorMessage.includes(retryableError)
   );
 }
@@ -263,57 +268,89 @@ interface ApiErrorDetails {
   retryable: boolean;
 }
 
+/**
+ * Check if error is a network error
+ */
+function isNetworkError(errorMessage: string): boolean {
+  return (
+    errorMessage.includes('ECONNREFUSED') || errorMessage.includes('ENOTFOUND')
+  );
+}
+
+/**
+ * Check if error is an authentication error
+ */
+function isAuthError(statusCode: number): boolean {
+  return statusCode === 401 || statusCode === 403;
+}
+
+/**
+ * Check if error is a rate limit error
+ */
+function isRateLimitError(statusCode: number): boolean {
+  return statusCode === 429;
+}
+
+/**
+ * Check if error is a server error
+ */
+function isServerError(statusCode: number): boolean {
+  return statusCode >= 500;
+}
+
+/**
+ * Check if error is a client error
+ */
+function isClientError(statusCode: number): boolean {
+  return statusCode >= 400 && statusCode < 500;
+}
+
 function categorizeApiError(error: any, apiName: string): ApiErrorDetails {
   const errorMessage = error instanceof Error ? error.message : String(error);
   const statusCode = getErrorCode(error);
 
-  // Network errors
-  if (errorMessage.includes('ECONNREFUSED') || errorMessage.includes('ENOTFOUND')) {
+  if (isNetworkError(errorMessage)) {
     return {
       type: 'network',
       message: `Network error connecting to ${apiName}`,
       statusCode: 503,
-      retryable: true
+      retryable: true,
     };
   }
 
-  // Authentication errors
-  if (statusCode === 401 || statusCode === 403) {
+  if (isAuthError(statusCode)) {
     return {
       type: 'auth',
       message: `Authentication failed for ${apiName}`,
       statusCode,
-      retryable: false
+      retryable: false,
     };
   }
 
-  // Rate limiting
-  if (statusCode === 429) {
+  if (isRateLimitError(statusCode)) {
     return {
       type: 'rate_limit',
       message: `Rate limit exceeded for ${apiName}`,
       statusCode,
-      retryable: true
+      retryable: true,
     };
   }
 
-  // Server errors (5xx)
-  if (statusCode >= 500) {
+  if (isServerError(statusCode)) {
     return {
       type: 'server',
       message: `Server error from ${apiName}: ${errorMessage}`,
       statusCode,
-      retryable: true
+      retryable: true,
     };
   }
 
-  // Client errors (4xx)
-  if (statusCode >= 400 && statusCode < 500) {
+  if (isClientError(statusCode)) {
     return {
       type: 'client',
       message: `Client error for ${apiName}: ${errorMessage}`,
       statusCode,
-      retryable: false
+      retryable: false,
     };
   }
 
@@ -322,7 +359,7 @@ function categorizeApiError(error: any, apiName: string): ApiErrorDetails {
     type: 'unknown',
     message: `Unknown error from ${apiName}: ${errorMessage}`,
     statusCode: statusCode || 500,
-    retryable: false
+    retryable: false,
   };
 }
 
@@ -337,7 +374,7 @@ export function createErrorContext(
   return {
     operation,
     service,
-    additionalData
+    additionalData,
   };
 }
 
@@ -353,7 +390,10 @@ export function withMethodErrorHandling<T extends (...args: any[]) => any>(
   return (async (...args: any[]) => {
     const context = createErrorContext(methodName, serviceName);
     if (method.constructor.name === 'AsyncFunction') {
-      return withServiceErrorHandling(() => method.apply(target, args), context);
+      return withServiceErrorHandling(
+        () => method.apply(target, args),
+        context
+      );
     } else {
       return withSyncErrorHandling(() => method.apply(target, args), context);
     }

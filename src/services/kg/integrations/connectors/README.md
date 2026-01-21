@@ -89,7 +89,7 @@ export class SalesforceConnector extends BaseDataConnector {
 
   async extractContacts(data: any[]): Promise<ContactData[]> {
     // Map Salesforce records to ContactData
-    return data.map(record => ({
+    return data.map((record) => ({
       firstName: record.FirstName,
       lastName: record.LastName,
       email: record.Email,
@@ -116,7 +116,10 @@ import { connectorRegistry } from './services/kg/integrations/connectors';
 import { SalesforceConnector } from './services/kg/integrations/connectors/SalesforceConnector';
 
 // Initialize
-const salesforceConnector = new SalesforceConnector(entityService, settingsService);
+const salesforceConnector = new SalesforceConnector(
+  entityService,
+  settingsService
+);
 connectorRegistry.register(salesforceConnector);
 ```
 
@@ -231,12 +234,12 @@ Describes a connector's capabilities:
 
 ```typescript
 interface ConnectorMetadata {
-  name: string;                      // 'gmail', 'linkedin', 'salesforce'
-  displayName: string;               // 'Gmail', 'LinkedIn', 'Salesforce'
+  name: string; // 'gmail', 'linkedin', 'salesforce'
+  displayName: string; // 'Gmail', 'LinkedIn', 'Salesforce'
   description: string;
   sourceType: 'email' | 'social' | 'crm' | 'file' | 'calendar' | 'messaging';
   authMethod: 'oauth2' | 'api_key' | 'basic_auth' | 'jwt' | 'none';
-  requiredCredentials: string[];     // ['client_id', 'client_secret']
+  requiredCredentials: string[]; // ['client_id', 'client_secret']
   optionalCredentials?: string[];
   capabilities: ConnectorCapabilities;
   version: string;
@@ -248,12 +251,12 @@ interface ConnectorMetadata {
 
 ```typescript
 interface ConnectorCapabilities {
-  supportsIncrementalSync: boolean;      // Delta sync with timestamps
-  supportsRealTimeSync: boolean;         // Webhooks/push notifications
-  supportsBidirectionalSync: boolean;    // Read and write
-  supportsPagination: boolean;           // Large datasets
-  supportsRemoteSearch: boolean;         // Search on remote service
-  hasRateLimits: boolean;                // Rate limiting
+  supportsIncrementalSync: boolean; // Delta sync with timestamps
+  supportsRealTimeSync: boolean; // Webhooks/push notifications
+  supportsBidirectionalSync: boolean; // Read and write
+  supportsPagination: boolean; // Large datasets
+  supportsRemoteSearch: boolean; // Search on remote service
+  hasRateLimits: boolean; // Rate limiting
 }
 ```
 
@@ -261,11 +264,11 @@ interface ConnectorCapabilities {
 
 ```typescript
 interface SyncOptions {
-  integrationId: string;    // Required
-  since?: Date;             // Incremental sync from date
-  limit?: number;           // Max items to fetch
-  cursor?: string;          // Pagination cursor
-  query?: Record<string, any>;  // Additional query params
+  integrationId: string; // Required
+  since?: Date; // Incremental sync from date
+  limit?: number; // Max items to fetch
+  cursor?: string; // Pagination cursor
+  query?: Record<string, any>; // Additional query params
 }
 ```
 
@@ -273,12 +276,12 @@ interface SyncOptions {
 
 ```typescript
 interface SyncResult<T = any> {
-  items: T[];               // Fetched data
-  nextCursor?: string;      // Next page cursor
-  hasMore: boolean;         // More data available
-  syncedAt: Date;           // Sync timestamp
-  itemCount: number;        // Number of items
-  metadata?: Record<string, any>;  // Service-specific metadata
+  items: T[]; // Fetched data
+  nextCursor?: string; // Next page cursor
+  hasMore: boolean; // More data available
+  syncedAt: Date; // Sync timestamp
+  itemCount: number; // Number of items
+  metadata?: Record<string, any>; // Service-specific metadata
 }
 ```
 
@@ -296,8 +299,8 @@ interface ContactData {
   bio?: string;
   profileUrl?: string;
   avatarUrl?: string;
-  externalId: string;       // Required: External service ID
-  source: string;           // Required: Connector name
+  externalId: string; // Required: External service ID
+  source: string; // Required: Connector name
   metadata?: Record<string, any>;
 }
 ```
@@ -307,12 +310,12 @@ interface ContactData {
 ```typescript
 interface InteractionData {
   type: 'email' | 'call' | 'meeting' | 'message' | 'note' | 'activity';
-  participants: string[];   // External IDs of participants
+  participants: string[]; // External IDs of participants
   timestamp: Date;
   subject?: string;
   snippet?: string;
-  externalId: string;       // Required: External service ID
-  source: string;           // Required: Connector name
+  externalId: string; // Required: External service ID
+  source: string; // Required: Connector name
   metadata?: Record<string, any>;
 }
 ```
@@ -328,25 +331,25 @@ const result = await window.electron.invoke('connector:list');
 
 // Get metadata
 const result = await window.electron.invoke('connector:get-metadata', {
-  name: 'gmail'
+  name: 'gmail',
 });
 
 // Authenticate
 const result = await window.electron.invoke('connector:authenticate', {
   name: 'gmail',
-  credentials: { client_id: '...', client_secret: '...' }
+  credentials: { client_id: '...', client_secret: '...' },
 });
 
 // Check authentication
 const result = await window.electron.invoke('connector:is-authenticated', {
   name: 'gmail',
-  integrationId: 'integration-123'
+  integrationId: 'integration-123',
 });
 
 // Test connection
 const result = await window.electron.invoke('connector:test-connection', {
   name: 'gmail',
-  integrationId: 'integration-123'
+  integrationId: 'integration-123',
 });
 
 // Sync data
@@ -355,20 +358,20 @@ const result = await window.electron.invoke('connector:sync', {
   options: {
     integrationId: 'integration-123',
     limit: 100,
-    since: new Date('2025-01-01')
-  }
+    since: new Date('2025-01-01'),
+  },
 });
 
 // Get rate limits
 const result = await window.electron.invoke('connector:get-rate-limit', {
   name: 'gmail',
-  integrationId: 'integration-123'
+  integrationId: 'integration-123',
 });
 
 // Disconnect
 const result = await window.electron.invoke('connector:disconnect', {
   name: 'gmail',
-  integrationId: 'integration-123'
+  integrationId: 'integration-123',
 });
 
 // Get statistics
@@ -566,6 +569,7 @@ interface ConnectorAnalytics {
 ## Support
 
 For questions or issues:
+
 1. Check ADR-006 for architectural decisions
 2. Review test files for usage examples
 3. Examine existing connectors (Gmail, LinkedIn)

@@ -25,7 +25,7 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-vi.mock('../../../src/renderer/src/hooks/useToast', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: vi.fn(() => ({
     success: vi.fn(),
     error: vi.fn(),

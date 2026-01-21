@@ -1,4 +1,14 @@
-import { ServiceResult } from '../types/services';
+/**
+ * Service result type (defined inline to avoid circular dependency)
+ */
+export interface ServiceResult<T> {
+  success: boolean;
+  data?: T;
+  message?: string;
+  error?: string;
+  code?: number;
+  metadata?: Record<string, any>;
+}
 
 /**
  * Utility class for building consistent ServiceResult objects
@@ -11,7 +21,7 @@ export class ServiceResultBuilder {
   static success<T>(data: T): ServiceResult<T> {
     return {
       success: true,
-      data
+      data,
     };
   }
 
@@ -21,20 +31,25 @@ export class ServiceResultBuilder {
   static error<T>(error: string): ServiceResult<T> {
     return {
       success: false,
-      error
+      error,
     };
   }
 
   /**
    * Create a ServiceResult from a validation result
    */
-  static fromValidation<T>(_validationResult: { success: boolean; error?: string }): ServiceResult<T> {
+  static fromValidation<T>(_validationResult: {
+    success: boolean;
+    error?: string;
+  }): ServiceResult<T> {
     if (_validationResult.success) {
-      throw new Error('Cannot create error ServiceResult from successful validation');
+      throw new Error(
+        'Cannot create error ServiceResult from successful validation'
+      );
     }
     return {
       success: false,
-      error: _validationResult.error || 'Validation failed'
+      error: _validationResult.error || 'Validation failed',
     };
   }
 
@@ -42,20 +57,22 @@ export class ServiceResultBuilder {
    * Transform a ServiceResult from one type to another
    */
   static transform<T, U>(
-    sourceResult: ServiceResult<T>, 
+    sourceResult: ServiceResult<T>,
     transformer: (_data: T) => U
   ): ServiceResult<U> {
     if (!sourceResult.success) {
       return {
         success: false,
-        error: sourceResult.error
+        error: sourceResult.error,
       };
     }
-    
+
     try {
       return this.success(transformer(sourceResult.data!));
     } catch (error) {
-      return this.error(error instanceof Error ? error.message : 'Transformation failed');
+      return this.error(
+        error instanceof Error ? error.message : 'Transformation failed'
+      );
     }
   }
 
@@ -69,7 +86,7 @@ export class ServiceResultBuilder {
     if (!sourceResult.success) {
       return {
         success: false,
-        error: sourceResult.error
+        error: sourceResult.error,
       };
     }
 
@@ -79,7 +96,10 @@ export class ServiceResultBuilder {
   /**
    * Create error result from caught exception
    */
-  static fromError<T>(error: unknown, defaultMessage = 'Operation failed'): ServiceResult<T> {
+  static fromError<T>(
+    error: unknown,
+    defaultMessage = 'Operation failed'
+  ): ServiceResult<T> {
     const message = error instanceof Error ? error.message : defaultMessage;
     return this.error(message);
   }
@@ -90,7 +110,7 @@ export class ServiceResultBuilder {
   static validationError<T>(errors: string[]): ServiceResult<T> {
     return {
       success: false,
-      error: `Validation failed: ${errors.join(', ')}`
+      error: `Validation failed: ${errors.join(', ')}`,
     };
   }
 }

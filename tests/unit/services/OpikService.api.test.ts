@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockedObject } from 'vitest';
 import { OpikService } from '../../../src/services/kg/integrations/OpikService';
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/types/services';
@@ -19,8 +19,8 @@ global.fetch = mockFetch as any;
 
 describe('OpikService API Integration Tests', () => {
   let opikService: OpikService;
-  let mockEntityService: jest.Mocked<EntityService>;
-  let mockSettingsService: jest.Mocked<SettingsService>;
+  let mockEntityService: MockedObject<EntityService>;
+  let mockSettingsService: MockedObject<SettingsService>;
 
   beforeEach(async () => {
     // Reset mocks

@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 
 // Import the cache module
-const NativeModuleCache = require('./native-module-cache.js');
+const NativeModuleCache = require('./native-module-cache.cjs');
 
 function log(message) {
   console.log(`[native-cache-manager] ${message}`);

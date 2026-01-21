@@ -6,9 +6,9 @@ import {
   describe,
   it,
   expect,
-  jest,
+  vi,
 } from 'vitest';
-import { useColumnPersistence } from '../../../src/renderer/src/hooks/useColumnPersistence';
+import { useColumnPersistence } from '../../../src/renderer/src/hooks/ui/useColumnPersistence';
 
 // Mock localStorage
 const localStorageMock = {

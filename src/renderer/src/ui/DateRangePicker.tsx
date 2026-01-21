@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar, ChevronDown } from 'lucide-react';
-import { Button } from './index';
+import { Button } from './shadcn/button';
 import { Card, CardContent } from './Card';
 import { Popover, PopoverContent, PopoverTrigger } from './Popover';
 
@@ -56,9 +56,9 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
           variant="outline"
           className="justify-start text-left font-normal"
         >
-          <Calendar className="mr-2 h-4 w-4" />
+          <Calendar className="mr-2 h-4 w-4" aria-hidden="true" />
           {formatDateRange(tempRange)}
-          <ChevronDown className="ml-auto h-4 w-4" />
+          <ChevronDown className="ml-auto h-4 w-4" aria-hidden="true" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0" align="start">

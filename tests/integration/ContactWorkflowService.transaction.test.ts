@@ -8,12 +8,15 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
+import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { ValidationService } from '../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../src/types/services';
+
+vi.unmock('better-sqlite3');
 
 describe('ContactWorkflowService - Transaction Rollback', () => {
   let db: Database.Database;
@@ -111,13 +114,23 @@ describe('ContactWorkflowService - Transaction Rollback', () => {
     await relationshipService.initialize();
     await searchService.initialize();
 
+    // Create ContactRelationService
+    const contactRelationService = new ContactRelationService(
+      dbService,
+      entityService,
+      relationshipService,
+      searchService
+    );
+    await contactRelationService.initialize();
+
     contactWorkflowService = new ContactWorkflowService(
       dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
-      transactionManager
+      transactionManager,
+      contactRelationService
     );
   });
 

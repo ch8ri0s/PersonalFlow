@@ -20,24 +20,26 @@ vi.mock('../../../../src/renderer/src/components/ui', () => ({
   DialogDescription: ({ children }: any) => (
     <p data-testid="modal-description">{children}</p>
   ),
-  Button: ({ children, onClick, disabled, variant, className }: any) => (
+  Button: ({ children, onClick, disabled, variant, className, 'data-testid': dataTestId }: any) => (
     <button
       onClick={onClick}
       disabled={disabled}
       data-variant={variant}
       className={className}
       data-testid={
-        children === 'Cancel'
-          ? 'cancel-button'
-          : children === 'Back'
-            ? 'back-button'
-            : children.includes('Save')
-              ? 'save-button'
-              : children.includes('Next')
-                ? 'next-button'
-                : children.includes('Create')
-                  ? 'create-button'
-                  : 'button'
+        dataTestId || (
+          children === 'Cancel'
+            ? 'cancel-button'
+            : children === 'Back'
+              ? 'back-button'
+              : children.includes('Save')
+                ? 'save-button'
+                : children.includes('Next')
+                  ? 'next-button'
+                  : children.includes('Create')
+                    ? 'create-button'
+                    : 'button'
+        )
       }
     >
       {children}
@@ -164,7 +166,7 @@ describe('ContactModal - Reusable Architecture', () => {
       expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
       expect(screen.getByText('Contact Information')).toBeInTheDocument();
       expect(
-        screen.getByText('Next: Check for Duplicates')
+        screen.getByText('Next: Duplicate Check')
       ).toBeInTheDocument();
     });
 
@@ -199,13 +201,13 @@ describe('ContactModal - Reusable Architecture', () => {
       });
 
       // Proceed to dedup
-      fireEvent.click(screen.getByTestId('next-button'));
+      fireEvent.click(screen.getByTestId('wizard-submit-button'));
 
       expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
       expect(screen.getByText('Duplicate Check')).toBeInTheDocument();
 
       // Proceed to company
-      fireEvent.click(screen.getByTestId('next-button'));
+      fireEvent.click(screen.getByTestId('wizard-submit-button'));
 
       expect(screen.getByText('Step 3 of 3')).toBeInTheDocument();
       expect(screen.getByText('Company & Employment')).toBeInTheDocument();
@@ -252,16 +254,16 @@ describe('ContactModal - Reusable Architecture', () => {
         />
       );
 
-      fireEvent.click(screen.getByTestId('save-button'));
+      fireEvent.click(screen.getByTestId('wizard-submit-button'));
 
+      // The component calls onSubmit with (data, options) format
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
-          workflowData: expect.objectContaining({
-            information: expect.objectContaining({
-              firstName: 'John',
-              lastName: 'Doe',
-            }),
-          }),
+          firstName: 'John',
+          lastName: 'Doe',
+        }),
+        expect.objectContaining({
+          skipDuplicateCheck: false,
         })
       );
 
@@ -348,7 +350,7 @@ describe('ContactModal - Reusable Architecture', () => {
       expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
 
       // Should have back button
-      fireEvent.click(screen.getByTestId('back-button'));
+      fireEvent.click(screen.getByTestId('wizard-back-button'));
 
       expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
       expect(screen.getByDisplayValue('John')).toBeInTheDocument();
@@ -369,22 +371,26 @@ describe('ContactModal - Reusable Architecture', () => {
         />
       );
 
-      // Fill data in step 1
+      // Fill data in step 1 (including required lastName)
       fireEvent.change(screen.getByTestId('first-name-input'), {
         target: { value: 'John' },
+      });
+      fireEvent.change(screen.getByTestId('last-name-input'), {
+        target: { value: 'Doe' },
       });
       fireEvent.change(screen.getByTestId('job-title-input'), {
         target: { value: 'Developer' },
       });
 
       // Go to step 2
-      fireEvent.click(screen.getByTestId('next-button'));
+      fireEvent.click(screen.getByTestId('wizard-submit-button'));
 
       // Go back to step 1
-      fireEvent.click(screen.getByTestId('back-button'));
+      fireEvent.click(screen.getByTestId('wizard-back-button'));
 
       // Data should be preserved
       expect(screen.getByDisplayValue('John')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Doe')).toBeInTheDocument();
       expect(screen.getByDisplayValue('Developer')).toBeInTheDocument();
     });
   });

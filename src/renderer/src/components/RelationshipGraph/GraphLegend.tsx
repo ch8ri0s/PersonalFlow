@@ -34,16 +34,22 @@ export const GraphLegend: React.FC<GraphLegendProps> = ({
       position="bottom-left"
       className={`bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`}
     >
-      <div className="text-xs font-semibold mb-2 text-foreground">Entity Types</div>
+      <div className="text-xs font-semibold mb-2 text-foreground">
+        Entity Types
+      </div>
       <div className="flex flex-wrap gap-2 max-w-xs">
         {entityTypes.map((type) => {
-          const color = ENTITY_COLORS[type as keyof typeof ENTITY_COLORS] || '#64748b';
+          const color =
+            ENTITY_COLORS[type as keyof typeof ENTITY_COLORS] || '#64748b';
 
           return (
             <div key={type} className="flex items-center gap-1.5">
               <div
                 className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: color, boxShadow: `0 0 4px ${color}88` }}
+                style={{
+                  backgroundColor: color,
+                  boxShadow: `0 0 4px ${color}88`,
+                }}
               />
               <span className="text-muted-foreground text-xs">{type}</span>
             </div>

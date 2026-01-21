@@ -1,6 +1,6 @@
 /**
  * Error Handling Decision Matrix and Guide
- * 
+ *
  * This module provides a clear decision framework for choosing the appropriate
  * error handling pattern in PersonalFlow CRM based on context.
  */
@@ -9,12 +9,12 @@ import { logger } from './logger';
 
 export enum ErrorContext {
   IPC_HANDLER = 'ipc_handler',
-  SERVICE_METHOD = 'service_method', 
+  SERVICE_METHOD = 'service_method',
   DATABASE_OPERATION = 'database_operation',
   API_CALL = 'api_call',
   COMPONENT = 'component',
   VALIDATION = 'validation',
-  BASE_SERVICE = 'base_service'
+  BASE_SERVICE = 'base_service',
 }
 
 export enum ErrorPattern {
@@ -24,7 +24,7 @@ export enum ErrorPattern {
   API_ERROR_HANDLING = 'withApiErrorHandling',
   COMPONENT_ERROR_HANDLING = 'withComponentErrorHandling',
   VALIDATION_ERROR_HANDLING = 'withValidationErrorHandling',
-  BASE_SERVICE = 'BaseService.withErrorHandling'
+  BASE_SERVICE = 'BaseService.withErrorHandling',
 }
 
 /**
@@ -38,22 +38,22 @@ export class ErrorHandlingDecision {
     switch (context) {
       case ErrorContext.IPC_HANDLER:
         return ErrorPattern.HANDLER_FACTORY;
-        
+
       case ErrorContext.SERVICE_METHOD:
         return ErrorPattern.SERVICE_ERROR_HANDLING;
-        
+
       case ErrorContext.DATABASE_OPERATION:
         return ErrorPattern.DATABASE_TRANSACTION;
-        
+
       case ErrorContext.API_CALL:
         return ErrorPattern.API_ERROR_HANDLING;
-        
+
       case ErrorContext.COMPONENT:
         return ErrorPattern.COMPONENT_ERROR_HANDLING;
-        
+
       case ErrorContext.VALIDATION:
         return ErrorPattern.VALIDATION_ERROR_HANDLING;
-        
+
       case ErrorContext.BASE_SERVICE:
       default:
         return ErrorPattern.BASE_SERVICE;
@@ -185,7 +185,7 @@ class MyService extends BaseService {
    * Validate that a service is using the correct error handling pattern
    */
   static validatePattern(
-    filePath: string, 
+    filePath: string,
     content: string,
     expectedContext: ErrorContext
   ): { isValid: boolean; issues: string[]; recommendations: string[] } {
@@ -193,28 +193,8 @@ class MyService extends BaseService {
     const recommendations: string[] = [];
     const expectedPattern = this.getRecommendedPattern(expectedContext);
 
-    // Check for deprecated patterns
-    const deprecatedPatterns = [
-      'try { catch',
-      'catch (error)',
-      '.catch(',
-      'Promise.reject'
-    ];
-
-    // Check for modern patterns
-    const modernPatterns = [
-      'withServiceErrorHandling',
-      'withDatabaseErrorHandling', 
-      'withApiErrorHandling',
-      'UnifiedHandlerFactory',
-      'withTransaction'
-    ];
-
-    const hasDeprecatedPattern = deprecatedPatterns.some(pattern => 
-      content.includes(pattern) && !content.includes(`// Legacy: ${pattern}`)
-    );
-
-    const hasModernPattern = modernPatterns.some(pattern => content.includes(pattern));
+    const hasDeprecatedPattern = this.checkDeprecatedPatterns(content);
+    const hasModernPattern = this.checkModernPatterns(content);
 
     if (hasDeprecatedPattern && !hasModernPattern) {
       issues.push(`File uses deprecated error handling patterns`);
@@ -222,35 +202,128 @@ class MyService extends BaseService {
       recommendations.push(this.getUsageGuidance(expectedPattern));
     }
 
-    // Context-specific validation
-    switch (expectedContext) {
-      case ErrorContext.IPC_HANDLER:
-        if (!content.includes('UnifiedHandlerFactory') && content.includes('ipcMain.handle')) {
-          issues.push('IPC handlers should use UnifiedHandlerFactory pattern');
-          recommendations.push('Use UnifiedHandlerFactory.createCustomHandler()');
-        }
-        break;
-
-      case ErrorContext.SERVICE_METHOD:
-        if (!content.includes('withServiceErrorHandling') && content.includes('export class') && content.includes('Service')) {
-          issues.push('Service methods should use withServiceErrorHandling pattern');
-          recommendations.push('Wrap async methods with withServiceErrorHandling()');
-        }
-        break;
-
-      case ErrorContext.DATABASE_OPERATION:
-        if (!content.includes('withTransaction') && content.includes('db.dbRun')) {
-          issues.push('Database operations should use transaction wrapper');
-          recommendations.push('Use DatabaseTransactionMixin.withTransaction()');
-        }
-        break;
-    }
+    this.validateContextSpecificPatterns(
+      content,
+      expectedContext,
+      issues,
+      recommendations
+    );
 
     return {
       isValid: issues.length === 0,
       issues,
-      recommendations
+      recommendations,
     };
+  }
+
+  /**
+   * Check for deprecated patterns in content
+   */
+  private static checkDeprecatedPatterns(content: string): boolean {
+    const deprecatedPatterns = [
+      'try { catch',
+      'catch (error)',
+      '.catch(',
+      'Promise.reject',
+    ];
+
+    return deprecatedPatterns.some(
+      (pattern) =>
+        content.includes(pattern) && !content.includes(`// Legacy: ${pattern}`)
+    );
+  }
+
+  /**
+   * Check for modern patterns in content
+   */
+  private static checkModernPatterns(content: string): boolean {
+    const modernPatterns = [
+      'withServiceErrorHandling',
+      'withDatabaseErrorHandling',
+      'withApiErrorHandling',
+      'UnifiedHandlerFactory',
+      'withTransaction',
+    ];
+
+    return modernPatterns.some((pattern) => content.includes(pattern));
+  }
+
+  /**
+   * Validate context-specific patterns
+   */
+  private static validateContextSpecificPatterns(
+    content: string,
+    expectedContext: ErrorContext,
+    issues: string[],
+    recommendations: string[]
+  ): void {
+    const validators: Record<ErrorContext, () => void> = {
+      [ErrorContext.IPC_HANDLER]: () =>
+        this.validateIpcHandlerPattern(content, issues, recommendations),
+      [ErrorContext.SERVICE_METHOD]: () =>
+        this.validateServiceMethodPattern(content, issues, recommendations),
+      [ErrorContext.DATABASE_OPERATION]: () =>
+        this.validateDatabaseOperationPattern(content, issues, recommendations),
+      [ErrorContext.API_CALL]: () => {},
+      [ErrorContext.COMPONENT]: () => {},
+      [ErrorContext.VALIDATION]: () => {},
+      [ErrorContext.BASE_SERVICE]: () => {},
+    };
+
+    validators[expectedContext]?.();
+  }
+
+  /**
+   * Validate IPC handler pattern
+   */
+  private static validateIpcHandlerPattern(
+    content: string,
+    issues: string[],
+    recommendations: string[]
+  ): void {
+    if (
+      !content.includes('UnifiedHandlerFactory') &&
+      content.includes('ipcMain.handle')
+    ) {
+      issues.push('IPC handlers should use UnifiedHandlerFactory pattern');
+      recommendations.push('Use UnifiedHandlerFactory.createCustomHandler()');
+    }
+  }
+
+  /**
+   * Validate service method pattern
+   */
+  private static validateServiceMethodPattern(
+    content: string,
+    issues: string[],
+    recommendations: string[]
+  ): void {
+    if (
+      !content.includes('withServiceErrorHandling') &&
+      content.includes('export class') &&
+      content.includes('Service')
+    ) {
+      issues.push(
+        'Service methods should use withServiceErrorHandling pattern'
+      );
+      recommendations.push(
+        'Wrap async methods with withServiceErrorHandling()'
+      );
+    }
+  }
+
+  /**
+   * Validate database operation pattern
+   */
+  private static validateDatabaseOperationPattern(
+    content: string,
+    issues: string[],
+    recommendations: string[]
+  ): void {
+    if (!content.includes('withTransaction') && content.includes('db.dbRun')) {
+      issues.push('Database operations should use transaction wrapper');
+      recommendations.push('Use DatabaseTransactionMixin.withTransaction()');
+    }
   }
 
   /**
@@ -320,14 +393,16 @@ export class ErrorHandlingAnalyzer {
   /**
    * Analyze error handling patterns in a codebase directory
    */
-  static async analyzeDirectory(directoryPath: string): Promise<{
+  static async analyzeDirectory(_directoryPath: string): Promise<{
     totalFiles: number;
     patternUsage: Record<ErrorPattern, number>;
     recommendations: Array<{
       file: string;
       context: ErrorContext;
       issues: string[];
-      migrationPlan: ReturnType<typeof ErrorHandlingDecision.generateMigrationPlan>;
+      migrationPlan: ReturnType<
+        typeof ErrorHandlingDecision.generateMigrationPlan
+      >;
     }>;
   }> {
     // This would be implemented to scan files and analyze patterns
@@ -335,7 +410,7 @@ export class ErrorHandlingAnalyzer {
     return {
       totalFiles: 0,
       patternUsage: {} as Record<ErrorPattern, number>,
-      recommendations: []
+      recommendations: [],
     };
   }
 
@@ -348,15 +423,15 @@ export class ErrorHandlingAnalyzer {
     recommendations: string[];
   } {
     logger.info('Generating error handling consistency report');
-    
+
     return {
       overallScore: 0,
       patternDistribution: {} as Record<ErrorPattern, number>,
       recommendations: [
         'Use ErrorHandlingDecision.getRecommendedPattern() for new code',
         'Migrate legacy patterns using generated migration plans',
-        'Add error handling validation to code review process'
-      ]
+        'Add error handling validation to code review process',
+      ],
     };
   }
 }
@@ -418,7 +493,7 @@ async createContact(data: ContactData): Promise<ServiceResult<Contact>> {
     return result;
   }, createErrorContext('create contact', 'ContactService', { dataKeys: Object.keys(data) }));
 }
-  `
+  `,
 };
 
 export default ErrorHandlingDecision;

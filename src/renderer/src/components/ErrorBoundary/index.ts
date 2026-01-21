@@ -3,26 +3,26 @@
  * Comprehensive error handling system for React applications
  */
 
-export { ErrorBoundary } from './ErrorBoundary'
-export type { ErrorBoundaryProps, ErrorBoundaryState } from './ErrorBoundary'
+export { ErrorBoundary } from './ErrorBoundary';
+export type { ErrorBoundaryProps, ErrorBoundaryState } from './ErrorBoundary';
 
-export { RouteErrorBoundary } from './RouteErrorBoundary'
+export { RouteErrorBoundary } from './RouteErrorBoundary';
 export type {
   RouteErrorBoundaryProps,
-  RouteErrorBoundaryState
-} from './RouteErrorBoundary'
+  RouteErrorBoundaryState,
+} from './RouteErrorBoundary';
 
-export { ComponentErrorBoundary } from './ComponentErrorBoundary'
+export { ComponentErrorBoundary } from './ComponentErrorBoundary';
 export type {
   ComponentErrorBoundaryProps,
-  ComponentErrorBoundaryState
-} from './ComponentErrorBoundary'
+  ComponentErrorBoundaryState,
+} from './ComponentErrorBoundary';
 
-export { AsyncErrorBoundary } from './AsyncErrorBoundary'
+export { AsyncErrorBoundary } from './AsyncErrorBoundary';
 export type {
   AsyncErrorBoundaryProps,
-  AsyncErrorBoundaryState
-} from './AsyncErrorBoundary'
+  AsyncErrorBoundaryState,
+} from './AsyncErrorBoundary';
 
 // Re-export default for convenience
-export { ErrorBoundary as default } from './ErrorBoundary'
+export { ErrorBoundary as default } from './ErrorBoundary';

@@ -58,7 +58,7 @@ export interface ContactIntelligenceState {
   isScanning: boolean;
   mergeInProgress: string | null;
   scannedContactsCount: number | null;
-  
+
   // Gmail suggestions state
   gmailSuggestions: any[];
   isLoadingGmail: boolean;
@@ -69,7 +69,7 @@ export interface ContactIntelligenceState {
   loadingMoreGmail: boolean;
   gmailSuccessMessage: string | null;
   selectedGmailSuggestion: any | null;
-  
+
   // Contact enhancement state
   contact: any | null;
   profileData: PublicProfileData | null;
@@ -77,13 +77,13 @@ export interface ContactIntelligenceState {
   profileError: string | null;
   lastEnhanced: Date | null;
   debugInfo: string[];
-  
+
   // Modal states
   mergeModalOpen: boolean;
   selectedMergeData: any | null;
   gmailModalOpen: boolean;
   contactModalOpen: boolean;
-  
+
   // General state
   error: string | null;
   activeTab: string;

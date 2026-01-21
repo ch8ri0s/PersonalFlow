@@ -2,8 +2,9 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
-import type { Relation } from '../RelationshipService';
+import type { Relation } from '../RelationshipService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { RowTransformers } from './helpers/RowTransformers';
 
 export interface EntityNetwork {
   central_entity: Entity;
@@ -38,72 +39,18 @@ export class NetworkSearchService extends BaseService {
   ): Promise<ServiceResult<EntityNetwork>> {
     return safeExecute(
       async () => {
-        // Get the central entity
         const entitySql = `SELECT * FROM entities WHERE id = ? AND is_current = 1`;
-        const centralEntity = this.db!.db
-          .prepare(entitySql)
-          .get(entityId) as any;
+        const centralEntity = this.fetchCentralEntity(entityId, entitySql);
 
-        if (!centralEntity) {
-          throw new Error(`Entity ${entityId} not found`);
-        }
-
-        const connectedEntities: Entity[] = [];
-        const relations: Relation[] = [];
-        const visited = new Set<string>([entityId]);
-        const queue: { id: string; currentDepth: number }[] = [
-          { id: entityId, currentDepth: 0 },
-        ];
-
-        while (queue.length > 0) {
-          const { id, currentDepth } = queue.shift()!;
-
-          if (currentDepth >= depth) continue;
-
-          // Get all relations for this entity
-          let relationSql = `
-          SELECT * FROM relations
-          WHERE (from_entity_id = ? OR to_entity_id = ?)
-            AND is_current = 1
-        `;
-          const relationParams: any[] = [id, id];
-
-          if (relationTypes && relationTypes.length > 0) {
-            relationSql += ` AND relation_type IN (${relationTypes.map(() => '?').join(',')})`;
-            relationParams.push(...relationTypes);
-          }
-
-          const entityRelations = this.db!.db
-            .prepare(relationSql)
-            .all(...relationParams) as any[];
-
-          for (const relationRow of entityRelations) {
-            const relation = this.rowToRelation(relationRow);
-            relations.push(relation);
-
-            // Add connected entity to queue if not visited
-            const connectedId =
-              relation.from_entity_id === id
-                ? relation.to_entity_id
-                : relation.from_entity_id;
-
-            if (!visited.has(connectedId)) {
-              visited.add(connectedId);
-              queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
-
-              // Get the connected entity details
-              const connectedEntityRow = this.db!.db
-                .prepare(entitySql)
-                .get(connectedId) as any;
-              if (connectedEntityRow) {
-                connectedEntities.push(this.rowToEntity(connectedEntityRow));
-              }
-            }
-          }
-        }
+        const { connectedEntities, relations } = this.traverseNetwork(
+          entityId,
+          depth,
+          relationTypes,
+          entitySql
+        );
 
         return {
-          central_entity: this.rowToEntity(centralEntity),
+          central_entity: RowTransformers.rowToEntity(centralEntity),
           connected_entities: connectedEntities,
           relations,
           depth,
@@ -116,16 +63,129 @@ export class NetworkSearchService extends BaseService {
     );
   }
 
+  private fetchCentralEntity(entityId: string, entitySql: string): any {
+    const centralEntity = this.db!.db.prepare(entitySql).get(entityId) as any;
+
+    if (!centralEntity) {
+      throw new Error(`Entity ${entityId} not found`);
+    }
+
+    return centralEntity;
+  }
+
+  private traverseNetwork(
+    entityId: string,
+    depth: number,
+    relationTypes: string[] | undefined,
+    entitySql: string
+  ): { connectedEntities: Entity[]; relations: Relation[] } {
+    const connectedEntities: Entity[] = [];
+    const relations: Relation[] = [];
+    const visited = new Set<string>([entityId]);
+    const queue: { id: string; currentDepth: number }[] = [
+      { id: entityId, currentDepth: 0 },
+    ];
+
+    while (queue.length > 0) {
+      const { id, currentDepth } = queue.shift()!;
+
+      if (currentDepth >= depth) continue;
+
+      const entityRelations = this.fetchEntityRelations(id, relationTypes);
+
+      this.processRelations({
+        entityRelations,
+        currentId: id,
+        currentDepth,
+        visited,
+        queue,
+        relations,
+        connectedEntities,
+        entitySql,
+      });
+    }
+
+    return { connectedEntities, relations };
+  }
+
+  private fetchEntityRelations(
+    entityId: string,
+    relationTypes?: string[]
+  ): any[] {
+    let relationSql = `
+      SELECT * FROM relations
+      WHERE (from_entity_id = ? OR to_entity_id = ?)
+        AND is_current = 1
+    `;
+    const relationParams: any[] = [entityId, entityId];
+
+    if (relationTypes && relationTypes.length > 0) {
+      relationSql += ` AND relation_type IN (${relationTypes.map(() => '?').join(',')})`;
+      relationParams.push(...relationTypes);
+    }
+
+    return this.db!.db.prepare(relationSql).all(...relationParams) as any[];
+  }
+
+  private processRelations(params: {
+    entityRelations: any[];
+    currentId: string;
+    currentDepth: number;
+    visited: Set<string>;
+    queue: { id: string; currentDepth: number }[];
+    relations: Relation[];
+    connectedEntities: Entity[];
+    entitySql: string;
+  }): void {
+    const {
+      entityRelations,
+      currentId,
+      currentDepth,
+      visited,
+      queue,
+      relations,
+      connectedEntities,
+      entitySql,
+    } = params;
+
+    for (const relationRow of entityRelations) {
+      const relation = RowTransformers.rowToRelation(relationRow);
+      relations.push(relation);
+
+      const connectedId =
+        relation.from_entity_id === currentId
+          ? relation.to_entity_id
+          : relation.from_entity_id;
+
+      if (!visited.has(connectedId)) {
+        visited.add(connectedId);
+        queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
+
+        const connectedEntityRow = this.db!.db.prepare(entitySql).get(
+          connectedId
+        ) as any;
+
+        if (connectedEntityRow) {
+          connectedEntities.push(
+            RowTransformers.rowToEntity(connectedEntityRow)
+          );
+        }
+      }
+    }
+  }
+
   /**
    * Get network statistics for an entity
    * This could delegate to RelationshipService.getRelationshipStats()
    */
-  async getNetworkStats(entityId: string): Promise<ServiceResult<{
-    totalConnections: number;
-    connectionsByType: Record<string, number>;
-    depth1Count: number;
-    depth2Count: number;
-  }>> {
+  async getNetworkStats(entityId: string): Promise<
+    ServiceResult<{
+      totalConnections: number;
+      connectionsByType: Record<string, number>;
+      depth1Count: number;
+      depth2Count: number;
+    }>
+  > {
     return safeExecute(
       async () => {
         // Get direct connections (depth 1)
@@ -136,9 +196,10 @@ export class NetworkSearchService extends BaseService {
             AND is_current = 1
           GROUP BY relation_type
         `;
-        const directRelations = this.db!.db
-          .prepare(directRelationsSql)
-          .all(entityId, entityId) as any[];
+        const directRelations = this.db!.db.prepare(directRelationsSql).all(
+          entityId,
+          entityId
+        ) as any[];
 
         const connectionsByType: Record<string, number> = {};
         let depth1Count = 0;
@@ -167,9 +228,12 @@ export class NetworkSearchService extends BaseService {
             AND r2.from_entity_id != ?
             AND r2.to_entity_id != ?
         `;
-        const secondDegreeResult = this.db!.db
-          .prepare(secondDegreeSql)
-          .get(entityId, entityId, entityId, entityId) as any;
+        const secondDegreeResult = this.db!.db.prepare(secondDegreeSql).get(
+          entityId,
+          entityId,
+          entityId,
+          entityId
+        ) as any;
 
         return {
           totalConnections: depth1Count,
@@ -193,17 +257,19 @@ export class NetworkSearchService extends BaseService {
     fromEntityId: string,
     toEntityId: string,
     maxDepth: number = 6
-  ): Promise<ServiceResult<{
-    path: string[];
-    relations: Relation[];
-    found: boolean;
-  }>> {
+  ): Promise<
+    ServiceResult<{
+      path: string[];
+      relations: Relation[];
+      found: boolean;
+    }>
+  > {
     return safeExecute(
       async () => {
         // BFS to find shortest path
         const visited = new Set<string>();
         const queue: { id: string; path: string[]; relations: Relation[] }[] = [
-          { id: fromEntityId, path: [fromEntityId], relations: [] }
+          { id: fromEntityId, path: [fromEntityId], relations: [] },
         ];
 
         while (queue.length > 0) {
@@ -228,20 +294,22 @@ export class NetworkSearchService extends BaseService {
             WHERE (from_entity_id = ? OR to_entity_id = ?)
               AND is_current = 1
           `;
-          const connections = this.db!.db
-            .prepare(connectionsSql)
-            .all(id, id) as any[];
+          const connections = this.db!.db.prepare(connectionsSql).all(
+            id,
+            id
+          ) as any[];
 
           for (const conn of connections) {
-            const nextId = conn.from_entity_id === id
-              ? conn.to_entity_id
-              : conn.from_entity_id;
+            const nextId =
+              conn.from_entity_id === id
+                ? conn.to_entity_id
+                : conn.from_entity_id;
 
             if (!visited.has(nextId)) {
               queue.push({
                 id: nextId,
                 path: [...path, nextId],
-                relations: [...relations, this.rowToRelation(conn)]
+                relations: [...relations, RowTransformers.rowToRelation(conn)],
               });
             }
           }
@@ -254,48 +322,5 @@ export class NetworkSearchService extends BaseService {
         operation: 'findPath',
       }
     );
-  }
-
-  private rowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
-      embedding: row.embedding,
-      confidence: row.confidence,
-      source: row.source,
-      encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from,
-      valid_to: row.valid_to,
-      is_current: row.is_current,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at || null,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
-    };
-  }
-
-  private rowToRelation(row: any): Relation {
-    const properties = row.properties ? JSON.parse(row.properties) : {};
-
-    return {
-      id: row.id,
-      from_entity_id: row.from_entity_id,
-      to_entity_id: row.to_entity_id,
-      relation_type: row.relation_type,
-      properties,
-      strength: properties.strength,
-      confidence: row.confidence,
-      source: row.source,
-      source_metadata: properties.source_metadata,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
-      created_by: row.created_by,
-    };
   }
 }

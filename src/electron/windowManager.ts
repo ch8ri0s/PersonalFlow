@@ -2,12 +2,15 @@
  * Window management module
  * Handles window creation, management, and UI-related functionality
  */
-import { BrowserWindow, dialog, app, session } from 'electron';
-import { join } from 'path';
+import { BrowserWindow, dialog, session } from 'electron';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { logger } from '../utils/logger';
 import fs from 'fs';
-import path from 'path';
-// CSP configuration removed - not needed for single-user Electron app
+
+// ESM-native __dirname
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const isDev = process.env.NODE_ENV !== 'production';
 const VITE_DEV_SERVER_URL =
@@ -17,12 +20,45 @@ const VITE_DEV_SERVER_URL =
 let mainWindow: BrowserWindow | null = null;
 
 /**
- * CSP setup removed - not needed for single-user Electron desktop apps
- * Electron's sandboxing and nodeIntegration: false provide sufficient security
+ * Content Security Policy configuration
+ * Provides defense-in-depth against XSS and code injection attacks
  */
-function setupCSP() {
-  logger.info('CSP setup skipped - appropriate for single-user desktop app');
-  // No CSP setup needed for single-user Electron apps
+function setupCSP(): void {
+  const cspPolicy = isDev
+    ? [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required for Vite HMR
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // Required for styled-components/emotion + external fonts
+        "img-src 'self' data: blob:",
+        "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
+        "connect-src 'self' ws://localhost:* http://localhost:*", // Vite WebSocket
+        "worker-src 'self' blob:",
+      ].join('; ')
+    : [
+        "default-src 'self'",
+        "script-src 'self'", // No unsafe-inline/eval in production
+        "style-src 'self' 'unsafe-inline'", // Some CSS-in-JS requires this
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        "worker-src 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join('; ');
+
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': cspPolicy,
+      },
+    });
+  });
+
+  logger.info(
+    `CSP configured for ${isDev ? 'development' : 'production'} mode`
+  );
 }
 
 /**
@@ -68,49 +104,6 @@ function resolvePreloadPath(): string {
 }
 
 /**
- * Get the appropriate icon path for the current platform
- */
-function getIconPath(): string | undefined {
-  const platform = process.platform;
-  let iconPath: string | undefined;
-
-  if (platform === 'darwin') {
-    // macOS uses .icns files
-    iconPath = isDev
-      ? join(process.cwd(), 'assets', 'icon-dev.icns')
-      : join(process.cwd(), 'assets', 'icon.icns');
-  } else if (platform === 'win32') {
-    // Windows uses .ico files
-    iconPath = isDev
-      ? join(process.cwd(), 'assets', 'icon-dev.ico')
-      : join(process.cwd(), 'assets', 'icon.ico');
-  } else {
-    // Linux uses .png files
-    iconPath = isDev
-      ? join(process.cwd(), 'assets', 'icon-dev.png')
-      : join(process.cwd(), 'assets', 'icon.png');
-  }
-
-  // Verify icon file exists
-  if (iconPath && !fs.existsSync(iconPath)) {
-    logger.warn(`Icon file not found: ${iconPath}`);
-    // Fallback to PNG if platform-specific icon not found
-    const fallbackIcon = isDev
-      ? join(process.cwd(), 'assets', 'icon-dev.png')
-      : join(process.cwd(), 'assets', 'icon.png');
-
-    if (fs.existsSync(fallbackIcon)) {
-      iconPath = fallbackIcon;
-      logger.info(`Using fallback icon: ${iconPath}`);
-    } else {
-      iconPath = undefined;
-    }
-  }
-
-  return iconPath;
-}
-
-/**
  * Creates the main application window
  */
 export function createWindow(): BrowserWindow {
@@ -122,7 +115,6 @@ export function createWindow(): BrowserWindow {
       ? join(process.cwd(), 'assets', 'icon-dev.png')
       : join(process.cwd(), 'assets', 'icon.png');
 
-
     mainWindow = new BrowserWindow({
       width: 1200,
       height: 800,
@@ -132,7 +124,8 @@ export function createWindow(): BrowserWindow {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
-        webSecurity: !isDev, // Allow local file access in dev
+        // SECURITY: Disabled in dev for Vite HMR/local file access. Enabled in production.
+        webSecurity: !isDev,
         preload: resolvePreloadPath(),
       },
     });

@@ -4,10 +4,10 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { IntelligenceService } from '../../../../src/services/kg/IntelligenceService';
+import { IntelligenceServiceFacade as IntelligenceService } from '../../../../src/services/kg/IntelligenceServiceFacade';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
-import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
+import type { Entity } from '../../../../src/services/kg/EntityService.types';
 
 describe('IntelligenceService', () => {
   let intelligenceService: IntelligenceService;
@@ -15,7 +15,7 @@ describe('IntelligenceService', () => {
   let mockEntityService: any;
   let mockRelationshipService: any;
   let mockSearchService: any;
-  let mockTransformersService: any;
+  let mockAIProvider: any;
   let mockHtmlParserService: any;
   let mockValidatorService: any;
 
@@ -90,20 +90,18 @@ describe('IntelligenceService', () => {
       }),
     };
 
-    // Mock TransformersService (core LLM operations)
-    mockTransformersService = {
-      generateEmbedding: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          embedding: new Float32Array(384),
-          model: 'Xenova/all-MiniLM-L6-v2',
-          dimensions: 384,
+    // Mock AIProviderManager (AI provider abstraction)
+    mockAIProvider = {
+      generateEmbedding: vi.fn().mockResolvedValue(new Float32Array(384)),
+      extractEntities: vi.fn().mockResolvedValue([
+        {
+          type: 'Contact',
+          name: 'John Doe',
+          properties: { first_name: 'John', last_name: 'Doe' },
+          confidence: 0.9,
         },
-      }),
-      generateText: vi.fn().mockResolvedValue({
-        success: true,
-        data: 'Software engineer with 10 years of experience in AI and machine learning.',
-      }),
+      ]),
+      // TransformersService methods (used via delegation)
       extractEntitiesWithLLM: vi.fn().mockResolvedValue({
         success: true,
         data: [
@@ -115,6 +113,14 @@ describe('IntelligenceService', () => {
           },
         ],
       }),
+      generateText: vi.fn().mockResolvedValue({
+        success: true,
+        data: 'John Doe is a seasoned software engineer with expertise in AI.',
+      }),
+      chat: vi.fn().mockResolvedValue('Software engineer with 10 years of experience in AI and machine learning.'),
+      initialize: vi.fn().mockResolvedValue(undefined),
+      isAvailable: vi.fn().mockResolvedValue(true),
+      name: 'test-provider',
       generateEntityEmbedding: vi.fn().mockResolvedValue({
         success: true,
         data: {
@@ -218,7 +224,7 @@ describe('IntelligenceService', () => {
       mockEntityService,
       mockRelationshipService,
       mockSearchService,
-      mockTransformersService,
+      mockAIProvider,
       mockHtmlParserService,
       mockValidatorService
     );
@@ -331,7 +337,7 @@ describe('IntelligenceService', () => {
       });
 
       // Should have used LLM extraction (only if text > 50 chars)
-      expect(mockTransformersService.extractEntitiesWithLLM).toHaveBeenCalled();
+      expect(mockAIProvider.extractEntities).toHaveBeenCalled();
 
       // Should have validated entities
       expect(mockValidatorService.validateEntities).toHaveBeenCalled();
@@ -387,7 +393,7 @@ describe('IntelligenceService', () => {
       expect(result.data).toBeInstanceOf(Float32Array);
 
       // Should have called TransformersService
-      expect(mockTransformersService.generateEmbedding).toHaveBeenCalledWith(
+      expect(mockAIProvider.generateEmbedding).toHaveBeenCalledWith(
         'John Doe Software Engineer at Acme Corp'
       );
     });
@@ -430,13 +436,13 @@ describe('IntelligenceService', () => {
     });
 
     it('should mock TransformersService.generateText', async () => {
-      mockTransformersService.generateText.mockResolvedValue({
+      mockAIProvider.generateText.mockResolvedValue({
         success: true,
         data: 'John Doe is a seasoned software engineer with expertise in AI.',
       });
 
       const result =
-        await mockTransformersService.generateText(
+        await mockAIProvider.generateText(
           'Summarize: John Doe, Software Engineer, AI expert'
         );
 
@@ -559,7 +565,7 @@ describe('IntelligenceService', () => {
       ];
 
       // Mock successful embeddings response
-      mockTransformersService.generateBatchEmbeddings.mockResolvedValue({
+      mockAIProvider.generateBatchEmbeddings.mockResolvedValue({
         success: true,
         data: [
           {
@@ -575,7 +581,7 @@ describe('IntelligenceService', () => {
         ],
       });
 
-      mockTransformersService.findSimilar.mockResolvedValue({
+      mockAIProvider.findSimilar.mockResolvedValue({
         success: true,
         data: [
           {
@@ -593,11 +599,11 @@ describe('IntelligenceService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(mockTransformersService.generateBatchEmbeddings).toHaveBeenCalled();
+      expect(mockAIProvider.generateEmbedding).toHaveBeenCalled();
     });
 
     it('should calculate similarity scores', async () => {
-      mockTransformersService.analyzeForDuplication.mockResolvedValue({
+      mockAIProvider.analyzeForDuplication.mockResolvedValue({
         success: true,
         data: {
           isDuplicate: true,
@@ -606,7 +612,7 @@ describe('IntelligenceService', () => {
         },
       });
 
-      const result = await mockTransformersService.analyzeForDuplication(
+      const result = await mockAIProvider.analyzeForDuplication(
         'John Doe john@example.com',
         'J. Doe john@example.com'
       );
@@ -676,7 +682,7 @@ describe('IntelligenceService', () => {
       expect(result.data).toBeInstanceOf(Float32Array);
       expect(result.data!.length).toBe(384); // Default MiniLM dimensions
 
-      expect(mockTransformersService.generateEmbedding).toHaveBeenCalledWith(
+      expect(mockAIProvider.generateEmbedding).toHaveBeenCalledWith(
         'John Doe Software Engineer'
       );
     });
@@ -694,29 +700,20 @@ describe('IntelligenceService', () => {
       );
 
       expect(result.success).toBe(true);
-
-      // Should have called TransformersService if available
-      expect(mockTransformersService.generateEntityEmbedding).toHaveBeenCalled();
+      // storeEmbedding only stores the provided embedding, it doesn't generate one
     });
 
-    it('should mock TransformersService.generateEmbedding', async () => {
+    it('should mock AIProvider.generateEmbedding', async () => {
       const mockEmbedding = new Float32Array(384).fill(0.5);
 
-      mockTransformersService.generateEmbedding.mockResolvedValue({
-        success: true,
-        data: {
-          embedding: mockEmbedding,
-          model: 'Xenova/all-MiniLM-L6-v2',
-          dimensions: 384,
-        },
-      });
+      mockAIProvider.generateEmbedding.mockResolvedValue(mockEmbedding);
 
       const result = await intelligenceService.generateEmbedding({
         text: 'Test text',
       });
 
       expect(result.success).toBe(true);
-      expect(result.data).toEqual(mockEmbedding);
+      expect(Array.from(result.data as Float32Array)).toEqual(Array.from(mockEmbedding));
     });
   });
 
@@ -754,7 +751,7 @@ describe('IntelligenceService', () => {
     });
 
     it('should gracefully fallback when LLM fails', async () => {
-      mockTransformersService.extractEntitiesWithLLM.mockResolvedValue({
+      mockAIProvider.extractEntitiesWithLLM.mockResolvedValue({
         success: false,
         error: 'LLM service unavailable',
       });

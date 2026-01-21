@@ -1,4 +1,3 @@
-import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import Sidebar from '..';
 
@@ -38,5 +37,3 @@ export const ContactsContext: Story = {
     currentPath: '/contacts',
   },
 };
-
-

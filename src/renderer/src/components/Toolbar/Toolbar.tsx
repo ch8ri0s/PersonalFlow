@@ -12,18 +12,15 @@ import {
   FileText,
   Brain,
 } from 'lucide-react';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   Button,
-  Avatar,
-  AvatarFallback,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -52,24 +49,24 @@ export interface ToolbarProps {
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
-  darkMode,
+  darkMode: _darkMode,
   themeMode,
   setThemeMode,
-  onToggleSidebar,
-  username = 'User',
-  avatar,
-  title,
-  infoTooltip,
+  onToggleSidebar: _onToggleSidebar,
+  username: _username = 'User',
+  avatar: _avatar,
+  title: _title,
+  infoTooltip: _infoTooltip,
   onHelpClick,
-  onProfileClick,
-  onLogoutClick,
+  onProfileClick: _onProfileClick,
+  onLogoutClick: _onLogoutClick,
   showSidebarOpenIcon = false,
   onSidebarOpen,
   onNewContact,
   onToggleAiAssistant,
   aiAssistantOpen = false,
 }) => {
-  const { tCommon, tContacts, tNavigation, tSettings } = useTranslation();
+  const { tCommon, tContacts, tSettings, tAccessibility } = useTranslation();
 
   // Get theme icon based on current mode
   const getThemeIcon = () => {
@@ -85,7 +82,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   return (
     <TooltipProvider>
-      <div className="h-16 px-4 bg-background border-b border-border flex items-center justify-between">
+      <div
+        className="h-16 px-4 bg-background border-b border-border flex items-center justify-between"
+        data-testid="toolbar-container"
+      >
         <div className="flex items-center gap-2">
           {showSidebarOpenIcon && (
             <Button
@@ -93,8 +93,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               size="icon"
               onClick={onSidebarOpen}
               className="h-11 w-11 hover:bg-muted text-muted-foreground hover:text-foreground"
-              aria-label="Open sidebar"
-              data-testid="toolbar-sidebar-open"
+              aria-label={tAccessibility('openSidebar')}
+              data-testid="toolbar-sidebar-open-button"
             >
               <Menu size={16} aria-hidden="true" />
             </Button>
@@ -109,6 +109,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 type="text"
                 placeholder={tCommon('search')}
                 className="h-9 pl-9 pr-4 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring bg-background text-foreground transition-colors"
+                data-testid="toolbar-search-input"
               />
             </div>
           </div>
@@ -119,6 +120,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 variant="outline"
                 size="sm"
                 className="h-10 px-4 border-border text-muted-foreground hover:text-foreground hover:bg-muted gap-2"
+                data-testid="toolbar-create-button"
               >
                 <Plus size={16} />
                 {tCommon('create')}
@@ -129,11 +131,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <DropdownMenuItem
                 onClick={onNewContact}
                 className="hover:bg-muted"
+                data-testid="toolbar-create-contact-item"
               >
                 <UserPlus size={16} className="mr-2" />
                 <span>{tContacts('newContact')}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem className="hover:bg-muted">
+              <DropdownMenuItem
+                className="hover:bg-muted"
+                data-testid="toolbar-create-note-item"
+              >
                 <FileText size={16} className="mr-2" />
                 <span>{tCommon('note')}</span>
               </DropdownMenuItem>
@@ -146,8 +152,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 variant="ghost"
                 size="icon"
                 className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
-                aria-label="Toggle theme"
-                data-testid="toolbar-theme-toggle"
+                aria-label={tAccessibility('toggleTheme')}
+                data-testid="toolbar-theme-toggle-button"
               >
                 {getThemeIcon()}
               </Button>
@@ -162,6 +168,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 <DropdownMenuRadioItem
                   value="light"
                   className="cursor-pointer hover:bg-muted"
+                  data-testid="toolbar-theme-light-item"
                 >
                   <Sun size={16} className="mr-2" />
                   <span>{tSettings('lightMode')}</span>
@@ -169,6 +176,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 <DropdownMenuRadioItem
                   value="dark"
                   className="cursor-pointer hover:bg-muted"
+                  data-testid="toolbar-theme-dark-item"
                 >
                   <Moon size={16} className="mr-2" />
                   <span>{tSettings('darkMode')}</span>
@@ -176,6 +184,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 <DropdownMenuRadioItem
                   value="system"
                   className="cursor-pointer hover:bg-muted"
+                  data-testid="toolbar-theme-system-item"
                 >
                   <Settings size={16} className="mr-2" />
                   <span>{tSettings('systemMode')}</span>
@@ -194,11 +203,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     onClick={onToggleAiAssistant}
                     className={cn(
                       'h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground',
-                      aiAssistantOpen &&
-                        'bg-blue-accent text-blue-primary'
+                      aiAssistantOpen && 'bg-blue-accent text-blue-primary'
                     )}
-                    aria-label="Toggle AI assistant"
-                    data-testid="toolbar-ai-toggle"
+                    aria-label={tAccessibility('toggleAiAssistant')}
+                    data-testid="toolbar-ai-toggle-button"
                   >
                     <Brain size={16} aria-hidden="true" />
                   </Button>
@@ -215,8 +223,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             size="icon"
             onClick={onHelpClick}
             className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
-            aria-label="Help"
-            data-testid="toolbar-help"
+            aria-label={tCommon('help')}
+            data-testid="toolbar-help-button"
           >
             <HelpCircle size={16} aria-hidden="true" />
           </Button>

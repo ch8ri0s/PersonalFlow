@@ -1,9 +1,17 @@
 import React from 'react';
-import { TrendingUp, TrendingDown, Users, MessageSquare, Clock, Activity, Target, Zap } from 'lucide-react';
+import {
+  TrendingUp,
+  TrendingDown,
+  Users,
+  MessageSquare,
+  Activity,
+  Target,
+  Zap,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui';
 import { Badge } from '../ui';
 import { Progress } from '../ui';
-import { cn } from "../utils/cn";
+import { cn } from '../utils/cn';
 
 interface EngagementMetric {
   name: string;
@@ -34,7 +42,7 @@ interface EngagementMetricsProps {
 
 export const calculateEngagementMetrics = (
   contacts: any[],
-  timeRange: string
+  _timeRange: string
 ): EngagementMetric[] => {
   // Mock calculation - in real implementation would analyze actual interaction data
   const baseMetrics = [
@@ -42,67 +50,75 @@ export const calculateEngagementMetrics = (
       name: 'Overall Engagement Score',
       value: 75 + Math.random() * 20,
       change: (Math.random() - 0.5) * 20,
-      category: 'interaction' as const
+      category: 'interaction' as const,
     },
     {
       name: 'Active Contacts',
       value: Math.floor(contacts.length * (0.6 + Math.random() * 0.3)),
       change: (Math.random() - 0.5) * 30,
-      category: 'frequency' as const
+      category: 'frequency' as const,
     },
     {
       name: 'Response Rate',
       value: 65 + Math.random() * 30,
       change: (Math.random() - 0.5) * 15,
-      category: 'response' as const
+      category: 'response' as const,
     },
     {
       name: 'Conversation Quality',
       value: 80 + Math.random() * 15,
       change: (Math.random() - 0.5) * 10,
-      category: 'quality' as const
+      category: 'quality' as const,
     },
     {
       name: 'Meeting Conversion',
       value: 25 + Math.random() * 20,
       change: (Math.random() - 0.5) * 25,
-      category: 'interaction' as const
+      category: 'interaction' as const,
     },
     {
       name: 'Follow-up Rate',
       value: 70 + Math.random() * 25,
       change: (Math.random() - 0.5) * 20,
-      category: 'frequency' as const
-    }
+      category: 'frequency' as const,
+    },
   ];
 
-  return baseMetrics.map(metric => ({
+  return baseMetrics.map((metric) => ({
     ...metric,
-    trend: metric.change > 5 ? 'up' : metric.change < -5 ? 'down' : 'stable'
+    trend: metric.change > 5 ? 'up' : metric.change < -5 ? 'down' : 'stable',
   }));
 };
 
 export const calculateContactEngagement = (
   contacts: any[]
 ): ContactEngagement[] => {
-  return contacts.map(contact => ({
-    contactId: contact.id,
-    contactName: `${contact.first_name} ${contact.last_name}`,
-    engagementScore: Math.floor(Math.random() * 100),
-    interactionCount: Math.floor(Math.random() * 50) + 5,
-    responseRate: Math.floor(Math.random() * 100),
-    averageResponseTime: Math.random() * 48,
-    lastInteraction: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString(),
-    preferredChannel: ['email', 'phone', 'meeting'][Math.floor(Math.random() * 3)],
-    sentimentTrend: ['positive', 'neutral', 'negative'][Math.floor(Math.random() * 3)] as 'positive' | 'neutral' | 'negative'
-  })).sort((a, b) => b.engagementScore - a.engagementScore);
+  return contacts
+    .map((contact) => ({
+      contactId: contact.id,
+      contactName: `${contact.first_name} ${contact.last_name}`,
+      engagementScore: Math.floor(Math.random() * 100),
+      interactionCount: Math.floor(Math.random() * 50) + 5,
+      responseRate: Math.floor(Math.random() * 100),
+      averageResponseTime: Math.random() * 48,
+      lastInteraction: new Date(
+        Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000
+      ).toISOString(),
+      preferredChannel: ['email', 'phone', 'meeting'][
+        Math.floor(Math.random() * 3)
+      ],
+      sentimentTrend: ['positive', 'neutral', 'negative'][
+        Math.floor(Math.random() * 3)
+      ] as 'positive' | 'neutral' | 'negative',
+    }))
+    .sort((a, b) => b.engagementScore - a.engagementScore);
 };
 
 const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
-  companyId,
+  companyId: _companyId,
   contacts,
   timeRange,
-  loading = false
+  loading = false,
 }) => {
   const metrics = calculateEngagementMetrics(contacts, timeRange);
   const contactEngagements = calculateContactEngagement(contacts);
@@ -205,24 +221,33 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
                   </div>
                   {getTrendIcon(metric.trend)}
                 </div>
-                
+
                 <div className="space-y-2">
                   <div className="text-2xl font-bold">
-                    {metric.category === 'frequency' ? 
-                      Math.round(metric.value) : 
-                      `${Math.round(metric.value)}%`
-                    }
+                    {metric.category === 'frequency'
+                      ? Math.round(metric.value)
+                      : `${Math.round(metric.value)}%`}
                   </div>
-                  
-                  <div className={cn("text-sm flex items-center gap-1", getTrendColor(metric.trend))}>
-                    <span>{metric.change > 0 ? '+' : ''}{Math.round(metric.change)}%</span>
-                    <span className="text-muted-foreground">vs last {timeRange}</span>
+
+                  <div
+                    className={cn(
+                      'text-sm flex items-center gap-1',
+                      getTrendColor(metric.trend)
+                    )}
+                  >
+                    <span>
+                      {metric.change > 0 ? '+' : ''}
+                      {Math.round(metric.change)}%
+                    </span>
+                    <span className="text-muted-foreground">
+                      vs last {timeRange}
+                    </span>
                   </div>
 
                   {metric.category !== 'frequency' && (
-                    <Progress 
-                      value={Math.min(metric.value, 100)} 
-                      className="h-2" 
+                    <Progress
+                      value={Math.min(metric.value, 100)}
+                      className="h-2"
                     />
                   )}
                 </div>
@@ -243,7 +268,10 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
         <CardContent>
           <div className="space-y-4">
             {contactEngagements.slice(0, 10).map((contact, index) => (
-              <div key={contact.contactId} className="flex items-center justify-between p-4 border rounded-lg">
+              <div
+                key={contact.contactId}
+                className="flex items-center justify-between p-4 border rounded-lg"
+              >
                 <div className="flex items-center gap-4">
                   <div className="h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center">
                     <span className="text-sm font-medium">{index + 1}</span>
@@ -257,22 +285,34 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
                       <Badge variant="outline" className="text-xs">
                         {contact.preferredChannel}
                       </Badge>
-                      <Badge variant="outline" className={cn("text-xs", getSentimentColor(contact.sentimentTrend))}>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          'text-xs',
+                          getSentimentColor(contact.sentimentTrend)
+                        )}
+                      >
                         {contact.sentimentTrend}
                       </Badge>
                     </div>
                   </div>
                 </div>
-                
+
                 <div className="text-right">
-                  <div className={cn("text-lg font-bold", getEngagementColor(contact.engagementScore))}>
+                  <div
+                    className={cn(
+                      'text-lg font-bold',
+                      getEngagementColor(contact.engagementScore)
+                    )}
+                  >
                     {contact.engagementScore}
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {contact.responseRate}% response rate
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    Last: {new Date(contact.lastInteraction).toLocaleDateString()}
+                    Last:{' '}
+                    {new Date(contact.lastInteraction).toLocaleDateString()}
                   </div>
                 </div>
               </div>
@@ -289,36 +329,48 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {metrics.reduce((acc, metric) => {
-                const category = acc.find(c => c.category === metric.category);
-                if (category) {
-                  category.metrics.push(metric);
-                } else {
-                  acc.push({ category: metric.category, metrics: [metric] });
-                }
-                return acc;
-              }, [] as { category: string; metrics: EngagementMetric[] }[]).map(group => (
-                <div key={group.category} className="space-y-2">
-                  <h4 className="font-medium capitalize flex items-center gap-2">
-                    {getMetricIcon(group.category)}
-                    {group.category}
-                  </h4>
-                  {group.metrics.map((metric, index) => (
-                    <div key={index} className="flex items-center justify-between text-sm pl-7">
-                      <span>{metric.name}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">
-                          {group.category === 'frequency' ? 
-                            Math.round(metric.value) : 
-                            `${Math.round(metric.value)}%`
-                          }
-                        </span>
-                        {getTrendIcon(metric.trend)}
+              {metrics
+                .reduce(
+                  (acc, metric) => {
+                    const category = acc.find(
+                      (c) => c.category === metric.category
+                    );
+                    if (category) {
+                      category.metrics.push(metric);
+                    } else {
+                      acc.push({
+                        category: metric.category,
+                        metrics: [metric],
+                      });
+                    }
+                    return acc;
+                  },
+                  [] as { category: string; metrics: EngagementMetric[] }[]
+                )
+                .map((group) => (
+                  <div key={group.category} className="space-y-2">
+                    <h4 className="font-medium capitalize flex items-center gap-2">
+                      {getMetricIcon(group.category)}
+                      {group.category}
+                    </h4>
+                    {group.metrics.map((metric, index) => (
+                      <div
+                        key={index}
+                        className="flex items-center justify-between text-sm pl-7"
+                      >
+                        <span>{metric.name}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">
+                            {group.category === 'frequency'
+                              ? Math.round(metric.value)
+                              : `${Math.round(metric.value)}%`}
+                          </span>
+                          {getTrendIcon(metric.trend)}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              ))}
+                    ))}
+                  </div>
+                ))}
             </div>
           </CardContent>
         </Card>
@@ -330,18 +382,44 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
           <CardContent>
             <div className="space-y-4">
               {[
-                { label: 'High Engagement (80-100)', count: contactEngagements.filter(c => c.engagementScore >= 80).length, color: 'bg-green-500' },
-                { label: 'Medium Engagement (60-79)', count: contactEngagements.filter(c => c.engagementScore >= 60 && c.engagementScore < 80).length, color: 'bg-yellow-500' },
-                { label: 'Low Engagement (40-59)', count: contactEngagements.filter(c => c.engagementScore >= 40 && c.engagementScore < 60).length, color: 'bg-orange-500' },
-                { label: 'Very Low Engagement (0-39)', count: contactEngagements.filter(c => c.engagementScore < 40).length, color: 'bg-red-500' }
-              ].map(segment => (
+                {
+                  label: 'High Engagement (80-100)',
+                  count: contactEngagements.filter(
+                    (c) => c.engagementScore >= 80
+                  ).length,
+                  color: 'bg-green-500',
+                },
+                {
+                  label: 'Medium Engagement (60-79)',
+                  count: contactEngagements.filter(
+                    (c) => c.engagementScore >= 60 && c.engagementScore < 80
+                  ).length,
+                  color: 'bg-yellow-500',
+                },
+                {
+                  label: 'Low Engagement (40-59)',
+                  count: contactEngagements.filter(
+                    (c) => c.engagementScore >= 40 && c.engagementScore < 60
+                  ).length,
+                  color: 'bg-orange-500',
+                },
+                {
+                  label: 'Very Low Engagement (0-39)',
+                  count: contactEngagements.filter(
+                    (c) => c.engagementScore < 40
+                  ).length,
+                  color: 'bg-red-500',
+                },
+              ].map((segment) => (
                 <div key={segment.label} className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
                     <span>{segment.label}</span>
-                    <span className="font-medium">{segment.count} contacts</span>
+                    <span className="font-medium">
+                      {segment.count} contacts
+                    </span>
                   </div>
-                  <Progress 
-                    value={(segment.count / contactEngagements.length) * 100} 
+                  <Progress
+                    value={(segment.count / contactEngagements.length) * 100}
                     className="h-2"
                   />
                 </div>
@@ -354,4 +432,4 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
   );
 };
 
-export default EngagementMetrics; 
+export default EngagementMetrics;

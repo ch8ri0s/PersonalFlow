@@ -133,7 +133,10 @@ class PersonalFlowMCPServer {
       this.vectorStoreService = new VectorStoreService();
       await this.vectorStoreService.initialize();
 
-      this.contactService = new ContactService(this.databaseService, this.settingsService);
+      this.contactService = new ContactService(
+        this.databaseService,
+        this.settingsService
+      );
 
       this.deduplicationService = new ContactDeduplicationService(
         this.databaseService,
@@ -159,7 +162,8 @@ class PersonalFlowMCPServer {
       tools: [
         {
           name: 'find_duplicates',
-          description: 'Find duplicate contacts for a given contact using vector or LLM-based matching',
+          description:
+            'Find duplicate contacts for a given contact using vector or LLM-based matching',
           inputSchema: FindDuplicatesInputSchema,
         },
         {
@@ -242,7 +246,7 @@ class PersonalFlowMCPServer {
 
   private async findDuplicates(args: any) {
     const input = FindDuplicatesInputSchema.parse(args);
-    
+
     let duplicates;
     if (input.useVector && this.vectorDeduplicationService) {
       duplicates = await this.vectorDeduplicationService.findDuplicates(
@@ -262,13 +266,17 @@ class PersonalFlowMCPServer {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            success: true,
-            method: input.useVector ? 'vector' : 'llm',
-            threshold: input.threshold,
-            duplicates: duplicates,
-            count: duplicates.length,
-          }, null, 2),
+          text: JSON.stringify(
+            {
+              success: true,
+              method: input.useVector ? 'vector' : 'llm',
+              threshold: input.threshold,
+              duplicates: duplicates,
+              count: duplicates.length,
+            },
+            null,
+            2
+          ),
         },
       ],
     };
@@ -276,16 +284,20 @@ class PersonalFlowMCPServer {
 
   private async testDeduplication(args: any) {
     const input = TestDeduplicationInputSchema.parse(args);
-    
+
     // Load test file
-    const testFilePath = path.resolve(__dirname, '../../tests/fixtures', input.testFile);
+    const testFilePath = path.resolve(
+      __dirname,
+      '../../tests/fixtures',
+      input.testFile
+    );
     const testData = JSON.parse(await fs.readFile(testFilePath, 'utf-8'));
-    
+
     const results = [];
-    
+
     for (const testCase of testData.testCases) {
       const { contact, expectedDuplicates } = testCase;
-      
+
       let duplicates;
       if (input.useVector && this.vectorDeduplicationService) {
         duplicates = await this.vectorDeduplicationService.findDuplicates(
@@ -293,20 +305,19 @@ class PersonalFlowMCPServer {
           input.threshold
         );
       } else if (this.deduplicationService) {
-        duplicates = await this.deduplicationService.findDuplicates(
-          contact,
-          { confidenceThreshold: input.threshold }
-        );
+        duplicates = await this.deduplicationService.findDuplicates(contact, {
+          confidenceThreshold: input.threshold,
+        });
       } else {
         throw new Error('Deduplication services not initialized');
       }
-      
+
       const foundIds = duplicates.map((d: any) => d.id);
       const expectedIds = expectedDuplicates.map((d: any) => d.id);
-      const success = 
+      const success =
         foundIds.length === expectedIds.length &&
         foundIds.every((id: string) => expectedIds.includes(id));
-      
+
       results.push({
         testName: testCase.name,
         success,
@@ -315,24 +326,28 @@ class PersonalFlowMCPServer {
         duplicates,
       });
     }
-    
-    const allPassed = results.every(r => r.success);
-    
+
+    const allPassed = results.every((r) => r.success);
+
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            success: allPassed,
-            method: input.useVector ? 'vector' : 'llm',
-            threshold: input.threshold,
-            results,
-            summary: {
-              total: results.length,
-              passed: results.filter(r => r.success).length,
-              failed: results.filter(r => !r.success).length,
+          text: JSON.stringify(
+            {
+              success: allPassed,
+              method: input.useVector ? 'vector' : 'llm',
+              threshold: input.threshold,
+              results,
+              summary: {
+                total: results.length,
+                passed: results.filter((r) => r.success).length,
+                failed: results.filter((r) => !r.success).length,
+              },
             },
-          }, null, 2),
+            null,
+            2
+          ),
         },
       ],
     };
@@ -340,28 +355,35 @@ class PersonalFlowMCPServer {
 
   private async generateEmbedding(args: any) {
     const input = GenerateEmbeddingInputSchema.parse(args);
-    
+
     if (!this.embeddingsService) {
       throw new Error('Embeddings service not initialized');
     }
-    
-    const text = `${input.contact.first_name} ${input.contact.last_name} ${input.contact.email || ''} ${input.contact.company || ''} ${input.contact.job_title || ''}`.trim();
+
+    const text =
+      `${input.contact.first_name} ${input.contact.last_name} ${input.contact.email || ''} ${input.contact.company || ''} ${input.contact.job_title || ''}`.trim();
     const embedding = await this.embeddingsService.generateEmbedding(text);
-    
+
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            success: true,
-            contact: input.contact,
-            text,
-            embedding: {
-              dimensions: embedding.length,
-              vector: embedding.slice(0, 10), // Show first 10 dimensions
-              norm: Math.sqrt(embedding.reduce((sum, val) => sum + val * val, 0)),
+          text: JSON.stringify(
+            {
+              success: true,
+              contact: input.contact,
+              text,
+              embedding: {
+                dimensions: embedding.length,
+                vector: embedding.slice(0, 10), // Show first 10 dimensions
+                norm: Math.sqrt(
+                  embedding.reduce((sum, val) => sum + val * val, 0)
+                ),
+              },
             },
-          }, null, 2),
+            null,
+            2
+          ),
         },
       ],
     };
@@ -369,26 +391,31 @@ class PersonalFlowMCPServer {
 
   private async indexContacts(args: any) {
     const input = IndexContactsInputSchema.parse(args);
-    
-    if (!this.contactService || !this.vectorStoreService || !this.embeddingsService) {
+
+    if (
+      !this.contactService ||
+      !this.vectorStoreService ||
+      !this.embeddingsService
+    ) {
       throw new Error('Required services not initialized');
     }
-    
+
     // Clear index if requested
     if (input.rebuildIndex) {
       await this.vectorStoreService.clearTable('contacts');
     }
-    
+
     // Get contacts from database
     const result = await this.contactService.list({ limit: input.limit });
     const contacts = result.data || [];
-    
+
     // Generate embeddings and index
     const indexed = [];
     for (const contact of contacts) {
-      const text = `${contact.first_name} ${contact.last_name} ${contact.email || ''} ${contact.company || ''} ${contact.job_title || ''}`.trim();
+      const text =
+        `${contact.first_name} ${contact.last_name} ${contact.email || ''} ${contact.company || ''} ${contact.job_title || ''}`.trim();
       const embedding = await this.embeddingsService.generateEmbedding(text);
-      
+
       await this.vectorStoreService.addVector('contacts', {
         id: contact.id,
         vector: embedding,
@@ -399,22 +426,26 @@ class PersonalFlowMCPServer {
           company: contact.company,
         },
       });
-      
+
       indexed.push({
         id: contact.id,
         name: `${contact.first_name} ${contact.last_name}`,
       });
     }
-    
+
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            success: true,
-            indexed: indexed.length,
-            contacts: indexed,
-          }, null, 2),
+          text: JSON.stringify(
+            {
+              success: true,
+              indexed: indexed.length,
+              contacts: indexed,
+            },
+            null,
+            2
+          ),
         },
       ],
     };
@@ -422,40 +453,51 @@ class PersonalFlowMCPServer {
 
   private async compareContacts(args: any) {
     const input = CompareContactsInputSchema.parse(args);
-    
+
     let similarity;
     let details: any = {};
-    
+
     switch (input.method) {
       case 'vector':
         if (!this.embeddingsService) {
           throw new Error('Embeddings service not initialized');
         }
-        
-        const text1 = `${input.contact1.first_name} ${input.contact1.last_name} ${input.contact1.email || ''}`.trim();
-        const text2 = `${input.contact2.first_name} ${input.contact2.last_name} ${input.contact2.email || ''}`.trim();
-        
-        const embedding1 = await this.embeddingsService.generateEmbedding(text1);
-        const embedding2 = await this.embeddingsService.generateEmbedding(text2);
-        
+
+        const text1 =
+          `${input.contact1.first_name} ${input.contact1.last_name} ${input.contact1.email || ''}`.trim();
+        const text2 =
+          `${input.contact2.first_name} ${input.contact2.last_name} ${input.contact2.email || ''}`.trim();
+
+        const embedding1 =
+          await this.embeddingsService.generateEmbedding(text1);
+        const embedding2 =
+          await this.embeddingsService.generateEmbedding(text2);
+
         // Cosine similarity
-        const dotProduct = embedding1.reduce((sum, val, i) => sum + val * embedding2[i], 0);
-        const norm1 = Math.sqrt(embedding1.reduce((sum, val) => sum + val * val, 0));
-        const norm2 = Math.sqrt(embedding2.reduce((sum, val) => sum + val * val, 0));
+        const dotProduct = embedding1.reduce(
+          (sum, val, i) => sum + val * embedding2[i],
+          0
+        );
+        const norm1 = Math.sqrt(
+          embedding1.reduce((sum, val) => sum + val * val, 0)
+        );
+        const norm2 = Math.sqrt(
+          embedding2.reduce((sum, val) => sum + val * val, 0)
+        );
         similarity = (dotProduct / (norm1 * norm2)) * 100;
-        
+
         details = {
           text1,
           text2,
           cosineSimilarity: similarity,
         };
         break;
-        
+
       case 'llm':
         if (!this.deduplicationService) {
           throw new Error('Deduplication service not initialized');
         }
-        
+
         const llmResult = await this.deduplicationService.compareContacts(
           input.contact1,
           input.contact2
@@ -463,17 +505,19 @@ class PersonalFlowMCPServer {
         similarity = llmResult.confidence;
         details = llmResult;
         break;
-        
+
       case 'fuzzy':
         // Simple fuzzy matching
-        const name1 = `${input.contact1.first_name} ${input.contact1.last_name}`.toLowerCase();
-        const name2 = `${input.contact2.first_name} ${input.contact2.last_name}`.toLowerCase();
-        
+        const name1 =
+          `${input.contact1.first_name} ${input.contact1.last_name}`.toLowerCase();
+        const name2 =
+          `${input.contact2.first_name} ${input.contact2.last_name}`.toLowerCase();
+
         // Levenshtein distance-based similarity
         const maxLen = Math.max(name1.length, name2.length);
         const distance = this.levenshteinDistance(name1, name2);
         similarity = ((maxLen - distance) / maxLen) * 100;
-        
+
         details = {
           name1,
           name2,
@@ -481,20 +525,24 @@ class PersonalFlowMCPServer {
         };
         break;
     }
-    
+
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            success: true,
-            method: input.method,
-            contact1: input.contact1,
-            contact2: input.contact2,
-            similarity,
-            isDuplicate: similarity >= 70,
-            details,
-          }, null, 2),
+          text: JSON.stringify(
+            {
+              success: true,
+              method: input.method,
+              contact1: input.contact1,
+              contact2: input.contact2,
+              similarity,
+              isDuplicate: similarity >= 70,
+              details,
+            },
+            null,
+            2
+          ),
         },
       ],
     };
@@ -504,18 +552,22 @@ class PersonalFlowMCPServer {
     if (!this.contactService) {
       throw new Error('Contact service not initialized');
     }
-    
+
     const result = await this.contactService.list({ limit: args.limit });
-    
+
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            success: true,
-            count: result.data?.length || 0,
-            contacts: result.data || [],
-          }, null, 2),
+          text: JSON.stringify(
+            {
+              success: true,
+              count: result.data?.length || 0,
+              contacts: result.data || [],
+            },
+            null,
+            2
+          ),
         },
       ],
     };
@@ -525,17 +577,21 @@ class PersonalFlowMCPServer {
     if (!this.vectorStoreService) {
       throw new Error('Vector store service not initialized');
     }
-    
+
     await this.vectorStoreService.clearTable('contacts');
-    
+
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            success: true,
-            message: 'Vector index cleared successfully',
-          }, null, 2),
+          text: JSON.stringify(
+            {
+              success: true,
+              message: 'Vector index cleared successfully',
+            },
+            null,
+            2
+          ),
         },
       ],
     };
@@ -543,15 +599,15 @@ class PersonalFlowMCPServer {
 
   private levenshteinDistance(str1: string, str2: string): number {
     const matrix = [];
-    
+
     for (let i = 0; i <= str2.length; i++) {
       matrix[i] = [i];
     }
-    
+
     for (let j = 0; j <= str1.length; j++) {
       matrix[0][j] = j;
     }
-    
+
     for (let i = 1; i <= str2.length; i++) {
       for (let j = 1; j <= str1.length; j++) {
         if (str2.charAt(i - 1) === str1.charAt(j - 1)) {
@@ -565,7 +621,7 @@ class PersonalFlowMCPServer {
         }
       }
     }
-    
+
     return matrix[str2.length][str1.length];
   }
 

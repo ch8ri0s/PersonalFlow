@@ -4,7 +4,7 @@
  * Tests for the new parallel service initialization system
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DIServiceManager } from '../../src/services/di/DIServiceManager';
 import { getInitializationConfig, conservativeConfig, highPerformanceConfig } from '../../src/config/initializationConfig';
 import { initPerformanceMonitor } from '../../src/utils/initializationPerformance';

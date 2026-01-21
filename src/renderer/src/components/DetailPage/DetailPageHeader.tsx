@@ -39,6 +39,62 @@ interface DetailPageHeaderProps {
   'data-testid'?: string;
 }
 
+interface NavigationControlsProps {
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasPrevious?: boolean;
+  hasNext?: boolean;
+  currentPosition?: number;
+  totalItems?: number;
+}
+
+const NavigationControls: React.FC<NavigationControlsProps> = ({
+  onPrevious,
+  onNext,
+  hasPrevious = true,
+  hasNext = true,
+  currentPosition,
+  totalItems,
+}) => {
+  if (!onPrevious && !onNext) return null;
+
+  return (
+    <>
+      <div className="w-px h-6 bg-border mx-1" />
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onPrevious}
+        disabled={!hasPrevious}
+        className="h-8 w-8"
+        aria-label="Previous entity"
+        data-testid="entity-nav-previous"
+      >
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      {currentPosition !== undefined && totalItems !== undefined && (
+        <span
+          className="text-sm text-muted-foreground px-2"
+          data-testid="entity-position-indicator"
+        >
+          {currentPosition} of {totalItems}
+        </span>
+      )}
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onNext}
+        disabled={!hasNext}
+        className="h-8 w-8"
+        aria-label="Next entity"
+        data-testid="entity-nav-next"
+      >
+        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+      </Button>
+    </>
+  );
+};
+
 export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
   backLabel,
   onBack,
@@ -84,39 +140,14 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
             </Button>
           ))}
 
-          {/* Navigation arrows */}
-          {(onPrevious || onNext) && (
-            <>
-              <div className="w-px h-6 bg-border mx-1" />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onPrevious}
-                disabled={!hasPrevious}
-                className="h-8 w-8"
-                aria-label="Previous entity"
-                data-testid="entity-nav-previous"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </Button>
-              {currentPosition !== undefined && totalItems !== undefined && (
-                <span className="text-sm text-muted-foreground px-2" data-testid="entity-position-indicator">
-                  {currentPosition} of {totalItems}
-                </span>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onNext}
-                disabled={!hasNext}
-                className="h-8 w-8"
-                aria-label="Next entity"
-                data-testid="entity-nav-next"
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </>
-          )}
+          <NavigationControls
+            onPrevious={onPrevious}
+            onNext={onNext}
+            hasPrevious={hasPrevious}
+            hasNext={hasNext}
+            currentPosition={currentPosition}
+            totalItems={totalItems}
+          />
         </div>
       </div>
 

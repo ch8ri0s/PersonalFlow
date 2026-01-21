@@ -7,7 +7,10 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-function registerCoreSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerCoreSearchHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   // Search by Name
   factory.register({
     channel: 'kg:search:by-name',
@@ -24,7 +27,7 @@ function registerCoreSearchHandlers(factory: IPCHandlerFactory, services: Servic
         throw new Error('Search service not available');
       }
       return result;
-    }
+    },
   });
 
   // Search by Email
@@ -42,7 +45,7 @@ function registerCoreSearchHandlers(factory: IPCHandlerFactory, services: Servic
         throw new Error('Search service not available');
       }
       return result;
-    }
+    },
   });
 
   // Search by Phone
@@ -60,11 +63,14 @@ function registerCoreSearchHandlers(factory: IPCHandlerFactory, services: Servic
         throw new Error('Search service not available');
       }
       return result;
-    }
+    },
   });
 }
 
-function registerAdvancedSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerAdvancedSearchHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   // Semantic Search
   factory.register({
     channel: 'kg:search:semantic',
@@ -82,7 +88,7 @@ function registerAdvancedSearchHandlers(factory: IPCHandlerFactory, services: Se
         throw new Error('Search service not available');
       }
       return result;
-    }
+    },
   });
 
   // Full-text Search
@@ -101,7 +107,7 @@ function registerAdvancedSearchHandlers(factory: IPCHandlerFactory, services: Se
         throw new Error('Search service not available');
       }
       return result;
-    }
+    },
   });
 
   // Find Duplicates
@@ -120,7 +126,7 @@ function registerAdvancedSearchHandlers(factory: IPCHandlerFactory, services: Se
         throw new Error('Search service not available');
       }
       return result;
-    }
+    },
   });
 
   // Quick Search (unified)
@@ -138,11 +144,14 @@ function registerAdvancedSearchHandlers(factory: IPCHandlerFactory, services: Se
         throw new Error('Search service not available');
       }
       return result;
-    }
+    },
   });
 }
 
-function registerDashboardHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerDashboardHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   // Company Dashboard - Optimized query for dashboard display
   factory.register({
     channel: 'kg:search:companyDashboard',
@@ -155,16 +164,19 @@ function registerDashboardHandlers(factory: IPCHandlerFactory, services: Service
         return {
           success: false,
           error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE'
+          code: 'SERVICE_UNAVAILABLE',
         };
       }
 
       return await services.kgSearchService.getCompanyDashboard(params);
-    }
+    },
   });
 }
 
-export function registerSearchHandlers(factory: IPCHandlerFactory, services: Services): void {
+export function registerSearchHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   registerCoreSearchHandlers(factory, services);
   registerAdvancedSearchHandlers(factory, services);
   registerDashboardHandlers(factory, services);

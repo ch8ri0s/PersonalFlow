@@ -8,7 +8,6 @@
     "debug/**/*.ts",
     "release/**/*.ts",
     "playwright.config.ts",
-    "playwright-simple.config.ts",
     "cypress.config.ts",
     ".eslintrc.cjs",
     "vite.config.js",

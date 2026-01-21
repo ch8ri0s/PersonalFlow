@@ -1,4 +1,3 @@
-/* eslint-disable max-lines-per-function, complexity -- Merge workflow handlers require multiple complex operations */
 /**
  * Merge and Deduplication Workflow IPC Handlers using Factory Pattern
  * Handles entity merging, duplicate detection, and deduplication configuration
@@ -125,24 +124,42 @@ export function registerMergeWorkflowHandlers(
         ? Math.max(...duplicates.map((d) => (d.similarity || 0) * 100))
         : 0;
 
-      const possibleDuplicates = duplicates.map((result: any) => ({
-        id: result.entity.id,
-        name:
-          result.entity.name ||
-          `${result.entity.properties?.first_name || ''} ${result.entity.properties?.last_name || ''}`.trim(),
-        first_name: result.entity.properties?.first_name,
-        last_name: result.entity.properties?.last_name,
-        job_title: result.entity.properties?.job_title,
-        email:
+      const possibleDuplicates = duplicates.map((result: any) => {
+        // Extract email - handle both string and object formats
+        const emailValue =
           result.entity.properties?.email ||
-          result.entity.properties?.emails?.[0],
-        phone:
+          (Array.isArray(result.entity.properties?.emails)
+            ? typeof result.entity.properties.emails[0] === 'string'
+              ? result.entity.properties.emails[0]
+              : result.entity.properties.emails[0]?.value
+            : undefined);
+
+        // Extract phone - handle both string and object formats
+        const phoneValue =
           result.entity.properties?.phone ||
-          result.entity.properties?.phones?.[0],
-        company: result.entity.properties?.company,
-        confidence: (result.similarity || 0) * 100,
-        matchingFields: result.highlights || [],
-      }));
+          (Array.isArray(result.entity.properties?.phones)
+            ? typeof result.entity.properties.phones[0] === 'string'
+              ? result.entity.properties.phones[0]
+              : result.entity.properties.phones[0]?.value
+            : undefined);
+
+        return {
+          id: result.entity.id,
+          name:
+            result.entity.name ||
+            `${result.entity.properties?.first_name || ''} ${result.entity.properties?.last_name || ''}`.trim(),
+          // Frontend expects camelCase
+          firstName: result.entity.properties?.first_name,
+          lastName: result.entity.properties?.last_name,
+          jobTitle: result.entity.properties?.job_title,
+          email: emailValue,
+          phone: phoneValue,
+          company: result.entity.properties?.company,
+          confidence: (result.similarity || 0) * 100,
+          matchReason: result.matchReason || 'similarity',
+          matchingFields: result.highlights || [],
+        };
+      });
 
       return {
         success: true,

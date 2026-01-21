@@ -5,26 +5,96 @@
  * Uses in-memory SQLite database for fast, isolated testing.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// Use real better-sqlite3, not the mock - needed for in-memory SQLite tests
+vi.unmock('better-sqlite3');
+
 import Database from 'better-sqlite3';
 import { AppleSyncStateRepository, type SyncState } from '../../../src/repositories/AppleSyncStateRepository';
 import type { DatabaseService } from '../../../src/types/services';
+import { randomUUID } from 'crypto';
 
-// Mock DatabaseService wrapper
-class TestDatabaseService implements DatabaseService {
-  constructor(private db: Database.Database) {}
+// Generate predictable UUIDs for test data
+const TEST_UUIDS = {
+  sync1: randomUUID(),
+  sync2: randomUUID(),
+  sync3: randomUUID(),
+  sync4: randomUUID(),
+  sync5: randomUUID(),
+  contact1: randomUUID(),
+  contact2: randomUUID(),
+  contact3: randomUUID(),
+};
 
-  prepare(sql: string) {
-    return this.db.prepare(sql);
-  }
-
-  exec(sql: string) {
-    return this.db.exec(sql);
-  }
-
-  close() {
-    return this.db.close();
-  }
+/**
+ * Create a minimal DatabaseService wrapper for AppleSyncStateRepository tests.
+ *
+ * Note: This uses a custom schema (apple_sync_state table) that isn't part of
+ * the standard KG schema, so we can't use createTestDatabaseService() from
+ * tests/helpers/test-database.ts directly.
+ */
+function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
+  return {
+    db,
+    prepare: (sql: string) => db.prepare(sql),
+    isConnected: () => db.open,
+    isInitialized: () => true,
+    initialize: async () => {},
+    close: async () => {},
+    shutdown: async () => {
+      if (db.open) db.close();
+    },
+    beginTransaction: async () => { db.prepare('BEGIN TRANSACTION').run(); },
+    commitTransaction: async () => { db.prepare('COMMIT').run(); },
+    rollbackTransaction: async () => { db.prepare('ROLLBACK').run(); },
+    dbGet: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params ? stmt.get(...params) : stmt.get();
+    },
+    dbAll: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params ? stmt.all(...params) : stmt.all();
+    },
+    dbRun: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      const result = params ? stmt.run(...params) : stmt.run();
+      return { changes: result.changes, lastID: result.lastInsertRowid as number };
+    },
+    dbExec: async (sql: string) => { db.exec(sql); },
+    backup: async () => { throw new Error('Not implemented'); },
+    restore: async () => { throw new Error('Not implemented'); },
+    vacuum: async () => { db.exec('VACUUM'); },
+    getTableInfo: async (tableName: string) => db.pragma(`table_info(${tableName})`),
+    getTableNames: async () => {
+      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>;
+      return tables.map(t => t.name);
+    },
+    getIndexes: async (tableName: string) => db.pragma(`index_list(${tableName})`),
+    createIndex: async () => {},
+    dropIndex: async () => {},
+    getVersion: async () => {
+      const result = db.prepare('SELECT sqlite_version() as version').get() as { version: string };
+      return result.version;
+    },
+    migrate: async () => {},
+    runMigrations: async () => {},
+    revertLastMigration: async () => {},
+    createMigration: () => '',
+    getPendingMigrations: async () => [],
+    getExecutedMigrations: async () => [],
+    getDatabaseStats: async () => ({
+      page_count: 0, page_size: 4096, freelist_count: 0, schema_version: 0,
+      user_version: 0, application_id: 0, auto_vacuum: 0, incremental_vacuum: 0, wal_autocheckpoint: 0
+    }),
+    getRawDatabase: () => db,
+    getEncryptionKeyStatus: async () => ({
+      isSecureStorageAvailable: false, hasSecureKey: false, hasLegacyKey: false, storageMethod: 'none' as const
+    }),
+    migrateLegacyEncryptionKey: async () => false,
+    regenerateEncryptionKey: async () => {},
+    getCurrentEncryptionKey: () => null,
+  };
 }
 
 // Test database schema
@@ -57,7 +127,7 @@ describe('AppleSyncStateRepository', () => {
     // Create in-memory database for each test
     db = new Database(':memory:');
     db.exec(SYNC_STATE_SCHEMA);
-    dbService = new TestDatabaseService(db);
+    dbService = createAppleSyncTestDbService(db);
     repository = new AppleSyncStateRepository(dbService);
   });
 
@@ -68,8 +138,8 @@ describe('AppleSyncStateRepository', () => {
   describe('save()', () => {
     it('should save a new sync state', async () => {
       const syncState: SyncState = {
-        id: 'sync-001',
-        contact_id: 'contact-123',
+        id: TEST_UUIDS.sync1,
+        contact_id: TEST_UUIDS.contact1,
         apple_identifier: 'ABPerson:12345',
         change_token: 'token-abc',
         last_synced: new Date('2025-01-01T00:00:00Z'),
@@ -86,16 +156,16 @@ describe('AppleSyncStateRepository', () => {
       // Verify saved
       const saved = await repository.findByAppleId('ABPerson:12345');
       expect(saved).toBeTruthy();
-      expect(saved?.id).toBe('sync-001');
-      expect(saved?.contact_id).toBe('contact-123');
+      expect(saved?.id).toBe(TEST_UUIDS.sync1);
+      expect(saved?.contact_id).toBe(TEST_UUIDS.contact1);
       expect(saved?.apple_identifier).toBe('ABPerson:12345');
       expect(saved?.sync_status).toBe('synced');
     });
 
     it('should update existing sync state (INSERT OR REPLACE)', async () => {
       const syncState: SyncState = {
-        id: 'sync-001',
-        contact_id: 'contact-123',
+        id: TEST_UUIDS.sync1,
+        contact_id: TEST_UUIDS.contact1,
         apple_identifier: 'ABPerson:12345',
         change_token: 'token-abc',
         last_synced: new Date('2025-01-01T00:00:00Z'),
@@ -124,7 +194,7 @@ describe('AppleSyncStateRepository', () => {
 
     it('should validate sync state with Zod schema', async () => {
       const invalidState = {
-        id: 'invalid',
+        id: randomUUID(), // Valid UUID but invalid status
         apple_identifier: 'ABPerson:12345',
         last_synced: new Date(),
         sync_status: 'invalid_status', // Invalid enum value
@@ -137,8 +207,8 @@ describe('AppleSyncStateRepository', () => {
 
     it('should handle conflict data correctly', async () => {
       const syncState: SyncState = {
-        id: 'sync-002',
-        contact_id: 'contact-456',
+        id: TEST_UUIDS.sync2,
+        contact_id: TEST_UUIDS.contact2,
         apple_identifier: 'ABPerson:67890',
         last_synced: new Date('2025-01-01T00:00:00Z'),
         sync_status: 'conflict',
@@ -165,8 +235,8 @@ describe('AppleSyncStateRepository', () => {
     beforeEach(async () => {
       // Seed test data
       const syncState: SyncState = {
-        id: 'sync-001',
-        contact_id: 'contact-123',
+        id: TEST_UUIDS.sync1,
+        contact_id: TEST_UUIDS.contact1,
         apple_identifier: 'ABPerson:12345',
         last_synced: new Date('2025-01-01T00:00:00Z'),
         sync_status: 'synced',
@@ -181,7 +251,7 @@ describe('AppleSyncStateRepository', () => {
 
       expect(found).toBeTruthy();
       expect(found?.apple_identifier).toBe('ABPerson:12345');
-      expect(found?.contact_id).toBe('contact-123');
+      expect(found?.contact_id).toBe(TEST_UUIDS.contact1);
     });
 
     it('should return null for non-existent Apple identifier', async () => {
@@ -196,8 +266,8 @@ describe('AppleSyncStateRepository', () => {
 
     it('should parse JSON fields correctly', async () => {
       const syncStateWithMetadata: SyncState = {
-        id: 'sync-002',
-        contact_id: 'contact-456',
+        id: TEST_UUIDS.sync2,
+        contact_id: TEST_UUIDS.contact2,
         apple_identifier: 'ABPerson:67890',
         last_synced: new Date('2025-01-01T00:00:00Z'),
         sync_status: 'error',
@@ -219,8 +289,8 @@ describe('AppleSyncStateRepository', () => {
   describe('findByContactId()', () => {
     beforeEach(async () => {
       await repository.save({
-        id: 'sync-001',
-        contact_id: 'contact-123',
+        id: TEST_UUIDS.sync1,
+        contact_id: TEST_UUIDS.contact1,
         apple_identifier: 'ABPerson:12345',
         last_synced: new Date(),
         sync_status: 'synced',
@@ -230,14 +300,14 @@ describe('AppleSyncStateRepository', () => {
     });
 
     it('should find sync state by contact ID', async () => {
-      const found = await repository.findByContactId('contact-123');
+      const found = await repository.findByContactId(TEST_UUIDS.contact1);
 
       expect(found).toBeTruthy();
-      expect(found?.contact_id).toBe('contact-123');
+      expect(found?.contact_id).toBe(TEST_UUIDS.contact1);
     });
 
     it('should return null for non-existent contact', async () => {
-      const found = await repository.findByContactId('contact-999');
+      const found = await repository.findByContactId(randomUUID());
 
       expect(found).toBeNull();
     });
@@ -248,8 +318,8 @@ describe('AppleSyncStateRepository', () => {
       // Seed multiple sync states
       const states: SyncState[] = [
         {
-          id: 'sync-001',
-          contact_id: 'contact-123',
+          id: TEST_UUIDS.sync1,
+          contact_id: TEST_UUIDS.contact1,
           apple_identifier: 'ABPerson:001',
           last_synced: new Date('2025-01-01T00:00:00Z'),
           sync_status: 'synced',
@@ -257,8 +327,8 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-002',
-          contact_id: 'contact-456',
+          id: TEST_UUIDS.sync2,
+          contact_id: TEST_UUIDS.contact2,
           apple_identifier: 'ABPerson:002',
           last_synced: new Date('2025-01-02T00:00:00Z'),
           sync_status: 'pending',
@@ -266,8 +336,8 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-003',
-          contact_id: 'contact-789',
+          id: TEST_UUIDS.sync3,
+          contact_id: TEST_UUIDS.contact3,
           apple_identifier: 'ABPerson:003',
           last_synced: new Date('2025-01-03T00:00:00Z'),
           sync_status: 'conflict',
@@ -285,16 +355,16 @@ describe('AppleSyncStateRepository', () => {
       const all = await repository.findAll();
 
       expect(all).toHaveLength(3);
-      expect(all.map(s => s.id)).toContain('sync-001');
-      expect(all.map(s => s.id)).toContain('sync-002');
-      expect(all.map(s => s.id)).toContain('sync-003');
+      expect(all.map(s => s.id)).toContain(TEST_UUIDS.sync1);
+      expect(all.map(s => s.id)).toContain(TEST_UUIDS.sync2);
+      expect(all.map(s => s.id)).toContain(TEST_UUIDS.sync3);
     });
 
     it('should filter by status', async () => {
       const pending = await repository.findAll({ status: 'pending' });
 
       expect(pending).toHaveLength(1);
-      expect(pending[0].id).toBe('sync-002');
+      expect(pending[0].id).toBe(TEST_UUIDS.sync2);
       expect(pending[0].sync_status).toBe('pending');
     });
 
@@ -302,7 +372,7 @@ describe('AppleSyncStateRepository', () => {
       const toApple = await repository.findAll({ direction: 'to_apple' });
 
       expect(toApple).toHaveLength(1);
-      expect(toApple[0].id).toBe('sync-002');
+      expect(toApple[0].id).toBe(TEST_UUIDS.sync2);
     });
 
     it('should filter by both status and direction', async () => {
@@ -312,7 +382,7 @@ describe('AppleSyncStateRepository', () => {
       });
 
       expect(filtered).toHaveLength(1);
-      expect(filtered[0].id).toBe('sync-001');
+      expect(filtered[0].id).toBe(TEST_UUIDS.sync1);
     });
 
     it('should return results ordered by last_synced DESC', async () => {
@@ -329,7 +399,7 @@ describe('AppleSyncStateRepository', () => {
     beforeEach(async () => {
       const states: SyncState[] = [
         {
-          id: 'sync-001',
+          id: TEST_UUIDS.sync1,
           apple_identifier: 'ABPerson:001',
           last_synced: new Date('2025-01-01T00:00:00Z'),
           sync_status: 'synced',
@@ -337,7 +407,7 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-002',
+          id: TEST_UUIDS.sync2,
           apple_identifier: 'ABPerson:002',
           last_synced: new Date('2025-01-02T00:00:00Z'),
           sync_status: 'conflict',
@@ -350,7 +420,7 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-003',
+          id: TEST_UUIDS.sync3,
           apple_identifier: 'ABPerson:003',
           last_synced: new Date('2025-01-03T00:00:00Z'),
           sync_status: 'conflict',
@@ -379,15 +449,15 @@ describe('AppleSyncStateRepository', () => {
     it('should order conflicts by last_synced DESC', async () => {
       const conflicts = await repository.findPendingConflicts();
 
-      expect(conflicts[0].id).toBe('sync-003'); // Most recent
-      expect(conflicts[1].id).toBe('sync-002');
+      expect(conflicts[0].id).toBe(TEST_UUIDS.sync3); // Most recent
+      expect(conflicts[1].id).toBe(TEST_UUIDS.sync2);
     });
   });
 
   describe('updateStatus()', () => {
     beforeEach(async () => {
       await repository.save({
-        id: 'sync-001',
+        id: TEST_UUIDS.sync1,
         apple_identifier: 'ABPerson:12345',
         last_synced: new Date(),
         sync_status: 'pending',
@@ -397,14 +467,14 @@ describe('AppleSyncStateRepository', () => {
     });
 
     it('should update sync status', async () => {
-      await repository.updateStatus('sync-001', 'synced');
+      await repository.updateStatus(TEST_UUIDS.sync1, 'synced');
 
       const updated = await repository.findByAppleId('ABPerson:12345');
       expect(updated?.sync_status).toBe('synced');
     });
 
     it('should update status with metadata', async () => {
-      await repository.updateStatus('sync-001', 'error', {
+      await repository.updateStatus(TEST_UUIDS.sync1, 'error', {
         error_count: 1,
         last_error: 'Network timeout'
       });
@@ -419,7 +489,7 @@ describe('AppleSyncStateRepository', () => {
   describe('delete()', () => {
     beforeEach(async () => {
       await repository.save({
-        id: 'sync-001',
+        id: TEST_UUIDS.sync1,
         apple_identifier: 'ABPerson:12345',
         last_synced: new Date(),
         sync_status: 'synced',
@@ -429,22 +499,22 @@ describe('AppleSyncStateRepository', () => {
     });
 
     it('should delete sync state by ID', async () => {
-      await repository.delete('sync-001');
+      await repository.delete(TEST_UUIDS.sync1);
 
       const found = await repository.findByAppleId('ABPerson:12345');
       expect(found).toBeNull();
     });
 
     it('should not throw error for non-existent ID', async () => {
-      await expect(repository.delete('non-existent')).resolves.not.toThrow();
+      await expect(repository.delete(randomUUID())).resolves.not.toThrow();
     });
   });
 
   describe('deleteByContactId()', () => {
     beforeEach(async () => {
       await repository.save({
-        id: 'sync-001',
-        contact_id: 'contact-123',
+        id: TEST_UUIDS.sync1,
+        contact_id: TEST_UUIDS.contact1,
         apple_identifier: 'ABPerson:12345',
         last_synced: new Date(),
         sync_status: 'synced',
@@ -454,9 +524,9 @@ describe('AppleSyncStateRepository', () => {
     });
 
     it('should delete sync state by contact ID', async () => {
-      await repository.deleteByContactId('contact-123');
+      await repository.deleteByContactId(TEST_UUIDS.contact1);
 
-      const found = await repository.findByContactId('contact-123');
+      const found = await repository.findByContactId(TEST_UUIDS.contact1);
       expect(found).toBeNull();
     });
   });
@@ -465,7 +535,7 @@ describe('AppleSyncStateRepository', () => {
     beforeEach(async () => {
       const states: SyncState[] = [
         {
-          id: 'sync-001',
+          id: TEST_UUIDS.sync1,
           apple_identifier: 'ABPerson:001',
           last_synced: new Date(),
           sync_status: 'synced',
@@ -473,7 +543,7 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-002',
+          id: TEST_UUIDS.sync2,
           apple_identifier: 'ABPerson:002',
           last_synced: new Date(),
           sync_status: 'pending',
@@ -481,7 +551,7 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-003',
+          id: TEST_UUIDS.sync3,
           apple_identifier: 'ABPerson:003',
           last_synced: new Date(),
           sync_status: 'conflict',
@@ -489,7 +559,7 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-004',
+          id: TEST_UUIDS.sync4,
           apple_identifier: 'ABPerson:004',
           last_synced: new Date(),
           sync_status: 'error',
@@ -497,7 +567,7 @@ describe('AppleSyncStateRepository', () => {
           metadata: {}
         },
         {
-          id: 'sync-005',
+          id: TEST_UUIDS.sync5,
           apple_identifier: 'ABPerson:005',
           last_synced: new Date(),
           sync_status: 'synced',
@@ -542,10 +612,10 @@ describe('AppleSyncStateRepository', () => {
     it('should handle batch operations efficiently', async () => {
       const startTime = Date.now();
 
-      // Create 100 sync states
+      // Create 100 sync states with dynamically generated UUIDs
       for (let i = 0; i < 100; i++) {
         await repository.save({
-          id: `sync-${i}`,
+          id: randomUUID(),
           apple_identifier: `ABPerson:${i}`,
           last_synced: new Date(),
           sync_status: i % 2 === 0 ? 'synced' : 'pending',

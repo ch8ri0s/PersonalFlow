@@ -425,6 +425,7 @@ export class EntityCacheService extends BaseDatabaseService {
 
   getCacheStats(): {
     size: number;
+    maxSize: number;
     hits: number;
     misses: number;
     hitRate: number;
@@ -433,6 +434,7 @@ export class EntityCacheService extends BaseDatabaseService {
 
     return {
       size: calculatedSize,
+      maxSize: this.entityCache.max,
       hits: 0,
       misses: 0,
       hitRate: 0,

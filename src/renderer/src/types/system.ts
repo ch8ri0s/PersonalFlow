@@ -16,4 +16,4 @@ export interface LogOptions {
   level: 'info' | 'warn' | 'error' | 'debug';
   message: string;
   data?: Record<string, any>;
-} 
+}

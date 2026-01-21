@@ -1,31 +1,31 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 // Ensure we use REAL better-sqlite3 for integration tests, not mocks
-jest.unmock('better-sqlite3');
+vi.unmock('better-sqlite3');
 
 // Mock Electron for integration tests
-jest.mock('electron', () => ({
+vi.mock('electron', () => ({
   app: {
-    getPath: jest.fn().mockReturnValue('/tmp/test-integration'),
-    getVersion: jest.fn().mockReturnValue('1.0.0'),
+    getPath: vi.fn().mockReturnValue('/tmp/test-integration'),
+    getVersion: vi.fn().mockReturnValue('1.0.0'),
     isPackaged: false,
-    quit: jest.fn(),
-    on: jest.fn(),
-    whenReady: jest.fn().mockResolvedValue(undefined),
+    quit: vi.fn(),
+    on: vi.fn(),
+    whenReady: vi.fn().mockResolvedValue(undefined),
   },
   ipcMain: {
-    handle: jest.fn(),
-    on: jest.fn(),
-    removeAllListeners: jest.fn(),
+    handle: vi.fn(),
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
   },
-  BrowserWindow: jest.fn().mockImplementation(() => ({
-    loadURL: jest.fn(),
-    show: jest.fn(),
-    close: jest.fn(),
-    isDestroyed: jest.fn().mockReturnValue(false),
+  BrowserWindow: vi.fn().mockImplementation(() => ({
+    loadURL: vi.fn(),
+    show: vi.fn(),
+    close: vi.fn(),
+    isDestroyed: vi.fn().mockReturnValue(false),
     webContents: {
-      send: jest.fn(),
-      openDevTools: jest.fn(),
+      send: vi.fn(),
+      openDevTools: vi.fn(),
     },
   })),
 }));
@@ -34,7 +34,7 @@ jest.mock('electron', () => ({
 // This allows TestDatabaseService to work with actual SQLite operations
 
 // Set longer timeout for integration tests
-jest.setTimeout(30000);
+vi.setConfig({ testTimeout: 30000 });
 
 // Set test environment
 process.env.NODE_ENV = 'test';
@@ -42,7 +42,7 @@ process.env.TESTING = 'true';
 process.env.TEST_TYPE = 'integration';
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
 });
 
 console.log('Integration test setup complete');

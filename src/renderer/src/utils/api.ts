@@ -2,6 +2,7 @@
  * API utilities for renderer process
  * Provides type-safe access to Electron IPC methods exposed via preload script
  */
+import { logger } from './logger';
 
 // Extend the Window interface to include our API
 declare global {
@@ -36,7 +37,7 @@ export const api = {
       return window.kg.invoke(channel, ...args);
     }
     // Fallback for testing environments
-    console.warn(
+    logger.warn(
       `API invoke called with channel "${channel}" but window.kg is not available`
     );
     return Promise.resolve(null);
@@ -53,7 +54,7 @@ export const api = {
       return window.kg.on(channel, listener);
     }
     // Fallback for testing environments
-    console.warn(
+    logger.warn(
       `API event listener registration called for channel "${channel}" but window.kg is not available`
     );
     return null;
@@ -75,9 +76,7 @@ export const api = {
       return window.kg.analyticsGetStatus();
     }
     // Fallback for testing environments
-    console.warn(
-      'API analyticsGetStatus called but window.kg is not available'
-    );
+    logger.warn('API analyticsGetStatus called but window.kg is not available');
     return Promise.resolve({ enabled: false, userId: null, sessionId: '' });
   },
 };

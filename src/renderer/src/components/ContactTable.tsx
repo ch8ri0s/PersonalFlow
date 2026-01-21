@@ -119,6 +119,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
     if (tableState.currentPage > totalPages && totalPages > 0) {
       tableState.setCurrentPage(1);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredContacts, tableState.itemsPerPage]);
 
   // Get paginated contacts from filtered list
@@ -137,7 +138,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
     if (
       window.confirm(
-        t('contacts.areYouSureDeleteMultiple', { count: tableState.selectedContactIds.length })
+        t('contacts.areYouSureDeleteMultiple', {
+          count: tableState.selectedContactIds.length,
+        })
       )
     ) {
       await actions.deleteBulkContacts(tableState.selectedContactIds);
@@ -147,13 +150,22 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   // Loading state
   if (isLoading) {
-    return <TableLoadingState message={t('contacts.loadingContacts')} />;
+    return (
+      <TableLoadingState
+        message={t('contacts.loadingContacts')}
+        data-testid="contact-table-loading"
+      />
+    );
   }
 
   // Error state
   if (error) {
     return (
-      <TableErrorState error={error || t('common.error')} onRetry={onRetry} />
+      <TableErrorState
+        error={error || t('common.error')}
+        onRetry={onRetry}
+        data-testid="contact-table-error"
+      />
     );
   }
 
@@ -170,14 +182,15 @@ const ContactTable: React.FC<ContactTableProps> = ({
             // Handle add contact action
           },
         }}
+        data-testid="contact-table-empty"
       />
     );
   }
 
   // Render table
   const renderTable = () => (
-    <TableContainer>
-      <Table>
+    <TableContainer data-testid="contact-table-container-inner">
+      <Table data-testid="contact-table-table">
         <TableHeader
           columns={tableColumns}
           sortField={tableState.sortField}
@@ -186,8 +199,12 @@ const ContactTable: React.FC<ContactTableProps> = ({
           showCheckbox={true}
           allSelected={tableState.isAllSelected}
           onSelectAll={tableState.toggleSelectAll}
+          data-testid="contact-table-header"
         />
-        <tbody className="bg-[var(--surface-default)] divide-y divide-[var(--color-gray-200)] dark:divide-[var(--color-gray-700)]">
+        <tbody
+          className="bg-[var(--surface-default)] divide-y divide-[var(--color-gray-200)] dark:divide-[var(--color-gray-700)]"
+          data-testid="contact-table-body"
+        >
           {paginatedContacts.map((contact, idx) => (
             <ContactTableRow
               key={contact.id}
@@ -199,6 +216,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
               onDelete={actions.deleteContact}
               onEnhance={actions.enhanceContact}
               onContactView={analytics.trackContactView}
+              data-testid={`contact-table-row-${contact.id}`}
             />
           ))}
         </tbody>
@@ -209,6 +227,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
           onCalculationChange={() => {}}
           totalCount={filteredContacts.length}
           showCheckbox={true}
+          data-testid="contact-table-footer"
         />
       </Table>
 
@@ -235,17 +254,24 @@ const ContactTable: React.FC<ContactTableProps> = ({
           }
         }}
         showItemsPerPageSelector={true}
+        data-testid="contact-table-pagination"
       />
     </TableContainer>
   );
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-testid="contact-table-container">
       {/* Search and Filter Controls */}
-      <div className="bg-[var(--surface-default)] px-4 py-3 border-b border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
+      <div
+        className="bg-[var(--surface-default)] px-4 py-3 border-b border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]"
+        data-testid="contact-table-controls"
+      >
         <div className="flex flex-col gap-3">
           {/* Search Bar */}
-          <div className="flex items-center gap-3">
+          <div
+            className="flex items-center gap-3"
+            data-testid="contact-table-search-row"
+          >
             <TableSearchBar
               searchValue={tableState.searchValue}
               onSearchChange={(value: string) => {
@@ -254,25 +280,41 @@ const ContactTable: React.FC<ContactTableProps> = ({
               }}
               placeholder={t('contacts.searchContacts')}
               className="flex-1"
+              data-testid="contact-table-search-bar"
             />
 
             {/* Filter Dropdowns */}
-            <div className="flex items-center gap-2">
+            <div
+              className="flex items-center gap-2"
+              data-testid="contact-table-filters"
+            >
               {/* Tags Filter */}
               {filters.availableTags.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="contact-table-filter-tags-trigger"
+                    >
                       <TagIcon className="h-4 w-4 mr-2" />
                       {t('contacts.tags')}
                       {filters.selectedTags.length > 0 && (
-                        <Badge variant="outline" className="ml-2">
+                        <Badge
+                          variant="outline"
+                          className="ml-2"
+                          data-testid="contact-table-filter-tags-count"
+                        >
                           {filters.selectedTags.length}
                         </Badge>
                       )}
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-56"
+                    data-testid="contact-table-filter-tags-menu"
+                  >
                     {filters.availableTags.map((tag) => (
                       <DropdownMenuItem
                         key={tag}
@@ -284,6 +326,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                             filteredContacts.length
                           );
                         }}
+                        data-testid={`contact-table-filter-tag-${tag}`}
                       >
                         <input
                           type="checkbox"
@@ -302,17 +345,29 @@ const ContactTable: React.FC<ContactTableProps> = ({
               {filters.availableCompanies.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="contact-table-filter-companies-trigger"
+                    >
                       <Building className="h-4 w-4 mr-2" />
                       {t('navigation.companies')}
                       {filters.selectedCompanies.length > 0 && (
-                        <Badge variant="outline" className="ml-2">
+                        <Badge
+                          variant="outline"
+                          className="ml-2"
+                          data-testid="contact-table-filter-companies-count"
+                        >
                           {filters.selectedCompanies.length}
                         </Badge>
                       )}
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-56"
+                    data-testid="contact-table-filter-companies-menu"
+                  >
                     {filters.availableCompanies.map((company) => (
                       <DropdownMenuItem
                         key={company}
@@ -324,6 +379,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                             filteredContacts.length
                           );
                         }}
+                        data-testid={`contact-table-filter-company-${company}`}
                       >
                         <input
                           type="checkbox"
@@ -344,6 +400,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={filters.clearFilters}
+                  data-testid="contact-table-clear-filters-button"
                 >
                   <X className="h-4 w-4 mr-2" />
                   {t('contacts.clearFilters')}
@@ -354,14 +411,21 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
           {/* Selected Items Actions */}
           {tableState.selectedContactIds.length > 0 && (
-            <div className="flex items-center gap-3 p-2 bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 rounded">
-              <span className="text-sm font-medium">
+            <div
+              className="flex items-center gap-3 p-2 bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 rounded"
+              data-testid="contact-table-selected-actions"
+            >
+              <span
+                className="text-sm font-medium"
+                data-testid="contact-table-selected-count"
+              >
                 {tableState.selectedContactIds.length} {t('contacts.selected')}
               </span>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={handleBulkDelete}
+                data-testid="contact-table-delete-selected-button"
               >
                 {t('contacts.deleteSelected')}
               </Button>
@@ -369,6 +433,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                 variant="ghost"
                 size="sm"
                 onClick={tableState.clearSelection}
+                data-testid="contact-table-clear-selection-button"
               >
                 {t('contacts.clearSelection')}
               </Button>
@@ -377,12 +442,16 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
           {/* Active Filters Display */}
           {filters.hasActiveFilters && (
-            <div className="flex flex-wrap gap-2">
+            <div
+              className="flex flex-wrap gap-2"
+              data-testid="contact-table-active-filters"
+            >
               {filters.selectedTags.map((tag) => (
                 <FilterTag
                   key={`tag-${tag}`}
                   label={`Tag: ${tag}`}
                   onRemove={() => filters.toggleTag(tag)}
+                  data-testid={`contact-table-active-filter-tag-${tag}`}
                 />
               ))}
               {filters.selectedCompanies.map((company) => (
@@ -390,6 +459,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   key={`company-${company}`}
                   label={`Company: ${company}`}
                   onRemove={() => filters.toggleCompany(company)}
+                  data-testid={`contact-table-active-filter-company-${company}`}
                 />
               ))}
             </div>
@@ -398,7 +468,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
       </div>
 
       {/* Table */}
-      {renderTable()}
+      <div data-testid="contact-table-table-wrapper">{renderTable()}</div>
 
       {/* Delete Confirmation Modal */}
       {actions.deleteModalContact && (
@@ -412,11 +482,15 @@ const ContactTable: React.FC<ContactTableProps> = ({
           }}
           title={t('contacts.deleteModalTitle')}
           message={t('contacts.deleteConfirmation', {
-            name: actions.deleteModalContact.displayName && actions.deleteModalContact.displayName !== 'Unnamed Contact'
-              ? actions.deleteModalContact.displayName
-              : `${actions.deleteModalContact.firstName || ''} ${actions.deleteModalContact.lastName || ''}`.trim() || 'Unnamed Contact',
+            name:
+              actions.deleteModalContact.displayName &&
+              actions.deleteModalContact.displayName !== 'Unnamed Contact'
+                ? actions.deleteModalContact.displayName
+                : `${actions.deleteModalContact.firstName || ''} ${actions.deleteModalContact.lastName || ''}`.trim() ||
+                  'Unnamed Contact',
           })}
           confirmText={t('common.delete')}
+          data-testid="contact-table-delete-modal"
         />
       )}
     </div>

@@ -24,7 +24,7 @@ import {
   AlertDescription,
 } from '../../ui';
 import { Contact } from '../../types/contacts';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 interface ContactEnhancementPanelProps {
   contact: Contact | null;
@@ -51,14 +51,14 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
 
   if (!selectedContactId) {
     return (
-      <Card>
-        <CardHeader>
+      <Card data-testid="intelligence-enhancement-empty-card">
+        <CardHeader data-testid="intelligence-enhancement-empty-header">
           <CardTitle className="text-sm font-medium flex items-center">
             <User className="h-4 w-4 mr-2" />
             {tIntelligence('contactEnhancement')}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent data-testid="intelligence-enhancement-empty-content">
           <div className="text-center py-8">
             <User className="h-8 w-8 text-gray-400 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
@@ -71,14 +71,21 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+    <Card data-testid="intelligence-enhancement-card">
+      <CardHeader
+        className="flex flex-row items-center justify-between space-y-0 pb-2"
+        data-testid="intelligence-enhancement-header"
+      >
         <CardTitle className="text-sm font-medium flex items-center">
           <User className="h-4 w-4 mr-2" />
           {tIntelligence('contactEnhancement')}
           {contact && (
-            <Badge variant="outline" className="ml-2">
-              {contact.first_name} {contact.last_name}
+            <Badge
+              variant="outline"
+              className="ml-2"
+              data-testid="intelligence-enhancement-contact-badge"
+            >
+              {contact.firstName} {contact.lastName}
             </Badge>
           )}
         </CardTitle>
@@ -88,6 +95,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
             disabled={loadingProfile}
             size="sm"
             variant="outline"
+            data-testid="intelligence-enhancement-refresh-button"
           >
             {loadingProfile ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -100,6 +108,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
             onClick={onEnhanceContact}
             disabled={loadingProfile || !contact}
             size="sm"
+            data-testid="intelligence-enhancement-enhance-button"
           >
             {loadingProfile ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -111,16 +120,22 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
         </div>
       </CardHeader>
 
-      <CardContent>
+      <CardContent data-testid="intelligence-enhancement-content">
         {error && (
-          <Alert className="mb-4">
+          <Alert
+            className="mb-4"
+            data-testid="intelligence-enhancement-error-alert"
+          >
             <XCircle className="h-4 w-4" />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
 
         {loadingProfile && (
-          <div className="flex items-center justify-center py-8">
+          <div
+            className="flex items-center justify-center py-8"
+            data-testid="intelligence-enhancement-loading"
+          >
             <Loader2 className="h-6 w-6 animate-spin mr-2" />
             <span className="text-muted-foreground">
               {tIntelligence('loadingContactData')}
@@ -129,7 +144,10 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
         )}
 
         {!loadingProfile && !contact && (
-          <div className="text-center py-8">
+          <div
+            className="text-center py-8"
+            data-testid="intelligence-enhancement-not-found"
+          >
             <AlertTriangle className="h-8 w-8 text-yellow-500 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               {tIntelligence('contactNotFoundOrFailed')}
@@ -138,28 +156,34 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
         )}
 
         {!loadingProfile && contact && (
-          <div className="space-y-4">
+          <div
+            className="space-y-4"
+            data-testid="intelligence-enhancement-data"
+          >
             {/* Contact Overview */}
-            <div className="flex items-start space-x-3 p-4 bg-[var(--surface-subtle)] dark:bg-[var(--surface-subtle-dark)] rounded-[var(--radius-lg)]">
+            <div
+              className="flex items-start space-x-3 p-4 bg-[var(--surface-subtle)] dark:bg-[var(--surface-subtle-dark)] rounded-[var(--radius-lg)]"
+              data-testid="intelligence-enhancement-contact-overview"
+            >
               <Avatar className="h-12 w-12">
                 <AvatarImage src="" />
                 <AvatarFallback>
-                  {(contact.first_name?.[0] || '') +
-                    (contact.last_name?.[0] || '')}
+                  {(contact.firstName?.[0] || '') +
+                    (contact.lastName?.[0] || '')}
                 </AvatarFallback>
               </Avatar>
 
               <div className="flex-1 min-w-0">
                 <h3 className="text-sm font-medium">
-                  {contact.first_name} {contact.last_name}
+                  {contact.firstName} {contact.lastName}
                 </h3>
                 <div className="text-xs text-muted-foreground space-y-1 mt-1">
                   {contact.email && <p className="truncate">{contact.email}</p>}
                   {contact.company && (
                     <p className="truncate">{contact.company}</p>
                   )}
-                  {contact.job_title && (
-                    <p className="truncate">{contact.job_title}</p>
+                  {contact.jobTitle && (
+                    <p className="truncate">{contact.jobTitle}</p>
                   )}
                   {contact.phone && <p className="truncate">{contact.phone}</p>}
                 </div>
@@ -167,20 +191,33 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
             </div>
 
             {/* Enhancement Status */}
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">{tIntelligence('enhancementStatus')}</h4>
+            <div
+              className="space-y-2"
+              data-testid="intelligence-enhancement-status-section"
+            >
+              <h4 className="text-sm font-medium">
+                {tIntelligence('enhancementStatus')}
+              </h4>
 
               {lastEnhanced ? (
-                <div className="flex items-center space-x-2 text-sm text-[var(--color-success-600)]">
+                <div
+                  className="flex items-center space-x-2 text-sm text-[var(--color-success-600)]"
+                  data-testid="intelligence-enhancement-last-enhanced"
+                >
                   <CheckCircle className="h-4 w-4" />
                   <span>
-                    {tIntelligence('lastEnhancedDate', { date: lastEnhanced.toLocaleDateString() })}
+                    {tIntelligence('lastEnhancedDate', {
+                      date: lastEnhanced.toLocaleDateString(),
+                    })}
                   </span>
                   <Clock className="h-4 w-4" />
                   <span>{lastEnhanced.toLocaleTimeString()}</span>
                 </div>
               ) : (
-                <div className="flex items-center space-x-2 text-sm text-muted-foreground">
+                <div
+                  className="flex items-center space-x-2 text-sm text-muted-foreground"
+                  data-testid="intelligence-enhancement-not-enhanced"
+                >
                   <Calendar className="h-4 w-4" />
                   <span>{tIntelligence('notYetEnhanced')}</span>
                 </div>
@@ -188,84 +225,138 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
             </div>
 
             {/* Contact Fields Analysis */}
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">{tIntelligence('dataCompleteness')}</h4>
-              <div className="grid grid-cols-2 gap-2 text-xs">
+            <div
+              className="space-y-2"
+              data-testid="intelligence-enhancement-completeness-section"
+            >
+              <h4 className="text-sm font-medium">
+                {tIntelligence('dataCompleteness')}
+              </h4>
+              <div
+                className="grid grid-cols-2 gap-2 text-xs"
+                data-testid="intelligence-enhancement-completeness-grid"
+              >
                 <div className="flex items-center justify-between">
                   <span>{tIntelligence('nameField')}</span>
                   <Badge
                     variant={
-                      contact.first_name && contact.last_name
+                      contact.firstName && contact.lastName
                         ? 'default'
                         : 'outline'
                     }
+                    data-testid="intelligence-enhancement-field-name-badge"
                   >
-                    {contact.first_name && contact.last_name
+                    {contact.firstName && contact.lastName
                       ? tIntelligence('complete')
                       : tIntelligence('partial')}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>{tContacts('email')}:</span>
-                  <Badge variant={contact.email ? 'default' : 'outline'}>
-                    {contact.email ? tIntelligence('present') : tIntelligence('missing')}
+                  <Badge
+                    variant={contact.email ? 'default' : 'outline'}
+                    data-testid="intelligence-enhancement-field-email-badge"
+                  >
+                    {contact.email
+                      ? tIntelligence('present')
+                      : tIntelligence('missing')}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>{tContacts('company')}:</span>
-                  <Badge variant={contact.company ? 'default' : 'outline'}>
-                    {contact.company ? tIntelligence('present') : tIntelligence('missing')}
+                  <Badge
+                    variant={contact.company ? 'default' : 'outline'}
+                    data-testid="intelligence-enhancement-field-company-badge"
+                  >
+                    {contact.company
+                      ? tIntelligence('present')
+                      : tIntelligence('missing')}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>{tIntelligence('titleField')}</span>
-                  <Badge variant={contact.job_title ? 'default' : 'outline'}>
-                    {contact.job_title ? tIntelligence('present') : tIntelligence('missing')}
+                  <Badge
+                    variant={contact.jobTitle ? 'default' : 'outline'}
+                    data-testid="intelligence-enhancement-field-title-badge"
+                  >
+                    {contact.jobTitle
+                      ? tIntelligence('present')
+                      : tIntelligence('missing')}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>{tContacts('phone')}:</span>
-                  <Badge variant={contact.phone ? 'default' : 'outline'}>
-                    {contact.phone ? tIntelligence('present') : tIntelligence('missing')}
+                  <Badge
+                    variant={contact.phone ? 'default' : 'outline'}
+                    data-testid="intelligence-enhancement-field-phone-badge"
+                  >
+                    {contact.phone
+                      ? tIntelligence('present')
+                      : tIntelligence('missing')}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>{tContacts('notes')}:</span>
-                  <Badge variant={contact.notes ? 'default' : 'outline'}>
-                    {contact.notes ? tIntelligence('present') : tIntelligence('missing')}
+                  <Badge
+                    variant={contact.notes ? 'default' : 'outline'}
+                    data-testid="intelligence-enhancement-field-notes-badge"
+                  >
+                    {contact.notes
+                      ? tIntelligence('present')
+                      : tIntelligence('missing')}
                   </Badge>
                 </div>
               </div>
             </div>
 
             {/* Enhancement Opportunities */}
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">{tIntelligence('enhancementOpportunities')}</h4>
-              <div className="space-y-1 text-xs">
+            <div
+              className="space-y-2"
+              data-testid="intelligence-enhancement-opportunities-section"
+            >
+              <h4 className="text-sm font-medium">
+                {tIntelligence('enhancementOpportunities')}
+              </h4>
+              <div
+                className="space-y-1 text-xs"
+                data-testid="intelligence-enhancement-opportunities-list"
+              >
                 {!contact.company && (
-                  <div className="flex items-center space-x-2 text-[var(--color-brand-600)]">
+                  <div
+                    className="flex items-center space-x-2 text-[var(--color-brand-600)]"
+                    data-testid="intelligence-enhancement-opportunity-company"
+                  >
                     <ExternalLink className="h-3 w-3" />
                     <span>
                       {tIntelligence('companyEnhancementViaLinkedIn')}
                     </span>
                   </div>
                 )}
-                {!contact.job_title && (
-                  <div className="flex items-center space-x-2 text-[var(--color-brand-600)]">
-                    <ExternalLink className="h-3 w-3" />
-                    <span>{tIntelligence('jobTitleEnhancementViaLinkedIn')}</span>
-                  </div>
-                )}
-                {!contact.phone && (
-                  <div className="flex items-center space-x-2 text-[var(--color-brand-600)]">
+                {!contact.jobTitle && (
+                  <div
+                    className="flex items-center space-x-2 text-[var(--color-brand-600)]"
+                    data-testid="intelligence-enhancement-opportunity-jobtitle"
+                  >
                     <ExternalLink className="h-3 w-3" />
                     <span>
-                      {tIntelligence('phoneAvailableViaProfiles')}
+                      {tIntelligence('jobTitleEnhancementViaLinkedIn')}
                     </span>
                   </div>
                 )}
-                {contact.company && contact.first_name && contact.last_name && (
-                  <div className="flex items-center space-x-2 text-[var(--color-success-600)]">
+                {!contact.phone && (
+                  <div
+                    className="flex items-center space-x-2 text-[var(--color-brand-600)]"
+                    data-testid="intelligence-enhancement-opportunity-phone"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>{tIntelligence('phoneAvailableViaProfiles')}</span>
+                  </div>
+                )}
+                {contact.company && contact.firstName && contact.lastName && (
+                  <div
+                    className="flex items-center space-x-2 text-[var(--color-success-600)]"
+                    data-testid="intelligence-enhancement-ready"
+                  >
                     <CheckCircle className="h-3 w-3" />
                     <span>{tIntelligence('readyForEnhancement')}</span>
                   </div>
@@ -275,11 +366,23 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
 
             {/* Debug Information */}
             {debugInfo.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-sm font-medium">{tIntelligence('debugInfo')}</h4>
-                <div className="bg-[var(--color-gray-100)] dark:bg-[var(--color-gray-800)] p-2 rounded-[var(--radius-sm)] text-xs font-mono space-y-1 max-h-32 overflow-y-auto">
+              <div
+                className="space-y-2"
+                data-testid="intelligence-enhancement-debug-section"
+              >
+                <h4 className="text-sm font-medium">
+                  {tIntelligence('debugInfo')}
+                </h4>
+                <div
+                  className="bg-[var(--color-gray-100)] dark:bg-[var(--color-gray-800)] p-2 rounded-[var(--radius-sm)] text-xs font-mono space-y-1 max-h-32 overflow-y-auto"
+                  data-testid="intelligence-enhancement-debug-info"
+                >
                   {debugInfo.map((info, index) => (
-                    <div key={index} className="text-[var(--color-gray-600)]">
+                    <div
+                      key={index}
+                      className="text-[var(--color-gray-600)]"
+                      data-testid={`intelligence-enhancement-debug-item-${index}`}
+                    >
                       {info}
                     </div>
                   ))}

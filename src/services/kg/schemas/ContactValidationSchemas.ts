@@ -434,7 +434,11 @@ export const ContactEntitySchema = z
     job_title: z.string().optional(),
     title: z.string().optional(),
     linkedin_url: z.string().url().optional().or(z.literal('')),
-    twitter_handle: z.string().regex(/^@[a-zA-Z0-9_]+$/).optional().or(z.literal('')),
+    twitter_handle: z
+      .string()
+      .regex(/^@[a-zA-Z0-9_]+$/)
+      .optional()
+      .or(z.literal('')),
     email: z.string().email().optional().or(z.literal('')), // Allow email field directly on contact for tests
     phone: z.string().optional(), // Allow phone field directly on contact for tests
     notes: z.string().optional(),
@@ -501,7 +505,13 @@ export function createPhoneEntitySchema(region: RegionalFormat = 'AUTO') {
       }),
     is_primary: z.boolean().optional().default(false),
     type: z.enum(['mobile', 'work', 'home', 'other']).optional(),
-    country_code: z.string().regex(/^\+\d{1,4}$/, 'Country code must start with + and have 1-4 digits').optional(),
+    country_code: z
+      .string()
+      .regex(
+        /^\+\d{1,4}$/,
+        'Country code must start with + and have 1-4 digits'
+      )
+      .optional(),
   });
 }
 
@@ -544,7 +554,9 @@ export const CompanyEntitySchema = z
     domain: z.string().optional(),
     website: z.string().url().optional().or(z.literal('')),
     industry: z.string().optional(),
-    size: z.enum(['startup', 'small', 'medium', 'large', 'enterprise']).optional(),
+    size: z
+      .enum(['startup', 'small', 'medium', 'large', 'enterprise'])
+      .optional(),
     founded: z.number().optional(),
     founded_year: z.number().min(1800).max(new Date().getFullYear()).optional(),
     employee_count: z.number().min(0).optional(),
@@ -580,12 +592,11 @@ export function formatZodErrors(error: z.ZodError): {
     } else {
       // Field-specific error
       const fieldPath = err.path.join('.');
-      // eslint-disable-next-line security/detect-object-injection
+
       if (!fieldErrors[fieldPath]) {
-        // eslint-disable-next-line security/detect-object-injection
         fieldErrors[fieldPath] = [];
       }
-      // eslint-disable-next-line security/detect-object-injection
+
       fieldErrors[fieldPath].push(err.message);
     }
   });

@@ -1,3 +1,4 @@
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -158,14 +159,14 @@ describe('InformationStep Component', () => {
         />
       );
 
-      const emailInput = screen.getAllByRole('textbox')[2]; // Third input is email
+      const emailInput = screen.getAllByRole('textbox')[4];
       await user.type(emailInput, 'not-an-email');
 
       const nextButton = screen.getByRole('button', { name: /next/i });
       await user.click(nextButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/please enter valid email/i)).toBeInTheDocument();
+        expect(screen.getByText(/please enter valid email addresses/i)).toBeInTheDocument();
       });
 
       expect(mockOnNext).not.toHaveBeenCalled();
@@ -185,14 +186,14 @@ describe('InformationStep Component', () => {
         />
       );
 
-      const phoneInput = screen.getAllByRole('textbox')[3]; // Fourth input is phone
+      const phoneInput = screen.getAllByRole('textbox')[5];
       await user.type(phoneInput, 'abc123');
 
       const nextButton = screen.getByRole('button', { name: /next/i });
       await user.click(nextButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/please enter valid phone/i)).toBeInTheDocument();
+        expect(screen.getByText(/please enter valid phone numbers/i)).toBeInTheDocument();
       });
 
       expect(mockOnNext).not.toHaveBeenCalled();
@@ -384,15 +385,14 @@ describe('InformationStep Component', () => {
         />
       );
 
-      // Find remove button (implementation-specific)
-      const removeButton = screen.queryByRole('button', { name: /remove.*email/i });
-      if (removeButton) {
-        await user.click(removeButton);
+      const removeButtons = screen.getAllByRole('button', { name: /remove email/i });
+      expect(removeButtons.length).toBeGreaterThan(0);
 
-        await waitFor(() => {
-          expect(mockOnChange).toHaveBeenCalled();
-        });
-      }
+      await user.click(removeButtons[0]);
+
+      await waitFor(() => {
+        expect(mockOnChange).toHaveBeenCalled();
+      });
     });
   });
 

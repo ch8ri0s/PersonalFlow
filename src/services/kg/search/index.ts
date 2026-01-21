@@ -16,13 +16,9 @@ export type {
   SearchResult,
 } from './SemanticSearchService';
 
-export type {
-  DuplicateSearchOptions,
-} from './DuplicateSearchService';
+export type { DuplicateSearchOptions } from './DuplicateSearchService';
 
-export type {
-  EntityNetwork,
-} from './NetworkSearchService';
+export type { EntityNetwork } from './NetworkSearchService';
 
 export type {
   CompanyDashboardOptions,

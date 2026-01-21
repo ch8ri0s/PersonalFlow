@@ -14,9 +14,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { IntelligenceService } from '../../../../src/services/kg/IntelligenceService';
-import { EntityService } from '../../../../src/services/kg/EntityServiceFacade';
-import { SearchService } from '../../../../src/services/kg/SearchService';
+import { IntelligenceServiceFacade as IntelligenceService } from '../../../../src/services/kg/IntelligenceServiceFacade';
+import { EntityServiceFacade as EntityService } from '../../../../src/services/kg/EntityServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../../../src/services/kg/SearchServiceFacade';
 import {
   COMPANY_EXTRACTION_TEST_DATA,
   COMPANY_SIMILARITY_TESTS,
@@ -33,7 +33,7 @@ describe('Company Extraction from Contact Data', () => {
   let mockEntityService: any;
   let mockSearchService: any;
   let mockRelationshipService: any;
-  let mockTransformersService: any;
+  let mockAIProvider: any;
   let mockHTMLParserService: any;
 
   beforeEach(() => {
@@ -57,10 +57,10 @@ describe('Company Extraction from Contact Data', () => {
       findDuplicates: vi.fn(),
     };
 
-    mockTransformersService = {
-      extractEntitiesWithLLM: vi.fn(),
+    mockAIProvider = {
+      extractEntities: vi.fn(),
       generateEmbedding: vi.fn(),
-      findSimilar: vi.fn(),
+      analyzeForDuplication: vi.fn(),
     };
 
     mockHTMLParserService = {
@@ -74,7 +74,7 @@ describe('Company Extraction from Contact Data', () => {
       mockEntityService,
       mockRelationshipService,
       mockSearchService,
-      mockTransformersService,
+      mockAIProvider,
       mockHTMLParserService
     );
   });
@@ -397,17 +397,14 @@ describe('Company Extraction from Contact Data', () => {
     it('should extract companies from contact and create entities', async () => {
       const contact = createContactWithCompanyMention('Google', 'job_title');
 
-      mockTransformersService.extractEntitiesWithLLM.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            type: 'Company',
-            name: 'Google',
-            properties: { company_name: 'Google' },
-            confidence: 0.9,
-          },
-        ],
-      });
+      mockAIProvider.extractEntities.mockResolvedValue([
+        {
+          type: 'Company',
+          name: 'Google',
+          properties: { company_name: 'Google' },
+          confidence: 0.9,
+        },
+      ]);
 
       mockHTMLParserService.cleanForLLM.mockResolvedValue({
         success: true,
@@ -430,15 +427,14 @@ describe('Company Extraction from Contact Data', () => {
     it('should handle multiple company mentions in bio', async () => {
       const bio = COMPANY_EXTRACTION_TEST_DATA.MULTIPLE_COMPANIES.contact.bio;
 
-      mockTransformersService.extractEntitiesWithLLM.mockResolvedValue({
-        success: true,
-        data: COMPANY_EXTRACTION_TEST_DATA.MULTIPLE_COMPANIES.expectedCompanies.map((name) => ({
+      mockAIProvider.extractEntities.mockResolvedValue(
+        COMPANY_EXTRACTION_TEST_DATA.MULTIPLE_COMPANIES.expectedCompanies.map((name) => ({
           type: 'Company',
           name,
           properties: { company_name: name },
           confidence: 0.85,
-        })),
-      });
+        }))
+      );
 
       const result = await intelligenceService.extractEntities({
         text: bio,

@@ -61,7 +61,9 @@ export class ConnectorAnalyticsService {
 
     try {
       // Create analytics table
-      this.db.prepare(`
+      this.db
+        .prepare(
+          `
         CREATE TABLE IF NOT EXISTS connector_analytics (
           id TEXT PRIMARY KEY,
           connector_name TEXT NOT NULL,
@@ -76,23 +78,37 @@ export class ConnectorAnalyticsService {
           error TEXT,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
-      `).run();
+      `
+        )
+        .run();
 
       // Create indexes
-      this.db.prepare(`
+      this.db
+        .prepare(
+          `
         CREATE INDEX IF NOT EXISTS idx_analytics_connector
         ON connector_analytics(connector_name, created_at DESC)
-      `).run();
+      `
+        )
+        .run();
 
-      this.db.prepare(`
+      this.db
+        .prepare(
+          `
         CREATE INDEX IF NOT EXISTS idx_analytics_integration
         ON connector_analytics(integration_id, created_at DESC)
-      `).run();
+      `
+        )
+        .run();
 
-      this.db.prepare(`
+      this.db
+        .prepare(
+          `
         CREATE INDEX IF NOT EXISTS idx_analytics_success
         ON connector_analytics(success, created_at DESC)
-      `).run();
+      `
+        )
+        .run();
 
       logger.info('Connector analytics service initialized');
       this.initialized = true;
@@ -109,25 +125,29 @@ export class ConnectorAnalyticsService {
     try {
       const id = this.generateId();
 
-      this.db.prepare(`
+      this.db
+        .prepare(
+          `
         INSERT INTO connector_analytics (
           id, connector_name, integration_id, sync_type,
           start_time, end_time, success, item_count,
           data_volume, response_time, error
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        id,
-        event.connectorName,
-        event.integrationId,
-        event.syncType,
-        event.startTime.toISOString(),
-        event.endTime.toISOString(),
-        event.success ? 1 : 0,
-        event.itemCount,
-        event.dataVolume,
-        event.responseTime,
-        event.error || null
-      );
+      `
+        )
+        .run(
+          id,
+          event.connectorName,
+          event.integrationId,
+          event.syncType,
+          event.startTime.toISOString(),
+          event.endTime.toISOString(),
+          event.success ? 1 : 0,
+          event.itemCount,
+          event.dataVolume,
+          event.responseTime,
+          event.error || null
+        );
 
       logger.debug(`Recorded sync event for ${event.connectorName}`, {
         success: event.success,
@@ -144,62 +164,162 @@ export class ConnectorAnalyticsService {
    */
   async getAnalytics(connectorName: string): Promise<ConnectorAnalytics> {
     try {
-      // Get aggregate stats
-      const stats = this.db.prepare(`
-        SELECT
-          COUNT(*) as total_syncs,
-          SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successful_syncs,
-          SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as failed_syncs,
-          AVG(response_time) as avg_response_time,
-          SUM(data_volume) as total_data_volume,
-          SUM(item_count) as total_items_processed,
-          MAX(CASE WHEN success = 1 THEN end_time END) as last_successful_sync
-        FROM connector_analytics
-        WHERE connector_name = ?
-      `).get(connectorName) as any;
+      const stats = this.fetchAggregateStats(connectorName);
+      const lastSync = this.fetchLastSync(connectorName);
+      const lastError = this.fetchLastError(connectorName);
 
-      // Get last sync
-      const lastSync = this.db.prepare(`
-        SELECT end_time, success, error
-        FROM connector_analytics
-        WHERE connector_name = ?
-        ORDER BY end_time DESC
-        LIMIT 1
-      `).get(connectorName) as any;
-
-      // Get last error
-      const lastError = this.db.prepare(`
-        SELECT error, end_time
-        FROM connector_analytics
-        WHERE connector_name = ? AND success = 0
-        ORDER BY end_time DESC
-        LIMIT 1
-      `).get(connectorName) as any;
-
-      const totalSyncs = stats.total_syncs || 0;
-      const successfulSyncs = stats.successful_syncs || 0;
-      const failedSyncs = stats.failed_syncs || 0;
-
-      return {
+      return this.buildAnalyticsResult(
         connectorName,
-        totalSyncs,
-        successfulSyncs,
-        failedSyncs,
-        lastSync: lastSync?.end_time ? new Date(lastSync.end_time) : undefined,
-        lastSuccessfulSync: stats.last_successful_sync
-          ? new Date(stats.last_successful_sync)
-          : undefined,
-        lastError: lastError?.error,
-        lastErrorAt: lastError?.end_time ? new Date(lastError.end_time) : undefined,
-        errorRate: totalSyncs > 0 ? failedSyncs / totalSyncs : 0,
-        avgResponseTime: stats.avg_response_time || 0,
-        totalDataVolume: stats.total_data_volume || 0,
-        totalItemsProcessed: stats.total_items_processed || 0,
-      };
+        stats,
+        lastSync,
+        lastError
+      );
     } catch (error) {
-      logger.error(`Failed to get analytics for ${connectorName}:`, error as Error);
+      logger.error(
+        `Failed to get analytics for ${connectorName}:`,
+        error as Error
+      );
       return this.getEmptyAnalytics(connectorName);
     }
+  }
+
+  /**
+   * Fetch aggregate statistics
+   */
+  private fetchAggregateStats(connectorName: string): any {
+    return this.db
+      .prepare(
+        `
+      SELECT
+        COUNT(*) as total_syncs,
+        SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successful_syncs,
+        SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as failed_syncs,
+        AVG(response_time) as avg_response_time,
+        SUM(data_volume) as total_data_volume,
+        SUM(item_count) as total_items_processed,
+        MAX(CASE WHEN success = 1 THEN end_time END) as last_successful_sync
+      FROM connector_analytics
+      WHERE connector_name = ?
+    `
+      )
+      .get(connectorName) as any;
+  }
+
+  /**
+   * Fetch last sync record
+   */
+  private fetchLastSync(connectorName: string): any {
+    return this.db
+      .prepare(
+        `
+      SELECT end_time, success, error
+      FROM connector_analytics
+      WHERE connector_name = ?
+      ORDER BY end_time DESC
+      LIMIT 1
+    `
+      )
+      .get(connectorName) as any;
+  }
+
+  /**
+   * Fetch last error record
+   */
+  private fetchLastError(connectorName: string): any {
+    return this.db
+      .prepare(
+        `
+      SELECT error, end_time
+      FROM connector_analytics
+      WHERE connector_name = ? AND success = 0
+      ORDER BY end_time DESC
+      LIMIT 1
+    `
+      )
+      .get(connectorName) as any;
+  }
+
+  /**
+   * Build analytics result from query results
+   */
+  private buildAnalyticsResult(
+    connectorName: string,
+    stats: any,
+    lastSync: any,
+    lastError: any
+  ): ConnectorAnalytics {
+    const syncCounts = this.extractSyncCounts(stats);
+    const timestamps = this.extractTimestamps(stats, lastSync, lastError);
+    const metrics = this.extractMetrics(stats, syncCounts);
+
+    return {
+      connectorName,
+      ...syncCounts,
+      ...timestamps,
+      lastError: lastError?.error,
+      ...metrics,
+    };
+  }
+
+  /**
+   * Extract sync counts from stats
+   */
+  private extractSyncCounts(stats: any): {
+    totalSyncs: number;
+    successfulSyncs: number;
+    failedSyncs: number;
+  } {
+    return {
+      totalSyncs: stats.total_syncs || 0,
+      successfulSyncs: stats.successful_syncs || 0,
+      failedSyncs: stats.failed_syncs || 0,
+    };
+  }
+
+  /**
+   * Extract timestamps from stats
+   */
+  private extractTimestamps(
+    stats: any,
+    lastSync: any,
+    lastError: any
+  ): {
+    lastSync?: Date;
+    lastSuccessfulSync?: Date;
+    lastErrorAt?: Date;
+  } {
+    return {
+      lastSync: lastSync?.end_time ? new Date(lastSync.end_time) : undefined,
+      lastSuccessfulSync: stats.last_successful_sync
+        ? new Date(stats.last_successful_sync)
+        : undefined,
+      lastErrorAt: lastError?.end_time
+        ? new Date(lastError.end_time)
+        : undefined,
+    };
+  }
+
+  /**
+   * Extract metrics from stats
+   */
+  private extractMetrics(
+    stats: any,
+    syncCounts: { totalSyncs: number; failedSyncs: number }
+  ): {
+    errorRate: number;
+    avgResponseTime: number;
+    totalDataVolume: number;
+    totalItemsProcessed: number;
+  } {
+    return {
+      errorRate:
+        syncCounts.totalSyncs > 0
+          ? syncCounts.failedSyncs / syncCounts.totalSyncs
+          : 0,
+      avgResponseTime: stats.avg_response_time || 0,
+      totalDataVolume: stats.total_data_volume || 0,
+      totalItemsProcessed: stats.total_items_processed || 0,
+    };
   }
 
   /**
@@ -208,10 +328,14 @@ export class ConnectorAnalyticsService {
   async getAllAnalytics(): Promise<Map<string, ConnectorAnalytics>> {
     try {
       // Get distinct connector names
-      const connectors = this.db.prepare(`
+      const connectors = this.db
+        .prepare(
+          `
         SELECT DISTINCT connector_name
         FROM connector_analytics
-      `).all() as Array<{ connector_name: string }>;
+      `
+        )
+        .all() as Array<{ connector_name: string }>;
 
       const analyticsMap = new Map<string, ConnectorAnalytics>();
 
@@ -257,7 +381,10 @@ export class ConnectorAnalyticsService {
         lastCheck: new Date(),
       };
     } catch (error) {
-      logger.error(`Failed to get health for ${connectorName}:`, error as Error);
+      logger.error(
+        `Failed to get health for ${connectorName}:`,
+        error as Error
+      );
       return {
         connectorName,
         status: 'unhealthy',
@@ -277,13 +404,17 @@ export class ConnectorAnalyticsService {
     limit = 10
   ): Promise<SyncEvent[]> {
     try {
-      const rows = this.db.prepare(`
+      const rows = this.db
+        .prepare(
+          `
         SELECT *
         FROM connector_analytics
         WHERE connector_name = ?
         ORDER BY end_time DESC
         LIMIT ?
-      `).all(connectorName, limit) as any[];
+      `
+        )
+        .all(connectorName, limit) as any[];
 
       return rows.map((row) => ({
         connectorName: row.connector_name,
@@ -298,7 +429,10 @@ export class ConnectorAnalyticsService {
         error: row.error || undefined,
       }));
     } catch (error) {
-      logger.error(`Failed to get recent syncs for ${connectorName}:`, error as Error);
+      logger.error(
+        `Failed to get recent syncs for ${connectorName}:`,
+        error as Error
+      );
       return [];
     }
   }
@@ -309,12 +443,16 @@ export class ConnectorAnalyticsService {
   async getPerformanceTrends(
     connectorName: string,
     days = 7
-  ): Promise<Array<{ date: string; avgResponseTime: number; syncCount: number }>> {
+  ): Promise<
+    Array<{ date: string; avgResponseTime: number; syncCount: number }>
+  > {
     try {
       const cutoffDate = new Date();
       cutoffDate.setDate(cutoffDate.getDate() - days);
 
-      const rows = this.db.prepare(`
+      const rows = this.db
+        .prepare(
+          `
         SELECT
           DATE(end_time) as date,
           AVG(response_time) as avg_response_time,
@@ -323,7 +461,9 @@ export class ConnectorAnalyticsService {
         WHERE connector_name = ? AND end_time >= ?
         GROUP BY DATE(end_time)
         ORDER BY date ASC
-      `).all(connectorName, cutoffDate.toISOString()) as any[];
+      `
+        )
+        .all(connectorName, cutoffDate.toISOString()) as any[];
 
       return rows.map((row) => ({
         date: row.date,
@@ -331,7 +471,10 @@ export class ConnectorAnalyticsService {
         syncCount: row.sync_count,
       }));
     } catch (error) {
-      logger.error(`Failed to get performance trends for ${connectorName}:`, error as Error);
+      logger.error(
+        `Failed to get performance trends for ${connectorName}:`,
+        error as Error
+      );
       return [];
     }
   }
@@ -344,10 +487,14 @@ export class ConnectorAnalyticsService {
       const cutoffDate = new Date();
       cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
 
-      const result = this.db.prepare(`
+      const result = this.db
+        .prepare(
+          `
         DELETE FROM connector_analytics
         WHERE created_at < ?
-      `).run(cutoffDate.toISOString());
+      `
+        )
+        .run(cutoffDate.toISOString());
 
       logger.info(`Cleaned up ${result.changes} old analytics records`);
       return result.changes;

@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { SearchService } from '../../../src/services/kg/SearchService';
+import { SearchServiceFacade as SearchService } from '../../../src/services/kg/SearchServiceFacade';
 import { KG_SCHEMA } from '../../setup/testSchema';
 
 // Frontend interface from companyAutocomplete.ts

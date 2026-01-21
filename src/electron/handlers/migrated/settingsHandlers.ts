@@ -7,7 +7,6 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-// eslint-disable-next-line max-lines-per-function -- Settings handlers registration requires multiple factory.register calls
 export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
   services: Services

@@ -9,20 +9,20 @@
  * </RouteErrorBoundary>
  */
 
-import React, { Component, ErrorInfo, ReactNode } from 'react'
-import { logger } from '../../utils/logger'
-import { Home, RefreshCw, AlertTriangle } from 'lucide-react'
+import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { logger } from '../../utils/logger';
+import { Home, RefreshCw, AlertTriangle } from 'lucide-react';
 
 export interface RouteErrorBoundaryProps {
-  children: ReactNode
-  routeName?: string
-  onNavigateHome?: () => void
+  children: ReactNode;
+  routeName?: string;
+  onNavigateHome?: () => void;
 }
 
 export interface RouteErrorBoundaryState {
-  hasError: boolean
-  error: Error | null
-  errorInfo: ErrorInfo | null
+  hasError: boolean;
+  error: Error | null;
+  errorInfo: ErrorInfo | null;
 }
 
 export class RouteErrorBoundary extends Component<
@@ -30,54 +30,56 @@ export class RouteErrorBoundary extends Component<
   RouteErrorBoundaryState
 > {
   constructor(props: RouteErrorBoundaryProps) {
-    super(props)
+    super(props);
     this.state = {
       hasError: false,
       error: null,
-      errorInfo: null
-    }
+      errorInfo: null,
+    };
   }
 
-  static getDerivedStateFromError(error: Error): Partial<RouteErrorBoundaryState> {
+  static getDerivedStateFromError(
+    error: Error
+  ): Partial<RouteErrorBoundaryState> {
     return {
       hasError: true,
-      error
-    }
+      error,
+    };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    const { routeName } = this.props
+    const { routeName } = this.props;
 
     logger.error(`Route error in ${routeName || 'unknown route'}`, {
       error: error.toString(),
       componentStack: errorInfo.componentStack,
-      routeName
-    })
+      routeName,
+    });
 
     this.setState({
-      errorInfo
-    })
+      errorInfo,
+    });
   }
 
   handleRetry = (): void => {
     this.setState({
       hasError: false,
       error: null,
-      errorInfo: null
-    })
-  }
+      errorInfo: null,
+    });
+  };
 
   handleGoHome = (): void => {
     if (this.props.onNavigateHome) {
-      this.props.onNavigateHome()
+      this.props.onNavigateHome();
     } else {
-      window.location.href = '/'
+      window.location.href = '/';
     }
-  }
+  };
 
   render(): ReactNode {
-    const { hasError, error, errorInfo } = this.state
-    const { children, routeName } = this.props
+    const { hasError, error, errorInfo } = this.state;
+    const { children, routeName } = this.props;
 
     if (hasError) {
       return (
@@ -146,11 +148,11 @@ export class RouteErrorBoundary extends Component<
             </div>
           </div>
         </div>
-      )
+      );
     }
 
-    return children
+    return children;
   }
 }
 
-export default RouteErrorBoundary
+export default RouteErrorBoundary;

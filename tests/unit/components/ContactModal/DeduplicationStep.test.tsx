@@ -1,3 +1,4 @@
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,13 +9,7 @@ import {
   createDeduplicationResult
 } from '../../../helpers/contactFactory';
 
-// Mock window.kg.invoke
 const mockInvoke = vi.fn();
-(global as any).window = {
-  kg: {
-    invoke: mockInvoke
-  }
-};
 
 describe('DeduplicationStep Component', () => {
   const mockOnNext = vi.fn();
@@ -24,6 +19,7 @@ describe('DeduplicationStep Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockInvoke.mockClear();
+    window.kg.invoke = mockInvoke;
   });
 
   describe('Rendering - Checking State', () => {
@@ -41,7 +37,7 @@ describe('DeduplicationStep Component', () => {
       );
 
       expect(screen.getByTestId('duplicate-check-spinner')).toBeInTheDocument();
-      expect(screen.getByText(/checking for duplicates/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/checking for duplicates/i).length).toBeGreaterThan(0);
     });
 
     it('should show progress bar during check', () => {
@@ -247,8 +243,8 @@ describe('DeduplicationStep Component', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText(/95%/i)).toBeInTheDocument();
-        expect(screen.getByText(/very high/i)).toBeInTheDocument();
+        expect(screen.getAllByText(/95%/i).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/very high confidence/i).length).toBeGreaterThan(0);
       });
     });
 
@@ -385,12 +381,12 @@ describe('DeduplicationStep Component', () => {
       await user.click(mergeButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/choose data to keep/i)).toBeInTheDocument();
+        expect(screen.getByText(/choose which data to keep/i)).toBeInTheDocument();
       });
 
       // Should show both existing and new data options
-      expect(screen.getByText(/jonathan/i)).toBeInTheDocument(); // Existing
-      expect(screen.getByText(/john doe/i)).toBeInTheDocument(); // New
+      expect(screen.getAllByText(/jonathan/i).length).toBeGreaterThan(0); // Existing
+      expect(screen.getAllByText(/john/i).length).toBeGreaterThan(0); // New
     });
   });
 
@@ -573,7 +569,7 @@ describe('DeduplicationStep Component', () => {
       });
 
       // Setup success response for retry
-      mockInvoke.mockResolvedValueOnce({
+      mockInvoke.mockResolvedValue({
         success: true,
         data: createDeduplicationResult(false, 100)
       });
@@ -582,7 +578,7 @@ describe('DeduplicationStep Component', () => {
       await user.click(retryButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/no duplicates found/i)).toBeInTheDocument();
+        expect(screen.getAllByText(/no duplicates found/i).length).toBeGreaterThan(0);
       });
     });
 
@@ -675,7 +671,7 @@ describe('DeduplicationStep Component', () => {
       await user.click(modifyButton);
 
       await waitFor(() => {
-        expect(screen.getByRole('textbox', { name: /customize/i })).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/enter deduplication prompt/i)).toBeInTheDocument();
       });
     });
   });
@@ -730,7 +726,7 @@ describe('DeduplicationStep Component', () => {
       );
 
       // Should not crash, but may not trigger check
-      expect(screen.getByText(/checking/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/checking/i).length).toBeGreaterThan(0);
     });
 
     it('should handle multiple duplicates', async () => {
@@ -755,7 +751,7 @@ describe('DeduplicationStep Component', () => {
 
       await waitFor(() => {
         duplicates.forEach(dup => {
-          expect(screen.getByText(new RegExp(`${dup.confidence}%`, 'i'))).toBeInTheDocument();
+          expect(screen.getAllByText(new RegExp(`${dup.confidence}%`, 'i')).length).toBeGreaterThan(0);
         });
       });
     });

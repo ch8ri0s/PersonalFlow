@@ -2,10 +2,54 @@ import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
+/**
+ * Custom plugin to inject CJS shims at the very start of files.
+ * This fixes a bug in electron-vite's esmShimPlugin where the regex
+ * incorrectly identifies property names containing 'import' as import statements.
+ */
+function fixCjsShimPlugin() {
+  const CJSShim = `
+// -- CommonJS Shims --
+import __cjs_mod__ from 'node:module';
+const __filename = import.meta.filename;
+const __dirname = import.meta.dirname;
+const require = __cjs_mod__.createRequire(import.meta.url);
+`;
+  const CJSyntaxRe = /__filename|__dirname|require\(|require\.resolve\(/;
+
+  return {
+    name: 'fix-cjs-shim',
+    apply: 'build',
+    enforce: 'post',
+    renderChunk(code, _chunk, { format }) {
+      if (format === 'es' && CJSyntaxRe.test(code)) {
+        // If electron-vite's shim was incorrectly injected mid-code, fix it
+        const badShimPattern = /([^;\n])\s*\n\s*\/\/ -- CommonJS Shims --/g;
+        if (badShimPattern.test(code)) {
+          // Remove the incorrectly placed shim
+          let fixedCode = code.replace(
+            /\n\s*\/\/ -- CommonJS Shims --\nimport __cjs_mod__ from 'node:module';\nconst __filename = import\.meta\.filename;\nconst __dirname = import\.meta\.dirname;\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
+            ''
+          );
+          // Also handle the older format
+          fixedCode = fixedCode.replace(
+            /\n\s*\/\/ -- CommonJS Shims --\nimport __cjs_url__ from 'node:url';\nimport __cjs_path__ from 'node:path';\nimport __cjs_mod__ from 'node:module';\nconst __filename = __cjs_url__\.fileURLToPath\(import\.meta\.url\);\nconst __dirname = __cjs_path__\.dirname\(__filename\);\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
+            ''
+          );
+          // Inject at the very start
+          return CJSShim + fixedCode;
+        }
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
   main: {
     build: {
       outDir: 'dist-electron/main',
+      minify: false,
       rollupOptions: {
         external: [
           'better-sqlite3',
@@ -19,9 +63,16 @@ export default defineConfig({
           'cheerio',
           'bcrypt',
           'ollama',
+          'keytar',
         ],
+        output: {
+          format: 'es',
+          // Prevent code splitting to avoid CommonJS shim injection issues
+          inlineDynamicImports: true,
+        },
       },
     },
+    plugins: [fixCjsShimPlugin()],
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src'),
@@ -130,7 +181,30 @@ export default defineConfig({
           '**/release/**',
           '**/ai-models-cache/**',
           '**/.logs/**',
+          '**/logs/**',
           '**/playwright-report/**',
+          // Ignore all SQLite database files and related files
+          '**/*.sqlite',
+          '**/*.sqlite-shm',
+          '**/*.sqlite-wal',
+          '**/*.db',
+          '**/*.db-shm',
+          '**/*.db-wal',
+          // Ignore test database files in root
+          '**/test-database.*',
+          '**/database-dev.*',
+          '**/database.*',
+          // Ignore electron user data directories
+          '**/electron-data-*/**',
+          '**/userData/**',
+          // Ignore temporary and cache directories
+          '**/.cache/**',
+          '**/.temp/**',
+          '**/tmp/**',
+          // Ignore test artifacts
+          '**/test-data/**',
+          '**/tests/e2e-results/**',
+          '**/.test-results.json',
         ],
         usePolling: false,
         // Reduce file change detection delay
@@ -141,8 +215,9 @@ export default defineConfig({
       react({
         // Configure React Fast Refresh to be more lenient
         fastRefresh: true,
-        // Include additional file extensions for React component detection
-        include: '**/*.{jsx,tsx,ts,js}',
+        // Only include JSX/TSX files (not .ts/.js which may not contain JSX)
+        // This speeds up startup by skipping non-React TypeScript files
+        include: '**/*.{jsx,tsx}',
         // Use ESBuild for JSX transformation instead of Babel
         jsxRuntime: 'automatic',
         // Explicitly disable SSR-related processing
@@ -160,10 +235,50 @@ export default defineConfig({
       },
     },
     optimizeDeps: {
-      // Force re-optimization on startup to be disabled for faster boot
-      force: false,
-      // Only include absolutely essential dependencies for initial render
-      include: ['react', 'react-dom', 'react-router-dom'],
+      // NOTE: Do NOT use force: true - it rebuilds deps on EVERY startup (adds 30-90 seconds)
+      // Vite caches deps in node_modules/.vite - only rebuilds when deps change
+      // Pre-bundle ONLY essential dependencies needed for initial render
+      // Heavy libraries are loaded on-demand when their routes/components mount
+      include: [
+        // Core React ecosystem - CRITICAL for fast startup
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-router',
+        'react-router-dom',
+
+        // External store sync (needed by zustand, react-i18next, @xyflow/react)
+        // These are CJS modules that MUST be pre-bundled for ESM compatibility
+        'use-sync-external-store',
+        'use-sync-external-store/shim',
+        'use-sync-external-store/shim/with-selector',
+
+        // Zustand modules (dependencies of @xyflow/react)
+        // Must be pre-bundled to fix CJS/ESM compatibility with use-sync-external-store
+        'zustand',
+        'zustand/vanilla',
+        'zustand/traditional',
+
+        // @xyflow/react and dependencies - MUST be pre-bundled for zustand CJS/ESM interop
+        // Cannot be in exclude list when zustand/traditional is used
+        '@xyflow/react',
+        '@xyflow/system',
+
+        // i18n (loaded synchronously in App.tsx)
+        'i18next',
+        'react-i18next',
+        'i18next-browser-languagedetector',
+
+        // UI utilities (small, used everywhere)
+        'react-hot-toast',
+        'clsx',
+        'class-variance-authority',
+        'tailwind-merge',
+
+        // NOTE: lucide-react lazy loaded on route/component mount
+      ],
       exclude: [
         // Heavy native dependencies that should not be pre-bundled
         '@xenova/transformers',
@@ -175,12 +290,14 @@ export default defineConfig({
         'google-auth-library',
         'gcp-metadata',
 
-        // Heavy UI libraries that can slow HMR
+        // Heavy UI libraries - lazy loaded on route/component mount
         'framer-motion',
         '@tanstack/react-table',
         '@tanstack/react-virtual',
+        'lucide-react', // Large icon library - loads with first component using it
+        // NOTE: @xyflow/react and @xyflow/system moved to include for zustand CJS/ESM interop
 
-        // Development dependencies
+        // Development dependencies - never load in dev mode
         'vitest',
         '@testing-library/react',
         '@testing-library/jest-dom',

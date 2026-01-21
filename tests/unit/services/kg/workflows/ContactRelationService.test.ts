@@ -23,12 +23,12 @@ import {
 import Database from 'better-sqlite3';
 import { ContactRelationService } from '../../../../../src/services/kg/workflows/ContactRelationService';
 import { EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../../../src/services/kg/SearchService';
+import { RelationshipServiceFacade as RelationshipService } from '../../../../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../../../../src/services/kg/SearchServiceFacade';
 import { KG_SCHEMA } from '../../../../setup/testSchema';
 import type { DatabaseService } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/services/kg/EntityServiceFacade';
-import type { Relation } from '../../../../../src/services/kg/RelationshipService';
+import type { Relation } from '../../../../../src/services/kg/RelationshipService.types';
 
 describe.sequential('ContactRelationService - Relationship Management Tests', () => {
   let db: Database.Database;

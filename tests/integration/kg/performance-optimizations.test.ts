@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../../../src/services/kg/RelationshipServiceFacade';
 import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { DatabaseService } from '../../../src/types/services';
 

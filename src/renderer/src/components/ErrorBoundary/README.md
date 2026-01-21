@@ -5,6 +5,7 @@ Comprehensive error handling system for React applications with 4 specialized bo
 ## Components
 
 ### 1. ErrorBoundary (Base)
+
 General-purpose error boundary for top-level app wrapping.
 
 ```tsx
@@ -26,6 +27,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 ```
 
 ### 2. RouteErrorBoundary (Page-Level)
+
 Specialized for route/page-level errors with navigation options.
 
 ```tsx
@@ -45,6 +47,7 @@ import { RouteErrorBoundary } from '@/components/ErrorBoundary'
 ```
 
 ### 3. ComponentErrorBoundary (Widget-Level)
+
 Lightweight boundary for individual components/widgets.
 
 ```tsx
@@ -70,10 +73,11 @@ import { ComponentErrorBoundary } from '@/components/ErrorBoundary'
 ```
 
 ### 4. AsyncErrorBoundary (Data Fetching)
+
 Specialized for async operations with loading states.
 
 ```tsx
-import { AsyncErrorBoundary } from '@/components/ErrorBoundary'
+import { AsyncErrorBoundary } from '@/components/ErrorBoundary';
 
 <AsyncErrorBoundary
   isLoading={isLoading}
@@ -84,7 +88,7 @@ import { AsyncErrorBoundary } from '@/components/ErrorBoundary'
   showRetry={true}
 >
   <UserData data={data} />
-</AsyncErrorBoundary>
+</AsyncErrorBoundary>;
 ```
 
 ## Testing
@@ -92,11 +96,13 @@ import { AsyncErrorBoundary } from '@/components/ErrorBoundary'
 ### Development Test Page
 
 In development mode, visit:
+
 ```
 http://localhost:5173/#/dev/error-boundary-test
 ```
 
 This page provides 6 test scenarios:
+
 1. **Immediate Component Error** - Error during render
 2. **Error on User Action** - Error triggered by button click
 3. **Async Operation Error** - Error during async operation
@@ -121,39 +127,44 @@ This page provides 6 test scenarios:
 ```tsx
 // Create a test component that throws an error
 const TestError = () => {
-  throw new Error('Test error!')
-}
+  throw new Error('Test error!');
+};
 
 // Wrap with error boundary
 <ComponentErrorBoundary componentName="Test">
   <TestError />
-</ComponentErrorBoundary>
+</ComponentErrorBoundary>;
 ```
 
 ## Features
 
 ### Error Logging
+
 All boundaries integrate with the app's logger:
+
 ```tsx
 logger.error('ErrorBoundary caught an error', {
   error: error.toString(),
   componentStack: errorInfo.componentStack,
   routeName, // or componentName
-})
+});
 ```
 
 ### Error Recovery
+
 - **Try Again** - Resets error boundary state
 - **Go Home** - Navigates to home page (route boundaries)
 - **Reload App** - Full page reload as fallback
 
 ### Developer Experience
+
 - Detailed error stacks in development mode
 - Component stack traces
 - Collapsible error details
 - Production-safe error messages
 
 ### User Experience
+
 - Clean, professional error UI
 - Matches app design system
 - Clear error messaging
@@ -163,12 +174,14 @@ logger.error('ErrorBoundary caught an error', {
 ## Best Practices
 
 ### 1. Use the Right Boundary
+
 - **ErrorBoundary**: Root app level
 - **RouteErrorBoundary**: Page/route level
 - **ComponentErrorBoundary**: Individual components/widgets
 - **AsyncErrorBoundary**: Data fetching components
 
 ### 2. Error Boundary Placement
+
 ```tsx
 // ✅ Good - Granular boundaries
 <ComponentErrorBoundary componentName="Header">
@@ -190,6 +203,7 @@ logger.error('ErrorBoundary caught an error', {
 ```
 
 ### 3. Meaningful Names
+
 ```tsx
 // ✅ Good - Descriptive names
 <ComponentErrorBoundary componentName="UserProfileCard">
@@ -203,6 +217,7 @@ logger.error('ErrorBoundary caught an error', {
 ```
 
 ### 4. Reset Keys
+
 ```tsx
 // ✅ Good - Reset when dependencies change
 <ErrorBoundary resetKeys={[userId]}>
@@ -213,13 +228,14 @@ logger.error('ErrorBoundary caught an error', {
 ```
 
 ### 5. Custom Error Handlers
+
 ```tsx
 <ErrorBoundary
   onError={(error, errorInfo) => {
     // Send to error tracking service
-    trackError(error, errorInfo)
+    trackError(error, errorInfo);
     // Show notification
-    showNotification('An error occurred')
+    showNotification('An error occurred');
   }}
 >
   <App />
@@ -229,6 +245,7 @@ logger.error('ErrorBoundary caught an error', {
 ## Integration
 
 Error boundaries are integrated at:
+
 - **main.tsx** - Root app level (ErrorBoundary)
 - **AppRoutes.tsx** - All routes (RouteErrorBoundary)
 - **Individual components** - As needed (ComponentErrorBoundary/AsyncErrorBoundary)
@@ -236,31 +253,34 @@ Error boundaries are integrated at:
 ## TypeScript Types
 
 All components are fully typed with exported interfaces:
+
 ```tsx
 import type {
   ErrorBoundaryProps,
   RouteErrorBoundaryProps,
   ComponentErrorBoundaryProps,
-  AsyncErrorBoundaryProps
-} from '@/components/ErrorBoundary'
+  AsyncErrorBoundaryProps,
+} from '@/components/ErrorBoundary';
 ```
 
 ## Limitations
 
 Error boundaries do **not** catch:
+
 - Errors in event handlers (use try-catch)
 - Errors in async code (use AsyncErrorBoundary or try-catch)
 - Errors in server-side rendering
 - Errors thrown in the error boundary itself
 
 For event handlers:
+
 ```tsx
 const handleClick = async () => {
   try {
-    await riskyOperation()
+    await riskyOperation();
   } catch (error) {
-    logger.error('Operation failed', { error })
-    showErrorNotification()
+    logger.error('Operation failed', { error });
+    showErrorNotification();
   }
-}
+};
 ```

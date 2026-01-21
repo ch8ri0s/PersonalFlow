@@ -45,7 +45,7 @@ interface SystemInfo {
   nodeVersion: string;
 }
 
-/* eslint-disable max-lines-per-function, complexity, max-lines, react/jsx-max-depth -- AboutModal requires comprehensive UI structure and update logic */
+/* eslint-disable max-lines-per-function, complexity, max-lines -- AboutModal requires comprehensive UI structure and update logic */
 export const AboutModal: React.FC<AboutModalProps> = ({
   open,
   onOpenChange,
@@ -186,7 +186,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       void loadAppInfo();
       void checkForUpdates();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- checkForUpdates contains rate limiting logic
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- checkForUpdates contains rate limiting logic
   }, [open]);
 
   const isNewerVersion = (latest: string, current: string): boolean => {

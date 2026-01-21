@@ -8,7 +8,7 @@ import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { logger } from './logger';
-import { NO_LEGACY_TABLES } from './featureFlags';
+// Feature flag no longer needed - legacy tables removed
 
 /**
  * Check for database files and ensure consistent naming

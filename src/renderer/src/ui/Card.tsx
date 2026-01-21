@@ -12,17 +12,17 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
       padding === 'none'
         ? 'p-0'
         : padding === 'sm'
-        ? 'p-3'
-        : padding === 'lg'
-        ? 'p-6'
-        : 'p-4';
+          ? 'p-3'
+          : padding === 'lg'
+            ? 'p-6'
+            : 'p-4';
 
     const shadow =
       elevation === 'none'
         ? 'shadow-none'
         : elevation === 'md'
-        ? 'shadow-md'
-        : 'shadow-sm';
+          ? 'shadow-md'
+          : 'shadow-sm';
 
     return (
       <div
@@ -45,24 +45,40 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
 );
 Card.displayName = 'Card';
 
-export const CardHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+export const CardHeader = ({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn('mb-3', className)} {...props} />
 );
 
-export const CardTitle = ({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
-  <h3 className={cn('text-sm font-semibold text-card-foreground', className)} {...props} />
+export const CardTitle = ({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLHeadingElement>) => (
+  <h3
+    className={cn('text-sm font-semibold text-card-foreground', className)}
+    {...props}
+  />
 );
 
-export const CardDescription = ({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) => (
+export const CardDescription = ({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLParagraphElement>) => (
   <p className={cn('text-sm text-muted-foreground', className)} {...props} />
 );
 
-export const CardContent = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+export const CardContent = ({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn('mt-2', className)} {...props} />
 );
 
-export const CardFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+export const CardFooter = ({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn('mt-4', className)} {...props} />
 );
-
-

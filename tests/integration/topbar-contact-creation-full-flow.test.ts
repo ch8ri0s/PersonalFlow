@@ -17,26 +17,36 @@
  * - Pseudo-random testing: generates realistic test data for stress testing
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
+import type { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import type { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
+import type { SearchServiceFacade } from '../../src/services/kg/SearchServiceFacade';
 import { ValidationService } from '../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../src/types/services';
 import { KG_SCHEMA } from '../setup/testSchema';
 import { schemas } from '../../src/electron/validation/schemas';
+import {
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+  createDatabaseWrapper,
+} from '../helpers/facade-factory';
+
+vi.unmock('better-sqlite3');
 
 describe('Topbar Contact Creation - Full Flow Integration', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
-  let entityService: EntityService;
-  let relationshipService: RelationshipService;
-  let searchService: SearchService;
+  let entityService: EntityServiceFacade;
+  let relationshipService: RelationshipServiceFacade;
+  let searchService: SearchServiceFacade;
   let validationService: ValidationService;
   let transactionManager: TransactionManager;
+  let contactRelationService: ContactRelationService;
   let contactWorkflowService: ContactWorkflowService;
 
   beforeEach(async () => {
@@ -49,30 +59,15 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
     db.exec('DELETE FROM relations');
     db.exec('DELETE FROM observations');
 
-    dbService = {
-      db,
-      get: (sql: string, params?: any[]) => db.prepare(sql).get(params),
-      all: (sql: string, params?: any[]) => db.prepare(sql).all(params),
-      run: (sql: string, params?: any[]) => {
-        const stmt = db.prepare(sql);
-        const info = stmt.run(params);
-        return Promise.resolve({
-          changes: info.changes,
-          lastID: info.lastInsertRowid,
-        });
-      },
-      prepare: (sql: string) => db.prepare(sql),
-      isConnected: () => true,
-      initialize: async () => {},
-    } as any;
+    dbService = createDatabaseWrapper(db);
 
-    entityService = new EntityService(dbService);
+    entityService = createEntityServiceFacade(db);
     await entityService.initialize();
 
-    relationshipService = new RelationshipService(dbService, entityService);
+    relationshipService = createRelationshipServiceFacade(db);
     await relationshipService.initialize();
 
-    searchService = new SearchService(dbService);
+    searchService = createSearchServiceFacade(db);
     await searchService.initialize();
 
     validationService = new ValidationService();
@@ -80,13 +75,22 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
 
     transactionManager = new TransactionManager(dbService);
 
+    contactRelationService = new ContactRelationService(
+      dbService,
+      entityService,
+      relationshipService,
+      searchService
+    );
+    await contactRelationService.initialize();
+
     contactWorkflowService = new ContactWorkflowService(
       dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
-      transactionManager
+      transactionManager,
+      contactRelationService
     );
     await contactWorkflowService.initialize();
   });
@@ -603,6 +607,10 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
         contact_data: ipcPayload.streamlinedData,
         create_relations: true,
       });
+
+      if (!result.success) {
+        console.log('Long field test error:', result.error);
+      }
 
       expect(result.success).toBe(true);
 

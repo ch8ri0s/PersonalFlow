@@ -5,14 +5,13 @@
 
 import Database from 'better-sqlite3';
 import { mkdirSync, existsSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { join } from 'path';
+import { cwd } from 'process';
 
-// Get directory paths
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
-const TEST_DATA_DIR = join(__dirname, '../../electron-data-test');
+const TEST_DATA_DIR = join(PROJECT_ROOT, 'electron-data-test');
 const TEST_DB_PATH = join(TEST_DATA_DIR, 'database-dev.db');
 
 // Knowledge Graph Schema - matches 20251001000000-create-kg-core-tables.ts

@@ -1,19 +1,18 @@
-/* eslint-disable max-lines-per-function, complexity */
+ 
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2 } from 'lucide-react';
 import { Contact } from '../types/index';
-import { useTranslation } from '../hooks/useTranslation';
-import { useAnalytics } from '../hooks/useAnalytics';
+import { useTranslation, useAnalytics } from '../hooks';
+import { useUnifiedData, useUnifiedMutation } from '../hooks/domain/useUnifiedData';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import ContactList from '../components/ContactList';
-import { StreamlinedContactModal } from '../components/contact/StreamlinedContactModal';
+import { ContactModal } from '../components/ContactModal';
 import { logger } from '../utils/logger';
+import type { StreamlinedContactData, WorkflowOptions } from '../types/streamlinedContact';
 import { PageHeader } from '../components/molecules/PageHeader';
 import StatCard from '../components/molecules/StatCard';
-// Import unified data hooks
-import { useUnifiedData, useUnifiedMutation } from '../hooks/useUnifiedData';
 
 interface DashboardMetrics {
   totalContacts: number;
@@ -147,7 +146,9 @@ export const Dashboard: React.FC = () => {
 
       {/* Edit Contact Modal */}
       {isEditModalOpen && selectedContact && (
-        <StreamlinedContactModal
+        <ContactModal
+          variant="form"
+          mode="update"
           open={isEditModalOpen}
           onOpenChange={(open) => {
             if (!open) {
@@ -155,8 +156,8 @@ export const Dashboard: React.FC = () => {
               setSelectedContact(null);
             }
           }}
-          onSuccess={(result) => {
-            logger.info('Contact updated successfully', { result });
+          onSubmit={async (_data: StreamlinedContactData, _options: WorkflowOptions) => {
+            logger.info('Contact updated successfully');
             setIsEditModalOpen(false);
             setSelectedContact(null);
             // Trigger data refresh by clearing cache
@@ -167,24 +168,25 @@ export const Dashboard: React.FC = () => {
               );
             });
           }}
-          mode="simple"
-          isEditMode={true}
+          displayMode="simple"
           contactId={selectedContact.id}
           initialData={{
             firstName: selectedContact.firstName,
             lastName: selectedContact.lastName,
             jobTitle: selectedContact.jobTitle || undefined,
-            company: selectedContact.company || undefined,
+            companyName: selectedContact.company || undefined,
             notes: selectedContact.notes || undefined,
             emails:
               selectedContact.emails?.map((e) => ({
                 value: e.email,
                 isPrimary: e.isPrimary,
+                type: e.type || 'work',
               })) || [],
             phones:
               selectedContact.phones?.map((p) => ({
                 value: p.phone,
                 isPrimary: p.isPrimary,
+                type: p.type || 'work',
               })) || [],
             linkedinUrl: selectedContact.linkedin || undefined,
           }}

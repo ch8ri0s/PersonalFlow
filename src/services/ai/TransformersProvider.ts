@@ -13,6 +13,12 @@ import type {
   ProviderModelInfo,
   ProviderConfig,
 } from './types';
+import {
+  cosineSimilarity,
+  convertToEntityFormat,
+  createDuplicationResult,
+  createErrorDuplicationResult,
+} from './helpers/TransformersHelpers';
 
 export class TransformersProvider implements AIProvider {
   public readonly name = 'transformers';
@@ -45,7 +51,7 @@ export class TransformersProvider implements AIProvider {
     try {
       await this.transformersService.initialize();
       this.isInitialized = true;
-    } catch (error) {
+    } catch {
       // Don't throw - just mark as not initialized
       // This allows graceful degradation
       this.isInitialized = false;
@@ -85,17 +91,9 @@ export class TransformersProvider implements AIProvider {
     }
 
     // Convert extracted data to Entity format
-    return result.data.map((extracted: any) => ({
-      id: `temp-${Date.now()}-${Math.random()}`,
-      type: extracted.type,
-      name: extracted.name,
-      properties: extracted.properties || {},
-      is_current: 1,
-      confidence: 1.0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      deleted_at: null,
-    }));
+    return result.data.map((extracted: any) =>
+      convertToEntityFormat(extracted)
+    );
   }
 
   /**
@@ -137,49 +135,11 @@ export class TransformersProvider implements AIProvider {
         this.generateEmbedding(text2),
       ]);
 
-      const similarity = this.cosineSimilarity(emb1, emb2);
-
-      return {
-        isDuplicate: similarity > 0.85,
-        confidence: similarity,
-        reasoning: `Embedding-based similarity: ${(similarity * 100).toFixed(1)}%`,
-        method: 'transformers-embeddings',
-      };
-    } catch (error) {
-      return {
-        isDuplicate: false,
-        confidence: 0,
-        reasoning: 'Analysis failed',
-        method: 'error',
-      };
+      const similarity = cosineSimilarity(emb1, emb2);
+      return createDuplicationResult(similarity, 'transformers-embeddings');
+    } catch {
+      return createErrorDuplicationResult();
     }
-  }
-
-  /**
-   * Calculate cosine similarity between embeddings
-   */
-  private cosineSimilarity(
-    a: Float32Array | number[],
-    b: Float32Array | number[]
-  ): number {
-    if (a.length !== b.length) return 0;
-
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-
-    normA = Math.sqrt(normA);
-    normB = Math.sqrt(normB);
-
-    if (normA === 0 || normB === 0) return 0;
-
-    return dotProduct / (normA * normB);
   }
 
   /**
@@ -200,7 +160,7 @@ export class TransformersProvider implements AIProvider {
    * Chat interface is not supported by Transformers.js provider
    * Flan-T5 is not designed for conversational AI
    */
-  async chat(messages: Message[]): Promise<string> {
+  async chat(_messages: Message[]): Promise<string> {
     throw new Error(
       'Chat interface not supported by Transformers.js provider. Please use Ollama provider for chat features.'
     );

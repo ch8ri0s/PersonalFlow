@@ -49,7 +49,8 @@ export function registerContactNotesHandlers(
       }
 
       // Use batch fetch - single query instead of N queries
-      const notesResult = await services.kgEntityService.getEntitiesByIds(noteIds);
+      const notesResult =
+        await services.kgEntityService.getEntitiesByIds(noteIds);
 
       if (!notesResult.success || !notesResult.data) {
         return { success: true, data: [] };

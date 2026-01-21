@@ -27,7 +27,8 @@ export class LinkedInConnector extends BaseDataConnector {
   readonly metadata: ConnectorMetadata = {
     name: 'linkedin',
     displayName: 'LinkedIn',
-    description: 'LinkedIn professional network integration with RFC 8252 compliant OAuth2 (PKCE, no client_secret)',
+    description:
+      'LinkedIn professional network integration with RFC 8252 compliant OAuth2 (PKCE, no client_secret)',
     sourceType: 'social',
     authMethod: 'oauth2',
     // RFC 8252: Native apps SHOULD NOT use client_secret
@@ -55,7 +56,7 @@ export class LinkedInConnector extends BaseDataConnector {
    * Authenticate with LinkedIn using OAuth2
    */
   async authenticate(
-    credentials: Record<string, string>
+    _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
       // LinkedIn credentials are managed through SecureConfigService
@@ -97,7 +98,7 @@ export class LinkedInConnector extends BaseDataConnector {
   /**
    * Check if LinkedIn is authenticated
    */
-  async isAuthenticated(integrationId: string): Promise<boolean> {
+  async isAuthenticated(_integrationId: string): Promise<boolean> {
     try {
       return await this.linkedInService.isConnected();
     } catch (error) {
@@ -121,7 +122,9 @@ export class LinkedInConnector extends BaseDataConnector {
       }
 
       // Fetch profile
-      const profileResult = await this.linkedInService.getProfile(options.integrationId);
+      const profileResult = await this.linkedInService.getProfile(
+        options.integrationId
+      );
 
       if (!profileResult.success || !profileResult.data) {
         return {
@@ -190,7 +193,7 @@ export class LinkedInConnector extends BaseDataConnector {
   /**
    * Extract interactions from LinkedIn data
    */
-  async extractInteractions(data: any[]): Promise<InteractionData[]> {
+  async extractInteractions(_data: any[]): Promise<InteractionData[]> {
     try {
       // LinkedIn API v2 doesn't provide interaction history without special permissions
       // Connection data would go here if available
@@ -206,7 +209,7 @@ export class LinkedInConnector extends BaseDataConnector {
    * Get LinkedIn API rate limit information
    */
   async getRateLimitInfo(
-    integrationId: string
+    _integrationId: string
   ): Promise<ServiceResult<RateLimitInfo>> {
     // LinkedIn API rate limits vary by endpoint
     // Community Management API: 500 requests per day per app

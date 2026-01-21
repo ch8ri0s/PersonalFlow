@@ -21,9 +21,35 @@ vi.mock('react-router', () => ({
 
 // Mock delete confirmation hook
 const mockConfirmDelete = vi.fn();
-vi.mock('../../../../src/renderer/src/hooks/useDeleteConfirmation', () => ({
+vi.mock('../../../../src/renderer/src/hooks/ui/useDeleteConfirmation', () => ({
   useDeleteConfirmation: () => mockConfirmDelete,
 }));
+
+// Mock useTranslation hook
+vi.mock('../../../../src/renderer/src/hooks', async () => {
+  const actual = await vi.importActual('../../../../src/renderer/src/hooks');
+  return {
+    ...actual,
+    useTranslation: () => ({
+      tContacts: (key: string) => {
+        const translations: Record<string, string> = {
+          unnamedContact: 'Unnamed Contact',
+        };
+        return translations[key] || key;
+      },
+      tCommon: (key: string) => {
+        const translations: Record<string, string> = {
+          noContactsFound: 'No contacts found',
+          edit: 'Edit',
+          delete: 'Delete',
+          notes: 'Notes',
+          whatsApp: 'WhatsApp',
+        };
+        return translations[key] || key;
+      },
+    }),
+  };
+});
 
 describe('ContactList', () => {
   beforeEach(() => {
@@ -512,7 +538,8 @@ describe('ContactList', () => {
         },
       ];
 
-      render(<ContactList contacts={contacts} showActions={true} />);
+      // Provide onDeleteContact to ensure Delete button is rendered
+      render(<ContactList contacts={contacts} showActions={true} onDeleteContact={() => { }} />);
 
       expect(screen.getByText('Edit')).toBeInTheDocument();
       expect(screen.getByText('Notes')).toBeInTheDocument();
@@ -670,7 +697,7 @@ describe('ContactList', () => {
       });
     });
 
-    it('should use "this contact" as fallback name when name is empty', () => {
+    it('should use "Unnamed Contact" as fallback name when name is empty', () => {
       const mockOnDelete = vi.fn();
       const contacts: Contact[] = [
         {
@@ -690,7 +717,7 @@ describe('ContactList', () => {
 
       expect(mockConfirmDelete).toHaveBeenCalledWith({
         itemType: 'contact',
-        itemName: 'this contact',
+        itemName: 'Unnamed Contact',
         onConfirm: expect.any(Function),
       });
     });

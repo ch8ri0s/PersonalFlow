@@ -5,7 +5,10 @@
  */
 /// <reference path="../src/types/window.d.ts" />
 import { LogLevel } from '../../types/logger';
-import { sanitizeLogMessage, hashString } from '../../utils/security';
+import {
+  sanitizeLogMessage,
+  hashString,
+} from '../../utils/security/inputSanitization';
 
 interface FrontendLogOptions {
   level?: LogLevel;
@@ -21,7 +24,7 @@ interface FrontendLogOptions {
 interface LogEntry {
   level: LogLevel;
   message: string;
-  data?: Record<string, any>;
+  data?: Record<string, unknown>;
   timestamp: string;
   context?: string;
   userId?: string;
@@ -47,15 +50,111 @@ interface _LoggerAPI {
   log: (
     level: string,
     message: string,
-    data?: Record<string, any>
-  ) => Promise<any>;
+    data?: Record<string, unknown>
+  ) => Promise<unknown>;
 }
+
+/**
+ * Serialize a primitive value for IPC transfer
+ */
+function serializePrimitive(data: unknown): unknown {
+  if (typeof data === 'function') return '[Function]';
+  if (typeof data === 'symbol') return data.toString();
+  if (typeof data === 'bigint') return data.toString();
+  return data;
+}
+
+/**
+ * Serialize special object types for IPC transfer
+ */
+function serializeSpecialObject(data: object): unknown | null {
+  if (data instanceof Error) {
+    return { name: data.name, message: data.message, stack: data.stack };
+  }
+  if (data instanceof Date) return data.toISOString();
+  if (data instanceof RegExp) return data.toString();
+  if (typeof Node !== 'undefined' && data instanceof Node) return '[DOM Node]';
+  return null; // Not a special object
+}
+
+/**
+ * Safely serialize data for IPC transfer
+ * Handles circular references and non-serializable objects
+ */
+function safeSerialize(data: unknown): unknown {
+  if (data === null || data === undefined) return data;
+
+  // Handle primitive types
+  if (typeof data !== 'object') {
+    return serializePrimitive(data);
+  }
+
+  // Handle special object types
+  const specialResult = serializeSpecialObject(data);
+  if (specialResult !== null) return specialResult;
+
+  // Handle arrays
+  if (Array.isArray(data)) {
+    return data.map((item) => safeSerialize(item));
+  }
+
+  // Handle plain objects
+  const seen = new WeakSet();
+  return safeSerializeObject(data as Record<string, unknown>, seen);
+}
+
+/**
+ * Serialize a single value in an object for IPC transfer
+ * @returns serialized value
+ */
+/* eslint-disable security/detect-object-injection */
+function serializeValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value !== 'object') return serializePrimitive(value);
+
+  const specialResult = serializeSpecialObject(value);
+  if (specialResult !== null) return specialResult;
+
+  if (Array.isArray(value)) {
+    return value.map((item) => safeSerialize(item));
+  }
+
+  if (seen.has(value as object)) {
+    return { _circular: true };
+  }
+
+  return safeSerializeObject(value as Record<string, unknown>, seen);
+}
+
+function safeSerializeObject(
+  obj: Record<string, unknown>,
+  seen: WeakSet<object>
+): Record<string, unknown> {
+  // Check for circular reference
+  if (seen.has(obj)) {
+    return { _circular: true };
+  }
+  seen.add(obj);
+
+  const result: Record<string, unknown> = {};
+
+  for (const key of Object.keys(obj)) {
+    try {
+      result[key] = serializeValue(obj[key], seen);
+    } catch {
+      result[key] = '[Unserializable]';
+    }
+  }
+
+  return result;
+}
+/* eslint-enable security/detect-object-injection */
 
 export class FrontendLogger {
   private static instance: FrontendLogger;
   private options: FrontendLogOptions;
   private logQueue: LogEntry[] = [];
-  // eslint-disable-next-line no-undef
+
   private batchTimer: NodeJS.Timeout | null = null;
   private sessionId: string;
   private userId: string | null = null;
@@ -148,6 +247,7 @@ export class FrontendLogger {
    * Check if log should be rate limited
    * Returns true if log should be allowed, false if rate limited
    */
+  /* eslint-disable sonarjs/cognitive-complexity, security/detect-object-injection */
   private checkRateLimit(level: LogLevel, message: string): boolean {
     if (!this.options.enableRateLimiting) {
       return true;
@@ -160,7 +260,7 @@ export class FrontendLogger {
     if (!this.rateLimitTracker[level]) {
       this.rateLimitTracker[level] = {
         count: 0,
-        resetTime: now + oneMinute
+        resetTime: now + oneMinute,
       };
     }
 
@@ -213,7 +313,7 @@ export class FrontendLogger {
         this.errorHashTracker.set(errorHash, {
           count: 1,
           firstSeen: now,
-          lastSeen: now
+          lastSeen: now,
         });
       }
 
@@ -225,7 +325,7 @@ export class FrontendLogger {
           entriesToDelete.push(hash);
         }
       });
-      entriesToDelete.forEach(hash => this.errorHashTracker.delete(hash));
+      entriesToDelete.forEach((hash) => this.errorHashTracker.delete(hash));
     }
 
     return true;
@@ -257,7 +357,7 @@ export class FrontendLogger {
         documentURI: e.documentURI,
         sourceFile: e.sourceFile,
         lineNumber: e.lineNumber,
-        columnNumber: e.columnNumber
+        columnNumber: e.columnNumber,
       });
     });
   }
@@ -318,20 +418,29 @@ export class FrontendLogger {
       // with the existing IPC handler in systemHandlers
       for (const log of logs) {
         if (window.kg) {
-          await window.kg.system('log', { level: log.level, message: log.message, data: {
+          // Safely serialize data to avoid IPC structured clone errors
+          const safeData = safeSerialize({
             ...log.data,
             sessionId: log.sessionId,
             userId: log.userId,
             context: log.context,
             timestamp: log.timestamp,
-          }});
+          }) as Record<string, unknown>;
+
+          await window.kg.system('log', {
+            level: log.level,
+            message: log.message,
+            data: safeData,
+          });
         }
       }
     } catch (error) {
-      // Log the error in a safe way
-      this.logToConsole('error', 'Failed to send logs to backend', error);
-      // Put logs back in queue
-      this.logQueue = [...logs, ...this.logQueue];
+      // Log the error in a safe way - only to console to avoid infinite loop
+      if (this.options.consoleOutput) {
+        // eslint-disable-next-line no-console
+        console.error('Failed to send logs to backend', error);
+      }
+      // Don't put logs back in queue to avoid repeated failures
     }
   }
 
@@ -340,7 +449,7 @@ export class FrontendLogger {
    */
   private logToConsole(level: LogLevel, message: string, data?: any): void {
     if (this.options.consoleOutput) {
-      // eslint-disable-next-line no-console, security/detect-object-injection
+      // eslint-disable-next-line no-console
       const consoleMethod = console[level] || console.log;
       consoleMethod(message, data);
     }
@@ -395,7 +504,11 @@ export class FrontendLogger {
 
       this.logToConsole('error', sanitizedMessage, errorData);
 
-      const logEntry = this.createLogEntry('error', sanitizedMessage, errorData);
+      const logEntry = this.createLogEntry(
+        'error',
+        sanitizedMessage,
+        errorData
+      );
       this.queueLog(logEntry);
     }
   }

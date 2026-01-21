@@ -18,7 +18,6 @@ function sendToAllWindows(channel: string, data: any): void {
   });
 }
 
-// eslint-disable-next-line max-lines-per-function
 export function registerCompanyHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -102,7 +101,7 @@ export function registerCompanyHandlers(
     channel: 'company:autoTagContacts',
     schema: schemas.company.autoTagContacts,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
       logger.debug('Auto-tagging contacts for company', {
         companyId: params.companyId,
@@ -226,7 +225,7 @@ export function registerCompanyHandlers(
   });
 
   // ===== BULK COMPANY ENRICHMENT HELPER =====
-  // eslint-disable-next-line complexity
+
   async function enrichSingleCompany(
     companyId: string
   ): Promise<{ success: boolean; error?: string; company?: any }> {
@@ -285,7 +284,7 @@ export function registerCompanyHandlers(
     channel: 'company:bulkEnrichment',
     schema: undefined,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
       logger.info('Starting bulk company enrichment', {
         companyIds: params.companyIds?.length || 0,
@@ -319,7 +318,6 @@ export function registerCompanyHandlers(
       };
 
       for (let i = 0; i < companyIds.length; i++) {
-        // eslint-disable-next-line security/detect-object-injection
         const companyId = companyIds[i];
 
         sendToAllWindows('company:bulkEnrichmentProgress', {

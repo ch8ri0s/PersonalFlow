@@ -14,7 +14,8 @@
  */
 
 import { EventEmitter } from 'events';
-import type { Relation } from '../RelationshipService';
+import type { Relation } from '../RelationshipService.types';
+import { logger } from '../../../utils/logger';
 
 export type RelationshipEventType =
   | 'beforeCreate'
@@ -80,7 +81,10 @@ export class RelationshipEventEmitter extends EventEmitter {
         const result = (listener as RelationshipEventHandler)(payload);
         return result instanceof Promise ? result : Promise.resolve();
       } catch (error) {
-        console.error(`Error in ${event} handler:`, error);
+        logger.error(
+          `Error in ${event} handler:`,
+          error instanceof Error ? error : { error }
+        );
         return Promise.reject(error);
       }
     });
@@ -226,16 +230,14 @@ export class CommonRelationshipHooks {
 
       // If no relationships remain and entity is a "contact method" type, consider deleting
       if (result.count === 0) {
-        const entityStmt = db.prepare(
-          'SELECT type FROM entities WHERE id = ?'
-        );
+        const entityStmt = db.prepare('SELECT type FROM entities WHERE id = ?');
         const entity = entityStmt.get(relation.to_entity_id) as {
           type: string;
         } | null;
 
         // Only auto-delete contact method entities (Email, Phone, MeetingID)
         if (entity && ['Email', 'Phone', 'MeetingID'].includes(entity.type)) {
-          console.log(
+          logger.info(
             `Orphaned ${entity.type} detected: ${relation.to_entity_id}. Consider cleanup.`
           );
           // NOTE: Don't auto-delete here, just log. Implement explicit cleanup API.
@@ -252,7 +254,10 @@ export class CommonRelationshipHooks {
       const { relation } = payload;
 
       // For works_at: Ensure only one current employment
-      if (relation.relation_type === 'works_at' && relation.properties?.is_current) {
+      if (
+        relation.relation_type === 'works_at' &&
+        relation.properties?.is_current
+      ) {
         const stmt = db.prepare(`
           SELECT COUNT(*) as count
           FROM relations
@@ -269,14 +274,17 @@ export class CommonRelationshipHooks {
         };
 
         if (result.count > 0) {
-          console.warn(
+          logger.warn(
             `Warning: Contact ${relation.from_entity_id} has multiple current employments`
           );
         }
       }
 
       // For has_email: Ensure only one primary email
-      if (relation.relation_type === 'has_email' && relation.properties?.is_primary) {
+      if (
+        relation.relation_type === 'has_email' &&
+        relation.properties?.is_primary
+      ) {
         const stmt = db.prepare(`
           SELECT COUNT(*) as count
           FROM relations
@@ -293,7 +301,7 @@ export class CommonRelationshipHooks {
         };
 
         if (result.count > 0) {
-          console.warn(
+          logger.warn(
             `Warning: Contact ${relation.from_entity_id} has multiple primary emails`
           );
         }

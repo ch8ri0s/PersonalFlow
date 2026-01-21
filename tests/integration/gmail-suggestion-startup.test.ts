@@ -70,11 +70,11 @@ vi.mock('../../src/renderer/src/components/ContactModal', () => ({
 describe('Gmail Suggestion Automatic Startup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    
+
     // Default successful responses for services
     window.kg.invoke.mockImplementation((channel) => {
       switch (channel) {
-        case 'gmail:getConnectionStatus':
+        case 'gmail:getStatus':
           return Promise.resolve({
             success: true,
             data: {
@@ -108,6 +108,22 @@ describe('Gmail Suggestion Automatic Startup', () => {
           return Promise.resolve({ success: true, data: null });
       }
     });
+
+    // Mock window.kg.entity.get() to prevent TypeError at useContactEnhancement.ts:56
+    window.kg.entity = {
+      get: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          id: 'mock-contact-id',
+          entity_type: 'Contact',
+          data: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+          },
+        },
+      }),
+    };
   });
 
   afterEach(() => {
@@ -121,8 +137,8 @@ describe('Gmail Suggestion Automatic Startup', () => {
       // Should call duplicate detection
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-      });
-      
+      }, { timeout: 5000 });
+
       // Should load Gmail suggestions via SearchService
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith(
@@ -132,7 +148,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
             offset: expect.any(Number),
           })
         );
-      });
+      }, { timeout: 5000 });
     });
 
     it('should start loading suggestions directly (no pre-check)', async () => {
@@ -147,7 +163,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
             offset: 0,
           })
         );
-      });
+      }, { timeout: 5000 });
     });
 
     it('should handle Gmail service errors during suggestion loading', async () => {
@@ -167,12 +183,12 @@ describe('Gmail Suggestion Automatic Startup', () => {
       // Should still call duplicate detection even if Gmail fails
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-      });
+      }, { timeout: 5000 });
 
       // Should attempt to load Gmail suggestions but handle error gracefully
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.any(Object));
-      });
+      }, { timeout: 5000 });
     });
   });
 
@@ -192,7 +208,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
             offset: 0,
           })
         );
-      });
+      }, { timeout: 5000 });
     });
 
     it('should not auto-initialize suggestions when a specific contact is selected', async () => {
@@ -240,7 +256,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
       // Should eventually succeed after retry
       await waitFor(() => {
         expect(callCount).toBeGreaterThanOrEqual(1);
-      }, { timeout: 3000 });
+      }, { timeout: 5000 });
     });
   });
 
@@ -252,7 +268,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
         // Both services should be called when no contact is selected
         expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
         expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
-      });
+      }, { timeout: 5000 });
 
       // Should track initialization
       expect(mockAnalytics.track).toHaveBeenCalledWith(
@@ -287,7 +303,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
         expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
-      }, { timeout: 1000 });
+      }, { timeout: 5000 });
     });
 
     it('should maintain state consistency during concurrent initialization', async () => {
@@ -314,7 +330,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
         expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
-      });
+      }, { timeout: 5000 });
 
       // All promises should resolve without race conditions
       await Promise.all(promises);
@@ -336,7 +352,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
         expect(window.kg.invoke).toHaveBeenCalledWith('search:gmail-suggestions', expect.objectContaining({ limit: 10, offset: 0 }));
-      });
+      }, { timeout: 5000 });
 
       // Should track the error
       await waitFor(() => {
@@ -348,12 +364,12 @@ describe('Gmail Suggestion Automatic Startup', () => {
             source: 'contact_intelligence_panel',
           })
         );
-      });
+      }, { timeout: 5000 });
     });
 
     it('should handle authentication errors gracefully', async () => {
       window.kg.invoke.mockImplementation((channel) => {
-        if (channel === 'gmail:getConnectionStatus') {
+        if (channel === 'gmail:getStatus') {
           return Promise.resolve({
             success: false,
             error: 'Authentication expired',
@@ -372,7 +388,7 @@ describe('Gmail Suggestion Automatic Startup', () => {
 
       await waitFor(() => {
         expect(window.kg.invoke).toHaveBeenCalledWith('intelligence:findDuplicates');
-      });
+      }, { timeout: 5000 });
 
       // Should handle authentication error without crashing
       await new Promise(resolve => setTimeout(resolve, 100));

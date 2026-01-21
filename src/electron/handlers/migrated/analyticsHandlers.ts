@@ -7,7 +7,6 @@ import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-/* eslint-disable max-lines-per-function, complexity */
 export function registerAnalyticsHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -294,7 +293,7 @@ async function checkConsentStatus(
 /**
  * Update or create a consent entity
  */
-// eslint-disable-next-line sonarjs/cognitive-complexity
+
 async function updateConsentEntity(
   services: Services,
   consentType: string,

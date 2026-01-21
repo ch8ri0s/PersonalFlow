@@ -50,9 +50,15 @@ Thumbs.db
 .env.test.local
 .env.production.local
 
-# DuckDB files
+# Database files (DuckDB, SQLite)
 *.db
-*.wal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+test-database.*
+database-dev.*
 
 # Encryption keys
 encryption.key

@@ -5,21 +5,30 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// Unmock better-sqlite3 to use real in-memory database for integration-style tests
+vi.unmock('better-sqlite3');
+
 import Database from 'better-sqlite3';
 import { AppleContactsSyncService } from '../../../../../src/services/kg/integrations/AppleContactsSyncService';
-import { EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../../../src/services/kg/SearchService';
+import { EntityServiceFacade } from '../../../../../src/services/kg/EntityServiceFacade';
+import { RelationshipServiceFacade } from '../../../../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade } from '../../../../../src/services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
-import type { MainDatabaseService } from '../../../../../src/main/db/MainDatabaseService';
+import {
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+  createDatabaseWrapper,
+} from '../../../../helpers/facade-factory';
 import type { AppleContact } from '../../../../../src/services/kg/integrations/AppleContactsSyncService';
 
 describe('AppleContactsSyncService - Comprehensive Tests', () => {
   let db: Database.Database;
-  let dbService: MainDatabaseService;
-  let entityService: EntityService;
-  let relationshipService: RelationshipService;
-  let searchService: SearchService;
+  let dbService: any;
+  let entityService: EntityServiceFacade;
+  let relationshipService: RelationshipServiceFacade;
+  let searchService: SearchServiceFacade;
   let transactionManager: TransactionManager;
   let syncService: AppleContactsSyncService;
 
@@ -27,25 +36,6 @@ describe('AppleContactsSyncService - Comprehensive Tests', () => {
     // Create in-memory database
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
-
-    // Create mock database service
-    dbService = {
-      db,
-      isConnected: () => true,
-      initialize: vi.fn(),
-      dbGet: (sql: string, params?: any[]) => {
-        const stmt = db.prepare(sql);
-        return stmt.get(...(params || []));
-      },
-      dbAll: (sql: string, params?: any[]) => {
-        const stmt = db.prepare(sql);
-        return stmt.all(...(params || []));
-      },
-      dbRun: (sql: string, params?: any[]) => {
-        const stmt = db.prepare(sql);
-        return stmt.run(...(params || []));
-      },
-    } as any;
 
     // Create KG schema
     db.exec(`
@@ -76,18 +66,38 @@ describe('AppleContactsSyncService - Comprehensive Tests', () => {
       CREATE INDEX idx_entities_type ON entities(type);
       CREATE INDEX idx_relations_from ON relations(from_entity_id);
       CREATE INDEX idx_relations_to ON relations(to_entity_id);
+
+      CREATE TABLE apple_sync_state (
+        id TEXT PRIMARY KEY,
+        contact_id TEXT,
+        apple_identifier TEXT UNIQUE NOT NULL,
+        change_token TEXT,
+        last_synced DATETIME NOT NULL,
+        sync_status TEXT NOT NULL CHECK(sync_status IN ('pending', 'synced', 'conflict', 'error')),
+        sync_direction TEXT NOT NULL CHECK(sync_direction IN ('to_apple', 'from_apple', 'bidirectional')),
+        conflict_data TEXT,
+        metadata TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (contact_id) REFERENCES entities(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX idx_apple_sync_contact ON apple_sync_state(contact_id);
+      CREATE INDEX idx_apple_sync_identifier ON apple_sync_state(apple_identifier);
     `);
 
-    // Initialize services
-    entityService = new EntityService(dbService);
+    // Initialize services using factory functions
+    entityService = createEntityServiceFacade(db);
     await entityService.initialize();
 
-    relationshipService = new RelationshipService(dbService, entityService);
+    relationshipService = createRelationshipServiceFacade(db);
     await relationshipService.initialize();
 
-    searchService = new SearchService(dbService, entityService);
+    searchService = createSearchServiceFacade(db);
     await searchService.initialize();
 
+    // Create dbService wrapper for TransactionManager
+    dbService = createDatabaseWrapper(db);
     transactionManager = new TransactionManager(dbService);
 
     syncService = new AppleContactsSyncService(
@@ -195,6 +205,10 @@ describe('AppleContactsSyncService - Comprehensive Tests', () => {
 
       const result = await syncService.mapAppleContact(appleContact);
 
+      // Debug: output error if present
+      if (!result.success) {
+        console.error('mapAppleContact error:', result.error);
+      }
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
       expect(result.data?.properties.first_name).toBe('John');

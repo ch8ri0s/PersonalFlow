@@ -11,7 +11,11 @@
  */
 
 import React, { useState } from 'react';
-import { Settings, Info, Users, Building2, Tag, Layers } from 'lucide-react';
+import { Settings } from 'lucide-react';
+import { DuplicateHandlingOptions } from './components/DuplicateHandlingOptions';
+import { AdditionalImportOptions } from './components/AdditionalImportOptions';
+import { ImportSummaryBox } from './components/ImportSummaryBox';
+import { DuplicateWarning } from './components/DuplicateWarning';
 
 export interface ImportOptions {
   duplicate_handling: 'skip' | 'update' | 'create_anyway';
@@ -27,6 +31,7 @@ interface ImportOptionsPanelProps {
   onBack: () => void;
   validRowCount: number;
   duplicateCount: number;
+  'data-testid'?: string;
 }
 
 export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
@@ -34,6 +39,7 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
   onBack,
   validRowCount,
   duplicateCount,
+  'data-testid': dataTestId,
 }) => {
   const [options, setOptions] = useState<ImportOptions>({
     duplicate_handling: 'skip',
@@ -47,21 +53,11 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
     onOptionsConfigured(options);
   };
 
-  const getDuplicateHandlingDescription = (strategy: string): string => {
-    switch (strategy) {
-      case 'skip':
-        return 'Existing contacts will not be modified. Only new contacts will be created.';
-      case 'update':
-        return 'Existing contacts will be updated with new data from CSV. Missing fields will be preserved.';
-      case 'create_anyway':
-        return 'All contacts will be created, even if duplicates exist. This may create duplicate entries.';
-      default:
-        return '';
-    }
-  };
-
   return (
-    <div className="space-y-6">
+    <div
+      data-testid={dataTestId || 'import-options-panel'}
+      className="space-y-6"
+    >
       {/* Header */}
       <div>
         <h3 className="text-lg font-semibold text-foreground flex items-center">
@@ -73,221 +69,48 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
         </p>
       </div>
 
-      {/* Import Summary */}
-      <div className="bg-muted/50 border border rounded-lg p-4">
-        <h4 className="text-sm font-medium text-foreground mb-2 flex items-center">
-          <Info className="w-4 h-4 mr-2" />
-          Import Summary
-        </h4>
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div>
-            <span className="text-muted-foreground">Valid Rows:</span>
-            <span className="ml-2 font-medium text-foreground">
-              {validRowCount}
-            </span>
-          </div>
-          <div>
-            <span className="text-muted-foreground">Potential Duplicates:</span>
-            <span className="ml-2 font-medium text-foreground">
-              {duplicateCount}
-            </span>
-          </div>
-        </div>
-      </div>
+      <ImportSummaryBox
+        validRowCount={validRowCount}
+        duplicateCount={duplicateCount}
+      />
 
       {/* Duplicate Handling */}
-      <div className="bg-card border border rounded-lg p-5">
-        <div className="flex items-start justify-between mb-3">
-          <div>
-            <h4 className="text-sm font-medium text-foreground flex items-center">
-              <Users className="w-4 h-4 mr-2" />
-              Duplicate Handling
-            </h4>
-            <p className="text-xs text-muted-foreground mt-1">
-              Choose how to handle contacts that already exist
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <label className="flex items-start p-3 border-2 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors bg-background">
-            <input
-              type="radio"
-              name="duplicate_handling"
-              value="skip"
-              checked={options.duplicate_handling === 'skip'}
-              onChange={(e) =>
-                setOptions({ ...options, duplicate_handling: e.target.value as any })
-              }
-              className="mt-1 mr-3"
-            />
-            <div className="flex-1">
-              <div className="font-medium text-sm text-foreground">
-                Skip Duplicates (Recommended)
-              </div>
-              <div className="text-xs text-muted-foreground mt-1">
-                {getDuplicateHandlingDescription('skip')}
-              </div>
-            </div>
-          </label>
-
-          <label className="flex items-start p-3 border-2 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors bg-background">
-            <input
-              type="radio"
-              name="duplicate_handling"
-              value="update"
-              checked={options.duplicate_handling === 'update'}
-              onChange={(e) =>
-                setOptions({ ...options, duplicate_handling: e.target.value as any })
-              }
-              className="mt-1 mr-3"
-            />
-            <div className="flex-1">
-              <div className="font-medium text-sm text-foreground">
-                Update Existing Contacts
-              </div>
-              <div className="text-xs text-muted-foreground mt-1">
-                {getDuplicateHandlingDescription('update')}
-              </div>
-            </div>
-          </label>
-
-          <label className="flex items-start p-3 border-2 border rounded-lg cursor-pointer hover:bg-muted/50 transition-colors bg-background">
-            <input
-              type="radio"
-              name="duplicate_handling"
-              value="create_anyway"
-              checked={options.duplicate_handling === 'create_anyway'}
-              onChange={(e) =>
-                setOptions({ ...options, duplicate_handling: e.target.value as any })
-              }
-              className="mt-1 mr-3"
-            />
-            <div className="flex-1">
-              <div className="font-medium text-sm text-foreground">
-                Create Anyway (Not Recommended)
-              </div>
-              <div className="text-xs text-muted-foreground mt-1">
-                {getDuplicateHandlingDescription('create_anyway')}
-              </div>
-            </div>
-          </label>
-        </div>
-      </div>
+      <DuplicateHandlingOptions
+        value={options.duplicate_handling}
+        onChange={(value) =>
+          setOptions({ ...options, duplicate_handling: value })
+        }
+      />
 
       {/* Additional Options */}
-      <div className="bg-card border border rounded-lg p-5">
-        <h4 className="text-sm font-medium text-foreground mb-4">
-          Additional Options
-        </h4>
+      <AdditionalImportOptions
+        createCompanies={options.create_companies}
+        autoTag={options.auto_tag}
+        tagName={options.tag_name}
+        batchSize={options.batch_size}
+        onCreateCompaniesChange={(value) =>
+          setOptions({ ...options, create_companies: value })
+        }
+        onAutoTagChange={(value) => setOptions({ ...options, auto_tag: value })}
+        onTagNameChange={(value) => setOptions({ ...options, tag_name: value })}
+        onBatchSizeChange={(value) =>
+          setOptions({ ...options, batch_size: value })
+        }
+      />
 
-        <div className="space-y-4">
-          {/* Create Companies */}
-          <label className="flex items-start cursor-pointer">
-            <input
-              type="checkbox"
-              checked={options.create_companies}
-              onChange={(e) =>
-                setOptions({ ...options, create_companies: e.target.checked })
-              }
-              className="mt-1 mr-3"
-            />
-            <div className="flex-1">
-              <div className="flex items-center">
-                <Building2 className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span className="font-medium text-sm text-foreground">
-                  Create Company Entities
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Automatically create or link company entities when company field is present
-              </p>
-            </div>
-          </label>
-
-          {/* Auto Tag */}
-          <label className="flex items-start cursor-pointer">
-            <input
-              type="checkbox"
-              checked={options.auto_tag}
-              onChange={(e) => setOptions({ ...options, auto_tag: e.target.checked })}
-              className="mt-1 mr-3"
-            />
-            <div className="flex-1">
-              <div className="flex items-center">
-                <Tag className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span className="font-medium text-sm text-foreground">
-                  Auto-Tag Imported Contacts
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Tag all imported contacts for easy identification and filtering
-              </p>
-              {options.auto_tag && (
-                <input
-                  type="text"
-                  value={options.tag_name}
-                  onChange={(e) => setOptions({ ...options, tag_name: e.target.value })}
-                  placeholder="Tag name"
-                  className="mt-2 w-full px-3 py-2 border border rounded-lg text-sm bg-background text-foreground focus:ring-2 focus:ring-primary"
-                />
-              )}
-            </div>
-          </label>
-
-          {/* Batch Size */}
-          <div>
-            <div className="flex items-center mb-2">
-              <Layers className="w-4 h-4 mr-2 text-muted-foreground" />
-              <label className="font-medium text-sm text-foreground">
-                Batch Size
-              </label>
-            </div>
-            <p className="text-xs text-muted-foreground mb-2">
-              Number of contacts to process at once. Larger batches are faster but use more
-              memory.
-            </p>
-            <select
-              value={options.batch_size}
-              onChange={(e) =>
-                setOptions({ ...options, batch_size: parseInt(e.target.value) })
-              }
-              className="w-full px-3 py-2 border border rounded-lg text-sm bg-background text-foreground focus:ring-2 focus:ring-primary"
-            >
-              <option value={50}>50 (Slower, less memory)</option>
-              <option value={100}>100 (Recommended)</option>
-              <option value={200}>200 (Faster, more memory)</option>
-              <option value={500}>500 (Fastest, high memory)</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Warning for create_anyway */}
-      {options.duplicate_handling === 'create_anyway' && (
-        <div className="flex items-start space-x-2 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-          <Info className="w-5 h-5 text-yellow-600 dark:text-yellow-500 flex-shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="text-sm font-medium text-foreground">
-              Warning: Duplicate Entries
-            </p>
-            <p className="text-sm text-muted-foreground mt-1">
-              Creating duplicates may clutter your CRM. Consider using "Skip Duplicates" or
-              "Update Existing" instead.
-            </p>
-          </div>
-        </div>
-      )}
+      {options.duplicate_handling === 'create_anyway' && <DuplicateWarning />}
 
       {/* Navigation */}
       <div className="flex justify-between pt-4">
         <button
+          data-testid="import-options-panel-back"
           onClick={onBack}
           className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50"
         >
           Back
         </button>
         <button
+          data-testid="import-options-panel-submit"
           onClick={handleSubmit}
           className="px-6 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
         >

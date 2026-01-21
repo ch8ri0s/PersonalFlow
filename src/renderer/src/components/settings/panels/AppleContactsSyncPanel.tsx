@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { logger } from '../../../utils/logger';
-import { useTranslation } from '../../../hooks/useTranslation';
+import { useTranslation } from '../../../hooks';
 
 interface SyncStatus {
   connected: boolean;
@@ -25,7 +25,7 @@ interface SyncState {
   metadata: any;
 }
 
-/* eslint-disable max-lines-per-function, complexity, no-undef */
+ 
 export const AppleContactsSyncPanel: React.FC = () => {
   const { tSettings, tCommon } = useTranslation();
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -228,12 +228,16 @@ export const AppleContactsSyncPanel: React.FC = () => {
                   : 'bg-gray-100 text-gray-800'
               }`}
             >
-              {status.connected ? tSettings('connected') : tSettings('notConnected')}
+              {status.connected
+                ? tSettings('connected')
+                : tSettings('notConnected')}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">{tSettings('permission')}</span>
+            <span className="text-sm text-gray-600">
+              {tSettings('permission')}
+            </span>
             <span className="text-sm font-medium text-gray-900">
               {status.permission || tSettings('notDetermined')}
             </span>

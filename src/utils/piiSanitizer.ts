@@ -1,6 +1,6 @@
 /**
  * PII Sanitization Utility
- * 
+ *
  * Provides methods to sanitize personally identifiable information (PII)
  * from log outputs while preserving useful debugging information.
  */
@@ -38,51 +38,81 @@ export interface SanitizedDebugInfo {
 }
 
 /**
+ * Check if string has content
+ */
+function hasContent(value: string | null | undefined): boolean {
+  return Boolean(value && value.trim());
+}
+
+/**
+ * Add email domain to sanitized data
+ */
+function addEmailInfo(contact: Contact, sanitized: SanitizedContact): void {
+  if (!contact.email) return;
+
+  const emailParts = contact.email.split('@');
+  if (emailParts.length === 2) {
+    sanitized.emailDomain = emailParts[1];
+  }
+}
+
+/**
+ * Add phone country code to sanitized data
+ */
+function addPhoneInfo(contact: Contact, sanitized: SanitizedContact): void {
+  if (!contact.phone) return;
+
+  const phoneMatch = contact.phone.match(/^\+(\d{1,3})/);
+  if (phoneMatch) {
+    sanitized.phoneCountryCode = `+${phoneMatch[1]}`;
+  }
+}
+
+/**
+ * Add string length metadata
+ */
+function addLengthMetadata(
+  contact: Contact,
+  sanitized: SanitizedContact
+): void {
+  if (contact.first_name) {
+    sanitized.firstNameLength = contact.first_name.trim().length;
+  }
+
+  if (contact.last_name) {
+    sanitized.lastNameLength = contact.last_name.trim().length;
+  }
+
+  if (contact.notes) {
+    sanitized.notesLength = contact.notes.trim().length;
+  }
+}
+
+/**
  * Sanitizes a contact object for safe logging
  */
-export function sanitizeContactForLog(contact: Contact | null | undefined): SanitizedContact | null {
+export function sanitizeContactForLog(
+  contact: Contact | null | undefined
+): SanitizedContact | null {
   if (!contact || typeof contact !== 'object') {
     return null;
   }
 
   const sanitized: SanitizedContact = {
     id: contact.id || 'unknown',
-    hasFirstName: Boolean(contact.first_name && contact.first_name.trim()),
-    hasLastName: Boolean(contact.last_name && contact.last_name.trim()),
-    hasEmail: Boolean(contact.email && contact.email.trim()),
-    hasPhone: Boolean(contact.phone && contact.phone.trim()),
-    hasCompany: Boolean(contact.company && contact.company.trim()),
-    hasLinkedIn: Boolean(contact.linkedin && contact.linkedin.trim()),
-    hasNotes: Boolean(contact.notes && contact.notes.trim()),
+    hasFirstName: hasContent(contact.first_name),
+    hasLastName: hasContent(contact.last_name),
+    hasEmail: hasContent(contact.email),
+    hasPhone: hasContent(contact.phone),
+    hasCompany: hasContent(contact.company),
+    hasLinkedIn: hasContent(contact.linkedin),
+    hasNotes: hasContent(contact.notes),
   };
 
   // Add useful debugging info without exposing PII
-  if (contact.first_name) {
-    sanitized.firstNameLength = contact.first_name.trim().length;
-  }
-  
-  if (contact.last_name) {
-    sanitized.lastNameLength = contact.last_name.trim().length;
-  }
-
-  if (contact.email) {
-    const emailParts = contact.email.split('@');
-    if (emailParts.length === 2) {
-      sanitized.emailDomain = emailParts[1];
-    }
-  }
-
-  if (contact.phone) {
-    // Extract country code if it starts with +
-    const phoneMatch = contact.phone.match(/^\+(\d{1,3})/);
-    if (phoneMatch) {
-      sanitized.phoneCountryCode = `+${phoneMatch[1]}`;
-    }
-  }
-
-  if (contact.notes) {
-    sanitized.notesLength = contact.notes.trim().length;
-  }
+  addLengthMetadata(contact, sanitized);
+  addEmailInfo(contact, sanitized);
+  addPhoneInfo(contact, sanitized);
 
   return sanitized;
 }
@@ -90,21 +120,30 @@ export function sanitizeContactForLog(contact: Contact | null | undefined): Sani
 /**
  * Sanitizes an array of contacts for safe logging
  */
-export function sanitizeContactsForLog(contacts: Contact[]): SanitizedContact[] {
+export function sanitizeContactsForLog(
+  contacts: Contact[]
+): SanitizedContact[] {
   if (!Array.isArray(contacts)) {
     return [];
   }
 
-  return contacts.map(contact => sanitizeContactForLog(contact)).filter(Boolean) as SanitizedContact[];
+  return contacts
+    .map((contact) => sanitizeContactForLog(contact))
+    .filter(Boolean) as SanitizedContact[];
 }
 
 /**
  * Sanitizes contact name for safe logging (provides initials only)
  */
-export function sanitizeContactName(firstName?: string | null, lastName?: string | null): string {
-  const firstInitial = firstName && firstName.trim() ? firstName.trim()[0].toUpperCase() : '';
-  const lastInitial = lastName && lastName.trim() ? lastName.trim()[0].toUpperCase() : '';
-  
+export function sanitizeContactName(
+  firstName?: string | null,
+  lastName?: string | null
+): string {
+  const firstInitial =
+    firstName && firstName.trim() ? firstName.trim()[0].toUpperCase() : '';
+  const lastInitial =
+    lastName && lastName.trim() ? lastName.trim()[0].toUpperCase() : '';
+
   if (firstInitial && lastInitial) {
     return `${firstInitial}.${lastInitial}.`;
   } else if (firstInitial) {
@@ -112,7 +151,7 @@ export function sanitizeContactName(firstName?: string | null, lastName?: string
   } else if (lastInitial) {
     return `${lastInitial}.`;
   }
-  
+
   return 'Unknown';
 }
 
@@ -158,14 +197,39 @@ export function sanitizePhone(phone?: string): string {
  */
 function isPIIField(key: string): boolean {
   const lowerKey = key.toLowerCase();
-  return lowerKey.includes('email') || 
-         lowerKey.includes('phone') || 
-         lowerKey.includes('name') || 
-         lowerKey === 'first_name' || 
-         lowerKey === 'last_name' ||
-         lowerKey.includes('note') || 
-         lowerKey.includes('description') ||
-         lowerKey.includes('address');
+  return (
+    lowerKey.includes('email') ||
+    lowerKey.includes('phone') ||
+    lowerKey.includes('name') ||
+    lowerKey === 'first_name' ||
+    lowerKey === 'last_name' ||
+    lowerKey.includes('note') ||
+    lowerKey.includes('description') ||
+    lowerKey.includes('address')
+  );
+}
+
+/**
+ * Sanitize name value (first initial + ***)
+ */
+function sanitizeNameValue(value: any): any {
+  return typeof value === 'string' && value.trim()
+    ? `${(value as string)[0]}***`
+    : value;
+}
+
+/**
+ * Sanitize note/description value (length only)
+ */
+function sanitizeTextValue(value: any): any {
+  return typeof value === 'string' ? `${value.length} chars` : value;
+}
+
+/**
+ * Sanitize address value (generic placeholder)
+ */
+function sanitizeAddressValue(value: any): any {
+  return typeof value === 'string' ? 'address-provided' : value;
 }
 
 /**
@@ -173,32 +237,44 @@ function isPIIField(key: string): boolean {
  */
 function sanitizePIIValue(key: string, value: any): any {
   const lowerKey = key.toLowerCase();
-  
+
   if (lowerKey.includes('email')) {
     return sanitizeEmail(value as string);
-  } else if (lowerKey.includes('phone')) {
-    return sanitizePhone(value as string);
-  } else if (lowerKey.includes('name') || lowerKey === 'first_name' || lowerKey === 'last_name') {
-    return typeof value === 'string' && value.trim() 
-      ? `${(value as string)[0]}***` 
-      : value;
-  } else if (lowerKey.includes('note') || lowerKey.includes('description')) {
-    return typeof value === 'string' 
-      ? `${value.length} chars` 
-      : value;
-  } else if (lowerKey.includes('address')) {
-    return typeof value === 'string' 
-      ? 'address-provided' 
-      : value;
   }
-  
+
+  if (lowerKey.includes('phone')) {
+    return sanitizePhone(value as string);
+  }
+
+  if (
+    lowerKey.includes('name') ||
+    lowerKey === 'first_name' ||
+    lowerKey === 'last_name'
+  ) {
+    return sanitizeNameValue(value);
+  }
+
+  if (lowerKey.includes('note') || lowerKey.includes('description')) {
+    return sanitizeTextValue(value);
+  }
+
+  if (lowerKey.includes('address')) {
+    return sanitizeAddressValue(value);
+  }
+
   return value;
 }
 
 /**
  * Helper: Sanitize array objects
  */
-function sanitizeArray(obj: any[], depth: number, maxDepth: number, preserveArrayLength: boolean, sanitizeRecursive: Function): any {
+function sanitizeArray(
+  obj: any[],
+  depth: number,
+  maxDepth: number,
+  preserveArrayLength: boolean,
+  sanitizeRecursive: Function
+): any {
   if (preserveArrayLength) {
     return obj.map((item, index) => {
       if (index < 3) {
@@ -213,9 +289,13 @@ function sanitizeArray(obj: any[], depth: number, maxDepth: number, preserveArra
 /**
  * Helper: Sanitize object properties
  */
-function sanitizeObject(obj: any, depth: number, sanitizeRecursive: Function): any {
+function sanitizeObject(
+  obj: any,
+  depth: number,
+  sanitizeRecursive: Function
+): any {
   const sanitized: any = {};
-  
+
   for (const [key, value] of Object.entries(obj)) {
     if (isPIIField(key)) {
       sanitized[key] = sanitizePIIValue(key, value);
@@ -223,24 +303,31 @@ function sanitizeObject(obj: any, depth: number, sanitizeRecursive: Function): a
       sanitized[key] = sanitizeRecursive(value, depth + 1);
     }
   }
-  
+
   return sanitized;
 }
 
 /**
  * Helper: Check if sanitization should stop
  */
-function shouldStopSanitization(depth: number, maxDepth: number, obj: any): boolean {
+function shouldStopSanitization(
+  depth: number,
+  maxDepth: number,
+  obj: any
+): boolean {
   return depth >= maxDepth || obj === null || obj === undefined;
 }
 
 /**
  * General purpose sanitizer for any object that might contain PII
  */
-export function sanitizeForLog(data: any, options: { 
-  preserveArrayLength?: boolean;
-  maxDepth?: number;
-} = {}): any {
+export function sanitizeForLog(
+  data: any,
+  options: {
+    preserveArrayLength?: boolean;
+    maxDepth?: number;
+  } = {}
+): any {
   const { preserveArrayLength = true, maxDepth = 3 } = options;
 
   function sanitizeRecursive(obj: any, depth: number): any {
@@ -249,7 +336,13 @@ export function sanitizeForLog(data: any, options: {
     }
 
     if (Array.isArray(obj)) {
-      return sanitizeArray(obj, depth, maxDepth, preserveArrayLength, sanitizeRecursive);
+      return sanitizeArray(
+        obj,
+        depth,
+        maxDepth,
+        preserveArrayLength,
+        sanitizeRecursive
+      );
     }
 
     if (typeof obj === 'object') {
@@ -265,21 +358,62 @@ export function sanitizeForLog(data: any, options: {
 /**
  * Creates a debug-safe version of contact comparison data
  */
-export function sanitizeContactComparisonForLog(contact1: Contact, contact2: Contact, confidence?: number): SanitizedDebugInfo {
+export function sanitizeContactComparisonForLog(
+  contact1: Contact,
+  contact2: Contact,
+  confidence?: number
+): SanitizedDebugInfo {
   return {
     contact1: sanitizeContactForLog(contact1),
     contact2: sanitizeContactForLog(contact2),
     confidence: confidence,
     comparison: {
-      contact1Name: sanitizeContactName(contact1.first_name, contact1.last_name),
-      contact2Name: sanitizeContactName(contact2.first_name, contact2.last_name),
-      sameDomain: contact1.email && contact2.email 
-        ? contact1.email.split('@')[1] === contact2.email.split('@')[1]
-        : false,
-      sameCompany: Boolean(contact1.company && contact2.company && 
-        contact1.company.toLowerCase() === contact2.company.toLowerCase())
-    }
+      contact1Name: sanitizeContactName(
+        contact1.first_name,
+        contact1.last_name
+      ),
+      contact2Name: sanitizeContactName(
+        contact2.first_name,
+        contact2.last_name
+      ),
+      sameDomain:
+        contact1.email && contact2.email
+          ? contact1.email.split('@')[1] === contact2.email.split('@')[1]
+          : false,
+      sameCompany: Boolean(
+        contact1.company &&
+          contact2.company &&
+          contact1.company.toLowerCase() === contact2.company.toLowerCase()
+      ),
+    },
   };
+}
+
+/**
+ * Sanitize a single form field value
+ */
+function sanitizeFormField(key: string, value: any): any {
+  const lowerKey = key.toLowerCase();
+
+  if (lowerKey.includes('email')) {
+    return sanitizeEmail(value as string);
+  }
+
+  if (lowerKey.includes('phone')) {
+    return sanitizePhone(value as string);
+  }
+
+  if (lowerKey.includes('name')) {
+    return typeof value === 'string' && value ? `${value[0]}***` : value;
+  }
+
+  if (lowerKey.includes('note') || lowerKey.includes('description')) {
+    return typeof value === 'string'
+      ? `${(value as string).length} chars`
+      : value;
+  }
+
+  return value;
 }
 
 /**
@@ -291,19 +425,9 @@ export function sanitizeFormDataForLog(formData: any): any {
   }
 
   const sanitized: any = {};
-  
+
   for (const [key, value] of Object.entries(formData)) {
-    if (key.toLowerCase().includes('email')) {
-      sanitized[key] = sanitizeEmail(value as string);
-    } else if (key.toLowerCase().includes('phone')) {
-      sanitized[key] = sanitizePhone(value as string);
-    } else if (key.toLowerCase().includes('name')) {
-      sanitized[key] = typeof value === 'string' && value ? `${value[0]}***` : value;
-    } else if (key.toLowerCase().includes('note') || key.toLowerCase().includes('description')) {
-      sanitized[key] = typeof value === 'string' ? `${(value as string).length} chars` : value;
-    } else {
-      sanitized[key] = value;
-    }
+    sanitized[key] = sanitizeFormField(key, value);
   }
 
   return sanitized;
@@ -333,4 +457,4 @@ export function sanitizeSearchQueryForLog(query: string): string {
     .trim();
 
   return masked || 'empty-query';
-} 
+}

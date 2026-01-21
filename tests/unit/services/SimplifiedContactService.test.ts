@@ -36,8 +36,8 @@ vi.mock('../../../src/services/kg/SearchService', () => ({
 }));
 
 import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../src/services/kg/SearchService';
+import { RelationshipServiceFacade as RelationshipService } from '../../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../../src/services/kg/SearchServiceFacade';
 
 describe('Knowledge Graph Contact Operations Unit Tests', () => {
   let entityService: EntityService;

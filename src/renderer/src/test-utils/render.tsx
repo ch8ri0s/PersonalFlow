@@ -1,8 +1,7 @@
 // Test utilities for PersonalFlow components
 import React from 'react';
 import { render, RenderOptions } from '@testing-library/react';
-import { BrowserRouter } from 'react-router';
-import { ReactElement } from 'react';
+import { BrowserRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 
 // Mock electron API
@@ -27,17 +26,8 @@ const mockElectron = {
 // @ts-expect-error - Mocking global electron API
 global.window.electronAPI = mockElectron;
 
-// Provider wrapper for tests
-const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
-  return (
-    <BrowserRouter>
-      {children}
-    </BrowserRouter>
-  );
-};
-
 interface CustomRenderOptions extends Omit<RenderOptions, 'wrapper'> {
-  initialEntries?: string[]
+  initialEntries?: string[];
 }
 
 // Custom render function

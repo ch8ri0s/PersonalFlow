@@ -6,8 +6,8 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ContactWorkflowService } from '../../../../../src/services/kg/workflows/ContactWorkflowService';
 import { EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../../../src/services/kg/SearchService';
+import { RelationshipServiceFacade as RelationshipService } from '../../../../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../../../../src/services/kg/SearchServiceFacade';
 import { ValidationService } from '../../../../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../../../../src/types/services';

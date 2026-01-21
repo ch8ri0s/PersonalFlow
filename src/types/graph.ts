@@ -279,9 +279,7 @@ export type EmploymentStatus = (typeof EMPLOYMENT_STATUS)[number];
 /**
  * Helper: Check if graph exceeds size limits
  */
-export function checkGraphSize(
-  nodeCount: number
-): 'ok' | 'warning' | 'error' {
+export function checkGraphSize(nodeCount: number): 'ok' | 'warning' | 'error' {
   if (nodeCount >= GRAPH_SIZE_LIMITS.ERROR_THRESHOLD) {
     return 'error';
   }
@@ -320,9 +318,7 @@ export function calculateGraphStatistics(data: GraphData): GraphStatistics {
 
   const degreeValues = Array.from(degrees.values());
   const avgDegree =
-    nodeCount > 0
-      ? degreeValues.reduce((sum, d) => sum + d, 0) / nodeCount
-      : 0;
+    nodeCount > 0 ? degreeValues.reduce((sum, d) => sum + d, 0) / nodeCount : 0;
   const maxDegree = nodeCount > 0 ? Math.max(...degreeValues) : 0;
   const minDegree = nodeCount > 0 ? Math.min(...degreeValues) : 0;
 

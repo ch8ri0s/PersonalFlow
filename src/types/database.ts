@@ -30,7 +30,16 @@ export interface User {
   updated_at: string;
 }
 
-export type ContactExtendedFields = string | string[] | ContactEmail[] | ContactPhone[] | ContactMeetingId[] | ContactCompany[] | ContactAddress[] | null | undefined;
+export type ContactExtendedFields =
+  | string
+  | string[]
+  | ContactEmail[]
+  | ContactPhone[]
+  | ContactMeetingId[]
+  | ContactCompany[]
+  | ContactAddress[]
+  | null
+  | undefined;
 
 export interface Contact {
   id: string;
@@ -308,7 +317,13 @@ export interface EnhancementResult {
 
 export interface Relationship {
   id: string;
-  type: 'colleague' | 'former_colleague' | 'manager' | 'report' | 'partner' | string;
+  type:
+    | 'colleague'
+    | 'former_colleague'
+    | 'manager'
+    | 'report'
+    | 'partner'
+    | string;
   person: {
     id?: string;
     name: string;

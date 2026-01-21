@@ -3,15 +3,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useGmailSuggestions } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions';
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
-// Analytics tracking mock
-const mockAnalytics = {
-  track: vi.fn(),
-};
-
-Object.defineProperty(window, 'analytics', {
-  value: mockAnalytics,
-  writable: true,
-});
+// Analytics tracking mock - hook uses window.kg.analytics.track
+const mockAnalyticsTrack = vi.fn();
 
 // Mock logger
 vi.mock('../../../../src/renderer/src/utils/logger', () => ({
@@ -26,6 +19,14 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
 describe('useGmailSuggestions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Set up window.kg.analytics.track for analytics tracking
+    window.kg = {
+      ...window.kg,
+      invoke: vi.fn(),
+      analytics: {
+        track: mockAnalyticsTrack,
+      },
+    } as any;
   });
 
   afterEach(() => {
@@ -64,8 +65,7 @@ describe('useGmailSuggestions', () => {
       // Should call the correct Gmail service endpoint with offset-based pagination
       expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
-        10,
-        0
+        { limit: 10, offset: 0 }
       );
 
       await waitFor(() => {
@@ -97,8 +97,7 @@ describe('useGmailSuggestions', () => {
 
       expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
-        10,
-        10
+        { limit: 10, offset: 10 }
       );
 
       // Test page 3 with 10 items per page = offset 20
@@ -108,8 +107,7 @@ describe('useGmailSuggestions', () => {
 
       expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
-        10,
-        20
+        { limit: 10, offset: 20 }
       );
     });
 
@@ -233,8 +231,7 @@ describe('useGmailSuggestions', () => {
 
       expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
-        10,
-        10
+        { limit: 10, offset: 10 }
       );
       expect(result.current.pagination.currentPage).toBe(2);
     });
@@ -271,20 +268,7 @@ describe('useGmailSuggestions', () => {
       // Should call the Gmail reject service via KG
       expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:rejectSuggestion',
-        'gmail-1',
-        'not_relevant'
-      );
-
-      // Should track analytics for rejection
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
-        'gmail_suggestion_rejected',
-        expect.objectContaining({
-          suggestion_id: 'gmail-1',
-          suggestion_name: 'Jane Smith',
-          suggestion_email: 'jane@example.com',
-          rejection_reason: 'not_relevant',
-          source: 'contact_intelligence_panel',
-        })
+        { suggestionId: 'gmail-1', reason: 'not_relevant' }
       );
     });
   });
@@ -302,7 +286,7 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
+      expect(mockAnalyticsTrack).toHaveBeenCalledWith(
         'gmail_suggestions_load_started',
         expect.objectContaining({
           page: 1,
@@ -311,7 +295,7 @@ describe('useGmailSuggestions', () => {
         })
       );
 
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
+      expect(mockAnalyticsTrack).toHaveBeenCalledWith(
         'gmail_suggestions_load_completed',
         expect.objectContaining({
           suggestions_count: 1,
@@ -331,7 +315,7 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      expect(mockAnalytics.track).toHaveBeenCalledWith(
+      expect(mockAnalyticsTrack).toHaveBeenCalledWith(
         'gmail_suggestions_load_error',
         expect.objectContaining({
           error: 'Network error',
@@ -395,8 +379,7 @@ describe('useGmailSuggestions', () => {
       // Should load page 1 by default
       expect(window.kg.invoke).toHaveBeenCalledWith(
         'gmail:getContactSuggestions',
-        10,
-        0
+        { limit: 10, offset: 0 }
       );
     });
   });

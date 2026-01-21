@@ -6,6 +6,99 @@
 import { logger } from './logger';
 
 /**
+ * LRU (Least Recently Used) Cache implementation for prepared statements
+ * Provides automatic eviction of least recently used items when capacity is reached
+ *
+ * @template K - Key type (typically string for SQL queries)
+ * @template V - Value type (typically prepared statements)
+ */
+export class LRUCache<K, V> {
+  private cache: Map<K, V>;
+  private maxSize: number;
+  private hits = 0;
+  private misses = 0;
+
+  constructor(maxSize: number = 500) {
+    this.cache = new Map();
+    this.maxSize = maxSize;
+  }
+
+  /**
+   * Get value from cache and mark as recently used
+   * @param key - Cache key
+   * @returns Cached value or undefined if not found
+   */
+  get(key: K): V | undefined {
+    const value = this.cache.get(key);
+    if (value !== undefined) {
+      // Move to end (most recently used)
+      this.cache.delete(key);
+      this.cache.set(key, value);
+      this.hits++;
+    } else {
+      this.misses++;
+    }
+    return value;
+  }
+
+  /**
+   * Set value in cache, evicting oldest if at capacity
+   * @param key - Cache key
+   * @param value - Value to cache
+   */
+  set(key: K, value: V): void {
+    // Remove if exists to update position
+    this.cache.delete(key);
+
+    // Evict oldest if at capacity
+    if (this.cache.size >= this.maxSize) {
+      const firstKey = this.cache.keys().next().value;
+      if (firstKey !== undefined) {
+        this.cache.delete(firstKey);
+      }
+    }
+
+    this.cache.set(key, value);
+  }
+
+  /**
+   * Clear all cached items
+   */
+  clear(): void {
+    this.cache.clear();
+    this.hits = 0;
+    this.misses = 0;
+  }
+
+  /**
+   * Get current cache size
+   */
+  get size(): number {
+    return this.cache.size;
+  }
+
+  /**
+   * Get cache statistics
+   */
+  getStats(): {
+    size: number;
+    maxSize: number;
+    hits: number;
+    misses: number;
+    hitRate: number;
+  } {
+    const total = this.hits + this.misses;
+    return {
+      size: this.cache.size,
+      maxSize: this.maxSize,
+      hits: this.hits,
+      misses: this.misses,
+      hitRate: total > 0 ? this.hits / total : 0,
+    };
+  }
+}
+
+/**
  * Cache entry with expiry
  */
 interface CacheEntry {
@@ -62,7 +155,9 @@ export class CacheUtils {
   static set(key: string, value: any, ttl?: number): void {
     const expiry = Date.now() + (ttl || this.defaultTTL);
     this.cache.set(key, { data: value, expiry });
-    logger.debug(`Cache set for key: ${key}, expires in ${ttl || this.defaultTTL}ms`);
+    logger.debug(
+      `Cache set for key: ${key}, expires in ${ttl || this.defaultTTL}ms`
+    );
   }
 
   /**
@@ -101,8 +196,10 @@ export class CacheUtils {
           keysToDelete.push(key);
         }
       }
-      keysToDelete.forEach(key => this.cache.delete(key));
-      logger.debug(`Cache cleared for pattern: ${pattern}, removed ${keysToDelete.length} entries`);
+      keysToDelete.forEach((key) => this.cache.delete(key));
+      logger.debug(
+        `Cache cleared for pattern: ${pattern}, removed ${keysToDelete.length} entries`
+      );
     }
   }
 

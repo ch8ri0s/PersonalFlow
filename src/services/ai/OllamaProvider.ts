@@ -24,7 +24,10 @@ export class OllamaProvider implements AIProvider {
     chatModel: string;
   };
 
-  constructor(private db: DatabaseService, config?: ProviderConfig) {
+  constructor(
+    private db: DatabaseService,
+    config?: ProviderConfig
+  ) {
     this.config = {
       host: config?.host || 'http://localhost:11434',
       embeddingModel: config?.embeddingModel || 'nomic-embed-text',
@@ -34,16 +37,28 @@ export class OllamaProvider implements AIProvider {
 
   /**
    * Check if Ollama is available on the system
+   * Uses a 2-second timeout to prevent blocking startup
+   * Returns cached result if already initialized to avoid redundant network calls
    */
   async isAvailable(): Promise<boolean> {
+    // Return cached result if already initialized (avoid double timeout during startup)
+    if (this.isInitialized) {
+      return this.available;
+    }
+
     try {
-      const response = await fetch(`${this.config.host}/api/tags`, {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2000);
+
+      const response = await globalThis.fetch(`${this.config.host}/api/tags`, {
         method: 'GET',
+        signal: controller.signal,
       });
 
+      clearTimeout(timeoutId);
       this.available = response.ok;
       return response.ok;
-    } catch (error) {
+    } catch {
       this.available = false;
       return false;
     }
@@ -68,7 +83,7 @@ export class OllamaProvider implements AIProvider {
       this.available = await this.isAvailable();
 
       this.isInitialized = true;
-    } catch (error) {
+    } catch {
       // Ollama package not installed or connection failed
       this.available = false;
       this.isInitialized = true; // Mark as initialized but unavailable
@@ -94,7 +109,10 @@ export class OllamaProvider implements AIProvider {
       // Convert to Float32Array for consistency
       return new Float32Array(response.embedding);
     } catch (error: any) {
-      if (error.message?.includes('model') && error.message?.includes('not found')) {
+      if (
+        error.message?.includes('model') &&
+        error.message?.includes('not found')
+      ) {
         throw new Error(
           `Ollama model '${this.config.embeddingModel}' not found. Please run: ollama pull ${this.config.embeddingModel}`
         );
@@ -148,7 +166,7 @@ Respond with ONLY valid JSON, no additional text.`;
         if (!Array.isArray(entities)) {
           entities = [entities];
         }
-      } catch (parseError) {
+      } catch {
         // Try to extract JSON from response
         const jsonMatch = content.match(/\[.*\]/s);
         if (jsonMatch) {
@@ -170,7 +188,7 @@ Respond with ONLY valid JSON, no additional text.`;
         updated_at: new Date().toISOString(),
         deleted_at: null,
       }));
-    } catch (error: any) {
+    } catch {
       // Return empty array on error instead of throwing
       return [];
     }
@@ -275,7 +293,10 @@ Are these the same entity (duplicate)? Explain your reasoning clearly and concis
 
       return response.message.content;
     } catch (error: any) {
-      if (error.message?.includes('model') && error.message?.includes('not found')) {
+      if (
+        error.message?.includes('model') &&
+        error.message?.includes('not found')
+      ) {
         throw new Error(
           `Ollama model '${this.config.chatModel}' not found. Please run: ollama pull ${this.config.chatModel}`
         );
@@ -294,8 +315,10 @@ Are these the same entity (duplicate)? Explain your reasoning clearly and concis
 
     try {
       const response = await this.ollama.list();
-      return response.models.some((model: any) => model.name.includes(modelName));
-    } catch (error) {
+      return response.models.some((model: any) =>
+        model.name.includes(modelName)
+      );
+    } catch {
       return false;
     }
   }
@@ -311,7 +334,7 @@ Are these the same entity (duplicate)? Explain your reasoning clearly and concis
     try {
       const response = await this.ollama.list();
       return response.models.map((model: any) => model.name);
-    } catch (error) {
+    } catch {
       return [];
     }
   }

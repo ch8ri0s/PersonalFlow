@@ -1,0 +1,316 @@
+/* eslint-disable max-lines-per-function, complexity, react/jsx-max-depth, @typescript-eslint/no-unused-vars */
+// TODO: Refactor this component to reduce complexity and improve maintainability
+// See ARCHITECTURE_IMPLEMENTATION_STATUS.md for refactoring plan
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import { UnifiedContactModalProps } from '../types/UnifiedContactModal';
+import { logger } from '../utils/logger';
+import { MergeContactDialog } from './MergeContactDialog';
+import { useTranslation } from '../hooks/useTranslation';
+
+// Import the new sections
+import { BasicInfoSection } from './UnifiedAddContactModal/sections/BasicInfoSection';
+import { ContactMethodsSection } from './UnifiedAddContactModal/sections/ContactMethodsSection';
+import { NotesSection } from './UnifiedAddContactModal/sections/NotesSection';
+
+// Import the new hook
+import { useModalState } from './UnifiedAddContactModal/hooks/useModalState';
+// UI primitives (shadcn via barrel)
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  Button,
+  Checkbox,
+} from '../ui';
+
+const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
+  open,
+  onOpenChange,
+  onSubmit,
+  mode = 'create',
+  initialData = {},
+  enrichmentData,
+  source: _source = 'navigation',
+  loading: _loading = false,
+  onDraftSave: _onDraftSave,
+  suggestionData,
+}) => {
+  const _modalRef = useRef<HTMLDivElement>(null);
+  const firstInputRef = useRef<HTMLInputElement | null>(null);
+  const { tContacts, tCommon } = useTranslation();
+
+  // Use the new modal state hook
+  const {
+    modalState,
+    updateFormField,
+    resetForm,
+    setSubmitting,
+    setShowAddAnother,
+    // Contact method management
+    addEmail,
+    updateEmail,
+    removeEmail,
+    reorderEmails,
+    addPhone,
+    updatePhone,
+    removePhone,
+    reorderPhones,
+    addMeetingId,
+    updateMeetingId,
+    removeMeetingId,
+    reorderMeetingIds,
+  } = useModalState(mode, initialData, enrichmentData?.fields, suggestionData);
+
+  // Duplicate detection state
+  const [isCheckingDuplicates, _setIsCheckingDuplicates] = useState(false);
+  const [showMergeDialog, setShowMergeDialog] = useState(false);
+  const [potentialMergeContact, setPotentialMergeContact] = useState<any>(null);
+
+  // Focus management
+  useEffect(() => {
+    if (open && firstInputRef.current) {
+      const timer = setTimeout(() => {
+        firstInputRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [open]);
+
+  // Reset form when modal closes
+  useEffect(() => {
+    if (!open) {
+      resetForm();
+    }
+  }, [open, resetForm]);
+
+  const handleClose = useCallback(() => {
+    if (!modalState.isSubmitting && !isCheckingDuplicates) {
+      onOpenChange(false);
+    }
+  }, [modalState.isSubmitting, isCheckingDuplicates, onOpenChange]);
+
+  const handleMergeComplete = useCallback(
+    (mergedContact: any) => {
+      setShowMergeDialog(false);
+      setPotentialMergeContact(null);
+
+      if (mergedContact) {
+        handleClose();
+      }
+    },
+    [setShowMergeDialog, setPotentialMergeContact, handleClose]
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (
+      !modalState.validation.isValid ||
+      modalState.isSubmitting ||
+      isCheckingDuplicates
+    ) {
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+
+      logger.debug('Submitting contact form:', {
+        mode,
+        formData: modalState.formData,
+        validation: modalState.validation,
+      });
+
+      await onSubmit(modalState.formData);
+
+      if (modalState.showAddAnother && mode === 'create') {
+        resetForm();
+        firstInputRef.current?.focus();
+      } else {
+        handleClose();
+      }
+    } catch (error) {
+      logger.error('Error submitting contact form:', { error });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Rely on Dialog's open prop; no early return needed
+
+  const modalTitle = mode === 'edit' ? tContacts('editContact') : tContacts('addNewContact');
+  const submitText = modalState.isSubmitting
+    ? tContacts('saving')
+    : isCheckingDuplicates
+      ? tContacts('checkingDuplicates')
+      : mode === 'edit'
+        ? tContacts('updateContact')
+        : tContacts('addContact');
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) handleClose();
+      }}
+    >
+      <DialogContent className="w-[90vw] h-[90vh] max-w-none max-h-none p-0 overflow-hidden">
+        <div className="flex flex-col h-full">
+          <DialogHeader className="px-8 py-6 border-b shrink-0">
+            <div className="flex items-center justify-between">
+              <div>
+                <DialogTitle
+                  className="text-xl text-foreground"
+                  id="modalTitle"
+                >
+                  {modalTitle}
+                </DialogTitle>
+                <DialogDescription className="text-muted-foreground">
+                  {mode === 'edit'
+                    ? tContacts('updateContactInfo')
+                    : tContacts('fillFormToAdd')}
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="flex-1 flex flex-col overflow-hidden">
+            <form
+              onSubmit={handleSubmit}
+              className="flex-1 flex flex-col overflow-hidden"
+            >
+              <div className="flex-1 overflow-y-auto p-8">
+                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8 h-full min-h-[600px]">
+                  {/* Column 1: Basic Information */}
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-lg font-medium mb-4 text-foreground">
+                        {tContacts('basicInformation')}
+                      </h3>
+                      <BasicInfoSection
+                        formData={modalState.formData}
+                        onFieldUpdate={updateFormField}
+                        validation={modalState.validation}
+                        firstInputRef={
+                          firstInputRef as React.RefObject<HTMLInputElement>
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  {/* Column 2: Contact Information */}
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-lg font-medium mb-4 text-foreground">
+                        {tContacts('communication')}
+                      </h3>
+                      <ContactMethodsSection
+                        emails={modalState.formData.emails}
+                        phones={modalState.formData.phones}
+                        meetingIds={modalState.formData.meetingIds}
+                        onAddEmail={addEmail}
+                        onAddPhone={addPhone}
+                        onAddMeetingId={addMeetingId}
+                        onUpdateEmail={updateEmail}
+                        onUpdatePhone={updatePhone}
+                        onUpdateMeetingId={updateMeetingId}
+                        onRemoveEmail={removeEmail}
+                        onRemovePhone={removePhone}
+                        onRemoveMeetingId={removeMeetingId}
+                        onReorderEmails={reorderEmails}
+                        onReorderPhones={reorderPhones}
+                        onReorderMeetingIds={reorderMeetingIds}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Column 3: Notes */}
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-lg font-medium mb-4 text-foreground">
+                        {tContacts('notes')}
+                      </h3>
+                      <NotesSection
+                        notes={modalState.formData.notes || ''}
+                        onNotesChange={(notes: string) =>
+                          updateFormField('notes', notes)
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t px-8 py-6 shrink-0">
+                <div className="flex items-center justify-between">
+                  {mode === 'create' && (
+                    <div className="flex items-center space-x-2">
+                      <Checkbox
+                        id="addAnother"
+                        checked={modalState.showAddAnother}
+                        onCheckedChange={(checked) =>
+                          setShowAddAnother(checked as boolean)
+                        }
+                      />
+                      <label
+                        htmlFor="addAnother"
+                        className="text-sm text-foreground"
+                      >
+                        {tContacts('addAnotherAfterSaving')}
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="flex gap-3 ml-auto">
+                    <Button
+                      variant="outline"
+                      onClick={handleClose}
+                      disabled={modalState.isSubmitting || isCheckingDuplicates}
+                    >
+                      {tCommon('cancel')}
+                    </Button>
+
+                    <Button
+                      type="submit"
+                      disabled={
+                        modalState.isSubmitting ||
+                        isCheckingDuplicates ||
+                        !modalState.validation.isValid
+                      }
+                      className="bg-blue-primary hover:bg-blue-primary/90 text-blue-primary-foreground"
+                    >
+                      {(modalState.isSubmitting || isCheckingDuplicates) && (
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      )}
+                      {submitText}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </DialogContent>
+
+      {/* Merge Dialog */}
+      <AnimatePresence>
+        {showMergeDialog && potentialMergeContact && (
+          <MergeContactDialog
+            open={showMergeDialog}
+            onOpenChange={setShowMergeDialog}
+            duplicate={potentialMergeContact}
+            currentForm={modalState.formData}
+            onMergeComplete={handleMergeComplete}
+          />
+        )}
+      </AnimatePresence>
+    </Dialog>
+  );
+};
+
+export default UnifiedAddContactModal;

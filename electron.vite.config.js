@@ -6,6 +6,7 @@ import { resolve } from 'path';
  * Custom plugin to inject CJS shims at the very start of files.
  * This fixes a bug in electron-vite's esmShimPlugin where the regex
  * incorrectly identifies property names containing 'import' as import statements.
+ * For example, 'import_options' triggers the bug because it contains 'import'.
  */
 function fixCjsShimPlugin() {
   const CJSShim = `
@@ -17,28 +18,34 @@ const require = __cjs_mod__.createRequire(import.meta.url);
 `;
   const CJSyntaxRe = /__filename|__dirname|require\(|require\.resolve\(/;
 
+  // Patterns that match the CJS shim block (both new and old formats)
+  const shimBlockPatterns = [
+    // New format (electron-vite 3.x+)
+    /\/\/ -- CommonJS Shims --\nimport __cjs_mod__ from 'node:module';\nconst __filename = import\.meta\.filename;\nconst __dirname = import\.meta\.dirname;\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
+    // Old format
+    /\/\/ -- CommonJS Shims --\nimport __cjs_url__ from 'node:url';\nimport __cjs_path__ from 'node:path';\nimport __cjs_mod__ from 'node:module';\nconst __filename = __cjs_url__\.fileURLToPath\(import\.meta\.url\);\nconst __dirname = __cjs_path__\.dirname\(__filename\);\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
+  ];
+
   return {
     name: 'fix-cjs-shim',
     apply: 'build',
     enforce: 'post',
     renderChunk(code, _chunk, { format }) {
       if (format === 'es' && CJSyntaxRe.test(code)) {
-        // If electron-vite's shim was incorrectly injected mid-code, fix it
-        const badShimPattern = /([^;\n])\s*\n\s*\/\/ -- CommonJS Shims --/g;
-        if (badShimPattern.test(code)) {
-          // Remove the incorrectly placed shim
-          let fixedCode = code.replace(
-            /\n\s*\/\/ -- CommonJS Shims --\nimport __cjs_mod__ from 'node:module';\nconst __filename = import\.meta\.filename;\nconst __dirname = import\.meta\.dirname;\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
-            ''
-          );
-          // Also handle the older format
-          fixedCode = fixedCode.replace(
-            /\n\s*\/\/ -- CommonJS Shims --\nimport __cjs_url__ from 'node:url';\nimport __cjs_path__ from 'node:path';\nimport __cjs_mod__ from 'node:module';\nconst __filename = __cjs_url__\.fileURLToPath\(import\.meta\.url\);\nconst __dirname = __cjs_path__\.dirname\(__filename\);\nconst require = __cjs_mod__\.createRequire\(import\.meta\.url\);\n/g,
-            ''
-          );
-          // Inject at the very start
+        // Check if the shim comment exists anywhere in the code
+        if (code.includes('// -- CommonJS Shims --')) {
+          // Remove ALL occurrences of the shim block (wherever they were injected)
+          let fixedCode = code;
+          for (const pattern of shimBlockPatterns) {
+            // Reset lastIndex since we're reusing the regex
+            pattern.lastIndex = 0;
+            fixedCode = fixedCode.replace(pattern, '');
+          }
+          // Inject at the very start (the correct location)
           return CJSShim + fixedCode;
         }
+        // If no shim exists but CJS syntax is present, add the shim
+        return CJSShim + code;
       }
       return null;
     },

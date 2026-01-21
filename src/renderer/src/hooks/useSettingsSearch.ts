@@ -1,4 +1,4 @@
-/* eslint-disable max-nested-callbacks */
+ 
 import { useState, useMemo } from 'react';
 
 interface SettingsItem {

@@ -2,8 +2,7 @@
 /* eslint-disable sonarjs/cognitive-complexity -- Complex search algorithms with multiple strategies inherently have higher cognitive complexity */
 /* eslint-disable complexity -- Search methods require multiple conditional branches for different entity types and search strategies */
 /* eslint-disable max-lines-per-function -- Search methods require extensive logic for multiple search strategies */
-/* eslint-disable security/detect-object-injection -- Dynamic property access required for flexible search across entity properties */
-/* global performance */
+ 
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
@@ -630,7 +629,7 @@ export class SearchService extends BaseService {
         // Remove duplicates
         return allEntities.filter(
           (entity, index, self) =>
-            // eslint-disable-next-line max-nested-callbacks -- Standard deduplication pattern with filter+findIndex
+             
             index === self.findIndex((e) => e.id === entity.id)
         );
       },

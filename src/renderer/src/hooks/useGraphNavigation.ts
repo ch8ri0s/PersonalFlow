@@ -10,10 +10,11 @@
  * - Navigation history tracking
  */
 
-import { useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Node } from '@xyflow/react';
 import type { EntityNodeData } from './useGraphData';
+import { logger } from '../utils/logger';
 
 /**
  * Entity type to route mapping
@@ -47,7 +48,7 @@ export function useGraphNavigation() {
         navigate(getRoute(entityId));
       } else {
         // Fallback for unknown entity types
-        console.warn(`No route defined for entity type: ${entityType}`);
+        logger.warn(`No route defined for entity type: ${entityType}`);
         navigate(`/entities/${entityId}`);
       }
     },

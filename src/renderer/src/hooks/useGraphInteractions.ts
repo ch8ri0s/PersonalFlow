@@ -17,7 +17,7 @@
  * - Selective node updates for dimming (only updates data property)
  */
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import type { Node, Edge, OnNodesChange, OnEdgesChange } from '@xyflow/react';
 import { applyNodeChanges, applyEdgeChanges } from '@xyflow/react';
 

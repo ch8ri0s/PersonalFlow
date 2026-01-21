@@ -1,9 +1,8 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
-import { ContactModal, type ContactFormData } from '../ContactModal';
+import { ContactModal, type ContactFormData, type ContactSubmissionData } from '../ContactModal';
 import { convertSuggestionToStreamlinedData } from '../../utils/contactSuggestionConverter';
-import type { StreamlinedContactData, WorkflowOptions } from '../../types/streamlinedContact';
 
 interface GmailContactModalProps {
   open?: boolean;
@@ -33,16 +32,16 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
   // Handle both prop patterns for open state
   const modalOpen = open !== undefined ? open : isOpen || false;
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (onOpenChange) {
       onOpenChange(false);
     }
     if (onClose) {
       onClose();
     }
-  };
+  }, [onOpenChange, onClose]);
 
-  const handleSubmit = async (_data: StreamlinedContactData, _options: WorkflowOptions) => {
+  const handleSubmit = useCallback(async (submissionData: ContactSubmissionData) => {
     try {
       logger.info('Gmail contact suggestion successfully added', {
         suggestionId: suggestion?.id,
@@ -50,7 +49,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
 
       // Call the legacy onAddContact if provided
       if (onAddContact) {
-        onAddContact(_data);
+        onAddContact(submissionData.streamlinedData);
       }
 
       // Call the suggestion-specific callback if provided
@@ -63,7 +62,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
     } catch (error) {
       logger.error('Error handling Gmail contact modal success', { error });
     }
-  };
+  }, [suggestion, onAddContact, onContactAdded, handleClose]);
 
   // Convert suggestion to contact form data format if available
   // StreamlinedContactData is compatible with ContactFormData (subset of properties)

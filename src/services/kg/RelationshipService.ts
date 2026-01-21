@@ -2,6 +2,7 @@
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
+import { logger } from '../../utils/logger';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
@@ -265,9 +266,8 @@ export class RelationshipService extends BaseService {
 
           // Log warnings if present
           if (validation.warnings && validation.warnings.length > 0) {
-            console.warn(
-              `Relationship validation warnings for ${options.type}:`,
-              validation.warnings.join('\n')
+            logger.warn(
+              `Relationship validation warnings for ${options.type}: ${validation.warnings.join(', ')}`
             );
           }
         }
@@ -698,9 +698,7 @@ export class RelationshipService extends BaseService {
         relatedEntityIds.delete(entityId);
 
         // Fetch the actual entities using batch operation (prevents N+1 query)
-        const entities = await this.batchGetEntities(Array.from(relatedEntityIds));
-
-        return entities;
+        return await this.batchGetEntities(Array.from(relatedEntityIds));
       },
       {
         service: this.serviceName,
@@ -1446,7 +1444,7 @@ export class RelationshipService extends BaseService {
 
         // Initialize results for all entity IDs
         for (const entityId of entityIds) {
-          // eslint-disable-next-line security/detect-object-injection
+           
           results[entityId] = [];
         }
 
@@ -1460,7 +1458,7 @@ export class RelationshipService extends BaseService {
 
           // Merge chunk results
           for (const [entityId, relations] of Object.entries(chunkResults)) {
-            // eslint-disable-next-line security/detect-object-injection
+             
             results[entityId] = relations;
           }
         }
@@ -1515,7 +1513,7 @@ export class RelationshipService extends BaseService {
     const grouped: Record<string, Relation[]> = {};
 
     for (const entityId of entityIds) {
-      // eslint-disable-next-line security/detect-object-injection
+       
       grouped[entityId] = [];
     }
 
@@ -2377,9 +2375,7 @@ export class RelationshipService extends BaseService {
         }
 
         const stmt = db.prepare(query);
-        const rows = stmt.all(...params) as any[];
-
-        return rows;
+        return stmt.all(...params) as any[];
       },
       {
         service: this.serviceName,

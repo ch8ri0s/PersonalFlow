@@ -65,7 +65,7 @@ export function useUnifiedData<T = any>(
 
   const { ready: servicesReady } = useServiceReadiness();
   const queryRef = useRef(query);
-  // eslint-disable-next-line no-undef -- NodeJS types available in Electron renderer
+   
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Update query ref when query changes
@@ -73,7 +73,7 @@ export function useUnifiedData<T = any>(
     queryRef.current = query;
   }, [query]);
 
-  // eslint-disable-next-line complexity -- Data fetching requires cache checks, service calls, and error handling
+   
   const fetchData = useCallback(async (): Promise<void> => {
     if (skip || !servicesReady) return;
 
@@ -128,7 +128,7 @@ export function useUnifiedData<T = any>(
 
     return dataService.subscribe(query.entityType, (changes: Change[]) => {
       // Check if any change affects our query
-      // eslint-disable-next-line max-nested-callbacks -- Real-time subscription requires nested event handlers for change detection
+       
       const relevantChange = changes.some((change) => {
         if (change.entityType !== query.entityType) return false;
 

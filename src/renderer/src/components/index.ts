@@ -11,10 +11,7 @@ export { default as ContactList } from './ContactList';
 export { ContactModal } from './ContactModal';
 
 // Export company-related components
-export {
-  default as CompaniesTable,
-  VirtualizedCompaniesTable,
-} from './CompaniesTable';
+export { default as CompaniesTable, VirtualizedCompaniesTable } from './CompaniesTable';
 
 // Export system components
 export { AboutModal } from './AboutModal';

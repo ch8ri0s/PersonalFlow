@@ -1,3 +1,4 @@
+/* eslint-disable max-lines, max-lines-per-function, complexity, sonarjs/cognitive-complexity -- VirtualizedDataTable is a complex reusable table component */
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -11,6 +12,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
+import { logger } from '../utils/logger';
 
 import {
   Table,
@@ -97,7 +99,7 @@ export const VirtualizedDataTable = <TData, TValue>({
       );
       return stored ? JSON.parse(stored) : {};
     } catch (error) {
-      console.warn('Failed to load table settings:', error);
+      logger.warn('Failed to load table settings', { error: String(error) });
       return {};
     }
   };
@@ -115,7 +117,7 @@ export const VirtualizedDataTable = <TData, TValue>({
       );
       persistentSettings.onSettingsChange?.(newSettings as TableSettings);
     } catch (error) {
-      console.warn('Failed to save table settings:', error);
+      logger.warn('Failed to save table settings', { error: String(error) });
     }
   };
 
@@ -155,7 +157,7 @@ export const VirtualizedDataTable = <TData, TValue>({
           }
         }
       } catch (error) {
-        console.warn('Failed to load table settings:', error);
+        logger.warn('Failed to load table settings', { error: String(error) });
       } finally {
         setIsLoadingSettings(false);
       }
@@ -191,7 +193,7 @@ export const VirtualizedDataTable = <TData, TValue>({
         });
       } catch (error) {
         // Gracefully handle errors - localStorage still works
-        console.warn('Failed to sync page size to backend:', error);
+        logger.warn('Failed to sync page size to backend', { error: String(error) });
       }
     };
 

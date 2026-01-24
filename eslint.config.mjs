@@ -7,25 +7,9 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import eslintJs from '@eslint/js';
 
-export default [
-  // Global ignores
-  {
-    ignores: [
-      'playwright*.config.ts',
-      'dist/**',
-      'out/**',
-      'build/**',
-      'node_modules/**',
-      'coverage/**',
-      'playwright-report/**',
-      'test-results/**',
-    ],
-  },
-  eslintJs.configs.recommended, {
+export default [eslintJs.configs.recommended, {
   // Limit lint target files to TypeScript only to avoid TS parser on JS files
-  // Exclude root config files that aren't in the TypeScript project
   files: ['**/*.ts', '**/*.tsx'],
-  ignores: ['playwright-simple.config.ts', 'playwright*.config.ts'],
   languageOptions: {
     parser: typescriptParser,
     parserOptions: {
@@ -194,8 +178,6 @@ export default [
     '**/*.js',
     '**/*.jsx',
     'debug/**',
-    // Playwright config files
-    'playwright*.config.ts',
     // Project-specific ignores
     'src/services/agents/**',
     'check-backups.cjs',

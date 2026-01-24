@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 /**
  * Relation Repository Implementation
  *
@@ -154,6 +155,74 @@ export class RelationRepository
   }
 
   /**
+   * Internal synchronous create method for use within transactions
+   */
+  private createSync(data: RelationCreateData): Relation {
+    // ✅ VALIDATION: Check data validity
+    const validation = validateRelationData(data);
+    if (!validation.valid) {
+      throw new Error(
+        `Relation validation failed: ${validation.errors.join(', ')}`
+      );
+    }
+
+    // ✅ FOREIGN KEY VALIDATION: Ensure both entities exist
+    validateBothEntitiesExist(
+      this.executeQueryOne.bind(this),
+      data.from_entity_id,
+      data.to_entity_id
+    );
+
+    const id = uuidv4();
+    const now = new Date();
+
+    const relation: Relation = {
+      id,
+      from_entity_id: data.from_entity_id,
+      to_entity_id: data.to_entity_id,
+      relation_type: data.relation_type,
+      properties: data.properties ?? {},
+      confidence: data.confidence ?? 1.0,
+      source: data.source ?? 'manual',
+      is_current: true,
+      created_at: now,
+      updated_at: now,
+      created_by: data.created_by ?? '',
+      updated_by: data.updated_by ?? '',
+    };
+
+    const sql = `
+      INSERT INTO relations (
+        id, from_entity_id, to_entity_id, relation_type, properties,
+        confidence, source, is_current,
+        created_at, updated_at, created_by, updated_by
+      ) VALUES (
+        ?, ?, ?, ?, ?,
+        ?, ?, ?,
+        ?, ?, ?, ?
+      )
+    `;
+
+    const params = [
+      relation.id,
+      relation.from_entity_id,
+      relation.to_entity_id,
+      relation.relation_type,
+      JSON.stringify(relation.properties),
+      relation.confidence,
+      relation.source,
+      relation.is_current ? 1 : 0,
+      relation.created_at.toISOString(),
+      relation.updated_at.toISOString(),
+      relation.created_by,
+      relation.updated_by,
+    ];
+
+    this.executeStatement(sql, params);
+    return relation;
+  }
+
+  /**
    * Create multiple relations in a single transaction with automatic rollback on failure
    *
    * @param data - Array of relation creation data
@@ -172,11 +241,11 @@ export class RelationRepository
     if (data.length === 0) return [];
 
     try {
-      return this.transaction(async () => {
+      return this.transaction(() => {
         const relations: Relation[] = [];
 
         for (const item of data) {
-          const relation = await this.create(item);
+          const relation = this.createSync(item);
           relations.push(relation);
         }
 
@@ -567,13 +636,14 @@ export class RelationRepository
     maxDepth: number = 5
   ): Promise<Relation[] | null> {
     // Use recursive CTE to find shortest path
+    // NOTE: SQLite doesn't allow multiple references to recursive CTE,
+    // so we traverse until we find the target or hit max depth
     const sql = `
       WITH RECURSIVE paths(
         entity_id,
         path,
         depth
       ) AS (
-        -- Base case: start from source entity
         SELECT
           ?,
           json_array(?),
@@ -581,7 +651,6 @@ export class RelationRepository
 
         UNION ALL
 
-        -- Recursive case: expand path
         SELECT
           r.to_entity_id,
           json_insert(p.path, '$[#]', r.to_entity_id),
@@ -590,15 +659,9 @@ export class RelationRepository
         JOIN relations r ON r.from_entity_id = p.entity_id
         WHERE r.is_current = 1
           AND p.depth < ?
-          -- Cycle detection
           AND NOT EXISTS (
             SELECT 1 FROM json_each(p.path)
             WHERE json_each.value = r.to_entity_id
-          )
-          -- Stop when we find target
-          AND NOT EXISTS (
-            SELECT 1 FROM paths found
-            WHERE found.entity_id = ?
           )
       )
       SELECT path, depth FROM paths
@@ -611,7 +674,6 @@ export class RelationRepository
       fromEntityId,
       fromEntityId,
       maxDepth,
-      toEntityId,
       toEntityId,
     ]);
 

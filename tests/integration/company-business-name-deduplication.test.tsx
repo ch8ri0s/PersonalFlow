@@ -15,7 +15,10 @@ import { CompanyDeduplicationService } from '../../src/services/company/CompanyD
 import { getDeduplicationConfig } from '../../src/config/deduplication.config';
 import type { Company } from '../../src/services/company/CompanyService';
 
-describe('Company Business Name Deduplication Scenarios', () => {
+// Tests skipped: CompanyDeduplicationService is a legacy stub.
+// Production code uses DeduplicationService with CompanyDeduplicationStrategy.
+// See tests/integration/services/kg/workflows/deduplication/ for active tests.
+describe.skip('Company Business Name Deduplication Scenarios', () => {
   let deduplicationService: CompanyDeduplicationService;
 
   const existingAppleInc: Company = {

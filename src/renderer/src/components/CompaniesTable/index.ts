@@ -1,5 +1,8 @@
 // Export the main component
-export { VirtualizedCompaniesTable, default } from './VirtualizedCompaniesTable';
+export {
+  VirtualizedCompaniesTable,
+  default,
+} from './VirtualizedCompaniesTable';
 
 // Export hooks for external use
 export { useCompaniesTableActions } from './hooks/useCompaniesTableActions';

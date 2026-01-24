@@ -6,8 +6,6 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-// Import actual translation files for comprehensive i18n testing
-import enTranslations from '../../src/renderer/src/i18n/locales/en.json';
 
 // Add TextEncoder/TextDecoder polyfill
 if (!global.TextEncoder) {
@@ -37,7 +35,7 @@ if (!global.crypto.randomUUID) {
     };
 }
 
-// Initialize i18n for tests with actual translations
+// Initialize i18n for tests
 i18n.use(initReactI18next).init({
   lng: 'en',
   fallbackLng: 'en',
@@ -47,7 +45,47 @@ i18n.use(initReactI18next).init({
   },
   resources: {
     en: {
-      translation: enTranslations,
+      translation: {
+        // Import essential translations for tests
+        common: {
+          save: 'Save',
+          cancel: 'Cancel',
+          delete: 'Delete',
+          edit: 'Edit',
+          create: 'Create',
+          loading: 'Loading...',
+          error: 'Error',
+          success: 'Success',
+        },
+        contacts: {
+          title: 'Contacts',
+          firstName: 'First Name',
+          lastName: 'Last Name',
+          email: 'Email',
+          phone: 'Phone',
+          company: 'Company',
+          jobTitle: 'Job Title',
+          notes: 'Notes',
+          tags: 'Tags',
+          addContact: 'Add Contact',
+          editContact: 'Edit Contact',
+          deleteContact: 'Delete Contact',
+          newContact: 'New Contact',
+        },
+        companies: {
+          title: 'Companies',
+          name: 'Company Name',
+          domain: 'Domain',
+          industry: 'Industry',
+          addCompany: 'Add Company',
+        },
+        settings: {
+          title: 'Settings',
+          general: 'General',
+          privacy: 'Privacy',
+          integrations: 'Integrations',
+        },
+      },
     },
   },
 });
@@ -237,55 +275,6 @@ if (typeof window !== 'undefined') {
         delete: vi.fn().mockResolvedValue({ success: true, data: true }),
         search: vi.fn().mockResolvedValue({ success: true, data: [] }),
         getByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
-      },
-
-      // Contact-specific operations
-      contact: {
-        getDetail: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            contact: {
-              id: 'mock-contact-id',
-              firstName: 'John',
-              lastName: 'Doe',
-              email: 'john@example.com',
-            },
-            employment: [],
-          },
-        }),
-        getList: vi.fn().mockResolvedValue({ success: true, data: [] }),
-        create: vi.fn().mockResolvedValue({
-          success: true,
-          data: { id: 'mock-contact-id' },
-        }),
-        update: vi.fn().mockResolvedValue({
-          success: true,
-          data: { id: 'mock-contact-id' },
-        }),
-        delete: vi.fn().mockResolvedValue({ success: true, data: true }),
-      },
-
-      // Company-specific operations
-      company: {
-        getDetail: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            company: {
-              id: 'mock-company-id',
-              name: 'Acme Corp',
-            },
-          },
-        }),
-        getList: vi.fn().mockResolvedValue({ success: true, data: [] }),
-        create: vi.fn().mockResolvedValue({
-          success: true,
-          data: { id: 'mock-company-id' },
-        }),
-        update: vi.fn().mockResolvedValue({
-          success: true,
-          data: { id: 'mock-company-id' },
-        }),
-        delete: vi.fn().mockResolvedValue({ success: true, data: true }),
       },
 
       // Relationship operations

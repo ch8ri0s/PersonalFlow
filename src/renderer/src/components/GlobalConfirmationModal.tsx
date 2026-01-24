@@ -6,12 +6,12 @@
  */
 
 import React from 'react';
-import { shallow } from 'zustand/shallow';
+import { useShallow } from 'zustand/shallow';
 import { useUIStore, selectConfirmationModal } from '../stores';
 import { ConfirmationModal } from '../ui';
 
 export const GlobalConfirmationModal: React.FC = () => {
-  const { isOpen, isLoading, options } = useUIStore(selectConfirmationModal, shallow);
+  const { isOpen, isLoading, options } = useUIStore(useShallow(selectConfirmationModal));
   const closeConfirmation = useUIStore((state) => state.closeConfirmation);
   const handleConfirm = useUIStore((state) => state.handleConfirm);
 

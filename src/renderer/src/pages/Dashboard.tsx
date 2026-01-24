@@ -8,8 +8,9 @@ import { useUnifiedData, useUnifiedMutation } from '../hooks/domain/useUnifiedDa
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import ContactList from '../components/ContactList';
-import { ContactModal, type ContactSubmissionData } from '../components/ContactModal';
+import { ContactModal } from '../components/ContactModal';
 import { logger } from '../utils/logger';
+import type { StreamlinedContactData, WorkflowOptions } from '../types/streamlinedContact';
 import { PageHeader } from '../components/molecules/PageHeader';
 import StatCard from '../components/molecules/StatCard';
 
@@ -155,7 +156,7 @@ export const Dashboard: React.FC = () => {
               setSelectedContact(null);
             }
           }}
-          onSubmit={async (_data: ContactSubmissionData) => {
+          onSubmit={async (_data: StreamlinedContactData, _options: WorkflowOptions) => {
             logger.info('Contact updated successfully');
             setIsEditModalOpen(false);
             setSelectedContact(null);

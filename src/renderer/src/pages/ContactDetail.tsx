@@ -11,7 +11,11 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useEntityNavigation, useEntityNotes } from '../hooks';
-import { ContactModal, type ContactSubmissionData } from '../components/ContactModal';
+import { ContactModal } from '../components/ContactModal';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions,
+} from '../types/streamlinedContact';
 import {
   UserPlus,
   Edit,
@@ -549,7 +553,10 @@ const ContactDetail: React.FC = () => {
                 setIsEditModalOpen(false);
               }
             }}
-            onSubmit={async (_data: ContactSubmissionData) => {
+            onSubmit={async (
+              _data: StreamlinedContactData,
+              _options: WorkflowOptions
+            ) => {
               logger.info('Contact updated successfully');
               setIsEditModalOpen(false);
               // Refetch contact details using the dedicated endpoint

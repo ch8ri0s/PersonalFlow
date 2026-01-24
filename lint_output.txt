@@ -1,0 +1,1250 @@
+
+> personalflow@1.0.5 lint
+> eslint .
+
+
+/Users/olivier/Projects/PersonalFlow/cypress.config.ts
+  5:21  warning  'on' is defined but never used. Allowed unused args must match /^_/u      @typescript-eslint/no-unused-vars
+  5:25  warning  'config' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/debug/test-debug-scraping.ts
+   5:10  warning  'Database' is defined but never used  @typescript-eslint/no-unused-vars
+   7:10  warning  'logger' is defined but never used    @typescript-eslint/no-unused-vars
+  18:5   warning  Unexpected console statement          no-console
+  33:5   warning  Unexpected console statement          no-console
+  36:7   warning  Unexpected console statement          no-console
+  43:9   warning  Unexpected console statement          no-console
+  49:9   warning  Unexpected console statement          no-console
+  55:5   warning  Unexpected console statement          no-console
+  56:5   warning  Unexpected console statement          no-console
+  62:9   warning  Unexpected console statement          no-console
+  68:11  warning  Unexpected console statement          no-console
+  69:11  warning  Unexpected console statement          no-console
+  70:11  warning  Unexpected console statement          no-console
+  71:11  warning  Unexpected console statement          no-console
+  72:11  warning  Unexpected console statement          no-console
+  74:11  warning  Unexpected console statement          no-console
+  78:9   warning  Unexpected console statement          no-console
+  84:9   warning  Unexpected console statement          no-console
+  87:9   warning  Unexpected console statement          no-console
+  92:5   warning  Unexpected console statement          no-console
+  99:3   warning  Unexpected console statement          no-console
+
+/Users/olivier/Projects/PersonalFlow/debug/test-debug-simple.ts
+    8:3   warning  Unexpected console statement                       no-console
+   18:5   warning  Unexpected console statement                       no-console
+   19:5   warning  Unexpected console statement                       no-console
+   24:7   warning  Unexpected console statement                       no-console
+   50:7   warning  Unexpected console statement                       no-console
+   51:7   warning  Unexpected console statement                       no-console
+   52:7   warning  Unexpected console statement                       no-console
+   53:7   warning  Unexpected console statement                       no-console
+   54:7   warning  Unexpected console statement                       no-console
+   57:7   warning  Unexpected console statement                       no-console
+   63:7   warning  Unexpected console statement                       no-console
+   66:7   warning  Unexpected console statement                       no-console
+   67:7   warning  Unexpected console statement                       no-console
+   68:7   warning  Unexpected console statement                       no-console
+   69:7   warning  Unexpected console statement                       no-console
+   72:7   warning  Unexpected console statement                       no-console
+   78:7   warning  Unexpected console statement                       no-console
+   81:13  warning  'debugService' is assigned a value but never used  @typescript-eslint/no-unused-vars
+   82:7   warning  Unexpected console statement                       no-console
+   85:7   warning  Unexpected console statement                       no-console
+   91:7   warning  Unexpected console statement                       no-console
+   94:7   warning  Unexpected console statement                       no-console
+   95:7   warning  Unexpected console statement                       no-console
+   96:7   warning  Unexpected console statement                       no-console
+   99:7   warning  Unexpected console statement                       no-console
+  102:5   warning  Unexpected console statement                       no-console
+  103:5   warning  Unexpected console statement                       no-console
+  104:5   warning  Unexpected console statement                       no-console
+  105:5   warning  Unexpected console statement                       no-console
+  106:5   warning  Unexpected console statement                       no-console
+  107:5   warning  Unexpected console statement                       no-console
+  110:5   warning  Unexpected console statement                       no-console
+  112:5   warning  Unexpected console statement                       no-console
+  120:1   warning  Unexpected console statement                       no-console
+  121:1   warning  Unexpected console statement                       no-console
+  122:1   warning  Unexpected console statement                       no-console
+  123:1   warning  Unexpected console statement                       no-console
+  126:3   warning  Unexpected console statement                       no-console
+
+/Users/olivier/Projects/PersonalFlow/debug/test-enhanced-debug-scraper.ts
+    6:9   warning  'logger' is assigned a value but never used  @typescript-eslint/no-unused-vars
+   12:3   warning  Unexpected console statement                 no-console
+   23:5   warning  Unexpected console statement                 no-console
+   41:7   warning  Unexpected console statement                 no-console
+   44:7   warning  Unexpected console statement                 no-console
+   54:11  warning  Unexpected console statement                 no-console
+   55:11  warning  Unexpected console statement                 no-console
+   56:11  warning  Unexpected console statement                 no-console
+   57:11  warning  Unexpected console statement                 no-console
+   59:11  warning  Unexpected console statement                 no-console
+   62:9   warning  Unexpected console statement                 no-console
+   66:7   warning  Unexpected console statement                 no-console
+   76:13  warning  Unexpected console statement                 no-console
+   78:15  warning  Unexpected console statement                 no-console
+   84:15  warning  Unexpected console statement                 no-console
+   86:17  warning  Unexpected console statement                 no-console
+   91:15  warning  Unexpected console statement                 no-console
+   97:11  warning  Unexpected console statement                 no-console
+   98:11  warning  Unexpected console statement                 no-console
+  101:13  warning  Unexpected console statement                 no-console
+  102:13  warning  Unexpected console statement                 no-console
+  103:13  warning  Unexpected console statement                 no-console
+  106:11  warning  Unexpected console statement                 no-console
+  109:9   warning  Unexpected console statement                 no-console
+  113:7   warning  Unexpected console statement                 no-console
+  123:13  warning  Unexpected console statement                 no-console
+  126:15  warning  Unexpected console statement                 no-console
+  127:15  warning  Unexpected console statement                 no-console
+  128:15  warning  Unexpected console statement                 no-console
+  129:15  warning  Unexpected console statement                 no-console
+  130:15  warning  Unexpected console statement                 no-console
+  131:15  warning  Unexpected console statement                 no-console
+  135:13  warning  Unexpected console statement                 no-console
+  140:13  warning  Unexpected console statement                 no-console
+  145:11  warning  Unexpected console statement                 no-console
+  146:11  warning  Unexpected console statement                 no-console
+  149:13  warning  Unexpected console statement                 no-console
+  150:13  warning  Unexpected console statement                 no-console
+  153:11  warning  Unexpected console statement                 no-console
+  156:9   warning  Unexpected console statement                 no-console
+  163:5   warning  Unexpected console statement                 no-console
+  166:5   warning  Unexpected console statement                 no-console
+  171:9   warning  Unexpected console statement                 no-console
+  176:11  warning  Unexpected console statement                 no-console
+  179:9   warning  Unexpected console statement                 no-console
+  182:7   warning  Unexpected console statement                 no-console
+  186:5   warning  Unexpected console statement                 no-console
+  188:5   warning  Unexpected console statement                 no-console
+  198:1   warning  Unexpected console statement                 no-console
+  199:1   warning  Unexpected console statement                 no-console
+  200:1   warning  Unexpected console statement                 no-console
+  201:1   warning  Unexpected console statement                 no-console
+  202:1   warning  Unexpected console statement                 no-console
+  203:1   warning  Unexpected console statement                 no-console
+  204:1   warning  Unexpected console statement                 no-console
+  205:1   warning  Unexpected console statement                 no-console
+  206:1   warning  Unexpected console statement                 no-console
+  207:1   warning  Unexpected console statement                 no-console
+  208:1   warning  Unexpected console statement                 no-console
+  209:1   warning  Unexpected console statement                 no-console
+  210:1   warning  Unexpected console statement                 no-console
+  211:1   warning  Unexpected console statement                 no-console
+  215:3   warning  Unexpected console statement                 no-console
+  220:1   warning  Unexpected console statement                 no-console
+  221:1   warning  Unexpected console statement                 no-console
+  222:1   warning  Unexpected console statement                 no-console
+  223:1   warning  Unexpected console statement                 no-console
+  224:1   warning  Unexpected console statement                 no-console
+  225:1   warning  Unexpected console statement                 no-console
+  226:1   warning  Unexpected console statement                 no-console
+  227:1   warning  Unexpected console statement                 no-console
+  228:1   warning  Unexpected console statement                 no-console
+  229:1   warning  Unexpected console statement                 no-console
+  230:1   warning  Unexpected console statement                 no-console
+  231:1   warning  Unexpected console statement                 no-console
+  232:1   warning  Unexpected console statement                 no-console
+  233:1   warning  Unexpected console statement                 no-console
+  237:3   warning  Unexpected console statement                 no-console
+
+/Users/olivier/Projects/PersonalFlow/playwright.config.ts
+  1:24  warning  'devices' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20241227000000-enhance-company-tracking.ts
+   9:3   warning  Unexpected console statement        no-console
+  16:5   warning  Unexpected console statement        no-console
+  17:12  warning  'error' is defined but never used   @typescript-eslint/no-unused-vars
+  18:5   warning  Unexpected console statement        no-console
+  30:5   warning  Unexpected console statement        no-console
+  31:12  warning  '_error' is defined but never used  @typescript-eslint/no-unused-vars
+  32:5   warning  Unexpected console statement        no-console
+  35:3   warning  Unexpected console statement        no-console
+  39:3   warning  Unexpected console statement        no-console
+  46:3   warning  Unexpected console statement        no-console
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250101000000-add-knowledge-graph-tables.ts
+   11:3  warning  Unexpected console statement  no-console
+   27:3  warning  Unexpected console statement  no-console
+   49:3  warning  Unexpected console statement  no-console
+   78:3  warning  Unexpected console statement  no-console
+   92:3  warning  Unexpected console statement  no-console
+  106:3  warning  Unexpected console statement  no-console
+  118:3  warning  Unexpected console statement  no-console
+  121:3  warning  Unexpected console statement  no-console
+  172:3  warning  Unexpected console statement  no-console
+  185:3  warning  Unexpected console statement  no-console
+  187:3  warning  Unexpected console statement  no-console
+  188:3  warning  Unexpected console statement  no-console
+  192:3  warning  Unexpected console statement  no-console
+  215:7  warning  Unexpected console statement  no-console
+  227:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250102000000-add-company-bookmarks-table.ts
+  10:3  warning  Unexpected console statement  no-console
+  21:3  warning  Unexpected console statement  no-console
+  27:3  warning  Unexpected console statement  no-console
+  29:3  warning  Unexpected console statement  no-console
+  33:3  warning  Unexpected console statement  no-console
+  37:3  warning  Unexpected console statement  no-console
+  41:3  warning  Unexpected console statement  no-console
+  43:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250614000000-add-contact-interactions-table.ts
+   11:3  warning  Unexpected console statement  no-console
+   24:7  warning  Unexpected console statement  no-console
+   26:7  warning  Unexpected console statement  no-console
+   29:5  warning  Unexpected console statement  no-console
+   45:3  warning  Unexpected console statement  no-console
+   52:3  warning  Unexpected console statement  no-console
+   58:3  warning  Unexpected console statement  no-console
+   64:3  warning  Unexpected console statement  no-console
+   71:3  warning  Unexpected console statement  no-console
+   78:3  warning  Unexpected console statement  no-console
+   80:3  warning  Unexpected console statement  no-console
+   84:3  warning  Unexpected console statement  no-console
+   92:3  warning  Unexpected console statement  no-console
+   96:3  warning  Unexpected console statement  no-console
+  100:3  warning  Unexpected console statement  no-console
+  102:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250620000000-unify-contact-data-model.ts
+   79:7  warning  Unexpected console statement  no-console
+  120:7  warning  Unexpected console statement  no-console
+  279:5  warning  Unexpected console statement  no-console
+  286:5  warning  Unexpected console statement  no-console
+  400:5  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250622000000-add-missing-companies-columns.ts
+  40:28  warning  'db' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250623000000-add-missing-contact-fields.ts
+   1:15  warning  'Umzug' is defined but never used        @typescript-eslint/no-unused-vars
+  11:3   warning  Unexpected console statement             no-console
+  15:5   warning  Unexpected console statement             no-console
+  20:5   warning  Unexpected console statement             no-console
+  25:5   warning  Unexpected console statement             no-console
+  30:5   warning  Unexpected console statement             no-console
+  34:3   warning  Unexpected console statement             no-console
+  38:9   warning  'db' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  42:3   warning  Unexpected console statement             no-console
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250624000000-add-contact-addresses-table.ts
+  10:3  warning  Unexpected console statement  no-console
+  42:5  warning  Unexpected console statement  no-console
+  58:5  warning  Unexpected console statement  no-console
+  61:3  warning  Unexpected console statement  no-console
+  67:3  warning  Unexpected console statement  no-console
+  79:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/release/1.0.5/mac-arm64/PersonalFlow CRM.app/Contents/Resources/app.asar.unpacked/src/database/migrations/20250701000000-add-sector-column-to-companies.ts
+  34:28  warning  'db' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/database/knowledgeGraphMigrator.ts
+  13:3  warning  'Entity' is defined but never used          @typescript-eslint/no-unused-vars
+  14:3  warning  'Observation' is defined but never used     @typescript-eslint/no-unused-vars
+  15:3  warning  'EntityRelation' is defined but never used  @typescript-eslint/no-unused-vars
+  16:3  warning  'ContactEntity' is defined but never used   @typescript-eslint/no-unused-vars
+  17:3  warning  'CompanyEntity' is defined but never used   @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrationCli.ts
+   14:10  warning  'logger' is defined but never used  @typescript-eslint/no-unused-vars
+   27:5   warning  Unexpected console statement        no-console
+   41:11  warning  Unexpected console statement        no-console
+   47:9   warning  Unexpected console statement        no-console
+   52:9   warning  Unexpected console statement        no-console
+   55:11  warning  Unexpected console statement        no-console
+   57:11  warning  Unexpected console statement        no-console
+   58:42  warning  Unexpected console statement        no-console
+   64:9   warning  Unexpected console statement        no-console
+   67:11  warning  Unexpected console statement        no-console
+   69:11  warning  Unexpected console statement        no-console
+   75:9   warning  Unexpected console statement        no-console
+   78:11  warning  Unexpected console statement        no-console
+   80:42  warning  Unexpected console statement        no-console
+   86:9   warning  Unexpected console statement        no-console
+   89:11  warning  Unexpected console statement        no-console
+   91:38  warning  Unexpected console statement        no-console
+   97:9   warning  Unexpected console statement        no-console
+  105:5   warning  Unexpected console statement        no-console
+  114:3   warning  Unexpected console statement        no-console
+  126:3   warning  Unexpected console statement        no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrationConfig.ts
+  1:17  warning  'SequelizeStorage' is defined but never used  @typescript-eslint/no-unused-vars
+  6:10  warning  'app' is defined but never used               @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20241227000000-enhance-company-tracking.ts
+   9:3   warning  Unexpected console statement        no-console
+  16:5   warning  Unexpected console statement        no-console
+  17:12  warning  'error' is defined but never used   @typescript-eslint/no-unused-vars
+  18:5   warning  Unexpected console statement        no-console
+  30:5   warning  Unexpected console statement        no-console
+  31:12  warning  '_error' is defined but never used  @typescript-eslint/no-unused-vars
+  32:5   warning  Unexpected console statement        no-console
+  35:3   warning  Unexpected console statement        no-console
+  39:3   warning  Unexpected console statement        no-console
+  46:3   warning  Unexpected console statement        no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250101000000-add-knowledge-graph-tables.ts
+   11:3  warning  Unexpected console statement  no-console
+   27:3  warning  Unexpected console statement  no-console
+   49:3  warning  Unexpected console statement  no-console
+   78:3  warning  Unexpected console statement  no-console
+   92:3  warning  Unexpected console statement  no-console
+  106:3  warning  Unexpected console statement  no-console
+  118:3  warning  Unexpected console statement  no-console
+  121:3  warning  Unexpected console statement  no-console
+  172:3  warning  Unexpected console statement  no-console
+  185:3  warning  Unexpected console statement  no-console
+  187:3  warning  Unexpected console statement  no-console
+  188:3  warning  Unexpected console statement  no-console
+  192:3  warning  Unexpected console statement  no-console
+  215:7  warning  Unexpected console statement  no-console
+  227:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250102000000-add-company-bookmarks-table.ts
+  10:3  warning  Unexpected console statement  no-console
+  21:3  warning  Unexpected console statement  no-console
+  27:3  warning  Unexpected console statement  no-console
+  29:3  warning  Unexpected console statement  no-console
+  33:3  warning  Unexpected console statement  no-console
+  37:3  warning  Unexpected console statement  no-console
+  41:3  warning  Unexpected console statement  no-console
+  43:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250614000000-add-contact-interactions-table.ts
+   11:3  warning  Unexpected console statement  no-console
+   24:7  warning  Unexpected console statement  no-console
+   26:7  warning  Unexpected console statement  no-console
+   29:5  warning  Unexpected console statement  no-console
+   45:3  warning  Unexpected console statement  no-console
+   52:3  warning  Unexpected console statement  no-console
+   58:3  warning  Unexpected console statement  no-console
+   64:3  warning  Unexpected console statement  no-console
+   71:3  warning  Unexpected console statement  no-console
+   78:3  warning  Unexpected console statement  no-console
+   80:3  warning  Unexpected console statement  no-console
+   84:3  warning  Unexpected console statement  no-console
+   92:3  warning  Unexpected console statement  no-console
+   96:3  warning  Unexpected console statement  no-console
+  100:3  warning  Unexpected console statement  no-console
+  102:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250620000000-unify-contact-data-model.ts
+   79:7  warning  Unexpected console statement  no-console
+  120:7  warning  Unexpected console statement  no-console
+  279:5  warning  Unexpected console statement  no-console
+  286:5  warning  Unexpected console statement  no-console
+  400:5  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250622000000-add-missing-companies-columns.ts
+  40:28  warning  'db' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250623000000-add-missing-contact-fields.ts
+   1:15  warning  'Umzug' is defined but never used        @typescript-eslint/no-unused-vars
+  11:3   warning  Unexpected console statement             no-console
+  15:5   warning  Unexpected console statement             no-console
+  20:5   warning  Unexpected console statement             no-console
+  25:5   warning  Unexpected console statement             no-console
+  30:5   warning  Unexpected console statement             no-console
+  34:3   warning  Unexpected console statement             no-console
+  38:9   warning  'db' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  42:3   warning  Unexpected console statement             no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250624000000-add-contact-addresses-table.ts
+  10:3  warning  Unexpected console statement  no-console
+  42:5  warning  Unexpected console statement  no-console
+  58:5  warning  Unexpected console statement  no-console
+  61:3  warning  Unexpected console statement  no-console
+  67:3  warning  Unexpected console statement  no-console
+  79:3  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrations/20250701000000-add-sector-column-to-companies.ts
+  34:28  warning  'db' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/database/migrationsTest.ts
+   10:26  warning  'createMigrationFile' is defined but never used  @typescript-eslint/no-unused-vars
+   11:10  warning  'logger' is defined but never used               @typescript-eslint/no-unused-vars
+   18:5   warning  Unexpected console statement                     no-console
+   45:5   warning  Unexpected console statement                     no-console
+   47:5   warning  Unexpected console statement                     no-console
+   50:5   warning  Unexpected console statement                     no-console
+   52:5   warning  Unexpected console statement                     no-console
+   59:5   warning  Unexpected console statement                     no-console
+   62:5   warning  Unexpected console statement                     no-console
+   67:7   warning  Unexpected console statement                     no-console
+   69:9   warning  Unexpected console statement                     no-console
+   97:7   warning  Unexpected console statement                     no-console
+  102:7   warning  Unexpected console statement                     no-console
+  104:7   warning  Unexpected console statement                     no-console
+  111:7   warning  Unexpected console statement                     no-console
+  112:7   warning  Unexpected console statement                     no-console
+  121:5   warning  Unexpected console statement                     no-console
+  123:5   warning  Unexpected console statement                     no-console
+  128:24  warning  Unexpected console statement                     no-console
+
+/Users/olivier/Projects/PersonalFlow/src/electron/appSetup.ts
+    9:10  warning  'fileURLToPath' is defined but never used  @typescript-eslint/no-unused-vars
+   10:8   warning  'path' is defined but never used           @typescript-eslint/no-unused-vars
+  116:18  warning  'error' is defined but never used          @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/cspConfig.ts
+   32:7  warning  'VITE_SCRIPT_HASHES' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  152:3  warning  Unexpected console statement                             no-console
+  153:3  warning  Unexpected console statement                             no-console
+  154:3  warning  Unexpected console statement                             no-console
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/LinkedInScraperHandlers.ts
+     2:10  warning  'ipcMain' is defined but never used                                                  @typescript-eslint/no-unused-vars
+     8:10  warning  'LinkedIn2FAHelper' is defined but never used                                        @typescript-eslint/no-unused-vars
+   751:65  warning  'sessionId' is defined but never used. Allowed unused args must match /^_/u          @typescript-eslint/no-unused-vars
+   947:26  warning  'controls' is assigned a value but never used                                        @typescript-eslint/no-unused-vars
+  1073:65  warning  'selectedCandidate' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  1196:18  warning  'error' is defined but never used                                                    @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/analyticsHandlers.ts
+    4:10  warning  'AnalyticsService' is defined but never used                             @typescript-eslint/no-unused-vars
+    9:3   warning  'createErrorResult' is defined but never used                            @typescript-eslint/no-unused-vars
+   10:3   warning  'IpcErrorCode' is defined but never used                                 @typescript-eslint/no-unused-vars
+   39:64  warning  'event' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  144:66  warning  'event' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  160:62  warning  'event' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/companyTrackingHandlers.ts
+  8:10  warning  'CompanyTrackingService' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/contactHandlers.ts
+   9:10  warning  'IpcEvents' is defined but never used               @typescript-eslint/no-unused-vars
+  14:3   warning  'withServiceCall' is defined but never used         @typescript-eslint/no-unused-vars
+  16:3   warning  'validateParamTypes' is defined but never used      @typescript-eslint/no-unused-vars
+  19:3   warning  'createEmptyArrayResult' is defined but never used  @typescript-eslint/no-unused-vars
+  23:11  warning  'ContactUpdateData' is defined but never used       @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/gmailHandlers.ts
+  12:3   warning  'createErrorResult' is defined but never used                           @typescript-eslint/no-unused-vars
+  13:3   warning  'IpcErrorCode' is defined but never used                                @typescript-eslint/no-unused-vars
+  54:75  warning  'code' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/knowledgeGraphHandlers.ts
+  402:37  warning  'event' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/linkedInHandlers.ts
+  7:3  warning  'services' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/noteHandlers.ts
+   5:19  warning  'IpcMainInvokeEvent' is defined but never used                              @typescript-eslint/no-unused-vars
+   9:10  warning  'HandlerFactory' is defined but never used                                  @typescript-eslint/no-unused-vars
+   9:26  warning  'EntityConfig' is defined but never used                                    @typescript-eslint/no-unused-vars
+  21:11  warning  'NoteResponse' is defined but never used                                    @typescript-eslint/no-unused-vars
+  36:11  warning  'ExtendedNoteService' is defined but never used                             @typescript-eslint/no-unused-vars
+  49:7   warning  'validateNoteCreate' is assigned a value but never used                     @typescript-eslint/no-unused-vars
+  59:7   warning  'validateNoteUpdate' is assigned a value but never used                     @typescript-eslint/no-unused-vars
+  76:3   warning  'services' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/organizationHandlers.ts
+  10:31  warning  'ServiceResult' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/reminderHandlers.ts
+   5:19  warning  'IpcMainInvokeEvent' is defined but never used                              @typescript-eslint/no-unused-vars
+   9:10  warning  'HandlerFactory' is defined but never used                                  @typescript-eslint/no-unused-vars
+   9:26  warning  'EntityConfig' is defined but never used                                    @typescript-eslint/no-unused-vars
+  22:11  warning  'ReminderResponse' is defined but never used                                @typescript-eslint/no-unused-vars
+  39:11  warning  'ExtendedReminderService' is defined but never used                         @typescript-eslint/no-unused-vars
+  53:7   warning  'validateReminderCreate' is assigned a value but never used                 @typescript-eslint/no-unused-vars
+  64:7   warning  'validateReminderUpdate' is assigned a value but never used                 @typescript-eslint/no-unused-vars
+  82:3   warning  'ipcMain' is defined but never used. Allowed unused args must match /^_/u   @typescript-eslint/no-unused-vars
+  83:3   warning  'services' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/reportingHandlers.ts
+  102:60  warning  'event' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/systemHandlers.ts
+  12:8  warning  'path' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/handlers/userHandlers.ts
+   6:18  warning  'logError' is defined but never used          @typescript-eslint/no-unused-vars
+  12:11  warning  'UserResponse' is defined but never used      @typescript-eslint/no-unused-vars
+  18:11  warning  'OnboardingStatus' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/electron/serviceManager.ts
+    8:22  warning  'DatabaseServiceType' is defined but never used                                                                      @typescript-eslint/no-unused-vars
+    9:22  warning  'SettingsServiceType' is defined but never used                                                                      @typescript-eslint/no-unused-vars
+   10:21  warning  'ContactServiceType' is defined but never used                                                                       @typescript-eslint/no-unused-vars
+   11:28  warning  'KnowledgeGraphServiceType' is defined but never used                                                                @typescript-eslint/no-unused-vars
+   12:16  warning  'AIServiceType' is defined but never used                                                                            @typescript-eslint/no-unused-vars
+   13:18  warning  'SyncServiceType' is defined but never used                                                                          @typescript-eslint/no-unused-vars
+   14:22  warning  'LinkedInServiceType' is defined but never used                                                                      @typescript-eslint/no-unused-vars
+   15:29  warning  'LinkedInScraperServiceType' is defined but never used                                                               @typescript-eslint/no-unused-vars
+   16:33  warning  'LinkedInCredentialsServiceType' is defined but never used                                                           @typescript-eslint/no-unused-vars
+   17:21  warning  'PaymentServiceType' is defined but never used                                                                       @typescript-eslint/no-unused-vars
+   18:23  warning  'ReportingServiceType' is defined but never used                                                                     @typescript-eslint/no-unused-vars
+   19:18  warning  'UserServiceType' is defined but never used                                                                          @typescript-eslint/no-unused-vars
+   20:26  warning  'OrganizationServiceType' is defined but never used                                                                  @typescript-eslint/no-unused-vars
+   21:26  warning  'TransformersServiceType' is defined but never used                                                                  @typescript-eslint/no-unused-vars
+   22:19  warning  'AgentManagerType' is defined but never used                                                                         @typescript-eslint/no-unused-vars
+   23:32  warning  'ContactEnhancementServiceType' is defined but never used                                                            @typescript-eslint/no-unused-vars
+   24:29  warning  'CompanyTrackingServiceType' is defined but never used                                                               @typescript-eslint/no-unused-vars
+   25:19  warning  'GmailServiceType' is defined but never used                                                                         @typescript-eslint/no-unused-vars
+   26:23  warning  'AnalyticsServiceType' is defined but never used                                                                     @typescript-eslint/no-unused-vars
+  239:11  error    Use "@ts-expect-error" instead of "@ts-ignore", as "@ts-ignore" will do nothing if the following line is error-free  @typescript-eslint/ban-ts-comment
+  241:11  error    Use "@ts-expect-error" instead of "@ts-ignore", as "@ts-ignore" will do nothing if the following line is error-free  @typescript-eslint/ban-ts-comment
+  245:11  error    Use "@ts-expect-error" instead of "@ts-ignore", as "@ts-ignore" will do nothing if the following line is error-free  @typescript-eslint/ban-ts-comment
+  247:11  error    Use "@ts-expect-error" instead of "@ts-ignore", as "@ts-ignore" will do nothing if the following line is error-free  @typescript-eslint/ban-ts-comment
+  251:11  error    Use "@ts-expect-error" instead of "@ts-ignore", as "@ts-ignore" will do nothing if the following line is error-free  @typescript-eslint/ban-ts-comment
+
+/Users/olivier/Projects/PersonalFlow/src/electron/windowManager.ts
+  6:16  warning  'dirname' is defined but never used        @typescript-eslint/no-unused-vars
+  8:10  warning  'fileURLToPath' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/main.ts
+    5:39  warning  'IpcMain' is defined but never used                                        @typescript-eslint/no-unused-vars
+    6:8   warning  'path' is defined but never used                                           @typescript-eslint/no-unused-vars
+   15:3   warning  'getMainWindow' is defined but never used                                  @typescript-eslint/no-unused-vars
+   16:3   warning  'closeAllWindows' is defined but never used                                @typescript-eslint/no-unused-vars
+   22:3   warning  'sendProgressUpdate' is defined but never used                             @typescript-eslint/no-unused-vars
+   54:5   warning  Unexpected console statement                                               no-console
+   74:48  warning  'promise' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  247:30  warning  'event' is defined but never used. Allowed unused args must match /^_/u    @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/main/db/MainDatabaseService.ts
+  1:10  warning  'logError' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/main/index.ts
+    5:39  warning  'IpcMain' is defined but never used                                        @typescript-eslint/no-unused-vars
+    7:8   warning  'path' is defined but never used                                           @typescript-eslint/no-unused-vars
+   16:3   warning  'closeAllWindows' is defined but never used                                @typescript-eslint/no-unused-vars
+   21:3   warning  'sendProgressUpdate' is defined but never used                             @typescript-eslint/no-unused-vars
+   92:48  warning  'promise' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  222:30  warning  'event' is defined but never used. Allowed unused args must match /^_/u    @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/main/ipc/handlers.ts
+  26:3  warning  'mainWindow' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/main/preload.ts
+    5:11  warning  'ContactAPI' is defined but never used       @typescript-eslint/no-unused-vars
+   13:11  warning  'NotesAPI' is defined but never used         @typescript-eslint/no-unused-vars
+   18:11  warning  'RemindersAPI' is defined but never used     @typescript-eslint/no-unused-vars
+   25:11  warning  'OrganizationAPI' is defined but never used  @typescript-eslint/no-unused-vars
+   33:11  warning  'AIAPI' is defined but never used            @typescript-eslint/no-unused-vars
+   44:11  warning  'SettingsAPI' is defined but never used      @typescript-eslint/no-unused-vars
+   49:11  warning  'SyncAPI' is defined but never used          @typescript-eslint/no-unused-vars
+   54:11  warning  'UserAPI' is defined but never used          @typescript-eslint/no-unused-vars
+   64:11  warning  'UtilityAPI' is defined but never used       @typescript-eslint/no-unused-vars
+   68:11  warning  'EventAPI' is defined but never used         @typescript-eslint/no-unused-vars
+   75:11  warning  'AppInfoAPI' is defined but never used       @typescript-eslint/no-unused-vars
+   81:11  warning  'MigrationAPI' is defined but never used     @typescript-eslint/no-unused-vars
+   90:11  warning  'LogAPI' is defined but never used           @typescript-eslint/no-unused-vars
+   95:11  warning  'LinkedInAPI' is defined but never used      @typescript-eslint/no-unused-vars
+  130:11  warning  'InvokeAPI' is defined but never used        @typescript-eslint/no-unused-vars
+  135:11  warning  'AnalyticsAPI' is defined but never used     @typescript-eslint/no-unused-vars
+  189:5   warning  Unexpected console statement                 no-console
+  210:5   warning  Unexpected console statement                 no-console
+
+/Users/olivier/Projects/PersonalFlow/src/main/services/gmailService.ts
+  200:21  warning  'saved_at' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  200:31  warning  'version' is assigned a value but never used   @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/preload.ts
+    7:7   warning  '_console' is assigned a value but never used  @typescript-eslint/no-unused-vars
+   13:3   warning  Unexpected console statement                   no-console
+   37:14  warning  'e' is defined but never used                  @typescript-eslint/no-unused-vars
+   47:3   warning  Unexpected console statement                   no-console
+   60:10  warning  'e' is defined but never used                  @typescript-eslint/no-unused-vars
+  210:7   warning  Unexpected console statement                   no-console
+  213:11  warning  Unexpected console statement                   no-console
+  215:11  warning  Unexpected console statement                   no-console
+  218:15  warning  Unexpected console statement                   no-console
+  223:7   warning  Unexpected console statement                   no-console
+  232:7   warning  Unexpected console statement                   no-console
+  238:7   warning  Unexpected console statement                   no-console
+  264:7   warning  Unexpected console statement                   no-console
+  267:11  warning  Unexpected console statement                   no-console
+  268:11  warning  Unexpected console statement                   no-console
+  272:7   warning  Unexpected console statement                   no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/components/LinkedInDebugInterface.tsx
+    3:24  warning  'Pause' is defined but never used        @typescript-eslint/no-unused-vars
+    3:31  warning  'SkipForward' is defined but never used  @typescript-eslint/no-unused-vars
+  160:7   warning  Unexpected console statement             no-console
+  177:7   warning  Unexpected console statement             no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/services/FrontendLogger.ts
+   26:11  warning  'LoggerAPI' is defined but never used  @typescript-eslint/no-unused-vars
+  193:29  warning  Unexpected console statement           no-console
+  193:47  warning  Unexpected console statement           no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/App.tsx
+    2:25  warning  'Navigate' is defined but never used                                                                           @typescript-eslint/no-unused-vars
+    3:10  warning  'ipcRenderer' is defined but never used                                                                        @typescript-eslint/no-unused-vars
+    4:10  warning  'Toaster' is defined but never used                                                                            @typescript-eslint/no-unused-vars
+   21:8   warning  'Tasks' is defined but never used                                                                              @typescript-eslint/no-unused-vars
+   22:8   warning  'Timeline' is defined but never used                                                                           @typescript-eslint/no-unused-vars
+   23:8   warning  'Reports' is defined but never used                                                                            @typescript-eslint/no-unused-vars
+   64:17  warning  'propSetThemeMode' is defined but never used. Allowed unused args must match /^_/u                             @typescript-eslint/no-unused-vars
+   79:24  warning  'setSelectedData' is assigned a value but never used                                                           @typescript-eslint/no-unused-vars
+  105:9   warning  'toggleDrawer' is assigned a value but never used                                                              @typescript-eslint/no-unused-vars
+  145:7   warning  Unexpected console statement                                                                                   no-console
+  146:7   warning  Unexpected console statement                                                                                   no-console
+  153:9   warning  Unexpected console statement                                                                                   no-console
+  167:7   warning  Unexpected console statement                                                                                   no-console
+  169:7   warning  Unexpected console statement                                                                                   no-console
+  181:7   warning  Unexpected console statement                                                                                   no-console
+  238:6   warning  React Hook useEffect has a missing dependency: 'applyTheme'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/Main.tsx
+  25:5  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AIAgents.tsx
+  80:11  warning  Unexpected console statement  no-console
+  83:9   warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx
+   41:9  warning  Unexpected console statement                                                                                                    no-console
+   58:7  warning  Unexpected console statement                                                                                                    no-console
+  127:6  warning  React Hook React.useEffect has a missing dependency: 'config.availableModes'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AIAssistant/AIContextualChat.tsx
+   2:57  warning  'Calendar' is defined but never used                                                                                                                                     @typescript-eslint/no-unused-vars
+  89:6   warning  React Hook React.useEffect has missing dependencies: 'getWelcomeMessage', 'messages.length', and 'suggestedQueries'. Either include them or remove the dependency array  react-hooks/exhaustive-deps
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AIAssistant/AIProcessingDashboard.tsx
+    9:3   warning  'Calendar' is defined but never used                                     @typescript-eslint/no-unused-vars
+  177:37  warning  'index' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AIAssistant/ResizeHandle.tsx
+  60:6  warning  React Hook useEffect has a missing dependency: 'handleMouseMove'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AboutModal.tsx
+    2:10  warning  'Info' is defined but never used  @typescript-eslint/no-unused-vars
+   45:7   warning  Unexpected console statement      no-console
+   90:7   warning  Unexpected console statement      no-console
+  135:7   warning  Unexpected console statement      no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AddContactModal.tsx
+  2:13  warning  'PlusCircle' is defined but never used  @typescript-eslint/no-unused-vars
+  2:25  warning  'Trash2' is defined but never used      @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/AnalyticsSettings.tsx
+   28:7   warning  Unexpected console statement                                     no-console
+  114:52  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CommunicationTracker.tsx
+    7:3   warning  'Calendar' is defined but never used                                                                                      @typescript-eslint/no-unused-vars
+    8:3   warning  'Send' is defined but never used                                                                                          @typescript-eslint/no-unused-vars
+    9:3   warning  'Inbox' is defined but never used                                                                                         @typescript-eslint/no-unused-vars
+   10:3   warning  'Clock' is defined but never used                                                                                         @typescript-eslint/no-unused-vars
+   11:3   warning  'TrendingUp' is defined but never used                                                                                    @typescript-eslint/no-unused-vars
+   12:3   warning  'TrendingDown' is defined but never used                                                                                  @typescript-eslint/no-unused-vars
+   15:3   warning  'Filter' is defined but never used                                                                                        @typescript-eslint/no-unused-vars
+   16:3   warning  'Search' is defined but never used                                                                                        @typescript-eslint/no-unused-vars
+   20:3   warning  'CheckCircle' is defined but never used                                                                                   @typescript-eslint/no-unused-vars
+   21:3   warning  'Timer' is defined but never used                                                                                         @typescript-eslint/no-unused-vars
+   22:3   warning  'BarChart3' is defined but never used                                                                                     @typescript-eslint/no-unused-vars
+   23:3   warning  'PieChart' is defined but never used                                                                                      @typescript-eslint/no-unused-vars
+   25:3   warning  'Target' is defined but never used                                                                                        @typescript-eslint/no-unused-vars
+   26:3   warning  'Zap' is defined but never used                                                                                           @typescript-eslint/no-unused-vars
+   27:3   warning  'Eye' is defined but never used                                                                                           @typescript-eslint/no-unused-vars
+   29:3   warning  'Flag' is defined but never used                                                                                          @typescript-eslint/no-unused-vars
+   35:10  warning  'Input' is defined but never used                                                                                         @typescript-eslint/no-unused-vars
+   39:10  warning  'Progress' is defined but never used                                                                                      @typescript-eslint/no-unused-vars
+   40:10  warning  'DateRangePicker' is defined but never used                                                                               @typescript-eslint/no-unused-vars
+   71:11  warning  'CommunicationStats' is defined but never used                                                                            @typescript-eslint/no-unused-vars
+   85:11  warning  'CommunicationInsight' is defined but never used                                                                          @typescript-eslint/no-unused-vars
+  157:6   warning  React Hook useEffect has a missing dependency: 'loadCommunicationData'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  167:9   warning  'insights' is assigned a value but never used                                                                             @typescript-eslint/no-unused-vars
+  180:7   warning  Unexpected console statement                                                                                              no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CompaniesTable.tsx
+    1:27  warning  'useEffect' is defined but never used             @typescript-eslint/no-unused-vars
+   67:5   warning  Unexpected console statement                      no-console
+   84:5   warning  Unexpected console statement                      no-console
+  223:9   warning  'getInitials' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  252:7   warning  Unexpected console statement                      no-console
+  451:25  warning  Unexpected console statement                      no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CompanyAnalyticsDashboard.tsx
+    4:3   warning  'TrendingUp' is defined but never used                                                                            @typescript-eslint/no-unused-vars
+    5:3   warning  'Users' is defined but never used                                                                                 @typescript-eslint/no-unused-vars
+    7:3   warning  'DollarSign' is defined but never used                                                                            @typescript-eslint/no-unused-vars
+   10:3   warning  'Zap' is defined but never used                                                                                   @typescript-eslint/no-unused-vars
+   11:3   warning  'PieChart' is defined but never used                                                                              @typescript-eslint/no-unused-vars
+   13:3   warning  'Globe' is defined but never used                                                                                 @typescript-eslint/no-unused-vars
+   14:3   warning  'Building2' is defined but never used                                                                             @typescript-eslint/no-unused-vars
+   22:3   warning  'Filter' is defined but never used                                                                                @typescript-eslint/no-unused-vars
+   31:10  warning  'Progress' is defined but never used                                                                              @typescript-eslint/no-unused-vars
+  112:3   warning  'entityId' is defined but never used. Allowed unused args must match /^_/u                                        @typescript-eslint/no-unused-vars
+  153:6   warning  React Hook useEffect has a missing dependency: 'loadAnalytics'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  176:7   warning  Unexpected console statement                                                                                      no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CompanyEnhancementModal.tsx
+  79:19  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CompanyInsightsPanel.tsx
+   81:6   warning  React Hook useEffect has a missing dependency: 'generateInsights'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  106:16  warning  'aiError' is defined but never used                                                                                  @typescript-eslint/no-unused-vars
+  107:9   warning  Unexpected console statement                                                                                         no-console
+  125:7   warning  Unexpected console statement                                                                                         no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CompanyTracking/CompanyDetail.tsx
+  8:63  warning  'company' is defined but never used. Allowed unused args must match /^_/u    @typescript-eslint/no-unused-vars
+  8:72  warning  'employees' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CompanyTracking/EmployeesList.tsx
+  7:63  warning  'employees' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/CompanyTrackingInterface.tsx
+   42:27  warning  'tCommon' is assigned a value but never used                                                                  @typescript-eslint/no-unused-vars
+   60:6   warning  React Hook useEffect has a missing dependency: 'loadStats'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+   69:7   warning  Unexpected console statement                                                                                  no-console
+   83:7   warning  Unexpected console statement                                                                                  no-console
+  117:7   warning  Unexpected console statement                                                                                  no-console
+  140:7   warning  Unexpected console statement                                                                                  no-console
+  146:9   warning  'handleTrackByDomain' is assigned a value but never used                                                      @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactEnhancement/ContactEnhancementSidebar.tsx
+    2:10  warning  'X' is defined but never used                                                                                                                                                                                                                 @typescript-eslint/no-unused-vars
+    2:13  warning  'RefreshCw' is defined but never used                                                                                                                                                                                                         @typescript-eslint/no-unused-vars
+    2:24  warning  'Loader2' is defined but never used                                                                                                                                                                                                           @typescript-eslint/no-unused-vars
+    2:33  warning  'CheckCircle' is defined but never used                                                                                                                                                                                                       @typescript-eslint/no-unused-vars
+    2:46  warning  'AlertCircle' is defined but never used                                                                                                                                                                                                       @typescript-eslint/no-unused-vars
+    2:59  warning  'User' is defined but never used                                                                                                                                                                                                              @typescript-eslint/no-unused-vars
+    2:65  warning  'Building2' is defined but never used                                                                                                                                                                                                         @typescript-eslint/no-unused-vars
+    2:76  warning  'Info' is defined but never used                                                                                                                                                                                                              @typescript-eslint/no-unused-vars
+    3:10  warning  'Contact' is defined but never used                                                                                                                                                                                                           @typescript-eslint/no-unused-vars
+  112:7   warning  Unexpected console statement                                                                                                                                                                                                                  no-console
+  117:6   warning  React Hook useCallback has a missing dependency: 'refreshDebugInfo'. Either include it or remove the dependency array. Outer scope values like 'contactName' aren't valid dependencies because mutating them doesn't re-render the component  react-hooks/exhaustive-deps
+  127:7   warning  Unexpected console statement                                                                                                                                                                                                                  no-console
+  148:7   warning  Unexpected console statement                                                                                                                                                                                                                  no-console
+  176:7   warning  Unexpected console statement                                                                                                                                                                                                                  no-console
+  181:6   warning  React Hook useCallback has an unnecessary dependency: 'contactName'. Either exclude it or remove the dependency array. Outer scope values like 'contactName' aren't valid dependencies because mutating them doesn't re-render the component  react-hooks/exhaustive-deps
+  230:6   warning  React Hook useCallback has a missing dependency: 'contact'. Either include it or remove the dependency array                                                                                                                                  react-hooks/exhaustive-deps
+  232:9   warning  'handleManualEnhancement' is assigned a value but never used                                                                                                                                                                                  @typescript-eslint/no-unused-vars
+  256:6   warning  React Hook useCallback has a missing dependency: 'contact'. Either include it or remove the dependency array                                                                                                                                  react-hooks/exhaustive-deps
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactEnhancement/EnhancedEnhancementSidebar.tsx
+    4:10  warning  'ChangeHighlighter' is defined but never used                                           @typescript-eslint/no-unused-vars
+    8:19  warning  'Eye' is defined but never used                                                         @typescript-eslint/no-unused-vars
+    8:24  warning  'EyeOff' is defined but never used                                                      @typescript-eslint/no-unused-vars
+    8:48  warning  'RefreshCw' is defined but never used                                                   @typescript-eslint/no-unused-vars
+   81:3   warning  'currentStep' is assigned a value but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+   82:3   warning  'progress' is assigned a value but never used. Allowed unused args must match /^_/u     @typescript-eslint/no-unused-vars
+   90:3   warning  'autoEnhance' is assigned a value but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  104:10  warning  'browserVisible' is assigned a value but never used                                     @typescript-eslint/no-unused-vars
+  149:7   warning  Unexpected console statement                                                            no-console
+  164:7   warning  Unexpected console statement                                                            no-console
+  174:7   warning  Unexpected console statement                                                            no-console
+  226:7   warning  Unexpected console statement                                                            no-console
+  247:7   warning  Unexpected console statement                                                            no-console
+  264:7   warning  Unexpected console statement                                                            no-console
+  288:7   warning  Unexpected console statement                                                            no-console
+  304:7   warning  Unexpected console statement                                                            no-console
+  316:9   warning  'getNestedValue' is assigned a value but never used                                     @typescript-eslint/no-unused-vars
+  403:7   warning  Unexpected console statement                                                            no-console
+  405:7   warning  Unexpected console statement                                                            no-console
+  412:7   warning  Unexpected console statement                                                            no-console
+  414:7   warning  Unexpected console statement                                                            no-console
+  422:7   warning  Unexpected console statement                                                            no-console
+  447:7   warning  Unexpected console statement                                                            no-console
+  449:7   warning  Unexpected console statement                                                            no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactEnhancement/EnhancementModal.tsx
+  11:84  warning  'contact' is defined but never used. Allowed unused args must match /^_/u            @typescript-eslint/no-unused-vars
+  11:93  warning  'enhancementResult' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactEnhancement/EnhancementSidebar.tsx
+    4:10  warning  'ChangeHighlighter' is defined but never used                          @typescript-eslint/no-unused-vars
+  110:5   error    Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+  121:5   error    Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+  157:5   error    Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactEnhancement/EnhancementSidebarPortal.tsx
+  9:10  warning  'ChangeHighlighter' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactEnhancement/IntegratedEnhancementSidebar.tsx
+   10:10  warning  'ConfidenceIndicator' is defined but never used                        @typescript-eslint/no-unused-vars
+  110:5   error    Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+  120:5   error    Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+  144:5   error    Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactForm.tsx
+  17:9  warning  'handleChange' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactList.tsx
+   3:10  warning  'FaSearch' is defined but never used                                               @typescript-eslint/no-unused-vars
+   3:20  warning  'FaPlus' is defined but never used                                                 @typescript-eslint/no-unused-vars
+   4:10  warning  'Contact' is defined but never used                                                @typescript-eslint/no-unused-vars
+  10:3   warning  'onCreateContact' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  13:10  warning  'searchQuery' is assigned a value but never used                                   @typescript-eslint/no-unused-vars
+  13:23  warning  'setSearchQuery' is assigned a value but never used                                @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ContactsModal.tsx
+  18:10  warning  'Badge' is defined but never used                                                                                @typescript-eslint/no-unused-vars
+  59:6   warning  React Hook useEffect has a missing dependency: 'loadContacts'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  70:7   warning  Unexpected console statement                                                                                     no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/Drawer/ContextualDrawer.tsx
+   40:9   warning  Unexpected console statement                                                  no-console
+  223:9   warning  Unexpected console statement                                                  no-console
+  262:79  warning  'entityId' is defined but never used. Allowed unused args must match /^_/u    @typescript-eslint/no-unused-vars
+  262:89  warning  'entityType' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/EditContactForm.tsx
+  17:9  warning  'handleChange' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/EditContactModal.tsx
+   2:13  warning  'PlusCircle' is defined but never used                   @typescript-eslint/no-unused-vars
+   2:25  warning  'Trash2' is defined but never used                       @typescript-eslint/no-unused-vars
+  18:6   warning  'LegacyEditContactModalProps' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/EngagementMetrics.tsx
+    2:58  warning  'Clock' is defined but never used                                            @typescript-eslint/no-unused-vars
+   37:3   warning  'timeRange' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  102:3   warning  'companyId' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/EnhancedCompanyDetailView.tsx
+  155:6   warning  React Hook useEffect has missing dependencies: 'generateShareUrl' and 'loadCompanyDetails'. Either include them or remove the dependency array  react-hooks/exhaustive-deps
+  182:16  warning  'kgError' is defined but never used                                                                                                             @typescript-eslint/no-unused-vars
+  183:9   warning  Unexpected console statement                                                                                                                    no-console
+  193:7   warning  Unexpected console statement                                                                                                                    no-console
+  215:9   warning  Unexpected console statement                                                                                                                    no-console
+  226:5   warning  Unexpected console statement                                                                                                                    no-console
+  236:7   warning  Unexpected console statement                                                                                                                    no-console
+  240:44  warning  'enhancedData' is defined but never used. Allowed unused args must match /^_/u                                                                  @typescript-eslint/no-unused-vars
+  794:25  warning  Unexpected console statement                                                                                                                    no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/GmailIntegration.tsx
+   10:5   warning  Unexpected console statement                                                                                              no-console
+   49:6   warning  React Hook useEffect has a missing dependency: 'checkConnectionStatus'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+   63:7   warning  Unexpected console statement                                                                                              no-console
+   90:7   warning  Unexpected console statement                                                                                              no-console
+  110:9   warning  Unexpected console statement                                                                                              no-console
+  149:11  warning  Unexpected console statement                                                                                              no-console
+  150:11  warning  Unexpected console statement                                                                                              no-console
+  151:11  warning  Unexpected console statement                                                                                              no-console
+  152:11  warning  Unexpected console statement                                                                                              no-console
+  154:13  warning  Unexpected console statement                                                                                              no-console
+  156:11  warning  Unexpected console statement                                                                                              no-console
+  166:7   warning  Unexpected console statement                                                                                              no-console
+  213:7   warning  Unexpected console statement                                                                                              no-console
+  231:7   warning  Unexpected console statement                                                                                              no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/Header.tsx
+   1:17  warning  'FC' is defined but never used                                                    @typescript-eslint/no-unused-vars
+   2:10  warning  'Link' is defined but never used                                                  @typescript-eslint/no-unused-vars
+   3:10  warning  'FaMoon' is defined but never used                                                @typescript-eslint/no-unused-vars
+   3:18  warning  'FaSun' is defined but never used                                                 @typescript-eslint/no-unused-vars
+   3:25  warning  'FaBars' is defined but never used                                                @typescript-eslint/no-unused-vars
+   3:33  warning  'FaSync' is defined but never used                                                @typescript-eslint/no-unused-vars
+   3:41  warning  'FaPlus' is defined but never used                                                @typescript-eslint/no-unused-vars
+  10:3   warning  'darkMode' is defined but never used. Allowed unused args must match /^_/u        @typescript-eslint/no-unused-vars
+  11:3   warning  'toggleDarkMode' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  16:9   warning  'handleNewEntityClick' is assigned a value but never used                         @typescript-eslint/no-unused-vars
+  24:7   warning  Unexpected console statement                                                      no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/LinkedInCredentialsForm.tsx
+   51:6   warning  React Hook useEffect has a missing dependency: 'form'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+   78:14  warning  'error' is defined but never used                                                                        @typescript-eslint/no-unused-vars
+  109:14  warning  'error' is defined but never used                                                                        @typescript-eslint/no-unused-vars
+  130:14  warning  'error' is defined but never used                                                                        @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/LinkedInCredentialsModal.tsx
+    3:25  warning  'Check' is defined but never used                               @typescript-eslint/no-unused-vars
+    5:10  warning  'Button' is defined but never used                              @typescript-eslint/no-unused-vars
+    6:15  warning  'ElectronAPI' is defined but never used                         @typescript-eslint/no-unused-vars
+   19:10  warning  'show2FAInfo' is assigned a value but never used                @typescript-eslint/no-unused-vars
+   20:10  warning  'validationErrors' is assigned a value but only used as a type  @typescript-eslint/no-unused-vars
+   67:7   warning  Unexpected console statement                                    no-console
+  149:7   warning  Unexpected console statement                                    no-console
+  158:9   warning  'handleValidateLogin' is assigned a value but never used        @typescript-eslint/no-unused-vars
+  177:7   warning  Unexpected console statement                                    no-console
+  201:7   warning  Unexpected console statement                                    no-console
+  213:9   warning  'getStatusColor' is assigned a value but never used             @typescript-eslint/no-unused-vars
+  220:9   warning  'getStatusText' is assigned a value but never used              @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/MetricsPanel.tsx
+  1:17  warning  'FC' is defined but never used               @typescript-eslint/no-unused-vars
+  3:10  warning  'FaUsers' is defined but never used          @typescript-eslint/no-unused-vars
+  3:19  warning  'FaBuilding' is defined but never used       @typescript-eslint/no-unused-vars
+  3:31  warning  'FaCalendarCheck' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/Migration/MigrationManager.tsx
+  4:11  warning  'Migration' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/NetworkAnalytics.tsx
+   19:11  warning  'NetworkConnection' is defined but never used                                @typescript-eslint/no-unused-vars
+  162:3   warning  'companyId' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  413:37  warning  'index' is defined but never used. Allowed unused args must match /^_/u      @typescript-eslint/no-unused-vars
+  482:22  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`              react/no-unescaped-entities
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/OrganizationDetail.tsx
+  16:10  warning  'Organization' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/OrganizationForm.tsx
+  1:27  warning  'useEffect' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/OrganizationList.tsx
+   2:10  warning  'Link' is defined but never used                                                      @typescript-eslint/no-unused-vars
+   4:3   warning  'FaSearch' is defined but never used                                                  @typescript-eslint/no-unused-vars
+   5:3   warning  'FaSort' is defined but never used                                                    @typescript-eslint/no-unused-vars
+   6:3   warning  'FaSortUp' is defined but never used                                                  @typescript-eslint/no-unused-vars
+   7:3   warning  'FaSortDown' is defined but never used                                                @typescript-eslint/no-unused-vars
+   8:3   warning  'FaEdit' is defined but never used                                                    @typescript-eslint/no-unused-vars
+   9:3   warning  'FaTrash' is defined but never used                                                   @typescript-eslint/no-unused-vars
+  21:3   warning  'isLoading' is assigned a value but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/RelationshipGraph/EnhancedGraphView.tsx
+  189:9   warning  Unexpected console statement  no-console
+  194:11  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/RelationshipGraph/GraphView.tsx
+  79:11  warning  'fetchGraphData' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/RelationshipGraph/RelationshipGraph.tsx
+  238:19  warning  'distance' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ReminderList.tsx
+  26:9   warning  'formatDate' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  56:17  warning  'status' is assigned a value but never used      @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/SidePanel/ContactDetailsSidebar.tsx
+  1:17  warning  'useEffect' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/SidePanel/ContactEnhancementSidebar.tsx
+   18:3   warning  'Activity' is defined but never used  @typescript-eslint/no-unused-vars
+   79:7   warning  Unexpected console statement          no-console
+  115:7   warning  Unexpected console statement          no-console
+  137:7   warning  Unexpected console statement          no-console
+  141:9   warning  Unexpected console statement          no-console
+  158:11  warning  Unexpected console statement          no-console
+  163:11  warning  Unexpected console statement          no-console
+  171:7   warning  Unexpected console statement          no-console
+  198:7   warning  Unexpected console statement          no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/Toolbar/Toolbar.tsx
+   1:17  warning  'useState' is defined but never used                                                 @typescript-eslint/no-unused-vars
+   1:27  warning  'useRef' is defined but never used                                                   @typescript-eslint/no-unused-vars
+   9:3   warning  'Building' is defined but never used                                                 @typescript-eslint/no-unused-vars
+  14:3   warning  'User' is defined but never used                                                     @typescript-eslint/no-unused-vars
+  15:3   warning  'LogOut' is defined but never used                                                   @typescript-eslint/no-unused-vars
+  17:3   warning  'ChevronRight' is defined but never used                                             @typescript-eslint/no-unused-vars
+  21:10  warning  'Link' is defined but never used                                                     @typescript-eslint/no-unused-vars
+  24:10  warning  'Avatar' is defined but never used                                                   @typescript-eslint/no-unused-vars
+  24:18  warning  'AvatarFallback' is defined but never used                                           @typescript-eslint/no-unused-vars
+  30:3   warning  'DropdownMenuSeparator' is defined but never used                                    @typescript-eslint/no-unused-vars
+  58:3   warning  'darkMode' is defined but never used. Allowed unused args must match /^_/u           @typescript-eslint/no-unused-vars
+  61:3   warning  'onToggleSidebar' is defined but never used. Allowed unused args must match /^_/u    @typescript-eslint/no-unused-vars
+  62:3   warning  'username' is assigned a value but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  63:3   warning  'avatar' is defined but never used. Allowed unused args must match /^_/u             @typescript-eslint/no-unused-vars
+  67:3   warning  'onProfileClick' is defined but never used. Allowed unused args must match /^_/u     @typescript-eslint/no-unused-vars
+  68:3   warning  'onLogoutClick' is defined but never used. Allowed unused args must match /^_/u      @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/UpdateNotification.tsx
+  64:7  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ui/DataTable.tsx
+  24:10  warning  'Input' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ui/TableShared.tsx
+  24:3  warning  'DropdownMenuSeparator' is defined but never used  @typescript-eslint/no-unused-vars
+  25:3  warning  'DropdownMenuLabel' is defined but never used      @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ui/popover.tsx
+  107:6  warning  React Hook useEffect has a missing dependency: 'triggerRef'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ui/resizable-drawer/ResizableDrawer.tsx
+  15:3  warning  'onClose' is defined but never used. Allowed unused args must match /^_/u                                           @typescript-eslint/no-unused-vars
+  73:6  warning  React Hook useEffect has a missing dependency: 'handleMouseMove'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/components/ui/textarea.tsx
+  4:11  error  An interface declaring no members is equivalent to its supertype  @typescript-eslint/no-empty-object-type
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/hooks/useAnalytics.ts
+  2:44  warning  'trackError' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/hooks/useTranslation.ts
+  33:9  warning  'isRTL' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/i18n/index.ts
+   79:5  warning  Unexpected console statement  no-console
+  102:5  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/ContactDetail.tsx
+   16:3   warning  'Linkedin' is defined but never used       @typescript-eslint/no-unused-vars
+   20:15  warning  'ServiceResult' is defined but never used  @typescript-eslint/no-unused-vars
+   34:15  warning  'NotesAPI' is defined but never used       @typescript-eslint/no-unused-vars
+   74:9   warning  Unexpected console statement               no-console
+   76:9   warning  Unexpected console statement               no-console
+   77:9   warning  Unexpected console statement               no-console
+   85:11  warning  Unexpected console statement               no-console
+   91:13  warning  Unexpected console statement               no-console
+   93:13  warning  Unexpected console statement               no-console
+   99:11  warning  Unexpected console statement               no-console
+  101:11  warning  Unexpected console statement               no-console
+  105:9   warning  Unexpected console statement               no-console
+  106:9   warning  Unexpected console statement               no-console
+  109:11  warning  Unexpected console statement               no-console
+  115:9   warning  Unexpected console statement               no-console
+  118:9   warning  Unexpected console statement               no-console
+  123:11  warning  Unexpected console statement               no-console
+  127:9   warning  Unexpected console statement               no-console
+  128:9   warning  Unexpected console statement               no-console
+  139:9   warning  Unexpected console statement               no-console
+  172:9   warning  Unexpected console statement               no-console
+  186:7   warning  Unexpected console statement               no-console
+  199:7   warning  Unexpected console statement               no-console
+  202:7   warning  Unexpected console statement               no-console
+  237:7   warning  Unexpected console statement               no-console
+  238:7   warning  Unexpected console statement               no-console
+  239:7   warning  Unexpected console statement               no-console
+  243:7   warning  Unexpected console statement               no-console
+  247:9   warning  Unexpected console statement               no-console
+  259:7   warning  Unexpected console statement               no-console
+  262:7   warning  Unexpected console statement               no-console
+  271:7   warning  Unexpected console statement               no-console
+  311:9   warning  Unexpected console statement               no-console
+  327:7   warning  Unexpected console statement               no-console
+  379:11  warning  Unexpected console statement               no-console
+  383:9   warning  Unexpected console statement               no-console
+  387:7   warning  Unexpected console statement               no-console
+  456:17  warning  Unexpected console statement               no-console
+  484:17  warning  Unexpected console statement               no-console
+  686:11  warning  Unexpected console statement               no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/Contacts.tsx
+    2:10  warning  'useNavigate' is defined but never used                 @typescript-eslint/no-unused-vars
+    3:19  warning  'ContactUpdateResponse' is defined but never used       @typescript-eslint/no-unused-vars
+   23:11  warning  'ContactsApiResponse' is defined but never used         @typescript-eslint/no-unused-vars
+   35:22  warning  'setSearchTerm' is assigned a value but never used      @typescript-eslint/no-unused-vars
+   37:22  warning  'setSubmitting' is assigned a value but never used      @typescript-eslint/no-unused-vars
+   39:11  warning  'trackFeatureUsage' is assigned a value but never used  @typescript-eslint/no-unused-vars
+   39:30  warning  'trackClick' is assigned a value but never used         @typescript-eslint/no-unused-vars
+  146:32  warning  Unexpected console statement                            no-console
+  153:32  warning  Unexpected console statement                            no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/Dashboard.tsx
+   3:38  warning  'FaEnvelope' is defined but never used           @typescript-eslint/no-unused-vars
+   4:19  warning  'Organization' is defined but never used         @typescript-eslint/no-unused-vars
+  12:11  warning  'ReminderApiResponse' is defined but never used  @typescript-eslint/no-unused-vars
+  52:13  warning  Unexpected console statement                     no-console
+  80:11  warning  Unexpected console statement                     no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/EditContact.tsx
+  29:11  warning  Unexpected console statement  no-console
+  33:9   warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/NewContact.tsx
+  17:14  warning  'err' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/Organizations.tsx
+   2:10  warning  'useNavigate' is defined but never used  @typescript-eslint/no-unused-vars
+  46:7   warning  Unexpected console statement             no-console
+  60:7   warning  Unexpected console statement             no-console
+  68:9   warning  Unexpected console statement             no-console
+  74:7   warning  Unexpected console statement             no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/Reminders.tsx
+  29:11  warning  Unexpected console statement  no-console
+  32:9   warning  Unexpected console statement  no-console
+  44:7   warning  Unexpected console statement  no-console
+  52:7   warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/Reports.tsx
+  105:7   warning  Unexpected console statement  no-console
+  126:11  warning  Unexpected console statement  no-console
+  130:7   warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/pages/Settings.tsx
+    1:17   warning  'FC' is defined but never used                                   @typescript-eslint/no-unused-vars
+    2:10   warning  'Link' is defined but never used                                 @typescript-eslint/no-unused-vars
+   31:10   warning  'Checkbox' is defined but never used                             @typescript-eslint/no-unused-vars
+   42:10   warning  'SUPPORTED_LANGUAGES' is defined but never used                  @typescript-eslint/no-unused-vars
+   59:25   warning  'tCommon' is assigned a value but never used                     @typescript-eslint/no-unused-vars
+   72:9    warning  Unexpected console statement                                     no-console
+   86:11   warning  Unexpected console statement                                     no-console
+   94:11   warning  Unexpected console statement                                     no-console
+   97:9    warning  Unexpected console statement                                     no-console
+  124:13   warning  'result' is assigned a value but never used                      @typescript-eslint/no-unused-vars
+  735:101  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  841:15   warning  Unexpected console statement                                     no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/services/LinkedInEnhancementService.ts
+   34:7  warning  Unexpected console statement  no-console
+   47:7  warning  Unexpected console statement  no-console
+  107:7  warning  Unexpected console statement  no-console
+  130:7  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/test-utils/render.tsx
+  26:5  error  'React' must be in scope when using JSX  react/react-in-jsx-scope
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/types/electron.d.ts
+  2:15  warning  'ContactUpdateResponse' is defined but never used  @typescript-eslint/no-unused-vars
+  2:38  warning  'ContactCreateResponse' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/utils/ContactEnhancement.ts
+   33:7  warning  Unexpected console statement  no-console
+   46:7  warning  Unexpected console statement  no-console
+   92:7  warning  Unexpected console statement  no-console
+  136:5  warning  Unexpected console statement  no-console
+  155:5  warning  Unexpected console statement  no-console
+  228:5  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/utils/ContactSort.ts
+  47:5  warning  Unexpected console statement  no-console
+  59:5  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/utils/ThemeManager.ts
+  13:7  warning  'THEME_STORAGE_KEY' is assigned a value but never used   @typescript-eslint/no-unused-vars
+  16:7  warning  'THEME_CHANGE_EVENT' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/utils/TypeMappers.ts
+   6:5  warning  'user_id' is assigned a value but never used       @typescript-eslint/no-unused-vars
+   7:5  warning  'org_id' is assigned a value but never used        @typescript-eslint/no-unused-vars
+  29:5  warning  'full_name' is assigned a value but never used     @typescript-eslint/no-unused-vars
+  30:5  warning  'organization' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  49:5  warning  'user_id' is assigned a value but never used       @typescript-eslint/no-unused-vars
+  50:5  warning  'org_id' is assigned a value but never used        @typescript-eslint/no-unused-vars
+  51:8  warning  'rest' is assigned a value but never used          @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/renderer/src/utils/analytics.ts
+   42:7  warning  Unexpected console statement  no-console
+   57:7  warning  Unexpected console statement  no-console
+   73:7  warning  Unexpected console statement  no-console
+   85:7  warning  Unexpected console statement  no-console
+  115:7  warning  Unexpected console statement  no-console
+  131:7  warning  Unexpected console statement  no-console
+  148:7  warning  Unexpected console statement  no-console
+  163:7  warning  Unexpected console statement  no-console
+  175:7  warning  Unexpected console statement  no-console
+
+/Users/olivier/Projects/PersonalFlow/src/services/CompanyTrackingService.ts
+    4:8   warning  'DatabaseService' is defined but never used      @typescript-eslint/no-unused-vars
+  302:19  warning  'employment' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/ContactService.ts
+    3:8   warning  'path' is defined but never used                @typescript-eslint/no-unused-vars
+    5:10  warning  'app' is defined but never used                 @typescript-eslint/no-unused-vars
+   10:3   warning  'validateURL' is defined but never used         @typescript-eslint/no-unused-vars
+   12:3   warning  'validateContact' is defined but never used     @typescript-eslint/no-unused-vars
+   14:8   warning  'ValidationResult' is defined but never used    @typescript-eslint/no-unused-vars
+   18:8   warning  'DatabaseService' is defined but never used     @typescript-eslint/no-unused-vars
+  284:16  warning  'error' is defined but never used               @typescript-eslint/no-unused-vars
+  899:11  warning  'lastError' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/DatabaseService.ts
+     3:8   warning  'crypto' is defined but never used                          @typescript-eslint/no-unused-vars
+     4:8   warning  'Database' is defined but never used                        @typescript-eslint/no-unused-vars
+     5:10  warning  'fileURLToPath' is defined but never used                   @typescript-eslint/no-unused-vars
+    16:8   warning  'path' is defined but never used                            @typescript-eslint/no-unused-vars
+    18:10  warning  'writeFile' is defined but never used                       @typescript-eslint/no-unused-vars
+    18:21  warning  'readFile' is defined but never used                        @typescript-eslint/no-unused-vars
+    19:44  warning  'randomBytes' is defined but never used                     @typescript-eslint/no-unused-vars
+    22:7   warning  'ENCRYPTION_KEY_LENGTH' is assigned a value but never used  @typescript-eslint/no-unused-vars
+    41:7   warning  'dbServiceDirPath' is assigned a value but never used       @typescript-eslint/no-unused-vars
+    48:11  warning  'DbRunResult' is defined but never used                     @typescript-eslint/no-unused-vars
+   249:16  warning  'error' is defined but never used                           @typescript-eslint/no-unused-vars
+  1210:14  warning  'error' is defined but never used                           @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/EnhancedLinkedInScraperService.ts
+   58:11  warning  'ScrapingOptions' is defined but never used                                 @typescript-eslint/no-unused-vars
+  401:30  warning  'selector' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/EntityService.ts
+  259:14  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/KnowledgeGraphService.ts
+    11:24  warning  'Organization' is defined but never used                                              @typescript-eslint/no-unused-vars
+    28:3   warning  'KnowledgeExtractionResult' is defined but never used                                 @typescript-eslint/no-unused-vars
+    29:3   warning  'COMMON_RELATION_TYPES' is defined but never used                                     @typescript-eslint/no-unused-vars
+    30:3   warning  'OBSERVATION_CATEGORIES' is defined but never used                                    @typescript-eslint/no-unused-vars
+   250:13  warning  'result' is assigned a value but never used                                           @typescript-eslint/no-unused-vars
+  1524:29  warning  'entityId' is defined but never used. Allowed unused args must match /^_/u            @typescript-eslint/no-unused-vars
+  1532:47  warning  'threshold' is assigned a value but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  1598:28  warning  'contactId' is defined but never used. Allowed unused args must match /^_/u           @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/LinkedInCredentialsService.ts
+  2:10  warning  'Database' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/LinkedInScraperService.ts
+  1400:23  warning  'companyUrl' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/LinkedInScrapingDebugService.ts
+    4:10  warning  'LinkedIn2FAHelper' is defined but never used  @typescript-eslint/no-unused-vars
+  823:14  warning  'error' is defined but never used              @typescript-eslint/no-unused-vars
+  869:14  warning  'error' is defined but never used              @typescript-eslint/no-unused-vars
+  889:14  warning  'error' is defined but never used              @typescript-eslint/no-unused-vars
+  938:14  warning  'error' is defined but never used              @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/SettingsService.ts
+   24:10  warning  'error' is defined but never used       @typescript-eslint/no-unused-vars
+  294:20  warning  'parseError' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/SyncService.ts
+  539:24  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/TransformersService.ts
+  23:6   warning  'AllTasks' is defined but never used  @typescript-eslint/no-unused-vars
+  48:11  warning  'Model' is defined but never used     @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/services/secureStorage.ts
+  176:14  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+  194:14  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/types/index.ts
+  1:10  warning  'IpcRendererEvent' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/types/services.ts
+  5:39  warning  'Settings' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/utils/db-fix.ts
+  142:16  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  149:16  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/utils/dbCheckAndFix.ts
+   42:10  warning  'error' is defined but never used                       @typescript-eslint/no-unused-vars
+   53:3   warning  Unexpected console statement                            no-console
+   66:11  warning  'encryptionKeyPath' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  185:16  warning  'e' is defined but never used                           @typescript-eslint/no-unused-vars
+  192:16  warning  'e' is defined but never used                           @typescript-eslint/no-unused-vars
+  210:16  warning  'e' is defined but never used                           @typescript-eslint/no-unused-vars
+  217:16  warning  'e' is defined but never used                           @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/utils/dbHelpers.ts
+  223:12  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/utils/logger.ts
+    5:10  warning  'app' is defined but never used            @typescript-eslint/no-unused-vars
+  112:11  warning  Unexpected console statement               no-console
+  117:7   warning  Unexpected console statement               no-console
+  125:7   warning  Unexpected console statement               no-console
+  134:7   warning  Unexpected console statement               no-console
+  144:7   warning  Unexpected console statement               no-console
+  146:9   warning  Unexpected console statement               no-console
+  161:7   warning  Unexpected console statement               no-console
+  194:14  warning  'trackingError' is defined but never used  @typescript-eslint/no-unused-vars
+  209:7   warning  Unexpected console statement               no-console
+  221:7   warning  Unexpected console statement               no-console
+  232:7   warning  Unexpected console statement               no-console
+  245:7   warning  Unexpected console statement               no-console
+  247:9   warning  Unexpected console statement               no-console
+  273:7   warning  Unexpected console statement               no-console
+
+/Users/olivier/Projects/PersonalFlow/src/utils/schemaValidator.ts
+    6:10  warning  'DatabaseService' is defined but never used                                        @typescript-eslint/no-unused-vars
+  230:51  warning  'tableDefinition' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+/Users/olivier/Projects/PersonalFlow/src/utils/validation.ts
+   23:10  warning  'error' is defined but never used                                                          @typescript-eslint/no-unused-vars
+   77:9   error    Unnecessary escape character: \-                                                           no-useless-escape
+   78:3   error    Unexpected control character(s) in regular expression: \x00, \x1f                          no-control-regex
+  149:11  error    Unnecessary escape character: \"                                                           no-useless-escape
+  184:7   error    'cleaned' is never reassigned. Use 'const' instead                                         prefer-const
+  281:12  warning  'formatError' is defined but never used                                                    @typescript-eslint/no-unused-vars
+  342:12  warning  'urlError' is defined but never used                                                       @typescript-eslint/no-unused-vars
+  419:7   error    Unexpected control character(s) in regular expression: \x00, \x08, \x0b, \x0c, \x0e, \x1f  no-control-regex
+
+✖ 944 problems (22 errors, 922 warnings)
+  1 error and 0 warnings potentially fixable with the `--fix` option.
+

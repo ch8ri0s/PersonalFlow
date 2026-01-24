@@ -31,14 +31,13 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
   describe('Contact Form Validation', () => {
     it('should validate simple contact with email', () => {
       const result = validateContactFormData({
-        firstName: 'John',
-        lastName: 'Doe',
-        emails: [{ value: 'john@example.com', isPrimary: true }],
+        first_name: 'John',
+        last_name: 'Doe',
+        emails: [{ address: 'john@example.com', is_primary: true }],
       });
 
       expect(result.success).toBe(true);
       if (result.success) {
-        // Schema returns snake_case (backend format)
         expect(result.data.first_name).toBe('John');
         expect(result.data.emails).toHaveLength(1);
       }
@@ -46,11 +45,11 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
 
     it('should validate contact with multiple emails (2)', () => {
       const result = validateContactFormData({
-        firstName: 'Alice',
-        lastName: 'Multi',
+        first_name: 'Alice',
+        last_name: 'Multi',
         emails: [
-          { value: 'alice@work.com', isPrimary: true, label: 'work' },
-          { value: 'alice@personal.com', isPrimary: false, label: 'personal' },
+          { address: 'alice@work.com', is_primary: true, type: 'work' },
+          { address: 'alice@personal.com', is_primary: false, type: 'personal' },
         ],
       });
 
@@ -62,14 +61,14 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
 
     it('should validate contact with 5 emails (max)', () => {
       const result = validateContactFormData({
-        firstName: 'Max',
-        lastName: 'Emails',
+        first_name: 'Max',
+        last_name: 'Emails',
         emails: [
-          { value: 'max1@example.com', isPrimary: true },
-          { value: 'max2@example.com', isPrimary: false },
-          { value: 'max3@example.com', isPrimary: false },
-          { value: 'max4@example.com', isPrimary: false },
-          { value: 'max5@example.com', isPrimary: false },
+          { address: 'max1@example.com', is_primary: true },
+          { address: 'max2@example.com', is_primary: false },
+          { address: 'max3@example.com', is_primary: false },
+          { address: 'max4@example.com', is_primary: false },
+          { address: 'max5@example.com', is_primary: false },
         ],
       });
 
@@ -81,15 +80,15 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
 
     it('should reject contact with more than 5 emails', () => {
       const result = validateContactFormData({
-        firstName: 'Too',
-        lastName: 'Many',
+        first_name: 'Too',
+        last_name: 'Many',
         emails: [
-          { value: 'e1@example.com', isPrimary: true },
-          { value: 'e2@example.com', isPrimary: false },
-          { value: 'e3@example.com', isPrimary: false },
-          { value: 'e4@example.com', isPrimary: false },
-          { value: 'e5@example.com', isPrimary: false },
-          { value: 'e6@example.com', isPrimary: false },
+          { address: 'e1@example.com', is_primary: true },
+          { address: 'e2@example.com', is_primary: false },
+          { address: 'e3@example.com', is_primary: false },
+          { address: 'e4@example.com', is_primary: false },
+          { address: 'e5@example.com', is_primary: false },
+          { address: 'e6@example.com', is_primary: false },
         ],
       });
 
@@ -98,12 +97,12 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
 
     it('should validate contact with multiple phones', () => {
       const result = validateContactFormData({
-        firstName: 'Phone',
-        lastName: 'Test',
-        emails: [{ value: 'phone@example.com', isPrimary: true }],
+        first_name: 'Phone',
+        last_name: 'Test',
+        emails: [{ address: 'phone@example.com', is_primary: true }],
         phones: [
-          { value: '+1-555-0123', isPrimary: true, label: 'mobile' },
-          { value: '+1-555-0124', isPrimary: false, label: 'work' },
+          { number: '+1-555-0123', is_primary: true, type: 'mobile' },
+          { number: '+1-555-0124', is_primary: false, type: 'work' },
         ],
       });
 
@@ -115,9 +114,9 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
 
     it('should validate contact with company', () => {
       const result = validateContactFormData({
-        firstName: 'Corp',
-        lastName: 'Contact',
-        emails: [{ value: 'corp@example.com', isPrimary: true }],
+        first_name: 'Corp',
+        last_name: 'Contact',
+        emails: [{ address: 'corp@example.com', is_primary: true }],
         company: 'Acme Corp',
       });
 
@@ -129,15 +128,14 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
 
     it('should validate contact with LinkedIn profile ID', () => {
       const result = validateContactFormData({
-        firstName: 'LinkedIn',
-        lastName: 'User',
-        emails: [{ value: 'linkedin@example.com', isPrimary: true }],
-        linkedinUrl: 'john-doe-123',
+        first_name: 'LinkedIn',
+        last_name: 'User',
+        emails: [{ address: 'linkedin@example.com', is_primary: true }],
+        linkedin_url: 'john-doe-123',
       });
 
       expect(result.success).toBe(true);
       if (result.success) {
-        // Schema returns snake_case (backend format)
         // Validation normalizes profile IDs to full URLs automatically
         expect(result.data.linkedin_url).toContain(
           'linkedin.com/in/john-doe-123'
@@ -147,27 +145,26 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
 
     it('should validate contact with meeting IDs', () => {
       const result = validateContactFormData({
-        firstName: 'Meeting',
-        lastName: 'Contact',
-        emails: [{ value: 'meeting@example.com', isPrimary: true }],
-        meetingIds: [
-          { platform: 'zoom', value: '12345678901' }, // Valid 11-digit Zoom ID
-          { platform: 'google-meet', value: 'abc-defg-hij' },
+        first_name: 'Meeting',
+        last_name: 'Contact',
+        emails: [{ address: 'meeting@example.com', is_primary: true }],
+        meeting_ids: [
+          { platform: 'zoom', meeting_id: '12345678901' }, // Valid 11-digit Zoom ID
+          { platform: 'google-meet', meeting_id: 'abc-defg-hij' },
         ],
       });
 
       expect(result.success).toBe(true);
       if (result.success) {
-        // Schema returns snake_case (backend format)
         expect(result.data.meeting_ids).toHaveLength(2);
       }
     });
 
     it('should validate contact with tags', () => {
       const result = validateContactFormData({
-        firstName: 'Tagged',
-        lastName: 'Contact',
-        emails: [{ value: 'tagged@example.com', isPrimary: true }],
+        first_name: 'Tagged',
+        last_name: 'Contact',
+        emails: [{ address: 'tagged@example.com', is_primary: true }],
         tags: ['vip', 'customer', 'europe'],
       });
 
@@ -254,166 +251,166 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
   describe('Deduplication Scenarios', () => {
     it('should identify exact duplicate by email', () => {
       const contact1 = {
-        firstName: 'John',
-        lastName: 'Doe',
-        emails: [{ value: 'john.doe@example.com', isPrimary: true }],
+        first_name: 'John',
+        last_name: 'Doe',
+        emails: [{ address: 'john.doe@example.com', is_primary: true }],
       };
 
       const contact2 = {
-        firstName: 'John',
-        lastName: 'Doe',
-        emails: [{ value: 'john.doe@example.com', isPrimary: true }],
+        first_name: 'John',
+        last_name: 'Doe',
+        emails: [{ address: 'john.doe@example.com', is_primary: true }],
       };
 
       // This would trigger deduplication in the workflow
       // Email match + name match = high confidence duplicate
-      expect(contact1.emails[0].value).toBe(contact2.emails[0].value);
-      expect(contact1.firstName).toBe(contact2.firstName);
-      expect(contact1.lastName).toBe(contact2.lastName);
+      expect(contact1.emails[0].address).toBe(contact2.emails[0].address);
+      expect(contact1.first_name).toBe(contact2.first_name);
+      expect(contact1.last_name).toBe(contact2.last_name);
     });
 
     it('should identify duplicate by phone number', () => {
       const contact1 = {
-        firstName: 'Jane',
-        lastName: 'Smith',
-        emails: [{ value: 'jane1@example.com', isPrimary: true }],
-        phones: [{ value: '+1-555-1234', isPrimary: true }],
+        first_name: 'Jane',
+        last_name: 'Smith',
+        emails: [{ address: 'jane1@example.com', is_primary: true }],
+        phones: [{ number: '+1-555-1234', is_primary: true }],
       };
 
       const contact2 = {
-        firstName: 'Jane',
-        lastName: 'Smith',
-        emails: [{ value: 'jane2@example.com', isPrimary: true }],
-        phones: [{ value: '+1-555-1234', isPrimary: true }],
+        first_name: 'Jane',
+        last_name: 'Smith',
+        emails: [{ address: 'jane2@example.com', is_primary: true }],
+        phones: [{ number: '+1-555-1234', is_primary: true }],
       };
 
       // Same phone + similar name = likely duplicate
-      expect(contact1.phones![0].value).toBe(contact2.phones![0].value);
+      expect(contact1.phones![0].number).toBe(contact2.phones![0].number);
     });
 
     it('should identify fuzzy duplicate (typo in name)', () => {
       const contact1 = {
-        firstName: 'Roger',
-        lastName: 'Federer',
-        emails: [{ value: 'roger@tennis.com', isPrimary: true }],
+        first_name: 'Roger',
+        last_name: 'Federer',
+        emails: [{ address: 'roger@tennis.com', is_primary: true }],
       };
 
       const contact2 = {
-        firstName: 'Roger',
-        lastName: 'Fedrer', // Typo
-        emails: [{ value: 'roger@tennis.com', isPrimary: true }],
+        first_name: 'Roger',
+        last_name: 'Fedrer', // Typo
+        emails: [{ address: 'roger@tennis.com', is_primary: true }],
       };
 
       // Same email + fuzzy name match = duplicate
-      expect(contact1.emails[0].value).toBe(contact2.emails[0].value);
+      expect(contact1.emails[0].address).toBe(contact2.emails[0].address);
       // Levenshtein distance between "Federer" and "Fedrer" is 2
     });
 
     it('should NOT identify as duplicate: different person, same company', () => {
       const contact1 = {
-        firstName: 'Alice',
-        lastName: 'Johnson',
-        emails: [{ value: 'alice@acme.com', isPrimary: true }],
+        first_name: 'Alice',
+        last_name: 'Johnson',
+        emails: [{ address: 'alice@acme.com', is_primary: true }],
         company: 'Acme Corp',
       };
 
       const contact2 = {
-        firstName: 'Bob',
-        lastName: 'Smith',
-        emails: [{ value: 'bob@acme.com', isPrimary: true }],
+        first_name: 'Bob',
+        last_name: 'Smith',
+        emails: [{ address: 'bob@acme.com', is_primary: true }],
         company: 'Acme Corp',
       };
 
       // Different names + different emails = not duplicate
-      expect(contact1.firstName).not.toBe(contact2.firstName);
-      expect(contact1.emails[0].value).not.toBe(contact2.emails[0].value);
+      expect(contact1.first_name).not.toBe(contact2.first_name);
+      expect(contact1.emails[0].address).not.toBe(contact2.emails[0].address);
     });
 
     it('should NOT identify as duplicate: same name, different email/phone', () => {
       const contact1 = {
-        firstName: 'John',
-        lastName: 'Smith',
-        emails: [{ value: 'john.smith1@example.com', isPrimary: true }],
-        phones: [{ value: '+1-555-0001', isPrimary: true }],
+        first_name: 'John',
+        last_name: 'Smith',
+        emails: [{ address: 'john.smith1@example.com', is_primary: true }],
+        phones: [{ number: '+1-555-0001', is_primary: true }],
       };
 
       const contact2 = {
-        firstName: 'John',
-        lastName: 'Smith',
-        emails: [{ value: 'john.smith2@example.com', isPrimary: true }],
-        phones: [{ value: '+1-555-0002', isPrimary: true }],
+        first_name: 'John',
+        last_name: 'Smith',
+        emails: [{ address: 'john.smith2@example.com', is_primary: true }],
+        phones: [{ number: '+1-555-0002', is_primary: true }],
       };
 
       // Same name but different contact methods = likely different person
-      expect(contact1.emails[0].value).not.toBe(contact2.emails[0].value);
-      expect(contact1.phones![0].value).not.toBe(contact2.phones![0].value);
+      expect(contact1.emails[0].address).not.toBe(contact2.emails[0].address);
+      expect(contact1.phones![0].number).not.toBe(contact2.phones![0].number);
     });
 
     it('should identify duplicate with multiple emails (one matching)', () => {
       const contact1 = {
-        firstName: 'Multi',
-        lastName: 'Email',
+        first_name: 'Multi',
+        last_name: 'Email',
         emails: [
-          { value: 'multi1@example.com', isPrimary: true },
-          { value: 'multi2@example.com', isPrimary: false },
+          { address: 'multi1@example.com', is_primary: true },
+          { address: 'multi2@example.com', is_primary: false },
         ],
       };
 
       const contact2 = {
-        firstName: 'Multi',
-        lastName: 'Email',
+        first_name: 'Multi',
+        last_name: 'Email',
         emails: [
-          { value: 'multi2@example.com', isPrimary: true }, // Matches second email
-          { value: 'multi3@example.com', isPrimary: false },
+          { address: 'multi2@example.com', is_primary: true }, // Matches second email
+          { address: 'multi3@example.com', is_primary: false },
         ],
       };
 
       // Any matching email + same name = duplicate
-      const emails1 = contact1.emails.map((e) => e.value);
-      const emails2 = contact2.emails.map((e) => e.value);
+      const emails1 = contact1.emails.map((e) => e.address);
+      const emails2 = contact2.emails.map((e) => e.address);
       const hasMatchingEmail = emails1.some((e) => emails2.includes(e));
       expect(hasMatchingEmail).toBe(true);
     });
 
     it('should handle normalized phone formats for deduplication', () => {
       const contact1 = {
-        firstName: 'Phone',
-        lastName: 'Format',
-        emails: [{ value: 'phone@example.com', isPrimary: true }],
-        phones: [{ value: '+1 (555) 123-4567', isPrimary: true }],
+        first_name: 'Phone',
+        last_name: 'Format',
+        emails: [{ address: 'phone@example.com', is_primary: true }],
+        phones: [{ number: '+1 (555) 123-4567', is_primary: true }],
       };
 
       const contact2 = {
-        firstName: 'Phone',
-        lastName: 'Format',
-        emails: [{ value: 'phone@example.com', isPrimary: true }],
-        phones: [{ value: '+1-555-123-4567', isPrimary: true }], // With country code
+        first_name: 'Phone',
+        last_name: 'Format',
+        emails: [{ address: 'phone@example.com', is_primary: true }],
+        phones: [{ number: '+1-555-123-4567', is_primary: true }], // With country code
       };
 
       // Both represent the same phone number, should be deduplicated
       // Normalization removes formatting to compare
       const normalize = (phone: string) => phone.replace(/\D/g, '');
-      expect(normalize(contact1.phones![0].value)).toBe(
-        normalize(contact2.phones![0].value)
+      expect(normalize(contact1.phones![0].number)).toBe(
+        normalize(contact2.phones![0].number)
       );
     });
 
     it('should handle case-insensitive email matching', () => {
       const contact1 = {
-        firstName: 'Case',
-        lastName: 'Sensitive',
-        emails: [{ value: 'John.Doe@Example.COM', isPrimary: true }],
+        first_name: 'Case',
+        last_name: 'Sensitive',
+        emails: [{ address: 'John.Doe@Example.COM', is_primary: true }],
       };
 
       const contact2 = {
-        firstName: 'Case',
-        lastName: 'Sensitive',
-        emails: [{ value: 'john.doe@example.com', isPrimary: true }],
+        first_name: 'Case',
+        last_name: 'Sensitive',
+        emails: [{ address: 'john.doe@example.com', is_primary: true }],
       };
 
       // Email comparison should be case-insensitive
-      expect(contact1.emails[0].value.toLowerCase()).toBe(
-        contact2.emails[0].value.toLowerCase()
+      expect(contact1.emails[0].address.toLowerCase()).toBe(
+        contact2.emails[0].address.toLowerCase()
       );
     });
   });
@@ -427,9 +424,9 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
       // Default behavior: dedup is ON (skip_deduplication = false)
       const options = {
         contact_data: {
-          firstName: 'Test',
-          lastName: 'User',
-          emails: [{ value: 'test@example.com', isPrimary: true }],
+          first_name: 'Test',
+          last_name: 'User',
+          emails: [{ address: 'test@example.com', is_primary: true }],
         },
       };
 
@@ -441,9 +438,9 @@ describe('Contact Workflow - Deduplication Battle Testing', () => {
     it('should skip deduplication when flag is explicitly true', () => {
       const options = {
         contact_data: {
-          firstName: 'Test',
-          lastName: 'User',
-          emails: [{ value: 'test@example.com', isPrimary: true }],
+          first_name: 'Test',
+          last_name: 'User',
+          emails: [{ address: 'test@example.com', is_primary: true }],
         },
         skip_deduplication: true, // Advanced option
       };

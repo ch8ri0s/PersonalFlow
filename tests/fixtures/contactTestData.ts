@@ -1,10 +1,46 @@
 /**
- * Test Data Fixtures for Contact Modal Battle Testing
+ * Test Data Fixtures for Contact Validation Battle Testing
  * Generates 1000 diverse contacts for testing
+ *
+ * IMPORTANT: This module uses snake_case (backend convention) for all fields
+ * as it's testing backend validation schemas directly.
  */
 
-import type { ContactFormData } from '../../src/types/contactModal';
-import type { MultiValueField, MeetingId } from '../../src/types/contactModal';
+// Backend-compatible types using snake_case
+export interface BackendEmail {
+  address: string;
+  is_primary?: boolean;
+  type?: string;
+  is_verified?: boolean;
+}
+
+export interface BackendPhone {
+  number: string;
+  is_primary?: boolean;
+  type?: string;
+  country_code?: string;
+}
+
+export interface BackendMeetingId {
+  platform: 'zoom' | 'google-meet' | 'teams' | 'webex' | 'other';
+  meeting_id: string;
+  is_primary?: boolean;
+}
+
+export interface BackendContactFormData {
+  first_name: string;
+  last_name: string;
+  emails: BackendEmail[];
+  phones: BackendPhone[];
+  company?: string;
+  job_title?: string;
+  linkedin_url?: string;
+  meeting_ids?: BackendMeetingId[];
+  notes?: string;
+  source?: 'manual' | 'gmail' | 'linkedin' | 'import';
+  source_id?: string;
+  tags?: string[];
+}
 
 // ============================================================================
 // Sample Data Pools
@@ -510,69 +546,68 @@ function generateNotes(): string {
 // Contact Generation
 // ============================================================================
 
-export function generateSingleContact(index: number): ContactFormData {
+export function generateSingleContact(index: number): BackendContactFormData {
   const firstName = randomElement(FIRST_NAMES);
   const lastName = randomElement(LAST_NAMES);
   const company = Math.random() > 0.3 ? randomElement(COMPANIES) : undefined;
 
   // Determine email count (1-5)
   const emailCount = [1, 1, 1, 1, 1, 2, 2, 2, 3, 5][randomInt(0, 9)];
-  const emails: MultiValueField[] = [];
+  const emails: BackendEmail[] = [];
 
   for (let i = 0; i < emailCount; i++) {
     emails.push({
-      value:
+      address:
         i === 0
           ? generateEmail(firstName, lastName, company)
           : `${firstName.toLowerCase()}${i}@example.com`,
-      isPrimary: i === 0,
-      label: i === 0 ? 'work' : i === 1 ? 'personal' : 'other',
+      is_primary: i === 0,
+      type: i === 0 ? 'work' : i === 1 ? 'personal' : 'other',
     });
   }
 
   // Determine phone count (0-5)
   const phoneCount = [0, 1, 1, 1, 2, 2, 3, 5][randomInt(0, 7)];
-  const phones: MultiValueField[] = [];
+  const phones: BackendPhone[] = [];
 
   for (let i = 0; i < phoneCount; i++) {
     const region = i === 0 ? 'US' : Math.random() > 0.7 ? 'EU' : 'US';
     phones.push({
-      value: generatePhone(region as 'US' | 'EU'),
-      isPrimary: i === 0,
-      label: i === 0 ? 'mobile' : i === 1 ? 'work' : 'home',
+      number: generatePhone(region as 'US' | 'EU'),
+      is_primary: i === 0,
+      type: i === 0 ? 'mobile' : i === 1 ? 'work' : 'home',
     });
   }
 
   // Determine meeting ID count (0-3)
   const meetingIdCount = [0, 0, 0, 1, 1, 2, 3][randomInt(0, 6)];
-  const meetingIds: MeetingId[] = [];
+  const meetingIds: BackendMeetingId[] = [];
 
   for (let i = 0; i < meetingIdCount; i++) {
     const platform = randomElement(MEETING_PLATFORMS);
-    let value: string;
+    let meetingIdValue: string;
 
     switch (platform) {
       case 'zoom':
-        value = generateZoomId();
+        meetingIdValue = generateZoomId();
         break;
       case 'google-meet':
-        value = generateGoogleMeetId();
+        meetingIdValue = generateGoogleMeetId();
         break;
       case 'teams':
-        value = generateTeamsMeetingId();
+        meetingIdValue = generateTeamsMeetingId();
         break;
       case 'webex':
-        value = randomInt(1000000000, 9999999999).toString();
+        meetingIdValue = randomInt(1000000000, 9999999999).toString();
         break;
       default:
-        value = `meeting-${randomInt(1000, 9999)}`;
+        meetingIdValue = `meeting-${randomInt(1000, 9999)}`;
     }
 
     meetingIds.push({
       platform,
-      value,
-      isPrimary: i === 0,
-      label: `Meeting ${i + 1}`,
+      meeting_id: meetingIdValue,
+      is_primary: i === 0,
     });
   }
 
@@ -580,21 +615,21 @@ export function generateSingleContact(index: number): ContactFormData {
   const tagCount = [0, 0, 1, 2, 3, 5][randomInt(0, 5)];
   const tags = tagCount > 0 ? randomElements(TAGS, tagCount) : [];
 
-  const contact: ContactFormData = {
-    firstName,
-    lastName,
+  const contact: BackendContactFormData = {
+    first_name: firstName,
+    last_name: lastName,
     emails,
     phones,
     company,
-    jobTitle: Math.random() > 0.2 ? randomElement(JOB_TITLES) : undefined,
-    linkedinUrl:
+    job_title: Math.random() > 0.2 ? randomElement(JOB_TITLES) : undefined,
+    linkedin_url:
       Math.random() > 0.4
         ? generateLinkedInUrl(firstName, lastName)
         : undefined,
-    meetingIds,
+    meeting_ids: meetingIds.length > 0 ? meetingIds : undefined,
     notes: Math.random() > 0.5 ? generateNotes() : undefined,
     source: randomElement(['manual', 'gmail', 'linkedin', 'import']),
-    sourceId: `source-${index}`,
+    source_id: `source-${index}`,
     tags,
   };
 
@@ -604,8 +639,8 @@ export function generateSingleContact(index: number): ContactFormData {
 /**
  * Generate 1000 diverse contacts for battle testing
  */
-export function generate1000Contacts(): ContactFormData[] {
-  const contacts: ContactFormData[] = [];
+export function generate1000Contacts(): BackendContactFormData[] {
+  const contacts: BackendContactFormData[] = [];
 
   for (let i = 0; i < 1000; i++) {
     contacts.push(generateSingleContact(i));
@@ -616,178 +651,175 @@ export function generate1000Contacts(): ContactFormData[] {
 
 /**
  * Generate contacts with specific characteristics for edge case testing
+ * Uses snake_case (backend convention) for all fields
  */
 export const EDGE_CASE_CONTACTS = {
   // Minimal data (only required fields)
   MINIMAL: {
-    firstName: 'Min',
-    lastName: 'Imal',
+    first_name: 'Min',
+    last_name: 'Imal',
     emails: [],
     phones: [],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   // Maximum data (all fields filled, max arrays)
   MAXIMAL: {
-    firstName: 'Max',
-    lastName: 'Imal',
+    first_name: 'Max',
+    last_name: 'Imal',
     emails: Array.from({ length: 5 }, (_, i) => ({
-      value: `max${i}@example.com`,
-      isPrimary: i === 0,
-      label: ['work', 'personal', 'other', 'backup', 'temp'][i],
+      address: `max${i}@example.com`,
+      is_primary: i === 0,
+      type: ['work', 'personal', 'other', 'backup', 'temp'][i],
     })),
     phones: Array.from({ length: 5 }, (_, i) => ({
-      value: generatePhone(i < 3 ? 'US' : 'EU'),
-      isPrimary: i === 0,
-      label: ['mobile', 'work', 'home', 'fax', 'other'][i],
+      number: generatePhone(i < 3 ? 'US' : 'EU'),
+      is_primary: i === 0,
+      type: ['mobile', 'work', 'home', 'fax', 'other'][i],
     })),
     company: 'Maximum Corporation With Very Long Name That Tests Length Limits',
-    jobTitle: 'Chief Executive Officer and President of Operations',
-    linkedinUrl: 'https://www.linkedin.com/in/max-imal-12345',
-    meetingIds: Array.from({ length: 3 }, (_, i) => ({
+    job_title: 'Chief Executive Officer and President of Operations',
+    linkedin_url: 'https://www.linkedin.com/in/max-imal-12345',
+    meeting_ids: Array.from({ length: 3 }, (_, i) => ({
       platform: MEETING_PLATFORMS[i],
-      value:
+      meeting_id:
         i === 0
           ? generateZoomId()
           : i === 1
             ? generateGoogleMeetId()
             : generateTeamsMeetingId(),
-      isPrimary: i === 0,
-      label: `Meeting ${i + 1}`,
+      is_primary: i === 0,
     })),
     notes:
       'This is a very long note that tests the maximum character limit. '.repeat(
         100
       ),
     source: 'manual' as const,
-    sourceId: 'max-001',
+    source_id: 'max-001',
     tags: Array.from({ length: 10 }, (_, i) => `tag${i}`),
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   // Special characters in names
   SPECIAL_CHARS: {
-    firstName: 'José',
-    lastName: "O'Connor-Smith",
-    emails: [{ value: 'jose@example.com', isPrimary: true }],
+    first_name: 'José',
+    last_name: "O'Connor-Smith",
+    emails: [{ address: 'jose@example.com', is_primary: true }],
     phones: [],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   // International phone numbers
   INTERNATIONAL_PHONES: {
-    firstName: 'International',
-    lastName: 'Caller',
+    first_name: 'International',
+    last_name: 'Caller',
     emails: [],
     phones: [
-      { value: '+1-555-123-4567', isPrimary: true, label: 'US' },
-      { value: '+44 20 1234 5678', label: 'UK' },
-      { value: '+33 1 23 45 67 89', label: 'France' },
-      { value: '+49 30 12345678', label: 'Germany' },
-      { value: '+81 3-1234-5678', label: 'Japan' },
+      { number: '+1-555-123-4567', is_primary: true, type: 'US' },
+      { number: '+44 20 1234 5678', type: 'UK' },
+      { number: '+33 1 23 45 67 89', type: 'France' },
+      { number: '+49 30 12345678', type: 'Germany' },
+      { number: '+81 3-1234-5678', type: 'Japan' },
     ],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   // Multiple meeting platforms
   ALL_PLATFORMS: {
-    firstName: 'Meeting',
-    lastName: 'Master',
-    emails: [{ value: 'meetings@example.com', isPrimary: true }],
+    first_name: 'Meeting',
+    last_name: 'Master',
+    emails: [{ address: 'meetings@example.com', is_primary: true }],
     phones: [],
-    meetingIds: [
+    meeting_ids: [
       {
         platform: 'zoom' as const,
-        value: '12345678901',
-        isPrimary: true,
-        label: 'Zoom',
+        meeting_id: '12345678901',
+        is_primary: true,
       },
       {
         platform: 'google-meet' as const,
-        value: 'abc-defg-hij',
-        label: 'Google Meet',
+        meeting_id: 'abc-defg-hij',
       },
       {
         platform: 'teams' as const,
-        value: 'abc123def456ghi789jkl012mno345',
-        label: 'Teams',
+        meeting_id: 'abc123def456ghi789jkl012mno345',
       },
-      { platform: 'webex' as const, value: '1234567890', label: 'Webex' },
+      { platform: 'webex' as const, meeting_id: '1234567890' },
       {
         platform: 'other' as const,
-        value: 'custom-meeting-123',
-        label: 'Custom',
+        meeting_id: 'custom-meeting-123',
       },
     ],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   // LinkedIn profile ID only (not full URL)
   LINKEDIN_ID_ONLY: {
-    firstName: 'LinkedIn',
-    lastName: 'User',
-    emails: [{ value: 'linkedin@example.com', isPrimary: true }],
+    first_name: 'LinkedIn',
+    last_name: 'User',
+    emails: [{ address: 'linkedin@example.com', is_primary: true }],
     phones: [],
-    linkedinUrl: 'john-doe-123',
+    linkedin_url: 'john-doe-123',
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   // No contact methods (should trigger warning)
   NO_CONTACT_METHOD: {
-    firstName: 'No',
-    lastName: 'Contact',
+    first_name: 'No',
+    last_name: 'Contact',
     emails: [],
     phones: [],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 };
 
 /**
  * Test data for specific validation scenarios
+ * Uses snake_case (backend convention) for all fields
  */
 export const VALIDATION_TEST_CASES = {
   INVALID_EMAIL: {
-    firstName: 'Invalid',
-    lastName: 'Email',
-    emails: [{ value: 'not-an-email', isPrimary: true }],
+    first_name: 'Invalid',
+    last_name: 'Email',
+    emails: [{ address: 'not-an-email', is_primary: true }],
     phones: [],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   INVALID_PHONE: {
-    firstName: 'Invalid',
-    lastName: 'Phone',
+    first_name: 'Invalid',
+    last_name: 'Phone',
     emails: [],
-    phones: [{ value: '123', isPrimary: true }], // Too short
+    phones: [{ number: '123', is_primary: true }], // Too short
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   INVALID_LINKEDIN: {
-    firstName: 'Invalid',
-    lastName: 'LinkedIn',
-    emails: [{ value: 'test@example.com', isPrimary: true }],
+    first_name: 'Invalid',
+    last_name: 'LinkedIn',
+    emails: [{ address: 'test@example.com', is_primary: true }],
     phones: [],
-    linkedinUrl: 'https://facebook.com/johndoe',
+    linkedin_url: 'https://facebook.com/johndoe',
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   MISSING_REQUIRED: {
-    firstName: '',
-    lastName: '',
+    first_name: '',
+    last_name: '',
     emails: [],
     phones: [],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 
   MULTIPLE_PRIMARY_EMAILS: {
-    firstName: 'Multiple',
-    lastName: 'Primary',
+    first_name: 'Multiple',
+    last_name: 'Primary',
     emails: [
-      { value: 'email1@example.com', isPrimary: true },
-      { value: 'email2@example.com', isPrimary: true }, // Should fail validation
+      { address: 'email1@example.com', is_primary: true },
+      { address: 'email2@example.com', is_primary: true }, // Should fail validation
     ],
     phones: [],
     tags: [],
-  } as ContactFormData,
+  } as BackendContactFormData,
 };
 
 /**
@@ -796,8 +828,8 @@ export const VALIDATION_TEST_CASES = {
 export function getContactBatch(
   startIndex: number,
   count: number
-): ContactFormData[] {
-  const contacts: ContactFormData[] = [];
+): BackendContactFormData[] {
+  const contacts: BackendContactFormData[] = [];
   for (let i = startIndex; i < startIndex + count; i++) {
     contacts.push(generateSingleContact(i));
   }
@@ -807,7 +839,7 @@ export function getContactBatch(
 /**
  * Statistics for generated contacts
  */
-export function getContactStatistics(contacts: ContactFormData[]): {
+export function getContactStatistics(contacts: BackendContactFormData[]): {
   total: number;
   withEmails: number;
   withPhones: number;
@@ -824,9 +856,9 @@ export function getContactStatistics(contacts: ContactFormData[]): {
     withEmails: contacts.filter((c) => c.emails.length > 0).length,
     withPhones: contacts.filter((c) => c.phones.length > 0).length,
     withCompany: contacts.filter((c) => c.company).length,
-    withLinkedIn: contacts.filter((c) => c.linkedinUrl).length,
+    withLinkedIn: contacts.filter((c) => c.linkedin_url).length,
     withMeetingIds: contacts.filter(
-      (c) => c.meetingIds && c.meetingIds.length > 0
+      (c) => c.meeting_ids && c.meeting_ids.length > 0
     ).length,
     withNotes: contacts.filter((c) => c.notes).length,
     avgEmailsPerContact:

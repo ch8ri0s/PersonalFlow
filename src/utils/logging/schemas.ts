@@ -148,7 +148,9 @@ export const MetricLogContextSchema = BaseLogContextSchema.extend({
   value: z.number(),
   unit: z.string().optional(),
   tags: z.record(z.string(), z.string()).optional(),
-  aggregation: z.enum(['sum', 'count', 'avg', 'min', 'max', 'gauge']).optional(),
+  aggregation: z
+    .enum(['sum', 'count', 'avg', 'min', 'max', 'gauge'])
+    .optional(),
 });
 
 export type MetricLogContext = z.infer<typeof MetricLogContextSchema>;

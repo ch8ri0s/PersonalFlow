@@ -12,6 +12,10 @@
 
 import { test, expect, _electron as electron } from '@playwright/test';
 import path from 'path';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 import { CompaniesPage } from '../pages/CompaniesPage';
 import { ContactsPage } from '../pages/ContactsPage';
 import { NavigationPage } from '../pages/NavigationPage';
@@ -29,7 +33,7 @@ test.describe('Company Management Workflow', () => {
   test.beforeAll(async () => {
     // Launch Electron app
     const app = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.js')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: { ...process.env, NODE_ENV: 'test' },
     });
 
@@ -120,7 +124,9 @@ test.describe('Company Management Workflow', () => {
       expect(row).toBeDefined();
 
       // Check if we can view company details
-      const isVisible = await row.isVisible({ timeout: 2000 }).catch(() => false);
+      const isVisible = await row
+        .isVisible({ timeout: 2000 })
+        .catch(() => false);
       expect(isVisible).toBe(true);
     });
   });
@@ -196,7 +202,9 @@ test.describe('Company Management Workflow', () => {
         const cancelButton = companiesPage.page.locator(
           'button:has-text("Cancel"), button[aria-label="Close"]'
         );
-        if (await cancelButton.isVisible({ timeout: 2000 }).catch(() => false)) {
+        if (
+          await cancelButton.isVisible({ timeout: 2000 }).catch(() => false)
+        ) {
           await cancelButton.click();
           await companiesPage.page.waitForTimeout(500);
         }

@@ -19,4 +19,4 @@ export interface Settings {
     useProxy?: boolean;
   };
   // ... other settings
-} 
+}

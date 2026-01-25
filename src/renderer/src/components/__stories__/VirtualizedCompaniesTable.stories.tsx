@@ -1,6 +1,5 @@
-import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { VirtualizedCompaniesTable } from '../VirtualizedCompaniesTable';
+import { VirtualizedCompaniesTable } from '../CompaniesTable';
 
 const meta: Meta<typeof VirtualizedCompaniesTable> = {
   title: 'Tables/VirtualizedCompaniesTable',

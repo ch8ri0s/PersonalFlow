@@ -8,7 +8,10 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 // Helper function for status handlers
-function registerStatusHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerStatusHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   factory.register({
     channel: 'macContacts:getStatus',
     schema: schemas.macContacts.getStatus,
@@ -16,7 +19,10 @@ function registerStatusHandlers(factory: IPCHandlerFactory, services: Services):
     handler: async () => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
         return await services.appleSyncService.getStatus();
       } catch (error: any) {
@@ -33,7 +39,10 @@ function registerStatusHandlers(factory: IPCHandlerFactory, services: Services):
     handler: async () => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
         return await services.appleSyncService.getPermissionStatus();
       } catch (error: any) {
@@ -51,15 +60,23 @@ function registerStatusHandlers(factory: IPCHandlerFactory, services: Services):
     handler: async () => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
 
         // Only allow in development mode
         if (process.env.NODE_ENV !== 'development') {
-          return { success: false, error: 'Debug feature only available in development' };
+          return {
+            success: false,
+            error: 'Debug feature only available in development',
+          };
         }
 
-        const bridge = (services.appleSyncService as any).getMacContactsBridge();
+        const bridge = (
+          services.appleSyncService as any
+        ).getMacContactsBridge();
         if (!bridge) {
           return { success: false, error: 'MacContactsBridge not available' };
         }
@@ -69,8 +86,8 @@ function registerStatusHandlers(factory: IPCHandlerFactory, services: Services):
           success: true,
           data: {
             contacts,
-            count: contacts.length
-          }
+            count: contacts.length,
+          },
         };
       } catch (error: any) {
         logger.error('macContacts:viewContacts error:', error);
@@ -81,7 +98,10 @@ function registerStatusHandlers(factory: IPCHandlerFactory, services: Services):
 }
 
 // Helper function for permission handlers
-function registerPermissionHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerPermissionHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   factory.register({
     channel: 'macContacts:requestPermission',
     schema: schemas.macContacts.requestPermission,
@@ -91,11 +111,18 @@ function registerPermissionHandlers(factory: IPCHandlerFactory, services: Servic
         logger.info('[IPC Handler] macContacts:requestPermission called');
 
         if (!services || !services.appleSyncService) {
-          logger.error('[IPC Handler] AppleContactsSyncService not initialized');
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          logger.error(
+            '[IPC Handler] AppleContactsSyncService not initialized'
+          );
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
 
-        logger.info('[IPC Handler] Calling appleSyncService.requestPermission()...');
+        logger.info(
+          '[IPC Handler] Calling appleSyncService.requestPermission()...'
+        );
         const result = await services.appleSyncService.requestPermission();
 
         logger.info('[IPC Handler] Raw result from service:', {
@@ -103,12 +130,15 @@ function registerPermissionHandlers(factory: IPCHandlerFactory, services: Servic
           hasData: !!result.data,
           data: result.data,
           error: result.error,
-          fullResult: JSON.stringify(result)
+          fullResult: JSON.stringify(result),
         });
 
         return result;
       } catch (error: any) {
-        logger.error('[IPC Handler] macContacts:requestPermission error:', error);
+        logger.error(
+          '[IPC Handler] macContacts:requestPermission error:',
+          error
+        );
         return { success: false, error: error.message };
       }
     },
@@ -116,7 +146,10 @@ function registerPermissionHandlers(factory: IPCHandlerFactory, services: Servic
 }
 
 // Helper function for sync handlers
-function registerSyncHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerSyncHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   factory.register({
     channel: 'macContacts:import',
     schema: schemas.macContacts.import,
@@ -124,7 +157,10 @@ function registerSyncHandlers(factory: IPCHandlerFactory, services: Services): v
     handler: async (params) => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
         return await services.appleSyncService.importContacts(params);
       } catch (error: any) {
@@ -141,7 +177,10 @@ function registerSyncHandlers(factory: IPCHandlerFactory, services: Services): v
     handler: async (params) => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
         return await services.appleSyncService.syncContacts(params);
       } catch (error: any) {
@@ -158,9 +197,14 @@ function registerSyncHandlers(factory: IPCHandlerFactory, services: Services): v
     handler: async (params) => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
-        return await services.appleSyncService.syncContactToApple(params.contactId);
+        return await services.appleSyncService.syncContactToApple(
+          params.contactId
+        );
       } catch (error: any) {
         logger.error('macContacts:syncContactToApple error:', error);
         return { success: false, error: error.message };
@@ -170,7 +214,10 @@ function registerSyncHandlers(factory: IPCHandlerFactory, services: Services): v
 }
 
 // Helper function for sync state handlers
-function registerSyncStateHandlers(factory: IPCHandlerFactory, services: Services): void {
+function registerSyncStateHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   factory.register({
     channel: 'macContacts:getSyncStates',
     schema: schemas.macContacts.getSyncStates,
@@ -178,7 +225,10 @@ function registerSyncStateHandlers(factory: IPCHandlerFactory, services: Service
     handler: async (params) => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
         return await services.appleSyncService.getSyncStates(params);
       } catch (error: any) {
@@ -195,9 +245,14 @@ function registerSyncStateHandlers(factory: IPCHandlerFactory, services: Service
     handler: async (params) => {
       try {
         if (!services || !services.appleSyncService) {
-          return { success: false, error: 'AppleContactsSyncService not initialized' };
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
         }
-        return await services.appleSyncService.deleteSyncState(params.syncStateId);
+        return await services.appleSyncService.deleteSyncState(
+          params.syncStateId
+        );
       } catch (error: any) {
         logger.error('macContacts:deleteSyncState error:', error);
         return { success: false, error: error.message };

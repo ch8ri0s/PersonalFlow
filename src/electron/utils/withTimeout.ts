@@ -1,6 +1,7 @@
 /**
  * Utility to wrap async operations with a timeout
  */
+import { logger } from '../../utils/logger';
 
 export async function withTimeout<T>(
   promise: Promise<T>,
@@ -18,7 +19,7 @@ export async function withTimeout<T>(
     return await Promise.race([promise, timeoutPromise]);
   } catch (error) {
     if (error instanceof Error && error.message.includes('timed out')) {
-      console.warn(`[TIMEOUT] ${operation}: ${error.message}`);
+      logger.warn(`[TIMEOUT] ${operation}: ${error.message}`);
       return null;
     }
     throw error;

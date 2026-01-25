@@ -37,7 +37,7 @@ export class PlatformSecureStorage {
   constructor() {
     logger.info('PlatformSecureStorage initialized', {
       serviceName: this.serviceName,
-      platform: process.platform
+      platform: process.platform,
     });
   }
 
@@ -59,14 +59,14 @@ export class PlatformSecureStorage {
 
       logger.info('OAuth config stored in platform keystore', {
         provider,
-        platform: process.platform
+        platform: process.platform,
       });
 
       return { success: true };
     } catch (error) {
       logger.error('Failed to store OAuth config in keystore', {
         provider,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
 
       return {
@@ -74,7 +74,7 @@ export class PlatformSecureStorage {
         error:
           error instanceof Error
             ? error.message
-            : 'Failed to store OAuth config'
+            : 'Failed to store OAuth config',
       };
     }
   }
@@ -82,9 +82,7 @@ export class PlatformSecureStorage {
   /**
    * Get OAuth configuration from platform keystore
    */
-  async getOAuthConfig(
-    provider: string
-  ): Promise<ServiceResult<OAuthConfig>> {
+  async getOAuthConfig(provider: string): Promise<ServiceResult<OAuthConfig>> {
     try {
       const account = `oauth_${provider}`;
 
@@ -99,7 +97,7 @@ export class PlatformSecureStorage {
       if (!value) {
         return {
           success: false,
-          error: `OAuth config not found for ${provider}`
+          error: `OAuth config not found for ${provider}`,
         };
       }
 
@@ -108,20 +106,20 @@ export class PlatformSecureStorage {
 
       logger.debug('OAuth config retrieved from keystore', {
         provider,
-        platform: process.platform
+        platform: process.platform,
       });
 
       return { success: true, data: config };
     } catch (error) {
       logger.error('Failed to get OAuth config from keystore', {
         provider,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
 
       return {
         success: false,
         error:
-          error instanceof Error ? error.message : 'Failed to get OAuth config'
+          error instanceof Error ? error.message : 'Failed to get OAuth config',
       };
     }
   }
@@ -139,7 +137,7 @@ export class PlatformSecureStorage {
         logger.warn('OAuth config not found for deletion', { provider });
         return {
           success: false,
-          error: `OAuth config not found for ${provider}`
+          error: `OAuth config not found for ${provider}`,
         };
       }
 
@@ -147,14 +145,14 @@ export class PlatformSecureStorage {
 
       logger.info('OAuth config deleted from keystore', {
         provider,
-        platform: process.platform
+        platform: process.platform,
       });
 
       return { success: true };
     } catch (error) {
       logger.error('Failed to delete OAuth config from keystore', {
         provider,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
 
       return {
@@ -162,7 +160,7 @@ export class PlatformSecureStorage {
         error:
           error instanceof Error
             ? error.message
-            : 'Failed to delete OAuth config'
+            : 'Failed to delete OAuth config',
       };
     }
   }
@@ -185,14 +183,14 @@ export class PlatformSecureStorage {
 
       logger.info('Integration tokens stored in keystore', {
         integrationId,
-        platform: process.platform
+        platform: process.platform,
       });
 
       return { success: true };
     } catch (error) {
       logger.error('Failed to store integration tokens', {
         integrationId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
 
       return {
@@ -200,7 +198,7 @@ export class PlatformSecureStorage {
         error:
           error instanceof Error
             ? error.message
-            : 'Failed to store integration tokens'
+            : 'Failed to store integration tokens',
       };
     }
   }
@@ -217,7 +215,7 @@ export class PlatformSecureStorage {
       // Check cache first
       if (this.cache.has(account)) {
         logger.debug('Integration tokens retrieved from cache', {
-          integrationId
+          integrationId,
         });
         return this.cache.get(account);
       }
@@ -234,14 +232,14 @@ export class PlatformSecureStorage {
 
       logger.debug('Integration tokens retrieved from keystore', {
         integrationId,
-        platform: process.platform
+        platform: process.platform,
       });
 
       return tokens;
     } catch (error) {
       logger.error('Failed to get integration tokens', {
         integrationId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       return null;
     }
@@ -260,11 +258,11 @@ export class PlatformSecureStorage {
 
       if (!deleted) {
         logger.warn('Integration tokens not found for deletion', {
-          integrationId
+          integrationId,
         });
         return {
           success: false,
-          error: `Integration tokens not found for ${integrationId}`
+          error: `Integration tokens not found for ${integrationId}`,
         };
       }
 
@@ -272,14 +270,14 @@ export class PlatformSecureStorage {
 
       logger.info('Integration tokens deleted from keystore', {
         integrationId,
-        platform: process.platform
+        platform: process.platform,
       });
 
       return { success: true };
     } catch (error) {
       logger.error('Failed to delete integration tokens', {
         integrationId,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
 
       return {
@@ -287,7 +285,7 @@ export class PlatformSecureStorage {
         error:
           error instanceof Error
             ? error.message
-            : 'Failed to delete integration tokens'
+            : 'Failed to delete integration tokens',
       };
     }
   }
@@ -302,7 +300,7 @@ export class PlatformSecureStorage {
       return credentials.map((cred) => cred.account);
     } catch (error) {
       logger.error('Failed to list credentials', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       return [];
     }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useGraphNavigation } from '../../../../src/renderer/src/hooks/useGraphNavigation';
+import { useGraphNavigation } from '../../../../src/renderer/src/hooks/domain/useGraphNavigation';
 import type { Node } from '@xyflow/react';
 
 // Mock useNavigate from react-router-dom
@@ -45,14 +45,15 @@ describe('useGraphNavigation', () => {
       expect(mockNavigate).toHaveBeenCalledWith('/meetings/meeting-789');
     });
 
-    it('should navigate to settings for Setting entity', () => {
+    it('should navigate to fallback route for Setting entity (no specific route)', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
       act(() => {
         result.current.navigateToEntity('setting-123', 'Setting');
       });
 
-      expect(mockNavigate).toHaveBeenCalledWith('/settings');
+      // Setting entity falls back to generic entity route since no specific route exists
+      expect(mockNavigate).toHaveBeenCalledWith('/entities/setting-123');
     });
 
     it('should navigate to generic entity route for unknown entity types', () => {
@@ -101,10 +102,15 @@ describe('useGraphNavigation', () => {
   });
 
   describe('handleNodeDoubleClick', () => {
+    const createMockEvent = () =>
+      ({
+        stopPropagation: vi.fn(),
+      }) as unknown as React.MouseEvent;
+
     it('should navigate to entity on double click', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
-      const mockEvent = {} as React.MouseEvent;
+      const mockEvent = createMockEvent();
       const mockNode: Node = {
         id: 'contact-123',
         type: 'entity',
@@ -120,13 +126,14 @@ describe('useGraphNavigation', () => {
         result.current.handleNodeDoubleClick(mockEvent, mockNode);
       });
 
+      expect(mockEvent.stopPropagation).toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith('/contacts/contact-123');
     });
 
     it('should use node id if entityId is not provided', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
-      const mockEvent = {} as React.MouseEvent;
+      const mockEvent = createMockEvent();
       const mockNode: Node = {
         id: 'company-456',
         type: 'entity',
@@ -147,7 +154,7 @@ describe('useGraphNavigation', () => {
     it('should handle nodes without entity type', () => {
       const { result } = renderHook(() => useGraphNavigation());
 
-      const mockEvent = {} as React.MouseEvent;
+      const mockEvent = createMockEvent();
       const mockNode: Node = {
         id: 'node-123',
         type: 'entity',
@@ -161,7 +168,8 @@ describe('useGraphNavigation', () => {
         result.current.handleNodeDoubleClick(mockEvent, mockNode);
       });
 
-      expect(mockNavigate).not.toHaveBeenCalled();
+      // entityType is undefined, so it falls back to /entities/:id
+      expect(mockNavigate).toHaveBeenCalledWith('/entities/node-123');
     });
   });
 

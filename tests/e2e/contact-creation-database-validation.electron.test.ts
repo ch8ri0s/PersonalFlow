@@ -20,6 +20,10 @@ import {
 } from '@playwright/test';
 import path from 'path';
 import Database from 'better-sqlite3';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 test.describe('Contact Creation - Database Validation E2E', () => {
   let electronApp: ElectronApplication;
@@ -27,8 +31,8 @@ test.describe('Contact Creation - Database Validation E2E', () => {
   let db: Database.Database;
 
   test.beforeAll(async () => {
-    const mainPath = path.join(__dirname, '../../dist-electron/main/index.js');
-    const userDataPath = path.join(__dirname, '../../electron-data-test');
+    const mainPath = path.join(PROJECT_ROOT, 'dist-electron/main/index.js');
+    const userDataPath = path.join(PROJECT_ROOT, 'electron-data-test');
     const dbPath = path.join(userDataPath, 'personalflow.db');
 
     // Open database connection for validation
@@ -97,10 +101,9 @@ test.describe('Contact Creation - Database Validation E2E', () => {
         [entityId, relationType]
       );
     }
-    return queryDatabase(
-      `SELECT * FROM relations WHERE from_entity_id = ?`,
-      [entityId]
-    );
+    return queryDatabase(`SELECT * FROM relations WHERE from_entity_id = ?`, [
+      entityId,
+    ]);
   }
 
   // Helper: Wait for entity to be created
@@ -127,23 +130,27 @@ test.describe('Contact Creation - Database Validation E2E', () => {
   async function completeContactWizard(skipDuplicateCheck = true) {
     // Step 1: Fill information and proceed
     console.log('[DEBUG] Clicking Next button to proceed to Step 2');
-    const nextButton = page.locator('button:has-text("Next: Check for Duplicates")');
+    const nextButton = page.locator(
+      'button:has-text("Next: Check for Duplicates")'
+    );
     await nextButton.click();
     await page.waitForTimeout(1000); // Wait for step transition
 
     // Take screenshot after step 1 transition
     await page.screenshot({
       path: 'tests/e2e-results/wizard-step2.png',
-      fullPage: true
+      fullPage: true,
     });
 
     // Step 2: Handle duplicate check
     if (skipDuplicateCheck) {
       console.log('[DEBUG] Skipping duplicate check step');
       // Look for skip/continue button on deduplication step
-      const skipButton = page.locator(
-        'button:has-text("Skip"), button:has-text("Continue"), button:has-text("Next")'
-      ).first();
+      const skipButton = page
+        .locator(
+          'button:has-text("Skip"), button:has-text("Continue"), button:has-text("Next")'
+        )
+        .first();
       await skipButton.click({ timeout: 5000 }).catch(() => {
         console.log('[DEBUG] No skip button found, step might auto-proceed');
       });
@@ -153,7 +160,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
     // Take screenshot at step 3 before clicking Create
     await page.screenshot({
       path: 'tests/e2e-results/wizard-step3-before-create.png',
-      fullPage: true
+      fullPage: true,
     });
 
     // DEBUG: Verify email still exists before final submission
@@ -161,7 +168,10 @@ test.describe('Contact Creation - Database Validation E2E', () => {
     console.log('[DEBUG] Email inputs found at Step 3:', emailInputs);
 
     if (emailInputs > 0) {
-      const emailValue = await page.locator('input[type="email"]').first().inputValue();
+      const emailValue = await page
+        .locator('input[type="email"]')
+        .first()
+        .inputValue();
       console.log('[DEBUG] Email value at Step 3:', emailValue);
     }
 
@@ -171,12 +181,16 @@ test.describe('Contact Creation - Database Validation E2E', () => {
     await createButton.click({ timeout: 10000 });
 
     // Wait for submission to complete
-    await page.waitForSelector('button:has-text("Saving...")', {
-      state: 'hidden',
-      timeout: 15000,
-    }).catch(() => {
-      console.log('[DEBUG] Saving button state change not detected (may have been too fast)');
-    });
+    await page
+      .waitForSelector('button:has-text("Saving...")', {
+        state: 'hidden',
+        timeout: 15000,
+      })
+      .catch(() => {
+        console.log(
+          '[DEBUG] Saving button state change not detected (may have been too fast)'
+        );
+      });
   }
 
   test.describe('Basic Contact with Email', () => {
@@ -212,7 +226,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       // Take screenshot before proceeding
       await page.screenshot({
         path: 'tests/e2e-results/email-filled-step1.png',
-        fullPage: true
+        fullPage: true,
       });
 
       // Complete the 3-step wizard
@@ -248,10 +262,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       expect(emailProps.is_verified).toBe(false);
 
       // Verify has_email relation
-      const emailRelations = getEntityRelations(
-        contactEntity.id,
-        'has_email'
-      );
+      const emailRelations = getEntityRelations(contactEntity.id, 'has_email');
       expect(emailRelations.length).toBeGreaterThan(0);
 
       const emailRelation = emailRelations.find(
@@ -319,10 +330,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       expect(emailEntity2).toBeDefined();
 
       // Verify both has_email relations
-      const emailRelations = getEntityRelations(
-        contactEntity.id,
-        'has_email'
-      );
+      const emailRelations = getEntityRelations(contactEntity.id, 'has_email');
       expect(emailRelations.length).toBe(2);
 
       const relation1 = emailRelations.find(
@@ -386,10 +394,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       const emailEntity = getEntityByProperty('Email', '$.address', email);
       expect(emailEntity).toBeDefined();
 
-      const emailRelations = getEntityRelations(
-        contactEntity.id,
-        'has_email'
-      );
+      const emailRelations = getEntityRelations(contactEntity.id, 'has_email');
       expect(emailRelations.length).toBeGreaterThan(0);
 
       // Verify Phone entity
@@ -402,10 +407,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       expect(phoneProps.type).toBe('work');
 
       // Verify has_phone relation
-      const phoneRelations = getEntityRelations(
-        contactEntity.id,
-        'has_phone'
-      );
+      const phoneRelations = getEntityRelations(contactEntity.id, 'has_phone');
       expect(phoneRelations.length).toBeGreaterThan(0);
 
       const phoneRelation = phoneRelations.find(
@@ -471,10 +473,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       expect(companyProps.name).toBe(companyName);
 
       // Verify works_at relation
-      const companyRelations = getEntityRelations(
-        contactEntity.id,
-        'works_at'
-      );
+      const companyRelations = getEntityRelations(contactEntity.id, 'works_at');
       expect(companyRelations.length).toBeGreaterThan(0);
 
       const worksAtRelation = companyRelations.find(
@@ -536,10 +535,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       expect(emailProps.is_verified).toBe(false);
 
       // Verify relation uses snake_case
-      const emailRelations = getEntityRelations(
-        contactEntity.id,
-        'has_email'
-      );
+      const emailRelations = getEntityRelations(contactEntity.id, 'has_email');
       const emailRelation = emailRelations[0];
       const relationProps = JSON.parse(emailRelation.properties);
       expect(relationProps.is_primary).toBeDefined();
@@ -620,10 +616,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       const emailEntity2 = getEntityByProperty('Email', '$.address', email2);
       expect(emailEntity2).toBeDefined();
 
-      const emailRelations = getEntityRelations(
-        contactEntity.id,
-        'has_email'
-      );
+      const emailRelations = getEntityRelations(contactEntity.id, 'has_email');
       expect(emailRelations.length).toBe(2);
 
       // Verify 2 Phone entities and relations
@@ -633,10 +626,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       const phoneEntity2 = getEntityByProperty('Phone', '$.number', phone2);
       expect(phoneEntity2).toBeDefined();
 
-      const phoneRelations = getEntityRelations(
-        contactEntity.id,
-        'has_phone'
-      );
+      const phoneRelations = getEntityRelations(contactEntity.id, 'has_phone');
       expect(phoneRelations.length).toBe(2);
 
       // Verify Company entity and relation
@@ -648,10 +638,7 @@ test.describe('Contact Creation - Database Validation E2E', () => {
       );
       expect(companyEntity).toBeDefined();
 
-      const companyRelations = getEntityRelations(
-        contactEntity.id,
-        'works_at'
-      );
+      const companyRelations = getEntityRelations(contactEntity.id, 'works_at');
       expect(companyRelations.length).toBeGreaterThan(0);
 
       // Verify total relation count

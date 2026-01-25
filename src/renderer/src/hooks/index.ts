@@ -1,29 +1,187 @@
-export { useContactForm } from './useContactForm';
+/**
+ * Centralized Hooks Exports
+ *
+ * This file re-exports all hooks from their organized subdirectories.
+ * Imports are organized by category for clarity and maintainability.
+ *
+ * Organization:
+ * - app/              Application-wide hooks (theme, settings, analytics)
+ * - domain/           Domain-specific reusable hooks (contacts, companies, graph)
+ * - ui/               UI utility hooks (click outside, debounce, pagination)
+ * - mergeOperations/  Feature-specific merge operation hooks
+ */
+
+// ============================================================================
+// App-Level Hooks
+// ============================================================================
+export {
+  useTheme,
+  useSettings,
+  useSidebar,
+  useServiceReadiness,
+  useStartupOptimization,
+  useConnectors,
+  useIntegrationStatus,
+  useAnalytics,
+  usePostHogAnalytics,
+  useToast,
+  useTranslation,
+  truncate,
+} from './app';
+
+export type { ToastConfig, PromiseToastMessages } from './app';
+
+// ============================================================================
+// Domain Hooks
+// ============================================================================
+export {
+  // Contact Domain
+  useContactOperations,
+  useContactForm,
+  useStreamlinedContact,
+  useStreamlinedContactForm,
+
+  // Contact Detail (Feature: 006)
+  useContactDetail,
+  contactDetailKeys,
+  useContactNavigation,
+  createListContext,
+  useContactNotes,
+  contactNotesKeys,
+  useContactTags,
+  contactTagsKeys,
+
+  // Company Domain
+  useCompanyOperations,
+  useCompanyDetail,
+  useCompanyIntelligence,
+
+  // Tag Domain
+  useTagOperations,
+
+  // Entity Domain
+  useEntityNavigation,
+  useEntityNotes,
+
+  // Duplicate Detection Domain
+  useDuplicateDetection,
+  usePreSaveDuplicateCheck,
+
+  // Graph Domain
+  useGraphData,
+  useGraphInteractions,
+  useGraphNavigation,
+
+  // Workflow Domain
+  useStreamlinedWorkflow,
+
+  // Data Unification
+  useUnifiedData,
+  useCompanies,
+  useContacts,
+  useContact,
+  useCompany,
+} from './domain';
+
 export type {
+  // Contact types
+  UseContactOperationsReturn,
   UseContactFormArgs,
   UseContactFormResult,
-} from './useContactForm';
-export { useEntityNavigation } from './useEntityNavigation';
-export { useEntityNotes } from './useEntityNotes';
 
-// New custom hooks library
-export { useAsync } from './useAsync';
-export type { UseAsyncOptions, UseAsyncReturn } from './useAsync';
+  // Company types
+  UseCompanyOperationsReturn,
 
-export { useDebounce } from './useDebounce';
+  // Tag types
+  UseTagOperationsReturn,
 
-export { useLocalStorage } from './useLocalStorage';
+  // Graph types
+  EntityNodeData,
+} from './domain';
 
-export { usePagination } from './usePagination';
-export type { UsePaginationOptions, UsePaginationReturn } from './usePagination';
+// ============================================================================
+// UI Utility Hooks
+// ============================================================================
+export {
+  // Async & State Management
+  useAsync,
+  useAsyncOperation,
 
-export { useFormValidation } from './useFormValidation';
-export type { ValidationRule, ValidationRules, UseFormValidationReturn } from './useFormValidation';
+  // Form & Input Utilities
+  useDebounce,
+  useFormValidation,
+  useSettingsSearch,
 
-export { useClickOutside } from './useClickOutside';
+  // DOM & Browser Utilities
+  useClickOutside,
+  useIntersectionObserver,
+  useKeyPress,
+  useLocalStorage,
 
-export { useKeyPress } from './useKeyPress';
-export type { UseKeyPressOptions } from './useKeyPress';
+  // Pagination
+  usePagination,
 
-export { useIntersectionObserver } from './useIntersectionObserver';
-export type { UseIntersectionObserverOptions } from './useIntersectionObserver';
+  // Table Utilities
+  useColumnPersistence,
+  useTableActions,
+  useTableState,
+
+  // Modal & Confirmation Utilities
+  useConfirmationModal,
+  useDeleteConfirmation,
+} from './ui';
+
+export type {
+  // Async types
+  UseAsyncOptions,
+  UseAsyncReturn,
+
+  // Form types
+  ValidationRule,
+  ValidationRules,
+  UseFormValidationReturn,
+
+  // DOM types
+  UseIntersectionObserverOptions,
+  UseKeyPressOptions,
+
+  // Pagination types
+  UsePaginationOptions,
+  UsePaginationReturn,
+
+  // Table types
+  UseTableActionsProps,
+  UseTableActionsReturn,
+  TableEntity,
+  FieldAccessor,
+  UseTableStateProps,
+  UseTableStateReturn,
+} from './ui';
+
+// ============================================================================
+// Merge Operations Hooks
+// ============================================================================
+export {
+  useMergeOperations,
+  useMergeExecution,
+  useMergeHistory,
+  useMergePreview,
+  useMergeSnapshots,
+  useMergeUndo,
+} from './mergeOperations';
+
+export type {
+  UseMergeOperationsReturn,
+  MergePreview,
+  MergeResult,
+  ValidationResult,
+  CanUndoResult,
+  UndoResult,
+  MergeHistory,
+  ContactSnapshot,
+  PreviewMergeParams,
+  ExecuteMergeParams,
+  ValidateMergeParams,
+  GetHistoryParams,
+  CreateSnapshotParams,
+} from './mergeOperations';

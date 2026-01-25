@@ -138,7 +138,9 @@ export class RepositoryManager {
    */
   private ensureInitialized(): void {
     if (!this.initialized) {
-      throw new Error('RepositoryManager not initialized. Call initialize() first.');
+      throw new Error(
+        'RepositoryManager not initialized. Call initialize() first.'
+      );
     }
   }
 }

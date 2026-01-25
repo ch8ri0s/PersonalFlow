@@ -1,12 +1,24 @@
 /**
  * Contact Deduplication Strategy
  *
- * Implements contact-specific deduplication logic including:
- * - Email normalization and exact matching
- * - Phone normalization and exact matching
- * - Name fuzzy matching (Jaro-Winkler)
- * - Company fuzzy matching
- * - Weighted similarity scoring
+ * Implements a 3-step contact deduplication approach:
+ *
+ * **Step 1: Fuzzy Matching (Jaro-Winkler)**
+ * - Character-level similarity for typo detection
+ * - Handles transpositions, insertions, deletions
+ * - Example: "Fedrer" vs "Federer" = 92% similarity
+ *
+ * **Step 2: Phonetic Matching (Double Metaphone)**
+ * - Sound-based similarity for name variations
+ * - Handles spelling variations that sound the same
+ * - Example: "Stephen" vs "Steven" = exact phonetic match
+ *
+ * **Step 3: Full-Name Similarity**
+ * - Compares concatenated full names
+ * - Catches cases where first/last names are swapped or combined
+ * - Example: "J. Smith" vs "John Smith" = high similarity
+ *
+ * The final score combines all three methods with configurable weights.
  *
  * @module deduplication/ContactDeduplicationStrategy
  */
@@ -14,7 +26,7 @@
 import type { Entity } from '../../../../types/kg';
 import type {
   DeduplicationStrategy,
-  NormalizedEntity,
+  NormalizedEntityWithDedupeKeys,
   SimilarityScore,
   FieldWeights,
 } from './interfaces';
@@ -23,12 +35,180 @@ import {
   normalizeCompanyName,
   generateBlockingKeys,
 } from '../../../../utils/normalizationUtils';
+import { generatePrimaryDedupeKey, generateDedupeKeys } from '../../../../utils/hashUtils';
+import { EmailNormalizer } from './normalization/EmailNormalizer';
+import { PhoneNormalizer } from './normalization/PhoneNormalizer';
 import * as fuzz from 'fuzzball';
+
+/**
+ * Double Metaphone phonetic encoding
+ * Returns primary and alternate phonetic codes for a name
+ *
+ * Note: Well-known phonetic algorithm with inherent complexity
+ */
+// eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+function doubleMetaphone(str: string): [string, string] {
+  if (!str) return ['', ''];
+
+  const input = str.toUpperCase().replace(/[^A-Z]/g, '');
+  if (!input) return ['', ''];
+
+  let primary = '';
+  let alternate = '';
+  let current = 0;
+
+  // Simplified Double Metaphone implementation for common name patterns
+  const vowels = 'AEIOU';
+  const softConsonants: Record<string, string> = {
+    B: 'P',
+    C: 'K',
+    D: 'T',
+    F: 'F',
+    G: 'K',
+    H: '',
+    J: 'J',
+    K: 'K',
+    L: 'L',
+    M: 'M',
+    N: 'N',
+    P: 'P',
+    Q: 'K',
+    R: 'R',
+    S: 'S',
+    T: 'T',
+    V: 'F',
+    W: '',
+    X: 'KS',
+    Y: '',
+    Z: 'S',
+  };
+
+  // Handle special starting patterns
+  if (
+    input.startsWith('KN') ||
+    input.startsWith('GN') ||
+    input.startsWith('PN')
+  ) {
+    current = 1;
+  } else if (input.startsWith('WR')) {
+    primary += 'R';
+    alternate += 'R';
+    current = 2;
+  } else if (input.startsWith('X')) {
+    primary += 'S';
+    alternate += 'S';
+    current = 1;
+  }
+
+  while (current < input.length && primary.length < 4) {
+    const char = input[current];
+    const next = input[current + 1] || '';
+
+    if (vowels.includes(char)) {
+      if (current === 0) {
+        primary += 'A';
+        alternate += 'A';
+      }
+      current++;
+      continue;
+    }
+
+    // Special cases
+    if (char === 'C') {
+      if (next === 'H') {
+        primary += 'X';
+        alternate += 'X';
+        current += 2;
+        continue;
+      } else if (next === 'I' || next === 'E' || next === 'Y') {
+        primary += 'S';
+        alternate += 'S';
+        current += 2;
+        continue;
+      }
+    }
+
+    if (char === 'G') {
+      if (next === 'H') {
+        current += 2;
+        continue;
+      } else if (next === 'N') {
+        primary += 'N';
+        alternate += 'N';
+        current += 2;
+        continue;
+      }
+    }
+
+    if (char === 'P' && next === 'H') {
+      primary += 'F';
+      alternate += 'F';
+      current += 2;
+      continue;
+    }
+
+    if (char === 'S' && next === 'H') {
+      primary += 'X';
+      alternate += 'X';
+      current += 2;
+      continue;
+    }
+
+    if (char === 'T' && next === 'H') {
+      primary += '0';
+      alternate += 'T';
+      current += 2;
+      continue;
+    }
+
+    // Handle double letters
+    if (char === next) {
+      current++;
+      continue;
+    }
+
+    // Default consonant handling
+    const code = softConsonants[char] || '';
+    if (code) {
+      primary += code;
+      alternate += code;
+    }
+    current++;
+  }
+
+  return [primary.slice(0, 4), alternate.slice(0, 4) || primary.slice(0, 4)];
+}
+
+/**
+ * Calculate phonetic similarity between two strings
+ * Returns 1.0 for exact phonetic match, 0.5 for alternate match, 0 otherwise
+ */
+function phoneticSimilarity(str1: string, str2: string): number {
+  if (!str1 || !str2) return 0;
+
+  const [primary1, alt1] = doubleMetaphone(str1);
+  const [primary2, alt2] = doubleMetaphone(str2);
+
+  // Exact primary match
+  if (primary1 && primary2 && primary1 === primary2) return 1.0;
+
+  // Alternate matches
+  if (primary1 && alt2 && primary1 === alt2) return 0.8;
+  if (alt1 && primary2 && alt1 === primary2) return 0.8;
+  if (alt1 && alt2 && alt1 === alt2) return 0.7;
+
+  return 0;
+}
 
 /**
  * Contact deduplication strategy implementation
  *
- * Uses field weights:
+ * Uses a 3-step approach:
+ * 1. Fuzzy matching (Jaro-Winkler) - 50% weight for names
+ * 2. Phonetic matching (Double Metaphone) - 30% weight for names
+ * 3. Full-name similarity - 20% weight for names
+ *
+ * Field weights:
  * - Email: 35% (most reliable identifier)
  * - Phone: 15%
  * - First Name: 20%
@@ -44,6 +224,12 @@ export class ContactDeduplicationStrategy
   implements DeduplicationStrategy<Entity>
 {
   public readonly entityType = 'Contact';
+
+  /** Email normalizer for consistent hash key generation */
+  private readonly emailNormalizer = new EmailNormalizer();
+
+  /** Phone normalizer for consistent hash key generation */
+  private readonly phoneNormalizer = new PhoneNormalizer();
 
   /**
    * Field weights for contact similarity scoring
@@ -91,27 +277,59 @@ export class ContactDeduplicationStrategy
   }
 
   /**
-   * Normalize a contact entity for comparison
-   *
-   * Normalizes:
-   * - Email to lowercase
-   * - Phone to digits only
-   * - Names to lowercase
-   * - Company name (strip legal suffixes)
-   *
-   * @param entity - Contact entity to normalize
-   * @returns Normalized entity with blocking keys
+   * Extract primary email address from emails array
+   * Database schema uses: { address: string, is_primary: boolean, type: string }
    */
-  normalizeEntity(entity: Entity): NormalizedEntity {
-    const properties = entity.properties || {};
+  private extractPrimaryEmail(
+    properties: Record<string, any>
+  ): string | undefined {
+    // Fallback to direct email property (used by test fixtures and some integrations)
+    if (properties.email && typeof properties.email === 'string') {
+      return properties.email;
+    }
+    const emailArray = properties.emails || [];
+    // Support both camelCase (isPrimary) and snake_case (is_primary) for compatibility
+    const primaryEmailObj =
+      emailArray.find((e: any) => e.is_primary || e.isPrimary) || emailArray[0];
+    // Support both 'address' (database schema) and 'value' (legacy) field names
+    return primaryEmailObj?.address || primaryEmailObj?.value;
+  }
+
+  /**
+   * Extract primary phone number from phones array
+   * Database schema uses: { number: string, is_primary: boolean, type: string }
+   */
+  private extractPrimaryPhone(
+    properties: Record<string, any>
+  ): string | undefined {
+    // Fallback to direct phone property (used by test fixtures and some integrations)
+    if (properties.phone && typeof properties.phone === 'string') {
+      return properties.phone;
+    }
+    const phoneArray = properties.phones || [];
+    // Support both camelCase (isPrimary) and snake_case (is_primary) for compatibility
+    const primaryPhoneObj =
+      phoneArray.find((p: any) => p.is_primary || p.isPrimary) || phoneArray[0];
+    // Support both 'number' (database schema) and 'value' (legacy) field names
+    return primaryPhoneObj?.number || primaryPhoneObj?.value;
+  }
+
+  /**
+   * Normalize contact fields and add to normalized fields object
+   */
+  private normalizeContactFields(
+    properties: Record<string, any>,
+    emailAddress: string | undefined,
+    phoneNumber: string | undefined
+  ): Record<string, any> {
     const normalizedFields: Record<string, any> = {};
 
     // Normalize email (lowercase)
-    const email = this.normalizeField(properties.email, (v) => v.toLowerCase());
+    const email = this.normalizeField(emailAddress, (v) => v.toLowerCase());
     if (email !== undefined) normalizedFields.email = email;
 
     // Normalize phone (digits only)
-    const phone = this.normalizeField(properties.phone, normalizePhone);
+    const phone = this.normalizeField(phoneNumber, normalizePhone);
     if (phone !== undefined) normalizedFields.phone = phone;
 
     // Normalize first name (lowercase)
@@ -133,17 +351,51 @@ export class ContactDeduplicationStrategy
     );
     if (company !== undefined) normalizedFields.company = company;
 
+    return normalizedFields;
+  }
+
+  /**
+   * Normalize a contact entity for comparison
+   *
+   * Normalizes:
+   * - Email to lowercase
+   * - Phone to digits only
+   * - Names to lowercase
+   * - Company name (strip legal suffixes)
+   *
+   * Also generates hash-based dedupe keys for O(1) exact-match detection.
+   *
+   * @param entity - Contact entity to normalize
+   * @returns Normalized entity with blocking keys and dedupe keys
+   */
+  normalizeEntity(entity: Entity): NormalizedEntityWithDedupeKeys {
+    const properties = entity.properties || {};
+
+    // Extract primary email and phone
+    const emailAddress = this.extractPrimaryEmail(properties);
+    const phoneNumber = this.extractPrimaryPhone(properties);
+
+    // Normalize all contact fields
+    const normalizedFields = this.normalizeContactFields(
+      properties,
+      emailAddress,
+      phoneNumber
+    );
+
     // Generate blocking keys
     const blockingKeys = generateBlockingKeys(
       {
         properties: {
-          email: properties.email,
-          phone: properties.phone,
+          email: emailAddress,
+          phone: phoneNumber,
           last_name: properties.last_name,
         },
       },
       'Contact'
     );
+
+    // Generate hash-based dedupe keys for O(1) exact-match detection
+    const dedupeKeys = this.generateDedupeKeys(properties, emailAddress, phoneNumber);
 
     return {
       id: entity.id,
@@ -151,22 +403,162 @@ export class ContactDeduplicationStrategy
       normalizedFields,
       blockingKeys,
       originalEntity: entity,
+      dedupeKeys,
     };
+  }
+
+  /**
+   * Generate hash-based dedupe keys for O(1) exact-match detection
+   *
+   * @param properties - Entity properties
+   * @param primaryEmail - Primary email address (optional)
+   * @param primaryPhone - Primary phone number (optional)
+   * @returns DedupeKeySet for hash-based lookup
+   */
+  private generateDedupeKeys(
+    properties: Record<string, any>,
+    primaryEmail: string | undefined,
+    primaryPhone: string | undefined
+  ) {
+    // Normalize email and phone for consistent hashing
+    const normalizedEmail = primaryEmail ? this.emailNormalizer.normalize(primaryEmail) : '';
+    const normalizedPhone = primaryPhone ? this.phoneNormalizer.normalize(primaryPhone) : '';
+
+    // Collect all emails and phones for individual key generation
+    const allEmails = this.collectAllEmails(properties, primaryEmail);
+    const allPhones = this.collectAllPhones(properties, primaryPhone);
+
+    // Normalize all values for consistent hashing
+    const normalizedEmails = this.emailNormalizer.normalizeAllUnique(allEmails);
+    const normalizedPhones = this.phoneNormalizer.normalizeAllUnique(allPhones);
+
+    return {
+      primary_key: generatePrimaryDedupeKey(normalizedEmail, normalizedPhone),
+      email_keys: generateDedupeKeys(normalizedEmails),
+      phone_keys: generateDedupeKeys(normalizedPhones),
+      generated_at: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Collect all email addresses from entity properties
+   */
+  private collectAllEmails(properties: Record<string, any>, primaryEmail: string | undefined): string[] {
+    const emails: string[] = [];
+    if (primaryEmail) emails.push(primaryEmail);
+    if (Array.isArray(properties.emails)) emails.push(...properties.emails);
+    if (properties.email && properties.email !== primaryEmail) emails.push(properties.email);
+    return emails.filter(Boolean);
+  }
+
+  /**
+   * Collect all phone numbers from entity properties
+   */
+  private collectAllPhones(properties: Record<string, any>, primaryPhone: string | undefined): string[] {
+    const phones: string[] = [];
+    if (primaryPhone) phones.push(primaryPhone);
+    if (Array.isArray(properties.phones)) phones.push(...properties.phones);
+    if (properties.phone && properties.phone !== primaryPhone) phones.push(properties.phone);
+    return phones.filter(Boolean);
+  }
+
+  /**
+   * Calculate 3-step name similarity
+   *
+   * Combines three methods for robust name matching:
+   * 1. Fuzzy (Jaro-Winkler): Character-level similarity (50% weight)
+   * 2. Phonetic (Double Metaphone): Sound-based matching (30% weight)
+   * 3. Token-based: Word overlap for partial matches (20% weight)
+   *
+   * @param name1 - First name string
+   * @param name2 - Second name string
+   * @returns Combined similarity score (0-1)
+   */
+  private calculateNameSimilarity(name1: string, name2: string): number {
+    if (!name1 || !name2) return 0;
+
+    // Step 1: Fuzzy matching (Jaro-Winkler) - handles typos
+    const fuzzyScore = fuzz.ratio(name1, name2) / 100;
+
+    // Step 2: Phonetic matching - handles spelling variations
+    const phonScore = phoneticSimilarity(name1, name2);
+
+    // Step 3: Token-based matching - handles word order variations
+    const tokens1 = name1.toLowerCase().split(/\s+/);
+    const tokens2 = name2.toLowerCase().split(/\s+/);
+    const commonTokens = tokens1.filter((t) => tokens2.includes(t)).length;
+    const maxTokens = Math.max(tokens1.length, tokens2.length);
+    const tokenScore = maxTokens > 0 ? commonTokens / maxTokens : 0;
+
+    // Combine scores with weights: fuzzy 50%, phonetic 30%, token 20%
+    // Use max of fuzzy and phonetic to catch both typos and phonetic matches
+    const combinedScore =
+      Math.max(fuzzyScore, phonScore) * 0.7 +
+      fuzzyScore * 0.1 +
+      tokenScore * 0.2;
+
+    return Math.min(1, combinedScore);
+  }
+
+  /**
+   * Calculate full-name similarity
+   *
+   * Compares concatenated full names to catch cases where:
+   * - First/last names are swapped
+   * - Initials are used (e.g., "J. Smith" vs "John Smith")
+   * - Names are combined differently
+   *
+   * @param firstName1 - First name of entity 1
+   * @param lastName1 - Last name of entity 1
+   * @param firstName2 - First name of entity 2
+   * @param lastName2 - Last name of entity 2
+   * @returns Full name similarity score (0-1)
+   */
+  private calculateFullNameSimilarity(
+    firstName1: string | undefined,
+    lastName1: string | undefined,
+    firstName2: string | undefined,
+    lastName2: string | undefined
+  ): number {
+    const fullName1 = `${firstName1 || ''} ${lastName1 || ''}`.trim();
+    const fullName2 = `${firstName2 || ''} ${lastName2 || ''}`.trim();
+
+    if (!fullName1 || !fullName2) return 0;
+
+    // Try both orderings (for swapped names)
+    const normalOrder = fuzz.ratio(fullName1, fullName2) / 100;
+
+    // Try reversed order for entity 2
+    const reversedName2 = `${lastName2 || ''} ${firstName2 || ''}`.trim();
+    const reversedOrder = fuzz.ratio(fullName1, reversedName2) / 100;
+
+    // Also try partial ratio for initial matching (e.g., "J. Smith" vs "John Smith")
+    const partialScore = fuzz.partial_ratio(fullName1, fullName2) / 100;
+
+    // Return the best match
+    return Math.max(normalOrder, reversedOrder, partialScore * 0.9);
   }
 
   /**
    * Calculate similarity between two contact entities
    *
-   * Uses:
+   * Uses a 3-step approach for name matching:
+   * 1. Fuzzy matching (Jaro-Winkler) - catches typos like "Fedrer" vs "Federer"
+   * 2. Phonetic matching (Double Metaphone) - catches "Stephen" vs "Steven"
+   * 3. Full-name similarity - catches swapped or combined names
+   *
+   * Also uses:
    * - Exact matching for email and phone (after normalization)
-   * - Fuzzy matching (Jaro-Winkler) for names and company
+   * - Fuzzy matching for company names
    * - Weighted average for overall score
    *
    * @param entity1 - First contact entity
    * @param entity2 - Second contact entity
    * @returns Similarity score with field breakdown
+   *
+   * Note: Multi-field similarity calculation with various algorithms
    */
-  // eslint-disable-next-line complexity
+  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
   calculateSimilarity(entity1: Entity, entity2: Entity): SimilarityScore {
     const normalized1 = this.normalizeEntity(entity1);
     const normalized2 = this.normalizeEntity(entity2);
@@ -205,34 +597,46 @@ export class ContactDeduplicationStrategy
       totalWeight += this.fieldWeights.phone;
     }
 
-    // First name similarity (fuzzy match)
+    // First name similarity (3-step approach: fuzzy + phonetic + token)
     if (
       normalized1.normalizedFields.firstName &&
       normalized2.normalizedFields.firstName
     ) {
-      const firstNameScore =
-        fuzz.ratio(
-          normalized1.normalizedFields.firstName,
-          normalized2.normalizedFields.firstName
-        ) / 100;
+      const firstNameScore = this.calculateNameSimilarity(
+        normalized1.normalizedFields.firstName,
+        normalized2.normalizedFields.firstName
+      );
       fieldScores.firstName = firstNameScore;
       weightedSum += firstNameScore * this.fieldWeights.firstName;
       totalWeight += this.fieldWeights.firstName;
     }
 
-    // Last name similarity (fuzzy match)
+    // Last name similarity (3-step approach: fuzzy + phonetic + token)
     if (
       normalized1.normalizedFields.lastName &&
       normalized2.normalizedFields.lastName
     ) {
-      const lastNameScore =
-        fuzz.ratio(
-          normalized1.normalizedFields.lastName,
-          normalized2.normalizedFields.lastName
-        ) / 100;
+      const lastNameScore = this.calculateNameSimilarity(
+        normalized1.normalizedFields.lastName,
+        normalized2.normalizedFields.lastName
+      );
       fieldScores.lastName = lastNameScore;
       weightedSum += lastNameScore * this.fieldWeights.lastName;
       totalWeight += this.fieldWeights.lastName;
+    }
+
+    // Full name similarity bonus (catches swapped names, initials, etc.)
+    const fullNameScore = this.calculateFullNameSimilarity(
+      normalized1.normalizedFields.firstName,
+      normalized1.normalizedFields.lastName,
+      normalized2.normalizedFields.firstName,
+      normalized2.normalizedFields.lastName
+    );
+    if (fullNameScore > 0.8) {
+      fieldScores.fullName = fullNameScore;
+      // Boost the overall score if full names are very similar
+      // This helps catch cases where individual fields don't match well
+      // but the full name is clearly the same person
     }
 
     // Company similarity (fuzzy match)
@@ -251,7 +655,16 @@ export class ContactDeduplicationStrategy
     }
 
     // Calculate overall score as weighted average
-    const overall = totalWeight > 0 ? weightedSum / totalWeight : 0;
+    let overall = totalWeight > 0 ? weightedSum / totalWeight : 0;
+
+    // Apply full-name bonus for high similarity full names
+    // This ensures "Roger Federer" and "Roger Fedrer" get matched even with
+    // strict field-level thresholds
+    if (fullNameScore > 0.85) {
+      // Boost overall score by up to 15% for very similar full names
+      const boost = (fullNameScore - 0.85) * 1.0; // Max 15% boost
+      overall = Math.min(1, overall + boost);
+    }
 
     return {
       overall,
@@ -282,11 +695,15 @@ export class ContactDeduplicationStrategy
   getBlockingKeys(entity: Entity): string[] {
     const properties = entity.properties || {};
 
+    // Reuse the private extraction methods for consistency
+    const emailAddress = this.extractPrimaryEmail(properties);
+    const phoneNumber = this.extractPrimaryPhone(properties);
+
     return generateBlockingKeys(
       {
         properties: {
-          email: properties.email,
-          phone: properties.phone,
+          email: emailAddress,
+          phone: phoneNumber,
           last_name: properties.last_name,
         },
       },

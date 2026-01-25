@@ -105,12 +105,10 @@ export class ConnectorRegistry {
   findConnectorsByCapability(
     capability: keyof ConnectorMetadata['capabilities']
   ): ConnectorMetadata[] {
-    return (
-      Array.from(this.connectors.values())
-        // eslint-disable-next-line security/detect-object-injection -- capability is type-safe enum
-        .filter((connector) => connector.metadata.capabilities[capability])
-        .map((connector) => connector.metadata)
-    );
+    return Array.from(this.connectors.values())
+
+      .filter((connector) => connector.metadata.capabilities[capability])
+      .map((connector) => connector.metadata);
   }
 
   /**
@@ -163,9 +161,8 @@ export class ConnectorRegistry {
     for (const connector of connectors) {
       const { sourceType, authMethod, capabilities } = connector.metadata;
 
-      // eslint-disable-next-line security/detect-object-injection -- sourceType and authMethod are controlled enum values
       bySourceType[sourceType] = (bySourceType[sourceType] || 0) + 1;
-      // eslint-disable-next-line security/detect-object-injection -- sourceType and authMethod are controlled enum values
+
       byAuthMethod[authMethod] = (byAuthMethod[authMethod] || 0) + 1;
 
       if (capabilities.supportsRealTimeSync) withRealTimeSync++;

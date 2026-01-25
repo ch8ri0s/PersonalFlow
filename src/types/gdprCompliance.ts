@@ -5,27 +5,39 @@
 
 export interface GDPRConsent {
   // Consent tracking
-  contactStorage: boolean;           // Store contact information
-  communicationTracking: boolean;    // Track email/call interactions  
-  analyticsTracking: boolean;        // Usage analytics
-  marketingCommunication: boolean;   // Marketing emails/calls
-  dataProcessing: boolean;          // Process data for CRM features
-  aiEnhancement: boolean;           // Use AI for contact enhancement
-  
+  contactStorage: boolean; // Store contact information
+  communicationTracking: boolean; // Track email/call interactions
+  analyticsTracking: boolean; // Usage analytics
+  marketingCommunication: boolean; // Marketing emails/calls
+  dataProcessing: boolean; // Process data for CRM features
+  aiEnhancement: boolean; // Use AI for contact enhancement
+
   // Metadata
   consentDate: Date;
   ipAddress?: string;
   userAgent?: string;
   consentVersion: string;
-  
+
   // Legal basis
-  legalBasis: 'consent' | 'contract' | 'legal_obligation' | 'vital_interests' | 'public_task' | 'legitimate_interests';
+  legalBasis:
+    | 'consent'
+    | 'contract'
+    | 'legal_obligation'
+    | 'vital_interests'
+    | 'public_task'
+    | 'legitimate_interests';
   purpose: string[];
 }
 
 export interface DataProcessingRecord {
   contactId: string;
-  processingType: 'create' | 'update' | 'delete' | 'export' | 'ai_enhancement' | 'sync';
+  processingType:
+    | 'create'
+    | 'update'
+    | 'delete'
+    | 'export'
+    | 'ai_enhancement'
+    | 'sync';
   legalBasis: string;
   purpose: string;
   dataCategories: string[];
@@ -45,12 +57,12 @@ export interface GDPRContactData {
     company?: string;
     notes?: string;
   };
-  
+
   // GDPR compliance
   consent: GDPRConsent;
   processingRecords: DataProcessingRecord[];
   dataSource: 'manual' | 'gmail' | 'linkedin' | 'import' | 'api';
-  
+
   // Data subject rights
   rightToBeForgettenRequested?: Date;
   dataPortabilityRequested?: Date;
@@ -61,7 +73,7 @@ export interface GDPRContactData {
     requestDate: Date;
     processedDate?: Date;
   }>;
-  
+
   // Retention
   createdAt: Date;
   lastProcessed: Date;
@@ -82,21 +94,31 @@ export interface GDPRModalConfig {
 export interface DataSubjectRights {
   // Article 15 - Right of access
   requestDataExport: (contactId: string) => Promise<GDPRContactData>;
-  
-  // Article 16 - Right to rectification  
-  requestDataCorrection: (contactId: string, field: string, newValue: string) => Promise<void>;
-  
+
+  // Article 16 - Right to rectification
+  requestDataCorrection: (
+    contactId: string,
+    field: string,
+    newValue: string
+  ) => Promise<void>;
+
   // Article 17 - Right to erasure
   requestDataDeletion: (contactId: string, reason: string) => Promise<void>;
-  
+
   // Article 18 - Right to restriction
   restrictProcessing: (contactId: string, restriction: string) => Promise<void>;
-  
+
   // Article 20 - Right to data portability
-  exportPersonalData: (contactId: string, format: 'json' | 'csv' | 'xml') => Promise<Blob>;
-  
+  exportPersonalData: (
+    contactId: string,
+    format: 'json' | 'csv' | 'xml'
+  ) => Promise<Blob>;
+
   // Article 21 - Right to object
-  objectToProcessing: (contactId: string, processingType: string) => Promise<void>;
+  objectToProcessing: (
+    contactId: string,
+    processingType: string
+  ) => Promise<void>;
 }
 
 export interface GDPRReportingMetrics {
@@ -106,7 +128,7 @@ export interface GDPRReportingMetrics {
   dataExportRequests: number;
   processingRestrictions: number;
   consentWithdrawals: number;
-  
+
   // Compliance metrics
   averageResponseTime: number; // days
   overdueRequests: number;

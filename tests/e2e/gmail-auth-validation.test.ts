@@ -2,6 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { app, BrowserWindow } from 'electron';
 import path from 'path';
 import { spawn } from 'child_process';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 describe('Gmail Authentication Field Mapping E2E Test', () => {
   let electronApp: any;
@@ -9,14 +13,14 @@ describe('Gmail Authentication Field Mapping E2E Test', () => {
 
   beforeAll(async () => {
     // Start the Electron app
-    const appPath = path.join(__dirname, '../../');
+    const appPath = PROJECT_ROOT;
     electronApp = spawn('npm', ['run', 'dev:build-run'], {
       cwd: appPath,
       env: { ...process.env, NODE_ENV: 'test' },
     });
 
     // Wait for app to start
-    await new Promise(resolve => setTimeout(resolve, 5000));
+    await new Promise((resolve) => setTimeout(resolve, 5000));
   });
 
   afterAll(async () => {

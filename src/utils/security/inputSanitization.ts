@@ -17,23 +17,26 @@
  */
 export function sanitizeHTML(input: string): string {
   if (!input || typeof input !== 'string') {
-    return ''
+    return '';
   }
 
   // Remove script tags and their content
-  let sanitized = input.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+  let sanitized = input.replace(
+    /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
+    ''
+  );
 
   // Remove event handlers (onclick, onerror, etc.)
-  sanitized = sanitized.replace(/\s*on\w+\s*=\s*["'][^"']*["']/gi, '')
-  sanitized = sanitized.replace(/\s*on\w+\s*=\s*[^\s>]*/gi, '')
+  sanitized = sanitized.replace(/\s*on\w+\s*=\s*["'][^"']*["']/gi, '');
+  sanitized = sanitized.replace(/\s*on\w+\s*=\s*[^\s>]*/gi, '');
 
   // Remove javascript: protocol
-  sanitized = sanitized.replace(/javascript:/gi, '')
+  sanitized = sanitized.replace(/javascript:/gi, '');
 
   // Remove data URIs that could contain scripts
-  sanitized = sanitized.replace(/data:text\/html[^,]*,/gi, '')
+  sanitized = sanitized.replace(/data:text\/html[^,]*,/gi, '');
 
-  return sanitized.trim()
+  return sanitized.trim();
 }
 
 /**
@@ -48,11 +51,11 @@ export function sanitizeHTML(input: string): string {
  */
 export function sanitizeSQL(input: string): string {
   if (!input || typeof input !== 'string') {
-    return ''
+    return '';
   }
 
   // Escape single quotes by doubling them (SQLite standard)
-  return input.replace(/'/g, "''")
+  return input.replace(/'/g, "''");
 }
 
 /**
@@ -67,11 +70,12 @@ export function sanitizeSQL(input: string): string {
  */
 export function validateUUID(input: string): boolean {
   if (!input || typeof input !== 'string') {
-    return false
+    return false;
   }
 
-  const uuidV4Regex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-  return uuidV4Regex.test(input)
+  const uuidV4Regex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  return uuidV4Regex.test(input);
 }
 
 /**
@@ -86,22 +90,22 @@ export function validateUUID(input: string): boolean {
  */
 export function sanitizeFilePath(path: string): string {
   if (!path || typeof path !== 'string') {
-    return ''
+    return '';
   }
 
   // Remove directory traversal attempts
-  let sanitized = path.replace(/\.\./g, '')
+  let sanitized = path.replace(/\.\./g, '');
 
   // Remove leading slashes (absolute paths)
-  sanitized = sanitized.replace(/^\/+/, '')
+  sanitized = sanitized.replace(/^\/+/, '');
 
   // Remove null bytes
-  sanitized = sanitized.replace(/\0/g, '')
+  sanitized = sanitized.replace(/\0/g, '');
 
   // Normalize multiple slashes
-  sanitized = sanitized.replace(/\/+/g, '/')
+  sanitized = sanitized.replace(/\/+/g, '/');
 
-  return sanitized.trim()
+  return sanitized.trim();
 }
 
 /**
@@ -116,11 +120,11 @@ export function sanitizeFilePath(path: string): string {
  */
 export function escapeRegExp(string: string): string {
   if (!string || typeof string !== 'string') {
-    return ''
+    return '';
   }
 
   // Escape all regex special characters
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -135,28 +139,31 @@ export function escapeRegExp(string: string): string {
  * isValidURL('javascript:alert(1)') // false
  * isValidURL('ftp://example.com', ['ftp']) // true
  */
-export function isValidURL(url: string, allowedProtocols: string[] = ['http', 'https']): boolean {
+export function isValidURL(
+  url: string,
+  allowedProtocols: string[] = ['http', 'https']
+): boolean {
   if (!url || typeof url !== 'string') {
-    return false
+    return false;
   }
 
   try {
-    const parsed = new URL(url)
+    const parsed = new URL(url);
 
     // Check protocol is in allowed list
-    const protocol = parsed.protocol.replace(':', '')
+    const protocol = parsed.protocol.replace(':', '');
     if (!allowedProtocols.includes(protocol.toLowerCase())) {
-      return false
+      return false;
     }
 
     // Ensure hostname exists
     if (!parsed.hostname) {
-      return false
+      return false;
     }
 
-    return true
+    return true;
   } catch {
-    return false
+    return false;
   }
 }
 
@@ -172,26 +179,31 @@ export function isValidURL(url: string, allowedProtocols: string[] = ['http', 'h
  */
 export function sanitizeEmail(email: string): string {
   if (!email || typeof email !== 'string') {
-    return ''
+    return '';
   }
 
   // Basic email regex (RFC 5322 simplified)
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   // Remove any HTML tags
-  const cleaned = sanitizeHTML(email).trim().toLowerCase()
+  const cleaned = sanitizeHTML(email).trim().toLowerCase();
 
   // Validate format
   if (!emailRegex.test(cleaned)) {
-    return ''
+    return '';
   }
 
   // Check for dangerous characters
-  if (cleaned.includes('<') || cleaned.includes('>') || cleaned.includes('"') || cleaned.includes('\'')) {
-    return ''
+  if (
+    cleaned.includes('<') ||
+    cleaned.includes('>') ||
+    cleaned.includes('"') ||
+    cleaned.includes("'")
+  ) {
+    return '';
   }
 
-  return cleaned
+  return cleaned;
 }
 
 /**
@@ -206,16 +218,16 @@ export function sanitizeEmail(email: string): string {
  */
 export function sanitizePhone(phone: string): string {
   if (!phone || typeof phone !== 'string') {
-    return ''
+    return '';
   }
 
   // Remove HTML tags
-  let sanitized = sanitizeHTML(phone)
+  let sanitized = sanitizeHTML(phone);
 
   // Keep only valid phone characters
-  sanitized = sanitized.replace(/[^0-9+\-() ]/g, '')
+  sanitized = sanitized.replace(/[^0-9+\-() ]/g, '');
 
-  return sanitized.trim()
+  return sanitized.trim();
 }
 
 /**
@@ -230,27 +242,42 @@ export function sanitizePhone(phone: string): string {
  */
 export function sanitizeLogMessage(message: string): string {
   if (!message || typeof message !== 'string') {
-    return ''
+    return '';
   }
 
-  let sanitized = message
+  let sanitized = message;
 
   // Redact common sensitive patterns
   const sensitivePatterns = [
     { pattern: /token[=:]\s*([^\s&]+)/gi, replacement: 'token=[REDACTED]' },
-    { pattern: /password[=:]\s*([^\s&]+)/gi, replacement: 'password=[REDACTED]' },
-    { pattern: /api[_-]?key[=:]\s*([^\s&]+)/gi, replacement: 'api_key=[REDACTED]' },
+    {
+      pattern: /password[=:]\s*([^\s&]+)/gi,
+      replacement: 'password=[REDACTED]',
+    },
+    {
+      pattern: /api[_-]?key[=:]\s*([^\s&]+)/gi,
+      replacement: 'api_key=[REDACTED]',
+    },
     { pattern: /secret[=:]\s*([^\s&]+)/gi, replacement: 'secret=[REDACTED]' },
-    { pattern: /authorization:\s*bearer\s+([^\s&]+)/gi, replacement: 'authorization: bearer [REDACTED]' },
-    { pattern: /access[_-]?token[=:]\s*([^\s&]+)/gi, replacement: 'access_token=[REDACTED]' },
-    { pattern: /refresh[_-]?token[=:]\s*([^\s&]+)/gi, replacement: 'refresh_token=[REDACTED]' }
-  ]
+    {
+      pattern: /authorization:\s*bearer\s+([^\s&]+)/gi,
+      replacement: 'authorization: bearer [REDACTED]',
+    },
+    {
+      pattern: /access[_-]?token[=:]\s*([^\s&]+)/gi,
+      replacement: 'access_token=[REDACTED]',
+    },
+    {
+      pattern: /refresh[_-]?token[=:]\s*([^\s&]+)/gi,
+      replacement: 'refresh_token=[REDACTED]',
+    },
+  ];
 
   for (const { pattern, replacement } of sensitivePatterns) {
-    sanitized = sanitized.replace(pattern, replacement)
+    sanitized = sanitized.replace(pattern, replacement);
   }
 
-  return sanitized
+  return sanitized;
 }
 
 /**
@@ -265,16 +292,20 @@ export function sanitizeLogMessage(message: string): string {
  * truncateString('Very long text...', 10)
  * // Returns: 'Very lo...'
  */
-export function truncateString(input: string, maxLength: number, suffix: string = '...'): string {
+export function truncateString(
+  input: string,
+  maxLength: number,
+  suffix: string = '...'
+): string {
   if (!input || typeof input !== 'string') {
-    return ''
+    return '';
   }
 
   if (input.length <= maxLength) {
-    return input
+    return input;
   }
 
-  return input.substring(0, maxLength - suffix.length) + suffix
+  return input.substring(0, maxLength - suffix.length) + suffix;
 }
 
 /**
@@ -289,15 +320,15 @@ export function truncateString(input: string, maxLength: number, suffix: string 
  */
 export function hashString(input: string): string {
   if (!input || typeof input !== 'string') {
-    return ''
+    return '';
   }
 
-  let hash = 0
+  let hash = 0;
   for (let i = 0; i < input.length; i++) {
-    const char = input.charCodeAt(i)
-    hash = ((hash << 5) - hash) + char
-    hash = hash & hash // Convert to 32bit integer
+    const char = input.charCodeAt(i);
+    hash = (hash << 5) - hash + char;
+    hash = hash & hash; // Convert to 32bit integer
   }
 
-  return Math.abs(hash).toString(36)
+  return Math.abs(hash).toString(36);
 }

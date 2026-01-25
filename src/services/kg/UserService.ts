@@ -1,12 +1,46 @@
+/* eslint-disable max-lines */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
-// import { v4 as uuidv4 } from 'uuid'; // Used in userSessionManager
-import bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import {
+  initializeUserDefaults,
+  initializeDefaultAdminUser,
+} from './helpers/UserServiceHelpers';
+import {
+  getUserStatisticsData,
+  buildUserProfile,
+  getUserPreferences,
+  getUserSettings,
+  getUserConsents,
+} from './helpers/UserStatisticsHelper';
+import {
+  filterActiveSessions,
+  isSessionExpired,
+  buildSessionValidationResult,
+  updateSessionAccessTime,
+} from './helpers/UserSessionHelper';
+import {
+  findUserForAuth,
+  verifyUserActive,
+  verifyPassword,
+  buildAuthResult,
+  buildLoginUpdate,
+} from './helpers/UserAuthHelper';
+import { buildUserQuery, executeUserQuery } from './helpers/UserQueryHelper';
+import {
+  buildUserEntityData,
+  checkUserExists,
+  buildUserUpdateData,
+  deleteUserAccount,
+} from './helpers/UserCRUDHelper';
+import {
+  buildSessionEntityData,
+  getDefaultExpiration,
+} from './helpers/UserSessionCRUDHelper';
 
 export interface UserOptions {
   username: string;
@@ -103,48 +137,20 @@ export class UserService extends BaseService {
   async createUser(options: UserOptions): Promise<ServiceResult<UserEntity>> {
     return safeExecute(
       async () => {
-        const {
-          username,
-          email,
-          full_name,
-          password_hash,
-          avatar_url,
-          timezone,
-          locale,
-          metadata,
-        } = options;
-
         // Check if user already exists
-        const existingByUsername = await this.findUserByUsername(username);
-        if (existingByUsername.data) {
-          throw new Error(`User with username '${username}' already exists`);
-        }
-
-        const existingByEmail = await this.findUserByEmail(email);
-        if (existingByEmail.data) {
-          throw new Error(`User with email '${email}' already exists`);
-        }
+        await checkUserExists(
+          options.username,
+          options.email,
+          this.findUserByUsername.bind(this),
+          this.findUserByEmail.bind(this)
+        );
 
         // Create user entity
         const createResult = await this.entityService.createEntity(
           {
             type: 'User',
-            name: full_name || username,
-            data: {
-              username,
-              email,
-              full_name,
-              password_hash,
-              avatar_url,
-              timezone: timezone || 'UTC',
-              locale: locale || 'en',
-              is_active: true,
-              email_verified: false,
-              two_factor_enabled: false,
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-              metadata,
-            },
+            name: options.full_name || options.username,
+            data: buildUserEntityData(options),
           },
           {
             service: this.serviceName,
@@ -159,7 +165,7 @@ export class UserService extends BaseService {
         const user = createResult.data as UserEntity;
 
         // Initialize default user preferences
-        await this.initializeUserDefaults(user.id);
+        await initializeUserDefaults(user.id, this.settingsService);
 
         return user;
       },
@@ -266,14 +272,7 @@ export class UserService extends BaseService {
           throw new Error(`User ${userId} not found`);
         }
 
-        const existing = existingResult.data;
-
-        // Merge updates with existing data
-        const updatedData = {
-          ...existing.properties,
-          ...updates,
-          updated_at: new Date().toISOString(),
-        };
+        const updatedData = buildUserUpdateData(existingResult.data, updates);
 
         const updateResult = await this.entityService.updateEntity({
           id: userId,
@@ -300,25 +299,14 @@ export class UserService extends BaseService {
       async () => {
         const { user_id, session_token, expires_at, metadata } = options;
 
-        // Generate session token if not provided
         const token = session_token || this.generateSessionToken();
-
-        // Default expiration: 30 days from now
-        const expiration =
-          expires_at || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        const expiration = getDefaultExpiration(expires_at);
 
         const createResult = await this.entityService.createEntity(
           {
             type: 'Session',
             name: `Session for user ${user_id}`,
-            data: {
-              user_id,
-              session_token: token,
-              expires_at: expiration.toISOString(),
-              last_accessed_at: new Date(),
-              is_active: true,
-              metadata,
-            },
+            data: buildSessionEntityData(user_id, token, expiration, metadata),
           },
           {
             service: this.serviceName,
@@ -331,8 +319,6 @@ export class UserService extends BaseService {
         }
 
         const session = createResult.data as SessionEntity;
-
-        // Cache active session
         this.activeSessions.set(token, session);
 
         return session;
@@ -353,55 +339,31 @@ export class UserService extends BaseService {
   ): Promise<ServiceResult<AuthResult>> {
     return safeExecute(
       async () => {
-        // Find user by username or email
-        let user = await this.findUserByUsername(username);
-        if (!user.data) {
-          user = await this.findUserByEmail(username);
-        }
-
-        if (!user.data) {
-          throw new Error('User not found');
-        }
-
-        if (!user.data.properties.is_active) {
-          throw new Error('User account is inactive');
-        }
-
-        // Verify password using bcrypt
-        if (!user.data.properties.password_hash) {
-          throw new Error('Invalid credentials');
-        }
-
-        const isValidPassword = await bcrypt.compare(
-          passwordHash,
-          user.data.properties.password_hash
+        // Find and verify user
+        const user = await findUserForAuth(
+          username,
+          this.findUserByUsername.bind(this),
+          this.findUserByEmail.bind(this)
         );
-        if (!isValidPassword) {
-          throw new Error('Invalid credentials');
-        }
+
+        verifyUserActive(user);
+        await verifyPassword(passwordHash, user!.properties.password_hash);
 
         // Update last login
-        await this.updateUser(user.data.id, {
-          metadata: {
-            ...user.data.properties.metadata,
-            last_login_at: new Date().toISOString(),
-          },
+        await this.updateUser(user!.id, {
+          metadata: buildLoginUpdate(user!),
         });
 
         // Create session
         const sessionResult = await this.createSession({
-          user_id: user.data.id,
+          user_id: user!.id,
         });
 
         if (!sessionResult.data) {
           throw new Error('Failed to create session');
         }
 
-        return {
-          user: user.data,
-          session: sessionResult.data,
-          token: sessionResult.data.properties.session_token,
-        };
+        return buildAuthResult(user!, sessionResult.data);
       },
       {
         service: this.serviceName,
@@ -443,11 +405,7 @@ export class UserService extends BaseService {
         }
 
         // Check if session is expired
-        const now = new Date();
-        const expiresAt = new Date(session.properties.expires_at);
-
-        if (now > expiresAt) {
-          // Clean up expired session
+        if (isSessionExpired(session)) {
           await this.deleteSession(token);
           throw new Error('Session expired');
         }
@@ -464,10 +422,7 @@ export class UserService extends BaseService {
         }
 
         // Update last accessed time
-        const updatedSessionData = {
-          ...session.properties,
-          last_accessed_at: new Date(),
-        };
+        const updatedSessionData = updateSessionAccessTime(session);
 
         await this.entityService.updateEntity({
           id: session.id,
@@ -479,10 +434,7 @@ export class UserService extends BaseService {
         session.properties = updatedSessionData;
         this.activeSessions.set(token, session);
 
-        return {
-          user: userResult.data,
-          session,
-        };
+        return buildSessionValidationResult(userResult.data, session);
       },
       {
         service: this.serviceName,
@@ -543,14 +495,7 @@ export class UserService extends BaseService {
           }
         );
 
-        // Filter out expired sessions
-        const now = new Date();
-        const activeSessions = (searchResult.data || []).filter(
-          (session: any) =>
-            new Date((session as SessionEntity).properties.expires_at) > now
-        );
-
-        return activeSessions as SessionEntity[];
+        return filterActiveSessions(searchResult.data || [], new Date());
       },
       {
         service: this.serviceName,
@@ -594,41 +539,26 @@ export class UserService extends BaseService {
 
         const user = userResult.data;
 
-        // Get user preferences
-        const preferencesResult =
-          await this.settingsService.getAllPreferences(userId);
-        const preferences = preferencesResult.data || {};
+        // Get user data from settings service
+        const preferences = await getUserPreferences(
+          userId,
+          this.settingsService
+        );
+        const settings = await getUserSettings(userId, this.settingsService);
+        const consents = await getUserConsents(userId, this.settingsService);
+        const statisticsResult = await this.getUserStatistics(userId);
 
-        // Get user settings
-        const settingsResult =
-          await this.settingsService.getAllSettings(userId);
-        const settings = settingsResult.data || {};
-
-        // Get user consents
-        const consentsResult =
-          await this.settingsService.getUserConsents(userId);
-        const consents = (consentsResult.data || []).map((consent: any) => ({
-          consent_type: consent.properties.consent_type,
-          granted: consent.properties.granted,
-          granted_at: consent.properties.granted_at
-            ? new Date(consent.properties.granted_at)
-            : undefined,
-        }));
-
-        // Get user statistics
-        const statistics = await this.getUserStatistics(userId);
-
-        return {
+        return buildUserProfile(
           user,
           preferences,
           settings,
           consents,
-          statistics: statistics.data || {
+          statisticsResult.data || {
             total_contacts: 0,
             total_companies: 0,
             total_meetings: 0,
-          },
-        };
+          }
+        );
       },
       {
         service: this.serviceName,
@@ -644,53 +574,7 @@ export class UserService extends BaseService {
     userId: string
   ): Promise<ServiceResult<UserProfile['statistics']>> {
     return safeExecute(
-      async () => {
-        // Count user's entities
-        const contactsResult = await this.entityService.queryEntities(
-          {
-            type: 'Contact',
-            properties: { created_by: userId },
-          },
-          {
-            service: this.serviceName,
-            operation: 'getUserStatistics',
-          }
-        );
-
-        const companiesResult = await this.entityService.queryEntities(
-          {
-            type: 'Company',
-            properties: { created_by: userId },
-          },
-          {
-            service: this.serviceName,
-            operation: 'operation',
-          }
-        );
-
-        const meetingsResult = await this.entityService.queryEntities({
-          type: 'Meeting',
-          properties: { created_by: userId },
-        });
-
-        // Get last activity time
-        const recentEntitiesResult = await this.entityService.queryEntities({
-          properties: { created_by: userId },
-          limit: 1,
-        });
-
-        const lastActivityAt =
-          recentEntitiesResult.data && recentEntitiesResult.data.length > 0
-            ? recentEntitiesResult.data[0].created_at
-            : undefined;
-
-        return {
-          total_contacts: contactsResult.data?.length || 0,
-          total_companies: companiesResult.data?.length || 0,
-          total_meetings: meetingsResult.data?.length || 0,
-          last_activity_at: lastActivityAt,
-        };
-      },
+      async () => getUserStatisticsData(userId, this.entityService),
       {
         service: this.serviceName,
         operation: 'userOperation',
@@ -704,17 +588,12 @@ export class UserService extends BaseService {
   async deleteUser(userId: string): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        // Revoke all sessions first
-        await this.revokeAllUserSessions(userId);
-
-        // Delete user settings and preferences
-        await this.settingsService.deleteUserData(userId);
-
-        // Delete user entity
-        await this.entityService.deleteEntity(userId);
-
-        // Note: In a complete implementation, you might want to anonymize
-        // or reassign user-created entities rather than delete them
+        await deleteUserAccount(
+          userId,
+          () => this.revokeAllUserSessions(userId),
+          (id) => this.settingsService.deleteUserData(id),
+          (id) => this.entityService.deleteEntity(id)
+        );
       },
       {
         service: this.serviceName,
@@ -731,53 +610,10 @@ export class UserService extends BaseService {
   }
 
   private async initializeUserSystem(): Promise<void> {
-    // Check if default user exists, create if not
-    const defaultUserResult = await this.findUserByUsername('admin');
-
-    if (!defaultUserResult.data) {
-      // Hash the default admin password
-      const hashedPassword = await bcrypt.hash('admin', 12);
-      await this.createUser({
-        username: 'admin',
-        email: 'admin@localhost',
-        full_name: 'Administrator',
-        password_hash: hashedPassword,
-        timezone: 'UTC',
-        locale: 'en',
-      });
-    }
-  }
-
-  private async initializeUserDefaults(userId: string): Promise<void> {
-    // Set default user preferences
-    await this.settingsService.setPreferences({
-      category: 'ui',
-      preferences: {
-        theme: 'light',
-        language: 'en',
-        sidebar_collapsed: false,
-        notifications_enabled: true,
-      },
-      user_id: userId,
-    });
-
-    await this.settingsService.setPreferences({
-      category: 'contacts',
-      preferences: {
-        auto_sync: true,
-        show_duplicates_warning: true,
-        default_view: 'grid',
-      },
-      user_id: userId,
-    });
-
-    // Record default consents
-    await this.settingsService.recordConsent({
-      consent_type: 'essential_functionality',
-      granted: true,
-      purpose: 'Enable core application functionality',
-      user_id: userId,
-    });
+    await initializeDefaultAdminUser(
+      this.createUser.bind(this),
+      this.findUserByUsername.bind(this)
+    );
   }
 
   /**
@@ -799,22 +635,8 @@ export class UserService extends BaseService {
   ): Promise<ServiceResult<UserEntity[]>> {
     return safeExecute(
       async () => {
-        const query: any = {
-          type: 'User',
-          limit: options.limit || 10,
-          offset: options.offset || 0,
-        };
-
-        if (options.is_active !== undefined) {
-          query.properties = { is_active: options.is_active };
-        }
-
-        const result = await this.entityService.queryEntities(query, {
-          service: this.serviceName,
-          operation: 'queryUsers',
-        });
-
-        return (result.data || []) as UserEntity[];
+        const query = buildUserQuery(options);
+        return executeUserQuery(this.entityService, query);
       },
       {
         service: this.serviceName,

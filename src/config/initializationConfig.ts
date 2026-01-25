@@ -1,6 +1,6 @@
 /**
  * Initialization Configuration
- * 
+ *
  * Centralized configuration for service initialization performance tuning.
  * Users can modify these settings to optimize startup times for their environment.
  */
@@ -11,28 +11,28 @@ export interface InitializationConfig {
   coreServicesParallelLimit: number;
   essentialServicesParallelLimit: number;
   backgroundServicesParallelLimit: number;
-  
+
   // Performance monitoring
   enablePerformanceMonitoring: boolean;
   logPerformanceMetrics: boolean;
-  
+
   // Timeout settings
   initializationTimeout: number;
   serviceTimeout: number;
-  
+
   // Background initialization
   enableBackgroundInitialization: boolean;
   backgroundInitDelay: number;
-  
+
   // Dependency optimization
   enableDependencyOptimization: boolean;
   maxDependencyDepth: number;
-  
+
   // Error handling
   failFastOnCriticalErrors: boolean;
   retryFailedServices: boolean;
   maxRetries: number;
-  
+
   // Memory management
   enableMemoryOptimization: boolean;
   maxConcurrentServices: number;
@@ -44,31 +44,31 @@ export interface InitializationConfig {
 export const defaultInitializationConfig: InitializationConfig = {
   // Parallel initialization settings
   enableParallelInitialization: true,
-  coreServicesParallelLimit: 3,        // Conservative for core services
-  essentialServicesParallelLimit: 8,   // Moderate for essential services
+  coreServicesParallelLimit: 3, // Conservative for core services
+  essentialServicesParallelLimit: 8, // Moderate for essential services
   backgroundServicesParallelLimit: 12, // Aggressive for background services
-  
+
   // Performance monitoring
   enablePerformanceMonitoring: true,
   logPerformanceMetrics: true,
-  
+
   // Timeout settings
-  initializationTimeout: 30000,        // 30 seconds total
-  serviceTimeout: 10000,               // 10 seconds per service
-  
+  initializationTimeout: 30000, // 30 seconds total
+  serviceTimeout: 10000, // 10 seconds per service
+
   // Background initialization
   enableBackgroundInitialization: true,
-  backgroundInitDelay: 2000,           // 2 seconds delay
-  
+  backgroundInitDelay: 2000, // 2 seconds delay
+
   // Dependency optimization
   enableDependencyOptimization: true,
   maxDependencyDepth: 5,
-  
+
   // Error handling
   failFastOnCriticalErrors: true,
-  retryFailedServices: false,          // Disabled for now
+  retryFailedServices: false, // Disabled for now
   maxRetries: 3,
-  
+
   // Memory management
   enableMemoryOptimization: true,
   maxConcurrentServices: 15,
@@ -130,7 +130,7 @@ export function getInitializationConfig(): InitializationConfig {
   const env = process.env.NODE_ENV || 'development';
   const isProduction = env === 'production';
   const isDevelopment = env === 'development';
-  
+
   // Check for custom configuration override
   const customConfig = process.env.PERSONALFLOW_INIT_CONFIG;
   if (customConfig) {
@@ -141,68 +141,73 @@ export function getInitializationConfig(): InitializationConfig {
       // Invalid PERSONALFLOW_INIT_CONFIG, using default
     }
   }
-  
+
   // Environment-based configuration
   if (isProduction) {
     return productionConfig;
   } else if (isDevelopment) {
     return developmentConfig;
   }
-  
+
   // Check system resources for auto-tuning
-  const memoryGB = process.memoryUsage?.() ? 
-    Math.round(process.memoryUsage().heapTotal / 1024 / 1024 / 1024) : 4;
-  
+  const memoryGB = process.memoryUsage?.()
+    ? Math.round(process.memoryUsage().heapTotal / 1024 / 1024 / 1024)
+    : 4;
+
   if (memoryGB >= 16) {
     return highPerformanceConfig;
   } else if (memoryGB <= 4) {
     return conservativeConfig;
   }
-  
+
   return defaultInitializationConfig;
 }
 
 /**
  * Validate configuration
  */
-export function validateInitializationConfig(config: InitializationConfig): string[] {
+export function validateInitializationConfig(
+  config: InitializationConfig
+): string[] {
   const errors: string[] = [];
-  
+
   if (config.coreServicesParallelLimit < 1) {
     errors.push('coreServicesParallelLimit must be at least 1');
   }
-  
+
   if (config.essentialServicesParallelLimit < 1) {
     errors.push('essentialServicesParallelLimit must be at least 1');
   }
-  
+
   if (config.backgroundServicesParallelLimit < 1) {
     errors.push('backgroundServicesParallelLimit must be at least 1');
   }
-  
+
   if (config.initializationTimeout < 5000) {
     errors.push('initializationTimeout must be at least 5000ms');
   }
-  
+
   if (config.serviceTimeout < 1000) {
     errors.push('serviceTimeout must be at least 1000ms');
   }
-  
+
   if (config.maxRetries < 0) {
     errors.push('maxRetries must be non-negative');
   }
-  
+
   if (config.maxConcurrentServices < 1) {
     errors.push('maxConcurrentServices must be at least 1');
   }
-  
+
   return errors;
 }
 
 /**
  * Get configuration summary for logging
  */
-export function getConfigSummary(config: InitializationConfig): Record<string, any> {
+export function getConfigSummary(
+  config: InitializationConfig
+): Record<string, any> {
   return {
     parallelEnabled: config.enableParallelInitialization,
     coreLimit: config.coreServicesParallelLimit,

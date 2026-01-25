@@ -1,4 +1,3 @@
-/* eslint-disable max-lines-per-function, max-lines */
 import React, { useMemo, useState, useEffect } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import {
@@ -26,7 +25,7 @@ import {
 import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
 import { ConfirmationModal } from '../ui';
-import { useColumnPersistence } from '../../hooks/useColumnPersistence';
+import { useColumnPersistence } from '../../hooks';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -125,7 +124,18 @@ export const VirtualizedContactTable: React.FC<
     // Fallback to firstName/lastName if displayName is missing
     const firstName = contact.firstName || '';
     const lastName = contact.lastName || '';
-    return `${firstName} ${lastName}`.trim() || 'Unnamed Contact';
+    const fullName = `${firstName} ${lastName}`.trim();
+    if (fullName) return fullName;
+
+    // Fallback to primary email (inline to avoid useMemo dependency issues)
+    const primaryEmail =
+      contact.emails?.find((e) => e.isPrimary)?.email ||
+      contact.emails?.[0]?.email ||
+      contact.email ||
+      '';
+    if (primaryEmail) return primaryEmail;
+
+    return 'Unnamed Contact';
   };
 
   const getPrimaryEmail = (contact: Contact): string => {
@@ -154,6 +164,7 @@ export const VirtualizedContactTable: React.FC<
         id: 'select',
         header: ({ table }) => (
           <input
+            data-testid="virtualized-contact-table-select-all"
             type="checkbox"
             className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
             checked={table.getIsAllPageRowsSelected()}
@@ -162,6 +173,7 @@ export const VirtualizedContactTable: React.FC<
         ),
         cell: ({ row }) => (
           <input
+            data-testid={`virtualized-contact-table-select-${row.original.id}`}
             type="checkbox"
             className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
             checked={row.getIsSelected()}
@@ -178,7 +190,10 @@ export const VirtualizedContactTable: React.FC<
         cell: ({ row }) => {
           const contact = row.original;
           return (
-            <Avatar className="h-8 w-8">
+            <Avatar
+              className="h-8 w-8"
+              data-testid={`virtualized-contact-table-avatar-${contact.id}`}
+            >
               <AvatarImage
                 src={contact.avatarUrl || undefined}
                 alt={getDisplayName(contact)}
@@ -203,6 +218,7 @@ export const VirtualizedContactTable: React.FC<
           return (
             <div className="flex flex-col">
               <Link
+                data-testid={`virtualized-contact-table-name-${contact.id}`}
                 to={`/contacts/${contact.id}`}
                 className="font-medium text-foreground hover:text-blue-primary text-left transition-colors"
               >
@@ -223,7 +239,8 @@ export const VirtualizedContactTable: React.FC<
         header: 'Email',
         accessorFn: (contact) => getPrimaryEmail(contact),
         cell: ({ row }) => {
-          const email = getPrimaryEmail(row.original);
+          const contact = row.original;
+          const email = getPrimaryEmail(contact);
 
           if (!email) {
             return <span className="text-muted-foreground text-sm">-</span>;
@@ -233,6 +250,7 @@ export const VirtualizedContactTable: React.FC<
             <div className="flex items-center gap-2">
               <Mail className="h-4 w-4 text-muted-foreground" />
               <a
+                data-testid={`virtualized-contact-table-email-${contact.id}`}
                 href={`mailto:${email}`}
                 className="text-blue-primary hover:underline text-sm"
                 onClick={(e) => e.stopPropagation()}
@@ -249,7 +267,8 @@ export const VirtualizedContactTable: React.FC<
         header: 'Phone',
         accessorFn: (contact) => getPrimaryPhone(contact),
         cell: ({ row }) => {
-          const phone = getPrimaryPhone(row.original);
+          const contact = row.original;
+          const phone = getPrimaryPhone(contact);
 
           if (!phone) {
             return <span className="text-muted-foreground text-sm">-</span>;
@@ -259,6 +278,7 @@ export const VirtualizedContactTable: React.FC<
             <div className="flex items-center gap-2">
               <Phone className="h-4 w-4 text-muted-foreground" />
               <a
+                data-testid={`virtualized-contact-table-phone-${contact.id}`}
                 href={`tel:${phone}`}
                 className="text-foreground hover:text-blue-primary text-sm"
                 onClick={(e) => e.stopPropagation()}
@@ -275,7 +295,8 @@ export const VirtualizedContactTable: React.FC<
         header: 'Company',
         accessorKey: 'company',
         cell: ({ row }) => {
-          const company = row.original.company;
+          const contact = row.original;
+          const company = contact.company;
 
           if (!company) {
             return <span className="text-muted-foreground text-sm">-</span>;
@@ -284,7 +305,12 @@ export const VirtualizedContactTable: React.FC<
           return (
             <div className="flex items-center gap-2">
               <Building className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm text-foreground">{company}</span>
+              <span
+                data-testid={`virtualized-contact-table-company-${contact.id}`}
+                className="text-sm text-foreground"
+              >
+                {company}
+              </span>
             </div>
           );
         },
@@ -294,7 +320,8 @@ export const VirtualizedContactTable: React.FC<
         id: 'jobTitle',
         header: 'Job Title',
         accessorKey: 'jobTitle',
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
+          const contact = row.original;
           const jobTitle = getValue() as string;
 
           if (!jobTitle) {
@@ -302,7 +329,11 @@ export const VirtualizedContactTable: React.FC<
           }
 
           return (
-            <Badge variant="secondary" className="text-xs">
+            <Badge
+              data-testid={`virtualized-contact-table-job-title-${contact.id}`}
+              variant="secondary"
+              className="text-xs"
+            >
               {jobTitle}
             </Badge>
           );
@@ -313,7 +344,8 @@ export const VirtualizedContactTable: React.FC<
         id: 'tags',
         header: 'Tags',
         accessorKey: 'tags',
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
+          const contact = row.original;
           const tags = getValue() as string[] | undefined;
 
           if (!tags || tags.length === 0) {
@@ -321,7 +353,10 @@ export const VirtualizedContactTable: React.FC<
           }
 
           return (
-            <div className="flex flex-wrap gap-1">
+            <div
+              className="flex flex-wrap gap-1"
+              data-testid={`virtualized-contact-table-tags-${contact.id}`}
+            >
               {tags.slice(0, 2).map((tag) => (
                 <Badge key={tag} variant="outline" className="text-xs">
                   {tag}
@@ -341,13 +376,17 @@ export const VirtualizedContactTable: React.FC<
         id: 'created_at',
         header: 'Created',
         accessorKey: 'created_at',
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
+          const contact = row.original;
           const date = getValue() as string;
 
           if (!date) return null;
 
           return (
-            <span className="text-xs text-muted-foreground">
+            <span
+              data-testid={`virtualized-contact-table-created-${contact.id}`}
+              className="text-xs text-muted-foreground"
+            >
               {new Date(date).toLocaleDateString()}
             </span>
           );
@@ -363,13 +402,19 @@ export const VirtualizedContactTable: React.FC<
           return (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                <Button
+                  data-testid={`virtualized-contact-table-actions-${contact.id}`}
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                >
                   <MoreHorizontal className="h-4 w-4" />
                   <span className="sr-only">Open menu</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuItem
+                  data-testid={`virtualized-contact-table-view-${contact.id}`}
                   onClick={() => {
                     navigate(`/contacts/${contact.id}`);
                     analytics.trackContactView(contact.id);
@@ -379,6 +424,7 @@ export const VirtualizedContactTable: React.FC<
                   View details
                 </DropdownMenuItem>
                 <DropdownMenuItem
+                  data-testid={`virtualized-contact-table-edit-${contact.id}`}
                   onClick={() => {
                     onEditContact?.(contact);
                     analytics.trackContactAction('edit', contact.id);
@@ -389,6 +435,7 @@ export const VirtualizedContactTable: React.FC<
                 </DropdownMenuItem>
                 {onEnhanceContact && (
                   <DropdownMenuItem
+                    data-testid={`virtualized-contact-table-enhance-${contact.id}`}
                     onClick={() => {
                       onEnhanceContact(contact.id);
                       analytics.trackContactAction('enhance', contact.id);
@@ -400,6 +447,7 @@ export const VirtualizedContactTable: React.FC<
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
+                  data-testid={`virtualized-contact-table-delete-${contact.id}`}
                   className="text-destructive"
                   onClick={() => actions.deleteContact(contact)}
                 >
@@ -420,7 +468,10 @@ export const VirtualizedContactTable: React.FC<
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div
+        className="flex items-center justify-center h-64"
+        data-testid="virtualized-contact-table-loading"
+      >
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-primary"></div>
         <span className="ml-2 text-muted-foreground">Loading contacts...</span>
       </div>
@@ -429,7 +480,10 @@ export const VirtualizedContactTable: React.FC<
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div
+        className="flex items-center justify-center h-64"
+        data-testid="virtualized-contact-table-error"
+      >
         <div className="text-center">
           <p className="text-destructive mb-2">Error loading contacts</p>
           <p className="text-muted-foreground text-sm">{error}</p>
@@ -439,8 +493,12 @@ export const VirtualizedContactTable: React.FC<
   }
 
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4"
+      data-testid="virtualized-contact-table-container"
+    >
       <VirtualizedDataTable
+        data-testid="virtualized-contact-table"
         columns={columns}
         data={contacts}
         searchColumn="name"
@@ -479,6 +537,7 @@ export const VirtualizedContactTable: React.FC<
       {/* Delete Confirmation Modal */}
       {actions.deleteModalContact && (
         <ConfirmationModal
+          data-testid="virtualized-contact-table-delete-modal"
           isOpen={!!actions.deleteModalContact}
           onClose={() => actions.setDeleteModalContact(null)}
           onConfirm={() => {

@@ -2,13 +2,26 @@
  * TypeScript definitions for IPC-related types
  * This file defines the contract between the main and renderer processes.
  */
- 
+
 import { Contact, Note, Organization, Settings, User } from './database';
 import { ServiceResult } from './services';
 
 // Unified Knowledge Graph Types
-export type EntityType = 'contact' | 'company' | 'interaction' | 'entity' | 'observation' | 'relation';
-export type QueryOperation = 'get' | 'create' | 'update' | 'delete' | 'search';
+export type EntityType =
+  | 'contact'
+  | 'company'
+  | 'interaction'
+  | 'entity'
+  | 'observation'
+  | 'relation';
+export type QueryOperation =
+  | 'get'
+  | 'list'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'search'
+  | 'companyConfirmation';
 
 export interface UnifiedQuery {
   entityType: EntityType;
@@ -43,9 +56,15 @@ export interface QueryResult<T = any> {
 export interface IpcCommands {
   // Unified Knowledge Graph - Primary Interface
   'kg:query': (query: UnifiedQuery) => Promise<QueryResult<any>>;
-  'kg:subscribe': (params: { entityType: EntityType; subscriberId: string }) => Promise<{ success: boolean; error?: string }>;
-  'kg:unsubscribe': (params: { entityType: EntityType; subscriberId: string }) => Promise<{ success: boolean; error?: string }>;
-  
+  'kg:subscribe': (params: {
+    entityType: EntityType;
+    subscriberId: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  'kg:unsubscribe': (params: {
+    entityType: EntityType;
+    subscriberId: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+
   // Contact (Legacy - being phased out)
   'contact:getAll': () => Promise<Contact[]>;
   'contact:getById': (id: string) => Promise<Contact | null>;
@@ -155,22 +174,26 @@ export interface IpcCommands {
   'system:isServicesReady': () => Promise<boolean>;
   'system:resetDatabase': () => Promise<void>;
   'system:getAppVersion': () => Promise<string>;
-  'system:getAppInfo': () => Promise<{ 
-    version: string; 
-    isDev: boolean; 
-    platform: string; 
-    electronVersion: string; 
-    nodeVersion: string; 
+  'system:getAppInfo': () => Promise<{
+    version: string;
+    isDev: boolean;
+    platform: string;
+    electronVersion: string;
+    nodeVersion: string;
   }>;
   'system:openExternal': (url: string) => Promise<void>;
   'system:isDev': () => Promise<boolean>;
-  
+
   // Updates
   'check-for-updates': () => Promise<any>;
   'install-update': () => Promise<void>;
-  
+
   // Logging
-  'log': (level: string, message: string, data?: Record<string, any>) => Promise<void>;
+  log: (
+    level: string,
+    message: string,
+    data?: Record<string, any>
+  ) => Promise<void>;
 
   // Company Intelligence
   'company:enqueueBulkEnrichment': (params: {
@@ -200,9 +223,13 @@ export interface IpcCommands {
       webhookUrl?: string;
     };
   }) => Promise<ServiceResult<string>>;
-  'company:getJobProgress': (params: { jobId: string }) => Promise<ServiceResult<any>>;
+  'company:getJobProgress': (params: {
+    jobId: string;
+  }) => Promise<ServiceResult<any>>;
   'company:getActiveJobs': () => Promise<ServiceResult<any[]>>;
-  'company:cancelJob': (params: { jobId: string }) => Promise<ServiceResult<void>>;
+  'company:cancelJob': (params: {
+    jobId: string;
+  }) => Promise<ServiceResult<void>>;
 }
 
 /**

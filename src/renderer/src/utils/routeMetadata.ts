@@ -25,7 +25,9 @@ export function isContactDetailPage(pathname: string): boolean {
  * Check if current pathname is companies page
  */
 export function isCompaniesPage(pathname: string): boolean {
-  return pathname.startsWith('/companies') || pathname.startsWith('/organizations');
+  return (
+    pathname.startsWith('/companies') || pathname.startsWith('/organizations')
+  );
 }
 
 /**
@@ -45,7 +47,11 @@ export function getSidebarVariant(
 /**
  * Get current page identifier for AI Assistant context
  */
-export function getCurrentPage(pathname: string, isContactDetailPageFlag: boolean, isCompaniesPageFlag: boolean): string {
+export function getCurrentPage(
+  pathname: string,
+  isContactDetailPageFlag: boolean,
+  isCompaniesPageFlag: boolean
+): string {
   if (pathname === '/') return 'dashboard';
   if (pathname === '/contacts') return 'contacts';
   if (isContactDetailPageFlag) return 'contact-detail';

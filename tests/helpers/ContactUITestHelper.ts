@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { vi } from 'vitest';
 import type { Contact } from '../../src/types/database';
 import {
   createModernMockContact,
@@ -38,68 +39,68 @@ export class ContactUITestHelper {
   static createMockWindowApi() {
     return {
       // Legacy API methods (direct)
-      createContact: jest
+      createContact: vi
         .fn()
         .mockResolvedValue({ success: true, data: { id: uuidv4() } }),
-      updateContact: jest.fn().mockResolvedValue({ success: true, data: {} }),
-      deleteContact: jest.fn().mockResolvedValue({ success: true }),
-      getContacts: jest.fn().mockResolvedValue([]),
-      getContact: jest.fn().mockResolvedValue(null),
-      searchContacts: jest.fn().mockResolvedValue([]),
+      updateContact: vi.fn().mockResolvedValue({ success: true, data: {} }),
+      deleteContact: vi.fn().mockResolvedValue({ success: true }),
+      getContacts: vi.fn().mockResolvedValue([]),
+      getContact: vi.fn().mockResolvedValue(null),
+      searchContacts: vi.fn().mockResolvedValue([]),
 
       contacts: {
-        create: jest
+        create: vi
           .fn()
           .mockResolvedValue({ success: true, data: { id: uuidv4() } }),
-        update: jest.fn().mockResolvedValue({ success: true, data: {} }),
-        delete: jest.fn().mockResolvedValue({ success: true }),
-        getAll: jest.fn().mockResolvedValue([]),
-        getById: jest.fn().mockResolvedValue(null),
-        search: jest.fn().mockResolvedValue([]),
-        addTag: jest.fn().mockResolvedValue({ success: true }),
-        removeTag: jest.fn().mockResolvedValue({ success: true }),
-        getTags: jest.fn().mockResolvedValue([]),
-        updateLastContacted: jest.fn().mockResolvedValue({ success: true }),
-        import: jest
+        update: vi.fn().mockResolvedValue({ success: true, data: {} }),
+        delete: vi.fn().mockResolvedValue({ success: true }),
+        getAll: vi.fn().mockResolvedValue([]),
+        getById: vi.fn().mockResolvedValue(null),
+        search: vi.fn().mockResolvedValue([]),
+        addTag: vi.fn().mockResolvedValue({ success: true }),
+        removeTag: vi.fn().mockResolvedValue({ success: true }),
+        getTags: vi.fn().mockResolvedValue([]),
+        updateLastContacted: vi.fn().mockResolvedValue({ success: true }),
+        import: vi
           .fn()
           .mockResolvedValue({ success: true, data: { imported: 0 } }),
-        export: jest.fn().mockResolvedValue({ success: true }),
+        export: vi.fn().mockResolvedValue({ success: true }),
 
         // Contact methods
-        addContactMethod: jest
+        addContactMethod: vi
           .fn()
           .mockResolvedValue({ success: true, data: uuidv4() }),
-        getContactMethods: jest
+        getContactMethods: vi
           .fn()
           .mockResolvedValue({ success: true, data: [] }),
-        updateContactMethod: jest.fn().mockResolvedValue({ success: true }),
-        removeContactMethod: jest.fn().mockResolvedValue({ success: true }),
+        updateContactMethod: vi.fn().mockResolvedValue({ success: true }),
+        removeContactMethod: vi.fn().mockResolvedValue({ success: true }),
 
         // Contact addresses
-        addContactAddress: jest.fn().mockResolvedValue({ success: true }),
-        updateContactAddress: jest.fn().mockResolvedValue({ success: true }),
-        removeContactAddress: jest.fn().mockResolvedValue({ success: true }),
-        getContactAddresses: jest.fn().mockResolvedValue([]),
+        addContactAddress: vi.fn().mockResolvedValue({ success: true }),
+        updateContactAddress: vi.fn().mockResolvedValue({ success: true }),
+        removeContactAddress: vi.fn().mockResolvedValue({ success: true }),
+        getContactAddresses: vi.fn().mockResolvedValue([]),
 
         // Intelligence operations
-        findDuplicates: jest.fn().mockResolvedValue([]),
-        getMergePreview: jest.fn().mockResolvedValue({}),
-        mergeDuplicate: jest.fn().mockResolvedValue({ success: true }),
+        findDuplicates: vi.fn().mockResolvedValue([]),
+        getMergePreview: vi.fn().mockResolvedValue({}),
+        mergeDuplicate: vi.fn().mockResolvedValue({ success: true }),
       },
 
       // Other API sections as needed
       analytics: {
-        track: jest.fn(),
-        identify: jest.fn(),
+        track: vi.fn(),
+        identify: vi.fn(),
       },
 
       settings: {
-        get: jest.fn().mockResolvedValue({}),
-        set: jest.fn().mockResolvedValue(true),
+        get: vi.fn().mockResolvedValue({}),
+        set: vi.fn().mockResolvedValue(true),
       },
 
       // Common invoke method used by many tests
-      invoke: jest.fn().mockImplementation((method: string, ...args: any[]) => {
+      invoke: vi.fn().mockImplementation((method: string, ...args: any[]) => {
         // Handle common IPC methods
         switch (method) {
           case 'contact:create':

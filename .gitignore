@@ -50,9 +50,15 @@ Thumbs.db
 .env.test.local
 .env.production.local
 
-# DuckDB files
+# Database files (DuckDB, SQLite)
 *.db
-*.wal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+test-database.*
+database-dev.*
 
 # Encryption keys
 encryption.key
@@ -217,3 +223,8 @@ tests/performance/reports/
 *.perf.log
 .vscode-extension/package-lock.json
 .vscode-extension/personalflow-dev-tools-0.1.0.vsix
+Apple/5LM9F6XHL6_Application.p12
+Apple/CertificateSigningRequest.certSigningRequest
+Apple/developerID_application (1).cer
+Apple/developerID_application (2).cer
+Apple/developerID_application.cer

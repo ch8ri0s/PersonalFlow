@@ -1,7 +1,11 @@
 import React from 'react';
 import { Mail, Phone, Video, MessageCircle, Star } from 'lucide-react';
 import { Badge } from '../../ui';
-import type { ContactEmail, ContactPhone, MeetingId } from '../../types/contacts';
+import type {
+  ContactEmail,
+  ContactPhone,
+  MeetingId,
+} from '../../types/contacts';
 
 interface ContactMethodsListProps {
   emails?: ContactEmail[];
@@ -10,9 +14,50 @@ interface ContactMethodsListProps {
   legacyEmail?: string | null;
   legacyPhone?: string | null;
   t: (key: string) => string;
+  'data-testid'?: string;
 }
 
-// eslint-disable-next-line max-lines-per-function
+const processEmails = (
+  emails?: ContactEmail[],
+  legacyEmail?: string | null
+): ContactEmail[] => {
+  if (emails && emails.length > 0) return emails;
+  if (legacyEmail) {
+    return [
+      {
+        id: 'legacy',
+        contactId: '',
+        email: legacyEmail,
+        type: 'work',
+        isPrimary: true,
+        createdAt: '',
+      },
+    ];
+  }
+  return [];
+};
+
+const processPhones = (
+  phones?: ContactPhone[],
+  legacyPhone?: string | null
+): ContactPhone[] => {
+  if (phones && phones.length > 0) return phones;
+  if (legacyPhone) {
+    return [
+      {
+        id: 'legacy',
+        contactId: '',
+        phone: legacyPhone,
+        type: 'work',
+        isPrimary: true,
+        isWhatsapp: false,
+        createdAt: '',
+      },
+    ];
+  }
+  return [];
+};
+
 export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
   emails,
   phones,
@@ -20,38 +65,44 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
   legacyEmail,
   legacyPhone,
   t,
+  'data-testid': dataTestId,
 }) => {
-  // Process emails with proper typing
-  const emailList = emails && emails.length > 0
-    ? emails
-    : legacyEmail
-    ? [{ id: 'legacy', contactId: '', email: legacyEmail, type: 'work' as const, isPrimary: true, createdAt: '' }]
-    : [];
-
-  // Process phones with proper typing
-  const phoneList = phones && phones.length > 0
-    ? phones
-    : legacyPhone
-    ? [{ id: 'legacy', contactId: '', phone: legacyPhone, type: 'work' as const, isPrimary: true, isWhatsapp: false, createdAt: '' }]
-    : [];
-
+  const emailList = processEmails(emails, legacyEmail);
+  const phoneList = processPhones(phones, legacyPhone);
   const videoList = meetingIds || [];
 
-  const hasAnyContactMethod = emailList.length > 0 || phoneList.length > 0 || videoList.length > 0;
+  const hasAnyContactMethod =
+    emailList.length > 0 || phoneList.length > 0 || videoList.length > 0;
 
   if (!hasAnyContactMethod) {
     return (
-      <div className="text-sm text-muted-foreground italic py-4">
+      <div
+        className="text-sm text-muted-foreground italic py-4"
+        data-testid={
+          dataTestId
+            ? `${dataTestId}-no-methods`
+            : 'contact-methods-list-no-methods'
+        }
+      >
         {t('contacts.noContactMethods')}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      data-testid={dataTestId || 'contact-methods-list'}
+    >
       {/* Emails */}
       {emailList.length > 0 && (
-        <div>
+        <div
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-emails-section`
+              : 'contact-methods-list-emails-section'
+          }
+        >
           <div className="flex items-center gap-2 mb-3">
             <Mail className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold text-foreground">
@@ -60,7 +111,15 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
           </div>
           <div className="space-y-2 ml-6">
             {emailList.map((email, index) => (
-              <div key={email.id || index} className="flex items-center gap-2">
+              <div
+                key={email.id || index}
+                className="flex items-center gap-2"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-email-${index}`
+                    : `contact-methods-list-email-${index}`
+                }
+              >
                 <a
                   href={`mailto:${email.email}`}
                   className="text-sm text-primary hover:underline"
@@ -74,7 +133,10 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                   </Badge>
                 )}
                 {email.type && (
-                  <Badge variant="outline" className="h-5 px-2 text-xs capitalize">
+                  <Badge
+                    variant="outline"
+                    className="h-5 px-2 text-xs capitalize"
+                  >
                     {email.type}
                   </Badge>
                 )}
@@ -86,7 +148,13 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
 
       {/* Phones */}
       {phoneList.length > 0 && (
-        <div>
+        <div
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-phones-section`
+              : 'contact-methods-list-phones-section'
+          }
+        >
           <div className="flex items-center gap-2 mb-3">
             <Phone className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold text-foreground">
@@ -95,7 +163,15 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
           </div>
           <div className="space-y-2 ml-6">
             {phoneList.map((phone, index) => (
-              <div key={phone.id || index} className="flex items-center gap-2 flex-wrap">
+              <div
+                key={phone.id || index}
+                className="flex items-center gap-2 flex-wrap"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-phone-${index}`
+                    : `contact-methods-list-phone-${index}`
+                }
+              >
                 <a
                   href={`tel:${phone.phone}`}
                   className="text-sm text-primary hover:underline"
@@ -109,13 +185,19 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                   </Badge>
                 )}
                 {phone.isWhatsapp && (
-                  <Badge variant="default" className="h-5 px-2 text-xs bg-green-600 hover:bg-green-700">
+                  <Badge
+                    variant="default"
+                    className="h-5 px-2 text-xs bg-green-600 hover:bg-green-700"
+                  >
                     <MessageCircle className="h-3 w-3 mr-1" />
                     WhatsApp
                   </Badge>
                 )}
                 {phone.type && (
-                  <Badge variant="outline" className="h-5 px-2 text-xs capitalize">
+                  <Badge
+                    variant="outline"
+                    className="h-5 px-2 text-xs capitalize"
+                  >
                     {phone.type}
                   </Badge>
                 )}
@@ -127,7 +209,13 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
 
       {/* Video Platforms */}
       {videoList.length > 0 && (
-        <div>
+        <div
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-video-section`
+              : 'contact-methods-list-video-section'
+          }
+        >
           <div className="flex items-center gap-2 mb-3">
             <Video className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold text-foreground">
@@ -136,8 +224,19 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
           </div>
           <div className="space-y-2 ml-6">
             {videoList.map((platform, index) => (
-              <div key={platform.id || index} className="flex items-center gap-2 flex-wrap">
-                <Badge variant="outline" className="h-6 px-2 text-xs capitalize">
+              <div
+                key={platform.id || index}
+                className="flex items-center gap-2 flex-wrap"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-video-${index}`
+                    : `contact-methods-list-video-${index}`
+                }
+              >
+                <Badge
+                  variant="outline"
+                  className="h-6 px-2 text-xs capitalize"
+                >
                   <Video className="h-3 w-3 mr-1" />
                   {platform.platform}
                 </Badge>
@@ -148,7 +247,9 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                     rel="noopener noreferrer"
                     className="text-sm text-primary hover:underline"
                   >
-                    {platform.displayName || platform.meetingId || 'Join meeting'}
+                    {platform.displayName ||
+                      platform.meetingId ||
+                      'Join meeting'}
                   </a>
                 ) : (
                   <span className="text-sm text-foreground">

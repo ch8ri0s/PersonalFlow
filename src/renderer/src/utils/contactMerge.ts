@@ -23,6 +23,65 @@ export interface MergeSelections {
 }
 
 /**
+ * Parse name from duplicate contact
+ */
+function parseNameFromDuplicate(duplicate: DuplicateContact): {
+  firstName: string;
+  lastName: string;
+} {
+  if (!duplicate.name) {
+    return { firstName: '', lastName: '' };
+  }
+  const parts = duplicate.name.split(' ');
+  return {
+    firstName: parts[0] || '',
+    lastName: parts.slice(1).join(' ') || '',
+  };
+}
+
+/**
+ * Merge email from duplicate if not already present
+ */
+function mergeEmailFromDuplicate(
+  emails: ContactMethodEntry[],
+  duplicate: DuplicateContact
+): ContactMethodEntry[] {
+  if (!duplicate.email || emails.some((e) => e.value === duplicate.email)) {
+    return emails;
+  }
+
+  return [
+    ...emails,
+    {
+      id: generateContactMethodId('email'),
+      value: duplicate.email,
+      isPrimary: emails.length === 0,
+    },
+  ];
+}
+
+/**
+ * Merge phone from duplicate if not already present
+ */
+function mergePhoneFromDuplicate(
+  phones: ContactMethodEntry[],
+  duplicate: DuplicateContact
+): ContactMethodEntry[] {
+  if (!duplicate.phone || phones.some((p) => p.value === duplicate.phone)) {
+    return phones;
+  }
+
+  return [
+    ...phones,
+    {
+      id: generateContactMethodId('phone'),
+      value: duplicate.phone,
+      isPrimary: phones.length === 0,
+    },
+  ];
+}
+
+/**
  * Initialize merge selections with smart defaults
  * Combines data from current form and duplicate contact
  */
@@ -30,52 +89,21 @@ export function initializeMergeSelections(
   currentForm: UnifiedContactFormData,
   duplicate: DuplicateContact
 ): MergeSelections {
+  const parsedName = parseNameFromDuplicate(duplicate);
+
   const selections: MergeSelections = {
-    // For each field, prefer new data if it's more complete, otherwise keep existing
-    firstName:
-      currentForm.firstName ||
-      duplicate.name?.split(' ')[0] ||
-      currentForm.firstName,
-    lastName:
-      currentForm.lastName ||
-      duplicate.name?.split(' ').slice(1).join(' ') ||
-      currentForm.lastName,
-    company: currentForm.company || duplicate.company || currentForm.company,
-    jobTitle: currentForm.jobTitle,
-    linkedinUrl: currentForm.linkedinUrl,
-    notes: currentForm.notes,
+    firstName: currentForm.firstName || parsedName.firstName,
+    lastName: currentForm.lastName || parsedName.lastName,
+    company: currentForm.company || duplicate.company || '',
+    jobTitle: currentForm.jobTitle || '',
+    linkedinUrl: currentForm.linkedinUrl || '',
+    notes: currentForm.notes || '',
     displayName: currentForm.displayName,
-
-    // For contact methods, combine both
-    emails: [...currentForm.emails],
-    phones: [...currentForm.phones],
-    meetingIds: [...currentForm.meetingIds],
-    addresses: [...currentForm.addresses],
+    emails: mergeEmailFromDuplicate([...(currentForm.emails || [])], duplicate),
+    phones: mergePhoneFromDuplicate([...(currentForm.phones || [])], duplicate),
+    meetingIds: [...(currentForm.meetingIds || [])],
+    addresses: [...(currentForm.addresses || [])],
   };
-
-  // Add duplicate email if not already present
-  if (
-    duplicate.email &&
-    !currentForm.emails.some((e) => e.value === duplicate.email)
-  ) {
-    selections.emails.push({
-      id: generateContactMethodId('email'),
-      value: duplicate.email,
-      isPrimary: currentForm.emails.length === 0,
-    });
-  }
-
-  // Add duplicate phone if not already present
-  if (
-    duplicate.phone &&
-    !currentForm.phones.some((p) => p.value === duplicate.phone)
-  ) {
-    selections.phones.push({
-      id: generateContactMethodId('phone'),
-      value: duplicate.phone,
-      isPrimary: currentForm.phones.length === 0,
-    });
-  }
 
   return selections;
 }
@@ -132,10 +160,13 @@ export async function executeContactMerge(
       error: error instanceof Error ? error.message : 'Unknown error',
       duplicateId,
     });
-    
+
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred during merge',
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Unknown error occurred during merge',
     };
   }
 }

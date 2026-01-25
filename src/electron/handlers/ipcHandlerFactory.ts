@@ -23,7 +23,7 @@ import {
   isChannelWhitelisted,
   calculatePayloadSize,
   requiresAudit,
-  IPCSecurityConfig
+  IPCSecurityConfig,
 } from './securityConfig';
 
 export interface RateLimitConfig {
@@ -55,7 +55,10 @@ export class IPCHandlerFactory {
   private userSessionManager: UserSessionManager;
   private securityConfig: IPCSecurityConfig;
 
-  constructor(userSessionManager: UserSessionManager, securityConfig?: IPCSecurityConfig) {
+  constructor(
+    userSessionManager: UserSessionManager,
+    securityConfig?: IPCSecurityConfig
+  ) {
     this.userSessionManager = userSessionManager;
     this.securityConfig = securityConfig || defaultIPCSecurityConfig;
   }
@@ -89,9 +92,24 @@ export class IPCHandlerFactory {
       this.rateLimits.set(channel, new Map());
     }
 
+    // Auto-logging: Log handler registration with configuration details
+    logger.info(`IPC handler registered: ${channel}`, {
+      channel,
+      hasSchema: !!schema,
+      requireAuth: !!requireAuth,
+      hasRateLimit: !!rateLimit,
+      rateLimit: rateLimit
+        ? {
+            maxRequests: rateLimit.maxRequests,
+            windowMs: rateLimit.windowMs,
+          }
+        : undefined,
+      totalHandlers: this.handlers.size,
+    });
+
     ipcMain.handle(
       channel,
-      // eslint-disable-next-line complexity, max-lines-per-function, sonarjs/cognitive-complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
+      // eslint-disable-next-line max-lines-per-function, sonarjs/cognitive-complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
       async (event: IpcMainInvokeEvent, params: unknown) => {
         const startTime = Date.now();
 
@@ -109,7 +127,9 @@ export class IPCHandlerFactory {
 
         try {
           // 1. Channel whitelist validation
-          if (!isChannelWhitelisted(channel, this.securityConfig.channelWhitelist)) {
+          if (
+            !isChannelWhitelisted(channel, this.securityConfig.channelWhitelist)
+          ) {
             logger.warn(`Blocked non-whitelisted IPC channel: ${channel}`, {
               requestId: requestContext.requestId,
               correlationId: requestContext.correlationId,
@@ -142,7 +162,9 @@ export class IPCHandlerFactory {
           }
 
           // 3. Audit logging for sensitive operations
-          if (requiresAudit(channel, this.securityConfig.auditSensitiveChannels)) {
+          if (
+            requiresAudit(channel, this.securityConfig.auditSensitiveChannels)
+          ) {
             logger.info(`[AUDIT] Sensitive operation: ${channel}`, {
               requestId: requestContext.requestId,
               correlationId: requestContext.correlationId,
@@ -227,7 +249,11 @@ export class IPCHandlerFactory {
           }
 
           // 6. Track IPC metrics
-          trackIPCRequest(channel, duration, result.success ? 'success' : 'error');
+          trackIPCRequest(
+            channel,
+            duration,
+            result.success ? 'success' : 'error'
+          );
 
           // 7. Log successful operations
           logIPC.response('IPC request completed', requestContext, {
@@ -415,7 +441,6 @@ export class IPCHandlerFactory {
       'access_token',
     ];
 
-     
     for (const key of Object.keys(sanitized)) {
       if (
         sensitiveKeys.some((sensitive) =>
@@ -428,6 +453,7 @@ export class IPCHandlerFactory {
         sanitized[key] !== null
       ) {
         // Recursively sanitize nested objects
+
         sanitized[key] = this.sanitizeParams(sanitized[key]);
       }
     }

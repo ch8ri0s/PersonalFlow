@@ -5,7 +5,7 @@
  * Replaces the canvas-based RelationshipGraph with a more powerful and maintainable solution
  */
 
-/* eslint-disable max-lines, max-lines-per-function, complexity, max-nested-callbacks */
+ 
 /* Complex graph visualization component with necessary depth for interactive features */
 
 import React, { useCallback, memo, useState, useEffect } from 'react';
@@ -22,154 +22,171 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { cn } from '../../utils/cn';
-import { useGraphData, type EntityNodeData } from '../../hooks/useGraphData';
-import { useGraphInteractions } from '../../hooks/useGraphInteractions';
-import { useGraphNavigation } from '../../hooks/useGraphNavigation';
+import {
+  useGraphData,
+  useGraphInteractions,
+  useGraphNavigation,
+  type EntityNodeData,
+} from '../../hooks';
 import { GraphStatsPanel } from './GraphStatsPanel';
 import { GraphLegend, ENTITY_COLORS } from './GraphLegend';
 import { EntityContextMenu } from './EntityContextMenu';
 import { EntityDetailsModal } from './EntityDetailsModal';
 
 // Custom Entity Node Component - Obsidian style (simple dots with enhanced tooltip)
-const EntityNode = memo(({ data, selected }: NodeProps & { data: EntityNodeData }) => {
-  const color = ENTITY_COLORS[data.entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  const size = data.isCenter ? 16 : 12; // Center node is larger
-  const selectedRingSize = data.isCenter ? 24 : 18;
-  const [showTooltip, setShowTooltip] = useState(false);
-  const [fadeIn, setFadeIn] = useState(false);
+const EntityNode = memo(
+  ({ data, selected }: NodeProps & { data: EntityNodeData }) => {
+    const color =
+      ENTITY_COLORS[data.entityType as keyof typeof ENTITY_COLORS] || '#64748b';
+    const size = data.isCenter ? 16 : 12; // Center node is larger
+    const selectedRingSize = data.isCenter ? 24 : 18;
+    const [showTooltip, setShowTooltip] = useState(false);
+    const [fadeIn, setFadeIn] = useState(false);
 
-  // Fade-in animation on mount
-  useEffect(() => {
-    const timeout = setTimeout(() => setFadeIn(true), 50);
-    return () => clearTimeout(timeout);
-  }, []);
+    // Fade-in animation on mount
+    useEffect(() => {
+      const timeout = setTimeout(() => setFadeIn(true), 50);
+      return () => clearTimeout(timeout);
+    }, []);
 
-  // Dimming effect when other nodes are selected
-  const isDimmed = data.shouldDim && !selected;
+    // Dimming effect when other nodes are selected
+    const isDimmed = data.shouldDim && !selected;
 
-  // Build tooltip content
-  const tooltipContent = () => {
-    const parts = [`${data.label} (${data.entityType})`];
+    // Build tooltip content
+    const tooltipContent = () => {
+      const parts = [`${data.label} (${data.entityType})`];
 
-    // Show employment information for contacts
-    if (data.worksAt) {
-      const statusBadge = data.employmentStatus === 'former' ? ' (Former)' : '';
-      const jobInfo = data.jobTitle ? ` - ${data.jobTitle}` : '';
-      parts.push(`${data.employmentStatus === 'former' ? 'Worked' : 'Works'} at: ${data.worksAt}${jobInfo}${statusBadge}`);
-    }
+      // Show employment information for contacts
+      if (data.worksAt) {
+        const statusBadge =
+          data.employmentStatus === 'former' ? ' (Former)' : '';
+        const jobInfo = data.jobTitle ? ` - ${data.jobTitle}` : '';
+        parts.push(
+          `${data.employmentStatus === 'former' ? 'Worked' : 'Works'} at: ${data.worksAt}${jobInfo}${statusBadge}`
+        );
+      }
 
-    // Show employee information for companies
-    if (data.employeesWithTitles && data.employeesWithTitles.length > 0) {
-      const displayCount = Math.min(data.employeesWithTitles.length, 3);
-      const employeesList = data.employeesWithTitles
-        .slice(0, displayCount)
-        .map(emp => {
-          const status = emp.isCurrent === false ? ' (Former)' : '';
-          const title = emp.title ? ` - ${emp.title}` : '';
-          return `${emp.name}${title}${status}`;
-        })
-        .join('\n  • ');
-      const more = data.employeesWithTitles.length > 3 ? `\n  • +${data.employeesWithTitles.length - 3} more` : '';
-      parts.push(`Employees (${data.employeesWithTitles.length}):\n  • ${employeesList}${more}`);
-    } else if (data.employees && data.employees.length > 0) {
-      // Fallback to simple employee list
-      const displayCount = Math.min(data.employees.length, 3);
-      const employeesList = data.employees.slice(0, displayCount).join(', ');
-      const more = data.employees.length > 3 ? ` +${data.employees.length - 3} more` : '';
-      parts.push(`Employees: ${employeesList}${more}`);
-    }
+      // Show employee information for companies
+      if (data.employeesWithTitles && data.employeesWithTitles.length > 0) {
+        const displayCount = Math.min(data.employeesWithTitles.length, 3);
+        const employeesList = data.employeesWithTitles
+          .slice(0, displayCount)
+          .map((emp) => {
+            const status = emp.isCurrent === false ? ' (Former)' : '';
+            const title = emp.title ? ` - ${emp.title}` : '';
+            return `${emp.name}${title}${status}`;
+          })
+          .join('\n  • ');
+        const more =
+          data.employeesWithTitles.length > 3
+            ? `\n  • +${data.employeesWithTitles.length - 3} more`
+            : '';
+        parts.push(
+          `Employees (${data.employeesWithTitles.length}):\n  • ${employeesList}${more}`
+        );
+      } else if (data.employees && data.employees.length > 0) {
+        // Fallback to simple employee list
+        const displayCount = Math.min(data.employees.length, 3);
+        const employeesList = data.employees.slice(0, displayCount).join(', ');
+        const more =
+          data.employees.length > 3
+            ? ` +${data.employees.length - 3} more`
+            : '';
+        parts.push(`Employees: ${employeesList}${more}`);
+      }
 
-    // Show tags
-    if (data.tags && data.tags.length > 0) {
-      parts.push(`Tags: ${data.tags.join(', ')}`);
-    }
+      // Show tags
+      if (data.tags && data.tags.length > 0) {
+        parts.push(`Tags: ${data.tags.join(', ')}`);
+      }
 
-    return parts.join('\n');
-  };
+      return parts.join('\n');
+    };
 
-  return (
-    <div
-      className={cn(
-        "relative flex items-center justify-center cursor-pointer transition-all hover:scale-125 group",
-        fadeIn ? "opacity-100" : "opacity-0",
-        isDimmed && "opacity-30"
-      )}
-      style={{
-        transition: "opacity 0.4s ease-in-out, transform 0.2s ease-in-out",
-      }}
-      onMouseEnter={() => setShowTooltip(true)}
-      onMouseLeave={() => setShowTooltip(false)}
-      role="button"
-      tabIndex={0}
-      aria-label={`${data.entityType} node: ${data.label}`}
-      aria-selected={selected}
-    >
-      {/* Enhanced Tooltip */}
-      {showTooltip && (
-        <div
-          className="absolute z-50 px-3 py-2 text-xs rounded-lg shadow-lg pointer-events-none whitespace-pre-line bg-popover text-popover-foreground border"
-          style={{
-            bottom: '100%',
-            left: '50%',
-            transform: 'translateX(-50%) translateY(-8px)',
-            minWidth: '120px',
-            maxWidth: '250px',
-          }}
-        >
-          {tooltipContent()}
-          {/* Arrow */}
+    return (
+      <div
+        className={cn(
+          'relative flex items-center justify-center cursor-pointer transition-all hover:scale-125 group',
+          fadeIn ? 'opacity-100' : 'opacity-0',
+          isDimmed && 'opacity-30'
+        )}
+        style={{
+          transition: 'opacity 0.4s ease-in-out, transform 0.2s ease-in-out',
+        }}
+        onMouseEnter={() => setShowTooltip(true)}
+        onMouseLeave={() => setShowTooltip(false)}
+        role="button"
+        tabIndex={0}
+        aria-label={`${data.entityType} node: ${data.label}`}
+        aria-selected={selected}
+      >
+        {/* Enhanced Tooltip */}
+        {showTooltip && (
           <div
-            className="absolute border-4 border-transparent"
+            className="absolute z-50 px-3 py-2 text-xs rounded-lg shadow-lg pointer-events-none whitespace-pre-line bg-popover text-popover-foreground border"
             style={{
-              top: '100%',
+              bottom: '100%',
               left: '50%',
-              transform: 'translateX(-50%)',
-              borderTopColor: 'hsl(var(--popover))',
+              transform: 'translateX(-50%) translateY(-8px)',
+              minWidth: '120px',
+              maxWidth: '250px',
+            }}
+          >
+            {tooltipContent()}
+            {/* Arrow */}
+            <div
+              className="absolute border-4 border-transparent"
+              style={{
+                top: '100%',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                borderTopColor: 'hsl(var(--popover))',
+              }}
+            />
+          </div>
+        )}
+
+        {/* Selection ring */}
+        {selected && (
+          <div
+            className="absolute rounded-full animate-pulse"
+            style={{
+              width: selectedRingSize,
+              height: selectedRingSize,
+              border: `2px solid ${color}`,
+              opacity: 0.5,
             }}
           />
-        </div>
-      )}
+        )}
 
-      {/* Selection ring */}
-      {selected && (
+        {/* Main dot */}
         <div
-          className="absolute rounded-full animate-pulse"
+          className="rounded-full transition-all"
           style={{
-            width: selectedRingSize,
-            height: selectedRingSize,
-            border: `2px solid ${color}`,
-            opacity: 0.5,
+            width: size,
+            height: size,
+            backgroundColor: color,
+            boxShadow: selected ? `0 0 12px ${color}` : `0 0 4px ${color}88`,
           }}
         />
-      )}
 
-      {/* Main dot */}
-      <div
-        className="rounded-full transition-all"
-        style={{
-          width: size,
-          height: size,
-          backgroundColor: color,
-          boxShadow: selected ? `0 0 12px ${color}` : `0 0 4px ${color}88`,
-        }}
-      />
-
-      {/* Invisible handles for connections */}
-      <Handle
-        type="target"
-        position={Position.Top}
-        style={{ opacity: 0, width: 1, height: 1 }}
-        isConnectable={false}
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        style={{ opacity: 0, width: 1, height: 1 }}
-        isConnectable={false}
-      />
-    </div>
-  );
-});
+        {/* Invisible handles for connections */}
+        <Handle
+          type="target"
+          position={Position.Top}
+          style={{ opacity: 0, width: 1, height: 1 }}
+          isConnectable={false}
+        />
+        <Handle
+          type="source"
+          position={Position.Bottom}
+          style={{ opacity: 0, width: 1, height: 1 }}
+          isConnectable={false}
+        />
+      </div>
+    );
+  }
+);
 
 EntityNode.displayName = 'EntityNode';
 
@@ -217,18 +234,20 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   options = {},
   onNodeClick,
 }) => {
-  const [selectedEntity, setSelectedEntity] = useState<EntityNodeData | null>(null);
+  const [selectedEntity, setSelectedEntity] = useState<EntityNodeData | null>(
+    null
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Use custom hooks for data transformation and interactions
-  const { nodes: initialNodes, edges: initialEdges, relationCounts } = useGraphData(data, options);
+  const {
+    nodes: initialNodes,
+    edges: initialEdges,
+    relationCounts,
+  } = useGraphData(data, options);
   const {
     nodes,
     edges,
-    selectedNodeId,
-    selectedNode,
-    connectedNodes,
-    connectedEdges,
     contextMenu,
     handleNodeClick,
     handleNodeContextMenu,
@@ -239,10 +258,13 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   } = useGraphInteractions(initialNodes, initialEdges, onNodeClick);
   const { handleNodeDoubleClick, navigateToEntity } = useGraphNavigation();
 
-
   // Type guard for EntityNodeData
   const isEntityNodeData = (data: any): data is EntityNodeData => {
-    return data && typeof data.label === 'string' && typeof data.entityType === 'string';
+    return (
+      data &&
+      typeof data.label === 'string' &&
+      typeof data.entityType === 'string'
+    );
   };
 
   // Context menu actions
@@ -267,7 +289,10 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
 
   // Get node color for minimap
   const getNodeColor = useCallback((node: Node) => {
-    return ENTITY_COLORS[node.data.entityType as keyof typeof ENTITY_COLORS] || '#64748b';
+    return (
+      ENTITY_COLORS[node.data.entityType as keyof typeof ENTITY_COLORS] ||
+      '#64748b'
+    );
   }, []);
 
   return (
@@ -278,32 +303,28 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
       aria-label="Knowledge Graph Visualization"
     >
       <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onNodeClick={handleNodeClick}
-              onNodeDoubleClick={handleNodeDoubleClick}
-              onNodeContextMenu={handleNodeContextMenu}
-              onPaneClick={handlePaneClick}
-              nodeTypes={nodeTypes}
-              connectionMode={ConnectionMode.Loose}
-              fitView
-              fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
-              minZoom={0.05}
-              maxZoom={2}
-              defaultEdgeOptions={{
-                type: 'straight',
-              }}
-              proOptions={{ hideAttribution: true }}
-              className="bg-background"
-              aria-label={`Graph with ${nodes.length} nodes and ${edges.length} connections`}
-            >
-        <Background
-          className="bg-muted/30"
-          gap={20}
-          size={0.5}
-        />
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onNodeClick={handleNodeClick}
+        onNodeDoubleClick={handleNodeDoubleClick}
+        onNodeContextMenu={handleNodeContextMenu}
+        onPaneClick={handlePaneClick}
+        nodeTypes={nodeTypes}
+        connectionMode={ConnectionMode.Loose}
+        fitView
+        fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
+        minZoom={0.05}
+        maxZoom={2}
+        defaultEdgeOptions={{
+          type: 'straight',
+        }}
+        proOptions={{ hideAttribution: true }}
+        className="bg-background"
+        aria-label={`Graph with ${nodes.length} nodes and ${edges.length} connections`}
+      >
+        <Background className="bg-muted/30" gap={20} size={0.5} />
         <Controls showInteractive={false} />
         <MiniMap
           nodeColor={getNodeColor}
@@ -323,21 +344,29 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
 
         {/* Legend Panel */}
         <GraphLegend
-          entityTypes={Array.from(new Set(nodes.map(n => (n.data as EntityNodeData).entityType).filter(Boolean)))}
+          entityTypes={Array.from(
+            new Set(
+              nodes
+                .map((n) => (n.data as EntityNodeData).entityType)
+                .filter(Boolean)
+            )
+          )}
         />
       </ReactFlow>
 
       {/* Custom Context Menu */}
-      {contextMenu.node && contextMenu.position && isEntityNodeData(contextMenu.node.data) && (
-        <EntityContextMenu
-          x={contextMenu.position.x}
-          y={contextMenu.position.y}
-          entity={contextMenu.node.data}
-          onClose={closeContextMenu}
-          onViewDetails={handleViewDetails}
-          onNavigate={handleNavigateToEntity}
-        />
-      )}
+      {contextMenu.node &&
+        contextMenu.position &&
+        isEntityNodeData(contextMenu.node.data) && (
+          <EntityContextMenu
+            x={contextMenu.position.x}
+            y={contextMenu.position.y}
+            entity={contextMenu.node.data}
+            onClose={closeContextMenu}
+            onViewDetails={handleViewDetails}
+            onNavigate={handleNavigateToEntity}
+          />
+        )}
 
       {/* Entity Details Modal */}
       <EntityDetailsModal

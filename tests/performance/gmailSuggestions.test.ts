@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { performance } from 'perf_hooks'
 
 describe('Gmail Suggestions Performance Benchmarks', () => {

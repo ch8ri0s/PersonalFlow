@@ -1,13 +1,13 @@
 import { useState, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
-import type { 
-  UseContactEnhancementReturn, 
-  PublicProfileData, 
-  EnhancementState 
+import type {
+  UseContactEnhancementReturn,
+  PublicProfileData,
+  EnhancementState,
 } from '../types/contactIntelligenceTypes';
-import { 
-  sanitizeContactName, 
-  sanitizeContactForLog 
+import {
+  sanitizeContactName,
+  sanitizeContactForLog,
 } from '../../../../../utils/piiSanitizer';
 
 /**
@@ -20,7 +20,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
     loading: false,
     error: null,
     debugInfo: [],
-    profileData: null
+    profileData: null,
   });
 
   /**
@@ -41,9 +41,9 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const addDebugInfo = useCallback((message: string) => {
     const timestamp = new Date().toLocaleTimeString();
-    setEnhancement(prev => ({
+    setEnhancement((prev) => ({
       ...prev,
-      debugInfo: [...(prev.debugInfo || []), `${timestamp}: ${message}`]
+      debugInfo: [...(prev.debugInfo || []), `${timestamp}: ${message}`],
     }));
   }, []);
 
@@ -52,7 +52,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const loadContact = useCallback(async (contactId: string) => {
     try {
-      const result = await window.kg.getContactById(contactId);
+      const result = await window.kg.entity.get({ id: contactId });
       if (result.success) {
         setContact(result.data);
         return result.data;
@@ -61,9 +61,10 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
       }
     } catch (error) {
       logger.error('Failed to load contact:', { error });
-      setEnhancement(prev => ({
+      setEnhancement((prev) => ({
         ...prev,
-        error: error instanceof Error ? error.message : 'Failed to load contact'
+        error:
+          error instanceof Error ? error.message : 'Failed to load contact',
       }));
       throw error;
     }
@@ -72,123 +73,141 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
   /**
    * Enhance contact with LinkedIn/Wikipedia data
    */
-  const enhance = useCallback(async (contactId: string) => {
-    // Load contact if not already loaded
-    let contactData = contact;
-    if (!contactData || contactData.id !== contactId) {
-      contactData = await loadContact(contactId);
-    }
-
-    if (!contactData) {
-      throw new Error('No contact data available for enhancement');
-    }
-
-    // Track enhancement initiation
-    safeTrackEvent('contact_enhancement_started', {
-      contact_id: contactData.id,
-      contact_name: sanitizeContactName(contactData.first_name, contactData.last_name),
-      has_linkedin: !!contactData.linkedin,
-      has_company: !!contactData.company,
-      source: 'contact_intelligence_panel'
-    });
-
-    setEnhancement(prev => ({
-      ...prev,
-      loading: true,
-      error: null,
-      debugInfo: []
-    }));
-
-    try {
-      const contactName = `${contactData.first_name || ''} ${contactData.last_name || ''}`.trim();
-      const sanitizedContactName = sanitizeContactName(contactData.first_name, contactData.last_name);
-      const sanitizedContact = sanitizeContactForLog(contactData);
-      
-      addDebugInfo(`Starting enhancement for "${sanitizedContactName}"`);
-      addDebugInfo(`Contact data: ${JSON.stringify(sanitizedContact, null, 2)}`);
-      
-      if (contactData.company) {
-        addDebugInfo(`Company: provided`);
+  const enhance = useCallback(
+    async (contactId: string) => {
+      // Load contact if not already loaded
+      let contactData = contact;
+      if (!contactData || contactData.id !== contactId) {
+        contactData = await loadContact(contactId);
       }
-      if (contactData.email) {
-        addDebugInfo(`Email: ${sanitizedContact?.emailDomain ? `@${sanitizedContact.emailDomain}` : 'provided'}`);
+
+      if (!contactData) {
+        throw new Error('No contact data available for enhancement');
       }
-      
-      addDebugInfo('Calling publicLinkedIn.enhanceContact...');
-      const result = await window.kg.publicLinkedIn?.enhanceContact(contactData);
-      
-      if (result.success) {
-        addDebugInfo('✓ Enhancement completed successfully');
-        
-        const profileData: PublicProfileData = result.data;
-        
-        if (profileData.linkedin) {
-          addDebugInfo('✓ LinkedIn profile found');
-        }
-        if (profileData.wikipedia) {
-          addDebugInfo('✓ Wikipedia information found');
-        }
-        
-        addDebugInfo(`Confidence: ${Math.round(profileData.confidence * 100)}%`);
-        addDebugInfo(`Sources: ${profileData.sources.join(', ')}`);
-        
-        setEnhancement(prev => ({
-          ...prev,
-          loading: false,
-          profileData,
-          error: null
-        }));
 
-        // Track successful enhancement
-        safeTrackEvent('contact_enhancement_completed', {
-          contact_id: contactData.id,
-          contact_name: sanitizedContactName,
-          confidence: profileData.confidence,
-          sources: profileData.sources,
-          has_linkedin: !!profileData.linkedin,
-          has_wikipedia: !!profileData.wikipedia,
-          enhancement_time: Date.now()
-        });
-
-      } else {
-        const errorMessage = result.error || 'Enhancement failed';
-        addDebugInfo(`✗ Enhancement failed: ${errorMessage}`);
-        
-        setEnhancement(prev => ({
-          ...prev,
-          loading: false,
-          error: errorMessage
-        }));
-
-        // Track failed enhancement
-        safeTrackEvent('contact_enhancement_failed', {
-          contact_id: contactData.id,
-          contact_name: sanitizedContactName,
-          error: errorMessage,
-          source: 'contact_intelligence_panel'
-        });
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown enhancement error';
-      addDebugInfo(`✗ Enhancement error: ${errorMessage}`);
-      
-      setEnhancement(prev => ({
-        ...prev,
-        loading: false,
-        error: errorMessage
-      }));
-
-      // Track enhancement error
-      safeTrackEvent('contact_enhancement_error', {
+      // Track enhancement initiation
+      safeTrackEvent('contact_enhancement_started', {
         contact_id: contactData.id,
-        contact_name: sanitizeContactName(contactData.first_name, contactData.last_name),
-        error: errorMessage,
-        source: 'contact_intelligence_panel'
+        contact_name: sanitizeContactName(
+          contactData.first_name,
+          contactData.last_name
+        ),
+        has_linkedin: !!contactData.linkedin,
+        has_company: !!contactData.company,
+        source: 'contact_intelligence_panel',
       });
 
-      throw error;
-    }
-  }, [contact, loadContact, safeTrackEvent, addDebugInfo]);
+      setEnhancement((prev) => ({
+        ...prev,
+        loading: true,
+        error: null,
+        debugInfo: [],
+      }));
+
+      try {
+        const sanitizedContactName = sanitizeContactName(
+          contactData.first_name,
+          contactData.last_name
+        );
+        const sanitizedContact = sanitizeContactForLog(contactData);
+
+        addDebugInfo(`Starting enhancement for "${sanitizedContactName}"`);
+        addDebugInfo(
+          `Contact data: ${JSON.stringify(sanitizedContact, null, 2)}`
+        );
+
+        if (contactData.company) {
+          addDebugInfo(`Company: provided`);
+        }
+        if (contactData.email) {
+          addDebugInfo(
+            `Email: ${sanitizedContact?.emailDomain ? `@${sanitizedContact.emailDomain}` : 'provided'}`
+          );
+        }
+
+        addDebugInfo('Calling publicLinkedIn.enhanceContact...');
+        const result =
+          await window.kg.publicLinkedIn?.enhanceContact(contactData);
+
+        if (result.success) {
+          addDebugInfo('✓ Enhancement completed successfully');
+
+          const profileData: PublicProfileData = result.data;
+
+          if (profileData.linkedin) {
+            addDebugInfo('✓ LinkedIn profile found');
+          }
+          if (profileData.wikipedia) {
+            addDebugInfo('✓ Wikipedia information found');
+          }
+
+          addDebugInfo(
+            `Confidence: ${Math.round(profileData.confidence * 100)}%`
+          );
+          addDebugInfo(`Sources: ${profileData.sources.join(', ')}`);
+
+          setEnhancement((prev) => ({
+            ...prev,
+            loading: false,
+            profileData,
+            error: null,
+          }));
+
+          // Track successful enhancement
+          safeTrackEvent('contact_enhancement_completed', {
+            contact_id: contactData.id,
+            contact_name: sanitizedContactName,
+            confidence: profileData.confidence,
+            sources: profileData.sources,
+            has_linkedin: !!profileData.linkedin,
+            has_wikipedia: !!profileData.wikipedia,
+            enhancement_time: Date.now(),
+          });
+        } else {
+          const errorMessage = result.error || 'Enhancement failed';
+          addDebugInfo(`✗ Enhancement failed: ${errorMessage}`);
+
+          setEnhancement((prev) => ({
+            ...prev,
+            loading: false,
+            error: errorMessage,
+          }));
+
+          // Track failed enhancement
+          safeTrackEvent('contact_enhancement_failed', {
+            contact_id: contactData.id,
+            contact_name: sanitizedContactName,
+            error: errorMessage,
+            source: 'contact_intelligence_panel',
+          });
+        }
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown enhancement error';
+        addDebugInfo(`✗ Enhancement error: ${errorMessage}`);
+
+        setEnhancement((prev) => ({
+          ...prev,
+          loading: false,
+          error: errorMessage,
+        }));
+
+        // Track enhancement error
+        safeTrackEvent('contact_enhancement_error', {
+          contact_id: contactData.id,
+          contact_name: sanitizeContactName(
+            contactData.first_name,
+            contactData.last_name
+          ),
+          error: errorMessage,
+          source: 'contact_intelligence_panel',
+        });
+
+        throw error;
+      }
+    },
+    [contact, loadContact, safeTrackEvent, addDebugInfo]
+  );
 
   /**
    * Reset enhancement state
@@ -199,7 +218,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
       loading: false,
       error: null,
       debugInfo: [],
-      profileData: null
+      profileData: null,
     });
   }, []);
 
@@ -208,22 +227,22 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
    */
   const getEnhancementSummary = useCallback(() => {
     const { profileData, loading, error } = enhancement;
-    
+
     if (loading) {
       return { status: 'loading', message: 'Enhancing contact...' };
     }
-    
+
     if (error) {
       return { status: 'error', message: error };
     }
-    
+
     if (!profileData) {
       return { status: 'idle', message: 'No enhancement data' };
     }
-    
+
     const sources = profileData.sources.length;
     const confidence = Math.round(profileData.confidence * 100);
-    
+
     return {
       status: 'success',
       message: `Enhanced with ${sources} source${sources !== 1 ? 's' : ''} (${confidence}% confidence)`,
@@ -231,8 +250,8 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
         hasLinkedIn: !!profileData.linkedin,
         hasWikipedia: !!profileData.wikipedia,
         confidence: profileData.confidence,
-        sources: profileData.sources
-      }
+        sources: profileData.sources,
+      },
     };
   }, [enhancement]);
 
@@ -251,6 +270,6 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
     // Additional utility methods
     getEnhancementSummary,
     getDebugLog,
-    loadContact
+    loadContact,
   };
 };

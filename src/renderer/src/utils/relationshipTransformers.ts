@@ -8,8 +8,6 @@
  * This file is the transformation boundary between the two layers.
  */
 
-import { z } from 'zod';
-
 /**
  * Frontend relationship types (camelCase)
  */
@@ -234,11 +232,12 @@ export function reverseTransformRelation(
     valid_from: frontendRelation.validFrom,
     valid_to: frontendRelation.validTo,
     // FIX: Preserve undefined to avoid losing information
-    is_current: frontendRelation.isCurrent === true
-      ? 1
-      : frontendRelation.isCurrent === false
-      ? 0
-      : undefined,
+    is_current:
+      frontendRelation.isCurrent === true
+        ? 1
+        : frontendRelation.isCurrent === false
+          ? 0
+          : undefined,
     created_at: frontendRelation.createdAt,
     updated_at: frontendRelation.updatedAt,
     created_by: frontendRelation.createdBy,
@@ -255,21 +254,38 @@ export function transformRelations(
 }
 
 /**
- * Format relation type for display (human-readable labels)
+ * Format employment relation label with job title if available
  */
-export function formatRelationLabel(relationType: FrontendRelationType): string {
-  const labelMap: Record<string, string> = {
+function formatEmploymentLabel(employmentDetails: EmploymentDetails): string {
+  const { jobTitle, isCurrent } = employmentDetails;
+  const verb = isCurrent ? 'Works at' : 'Worked at';
+  return jobTitle ? `${verb} (${jobTitle})` : verb;
+}
+
+/**
+ * Format tag relation label with tag name if available
+ */
+function formatTagLabel(tagDetails?: TagDetails): string {
+  const tagName = tagDetails?.tagName;
+  return tagName ? `Tagged: ${tagName}` : 'Tagged';
+}
+
+/**
+ * Get default label map for relation types
+ */
+function getRelationLabelMap(): Record<string, string> {
+  return {
     hasEmail: 'Has Email',
     hasPhone: 'Has Phone',
-    hasSocialProfile: 'Social Profile',
+    hasSocialProfile: 'Has Social Profile',
     worksAt: 'Works at',
-    employeeOf: 'Works at', // Alias
+    employeeOf: 'Works at',
     reportsTo: 'Reports to',
     manages: 'Manages',
     subsidiaryOf: 'Subsidiary of',
     partnerWith: 'Partner',
     competitorOf: 'Competitor',
-    participatedIn: 'Participated in',
+    participatedIn: 'Participated In',
     organized: 'Organized',
     invitedTo: 'Invited to',
     taggedWith: 'Tagged with',
@@ -278,13 +294,34 @@ export function formatRelationLabel(relationType: FrontendRelationType): string 
     associatedWith: 'Associated with',
     derivedFrom: 'Derived from',
   };
+}
 
-  // Return mapped label or convert camelCase to Title Case
+/**
+ * Format relation type for display (human-readable labels)
+ */
+export function formatRelationLabel(
+  relationType: FrontendRelationType,
+  metadata?: {
+    employmentDetails?: EmploymentDetails;
+    tagDetails?: TagDetails;
+  } | null
+): string {
+  // Handle special cases with metadata
+  if (relationType === 'worksAt' && metadata?.employmentDetails) {
+    return formatEmploymentLabel(metadata.employmentDetails);
+  }
+
+  if (relationType === 'taggedWith') {
+    return formatTagLabel(metadata?.tagDetails);
+  }
+
+  // Check standard label map
+  const labelMap = getRelationLabelMap();
   if (labelMap[relationType]) {
     return labelMap[relationType];
   }
 
-  // Generic camelCase to Title Case conversion
+  // Fallback: convert camelCase to Title Case
   return relationType
     .replace(/([A-Z])/g, ' $1')
     .replace(/^./, (str) => str.toUpperCase())
@@ -297,7 +334,16 @@ export function formatRelationLabel(relationType: FrontendRelationType): string 
 export function getRelationCategory(
   relationType: FrontendRelationType
 ): 'contact' | 'company' | 'meeting' | 'tag' | 'generic' {
-  if (['hasEmail', 'hasPhone', 'hasSocialProfile', 'worksAt', 'reportsTo', 'manages'].includes(relationType)) {
+  if (
+    [
+      'hasEmail',
+      'hasPhone',
+      'hasSocialProfile',
+      'worksAt',
+      'reportsTo',
+      'manages',
+    ].includes(relationType)
+  ) {
     return 'contact';
   }
   if (['subsidiaryOf', 'partnerWith', 'competitorOf'].includes(relationType)) {
@@ -317,7 +363,6 @@ export function getRelationCategory(
  */
 export interface EmploymentDetails {
   jobTitle?: string;
-  department?: string;
   startDate?: Date | string;
   endDate?: Date | string;
   isCurrent: boolean;
@@ -325,22 +370,23 @@ export interface EmploymentDetails {
 }
 
 export function extractEmploymentDetails(
-  relation: FrontendRelation
-): EmploymentDetails | null {
-  if (relation.relationType !== 'worksAt') {
-    return null;
-  }
+  properties?: Record<string, any> | null
+): EmploymentDetails {
+  const props = properties ?? {};
 
-  // NULL SAFETY FIX: Use nullish coalescing to handle null properties
-  const props = relation.properties ?? {};
+  const isCurrent =
+    props.is_current !== undefined
+      ? typeof props.is_current === 'number'
+        ? props.is_current === 1
+        : Boolean(props.is_current)
+      : true;
 
   return {
-    jobTitle: props.job_title ?? props.jobTitle ?? props.title,
-    department: props.department,
-    startDate: props.start_date ?? props.startDate,
-    endDate: props.end_date ?? props.endDate,
-    isCurrent: relation.isCurrent !== false,
-    role: props.role ?? props.job_title ?? props.jobTitle,
+    jobTitle: props.job_title,
+    startDate: props.start_date,
+    endDate: props.end_date,
+    isCurrent,
+    role: props.role,
   };
 }
 
@@ -350,24 +396,17 @@ export function extractEmploymentDetails(
 export interface TagDetails {
   tagName?: string;
   category?: string;
-  addedAt?: Date | string;
-  addedBy?: string;
+  color?: string;
 }
 
 export function extractTagDetails(
-  relation: FrontendRelation
-): TagDetails | null {
-  if (relation.relationType !== 'taggedWith') {
-    return null;
-  }
-
-  // NULL SAFETY FIX: Use nullish coalescing to handle null properties
-  const props = relation.properties ?? {};
+  properties?: Record<string, any> | null
+): TagDetails {
+  const props = properties ?? {};
 
   return {
-    tagName: props.tag_name ?? props.tagName,
+    tagName: props.tag_name,
     category: props.category,
-    addedAt: relation.createdAt,
-    addedBy: relation.createdBy,
+    color: props.color,
   };
 }

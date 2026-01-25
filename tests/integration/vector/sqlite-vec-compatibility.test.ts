@@ -6,7 +6,9 @@
  * - better-sqlite3-multiple-ciphers (production environment)
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import * as sqliteVec from 'sqlite-vec';
 import { getDatabaseConstructor } from '../../../src/database/sqliteLoader';
 import type BetterSqlite3 from 'better-sqlite3';
@@ -51,7 +53,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
 
     it('should have vec_length function available', () => {
       const embedding = new Float32Array([0.1, 0.2, 0.3, 0.4]);
-      const result = db.prepare('SELECT vec_length(?) as length').get(toBuffer(embedding)) as {
+      const result = db
+        .prepare('SELECT vec_length(?) as length')
+        .get(toBuffer(embedding)) as {
         length: number;
       };
 
@@ -61,10 +65,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
     it('should have vec_distance_l2 function available', () => {
       const vec1 = new Float32Array([1.0, 0.0, 0.0]);
       const vec2 = new Float32Array([0.0, 1.0, 0.0]);
-      const result = db.prepare('SELECT vec_distance_l2(?, ?) as distance').get(
-        toBuffer(vec1),
-        toBuffer(vec2)
-      ) as { distance: number };
+      const result = db
+        .prepare('SELECT vec_distance_l2(?, ?) as distance')
+        .get(toBuffer(vec1), toBuffer(vec2)) as { distance: number };
 
       expect(result.distance).toBeDefined();
       expect(typeof result.distance).toBe('number');
@@ -80,7 +83,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
       ];
 
       testCases.forEach(({ vec, expectedLength }) => {
-        const result = db.prepare('SELECT vec_length(?) as length').get(toBuffer(vec)) as {
+        const result = db
+          .prepare('SELECT vec_length(?) as length')
+          .get(toBuffer(vec)) as {
           length: number;
         };
         expect(result.length).toBe(expectedLength);
@@ -90,10 +95,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
     it('should calculate L2 distance between identical vectors as 0', () => {
       const vec = new Float32Array([1.0, 2.0, 3.0, 4.0]);
       const buffer = toBuffer(vec);
-      const result = db.prepare('SELECT vec_distance_l2(?, ?) as distance').get(
-        buffer,
-        buffer
-      ) as { distance: number };
+      const result = db
+        .prepare('SELECT vec_distance_l2(?, ?) as distance')
+        .get(buffer, buffer) as { distance: number };
 
       expect(result.distance).toBe(0);
     });
@@ -102,10 +106,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
       // Two orthogonal unit vectors should have distance sqrt(2)
       const vec1 = new Float32Array([1.0, 0.0, 0.0]);
       const vec2 = new Float32Array([0.0, 1.0, 0.0]);
-      const result = db.prepare('SELECT vec_distance_l2(?, ?) as distance').get(
-        toBuffer(vec1),
-        toBuffer(vec2)
-      ) as { distance: number };
+      const result = db
+        .prepare('SELECT vec_distance_l2(?, ?) as distance')
+        .get(toBuffer(vec1), toBuffer(vec2)) as { distance: number };
 
       // sqrt(1^2 + 1^2) = sqrt(2) ≈ 1.414
       expect(result.distance).toBeCloseTo(Math.sqrt(2), 3);
@@ -116,10 +119,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
       const vec1 = new Float32Array(384).map(() => Math.random());
       const vec2 = new Float32Array(384).map(() => Math.random());
 
-      const result = db.prepare('SELECT vec_distance_l2(?, ?) as distance').get(
-        toBuffer(vec1),
-        toBuffer(vec2)
-      ) as { distance: number };
+      const result = db
+        .prepare('SELECT vec_distance_l2(?, ?) as distance')
+        .get(toBuffer(vec1), toBuffer(vec2)) as { distance: number };
 
       expect(result.distance).toBeGreaterThan(0);
       expect(result.distance).toBeLessThan(50); // Reasonable bound for random normalized vectors
@@ -144,11 +146,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
       const id = 'test-entity-1';
 
       // Insert entity with embedding
-      db.prepare('INSERT INTO test_entities (id, name, embedding) VALUES (?, ?, ?)').run(
-        id,
-        'Test Entity',
-        toBuffer(embedding)
-      );
+      db.prepare(
+        'INSERT INTO test_entities (id, name, embedding) VALUES (?, ?, ?)'
+      ).run(id, 'Test Entity', toBuffer(embedding));
 
       // Retrieve and verify
       const result = db
@@ -176,9 +176,21 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
     it('should perform vector similarity search on table data', () => {
       // Insert test entities with embeddings
       const testData = [
-        { id: 'entity-1', name: 'Alice', embedding: new Float32Array([1.0, 0.0, 0.0]) },
-        { id: 'entity-2', name: 'Bob', embedding: new Float32Array([0.9, 0.1, 0.0]) }, // Similar to Alice
-        { id: 'entity-3', name: 'Charlie', embedding: new Float32Array([0.0, 1.0, 0.0]) }, // Different
+        {
+          id: 'entity-1',
+          name: 'Alice',
+          embedding: new Float32Array([1.0, 0.0, 0.0]),
+        },
+        {
+          id: 'entity-2',
+          name: 'Bob',
+          embedding: new Float32Array([0.9, 0.1, 0.0]),
+        }, // Similar to Alice
+        {
+          id: 'entity-3',
+          name: 'Charlie',
+          embedding: new Float32Array([0.0, 1.0, 0.0]),
+        }, // Different
       ];
 
       const stmt = db.prepare(
@@ -203,7 +215,11 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
         LIMIT 3
       `
         )
-        .all(toBuffer(queryEmbedding)) as Array<{ id: string; name: string; distance: number }>;
+        .all(toBuffer(queryEmbedding)) as Array<{
+        id: string;
+        name: string;
+        distance: number;
+      }>;
 
       // Verify results are ordered by similarity
       expect(results).toHaveLength(3);
@@ -217,9 +233,21 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
 
     it('should filter by is_current and entity type in similarity search', () => {
       // Insert test data with is_current flag
-      const insertStmt = db.prepare('INSERT INTO test_entities (id, name, embedding, is_current) VALUES (?, ?, ?, ?)');
-      insertStmt.run('current-1', 'Current Entity', toBuffer(new Float32Array([1, 0, 0])), 1);
-      insertStmt.run('archived-1', 'Archived Entity', toBuffer(new Float32Array([0.9, 0.1, 0])), 0);
+      const insertStmt = db.prepare(
+        'INSERT INTO test_entities (id, name, embedding, is_current) VALUES (?, ?, ?, ?)'
+      );
+      insertStmt.run(
+        'current-1',
+        'Current Entity',
+        toBuffer(new Float32Array([1, 0, 0])),
+        1
+      );
+      insertStmt.run(
+        'archived-1',
+        'Archived Entity',
+        toBuffer(new Float32Array([0.9, 0.1, 0])),
+        0
+      );
 
       // Search should only return current entities
       const queryEmbedding = new Float32Array([1.0, 0.0, 0.0]);
@@ -232,7 +260,10 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
         ORDER BY distance ASC
       `
         )
-        .all(toBuffer(queryEmbedding)) as Array<{ id: string; distance: number }>;
+        .all(toBuffer(queryEmbedding)) as Array<{
+        id: string;
+        distance: number;
+      }>;
 
       expect(results).toHaveLength(1);
       expect(results[0].id).toBe('current-1');
@@ -250,7 +281,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
       `);
 
       // Insert 1000 random vectors (384 dimensions)
-      const stmt = db.prepare('INSERT INTO perf_test (id, embedding) VALUES (?, ?)');
+      const stmt = db.prepare(
+        'INSERT INTO perf_test (id, embedding) VALUES (?, ?)'
+      );
       for (let i = 0; i < 1000; i++) {
         const embedding = new Float32Array(384).map(() => Math.random());
         stmt.run(`entity-${i}`, toBuffer(embedding));
@@ -279,7 +312,9 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
 
       // Log performance for visibility
       // eslint-disable-next-line no-console
-      console.log(`✓ Vector search on 1000 entities completed in ${durationMs.toFixed(2)}ms`);
+      console.log(
+        `✓ Vector search on 1000 entities completed in ${durationMs.toFixed(2)}ms`
+      );
     });
   });
 
@@ -289,7 +324,10 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
       const vec2 = new Float32Array([1, 2]); // Different dimension
 
       expect(() => {
-        db.prepare('SELECT vec_distance_l2(?, ?) as distance').get(toBuffer(vec1), toBuffer(vec2));
+        db.prepare('SELECT vec_distance_l2(?, ?) as distance').get(
+          toBuffer(vec1),
+          toBuffer(vec2)
+        );
       }).toThrow();
     });
 
@@ -301,7 +339,10 @@ describe('sqlite-vec + better-sqlite3-multiple-ciphers compatibility', () => {
         )
       `);
 
-      db.prepare('INSERT INTO null_test (id, embedding) VALUES (?, ?)').run('entity-1', null);
+      db.prepare('INSERT INTO null_test (id, embedding) VALUES (?, ?)').run(
+        'entity-1',
+        null
+      );
 
       const queryEmbedding = new Float32Array([1, 2, 3]);
       const results = db

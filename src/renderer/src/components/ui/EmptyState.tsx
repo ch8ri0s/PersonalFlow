@@ -84,10 +84,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       {/* Icon */}
       {Icon && (
         <div
-          className={cn(
-            styles.icon,
-            'text-muted-foreground/40 mb-3'
-          )}
+          className={cn(styles.icon, 'text-muted-foreground/40 mb-3')}
           aria-hidden="true"
         >
           <Icon className="w-full h-full" strokeWidth={1.5} />
@@ -95,12 +92,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       )}
 
       {/* Title */}
-      <h3
-        className={cn(
-          'font-semibold text-foreground mb-2',
-          styles.title
-        )}
-      >
+      <h3 className={cn('font-semibold text-foreground mb-2', styles.title)}>
         {title}
       </h3>
 
@@ -125,7 +117,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
               size={size === 'sm' ? 'sm' : 'default'}
               data-testid={`${dataTestId}-action`}
             >
-              {ActionIcon && <ActionIcon className="mr-2 h-4 w-4" aria-hidden="true" />}
+              {ActionIcon && (
+                <ActionIcon className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
               {action.label}
             </Button>
           )}

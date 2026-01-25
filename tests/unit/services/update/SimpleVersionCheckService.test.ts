@@ -1,9 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SimpleVersionCheckService } from '../../../../src/services/update/SimpleVersionCheckService';
-import { app } from 'electron';
-import { autoUpdater } from 'electron-updater';
 
-// Mock electron modules
+// Mock electron modules - these must be before imports
 vi.mock('electron', () => ({
   app: {
     getVersion: vi.fn(() => '1.0.0'),
@@ -12,14 +9,37 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('electron-updater', () => ({
-  autoUpdater: {
+// Mock electron-updater with default export (the actual module uses default import)
+// Using inline object creation to avoid hoisting issues
+vi.mock('electron-updater', () => {
+  const mockAutoUpdater = {
     setFeedURL: vi.fn(),
     checkForUpdates: vi.fn(),
     autoDownload: false,
     autoInstallOnAppQuit: false,
+  };
+  return {
+    default: {
+      autoUpdater: mockAutoUpdater,
+    },
+  };
+});
+
+// Mock logger to avoid console output during tests
+vi.mock('../../../../src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
   },
 }));
+
+import { SimpleVersionCheckService } from '../../../../src/services/update/SimpleVersionCheckService';
+import electronUpdater from 'electron-updater';
+
+// Get access to the mocked autoUpdater for assertions
+const mockAutoUpdater = electronUpdater.autoUpdater;
 
 describe('SimpleVersionCheckService', () => {
   let service: SimpleVersionCheckService;
@@ -27,27 +47,30 @@ describe('SimpleVersionCheckService', () => {
   beforeEach(() => {
     service = new SimpleVersionCheckService();
     vi.clearAllMocks();
+    // Reset autoUpdater flags
+    mockAutoUpdater.autoDownload = false;
+    mockAutoUpdater.autoInstallOnAppQuit = false;
   });
 
   describe('initialize', () => {
     it('should initialize successfully', async () => {
       await service.initialize();
 
-      expect(autoUpdater.setFeedURL).toHaveBeenCalledWith({
+      expect(mockAutoUpdater.setFeedURL).toHaveBeenCalledWith({
         provider: 'github',
         owner: 'ch8ri0s',
         repo: 'PersonalFlow',
         private: false,
       });
 
-      expect(autoUpdater.autoDownload).toBe(false);
-      expect(autoUpdater.autoInstallOnAppQuit).toBe(false);
+      expect(mockAutoUpdater.autoDownload).toBe(false);
+      expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false);
     });
   });
 
   describe('checkForUpdates', () => {
     it('should return no update when none available', async () => {
-      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue(null as any);
+      mockAutoUpdater.checkForUpdates.mockResolvedValue(null);
 
       const result = await service.checkForUpdates();
 
@@ -75,9 +98,7 @@ describe('SimpleVersionCheckService', () => {
         },
       };
 
-      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue(
-        mockUpdateInfo as any
-      );
+      mockAutoUpdater.checkForUpdates.mockResolvedValue(mockUpdateInfo);
 
       const result = await service.checkForUpdates();
 
@@ -90,7 +111,7 @@ describe('SimpleVersionCheckService', () => {
     });
 
     it('should handle errors gracefully', async () => {
-      vi.mocked(autoUpdater.checkForUpdates).mockRejectedValue(
+      mockAutoUpdater.checkForUpdates.mockRejectedValue(
         new Error('Network error')
       );
 
@@ -132,9 +153,7 @@ describe('SimpleVersionCheckService', () => {
         },
       };
 
-      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue(
-        mockUpdateInfo as any
-      );
+      mockAutoUpdater.checkForUpdates.mockResolvedValue(mockUpdateInfo);
 
       const result = await service.checkForUpdates();
 
@@ -152,9 +171,7 @@ describe('SimpleVersionCheckService', () => {
         },
       };
 
-      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue(
-        mockUpdateInfo as any
-      );
+      mockAutoUpdater.checkForUpdates.mockResolvedValue(mockUpdateInfo);
 
       const result = await service.checkForUpdates();
 

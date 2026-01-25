@@ -30,14 +30,16 @@ const dbPath =
  * Exported for testing purposes
  */
 export function getMigrationDbPath(): string {
-  return process.env.DB_PATH ||
+  return (
+    process.env.DB_PATH ||
     join(
       homedir(),
       'Library',
       'Application Support',
       'PersonalFlow',
       'database.db'
-    );
+    )
+  );
 }
 
 /**

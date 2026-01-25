@@ -42,87 +42,125 @@ export class DuplicationIntelligenceService extends BaseService {
   async findDuplicateGroups(
     options: DeduplicationOptions
   ): Promise<ServiceResult<DuplicationGroup[]>> {
-    return safeExecute(
-      async () => {
-        const { entity_type, entities, similarity_threshold = 0.8 } = options;
+    return safeExecute(() => this.findDuplicateGroupsImpl(options), {
+      service: this.serviceName,
+      operation: 'findDuplicateGroups',
+    });
+  }
 
-        // Get entities to analyze
-        const entitiesToAnalyze =
-          entities ||
-          (await this.entityService.getEntitiesByType(entity_type)).data ||
-          [];
+  /**
+   * Implementation of findDuplicateGroups
+   */
+  private async findDuplicateGroupsImpl(
+    options: DeduplicationOptions
+  ): Promise<DuplicationGroup[]> {
+    const { entity_type, entities, similarity_threshold = 0.8 } = options;
 
-        // Use AI provider for better duplicate detection if available
-        if (this.aiProvider && options.auto_merge) {
-          return this.findDuplicatesWithTransformers(
-            entitiesToAnalyze,
-            similarity_threshold
-          );
-        }
+    // Get entities to analyze
+    const entitiesToAnalyze =
+      entities ||
+      (await this.entityService.getEntitiesByType(entity_type)).data ||
+      [];
 
-        const groups: DuplicationGroup[] = [];
-        const processed = new Set<string>();
+    // Use AI provider for better duplicate detection if available
+    if (this.aiProvider && options.auto_merge) {
+      return this.findDuplicatesWithTransformers(
+        entitiesToAnalyze,
+        similarity_threshold
+      );
+    }
 
-        for (const entity of entitiesToAnalyze) {
-          if (processed.has(entity.id)) continue;
+    return this.findDuplicateGroupsUsingSearch(
+      entitiesToAnalyze,
+      similarity_threshold
+    );
+  }
 
-          // Find similar entities using search service
-          const searchResult = await this.searchService.findDuplicates(
-            {
-              entity_type: entity.type,
-              properties: entity.properties,
-              similarity_threshold,
-              max_results: 10,
-            },
-            {
-              service: this.serviceName,
-              operation: 'findDuplicateGroups',
-            }
-          );
+  /**
+   * Find duplicate groups using search service
+   */
+  private async findDuplicateGroupsUsingSearch(
+    entitiesToAnalyze: Entity[],
+    similarity_threshold: number
+  ): Promise<DuplicationGroup[]> {
+    const groups: DuplicationGroup[] = [];
+    const processed = new Set<string>();
 
-          const duplicates =
-            searchResult.data
-              ?.filter(
-                (result: any) =>
-                  result.entity.id !== entity.id &&
-                  !processed.has(result.entity.id)
-              )
-              .map((result: any) => result.entity) || [];
+    for (const entity of entitiesToAnalyze) {
+      if (processed.has(entity.id)) continue;
 
-          if (duplicates.length > 0) {
-            // Mark all entities in this group as processed
-            processed.add(entity.id);
-            duplicates.forEach((dup: any) => processed.add(dup.id));
+      const duplicates = await this.findDuplicatesForSingleEntity(
+        entity,
+        similarity_threshold,
+        processed
+      );
 
-            // Determine merge strategy
-            const mergeStrategy = this.determineMergeStrategy(
-              entity,
-              duplicates
-            );
+      if (duplicates.length > 0) {
+        const group = this.createDuplicateGroup(entity, duplicates, processed);
+        groups.push(group);
+      }
+    }
 
-            groups.push({
-              primary_entity: entity,
-              duplicates,
-              confidence: Math.min(
-                ...(searchResult.data?.map((r: any) => r.similarity || 0) || [])
-              ),
-              merge_strategy: mergeStrategy,
-              suggested_merge: this.createMergedEntity(
-                entity,
-                duplicates,
-                mergeStrategy
-              ),
-            });
-          }
-        }
+    return groups;
+  }
 
-        return groups;
+  /**
+   * Find duplicates for a single entity using search service
+   */
+  private async findDuplicatesForSingleEntity(
+    entity: Entity,
+    similarity_threshold: number,
+    processed: Set<string>
+  ): Promise<Entity[]> {
+    const searchResult = await this.searchService.findDuplicates(
+      {
+        entity_type: entity.type,
+        properties: entity.properties,
+        similarity_threshold,
+        max_results: 10,
       },
       {
         service: this.serviceName,
         operation: 'findDuplicateGroups',
       }
     );
+
+    return (
+      searchResult.data
+        ?.filter(
+          (result: any) =>
+            result.entity.id !== entity.id && !processed.has(result.entity.id)
+        )
+        .map((result: any) => result.entity) || []
+    );
+  }
+
+  /**
+   * Create a duplicate group and mark entities as processed
+   */
+  private createDuplicateGroup(
+    entity: Entity,
+    duplicates: Entity[],
+    processed: Set<string>
+  ): DuplicationGroup {
+    // Mark all entities in this group as processed
+    processed.add(entity.id);
+    duplicates.forEach((dup: any) => processed.add(dup.id));
+
+    // Determine merge strategy
+    const mergeStrategy = this.determineMergeStrategy(entity, duplicates);
+
+    return {
+      primary_entity: entity,
+      duplicates,
+      confidence: 0.8, // Default confidence when using search service
+      merge_strategy: mergeStrategy,
+      suggested_merge: this.createMergedEntity(
+        entity,
+        duplicates,
+        mergeStrategy
+      ),
+    };
   }
 
   /**
@@ -134,25 +172,49 @@ export class DuplicationIntelligenceService extends BaseService {
   ): Promise<DuplicationGroup[]> {
     if (!this.aiProvider) return [];
 
-    const groups: DuplicationGroup[] = [];
-    const processed = new Set<string>();
+    const embeddingMap = await this.generateEmbeddingMap(entities);
+    return this.findSimilarEntities(entities, embeddingMap, threshold);
+  }
 
-    // Generate embeddings for all entities
+  /**
+   * Generate embeddings for all entities
+   */
+  private async generateEmbeddingMap(
+    entities: Entity[]
+  ): Promise<Map<string, Float32Array>> {
     const entityTexts = entities.map((e) => this.entityToSearchText(e));
     const embeddings: Float32Array[] = [];
 
     for (const text of entityTexts) {
-      const embedding = await this.aiProvider.generateEmbedding(text);
-      embeddings.push(embedding instanceof Float32Array ? embedding : new Float32Array(embedding));
+      const embedding = await this.aiProvider!.generateEmbedding(text);
+      embeddings.push(
+        embedding instanceof Float32Array
+          ? embedding
+          : new Float32Array(embedding)
+      );
     }
 
-    // Build embedding map
     const embeddingMap = new Map<string, Float32Array>();
     for (let i = 0; i < entities.length; i++) {
       embeddingMap.set(entities[i].id, embeddings[i]);
     }
 
-    // Find similar entities using cosine similarity
+    return embeddingMap;
+  }
+
+  /**
+   * Find similar entities using cosine similarity
+   */
+  private findSimilarEntities(
+    entities: Entity[],
+    embeddingMap: Map<string, Float32Array>,
+    threshold: number
+  ): DuplicationGroup[] {
+    const groups: DuplicationGroup[] = [];
+    const processed = new Set<string>();
+
+    const context = { entities, embeddingMap, threshold, processed };
+
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (processed.has(entity.id)) continue;
@@ -160,50 +222,75 @@ export class DuplicationIntelligenceService extends BaseService {
       const entityEmbedding = embeddingMap.get(entity.id);
       if (!entityEmbedding) continue;
 
-      const duplicateEntities: Entity[] = [];
-
-      // Compare with all other entities
-      for (let j = 0; j < entities.length; j++) {
-        if (i === j || processed.has(entities[j].id)) continue;
-
-        const otherEmbedding = embeddingMap.get(entities[j].id);
-        if (!otherEmbedding) continue;
-
-        // Calculate cosine similarity
-        const similarity = this.cosineSimilarity(entityEmbedding, otherEmbedding);
-
-        if (similarity >= threshold) {
-          duplicateEntities.push(entities[j]);
-          processed.add(entities[j].id);
-        }
-      }
+      const duplicateEntities = this.findDuplicatesForEntity(
+        i,
+        entityEmbedding,
+        context
+      );
 
       if (duplicateEntities.length > 0) {
         processed.add(entity.id);
-
-        // Use LLM for advanced deduplication analysis
-        let confidence = threshold;
-        // Note: AIProviderManager doesn't have generateText method
-        // Confidence stays at threshold value
-
-        groups.push({
-          primary_entity: entity,
-          duplicates: duplicateEntities,
-          confidence,
-          merge_strategy: this.determineMergeStrategy(
-            entity,
-            duplicateEntities
-          ),
-          suggested_merge: this.createMergedEntity(
-            entity,
-            duplicateEntities,
-            'properties'
-          ),
-        });
+        groups.push(
+          this.createDuplicationGroup(entity, duplicateEntities, threshold)
+        );
       }
     }
 
     return groups;
+  }
+
+  /**
+   * Find duplicates for a single entity
+   */
+  private findDuplicatesForEntity(
+    currentIndex: number,
+    entityEmbedding: Float32Array,
+    context: {
+      entities: Entity[];
+      embeddingMap: Map<string, Float32Array>;
+      threshold: number;
+      processed: Set<string>;
+    }
+  ): Entity[] {
+    const duplicateEntities: Entity[] = [];
+    const { entities, embeddingMap, threshold, processed } = context;
+
+    for (let j = 0; j < entities.length; j++) {
+      if (j === currentIndex || processed.has(entities[j].id)) continue;
+
+      const otherEmbedding = embeddingMap.get(entities[j].id);
+      if (!otherEmbedding) continue;
+
+      const similarity = this.cosineSimilarity(entityEmbedding, otherEmbedding);
+
+      if (similarity >= threshold) {
+        duplicateEntities.push(entities[j]);
+        processed.add(entities[j].id);
+      }
+    }
+
+    return duplicateEntities;
+  }
+
+  /**
+   * Create a duplication group from entity and its duplicates
+   */
+  private createDuplicationGroup(
+    entity: Entity,
+    duplicateEntities: Entity[],
+    confidence: number
+  ): DuplicationGroup {
+    return {
+      primary_entity: entity,
+      duplicates: duplicateEntities,
+      confidence,
+      merge_strategy: this.determineMergeStrategy(entity, duplicateEntities),
+      suggested_merge: this.createMergedEntity(
+        entity,
+        duplicateEntities,
+        'properties'
+      ),
+    };
   }
 
   /**
@@ -231,35 +318,87 @@ export class DuplicationIntelligenceService extends BaseService {
    */
   entityToSearchText(entity: Entity): string {
     const parts: string[] = [entity.name || '', entity.type];
-
-    // Add key properties based on entity type
     const props = entity.properties || {};
-    if (entity.type === 'Contact') {
-      const { first_name, last_name, email, company, title } = props;
-      if (first_name) parts.push(first_name);
-      if (last_name) parts.push(last_name);
-      if (email) parts.push(email);
-      if (company) parts.push(company);
-      if (title) parts.push(title);
-    } else if (entity.type === 'Company') {
-      const { company_name, industry, description, website } = props;
-      if (company_name) parts.push(company_name);
-      if (industry) parts.push(industry);
-      if (description) parts.push(description);
-      if (website) parts.push(website);
-    } else if (entity.type === 'Email') {
-      const { address, type: emailType, domain } = props;
-      if (address) parts.push(address);
-      if (emailType) parts.push(emailType);
-      if (domain) parts.push(domain);
-    } else if (entity.type === 'Phone') {
-      const { number, type: phoneType, formatted } = props;
-      if (number) parts.push(number);
-      if (phoneType) parts.push(phoneType);
-      if (formatted) parts.push(formatted);
+
+    const typeHandlers: Record<string, () => void> = {
+      Contact: () => this.addContactProperties(parts, props),
+      Company: () => this.addCompanyProperties(parts, props),
+      Email: () => this.addEmailProperties(parts, props),
+      Phone: () => this.addPhoneProperties(parts, props),
+    };
+
+    const handler = typeHandlers[entity.type];
+    if (handler) {
+      handler();
     }
 
     return parts.filter(Boolean).join(' ');
+  }
+
+  /**
+   * Add Contact-specific properties to search text
+   */
+  private addContactProperties(
+    parts: string[],
+    props: Record<string, any>
+  ): void {
+    const { first_name, last_name, email, company, title } = props;
+    this.addPropertyValues(parts, [
+      first_name,
+      last_name,
+      email,
+      company,
+      title,
+    ]);
+  }
+
+  /**
+   * Add Company-specific properties to search text
+   */
+  private addCompanyProperties(
+    parts: string[],
+    props: Record<string, any>
+  ): void {
+    const { company_name, industry, description, website } = props;
+    this.addPropertyValues(parts, [
+      company_name,
+      industry,
+      description,
+      website,
+    ]);
+  }
+
+  /**
+   * Add Email-specific properties to search text
+   */
+  private addEmailProperties(
+    parts: string[],
+    props: Record<string, any>
+  ): void {
+    const { address, type: emailType, domain } = props;
+    this.addPropertyValues(parts, [address, emailType, domain]);
+  }
+
+  /**
+   * Add Phone-specific properties to search text
+   */
+  private addPhoneProperties(
+    parts: string[],
+    props: Record<string, any>
+  ): void {
+    const { number, type: phoneType, formatted } = props;
+    this.addPropertyValues(parts, [number, phoneType, formatted]);
+  }
+
+  /**
+   * Add property values to parts array if they exist
+   */
+  private addPropertyValues(parts: string[], values: any[]): void {
+    for (const value of values) {
+      if (value) {
+        parts.push(value);
+      }
+    }
   }
 
   /**
@@ -293,7 +432,7 @@ export class DuplicationIntelligenceService extends BaseService {
       Object.keys(e.properties || {}).forEach((k) => allProperties.add(k))
     );
 
-    for (const prop of allProperties) {
+    for (const prop of Array.from(allProperties)) {
       totalProperties++;
       const values = allEntities
         .map((e) => (e.properties || {})[prop])
@@ -318,50 +457,120 @@ export class DuplicationIntelligenceService extends BaseService {
   ): Entity {
     const merged = { ...primary };
 
-    if (strategy === 'latest') {
-      // Use the most recently created entity as base
-      const allEntities = [primary, ...duplicates];
-      const latest = allEntities.reduce((latest, current) =>
-        current.created_at &&
-        latest.created_at &&
-        current.created_at > latest.created_at
-          ? current
-          : latest
-      );
-      merged.properties = { ...(latest.properties || {}) };
-      merged.name = latest.name;
-    } else if (strategy === 'properties') {
-      // Merge properties, preferring non-empty values
-      for (const duplicate of duplicates) {
-        for (const [key, value] of Object.entries(duplicate.properties || {})) {
-          const mergedProps = merged.properties || {};
-          if (
-            value &&
-            (!mergedProps[key] || mergedProps[key] === '')
-          ) {
-            if (!merged.properties) merged.properties = {};
-            merged.properties[key] = value;
-          }
-        }
-      }
+    const strategyHandlers: Record<string, () => void> = {
+      latest: () => this.mergeUsingLatestStrategy(merged, primary, duplicates),
+      properties: () => this.mergeUsingPropertiesStrategy(merged, duplicates),
+    };
 
-      // Update name if primary name is less complete
-      if (!merged.name && duplicates.length > 0) {
-        merged.name = duplicates[0].name;
-      } else if (merged.name && duplicates.length > 0) {
-        // Choose the most complete name
-        const allNames = [merged.name, ...duplicates.map((d) => d.name).filter(Boolean)];
-        const longest = allNames.reduce((longest, current) =>
-          current && longest && current.length > longest.length ? current : longest
-        );
-        if (longest) {
-          merged.name = longest;
+    const handler = strategyHandlers[strategy];
+    if (handler) {
+      handler();
+    }
+
+    return merged;
+  }
+
+  /**
+   * Merge entities using the 'latest' strategy
+   */
+  private mergeUsingLatestStrategy(
+    merged: Entity,
+    primary: Entity,
+    duplicates: Entity[]
+  ): void {
+    const allEntities = [primary, ...duplicates];
+    const latest = this.findLatestEntity(allEntities);
+
+    merged.properties = { ...(latest.properties || {}) };
+    merged.name = latest.name;
+  }
+
+  /**
+   * Find the most recently created entity
+   */
+  private findLatestEntity(entities: Entity[]): Entity {
+    return entities.reduce((latest, current) => {
+      if (!current.created_at || !latest.created_at) return latest;
+      return current.created_at > latest.created_at ? current : latest;
+    });
+  }
+
+  /**
+   * Merge entities using the 'properties' strategy
+   */
+  private mergeUsingPropertiesStrategy(
+    merged: Entity,
+    duplicates: Entity[]
+  ): void {
+    this.mergeProperties(merged, duplicates);
+    this.mergeName(merged, duplicates);
+  }
+
+  /**
+   * Merge properties, preferring non-empty values
+   */
+  private mergeProperties(merged: Entity, duplicates: Entity[]): void {
+    for (const duplicate of duplicates) {
+      const duplicateProps = duplicate.properties || {};
+
+      for (const [key, value] of Object.entries(duplicateProps)) {
+        if (this.shouldMergeProperty(merged, key, value)) {
+          if (!merged.properties) merged.properties = {};
+          merged.properties[key] = value;
         }
       }
     }
-    // If strategy is 'manual', return the primary entity as-is
+  }
 
-    return merged;
+  /**
+   * Check if a property should be merged
+   */
+  private shouldMergeProperty(
+    merged: Entity,
+    key: string,
+    value: any
+  ): boolean {
+    if (!value) return false;
+
+    const mergedProps = merged.properties || {};
+    const existingValue = mergedProps[key];
+
+    return !existingValue || existingValue === '';
+  }
+
+  /**
+   * Merge name, choosing the most complete one
+   */
+  private mergeName(merged: Entity, duplicates: Entity[]): void {
+    if (!duplicates.length) return;
+
+    if (!merged.name) {
+      merged.name = duplicates[0].name;
+      return;
+    }
+
+    const allNames = [
+      merged.name,
+      ...duplicates.map((d) => d.name).filter(Boolean),
+    ];
+    const longest = this.findLongestName(allNames);
+
+    if (longest) {
+      merged.name = longest;
+    }
+  }
+
+  /**
+   * Find the longest name from a list
+   */
+  private findLongestName(
+    names: (string | null | undefined)[]
+  ): string | undefined {
+    const result = names.reduce((longest, current) => {
+      if (!current || !longest) return longest || current;
+      return current.length > longest.length ? current : longest;
+    });
+    return result ?? undefined;
   }
 
   protected async execute<T>(

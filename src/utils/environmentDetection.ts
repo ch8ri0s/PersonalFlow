@@ -13,7 +13,7 @@ export interface EnvironmentInfo {
   nodeVersion: string;
   electronVersion: string | null;
   nodeModuleVersion: string;
-  // eslint-disable-next-line no-undef
+
   platform: NodeJS.Platform;
   arch: string;
 }
@@ -23,7 +23,11 @@ export interface EnvironmentInfo {
  */
 export function isElectron(): boolean {
   // Check for process.versions.electron
-  if (typeof process !== 'undefined' && process.versions && process.versions.electron) {
+  if (
+    typeof process !== 'undefined' &&
+    process.versions &&
+    process.versions.electron
+  ) {
     return true;
   }
 
@@ -64,7 +68,10 @@ export function isProduction(): boolean {
  * Detect if running in development environment
  */
 export function isDevelopment(): boolean {
-  return process.env.NODE_ENV === 'development' || (!isProduction() && !isTestEnvironment());
+  return (
+    process.env.NODE_ENV === 'development' ||
+    (!isProduction() && !isTestEnvironment())
+  );
 }
 
 /**
@@ -78,7 +85,11 @@ export function getNodeVersion(): string {
  * Get Electron version (if running in Electron)
  */
 export function getElectronVersion(): string | null {
-  if (typeof process !== 'undefined' && process.versions && process.versions.electron) {
+  if (
+    typeof process !== 'undefined' &&
+    process.versions &&
+    process.versions.electron
+  ) {
     return process.versions.electron;
   }
   return null;
@@ -94,7 +105,7 @@ export function getNodeModuleVersion(): string {
 /**
  * Get platform information
  */
-// eslint-disable-next-line no-undef
+
 export function getPlatform(): NodeJS.Platform {
   return process.platform;
 }
@@ -139,7 +150,9 @@ export function getRuntimeDescription(): string {
 /**
  * Determine which SQLite module should be used
  */
-export function getSqliteModuleName(): 'better-sqlite3' | 'better-sqlite3-multiple-ciphers' {
+export function getSqliteModuleName():
+  | 'better-sqlite3'
+  | 'better-sqlite3-multiple-ciphers' {
   const inElectron = isElectron();
   const inTest = isTestEnvironment();
 
@@ -160,7 +173,11 @@ export function logEnvironmentInfo(): void {
   // eslint-disable-next-line no-console
   console.log('[Environment Detection]', {
     runtime: getRuntimeDescription(),
-    environment: info.isProduction ? 'production' : info.isDevelopment ? 'development' : 'test',
+    environment: info.isProduction
+      ? 'production'
+      : info.isDevelopment
+        ? 'development'
+        : 'test',
     platform: `${info.platform}-${info.arch}`,
     sqliteModule: getSqliteModuleName(),
   });

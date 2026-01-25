@@ -51,7 +51,7 @@ export class AppleContactsConnector extends BaseDataConnector {
   /**
    * Validate configuration (no credentials needed for Apple Contacts)
    */
-  async validate(config: ConnectorConfig): Promise<ValidationResult> {
+  async validate(_config: ConnectorConfig): Promise<ValidationResult> {
     const result: ValidationResult = {
       valid: true,
     };
@@ -90,7 +90,7 @@ export class AppleContactsConnector extends BaseDataConnector {
    * Authenticate (request permission to access contacts)
    */
   async authenticate(
-    credentials: Record<string, string>
+    _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
       // Check if already authorized
@@ -133,7 +133,7 @@ export class AppleContactsConnector extends BaseDataConnector {
   /**
    * Check if authenticated (has permission)
    */
-  async isAuthenticated(integrationId: string): Promise<boolean> {
+  async isAuthenticated(_integrationId: string): Promise<boolean> {
     try {
       const statusResult = await this.appleSyncService.getStatus();
       return statusResult.success && (statusResult.data?.connected || false);
@@ -147,39 +147,53 @@ export class AppleContactsConnector extends BaseDataConnector {
    * Test connection to Apple Contacts
    */
   async testConnection(
-    integrationId: string
+    _integrationId: string
   ): Promise<ServiceResult<HealthCheckResult>> {
     try {
       const statusResult = await this.appleSyncService.getStatus();
 
       if (!statusResult.success) {
-        return {
-          success: false,
-          error: statusResult.error || 'Failed to check status',
-        };
+        return this.createFailureResult(
+          statusResult.error || 'Failed to check status'
+        );
       }
 
-      const isHealthy =
-        statusResult.data?.available && statusResult.data?.connected;
-
-      return {
-        success: true,
-        data: {
-          healthy: isHealthy || false,
-          responseTime: 0, // Local system, negligible latency
-          message: isHealthy
-            ? 'Connected to Apple Contacts'
-            : statusResult.data?.reason || 'Not connected',
-          lastCheck: new Date(),
-        },
-      };
+      return this.createHealthCheckResult(statusResult.data);
     } catch (error) {
       logger.error('Apple Contacts connection test error:', error as Error);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
+      return this.createFailureResult((error as Error).message);
     }
+  }
+
+  /**
+   * Create failure result for health check
+   */
+  private createFailureResult(error: string): ServiceResult<HealthCheckResult> {
+    return {
+      success: false,
+      error,
+    };
+  }
+
+  /**
+   * Create health check result from status data
+   */
+  private createHealthCheckResult(
+    statusData: any
+  ): ServiceResult<HealthCheckResult> {
+    const isHealthy = statusData?.available && statusData?.connected;
+
+    return {
+      success: true,
+      data: {
+        healthy: isHealthy || false,
+        responseTime: 0,
+        message: isHealthy
+          ? 'Connected to Apple Contacts'
+          : statusData?.reason || 'Not connected',
+        lastCheck: new Date(),
+      },
+    };
   }
 
   /**
@@ -187,46 +201,76 @@ export class AppleContactsConnector extends BaseDataConnector {
    */
   async fetchData(options: SyncOptions): Promise<ServiceResult<SyncResult>> {
     try {
-      // Apple Contacts doesn't use the standard SyncOptions format
-      // Map to AppleContactsSyncService format
-      const syncResult = await this.appleSyncService.syncFromApple({
-        batch_size: options.limit || 100,
-        conflict_resolution: 'manual',
-        auto_deduplicate: true,
-        create_missing: true,
-      });
+      const syncOptions = this.buildSyncOptions(options);
+      const syncResult = await this.appleSyncService.syncFromApple(syncOptions);
 
       if (!syncResult.success) {
-        return {
-          success: false,
-          error: syncResult.error || 'Sync failed',
-        };
+        return this.createSyncFailure(syncResult.error);
       }
 
-      // Map AppleContactsSyncService result to connector SyncResult format
-      return {
-        success: true,
-        data: {
-          items: [], // Contacts are stored in KG, not returned directly
-          itemCount: syncResult.data?.total_processed || 0,
-          hasMore: false, // Apple Contacts loads all at once
-          syncedAt: new Date(),
-          metadata: {
-            total_processed: syncResult.data?.total_processed || 0,
-            created: syncResult.data?.created || 0,
-            updated: syncResult.data?.updated || 0,
-            conflicts: syncResult.data?.conflicts || 0,
-            errors: syncResult.data?.errors || 0,
-          },
-        },
-      };
+      return this.createSyncSuccess(syncResult.data);
     } catch (error) {
       logger.error('Apple Contacts fetch error:', error as Error);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
+      return this.createSyncFailure((error as Error).message);
     }
+  }
+
+  /**
+   * Build sync options for AppleContactsSyncService
+   */
+  private buildSyncOptions(options: SyncOptions): any {
+    return {
+      batch_size: options.limit || 100,
+      conflict_resolution: 'manual',
+      auto_deduplicate: true,
+      create_missing: true,
+    };
+  }
+
+  /**
+   * Create sync failure result
+   */
+  private createSyncFailure(error?: string): ServiceResult<SyncResult> {
+    return {
+      success: false,
+      error: error || 'Sync failed',
+    };
+  }
+
+  /**
+   * Create sync success result
+   */
+  private createSyncSuccess(data: any): ServiceResult<SyncResult> {
+    return {
+      success: true,
+      data: {
+        items: [],
+        itemCount: data?.total_processed || 0,
+        hasMore: false,
+        syncedAt: new Date(),
+        metadata: this.buildSyncMetadata(data),
+      },
+    };
+  }
+
+  /**
+   * Build metadata from sync result
+   */
+  private buildSyncMetadata(data: any): Record<string, any> {
+    const fields = [
+      'total_processed',
+      'created',
+      'updated',
+      'conflicts',
+      'errors',
+    ];
+    const metadata: Record<string, any> = {};
+
+    for (const field of fields) {
+      metadata[field] = data?.[field] || 0;
+    }
+
+    return metadata;
   }
 
   /**
@@ -234,7 +278,7 @@ export class AppleContactsConnector extends BaseDataConnector {
    * Note: Apple Contacts integration stores directly in KG,
    * so this method returns empty array
    */
-  async extractContacts(data: any[]): Promise<ContactData[]> {
+  async extractContacts(_data: any[]): Promise<ContactData[]> {
     // Apple Contacts are already mapped to KG entities by AppleContactsSyncService
     // This method is here for interface compliance but won't be used
     return [];
@@ -244,7 +288,7 @@ export class AppleContactsConnector extends BaseDataConnector {
    * Extract interactions from Apple Contacts data
    * Note: Apple Contacts doesn't provide interaction history
    */
-  async extractInteractions(data: any[]): Promise<InteractionData[]> {
+  async extractInteractions(_data: any[]): Promise<InteractionData[]> {
     // Apple Contacts don't include interaction data
     return [];
   }
@@ -253,7 +297,7 @@ export class AppleContactsConnector extends BaseDataConnector {
    * Disconnect from Apple Contacts
    * Note: Can't revoke macOS system permission programmatically
    */
-  async disconnect(integrationId: string): Promise<ServiceResult<void>> {
+  async disconnect(_integrationId: string): Promise<ServiceResult<void>> {
     // Can't programmatically revoke macOS system permission
     // User must do this through System Preferences
     return {
@@ -266,7 +310,7 @@ export class AppleContactsConnector extends BaseDataConnector {
    * Get rate limit info (no rate limits for local system access)
    */
   async getRateLimitInfo(
-    integrationId: string
+    _integrationId: string
   ): Promise<ServiceResult<RateLimitInfo>> {
     return {
       success: true,

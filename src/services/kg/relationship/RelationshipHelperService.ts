@@ -5,13 +5,18 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 
 // Import types from RelationshipService.types
-import type {
-  Relation,
-  RelationType,
-} from '../RelationshipService.types';
+import type { Relation, RelationType } from '../RelationshipService.types';
 
 // Import RelationshipCRUDService for delegating operations
 import { RelationshipCRUDService } from './RelationshipCRUDService';
+
+interface RelationshipToMerge {
+  sourceId: string;
+  to: string;
+  type: string;
+  properties?: Record<string, any>;
+  confidence?: number;
+}
 
 /**
  * Handles high-level relationship helper methods for the Knowledge Graph.
@@ -62,7 +67,9 @@ export class RelationshipHelperService extends BaseService {
         });
 
         if (!forwardResult.success || !forwardResult.data) {
-          throw new Error(`Failed to create forward relation: ${forwardResult.error}`);
+          throw new Error(
+            `Failed to create forward relation: ${forwardResult.error}`
+          );
         }
 
         // Create reverse relation: entity2 -> entity1
@@ -76,8 +83,13 @@ export class RelationshipHelperService extends BaseService {
 
         if (!reverseResult.success || !reverseResult.data) {
           // Rollback forward relation if reverse fails
-          await this.crudService.deleteRelation(forwardResult.data.id, options.userId);
-          throw new Error(`Failed to create reverse relation: ${reverseResult.error}`);
+          await this.crudService.deleteRelation(
+            forwardResult.data.id,
+            options.userId
+          );
+          throw new Error(
+            `Failed to create reverse relation: ${reverseResult.error}`
+          );
         }
 
         return {
@@ -123,7 +135,11 @@ export class RelationshipHelperService extends BaseService {
           relation_type: options.type,
         });
 
-        if (!existingResult.success || !existingResult.data || existingResult.data.length === 0) {
+        if (
+          !existingResult.success ||
+          !existingResult.data ||
+          existingResult.data.length === 0
+        ) {
           throw new Error(
             `No existing relationship found from ${options.from} to ${options.oldTo} of type ${options.type}`
           );
@@ -144,7 +160,9 @@ export class RelationshipHelperService extends BaseService {
         });
 
         if (!newResult.success || !newResult.data) {
-          throw new Error(`Failed to create new relationship: ${newResult.error}`);
+          throw new Error(
+            `Failed to create new relationship: ${newResult.error}`
+          );
         }
 
         return newResult.data;
@@ -227,115 +245,27 @@ export class RelationshipHelperService extends BaseService {
     targetEntityId: string;
     relationTypes?: (RelationType | string)[];
     userId?: string;
-  }): Promise<ServiceResult<{ merged: number; skipped: number; errors: string[] }>> {
+  }): Promise<
+    ServiceResult<{ merged: number; skipped: number; errors: string[] }>
+  > {
     return safeExecute(
       async () => {
         const errors: string[] = [];
-
-        // OPTIMIZATION: Collect all relationships to check in single batch
-        interface RelationshipToMerge {
-          sourceId: string;
-          to: string;
-          type: string;
-          properties?: Record<string, any>;
-          confidence?: number;
-        }
-
-        const relationshipsToCheck: RelationshipToMerge[] = [];
-
-        // Phase 1: Collect all relationships from all source entities
-        for (const sourceId of options.sourceEntityIds) {
-          // Skip if source is same as target
-          if (sourceId === options.targetEntityId) {
-            continue;
-          }
-
-          // Get all relationships from source
-          const relationsResult = await this.crudService.getEntityRelations(sourceId, 'outgoing');
-
-          if (!relationsResult.success || !relationsResult.data) {
-            errors.push(`Failed to get relationships for ${sourceId}`);
-            continue;
-          }
-
-          // Filter by relation types if specified
-          let relations = relationsResult.data;
-          if (options.relationTypes && options.relationTypes.length > 0) {
-            relations = relations.filter((r) => options.relationTypes!.includes(r.relation_type));
-          }
-
-          // Add to batch check list
-          for (const rel of relations) {
-            relationshipsToCheck.push({
-              sourceId,
-              to: rel.to_entity_id,
-              type: rel.relation_type,
-              properties: rel.properties,
-              confidence: rel.confidence,
-            });
-          }
-        }
-
-        // Phase 2: Batch check which relationships already exist
-        const checksForBatch = relationshipsToCheck.map((rel) => ({
-          from: options.targetEntityId,
-          to: rel.to,
-          type: rel.type,
-        }));
-
-        const existingSet = await this.batchCheckRelationExists(checksForBatch);
-
-        // Phase 3: Filter out existing relationships
-        const toCreate = relationshipsToCheck.filter(
-          (rel) => !existingSet.has(`${options.targetEntityId}:${rel.to}:${rel.type}`)
+        const relationshipsToCheck = await this.collectRelationshipsToMerge(
+          options,
+          errors
         );
 
-        const skipped = relationshipsToCheck.length - toCreate.length;
+        const { toCreate, skipped } = await this.filterExistingRelationships(
+          relationshipsToCheck,
+          options.targetEntityId
+        );
 
-        // Phase 4: Bulk insert new relationships in transaction
-        let merged = 0;
-        if (toCreate.length > 0) {
-          try {
-            const db = this.db!.db;
-            if (!db) {
-              throw new Error('Database not initialized');
-            }
-            const transaction = db.transaction(() => {
-              const stmt = db.prepare(`
-                INSERT INTO relations (
-                  id, from_entity_id, to_entity_id, relation_type,
-                  properties, confidence, source,
-                  is_current, created_at, created_by
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-              `);
-
-              for (const rel of toCreate) {
-                const id = uuidv4(); // Fixed: use uuidv4() instead of generateId()
-                const now = new Date().toISOString();
-
-                stmt.run(
-                  id,
-                  options.targetEntityId,
-                  rel.to,
-                  rel.type,
-                  JSON.stringify(rel.properties || {}),
-                  rel.confidence ?? 1.0,
-                  `merged_from_${rel.sourceId}`,
-                  now,
-                  options.userId || null
-                );
-
-                merged++;
-              }
-            });
-
-            transaction();
-          } catch (error) {
-            errors.push(
-              `Failed to bulk insert merged relationships: ${error instanceof Error ? error.message : String(error)}`
-            );
-          }
-        }
+        const merged = await this.bulkInsertRelationships(
+          toCreate,
+          options,
+          errors
+        );
 
         return { merged, skipped, errors };
       },
@@ -344,6 +274,140 @@ export class RelationshipHelperService extends BaseService {
         operation: 'mergeRelationships',
       }
     );
+  }
+
+  private async collectRelationshipsToMerge(
+    options: {
+      sourceEntityIds: string[];
+      targetEntityId: string;
+      relationTypes?: (RelationType | string)[];
+    },
+    errors: string[]
+  ): Promise<RelationshipToMerge[]> {
+    const relationshipsToCheck: RelationshipToMerge[] = [];
+
+    for (const sourceId of options.sourceEntityIds) {
+      if (sourceId === options.targetEntityId) {
+        continue;
+      }
+
+      const relationsResult = await this.crudService.getEntityRelations(
+        sourceId,
+        'outgoing'
+      );
+
+      if (!relationsResult.success || !relationsResult.data) {
+        errors.push(`Failed to get relationships for ${sourceId}`);
+        continue;
+      }
+
+      const filteredRelations = this.filterRelationsByType(
+        relationsResult.data,
+        options.relationTypes
+      );
+
+      this.addToMergeList(filteredRelations, sourceId, relationshipsToCheck);
+    }
+
+    return relationshipsToCheck;
+  }
+
+  private filterRelationsByType(
+    relations: Relation[],
+    relationTypes?: (RelationType | string)[]
+  ): Relation[] {
+    if (!relationTypes || relationTypes.length === 0) {
+      return relations;
+    }
+    return relations.filter((r) => relationTypes.includes(r.relation_type));
+  }
+
+  private addToMergeList(
+    relations: Relation[],
+    sourceId: string,
+    relationshipsToCheck: RelationshipToMerge[]
+  ): void {
+    for (const rel of relations) {
+      relationshipsToCheck.push({
+        sourceId,
+        to: rel.to_entity_id,
+        type: rel.relation_type,
+        properties: rel.properties,
+        confidence: rel.confidence,
+      });
+    }
+  }
+
+  private async filterExistingRelationships(
+    relationshipsToCheck: RelationshipToMerge[],
+    targetEntityId: string
+  ): Promise<{ toCreate: RelationshipToMerge[]; skipped: number }> {
+    const checksForBatch = relationshipsToCheck.map((rel) => ({
+      from: targetEntityId,
+      to: rel.to,
+      type: rel.type,
+    }));
+
+    const existingSet = await this.batchCheckRelationExists(checksForBatch);
+
+    const toCreate = relationshipsToCheck.filter(
+      (rel) => !existingSet.has(`${targetEntityId}:${rel.to}:${rel.type}`)
+    );
+
+    const skipped = relationshipsToCheck.length - toCreate.length;
+    return { toCreate, skipped };
+  }
+
+  private async bulkInsertRelationships(
+    toCreate: RelationshipToMerge[],
+    options: { targetEntityId: string; userId?: string },
+    errors: string[]
+  ): Promise<number> {
+    if (toCreate.length === 0) {
+      return 0;
+    }
+
+    try {
+      const db = this.db!.db;
+      if (!db) {
+        throw new Error('Database not initialized');
+      }
+
+      const transaction = db.transaction(() => {
+        const stmt = db.prepare(`
+          INSERT INTO relations (
+            id, from_entity_id, to_entity_id, relation_type,
+            properties, confidence, source,
+            is_current, created_at, created_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        `);
+
+        for (const rel of toCreate) {
+          const id = uuidv4();
+          const now = new Date().toISOString();
+
+          stmt.run(
+            id,
+            options.targetEntityId,
+            rel.to,
+            rel.type,
+            JSON.stringify(rel.properties || {}),
+            rel.confidence ?? 1.0,
+            `merged_from_${rel.sourceId}`,
+            now,
+            options.userId || null
+          );
+        }
+      });
+
+      transaction();
+      return toCreate.length;
+    } catch (error) {
+      errors.push(
+        `Failed to bulk insert merged relationships: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return 0;
+    }
   }
 
   /**
@@ -425,14 +489,17 @@ export class RelationshipHelperService extends BaseService {
 
         // Mark old relation as historical (past employment)
         if (existingCurrent && existingCurrent.to_entity_id !== newCompanyId) {
-          const updateResult = await this.crudService.updateRelation(existingCurrent.id, {
-            properties: {
-              ...existingCurrent.properties,
-              is_current: false,
-              end_date: new Date().toISOString(),
-            },
-            valid_to: new Date().toISOString(),
-          });
+          const updateResult = await this.crudService.updateRelation(
+            existingCurrent.id,
+            {
+              properties: {
+                ...existingCurrent.properties,
+                is_current: false,
+                end_date: new Date().toISOString(),
+              },
+              valid_to: new Date().toISOString(),
+            }
+          );
 
           if (updateResult.data) {
             historical = updateResult.data;
@@ -518,20 +585,26 @@ export class RelationshipHelperService extends BaseService {
       const chunk = checks.slice(i, i + chunkSize);
 
       // Build UNION ALL query for batch checking
-      const queries = chunk.map(() => `
+      const queries = chunk
+        .map(
+          () => `
         SELECT from_entity_id, to_entity_id, relation_type
         FROM relations
         WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
           AND is_current = 1 AND deleted_at IS NULL
-      `).join(' UNION ALL ');
+      `
+        )
+        .join(' UNION ALL ');
 
-      const params = chunk.flatMap(c => [c.from, c.to, c.type]);
+      const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
       const stmt = db.prepare(queries);
       const rows = stmt.all(...params) as any[];
 
       // Add to set
       for (const row of rows) {
-        existingSet.add(`${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`);
+        existingSet.add(
+          `${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`
+        );
       }
     }
 

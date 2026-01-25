@@ -138,7 +138,9 @@ async function handleInitializationManager(): Promise<boolean> {
   const initResult = await initManager.initialize();
 
   if (!initResult.success) {
-    logger.error('InitializationManager failed - critical services unavailable');
+    logger.error(
+      'InitializationManager failed - critical services unavailable'
+    );
     return false;
   }
 
@@ -188,14 +190,14 @@ async function logAppleContactsStatus(services: Services): Promise<void> {
         available: appleStatus.data.available,
         permission: appleStatus.data.permission,
         lastSync: appleStatus.data.lastSync,
-        reason: appleStatus.data.reason
+        reason: appleStatus.data.reason,
       });
     } else {
       logger.warn('Failed to get Apple Contacts status:', appleStatus.error);
     }
   } catch (error) {
     logger.warn('Error checking Apple Contacts status:', {
-      error: error as Error
+      error: error as Error,
     });
   }
 }
@@ -238,13 +240,17 @@ async function initializeServicesAndHandlers(
 
     // Log security setup (simplified for single-user desktop app)
     logger.info('Security simplified for single-user desktop app');
-    logger.info('App security initialized successfully (simplified for single-user desktop app)');
+    logger.info(
+      'App security initialized successfully (simplified for single-user desktop app)'
+    );
     logger.info('Services are now available to IPC handlers');
 
     // Phase 4: Initialize data connectors
     if (services!.kgEntityService && services!.kgSettingsService) {
       try {
-        const { initializeConnectors } = await import('../electron/connectorInit');
+        const { initializeConnectors } = await import(
+          '../electron/connectorInit'
+        );
         initializeConnectors(
           services!.kgEntityService,
           services!.kgSettingsService,
@@ -271,6 +277,47 @@ async function initializeServicesAndHandlers(
     );
     return false;
   }
+}
+
+/**
+ * Initialize services in background (non-blocking)
+ * Extracted to avoid nested callbacks in app.whenReady()
+ */
+function initializeServicesInBackground(window: BrowserWindow): void {
+  initializeServicesAndHandlers(window)
+    .then((servicesInitialized) => {
+      if (!servicesInitialized) {
+        logger.error(
+          'Failed to initialize services - some features may not work'
+        );
+        return;
+      }
+      return registerServiceHandlers(window);
+    })
+    .catch((error) => {
+      logger.error('Background service initialization failed:', {
+        message: (error as Error).message,
+        stack: (error as Error).stack,
+      });
+    });
+}
+
+/**
+ * Register service-dependent IPC handlers
+ * Extracted to avoid nested callbacks
+ */
+async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
+  logger.info('Registering service-dependent IPC handlers...');
+  const services = getServices();
+
+  if (!services) {
+    logger.error('Services not available after initialization');
+    return;
+  }
+
+  await registerHandlersWithFactory(services as any, window);
+  logger.info('All IPC handlers registered successfully');
+  logger.info('Main window and services initialization complete');
 }
 
 /**
@@ -312,40 +359,13 @@ app.whenReady().then(async () => {
       '../electron/handlers/registerHandlers'
     );
     registerSystemHandlersOnly();
-    logger.info('System handlers registered - frontend can now check readiness');
+    logger.info(
+      'System handlers registered - frontend can now check readiness'
+    );
 
-    // Initialize services in background
-    logger.info('Starting service initialization...');
-    const servicesInitialized = await initializeServicesAndHandlers(mainWindow!);
-
-    if (!servicesInitialized) {
-      logger.error('Failed to initialize services - some features may not work');
-    }
-
-    // NOW register service-dependent handlers with fully initialized services
-    logger.info('Registering service-dependent IPC handlers...');
-    try {
-      // Get initialized services
-      const services = getServices();
-
-      if (!services) {
-        throw new Error('Services not available after initialization');
-      }
-
-      // Register unified KG handlers using factory pattern
-      await registerHandlersWithFactory(services as any, mainWindow);
-
-      logger.info('All IPC handlers registered successfully');
-    } catch (error) {
-      logger.error('Failed to register service handlers:', {
-        message: (error as Error).message,
-        stack: (error as Error).stack,
-        error: error
-      });
-      // Don't throw - continue with initialization
-    }
-
-    logger.info('Main window and services initialization complete');
+    // Initialize services in background (non-blocking for faster UI startup)
+    logger.info('Starting service initialization in background...');
+    initializeServicesInBackground(mainWindow!);
 
     // Defer embeddings backfill until after UI is loaded to prevent startup delay
     // Only run embeddings in production or when explicitly enabled

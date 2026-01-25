@@ -4,7 +4,7 @@
  * Single interface for all domain data access through the Knowledge Graph.
  * App settings remain separate and simple.
  */
-/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines, max-lines-per-function */
+/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines */
 import { logger } from '../utils/logger';
 
 export type EntityType =
@@ -609,25 +609,29 @@ class UnifiedDataService {
         }
       }
 
-      // BATCH OPERATION: Single call to get all related entities
-      const entitiesResult = await window.kg.invoke('kg:entity:getBatch', {
-        ids: Array.from(entityIdsToFetch),
-      });
-
-      if (!entitiesResult?.success) {
-        logger.warn('Batch entity fetch failed, falling back to empty data');
-        return entities.map((entity) => {
-          const contact = this.entityToContactBase(entity);
-          contact.emails = [];
-          contact.phones = [];
-          return contact;
-        });
-      }
-
       // Create lookup map for fast entity access
       const entityMap = new Map<string, any>();
-      for (const entity of entitiesResult.data || []) {
-        entityMap.set(entity.id, entity);
+
+      // Only fetch entities if there are IDs to fetch (schema requires non-empty array)
+      if (entityIdsToFetch.size > 0) {
+        // BATCH OPERATION: Single call to get all related entities
+        const entitiesResult = await window.kg.invoke('kg:entity:getBatch', {
+          ids: Array.from(entityIdsToFetch),
+        });
+
+        if (!entitiesResult?.success) {
+          logger.warn('Batch entity fetch failed, falling back to empty data');
+          return entities.map((entity) => {
+            const contact = this.entityToContactBase(entity);
+            contact.emails = [];
+            contact.phones = [];
+            return contact;
+          });
+        }
+
+        for (const entity of entitiesResult.data || []) {
+          entityMap.set(entity.id, entity);
+        }
       }
 
       // Transform contacts with their relationships
@@ -726,6 +730,12 @@ class UnifiedDataService {
     // If entity is already transformed (has firstName/lastName as top-level fields),
     // return it as-is. This happens when backend already transformed it.
     if (entity && entity.firstName !== undefined && !entity.properties) {
+      // Ensure displayName exists even for pre-transformed entities
+      if (!entity.displayName) {
+        entity.displayName =
+          `${entity.firstName || ''} ${entity.lastName || ''}`.trim() ||
+          'Unnamed Contact';
+      }
       return entity;
     }
 
@@ -736,16 +746,23 @@ class UnifiedDataService {
 
     const props = entity.properties;
 
+    // Extract first/last name
+    const firstName = props.first_name || '';
+    const lastName = props.last_name || '';
+
+    // Build display name with fallbacks: display_name -> entity.name -> first+last -> 'Unnamed Contact'
+    const displayName =
+      props.display_name ||
+      entity.name ||
+      `${firstName} ${lastName}`.trim() ||
+      'Unnamed Contact';
+
     // Convert snake_case (backend) to camelCase (frontend)
     return {
       id: entity.id,
-      firstName: props.first_name || '',
-      lastName: props.last_name || '',
-      displayName:
-        props.display_name ||
-        entity.name ||
-        `${props.first_name || ''} ${props.last_name || ''}`.trim() ||
-        'Unnamed Contact',
+      firstName,
+      lastName,
+      displayName,
       email: props.email || null,
       phone: props.phone || null,
       company: props.company || null,

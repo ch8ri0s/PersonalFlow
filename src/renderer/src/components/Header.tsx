@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { HeaderProps } from '../types/index';
 import { Bell, Search } from 'lucide-react';
 import { UserNav } from './UserNav';
@@ -8,13 +8,8 @@ const Header: React.FC<HeaderProps> = ({
   darkMode: _darkMode,
   toggleDarkMode: _toggleDarkMode,
   toggleSidebar,
+  dataTestId,
 }) => {
-  const [showNewMenu, setShowNewMenu] = useState<boolean>(false);
-
-  const _handleNewEntityClick = () => {
-    setShowNewMenu(!showNewMenu);
-  };
-
   const handleSync = async () => {
     try {
       await (window.kg as any).invoke('sync:start');
@@ -25,10 +20,16 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="flex items-center justify-between p-4 bg-background border-b border-border">
+    <header
+      className="flex items-center justify-between p-4 bg-background border-b border-border"
+      data-testid={dataTestId || 'header'}
+    >
       <button
         onClick={toggleSidebar}
         className="p-2 rounded-md hover:bg-blue-accent transition-colors"
+        data-testid={
+          dataTestId ? `${dataTestId}-sidebar-toggle` : 'header-sidebar-toggle'
+        }
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -36,6 +37,11 @@ const Header: React.FC<HeaderProps> = ({
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-sidebar-toggle-icon`
+              : 'header-sidebar-toggle-icon'
+          }
         >
           <path
             strokeLinecap="round"
@@ -45,24 +51,54 @@ const Header: React.FC<HeaderProps> = ({
           />
         </svg>
       </button>
-      <div className="flex-1 mx-4">
+      <div
+        className="flex-1 mx-4"
+        data-testid={
+          dataTestId
+            ? `${dataTestId}-search-container`
+            : 'header-search-container'
+        }
+      >
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground"
+            data-testid={
+              dataTestId ? `${dataTestId}-search-icon` : 'header-search-icon'
+            }
+          />
           <input
             type="search"
             placeholder="Search..."
             className="w-full pl-10 pr-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-blue-primary"
+            data-testid={
+              dataTestId ? `${dataTestId}-search-input` : 'header-search-input'
+            }
           />
         </div>
       </div>
-      <div className="flex items-center space-x-4">
+      <div
+        className="flex items-center space-x-4"
+        data-testid={dataTestId ? `${dataTestId}-actions` : 'header-actions'}
+      >
         <button
           onClick={handleSync}
           className="p-2 rounded-md hover:bg-blue-accent transition-colors"
+          data-testid={
+            dataTestId ? `${dataTestId}-sync-button` : 'header-sync-button'
+          }
         >
-          <Bell className="w-6 h-6" />
+          <Bell
+            className="w-6 h-6"
+            data-testid={
+              dataTestId ? `${dataTestId}-sync-icon` : 'header-sync-icon'
+            }
+          />
         </button>
-        <UserNav />
+        <UserNav
+          data-testid={
+            dataTestId ? `${dataTestId}-user-nav` : 'header-user-nav'
+          }
+        />
       </div>
     </header>
   );

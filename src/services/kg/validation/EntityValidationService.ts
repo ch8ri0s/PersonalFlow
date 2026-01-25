@@ -99,29 +99,20 @@ export class EntityValidationService extends BaseService {
   /**
    * Extract entity name based on type
    */
-  extractEntityName(
-    type: EntityType,
-    data: Record<string, any>
-  ): string {
-    switch (type) {
-      case 'Contact':
-      case 'User':
-        return this.extractPersonName(data);
-      case 'Company':
-        return data.name || 'Unnamed Company';
-      case 'Email':
-        return data.address || 'No Email';
-      case 'Phone':
-        return data.number || 'No Phone';
-      case 'Meeting':
-        return data.title || 'Untitled Meeting';
-      case 'Setting':
-        return data.key || 'Unknown Setting';
-      case 'Tag':
-        return data.name || 'Unnamed Tag';
-      default:
-        return 'Unknown Entity';
-    }
+  extractEntityName(type: EntityType, data: Record<string, any>): string {
+    const nameExtractors: Record<string, () => string> = {
+      Contact: () => this.extractPersonName(data),
+      User: () => this.extractPersonName(data),
+      Company: () => data.name || 'Unnamed Company',
+      Email: () => data.address || 'No Email',
+      Phone: () => data.number || 'No Phone',
+      Meeting: () => data.title || 'Untitled Meeting',
+      Setting: () => data.key || 'Unknown Setting',
+      Tag: () => data.name || 'Unnamed Tag',
+    };
+
+    const extractor = nameExtractors[type];
+    return extractor ? extractor() : 'Unknown Entity';
   }
 
   /**
@@ -165,9 +156,8 @@ export class EntityValidationService extends BaseService {
   private validateContact(data: Record<string, any>): ValidationResult {
     const errors: string[] = [];
 
-    if (!data.first_name && !data.last_name && !data.full_name) {
-      errors.push('Contact must have at least one name field');
-    }
+    // Permissive validation - allow empty contacts
+    // Name will be auto-generated as 'Unnamed Contact' or 'Unknown Person'
 
     if (data.email && !this.isValidEmail(data.email)) {
       errors.push(`Invalid email format: ${data.email}`);
@@ -253,7 +243,7 @@ export class EntityValidationService extends BaseService {
     if (parts.length > 0) return parts.join(' ');
     if (data.email) return data.email;
 
-    return 'Unknown Person';
+    return 'Unnamed Contact';
   }
 
   private isValidEmail(email: string): boolean {

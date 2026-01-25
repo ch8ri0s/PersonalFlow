@@ -5,11 +5,80 @@
  * @module security/errorSanitization
  */
 
-import { sanitizeHTML } from './inputSanitization'
+import { sanitizeHTML } from './inputSanitization';
 
 // ErrorInfo type for React error boundaries
 interface ErrorInfo {
   componentStack?: string;
+}
+
+/**
+ * Remove sensitive paths and technical details from error message
+ */
+function removeSensitiveDetails(message: string): string {
+  let sanitized = message;
+
+  // Remove internal module names first (before file path removal)
+  sanitized = sanitized.replace(/node_modules[/\\][\w\\/\-_.@]+/g, '[module]');
+
+  // Remove file paths (Windows and Unix)
+  sanitized = sanitized.replace(/[A-Za-z]:[/\\][\w\\/\-_.]+/g, '[path]');
+  sanitized = sanitized.replace(/\/[\w\\/\-_.]+/g, '[path]');
+
+  // Remove stack trace references
+  sanitized = sanitized.replace(/at\s+[\w.<>]+\s+\([^)]+\)/g, '');
+
+  // Remove line/column numbers (after path removal)
+  sanitized = sanitized.replace(/:\d+:\d+/g, '');
+  sanitized = sanitized.replace(/:\d+/g, '');
+
+  return sanitized;
+}
+
+/**
+ * Check if error name indicates a technical error that should be hidden
+ */
+function isTechnicalErrorName(errorName: string): boolean {
+  return (
+    errorName === 'TypeError' ||
+    errorName === 'ReferenceError' ||
+    errorName === 'SyntaxError'
+  );
+}
+
+/**
+ * Get user-friendly message for common error patterns
+ */
+function getUserFriendlyMessage(message: string): string | null {
+  const errorMappings: Record<string, string> = {
+    'Cannot read property': 'An unexpected data error occurred',
+    'Cannot read properties of undefined': 'An unexpected data error occurred',
+    'Cannot read properties of null': 'An unexpected data error occurred',
+    'undefined is not an object': 'An unexpected data error occurred',
+    'null is not an object': 'An unexpected data error occurred',
+    NetworkError: 'A network error occurred. Please check your connection.',
+    'Failed to fetch':
+      'Unable to connect to the server. Please check your connection.',
+  };
+
+  for (const [pattern, userMessage] of Object.entries(errorMappings)) {
+    if (message.includes(pattern)) {
+      return userMessage;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Check if message is too technical for users
+ */
+function isTooTechnical(message: string): boolean {
+  return (
+    message.includes('Uncaught') ||
+    message.includes('Promise') ||
+    message.length > 200
+  );
 }
 
 /**
@@ -24,63 +93,39 @@ interface ErrorInfo {
  * // Production: 'An unexpected error occurred'
  * // Development: Shows full error
  */
-export function sanitizeErrorForDisplay(error: Error, isProduction: boolean = process.env.NODE_ENV === 'production'): string {
+export function sanitizeErrorForDisplay(
+  error: Error,
+  isProduction: boolean = process.env.NODE_ENV === 'production'
+): string {
   if (!error || !(error instanceof Error)) {
-    return 'An unexpected error occurred'
+    return 'An unexpected error occurred';
   }
-
-  let message = error.message
 
   // In development, show full error
   if (!isProduction) {
-    return sanitizeHTML(message)
+    return sanitizeHTML(error.message);
   }
 
   // In production, sanitize sensitive information
-
-  // Remove internal module names first (before file path removal)
-  message = message.replace(/node_modules[/\\][\w\\/\-_.@]+/g, '[module]')
-
-  // Remove file paths (Windows and Unix)
-  message = message.replace(/[A-Za-z]:[/\\][\w\\/\-_.]+/g, '[path]')
-  message = message.replace(/\/[\w\\/\-_.]+/g, '[path]')
-
-  // Remove stack trace references
-  message = message.replace(/at\s+[\w.<>]+\s+\([^)]+\)/g, '')
-
-  // Remove line/column numbers (after path removal)
-  message = message.replace(/:\d+:\d+/g, '')
-  message = message.replace(/:\d+/g, '')
-
-  // Map common technical errors to user-friendly messages based on error name
-  if (error.name === 'TypeError' || error.name === 'ReferenceError' || error.name === 'SyntaxError') {
-    return 'An unexpected error occurred'
+  if (isTechnicalErrorName(error.name)) {
+    return 'An unexpected error occurred';
   }
 
-  const errorMappings: Record<string, string> = {
-    'Cannot read property': 'An unexpected data error occurred',
-    'Cannot read properties of undefined': 'An unexpected data error occurred',
-    'Cannot read properties of null': 'An unexpected data error occurred',
-    'undefined is not an object': 'An unexpected data error occurred',
-    'null is not an object': 'An unexpected data error occurred',
-    'NetworkError': 'A network error occurred. Please check your connection.',
-    'Failed to fetch': 'Unable to connect to the server. Please check your connection.'
-  }
+  let message = removeSensitiveDetails(error.message);
 
-  // Apply error mappings
-  for (const [pattern, userMessage] of Object.entries(errorMappings)) {
-    if (message.includes(pattern)) {
-      return userMessage
-    }
+  // Check for user-friendly mappings
+  const userMessage = getUserFriendlyMessage(message);
+  if (userMessage) {
+    return userMessage;
   }
 
   // If message is too technical, use generic message
-  if (message.includes('Uncaught') || message.includes('Promise') || message.length > 200) {
-    return 'An unexpected error occurred. Please try again.'
+  if (isTooTechnical(message)) {
+    return 'An unexpected error occurred. Please try again.';
   }
 
   // Sanitize HTML in final message
-  return sanitizeHTML(message)
+  return sanitizeHTML(message);
 }
 
 /**
@@ -94,26 +139,29 @@ export function sanitizeErrorForDisplay(error: Error, isProduction: boolean = pr
  * sanitizeComponentStack('at Component (/app/src/App.tsx:42)')
  * // Production: 'at Component'
  */
-export function sanitizeComponentStack(stack: string, isProduction: boolean = process.env.NODE_ENV === 'production'): string {
+export function sanitizeComponentStack(
+  stack: string,
+  isProduction: boolean = process.env.NODE_ENV === 'production'
+): string {
   if (!stack || typeof stack !== 'string') {
-    return ''
+    return '';
   }
 
   // In development, show full stack
   if (!isProduction) {
-    return sanitizeHTML(stack)
+    return sanitizeHTML(stack);
   }
 
   // In production, remove file paths but keep component names
-  let sanitized = stack
+  let sanitized = stack;
 
   // Remove file paths but keep component hierarchy
-  sanitized = sanitized.replace(/\s+\([^)]+\)/g, '')
+  sanitized = sanitized.replace(/\s+\([^)]+\)/g, '');
 
   // Remove line numbers
-  sanitized = sanitized.replace(/:\d+:\d+/g, '')
+  sanitized = sanitized.replace(/:\d+:\d+/g, '');
 
-  return sanitizeHTML(sanitized)
+  return sanitizeHTML(sanitized);
 }
 
 /**
@@ -128,27 +176,33 @@ export function sanitizeComponentStack(stack: string, isProduction: boolean = pr
  */
 export function hashErrorForReporting(error: Error): string {
   if (!error || !(error instanceof Error)) {
-    return ''
+    return '';
   }
 
   // Create normalized error signature
-  let signature = error.name + ':' + error.message
+  let signature = error.name + ':' + error.message;
 
   // Remove variable parts (UUIDs, emails first, then numbers to preserve patterns)
-  signature = signature.replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/gi, 'UUID')
-  signature = signature.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, 'EMAIL')
+  signature = signature.replace(
+    /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/gi,
+    'UUID'
+  );
+  signature = signature.replace(
+    /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g,
+    'EMAIL'
+  );
   // Replace numbers last to avoid interfering with UUID/email patterns
-  signature = signature.replace(/\d+/g, 'N')
+  signature = signature.replace(/\d+/g, 'N');
 
   // Simple hash function
-  let hash = 0
+  let hash = 0;
   for (let i = 0; i < signature.length; i++) {
-    const char = signature.charCodeAt(i)
-    hash = ((hash << 5) - hash) + char
-    hash = hash & hash // Convert to 32bit integer
+    const char = signature.charCodeAt(i);
+    hash = (hash << 5) - hash + char;
+    hash = hash & hash; // Convert to 32bit integer
   }
 
-  return Math.abs(hash).toString(36)
+  return Math.abs(hash).toString(36);
 }
 
 /**
@@ -162,24 +216,30 @@ export function hashErrorForReporting(error: Error): string {
  * getSafeErrorContext(error, errorInfo)
  * // Returns: { errorType, message, hash, timestamp }
  */
-export function getSafeErrorContext(error: Error, errorInfo?: ErrorInfo): Record<string, any> {
+export function getSafeErrorContext(
+  error: Error,
+  errorInfo?: ErrorInfo
+): Record<string, any> {
   const context: Record<string, any> = {
     errorType: error?.name || 'Error',
     message: sanitizeErrorForDisplay(error, true),
     hash: hashErrorForReporting(error),
-    timestamp: new Date().toISOString()
-  }
+    timestamp: new Date().toISOString(),
+  };
 
   // Add component stack if available (sanitized)
   if (errorInfo?.componentStack) {
-    context.componentHierarchy = sanitizeComponentStack(errorInfo.componentStack, true)
+    context.componentHierarchy = sanitizeComponentStack(
+      errorInfo.componentStack,
+      true
+    )
       .split('\n')
-      .filter(line => line.trim())
+      .filter((line) => line.trim())
       .slice(0, 5) // Only top 5 components
-      .join(' > ')
+      .join(' > ');
   }
 
-  return context
+  return context;
 }
 
 /**
@@ -194,10 +254,10 @@ export function getSafeErrorContext(error: Error, errorInfo?: ErrorInfo): Record
  */
 export function isSafeToDisplay(error: Error): boolean {
   if (!error || !(error instanceof Error)) {
-    return false
+    return false;
   }
 
-  const message = error.message.toLowerCase()
+  const message = error.message.toLowerCase();
 
   // Patterns that indicate sensitive data
   const sensitivePatterns = [
@@ -211,14 +271,14 @@ export function isSafeToDisplay(error: Error): boolean {
     'bearer',
     'jwt',
     'session',
-    'cookie'
-  ]
+    'cookie',
+  ];
 
   for (const pattern of sensitivePatterns) {
     if (message.includes(pattern)) {
-      return false
+      return false;
     }
   }
 
-  return true
+  return true;
 }

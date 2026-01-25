@@ -1,6 +1,27 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, Progress, Badge, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, Button } from '../ui';
-import { Zap, TrendingUp, Users, Network, Crown, Award, Info, RefreshCw } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Progress,
+  Badge,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  Button,
+} from '../ui';
+import {
+  Zap,
+  TrendingUp,
+  Users,
+  Network,
+  Crown,
+  Award,
+  Info,
+  RefreshCw,
+} from 'lucide-react';
 import { logger } from '../../utils/logger';
 
 /**
@@ -76,8 +97,12 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
   className,
   onScoreClick,
 }) => {
-  const [influenceData, setInfluenceData] = useState<InfluenceMetrics | null>(null);
-  const [benchmarkData, setBenchmarkData] = useState<InfluenceBenchmark | null>(null);
+  const [influenceData, setInfluenceData] = useState<InfluenceMetrics | null>(
+    null
+  );
+  const [benchmarkData, setBenchmarkData] = useState<InfluenceBenchmark | null>(
+    null
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,22 +111,30 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
     try {
       setLoading(true);
       setError(null);
-      
+
       logger.info('Fetching influence metrics', { contactId });
 
       // Get influence metrics (this would be a new IPC handler)
-      const influenceResult = await window.kg.invoke('relationship:getInfluenceMetrics', contactId);
-      
+      const influenceResult = await window.kg.invoke(
+        'relationship:getInfluenceMetrics',
+        contactId
+      );
+
       if (influenceResult.success) {
         setInfluenceData(influenceResult.data);
       } else {
-        throw new Error(influenceResult.error || 'Failed to fetch influence data');
+        throw new Error(
+          influenceResult.error || 'Failed to fetch influence data'
+        );
       }
 
       // Get benchmark data if requested
       if (showComparison) {
-        const benchmarkResult = await window.kg.invoke('relationship:getInfluenceBenchmark', contactId);
-        
+        const benchmarkResult = await window.kg.invoke(
+          'relationship:getInfluenceBenchmark',
+          contactId
+        );
+
         if (benchmarkResult.success) {
           setBenchmarkData(benchmarkResult.data);
         }
@@ -121,10 +154,25 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
 
   // Get score color based on value
   const getScoreColor = (score: number) => {
-    if (score >= 0.8) return { bg: 'bg-red-100', text: 'text-red-800', progress: 'bg-red-500' };
-    if (score >= 0.6) return { bg: 'bg-amber-100', text: 'text-amber-800', progress: 'bg-amber-500' };
-    if (score >= 0.4) return { bg: 'bg-blue-100', text: 'text-blue-800', progress: 'bg-blue-500' };
-    return { bg: 'bg-gray-100', text: 'text-gray-600', progress: 'bg-gray-400' };
+    if (score >= 0.8)
+      return { bg: 'bg-red-100', text: 'text-red-800', progress: 'bg-red-500' };
+    if (score >= 0.6)
+      return {
+        bg: 'bg-amber-100',
+        text: 'text-amber-800',
+        progress: 'bg-amber-500',
+      };
+    if (score >= 0.4)
+      return {
+        bg: 'bg-blue-100',
+        text: 'text-blue-800',
+        progress: 'bg-blue-500',
+      };
+    return {
+      bg: 'bg-gray-100',
+      text: 'text-gray-600',
+      progress: 'bg-gray-400',
+    };
   };
 
   // Get influence level label
@@ -143,7 +191,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
         <CardContent className="p-6">
           <div className="flex items-center gap-3">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-            <span className="text-sm text-muted-foreground">Calculating influence...</span>
+            <span className="text-sm text-muted-foreground">
+              Calculating influence...
+            </span>
           </div>
         </CardContent>
       </Card>
@@ -182,7 +232,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
           <TooltipTrigger asChild>
             <Card
               className={`${className} cursor-pointer hover:shadow-md transition-shadow`}
-              onClick={() => onScoreClick?.(contactId, influenceData.overall_score)}
+              onClick={() =>
+                onScoreClick?.(contactId, influenceData.overall_score)
+              }
             >
               <CardContent className="p-4">
                 <div className="flex items-center justify-between">
@@ -191,7 +243,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
                     <span className="font-medium text-sm">Influence</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge className={`${scoreColor.bg} ${scoreColor.text} text-xs`}>
+                    <Badge
+                      className={`${scoreColor.bg} ${scoreColor.text} text-xs`}
+                    >
                       {(influenceData.overall_score * 100).toFixed(0)}%
                     </Badge>
                     {benchmarkData && (
@@ -206,7 +260,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
           </TooltipTrigger>
           <TooltipContent>
             <div className="space-y-1">
-              <div className="font-medium">{influenceLevel.label} Influence</div>
+              <div className="font-medium">
+                {influenceLevel.label} Influence
+              </div>
               <div className="text-sm">
                 Score: {(influenceData.overall_score * 100).toFixed(1)}%
               </div>
@@ -236,8 +292,9 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
                   <p className="text-sm">
-                    Influence score combines network centrality, interaction patterns, and social metrics
-                    to measure this contact's potential impact within your network.
+                    Influence score combines network centrality, interaction
+                    patterns, and social metrics to measure this contact's
+                    potential impact within your network.
                   </p>
                 </TooltipContent>
               </Tooltip>
@@ -255,26 +312,35 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
           <div className="flex items-center justify-center gap-3">
             <IconComponent className="h-8 w-8 text-muted-foreground" />
             <div>
-              <div className="text-4xl font-bold">{(influenceData.overall_score * 100).toFixed(0)}%</div>
+              <div className="text-4xl font-bold">
+                {(influenceData.overall_score * 100).toFixed(0)}%
+              </div>
               <div className={`text-sm font-medium ${scoreColor.text}`}>
                 {influenceLevel.label} Influence
               </div>
             </div>
           </div>
 
-          <Progress 
-            value={influenceData.overall_score * 100} 
+          <Progress
+            value={influenceData.overall_score * 100}
             className="w-full h-2"
           />
 
           {benchmarkData && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <span>{benchmarkData.percentile}th percentile in your network</span>
+              <span>
+                {benchmarkData.percentile}th percentile in your network
+              </span>
               {benchmarkData.trend.direction !== 'stable' && (
-                <Badge variant="outline" className={
-                  benchmarkData.trend.direction === 'up' ? 'text-green-600' : 'text-red-600'
-                }>
-                  {benchmarkData.trend.direction === 'up' ? '↗' : '↘'} 
+                <Badge
+                  variant="outline"
+                  className={
+                    benchmarkData.trend.direction === 'up'
+                      ? 'text-green-600'
+                      : 'text-red-600'
+                  }
+                >
+                  {benchmarkData.trend.direction === 'up' ? '↗' : '↘'}
                   {benchmarkData.trend.change_rate.toFixed(1)}%
                 </Badge>
               )}
@@ -296,40 +362,64 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
                   <div className="flex justify-between text-sm">
                     <span>Betweenness</span>
                     <span className="font-medium">
-                      {(influenceData.centrality_measures.betweenness * 100).toFixed(0)}%
+                      {(
+                        influenceData.centrality_measures.betweenness * 100
+                      ).toFixed(0)}
+                      %
                     </span>
                   </div>
-                  <Progress value={influenceData.centrality_measures.betweenness * 100} className="h-1" />
+                  <Progress
+                    value={influenceData.centrality_measures.betweenness * 100}
+                    className="h-1"
+                  />
                 </div>
-                
+
                 <div className="space-y-1">
                   <div className="flex justify-between text-sm">
                     <span>Closeness</span>
                     <span className="font-medium">
-                      {(influenceData.centrality_measures.closeness * 100).toFixed(0)}%
+                      {(
+                        influenceData.centrality_measures.closeness * 100
+                      ).toFixed(0)}
+                      %
                     </span>
                   </div>
-                  <Progress value={influenceData.centrality_measures.closeness * 100} className="h-1" />
+                  <Progress
+                    value={influenceData.centrality_measures.closeness * 100}
+                    className="h-1"
+                  />
                 </div>
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-sm">
                     <span>PageRank</span>
                     <span className="font-medium">
-                      {(influenceData.centrality_measures.pagerank * 100).toFixed(0)}%
+                      {(
+                        influenceData.centrality_measures.pagerank * 100
+                      ).toFixed(0)}
+                      %
                     </span>
                   </div>
-                  <Progress value={influenceData.centrality_measures.pagerank * 100} className="h-1" />
+                  <Progress
+                    value={influenceData.centrality_measures.pagerank * 100}
+                    className="h-1"
+                  />
                 </div>
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-sm">
                     <span>Eigenvector</span>
                     <span className="font-medium">
-                      {(influenceData.centrality_measures.eigenvector * 100).toFixed(0)}%
+                      {(
+                        influenceData.centrality_measures.eigenvector * 100
+                      ).toFixed(0)}
+                      %
                     </span>
                   </div>
-                  <Progress value={influenceData.centrality_measures.eigenvector * 100} className="h-1" />
+                  <Progress
+                    value={influenceData.centrality_measures.eigenvector * 100}
+                    className="h-1"
+                  />
                 </div>
               </div>
             </div>
@@ -361,23 +451,32 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
               <div>
                 <h4 className="font-medium mb-3">Key Factors</h4>
                 <div className="space-y-2">
-                  {influenceData.influence_factors.slice(0, 3).map((factor, index) => (
-                    <div key={index} className="flex items-center gap-3">
-                      <div className={`w-2 h-2 rounded-full ${
-                        factor.impact === 'positive' ? 'bg-green-500' :
-                        factor.impact === 'negative' ? 'bg-red-500' : 'bg-gray-400'
-                      }`} />
-                      <div className="flex-1">
-                        <div className="text-sm font-medium">{factor.factor}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {factor.description}
+                  {influenceData.influence_factors
+                    .slice(0, 3)
+                    .map((factor, index) => (
+                      <div key={index} className="flex items-center gap-3">
+                        <div
+                          className={`w-2 h-2 rounded-full ${
+                            factor.impact === 'positive'
+                              ? 'bg-green-500'
+                              : factor.impact === 'negative'
+                                ? 'bg-red-500'
+                                : 'bg-gray-400'
+                          }`}
+                        />
+                        <div className="flex-1">
+                          <div className="text-sm font-medium">
+                            {factor.factor}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {factor.description}
+                          </div>
+                        </div>
+                        <div className="text-sm font-medium">
+                          {(factor.weight * 100).toFixed(0)}%
                         </div>
                       </div>
-                      <div className="text-sm font-medium">
-                        {(factor.weight * 100).toFixed(0)}%
-                      </div>
-                    </div>
-                  ))}
+                    ))}
                 </div>
               </div>
             )}
@@ -390,14 +489,21 @@ export const InfluenceScoreWidget: React.FC<InfluenceScoreWidgetProps> = ({
             <div className="text-2xl font-bold text-blue-600">
               {influenceData.social_metrics.mutual_connections}
             </div>
-            <div className="text-xs text-muted-foreground">Mutual Connections</div>
+            <div className="text-xs text-muted-foreground">
+              Mutual Connections
+            </div>
           </div>
-          
+
           <div className="text-center">
             <div className="text-2xl font-bold text-purple-600">
-              {(influenceData.interaction_metrics.frequency_score * 100).toFixed(0)}%
+              {(
+                influenceData.interaction_metrics.frequency_score * 100
+              ).toFixed(0)}
+              %
             </div>
-            <div className="text-xs text-muted-foreground">Interaction Rate</div>
+            <div className="text-xs text-muted-foreground">
+              Interaction Rate
+            </div>
           </div>
         </div>
       </CardContent>

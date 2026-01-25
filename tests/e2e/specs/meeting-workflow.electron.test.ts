@@ -13,6 +13,10 @@
 
 import { test, expect, _electron as electron } from '@playwright/test';
 import path from 'path';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 import { MeetingsPage } from '../pages/MeetingsPage';
 import { ContactsPage } from '../pages/ContactsPage';
 import { NavigationPage } from '../pages/NavigationPage';
@@ -30,7 +34,7 @@ test.describe('Meeting Workflow', () => {
   test.beforeAll(async () => {
     // Launch Electron app
     const app = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.js')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: { ...process.env, NODE_ENV: 'test' },
     });
 

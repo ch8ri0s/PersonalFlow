@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CompanyDetailView } from '../components/CompanyDetail/CompanyDetailView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
-import { useCompanyDetail } from '../hooks/useCompanyDetail';
+import { useCompanyDetail } from '../hooks';
 import { logger } from '../utils/logger';
 
 const CompanyDetail: React.FC = () => {
@@ -30,14 +30,16 @@ const CompanyDetail: React.FC = () => {
   // Show error state if there's an error
   if (error && !isLoading) {
     return (
-      <ErrorState
-        title={t('companies.errorLoadingDetails')}
-        message={t('companies.errorOccurred')}
-        error={error}
-        onRetry={refetch}
-        onBack={() => navigate('/companies')}
-        showDetails={process.env.NODE_ENV === 'development'}
-      />
+      <div data-testid="page-company-detail-error">
+        <ErrorState
+          title={t('companies.errorLoadingDetails')}
+          message={t('companies.errorOccurred')}
+          error={error}
+          onRetry={refetch}
+          onBack={() => navigate('/companies')}
+          showDetails={process.env.NODE_ENV === 'development'}
+        />
+      </div>
     );
   }
 
@@ -46,21 +48,23 @@ const CompanyDetail: React.FC = () => {
       onError={(error, errorInfo) => {
         logger.error('CompanyDetail ErrorBoundary caught error', {
           error: error.message,
-          componentStack: errorInfo.componentStack
+          componentStack: errorInfo.componentStack,
         });
       }}
     >
-      <CompanyDetailView
-        company={company}
-        contacts={contacts}
-        notes={notes}
-        isLoading={isLoading}
-        isLoadingNotes={isLoadingNotes}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
-        onAddContact={handleAddContact}
-        onNotesRefresh={refetchNotes}
-      />
+      <div data-testid="page-company-detail">
+        <CompanyDetailView
+          company={company}
+          contacts={contacts}
+          notes={notes}
+          isLoading={isLoading}
+          isLoadingNotes={isLoadingNotes}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onAddContact={handleAddContact}
+          onNotesRefresh={refetchNotes}
+        />
+      </div>
     </ErrorBoundary>
   );
 };

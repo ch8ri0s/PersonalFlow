@@ -9,4 +9,7 @@ export { useContactTableActions } from './hooks/useContactTableActions';
 // Export sub-components if needed externally
 export { ContactTableRow } from './components/ContactTableRow';
 export { ContactTableActions } from './components/ContactTableActions';
-export { EditableCell } from './components/EditableCell';
+
+// Re-export shared EditableCell for backwards compatibility
+// Prefer importing from '../shared/EditableCell' directly for new code
+export { EditableCell } from '../shared/EditableCell';

@@ -1,0 +1,284 @@
+import React, { useMemo } from 'react';
+import type { FieldSelections } from '../../../../contracts/dedup/merge-operations.contract';
+import type { Entity } from '../../../../types/kg/entity.types';
+import { FaCheck, FaTimes, FaExclamationTriangle, FaInfoCircle } from 'react-icons/fa';
+
+interface MergePreviewPanelProps {
+  primaryEntity: Entity;
+  duplicateEntity: Entity;
+  fieldSelections: FieldSelections;
+  isLoading?: boolean;
+  validationErrors?: string[];
+  validationWarnings?: string[];
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+interface MergedFieldPreview {
+  fieldName: string;
+  label: string;
+  value: any;
+  sourceEntityId: string;
+  sourceLabel: string;
+}
+
+export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
+  primaryEntity,
+  duplicateEntity,
+  fieldSelections,
+  isLoading = false,
+  validationErrors = [],
+  validationWarnings = [],
+  onConfirm,
+  onCancel,
+}) => {
+  // Build the merged entity preview
+  const mergedFields = useMemo<MergedFieldPreview[]>(() => {
+    const primaryData = primaryEntity.properties || {};
+    const duplicateData = duplicateEntity.properties || {};
+    const allFields = new Set([...Object.keys(primaryData), ...Object.keys(duplicateData)]);
+
+    const fields: MergedFieldPreview[] = [];
+
+    allFields.forEach((fieldName) => {
+      const sourceEntityId = fieldSelections[fieldName];
+      let value: any;
+      let sourceLabel: string;
+
+      // Default to primary entity if not in selections
+      const useDuplicate = sourceEntityId === duplicateEntity.id;
+      value = useDuplicate ? duplicateData[fieldName] : primaryData[fieldName];
+      sourceLabel = useDuplicate ? 'Entity B' : 'Entity A (Primary)';
+
+      fields.push({
+        fieldName,
+        label: fieldNameToLabel(fieldName),
+        value,
+        sourceEntityId: sourceEntityId || primaryEntity.id,
+        sourceLabel,
+      });
+    });
+
+    // Sort fields by importance
+    const fieldOrder = [
+      'first_name',
+      'last_name',
+      'email',
+      'phone',
+      'company',
+      'job_title',
+      'linkedin_url',
+      'bio',
+      'location',
+      'website',
+    ];
+
+    return fields.sort((a, b) => {
+      const aIndex = fieldOrder.indexOf(a.fieldName);
+      const bIndex = fieldOrder.indexOf(b.fieldName);
+      if (aIndex === -1 && bIndex === -1) return a.fieldName.localeCompare(b.fieldName);
+      if (aIndex === -1) return 1;
+      if (bIndex === -1) return -1;
+      return aIndex - bIndex;
+    });
+  }, [primaryEntity, duplicateEntity, fieldSelections]);
+
+  // Count fields from each entity
+  const fieldSourceCounts = useMemo(() => {
+    const counts = { primary: 0, duplicate: 0 };
+    mergedFields.forEach((field) => {
+      if (field.sourceEntityId === primaryEntity.id) {
+        counts.primary++;
+      } else {
+        counts.duplicate++;
+      }
+    });
+    return counts;
+  }, [mergedFields, primaryEntity.id]);
+
+  const hasErrors = validationErrors.length > 0;
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+      data-testid="merge-preview-overlay"
+    >
+      <div
+        className="bg-background rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+        data-testid="merge-preview-panel"
+      >
+        {/* Header */}
+        <div className="p-6 border-b">
+          <h2 className="text-xl font-semibold" data-testid="merge-preview-title">
+            Merge Preview
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Review the merged contact before confirming
+          </p>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Validation Errors */}
+          {hasErrors && (
+            <div
+              className="rounded-lg border border-red-200 bg-red-50 p-4"
+              data-testid="merge-preview-errors"
+            >
+              <div className="flex items-start gap-3">
+                <FaTimes className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <h3 className="font-medium text-red-800">Cannot Merge</h3>
+                  <ul className="mt-2 text-sm text-red-700 list-disc list-inside space-y-1">
+                    {validationErrors.map((error, index) => (
+                      <li key={index}>{error}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Validation Warnings */}
+          {validationWarnings.length > 0 && (
+            <div
+              className="rounded-lg border border-yellow-200 bg-yellow-50 p-4"
+              data-testid="merge-preview-warnings"
+            >
+              <div className="flex items-start gap-3">
+                <FaExclamationTriangle className="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <h3 className="font-medium text-yellow-800">Warnings</h3>
+                  <ul className="mt-2 text-sm text-yellow-700 list-disc list-inside space-y-1">
+                    {validationWarnings.map((warning, index) => (
+                      <li key={index}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Summary */}
+          <div
+            className="rounded-lg border bg-muted/30 p-4"
+            data-testid="merge-preview-summary"
+          >
+            <div className="flex items-start gap-3">
+              <FaInfoCircle className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
+              <div className="text-sm">
+                <p>
+                  <strong>Merged contact will include:</strong>
+                </p>
+                <ul className="mt-1 text-muted-foreground">
+                  <li>
+                    {fieldSourceCounts.primary} field{fieldSourceCounts.primary !== 1 ? 's' : ''} from Entity A (Primary)
+                  </li>
+                  <li>
+                    {fieldSourceCounts.duplicate} field{fieldSourceCounts.duplicate !== 1 ? 's' : ''} from Entity B
+                  </li>
+                </ul>
+                <p className="mt-2 text-muted-foreground">
+                  Entity B will be deleted after merge. A snapshot will be created for undo.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Merged Fields Preview */}
+          <div data-testid="merge-preview-fields">
+            <h3 className="font-medium mb-3">Merged Contact Preview</h3>
+            <div className="rounded-lg border divide-y">
+              {mergedFields.map((field) => (
+                <div
+                  key={field.fieldName}
+                  className="flex items-center justify-between p-3"
+                  data-testid={`merge-preview-field-${field.fieldName}`}
+                >
+                  <div className="flex-1">
+                    <span className="text-sm font-medium">{field.label}</span>
+                    <div className="text-sm mt-0.5">
+                      {field.value === null || field.value === undefined || field.value === '' ? (
+                        <span className="italic text-muted-foreground">(empty)</span>
+                      ) : typeof field.value === 'object' ? (
+                        <span className="font-mono text-xs">{JSON.stringify(field.value)}</span>
+                      ) : (
+                        String(field.value)
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex-shrink-0 ml-4">
+                    <span
+                      className={`text-xs px-2 py-1 rounded ${
+                        field.sourceEntityId === primaryEntity.id
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-muted text-muted-foreground'
+                      }`}
+                    >
+                      {field.sourceLabel}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="p-6 border-t flex items-center justify-end gap-3">
+          <button
+            onClick={onCancel}
+            className="inline-flex items-center gap-2 rounded-md border bg-background px-4 py-2 text-sm font-medium hover:bg-muted"
+            data-testid="merge-preview-cancel-button"
+            disabled={isLoading}
+          >
+            <FaTimes className="h-4 w-4" />
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className="inline-flex items-center gap-2 rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+            data-testid="merge-preview-confirm-button"
+            disabled={isLoading || hasErrors}
+          >
+            {isLoading ? (
+              <>
+                <span className="animate-spin h-4 w-4 border-2 border-current border-t-transparent rounded-full" />
+                Merging...
+              </>
+            ) : (
+              <>
+                <FaCheck className="h-4 w-4" />
+                Confirm Merge
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Helper function to convert field names to labels
+function fieldNameToLabel(fieldName: string): string {
+  const labels: Record<string, string> = {
+    first_name: 'First Name',
+    last_name: 'Last Name',
+    email: 'Email',
+    phone: 'Phone',
+    company: 'Company',
+    job_title: 'Job Title',
+    linkedin_url: 'LinkedIn',
+    bio: 'Bio',
+    location: 'Location',
+    website: 'Website',
+  };
+
+  return (
+    labels[fieldName] ||
+    fieldName
+      .split('_')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ')
+  );
+}

@@ -18,7 +18,7 @@ interface UseCompanyDetailResult {
   handleAddContact: () => void;
 }
 
-// eslint-disable-next-line max-lines-per-function
+ 
 export function useCompanyDetail(companyId: string | undefined): UseCompanyDetailResult {
   const { t } = useTranslation();
   const [company, setCompany] = useState<Company | null>(null);

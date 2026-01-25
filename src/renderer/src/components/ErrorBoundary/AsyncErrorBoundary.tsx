@@ -12,24 +12,24 @@
  * </AsyncErrorBoundary>
  */
 
-import React, { Component, ErrorInfo, ReactNode } from 'react'
-import { logger } from '../../utils/logger'
-import { Loader2, AlertCircle, RefreshCw } from 'lucide-react'
+import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { logger } from '../../utils/logger';
+import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 
 export interface AsyncErrorBoundaryProps {
-  children: ReactNode
-  isLoading?: boolean
-  loadingFallback?: ReactNode
-  errorTitle?: string
-  errorMessage?: string
-  onRetry?: () => void
-  showRetry?: boolean
+  children: ReactNode;
+  isLoading?: boolean;
+  loadingFallback?: ReactNode;
+  errorTitle?: string;
+  errorMessage?: string;
+  onRetry?: () => void;
+  showRetry?: boolean;
 }
 
 export interface AsyncErrorBoundaryState {
-  hasError: boolean
-  error: Error | null
-  errorInfo: ErrorInfo | null
+  hasError: boolean;
+  error: Error | null;
+  errorInfo: ErrorInfo | null;
 }
 
 export class AsyncErrorBoundary extends Component<
@@ -37,59 +37,61 @@ export class AsyncErrorBoundary extends Component<
   AsyncErrorBoundaryState
 > {
   constructor(props: AsyncErrorBoundaryProps) {
-    super(props)
+    super(props);
     this.state = {
       hasError: false,
       error: null,
-      errorInfo: null
-    }
+      errorInfo: null,
+    };
   }
 
-  static getDerivedStateFromError(error: Error): Partial<AsyncErrorBoundaryState> {
+  static getDerivedStateFromError(
+    error: Error
+  ): Partial<AsyncErrorBoundaryState> {
     return {
       hasError: true,
-      error
-    }
+      error,
+    };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     logger.error('Async component error', {
       error: error.toString(),
       componentStack: errorInfo.componentStack,
-      errorInfo
-    })
+      errorInfo,
+    });
 
     this.setState({
-      errorInfo
-    })
+      errorInfo,
+    });
   }
 
   handleRetry = (): void => {
     this.setState({
       hasError: false,
       error: null,
-      errorInfo: null
-    })
+      errorInfo: null,
+    });
 
     if (this.props.onRetry) {
-      this.props.onRetry()
+      this.props.onRetry();
     }
-  }
+  };
 
   render(): ReactNode {
-    const { hasError, error, errorInfo } = this.state
+    const { hasError, error, errorInfo } = this.state;
     const {
       children,
       isLoading,
       loadingFallback,
       errorTitle = 'Failed to load data',
       errorMessage = 'An error occurred while loading this content',
-      showRetry = true
-    } = this.props
+      showRetry = true,
+    } = this.props;
 
     if (isLoading) {
       if (loadingFallback) {
-        return loadingFallback
+        return loadingFallback;
       }
 
       return (
@@ -99,7 +101,7 @@ export class AsyncErrorBoundary extends Component<
             <p className="text-sm text-muted-foreground">Loading...</p>
           </div>
         </div>
-      )
+      );
     }
 
     if (hasError) {
@@ -150,11 +152,11 @@ export class AsyncErrorBoundary extends Component<
             </div>
           </div>
         </div>
-      )
+      );
     }
 
-    return children
+    return children;
   }
 }
 
-export default AsyncErrorBoundary
+export default AsyncErrorBoundary;

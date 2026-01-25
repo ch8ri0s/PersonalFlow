@@ -29,9 +29,7 @@ export class ContactImportService {
     }
   }
 
-  async importContacts(
-    options: ImportOptions
-  ): Promise<{
+  async importContacts(options: ImportOptions): Promise<{
     success: boolean;
     data?: { imported: number; failed: number };
     error?: string;
@@ -52,9 +50,7 @@ export class ContactImportService {
     }
   }
 
-  async validateImportData(
-    _options: ImportOptions
-  ): Promise<{
+  async validateImportData(_options: ImportOptions): Promise<{
     success: boolean;
     data?: { valid: boolean; errors: string[] };
     error?: string;

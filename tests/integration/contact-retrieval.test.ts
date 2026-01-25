@@ -1,122 +1,184 @@
 /**
- * Integration Test: Contact Retrieval from DEV Database
+ * @vitest-environment node
  *
- * Tests the complete flow: Database → EntityService → RelationshipService → Frontend
- * Verifies that contacts migrated from legacy schema are properly retrieved with their relations
+ * Integration Test: Contact Retrieval
+ *
+ * Tests the complete flow: Database → EntityService → RelationshipService → SearchService
+ * Verifies that contacts are properly created and retrieved with their relations.
+ *
+ * Uses in-memory test database with fixtures - no dependency on DEV database.
+ * Must run in node environment due to better-sqlite3 native module dependency.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { join } from 'path';
-import { homedir } from 'os';
-import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// Unmock better-sqlite3 to use real in-memory SQLite for integration tests
+// The global mock in service-mocks.ts interferes with real database operations
+vi.unmock('better-sqlite3');
+import {
+  setupKGTestEnvironment,
+  teardownKGTestEnvironment,
+  type KGTestEnvironment,
+} from './kg/helpers/kg-test-setup';
+
+/**
+ * Safely parse properties that may already be an object or a JSON string
+ */
+function parseProps(props: unknown): Record<string, unknown> {
+  if (typeof props === 'object' && props !== null) {
+    return props as Record<string, unknown>;
+  }
+  if (typeof props === 'string') {
+    try {
+      return JSON.parse(props);
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
 
 describe('Contact Retrieval Integration Tests', () => {
-  let db: MainDatabaseService;
-  let entityService: EntityService;
-  let relationshipService: RelationshipService;
-  let searchService: SearchService;
+  let env: KGTestEnvironment;
 
-  const DEV_DB_PATH = join(
-    homedir(),
-    'Library',
-    'Application Support',
-    'PersonalFlow',
-    'database-dev.db'
-  );
+  // Test fixture data
+  const testContacts = [
+    {
+      type: 'Contact' as const,
+      name: 'John Doe',
+      data: {
+        first_name: 'John',
+        last_name: 'Doe',
+        job_title: 'Software Engineer',
+        bio: 'Experienced developer',
+      },
+    },
+    {
+      type: 'Contact' as const,
+      name: 'Jane Smith',
+      data: {
+        first_name: 'Jane',
+        last_name: 'Smith',
+        job_title: 'Product Manager',
+        bio: 'Product strategy expert',
+      },
+    },
+    {
+      type: 'Contact' as const,
+      name: 'Bob Wilson',
+      data: {
+        first_name: 'Bob',
+        last_name: 'Wilson',
+        job_title: 'Designer',
+        bio: 'UI/UX specialist',
+      },
+    },
+  ];
 
-  beforeAll(async () => {
-    // Use actual DEV database
-    db = new MainDatabaseService(DEV_DB_PATH);
-    await db.initialize();
+  const testEmails = [
+    {
+      type: 'Email' as const,
+      name: 'john.doe@techcorp.com',
+      data: { address: 'john.doe@techcorp.com', subtype: 'work' },
+    },
+    {
+      type: 'Email' as const,
+      name: 'jane.smith@startupxyz.com',
+      data: { address: 'jane.smith@startupxyz.com', subtype: 'work' },
+    },
+    {
+      type: 'Email' as const,
+      name: 'jane.personal@gmail.com',
+      data: { address: 'jane.personal@gmail.com', subtype: 'personal' },
+    },
+  ];
 
-    // Initialize services with real database
-    entityService = new EntityService(db as any);
-    await entityService.initialize();
+  const testPhones = [
+    {
+      type: 'Phone' as const,
+      name: '+1-555-0100',
+      data: { number: '+1-555-0100', subtype: 'mobile' },
+    },
+  ];
 
-    relationshipService = new RelationshipService(db as any);
-    await relationshipService.initialize();
-
-    searchService = new SearchService(db as any);
-    await searchService.initialize();
+  beforeEach(async () => {
+    env = await setupKGTestEnvironment();
   });
 
-  afterAll(async () => {
-    await db.close();
+  afterEach(async () => {
+    await teardownKGTestEnvironment(env);
   });
 
   describe('Contact Entity Retrieval', () => {
-    it('should retrieve Roger Federer contact entity', async () => {
-      const result = await searchService.searchEntities({
+    it('should retrieve a contact entity by search', async () => {
+      // Create test contact
+      const createResult = await env.entityService.createEntity(testContacts[0]);
+      expect(createResult.success).toBe(true);
+
+      // Search for contact
+      const result = await env.searchService.searchEntities({
         type: 'Contact',
-        query: 'Roger Federer',
+        query: 'John Doe',
         limit: 1,
       });
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data!.entities.length).toBeGreaterThan(0);
+      expect(result.data!.length).toBeGreaterThan(0);
 
-      const roger = result.data!.entities[0];
-      expect(roger.type).toBe('Contact');
-      expect(roger.name).toBe('Roger Federer');
+      const john = result.data![0];
+      expect(john.type).toBe('Contact');
+      expect(john.name).toBe('John Doe');
 
-      const props = JSON.parse(roger.properties);
-      expect(props.first_name).toBe('Roger');
-      expect(props.last_name).toBe('Federer');
+      const props = parseProps(john.properties);
+      expect(props.first_name).toBe('John');
+      expect(props.last_name).toBe('Doe');
     });
 
-    it('should retrieve Vlad Dracula contact entity', async () => {
-      const result = await searchService.searchEntities({
-        type: 'Contact',
-        query: 'Vlad Dracula',
-        limit: 1,
-      });
+    it('should retrieve all contacts', async () => {
+      // Create all test contacts
+      for (const contact of testContacts) {
+        const result = await env.entityService.createEntity(contact);
+        expect(result.success).toBe(true);
+      }
 
-      expect(result.success).toBe(true);
-      expect(result.data).toBeDefined();
-      expect(result.data!.entities.length).toBeGreaterThan(0);
-
-      const vlad = result.data!.entities[0];
-      expect(vlad.type).toBe('Contact');
-      expect(vlad.name).toBe('Vlad Dracula');
-
-      const props = JSON.parse(vlad.properties);
-      expect(props.first_name).toBe('Vlad');
-      expect(props.last_name).toBe('Dracula');
-    });
-
-    it('should retrieve all contacts (19 total)', async () => {
-      const result = await searchService.searchEntities({
+      // Retrieve all contacts
+      const result = await env.searchService.searchEntities({
         type: 'Contact',
         limit: 50,
       });
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data!.entities.length).toBe(19);
-      expect(result.data!.total).toBe(19);
+      expect(result.data!.length).toBe(3);
     });
   });
 
   describe('Contact-Email Relationships', () => {
-    it('should retrieve Roger Federer with email relationship', async () => {
-      // Find Roger Federer
-      const contactResult = await searchService.searchEntities({
-        type: 'Contact',
-        query: 'Roger Federer',
-        limit: 1,
-      });
-
+    it('should retrieve contact with email relationship', async () => {
+      // Create contact
+      const contactResult = await env.entityService.createEntity(testContacts[0]);
       expect(contactResult.success).toBe(true);
-      const rogerId = contactResult.data!.entities[0].id;
+      const contactId = contactResult.data!.id;
 
-      // Get email relations
-      const relationsResult = await relationshipService.getRelations({
-        fromEntityId: rogerId,
-        relationType: 'has_email',
+      // Create email
+      const emailResult = await env.entityService.createEntity(testEmails[0]);
+      expect(emailResult.success).toBe(true);
+      const emailId = emailResult.data!.id;
+
+      // Create relationship
+      const relationResult = await env.relationshipService.createRelation({
+        from: contactId,
+        to: emailId,
+        type: 'has_email',
+        properties: { is_primary: true },
+      });
+      expect(relationResult.success).toBe(true);
+
+      // Retrieve email relations
+      const relationsResult = await env.relationshipService.queryRelations({
+        from_entity_id: contactId,
+        relation_type: 'has_email',
       });
 
       expect(relationsResult.success).toBe(true);
@@ -126,57 +188,50 @@ describe('Contact Retrieval Integration Tests', () => {
       const emailRelation = relationsResult.data![0];
       expect(emailRelation.relation_type).toBe('has_email');
 
-      // Get the email entity
-      const emailResult = await entityService.getEntity({
-        id: emailRelation.to_entity_id,
-      });
+      // Verify email entity
+      const fetchedEmail = await env.entityService.getEntity(
+        emailRelation.to_entity_id
+      );
 
-      expect(emailResult.success).toBe(true);
-      const emailProps = JSON.parse(emailResult.data!.properties);
-      expect(emailProps.address).toBe('john.doe@logitech.com');
+      expect(fetchedEmail.success).toBe(true);
+      const emailProps = parseProps(fetchedEmail.data!.properties);
+      expect(emailProps.address).toBe('john.doe@techcorp.com');
     });
 
-    it('should retrieve Roger Fedrer (typo) with correct email', async () => {
-      const contactResult = await searchService.searchEntities({
-        type: 'Contact',
-        query: 'Roger Fedrer',
-        limit: 1,
-      });
-
+    it('should handle contacts with multiple emails', async () => {
+      // Create contact (Jane Smith)
+      const contactResult = await env.entityService.createEntity(testContacts[1]);
       expect(contactResult.success).toBe(true);
-      const rogerId = contactResult.data!.entities[0].id;
+      const contactId = contactResult.data!.id;
 
-      const relationsResult = await relationshipService.getRelations({
-        fromEntityId: rogerId,
-        relationType: 'has_email',
+      // Create two emails
+      const email1Result = await env.entityService.createEntity(testEmails[1]);
+      expect(email1Result.success).toBe(true);
+      const email1Id = email1Result.data!.id;
+
+      const email2Result = await env.entityService.createEntity(testEmails[2]);
+      expect(email2Result.success).toBe(true);
+      const email2Id = email2Result.data!.id;
+
+      // Create relationships - first email is primary
+      await env.relationshipService.createRelation({
+        from: contactId,
+        to: email1Id,
+        type: 'has_email',
+        properties: { is_primary: true },
       });
 
-      expect(relationsResult.success).toBe(true);
-      expect(relationsResult.data!.length).toBe(1);
-
-      const emailRelation = relationsResult.data![0];
-      const emailResult = await entityService.getEntity({
-        id: emailRelation.to_entity_id,
+      await env.relationshipService.createRelation({
+        from: contactId,
+        to: email2Id,
+        type: 'has_email',
+        properties: { is_primary: false },
       });
 
-      const emailProps = JSON.parse(emailResult.data!.properties);
-      expect(emailProps.address).toBe('roger@rolex.com');
-    });
-
-    it('should find contacts with multiple emails', async () => {
-      // Dana Scully has 2 emails
-      const contactResult = await searchService.searchEntities({
-        type: 'Contact',
-        query: 'Dana Scully',
-        limit: 1,
-      });
-
-      expect(contactResult.success).toBe(true);
-      const danaId = contactResult.data!.entities[0].id;
-
-      const relationsResult = await relationshipService.getRelations({
-        fromEntityId: danaId,
-        relationType: 'has_email',
+      // Retrieve email relations
+      const relationsResult = await env.relationshipService.queryRelations({
+        from_entity_id: contactId,
+        relation_type: 'has_email',
       });
 
       expect(relationsResult.success).toBe(true);
@@ -184,25 +239,22 @@ describe('Contact Retrieval Integration Tests', () => {
 
       // Check primary email flag
       const hasPrimary = relationsResult.data!.some((rel) => {
-        const props = JSON.parse(rel.properties || '{}');
+        const props = parseProps(rel.properties);
         return props.is_primary === true || props.is_primary === 1;
       });
       expect(hasPrimary).toBe(true);
     });
 
-    it('should handle contacts with no email (Vlad Dracula)', async () => {
-      const contactResult = await searchService.searchEntities({
-        type: 'Contact',
-        query: 'Vlad Dracula',
-        limit: 1,
-      });
-
+    it('should handle contacts with no email', async () => {
+      // Create contact without email
+      const contactResult = await env.entityService.createEntity(testContacts[2]);
       expect(contactResult.success).toBe(true);
-      const vladId = contactResult.data!.entities[0].id;
+      const contactId = contactResult.data!.id;
 
-      const relationsResult = await relationshipService.getRelations({
-        fromEntityId: vladId,
-        relationType: 'has_email',
+      // Retrieve email relations (should be empty)
+      const relationsResult = await env.relationshipService.queryRelations({
+        from_entity_id: contactId,
+        relation_type: 'has_email',
       });
 
       expect(relationsResult.success).toBe(true);
@@ -211,78 +263,133 @@ describe('Contact Retrieval Integration Tests', () => {
   });
 
   describe('Contact-Phone Relationships', () => {
-    it('should retrieve One Method contact with phone', async () => {
-      const contactResult = await searchService.searchEntities({
-        type: 'Contact',
-        query: 'One Method',
-        limit: 1,
+    it('should retrieve contact with phone relationship', async () => {
+      // Create contact
+      const contactResult = await env.entityService.createEntity(testContacts[0]);
+      expect(contactResult.success).toBe(true);
+      const contactId = contactResult.data!.id;
+
+      // Create phone
+      const phoneResult = await env.entityService.createEntity(testPhones[0]);
+      expect(phoneResult.success).toBe(true);
+      const phoneId = phoneResult.data!.id;
+
+      // Create relationship
+      await env.relationshipService.createRelation({
+        from: contactId,
+        to: phoneId,
+        type: 'has_phone',
+        properties: { is_primary: true },
       });
 
-      expect(contactResult.success).toBe(true);
-      const contactId = contactResult.data!.entities[0].id;
-
-      const relationsResult = await relationshipService.getRelations({
-        fromEntityId: contactId,
-        relationType: 'has_phone',
+      // Retrieve phone relations
+      const relationsResult = await env.relationshipService.queryRelations({
+        from_entity_id: contactId,
+        relation_type: 'has_phone',
       });
 
       expect(relationsResult.success).toBe(true);
       expect(relationsResult.data!.length).toBe(1);
 
       const phoneRelation = relationsResult.data![0];
-      const phoneResult = await entityService.getEntity({
-        id: phoneRelation.to_entity_id,
-      });
+      const phoneEntity = await env.entityService.getEntity(
+        phoneRelation.to_entity_id
+      );
 
-      expect(phoneResult.success).toBe(true);
-      expect(phoneResult.data!.type).toBe('Phone');
+      expect(phoneEntity.success).toBe(true);
+      expect(phoneEntity.data!.type).toBe('Phone');
 
-      const phoneProps = JSON.parse(phoneResult.data!.properties);
-      expect(phoneProps.number).toBeDefined();
+      const phoneProps = parseProps(phoneEntity.data!.properties);
+      expect(phoneProps.number).toBe('+1-555-0100');
     });
   });
 
   describe('Full Contact Data Assembly', () => {
     it('should assemble complete contact with all relations', async () => {
-      // Get Many Methods contact (has multiple emails)
-      const contactResult = await searchService.searchEntities({
+      // Create contact
+      const contactResult = await env.entityService.createEntity({
         type: 'Contact',
-        query: 'Many Methods',
-        limit: 1,
+        name: 'Sarah Connor',
+        data: {
+          first_name: 'Sarah',
+          last_name: 'Connor',
+          job_title: 'CEO',
+          bio: 'Tech industry leader',
+        },
+      });
+      expect(contactResult.success).toBe(true);
+      const contact = contactResult.data!;
+
+      // Create emails
+      const email1Result = await env.entityService.createEntity({
+        type: 'Email',
+        name: 'sarah@skynet.com',
+        data: { address: 'sarah@skynet.com', subtype: 'work' },
+      });
+      const email2Result = await env.entityService.createEntity({
+        type: 'Email',
+        name: 'sarah.personal@gmail.com',
+        data: { address: 'sarah.personal@gmail.com', subtype: 'personal' },
       });
 
-      expect(contactResult.success).toBe(true);
-      const contact = contactResult.data!.entities[0];
-      const contactProps = JSON.parse(contact.properties);
+      // Create phone
+      const phoneResult = await env.entityService.createEntity({
+        type: 'Phone',
+        name: '+1-555-9999',
+        data: { number: '+1-555-9999', subtype: 'mobile' },
+      });
+
+      // Create relationships
+      await env.relationshipService.createRelation({
+        from: contact.id,
+        to: email1Result.data!.id,
+        type: 'has_email',
+        properties: { is_primary: true },
+      });
+
+      await env.relationshipService.createRelation({
+        from: contact.id,
+        to: email2Result.data!.id,
+        type: 'has_email',
+        properties: { is_primary: false },
+      });
+
+      await env.relationshipService.createRelation({
+        from: contact.id,
+        to: phoneResult.data!.id,
+        type: 'has_phone',
+        properties: { is_primary: true },
+      });
 
       // Get all relations
-      const emailsResult = await relationshipService.getRelations({
-        fromEntityId: contact.id,
-        relationType: 'has_email',
+      const emailsResult = await env.relationshipService.queryRelations({
+        from_entity_id: contact.id,
+        relation_type: 'has_email',
       });
 
-      const phonesResult = await relationshipService.getRelations({
-        fromEntityId: contact.id,
-        relationType: 'has_phone',
+      const phonesResult = await env.relationshipService.queryRelations({
+        from_entity_id: contact.id,
+        relation_type: 'has_phone',
       });
 
       expect(emailsResult.success).toBe(true);
       expect(phonesResult.success).toBe(true);
 
-      // Assemble full contact object (similar to frontend)
+      // Assemble full contact object (similar to frontend pattern)
+      const contactProps = parseProps(contact.properties);
       const fullContact = {
         id: contact.id,
         first_name: contactProps.first_name,
         last_name: contactProps.last_name,
-        display_name: contactProps.display_name,
+        job_title: contactProps.job_title,
         bio: contactProps.bio,
         emails: await Promise.all(
           emailsResult.data!.map(async (rel) => {
-            const emailEntity = await entityService.getEntity({
-              id: rel.to_entity_id,
-            });
-            const emailProps = JSON.parse(emailEntity.data!.properties);
-            const relProps = JSON.parse(rel.properties || '{}');
+            const emailEntity = await env.entityService.getEntity(
+              rel.to_entity_id
+            );
+            const emailProps = parseProps(emailEntity.data!.properties);
+            const relProps = parseProps(rel.properties);
             return {
               address: emailProps.address,
               subtype: emailProps.subtype,
@@ -292,11 +399,11 @@ describe('Contact Retrieval Integration Tests', () => {
         ),
         phones: await Promise.all(
           phonesResult.data!.map(async (rel) => {
-            const phoneEntity = await entityService.getEntity({
-              id: rel.to_entity_id,
-            });
-            const phoneProps = JSON.parse(phoneEntity.data!.properties);
-            const relProps = JSON.parse(rel.properties || '{}');
+            const phoneEntity = await env.entityService.getEntity(
+              rel.to_entity_id
+            );
+            const phoneProps = parseProps(phoneEntity.data!.properties);
+            const relProps = parseProps(rel.properties);
             return {
               number: phoneProps.number,
               subtype: phoneProps.subtype,
@@ -306,91 +413,157 @@ describe('Contact Retrieval Integration Tests', () => {
         ),
       };
 
-      expect(fullContact.first_name).toBe('Many');
-      expect(fullContact.last_name).toBe('Methods');
+      expect(fullContact.first_name).toBe('Sarah');
+      expect(fullContact.last_name).toBe('Connor');
       expect(fullContact.emails.length).toBe(2);
+      expect(fullContact.phones.length).toBe(1);
       expect(fullContact.emails.some((e) => e.is_primary)).toBe(true);
     });
   });
 
   describe('Search Functionality', () => {
     it('should search contacts by partial name', async () => {
-      const result = await searchService.searchEntities({
+      // Create two contacts with similar names
+      await env.entityService.createEntity({
         type: 'Contact',
-        query: 'Roger',
+        name: 'Roger Federer',
+        data: { first_name: 'Roger', last_name: 'Federer' },
+      });
+      await env.entityService.createEntity({
+        type: 'Contact',
+        name: 'Roger Williams',
+        data: { first_name: 'Roger', last_name: 'Williams' },
+      });
+      await env.entityService.createEntity({
+        type: 'Contact',
+        name: 'John Smith',
+        data: { first_name: 'John', last_name: 'Smith' },
+      });
+
+      const result = await env.searchService.searchEntities({
+        type: 'Contact',
+        name_contains: 'Roger',
         limit: 10,
       });
 
       expect(result.success).toBe(true);
-      expect(result.data!.entities.length).toBeGreaterThanOrEqual(2); // Roger Federer + Roger Fedrer
-      expect(result.data!.entities.every((e) => e.name.includes('Roger'))).toBe(
-        true
-      );
+      expect(result.data!.length).toBe(2);
+      expect(result.data!.every((e) => e.name.includes('Roger'))).toBe(true);
     });
 
     it('should handle case-insensitive search', async () => {
-      const result = await searchService.searchEntities({
+      await env.entityService.createEntity({
         type: 'Contact',
-        query: 'vlad dracula',
+        name: 'Michael Scott',
+        data: { first_name: 'Michael', last_name: 'Scott' },
+      });
+
+      const result = await env.searchService.searchEntities({
+        type: 'Contact',
+        name_contains: 'michael',
         limit: 1,
       });
 
       expect(result.success).toBe(true);
-      expect(result.data!.entities.length).toBeGreaterThan(0);
+      expect(result.data!.length).toBeGreaterThan(0);
     });
 
     it('should return empty results for non-existent contact', async () => {
-      const result = await searchService.searchEntities({
+      // Create some contacts
+      await env.entityService.createEntity(testContacts[0]);
+
+      const result = await env.searchService.searchEntities({
         type: 'Contact',
-        query: 'NonExistent Person',
+        name_contains: 'NonExistent Person XYZ',
         limit: 10,
       });
 
       expect(result.success).toBe(true);
-      expect(result.data!.entities.length).toBe(0);
+      expect(result.data!.length).toBe(0);
     });
   });
 
   describe('Data Integrity', () => {
-    it('should have consistent entity counts', async () => {
-      const stats = await db.all(
-        'SELECT type, COUNT(*) as count FROM entities GROUP BY type',
-        []
-      );
+    it('should have consistent entity counts after bulk creation', async () => {
+      // Create entities
+      for (const contact of testContacts) {
+        await env.entityService.createEntity(contact);
+      }
+      for (const email of testEmails) {
+        await env.entityService.createEntity(email);
+      }
+      for (const phone of testPhones) {
+        await env.entityService.createEntity(phone);
+      }
 
-      const entityCounts = stats.reduce((acc: any, row: any) => {
-        acc[row.type] = row.count;
-        return acc;
-      }, {});
+      // Query counts by type
+      const contactsResult = await env.searchService.searchEntities({
+        type: 'Contact',
+        limit: 100,
+      });
+      const emailsResult = await env.searchService.searchEntities({
+        type: 'Email',
+        limit: 100,
+      });
+      const phonesResult = await env.searchService.searchEntities({
+        type: 'Phone',
+        limit: 100,
+      });
 
-      expect(entityCounts.Contact).toBe(19);
-      expect(entityCounts.Company).toBe(3);
-      expect(entityCounts.Email).toBe(9);
-      expect(entityCounts.Phone).toBe(1);
-      expect(entityCounts.Tag).toBe(15);
+      expect(contactsResult.data!.length).toBe(3);
+      expect(emailsResult.data!.length).toBe(3);
+      expect(phonesResult.data!.length).toBe(1);
     });
 
     it('should have valid relation counts', async () => {
-      const relations = await db.all(
-        'SELECT COUNT(*) as count FROM relations',
-        []
-      );
-      expect(relations[0].count).toBe(10);
+      // Create contact with email
+      const contactResult = await env.entityService.createEntity(testContacts[0]);
+      const emailResult = await env.entityService.createEntity(testEmails[0]);
+
+      await env.relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: emailResult.data!.id,
+        type: 'has_email',
+      });
+
+      // Verify relation was created
+      const relations = await env.relationshipService.queryRelations({
+        from_entity_id: contactResult.data!.id,
+      });
+
+      expect(relations.success).toBe(true);
+      expect(relations.data!.length).toBe(1);
     });
 
     it('should have no orphaned relations', async () => {
-      const orphans = await db.all(
-        `
-        SELECT r.id
-        FROM relations r
-        LEFT JOIN entities e1 ON r.from_entity_id = e1.id
-        LEFT JOIN entities e2 ON r.to_entity_id = e2.id
-        WHERE e1.id IS NULL OR e2.id IS NULL
-      `,
-        []
-      );
+      // Create contact and email with relationship
+      const contactResult = await env.entityService.createEntity(testContacts[0]);
+      const emailResult = await env.entityService.createEntity(testEmails[0]);
 
-      expect(orphans.length).toBe(0);
+      await env.relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: emailResult.data!.id,
+        type: 'has_email',
+      });
+
+      // Verify both entities in relation exist
+      const relations = await env.relationshipService.queryRelations({
+        from_entity_id: contactResult.data!.id,
+      });
+
+      for (const relation of relations.data!) {
+        const fromEntity = await env.entityService.getEntity(
+          relation.from_entity_id
+        );
+        const toEntity = await env.entityService.getEntity(
+          relation.to_entity_id
+        );
+
+        expect(fromEntity.success).toBe(true);
+        expect(fromEntity.data).toBeDefined();
+        expect(toEntity.success).toBe(true);
+        expect(toEntity.data).toBeDefined();
+      }
     });
   });
 });

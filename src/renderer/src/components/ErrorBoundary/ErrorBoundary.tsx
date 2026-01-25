@@ -17,87 +17,98 @@
  * </ErrorBoundary>
  */
 
-import React, { Component, ErrorInfo, ReactNode } from 'react'
-import { logger } from '../../utils/logger'
+import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { logger } from '../../utils/logger';
 import {
   sanitizeErrorForDisplay,
   sanitizeComponentStack,
   getSafeErrorContext,
-  isSafeToDisplay
-} from '../../../../utils/security'
+  isSafeToDisplay,
+} from '../../../../utils/security';
 
 export interface ErrorBoundaryProps {
-  children: ReactNode
-  fallback?: ReactNode
-  onError?: (error: Error, errorInfo: ErrorInfo) => void
-  resetKeys?: Array<string | number>
-  onReset?: () => void
-  reportError?: (error: Error, errorInfo: ErrorInfo, context: Record<string, any>) => void
+  children: ReactNode;
+  fallback?: ReactNode;
+  onError?: (error: Error, errorInfo: ErrorInfo) => void;
+  resetKeys?: Array<string | number>;
+  onReset?: () => void;
+  reportError?: (
+    error: Error,
+    errorInfo: ErrorInfo,
+    context: Record<string, any>
+  ) => void;
 }
 
 export interface ErrorBoundaryState {
-  hasError: boolean
-  error: Error | null
-  errorInfo: ErrorInfo | null
+  hasError: boolean;
+  error: Error | null;
+  errorInfo: ErrorInfo | null;
 }
 
-export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+export class ErrorBoundary extends Component<
+  ErrorBoundaryProps,
+  ErrorBoundaryState
+> {
   constructor(props: ErrorBoundaryProps) {
-    super(props)
+    super(props);
     this.state = {
       hasError: false,
       error: null,
-      errorInfo: null
-    }
+      errorInfo: null,
+    };
   }
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return {
       hasError: true,
-      error
-    }
+      error,
+    };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     // Get safe error context for reporting
     const safeContext = getSafeErrorContext(error, {
       ...errorInfo,
-      componentStack: errorInfo.componentStack ?? undefined
-    })
+      componentStack: errorInfo.componentStack ?? undefined,
+    });
 
     // Log error with sanitized information
     logger.error('ErrorBoundary caught an error', {
       ...safeContext,
-      fullError: process.env.NODE_ENV === 'development' ? error.toString() : undefined,
-      componentStack: process.env.NODE_ENV === 'development' ? errorInfo.componentStack : undefined
-    })
+      fullError:
+        process.env.NODE_ENV === 'development' ? error.toString() : undefined,
+      componentStack:
+        process.env.NODE_ENV === 'development'
+          ? errorInfo.componentStack
+          : undefined,
+    });
 
     this.setState({
-      errorInfo
-    })
+      errorInfo,
+    });
 
     // Call custom error handler if provided
     if (this.props.onError) {
-      this.props.onError(error, errorInfo)
+      this.props.onError(error, errorInfo);
     }
 
     // Call reporting callback if provided
     if (this.props.reportError) {
-      this.props.reportError(error, errorInfo, safeContext)
+      this.props.reportError(error, errorInfo, safeContext);
     }
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps): void {
-    const { resetKeys } = this.props
-    const { hasError } = this.state
+    const { resetKeys } = this.props;
+    const { hasError } = this.state;
 
     if (hasError && resetKeys) {
       const hasResetKeysChanged = resetKeys.some(
         (key, index) => prevProps.resetKeys?.[index] !== key
-      )
+      );
 
       if (hasResetKeysChanged) {
-        this.reset()
+        this.reset();
       }
     }
   }
@@ -106,21 +117,21 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.setState({
       hasError: false,
       error: null,
-      errorInfo: null
-    })
+      errorInfo: null,
+    });
 
     if (this.props.onReset) {
-      this.props.onReset()
+      this.props.onReset();
     }
-  }
+  };
 
   render(): ReactNode {
-    const { hasError, error, errorInfo } = this.state
-    const { children, fallback } = this.props
+    const { hasError, error, errorInfo } = this.state;
+    const { children, fallback } = this.props;
 
     if (hasError) {
       if (fallback) {
-        return fallback
+        return fallback;
       }
 
       return (
@@ -180,7 +191,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   Component Stack (Development Only)
                 </summary>
                 <pre className="mt-2 p-3 bg-muted rounded text-xs overflow-auto max-h-40">
-                  {sanitizeComponentStack(errorInfo.componentStack ?? '', false)}
+                  {sanitizeComponentStack(
+                    errorInfo.componentStack ?? '',
+                    false
+                  )}
                 </pre>
               </details>
             )}
@@ -201,11 +215,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             </div>
           </div>
         </div>
-      )
+      );
     }
 
-    return children
+    return children;
   }
 }
 
-export default ErrorBoundary
+export default ErrorBoundary;

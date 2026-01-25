@@ -64,16 +64,34 @@ export class RelationshipServiceFacade extends BaseService {
     const db = this.db!.db;
 
     // Update entity timestamps when relationships change
-    eventEmitter.on('afterCreate', CommonRelationshipHooks.updateEntityTimestamps(db));
-    eventEmitter.on('afterUpdate', CommonRelationshipHooks.updateEntityTimestamps(db));
+    eventEmitter.on(
+      'afterCreate',
+      CommonRelationshipHooks.updateEntityTimestamps(db)
+    );
+    eventEmitter.on(
+      'afterUpdate',
+      CommonRelationshipHooks.updateEntityTimestamps(db)
+    );
 
     // Log relationship changes to observations
-    eventEmitter.on('afterCreate', CommonRelationshipHooks.logToObservations(db));
-    eventEmitter.on('afterUpdate', CommonRelationshipHooks.logToObservations(db));
-    eventEmitter.on('afterDelete', CommonRelationshipHooks.logToObservations(db));
+    eventEmitter.on(
+      'afterCreate',
+      CommonRelationshipHooks.logToObservations(db)
+    );
+    eventEmitter.on(
+      'afterUpdate',
+      CommonRelationshipHooks.logToObservations(db)
+    );
+    eventEmitter.on(
+      'afterDelete',
+      CommonRelationshipHooks.logToObservations(db)
+    );
 
     // Validate consistency after creation
-    eventEmitter.on('afterCreate', CommonRelationshipHooks.validateConsistency(db));
+    eventEmitter.on(
+      'afterCreate',
+      CommonRelationshipHooks.validateConsistency(db)
+    );
   }
 
   // ==========================================
@@ -98,7 +116,13 @@ export class RelationshipServiceFacade extends BaseService {
    * Register event handler for relationship lifecycle
    */
   onRelationshipEvent(
-    event: 'beforeCreate' | 'afterCreate' | 'beforeUpdate' | 'afterUpdate' | 'beforeDelete' | 'afterDelete',
+    event:
+      | 'beforeCreate'
+      | 'afterCreate'
+      | 'beforeUpdate'
+      | 'afterUpdate'
+      | 'beforeDelete'
+      | 'afterDelete',
     handler: RelationshipEventHandler
   ): void {
     this.crudService.getEventEmitter().on(event, handler);
@@ -203,7 +227,12 @@ export class RelationshipServiceFacade extends BaseService {
     relationType?: string,
     direction: 'incoming' | 'outgoing' | 'both' = 'both'
   ): Promise<ServiceResult<any[]>> {
-    return this.networkService.traverseRelations(entityId, depth, relationType, direction);
+    return this.networkService.traverseRelations(
+      entityId,
+      depth,
+      relationType,
+      direction
+    );
   }
 
   async findPath(
@@ -264,7 +293,11 @@ export class RelationshipServiceFacade extends BaseService {
     newFromEntityId: string,
     userId?: string
   ): Promise<ServiceResult<Relation>> {
-    return this.helperService.cloneRelationship(relationId, newFromEntityId, userId);
+    return this.helperService.cloneRelationship(
+      relationId,
+      newFromEntityId,
+      userId
+    );
   }
 
   async mergeRelationships(options: {
@@ -272,7 +305,9 @@ export class RelationshipServiceFacade extends BaseService {
     targetEntityId: string;
     relationTypes?: (RelationType | string)[];
     userId?: string;
-  }): Promise<ServiceResult<{ merged: number; skipped: number; errors: string[] }>> {
+  }): Promise<
+    ServiceResult<{ merged: number; skipped: number; errors: string[] }>
+  > {
     return this.helperService.mergeRelationships(options);
   }
 
@@ -305,7 +340,11 @@ export class RelationshipServiceFacade extends BaseService {
     newCompanyId: string,
     jobTitle?: string
   ): Promise<ServiceResult<{ historical?: Relation; current: Relation }>> {
-    return this.helperService.updateContactCompany(contactId, newCompanyId, jobTitle);
+    return this.helperService.updateContactCompany(
+      contactId,
+      newCompanyId,
+      jobTitle
+    );
   }
 
   async addParticipantToMeeting(
@@ -326,14 +365,14 @@ export class RelationshipServiceFacade extends BaseService {
   // QUERY OPERATIONS (delegate to RelationshipQueryService)
   // ==========================================
 
-  async getRelationshipStats(
-    entityId: string
-  ): Promise<ServiceResult<{
-    total: number;
-    byType: Record<string, number>;
-    incoming: number;
-    outgoing: number;
-  }>> {
+  async getRelationshipStats(entityId: string): Promise<
+    ServiceResult<{
+      total: number;
+      byType: Record<string, number>;
+      incoming: number;
+      outgoing: number;
+    }>
+  > {
     return this.queryService.getRelationshipStats(entityId);
   }
 
@@ -348,7 +387,11 @@ export class RelationshipServiceFacade extends BaseService {
     entity2Id: string,
     relationTypes?: (RelationType | string)[]
   ): Promise<ServiceResult<any[]>> {
-    return this.queryService.findCommonConnections(entity1Id, entity2Id, relationTypes);
+    return this.queryService.findCommonConnections(
+      entity1Id,
+      entity2Id,
+      relationTypes
+    );
   }
 
   // ==========================================

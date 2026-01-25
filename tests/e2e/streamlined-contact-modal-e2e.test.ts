@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'path';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 // Playwright E2E tests for StreamlinedContactModal
 // These tests simulate real user interactions with the contact creation workflow
@@ -12,13 +16,13 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
   test.beforeAll(async () => {
     // Launch Electron app
     electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../src/electron/main.ts')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',
         DEDUP_DUPLICATE_THRESHOLD: '85',
-        DEDUP_AUTO_MERGE_THRESHOLD: '98'
-      }
+        DEDUP_AUTO_MERGE_THRESHOLD: '98',
+      },
     });
 
     // Get the first window
@@ -44,7 +48,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Add Contact")');
 
       // Verify modal is open
-      await expect(page.locator('[data-testid="streamlined-contact-modal"]')).toBeVisible();
+      await expect(
+        page.locator('[data-testid="streamlined-contact-modal"]')
+      ).toBeVisible();
 
       // Fill in Roger Fedrer details
       await page.fill('input[name="firstName"]', 'Roger');
@@ -57,13 +63,20 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden', timeout: 10000 });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+        timeout: 10000,
+      });
 
       // Verify success - modal should close and contact should appear in list
-      await expect(page.locator('[data-testid="streamlined-contact-modal"]')).toBeHidden();
+      await expect(
+        page.locator('[data-testid="streamlined-contact-modal"]')
+      ).toBeHidden();
 
       // Check for success notification
-      await expect(page.locator('text=Contact created successfully')).toBeVisible({ timeout: 5000 });
+      await expect(
+        page.locator('text=Contact created successfully')
+      ).toBeVisible({ timeout: 5000 });
 
       // Verify contact appears in the list
       await expect(page.locator('text=Roger Fedrer')).toBeVisible();
@@ -82,7 +95,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Wait for first contact to be created
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
       await expect(page.locator('text=Roger Federer')).toBeVisible();
 
       // Now try to create Roger Fedrer (typo)
@@ -97,7 +112,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Should show merge dialog for duplicate detection
-      await expect(page.locator('[data-testid="streamlined-merge-dialog"]')).toBeVisible({ timeout: 10000 });
+      await expect(
+        page.locator('[data-testid="streamlined-merge-dialog"]')
+      ).toBeVisible({ timeout: 10000 });
 
       // Verify duplicate information is shown
       await expect(page.locator('text=Possible duplicate found')).toBeVisible();
@@ -105,8 +122,12 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await expect(page.locator('text=97%')).toBeVisible(); // Confidence score
 
       // Verify merge options are available
-      await expect(page.locator('button:has-text("Merge Contacts")')).toBeVisible();
-      await expect(page.locator('button:has-text("Create Anyway")')).toBeVisible();
+      await expect(
+        page.locator('button:has-text("Merge Contacts")')
+      ).toBeVisible();
+      await expect(
+        page.locator('button:has-text("Create Anyway")')
+      ).toBeVisible();
       await expect(page.locator('button:has-text("Cancel")')).toBeVisible();
     });
 
@@ -117,7 +138,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.fill('input[name="lastName"]', 'Federer');
       await page.fill('input[name="email"]', 'roger.federer@atp.com');
       await page.click('button:has-text("Create Contact")');
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Try to create Roger Fedrer
       await page.click('button:has-text("Add Contact")');
@@ -128,7 +151,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Wait for merge dialog
-      await expect(page.locator('[data-testid="streamlined-merge-dialog"]')).toBeVisible();
+      await expect(
+        page.locator('[data-testid="streamlined-merge-dialog"]')
+      ).toBeVisible();
 
       // Choose to merge
       await page.click('button:has-text("Merge Contacts")');
@@ -147,7 +172,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('input[value="roger.federer@atp.com"]');
 
       // Merge additional email
-      await page.check('input[type="checkbox"][value="roger.fedrer@example.com"]');
+      await page.check(
+        'input[type="checkbox"][value="roger.fedrer@example.com"]'
+      );
 
       // Select the more detailed job title
       await page.click('input[value="Professional Tennis Player"]');
@@ -156,11 +183,15 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Complete Merge")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Merging...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Merging...")', {
+        state: 'hidden',
+      });
 
       // Verify merged contact
       await expect(page.locator('text=Roger Federer')).toBeVisible();
-      await expect(page.locator('text=Professional Tennis Player')).toBeVisible();
+      await expect(
+        page.locator('text=Professional Tennis Player')
+      ).toBeVisible();
 
       // Verify both emails are present
       await page.click('text=Roger Federer'); // Open contact details
@@ -175,7 +206,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.fill('input[name="lastName"]', 'Federer');
       await page.fill('input[name="email"]', 'roger.federer@atp.com');
       await page.click('button:has-text("Create Contact")');
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Try to create Roger Fedrer
       await page.click('button:has-text("Add Contact")');
@@ -185,20 +218,26 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Wait for merge dialog
-      await expect(page.locator('[data-testid="streamlined-merge-dialog"]')).toBeVisible();
+      await expect(
+        page.locator('[data-testid="streamlined-merge-dialog"]')
+      ).toBeVisible();
 
       // Choose to create anyway
       await page.click('button:has-text("Create Anyway")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Verify both contacts exist
       await expect(page.locator('text=Roger Federer')).toBeVisible();
       await expect(page.locator('text=Roger Fedrer')).toBeVisible();
 
       // Verify they are separate entries
-      const contactEntries = await page.locator('[data-testid="contact-list-item"]').count();
+      const contactEntries = await page
+        .locator('[data-testid="contact-list-item"]')
+        .count();
       expect(contactEntries).toBeGreaterThanOrEqual(2);
     });
 
@@ -223,7 +262,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Should show confirmation dialog with countdown
-      await expect(page.locator('[data-testid="streamlined-confirmation-dialog"]')).toBeVisible();
+      await expect(
+        page.locator('[data-testid="streamlined-confirmation-dialog"]')
+      ).toBeVisible();
       await expect(page.locator('text=Creating in')).toBeVisible();
       await expect(page.locator('text=5')).toBeVisible(); // Countdown starts at 5
 
@@ -234,7 +275,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Proceed Now")');
 
       // Contact should be created
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
       await expect(page.locator('text=Roger Fedrer')).toBeVisible();
     });
 
@@ -249,7 +292,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Verify contact was created with extracted company
       await page.click('text=John Doe'); // Open contact details
@@ -281,7 +326,7 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
 
     test('should handle network/service errors gracefully', async () => {
       // Simulate network error by intercepting API calls
-      await page.route('**/contact:streamlined:create', route => {
+      await page.route('**/contact:streamlined:create', (route) => {
         route.abort('failed');
       });
 
@@ -296,7 +341,9 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await expect(page.locator('text=Failed to create contact')).toBeVisible();
 
       // Modal should still be open for retry
-      await expect(page.locator('[data-testid="streamlined-contact-modal"]')).toBeVisible();
+      await expect(
+        page.locator('[data-testid="streamlined-contact-modal"]')
+      ).toBeVisible();
     });
 
     test('should handle special characters and international names', async () => {
@@ -311,10 +358,14 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Verify contact was created correctly
-      await expect(page.locator('text=José María García-Rodríguez')).toBeVisible();
+      await expect(
+        page.locator('text=José María García-Rodríguez')
+      ).toBeVisible();
       await expect(page.locator('text=jose.garcia@empresa.es')).toBeVisible();
       await expect(page.locator('text=Empresa Española S.L.')).toBeVisible();
     });
@@ -350,12 +401,16 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Create Contact")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Verify contact details
       await page.click('text=Multi Contact');
       await expect(page.locator('text=multi.contact@work.com')).toBeVisible();
-      await expect(page.locator('text=multi.contact@personal.com')).toBeVisible();
+      await expect(
+        page.locator('text=multi.contact@personal.com')
+      ).toBeVisible();
       await expect(page.locator('text=+1 555 123 4567')).toBeVisible();
       await expect(page.locator('text=+1 555 987 6543')).toBeVisible();
     });
@@ -371,16 +426,23 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Show Advanced Options")');
 
       // Add LinkedIn URL
-      await page.fill('input[name="linkedinUrl"]', 'https://linkedin.com/in/linkedin-user');
+      await page.fill(
+        'input[name="linkedinUrl"]',
+        'https://linkedin.com/in/linkedin-user'
+      );
 
       await page.click('button:has-text("Create Contact")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Verify LinkedIn URL is saved
       await page.click('text=LinkedIn User');
-      await expect(page.locator('a[href="https://linkedin.com/in/linkedin-user"]')).toBeVisible();
+      await expect(
+        page.locator('a[href="https://linkedin.com/in/linkedin-user"]')
+      ).toBeVisible();
     });
 
     test('should handle notes and additional context', async () => {
@@ -394,18 +456,23 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Show Advanced Options")');
 
       // Add notes
-      const notes = 'Met at tennis tournament. Very knowledgeable about professional tennis. Potential collaboration opportunity.';
+      const notes =
+        'Met at tennis tournament. Very knowledgeable about professional tennis. Potential collaboration opportunity.';
       await page.fill('textarea[name="notes"]', notes);
 
       await page.click('button:has-text("Create Contact")');
 
       // Wait for processing
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+      });
 
       // Verify notes are saved
       await page.click('text=Notable Person');
       await expect(page.locator('text=Met at tennis tournament')).toBeVisible();
-      await expect(page.locator('text=collaboration opportunity')).toBeVisible();
+      await expect(
+        page.locator('text=collaboration opportunity')
+      ).toBeVisible();
     });
   });
 
@@ -414,7 +481,7 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       const contacts = [
         { firstName: 'Rapid', lastName: 'One', email: 'rapid1@example.com' },
         { firstName: 'Rapid', lastName: 'Two', email: 'rapid2@example.com' },
-        { firstName: 'Rapid', lastName: 'Three', email: 'rapid3@example.com' }
+        { firstName: 'Rapid', lastName: 'Three', email: 'rapid3@example.com' },
       ];
 
       for (const contact of contacts) {
@@ -425,12 +492,16 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
         await page.click('button:has-text("Create Contact")');
 
         // Wait for this contact to be created before creating next
-        await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden' });
+        await page.waitForSelector('button:has-text("Creating...")', {
+          state: 'hidden',
+        });
       }
 
       // Verify all contacts were created
       for (const contact of contacts) {
-        await expect(page.locator(`text=${contact.firstName} ${contact.lastName}`)).toBeVisible();
+        await expect(
+          page.locator(`text=${contact.firstName} ${contact.lastName}`)
+        ).toBeVisible();
       }
     });
 
@@ -446,22 +517,34 @@ test.describe('Streamlined Contact Modal E2E Tests', () => {
       await page.click('button:has-text("Show Advanced Options")');
       await page.fill('input[name="jobTitle"]', 'Long Operation Specialist');
       await page.fill('input[name="company"]', 'Long Operations Inc.');
-      await page.fill('textarea[name="notes"]', 'This is a test of long operation handling.');
+      await page.fill(
+        'textarea[name="notes"]',
+        'This is a test of long operation handling.'
+      );
 
       // Submit
       await page.click('button:has-text("Create Contact")');
 
       // Verify loading state is maintained
-      await expect(page.locator('button:has-text("Creating...")')).toBeVisible();
+      await expect(
+        page.locator('button:has-text("Creating...")')
+      ).toBeVisible();
 
       // Wait for completion with extended timeout
-      await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden', timeout: 30000 });
+      await page.waitForSelector('button:has-text("Creating...")', {
+        state: 'hidden',
+        timeout: 30000,
+      });
 
       // Verify all data was preserved and saved
       await page.click('text=Long Operation');
-      await expect(page.locator('text=Long Operation Specialist')).toBeVisible();
+      await expect(
+        page.locator('text=Long Operation Specialist')
+      ).toBeVisible();
       await expect(page.locator('text=Long Operations Inc.')).toBeVisible();
-      await expect(page.locator('text=This is a test of long operation handling')).toBeVisible();
+      await expect(
+        page.locator('text=This is a test of long operation handling')
+      ).toBeVisible();
     });
   });
 });

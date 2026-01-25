@@ -7,16 +7,11 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          'bg-primary text-primary-foreground',
-        secondary:
-          'bg-secondary text-secondary-foreground',
-        destructive:
-          'bg-destructive text-destructive-foreground',
-        outline:
-          'border border-input bg-background text-foreground',
-        subtle:
-          'bg-muted text-muted-foreground',
+        default: 'bg-primary text-primary-foreground',
+        secondary: 'bg-secondary text-secondary-foreground',
+        destructive: 'bg-destructive text-destructive-foreground',
+        outline: 'border border-input bg-background text-foreground',
+        subtle: 'bg-muted text-muted-foreground',
       },
       tone: {
         default: '',
@@ -33,9 +28,11 @@ export interface BadgeProps
 
 export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
   ({ className, variant, tone, ...props }, ref) => (
-    <span ref={ref} className={cn(badgeVariants({ variant, tone }), className)} {...props} />
+    <span
+      ref={ref}
+      className={cn(badgeVariants({ variant, tone }), className)}
+      {...props}
+    />
   )
 );
 Badge.displayName = 'Badge';
-
-

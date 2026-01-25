@@ -213,19 +213,19 @@ export function linkedInProfileToEnrichmentData(
 /**
  * Get LinkedIn enrichment suggestions for contact fields
  */
-// eslint-disable-next-line complexity
+ 
 export function getLinkedInFieldSuggestions(
   profile: LinkedInProfile,
   currentFormData: UnifiedContactFormData
 ): Array<{
   field: string;
-  currentValue: string;
+  currentValue: string | undefined;
   suggestedValue: string;
   confidence: number;
 }> {
   const suggestions: Array<{
     field: string;
-    currentValue: string;
+    currentValue: string | undefined;
     suggestedValue: string;
     confidence: number;
   }> = [];

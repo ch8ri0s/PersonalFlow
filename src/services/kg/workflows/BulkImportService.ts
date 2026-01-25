@@ -8,29 +8,16 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity, EntityType } from '../EntityService.types';
+import type { Entity } from '../EntityService.types';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { ValidationError } from '../../../utils/errors';
+import { BulkImportDuplication } from './helpers/BulkImportDuplication';
+import { BulkImportCSV } from './helpers/BulkImportCSV';
+import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 
-// Bulk import types
-export interface BulkImportItem {
-  entity_type: EntityType;
-  data: Record<string, any>;
-  external_id?: string;
-  source?: string;
-}
-
-export interface BulkImportOptions {
-  data?: BulkImportItem[]; // Legacy parameter name
-  items?: BulkImportItem[]; // Preferred parameter name
-  batch_size?: number;
-  auto_deduplicate?: boolean;
-  create_relations?: boolean;
-  fail_on_error?: boolean;
-  user_id?: string;
-  source?: string;
-}
+// Re-export types for convenience
+export type { BulkImportItem, BulkImportOptions };
 
 export interface BulkImportResult {
   total_processed: number;
@@ -58,6 +45,8 @@ export class BulkImportService extends BaseService {
   private searchService: any;
   private transactionManager: TransactionManager;
   private progressCallbacks: Array<(progress: BulkImportProgress) => void> = [];
+  private duplicationHelper: BulkImportDuplication;
+  private csvHelper: BulkImportCSV;
 
   constructor(
     db: DatabaseService,
@@ -71,6 +60,12 @@ export class BulkImportService extends BaseService {
     this.relationshipService = relationshipService;
     this.searchService = searchService;
     this.transactionManager = transactionManager;
+    this.duplicationHelper = new BulkImportDuplication(searchService);
+    this.csvHelper = new BulkImportCSV(
+      this.serviceName,
+      entityService,
+      this.bulkImport.bind(this)
+    );
   }
 
   protected async initializeService(): Promise<void> {
@@ -205,7 +200,8 @@ export class BulkImportService extends BaseService {
 
                   // Deduplication check
                   if (auto_deduplicate) {
-                    const duplicateResult = await this.findDuplicate(item);
+                    const duplicateResult =
+                      await this.duplicationHelper.findDuplicate(item);
                     if (duplicateResult.success && duplicateResult.data) {
                       // Update existing entity (merge)
                       const updateResult =
@@ -293,7 +289,6 @@ export class BulkImportService extends BaseService {
 
             // Mark entire batch as failed
             for (let j = 0; j < batch.length; j++) {
-              // eslint-disable-next-line security/detect-object-injection
               const batchItem = batch[j];
               if (batchItem) {
                 result.errors.push({
@@ -324,105 +319,6 @@ export class BulkImportService extends BaseService {
         operation: 'bulkImport',
       }
     );
-  }
-
-  /**
-   * Find duplicate entity for deduplication
-   */
-  private async findDuplicate(
-    item: BulkImportItem
-  ): Promise<ServiceResult<Entity | null>> {
-    try {
-      switch (item.entity_type) {
-        case 'Contact':
-          return await this.findDuplicateContact(item.data);
-        case 'Company':
-          return await this.findDuplicateCompany(item.data);
-        case 'Email':
-          return await this.findDuplicateEmail(item.data);
-        default:
-          return { success: true, data: null };
-      }
-    } catch (error) {
-      return {
-        success: false,
-        error: (error as Error).message,
-        data: null,
-      };
-    }
-  }
-
-  /**
-   * Find duplicate contact
-   */
-  private async findDuplicateContact(
-    data: Record<string, any>
-  ): Promise<ServiceResult<Entity | null>> {
-    // Use findDuplicates from SearchService which searches Contact entities by properties
-    const duplicateResult = await this.searchService.findDuplicates({
-      entity_type: 'Contact',
-      properties: {
-        first_name: data.first_name,
-        last_name: data.last_name,
-        email: data.email,
-      },
-      similarity_threshold: 0.7,
-      max_results: 1,
-    });
-
-    if (
-      duplicateResult.success &&
-      duplicateResult.data &&
-      duplicateResult.data.length > 0
-    ) {
-      // Extract entity from search result (format: { entity, similarity })
-      return { success: true, data: duplicateResult.data[0].entity };
-    }
-
-    return { success: true, data: null };
-  }
-
-  /**
-   * Find duplicate company
-   */
-  private async findDuplicateCompany(
-    data: Record<string, any>
-  ): Promise<ServiceResult<Entity | null>> {
-    if (data.name) {
-      const searchResult = await this.searchService.searchByName(
-        data.name,
-        'Company'
-      );
-      if (
-        searchResult.success &&
-        searchResult.data &&
-        searchResult.data.length > 0
-      ) {
-        return { success: true, data: searchResult.data[0] };
-      }
-    }
-
-    return { success: true, data: null };
-  }
-
-  /**
-   * Find duplicate email
-   */
-  private async findDuplicateEmail(
-    data: Record<string, any>
-  ): Promise<ServiceResult<Entity | null>> {
-    if (data.address) {
-      const searchResult = await this.searchService.findByEmail(data.address);
-      if (
-        searchResult.success &&
-        searchResult.data &&
-        searchResult.data.length > 0
-      ) {
-        return { success: true, data: searchResult.data[0] };
-      }
-    }
-
-    return { success: true, data: null };
   }
 
   /**
@@ -563,6 +459,7 @@ export class BulkImportService extends BaseService {
 
   // ============================================================================
   // CSV Import Orchestration Methods (Feature: 001-csv-bulk-import)
+  // Delegated to BulkImportCSV helper
   // ============================================================================
 
   /**
@@ -572,38 +469,10 @@ export class BulkImportService extends BaseService {
     filename: string;
     file_size: number;
     total_rows: number;
-    csv_content?: string; // Store CSV content for validation
+    csv_content?: string;
     user_id?: string;
   }): Promise<ServiceResult<Entity>> {
-    return safeExecute(
-      async () => {
-        const sessionId = `imp-session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-        const session = await this.entityService.createEntity('ImportSession', {
-          id: sessionId,
-          filename: options.filename,
-          file_size: options.file_size,
-          total_rows: options.total_rows,
-          csv_content: options.csv_content, // Store for later validation
-          status: 'pending',
-          processed_rows: 0,
-          successful_rows: 0,
-          failed_rows: 0,
-          created_at: new Date().toISOString(),
-          user_id: options.user_id,
-        });
-
-        if (!session.success || !session.data) {
-          throw new Error(session.error || 'Failed to create import session');
-        }
-
-        return session.data;
-      },
-      {
-        service: this.serviceName,
-        operation: 'createImportSession',
-      }
-    );
+    return this.csvHelper.createImportSession(options);
   }
 
   /**
@@ -619,24 +488,7 @@ export class BulkImportService extends BaseService {
       error_message?: string;
     }
   ): Promise<ServiceResult<void>> {
-    return safeExecute(
-      async () => {
-        const updateData: Record<string, any> = { ...updates };
-
-        if (updates.status === 'completed' || updates.status === 'failed') {
-          updateData.completed_at = new Date().toISOString();
-        }
-
-        const result = await this.entityService.updateEntity(sessionId, updateData);
-        if (!result.success) {
-          throw new Error(result.error || 'Failed to update session progress');
-        }
-      },
-      {
-        service: this.serviceName,
-        operation: 'updateSessionProgress',
-      }
-    );
+    return this.csvHelper.updateSessionProgress(sessionId, updates);
   }
 
   /**
@@ -647,45 +499,13 @@ export class BulkImportService extends BaseService {
     limit?: number;
     offset?: number;
     status?: string;
-  }): Promise<ServiceResult<{
-    sessions: Entity[];
-    total: number;
-  }>> {
-    return safeExecute(
-      async () => {
-        const filters: Record<string, any> = {
-          type: 'ImportSession',
-        };
-
-        if (options.user_id) {
-          filters.user_id = options.user_id;
-        }
-
-        if (options.status) {
-          filters.status = options.status;
-        }
-
-        const sessions = await this.entityService.findEntities(filters, {
-          limit: options.limit || 50,
-          offset: options.offset || 0,
-          order_by: 'created_at',
-          order_dir: 'DESC',
-        });
-
-        if (!sessions.success || !sessions.data) {
-          throw new Error(sessions.error || 'Failed to fetch import history');
-        }
-
-        return {
-          sessions: sessions.data,
-          total: sessions.data.length,
-        };
-      },
-      {
-        service: this.serviceName,
-        operation: 'getImportHistory',
-      }
-    );
+  }): Promise<
+    ServiceResult<{
+      sessions: Entity[];
+      total: number;
+    }>
+  > {
+    return this.csvHelper.getImportHistory(options);
   }
 
   /**
@@ -695,38 +515,7 @@ export class BulkImportService extends BaseService {
     sessionId: string,
     validationResult: any
   ): Promise<ServiceResult<Entity>> {
-    return safeExecute(
-      async () => {
-        const result = await this.entityService.createEntity('ValidationResult', {
-          session_id: sessionId,
-          valid_count: validationResult.valid_count,
-          error_count: validationResult.error_count,
-          duplicate_count: validationResult.duplicate_count,
-          validated_at: validationResult.validated_at,
-        });
-
-        if (!result.success || !result.data) {
-          throw new Error(result.error || 'Failed to save validation result');
-        }
-
-        // Save validation errors
-        for (const error of validationResult.errors) {
-          await this.entityService.createEntity('ValidationError', {
-            session_id: sessionId,
-            row_number: error.row_number,
-            field_name: error.field_name,
-            error_type: error.error_type,
-            error_message: error.error_message,
-          });
-        }
-
-        return result.data;
-      },
-      {
-        service: this.serviceName,
-        operation: 'saveValidationResult',
-      }
-    );
+    return this.csvHelper.saveValidationResult(sessionId, validationResult);
   }
 
   /**
@@ -736,43 +525,11 @@ export class BulkImportService extends BaseService {
     sessionId: string,
     mappings: any[]
   ): Promise<ServiceResult<Entity[]>> {
-    return safeExecute(
-      async () => {
-        const savedMappings: Entity[] = [];
-
-        for (const mapping of mappings) {
-          const result = await this.entityService.createEntity('ColumnMapping', {
-            session_id: sessionId,
-            csv_column_name: mapping.csv_column_name,
-            csv_column_index: mapping.csv_column_index,
-            mapped_to_field: mapping.mapped_to_field,
-            confidence: mapping.confidence,
-            manually_adjusted: mapping.manually_adjusted,
-            skip_column: mapping.skip_column,
-          });
-
-          if (result.success && result.data) {
-            savedMappings.push(result.data);
-          }
-        }
-
-        return savedMappings;
-      },
-      {
-        service: this.serviceName,
-        operation: 'saveColumnMappings',
-      }
-    );
+    return this.csvHelper.saveColumnMappings(sessionId, mappings);
   }
 
   /**
    * Main CSV import orchestration method (T093)
-   *
-   * Coordinates the full CSV import workflow:
-   * 1. Parse CSV file
-   * 2. Transform rows using column mappings
-   * 3. Call existing bulkImport() with transformed data
-   * 4. Update ImportSession with progress
    */
   async importFromCSV(options: {
     sessionId: string;
@@ -785,114 +542,6 @@ export class BulkImportService extends BaseService {
     };
     csvParser: any;
   }): Promise<ServiceResult<any>> {
-    return safeExecute(
-      async () => {
-        const { sessionId, filePath, mappings, importOptions, csvParser } = options;
-
-        // Update session status to processing
-        await this.updateSessionProgress(sessionId, {
-          status: 'processing',
-        });
-
-        // 1. Parse CSV file
-        const parseResult = await csvParser.parseCSVFile({
-          file_path: filePath,
-          detect_encoding: true,
-          detect_delimiter: true,
-        });
-
-        if (!parseResult.success || !parseResult.data) {
-          await this.updateSessionProgress(sessionId, {
-            status: 'failed',
-            error_message: parseResult.error || 'Failed to parse CSV',
-          });
-          throw new Error(parseResult.error || 'Failed to parse CSV');
-        }
-
-        // Get all rows (not just preview)
-        const Papa = await import('papaparse');
-        const fs = await import('fs');
-        const fileContent = fs.readFileSync(filePath, 'utf8');
-        const fullParseResult = Papa.parse<Record<string, string>>(fileContent, {
-          header: true,
-          delimiter: parseResult.data.detected_delimiter,
-          skipEmptyLines: true,
-          dynamicTyping: false,
-          transformHeader: (header: string) => header.trim(),
-          transform: (value: string) => value.trim(),
-        });
-
-        // 2. Transform CSV rows to ContactImportData using mappings
-        const transformedData: any[] = [];
-        const mappingMap = new Map(
-          mappings.map((m) => [m.csv_column_name, m.mapped_to_field])
-        );
-
-        for (const row of fullParseResult.data) {
-          const contactData: any = {};
-
-          for (const [csvColumn, value] of Object.entries(row)) {
-            const mappedField = mappingMap.get(csvColumn);
-            if (mappedField && value) {
-              contactData[mappedField] = value;
-            }
-          }
-
-          if (Object.keys(contactData).length > 0) {
-            transformedData.push(contactData);
-          }
-        }
-
-        // 3. Transform to BulkImportItem[] format
-        const items: BulkImportItem[] = transformedData.map((data) => ({
-          entity_type: 'Contact',
-          data,
-          source: `csv_import_${sessionId}`,
-        }));
-
-        // 4. Call existing bulkImport() method
-        const bulkResult = await this.bulkImport({
-          items,
-          batch_size: 100, // CSV-specific batch size
-          auto_deduplicate: importOptions.duplicate_handling !== 'create_anyway',
-          create_relations: importOptions.create_companies,
-          user_id: importOptions.user_id,
-          source: `csv_import_${sessionId}`,
-        });
-
-        if (!bulkResult.success || !bulkResult.data) {
-          await this.updateSessionProgress(sessionId, {
-            status: 'failed',
-            error_message: bulkResult.error || 'Import failed',
-          });
-          throw new Error(bulkResult.error || 'Import failed');
-        }
-
-        // 5. Update ImportSession with final results
-        await this.updateSessionProgress(sessionId, {
-          status: 'completed',
-          processed_rows: bulkResult.data.total_processed,
-          successful_rows:
-            bulkResult.data.created.length +
-            bulkResult.data.updated.length +
-            bulkResult.data.merged.length,
-          failed_rows: bulkResult.data.errors.length,
-        });
-
-        return {
-          session_id: sessionId,
-          total_processed: bulkResult.data.total_processed,
-          created: bulkResult.data.created.length,
-          updated: bulkResult.data.updated.length,
-          merged: bulkResult.data.merged.length,
-          errors: bulkResult.data.errors.length,
-          processing_time_ms: bulkResult.data.processing_time_ms,
-        };
-      },
-      {
-        service: this.serviceName,
-        operation: 'importFromCSV',
-      }
-    );
+    return this.csvHelper.importFromCSV(options);
   }
 }

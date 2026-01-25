@@ -39,6 +39,8 @@ import type { MatchResult } from './MatchingService';
  * A cluster of duplicate entities that should be merged
  */
 export interface EntityCluster {
+  /** Cluster ID (optional, for hash-matched clusters) */
+  id?: string;
   /** All entities in the cluster */
   entities: NormalizedEntity[];
   /** Entity IDs in the cluster (for quick lookup) */
@@ -47,6 +49,14 @@ export interface EntityCluster {
   size: number;
   /** Representative entity (entity with highest average similarity score) */
   representative?: NormalizedEntity;
+  /** Representative entity ID (for hash-matched clusters without full entity) */
+  representativeId?: string;
+  /** Field-level similarity scores for each entity in the cluster */
+  fieldScores?: Record<string, Record<string, number>>;
+  /** Confidence level for the cluster (1.0 for hash matches) */
+  confidence?: number;
+  /** Type of match that created this cluster */
+  matchType?: 'exact' | 'high' | 'medium' | 'similarity';
 }
 
 /**
@@ -158,18 +168,7 @@ export class ClusteringService {
    */
   buildClusters(matchResults: MatchResult[]): ServiceResult<EntityCluster[]> {
     try {
-      // Handle empty input
-      if (matchResults.length === 0) {
-        return {
-          success: true,
-          data: [],
-          message: 'No match results to cluster',
-        };
-      }
-
-      // Filter to only duplicate pairs
-      const duplicatePairs = matchResults.filter((match) => match.isDuplicate);
-
+      const duplicatePairs = this.filterDuplicatePairs(matchResults);
       if (duplicatePairs.length === 0) {
         return {
           success: true,
@@ -178,21 +177,9 @@ export class ClusteringService {
         };
       }
 
-      // Build entity map for quick lookup
-      const entityMap = new Map<string, NormalizedEntity>();
-      for (const match of duplicatePairs) {
-        const [entity1, entity2] = match.pair;
-        entityMap.set(entity1.id, entity1);
-        entityMap.set(entity2.id, entity2);
-      }
-
-      // Build clusters using Union-Find
-      const uf = new UnionFind();
-
-      for (const match of duplicatePairs) {
-        const [entity1, entity2] = match.pair;
-        uf.union(entity1.id, entity2.id);
-      }
+      const { entityMap, fieldScoresMap } =
+        this.buildEntityMaps(duplicatePairs);
+      const uf = this.buildUnionFind(duplicatePairs);
 
       // Group entities by cluster root
       const clusterMap = new Map<string, Set<string>>();
@@ -209,7 +196,7 @@ export class ClusteringService {
 
       // Convert to EntityCluster array
       const clusters: EntityCluster[] = [];
-      for (const [_root, memberIds] of Array.from(clusterMap.entries())) {
+      for (const memberIds of Array.from(clusterMap.values())) {
         const entities = Array.from(memberIds)
           .map((id: string) => entityMap.get(id)!)
           .filter(Boolean);
@@ -222,6 +209,7 @@ export class ClusteringService {
           entityIds: Array.from(memberIds),
           size: entities.length,
           representative,
+          fieldScores: fieldScoresMap,
         });
       }
 
@@ -306,5 +294,81 @@ export class ClusteringService {
     }
 
     return bestEntity;
+  }
+
+  /**
+   * Filter duplicate pairs from match results
+   */
+  private filterDuplicatePairs(matchResults: MatchResult[]): MatchResult[] {
+    if (matchResults.length === 0) {
+      return [];
+    }
+    return matchResults.filter((match) => match.isDuplicate);
+  }
+
+  /**
+   * Build entity and field scores maps
+   */
+  private buildEntityMaps(duplicatePairs: MatchResult[]): {
+    entityMap: Map<string, NormalizedEntity>;
+    fieldScoresMap: Record<string, Record<string, number>>;
+  } {
+    const entityMap = new Map<string, NormalizedEntity>();
+    const fieldScoresMap: Record<string, Record<string, number>> = {};
+
+    for (const match of duplicatePairs) {
+      const [entity1, entity2] = match.pair;
+      entityMap.set(entity1.id, entity1);
+      entityMap.set(entity2.id, entity2);
+
+      if (match.similarityScore?.fieldScores) {
+        this.updateFieldScores(
+          entity1.id,
+          match.similarityScore.fieldScores,
+          fieldScoresMap
+        );
+        this.updateFieldScores(
+          entity2.id,
+          match.similarityScore.fieldScores,
+          fieldScoresMap
+        );
+      }
+    }
+
+    return { entityMap, fieldScoresMap };
+  }
+
+  /**
+   * Update field scores for an entity
+   */
+  private updateFieldScores(
+    entityId: string,
+    fieldScores: Record<string, number>,
+    fieldScoresMap: Record<string, Record<string, number>>
+  ): void {
+    if (!fieldScoresMap[entityId]) {
+      fieldScoresMap[entityId] = {};
+    }
+
+    Object.entries(fieldScores).forEach(([field, score]) => {
+      fieldScoresMap[entityId][field] = Math.max(
+        fieldScoresMap[entityId][field] || 0,
+        score
+      );
+    });
+  }
+
+  /**
+   * Build union-find structure from duplicate pairs
+   */
+  private buildUnionFind(duplicatePairs: MatchResult[]): UnionFind {
+    const uf = new UnionFind();
+
+    for (const match of duplicatePairs) {
+      const [entity1, entity2] = match.pair;
+      uf.union(entity1.id, entity2.id);
+    }
+
+    return uf;
   }
 }

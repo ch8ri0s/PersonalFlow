@@ -1,51 +1,11 @@
-// Core entity types for the renderer process
+/**
+ * Entity Types
+ *
+ * Re-exports from canonical source for backward compatibility.
+ * New code should import from './domain' directly.
+ */
 
-export interface BaseEntity {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
-  source?: string;
-  tags?: string[];
-}
-
-export interface Contact extends BaseEntity {
-  firstName?: string;
-  lastName?: string;
-  displayName?: string;
-  email?: string;
-  phone?: string;
-  position?: string;
-  companyId?: string;
-  companyName?: string;
-  bio?: string;
-  location?: string;
-  linkedinUrl?: string;
-  twitterHandle?: string;
-  notes?: string;
-  lastContactedAt?: string;
-  avatar?: string;
-}
-
-export interface Company extends BaseEntity {
-  name: string;
-  industry?: string;
-  website?: string;
-  location?: string;
-  size?: string;
-  founded?: string;
-  description?: string;
-  specialties?: string[];
-  linkedinUrl?: string;
-  contactCount?: number;
-  revenue?: string;
-  employees?: number;
-  type?: string;
-  logoUrl?: string;
-}
-
-export interface Note extends BaseEntity {
-  content: string;
-  entityId: string;
-  entityType: string;
-  title?: string;
-}
+export type { BaseEntity } from './domain/base';
+export type { Contact } from './domain/contact';
+export type { Company } from './domain/company';
+export type { Note } from './domain/note';

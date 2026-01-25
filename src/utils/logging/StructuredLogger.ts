@@ -5,8 +5,6 @@
  * and type-safe log entries using Zod schemas.
  */
 
-/* global performance */
-
 import { logger as electronLogger } from '../electronLogger';
 import { RequestContext } from '../../types/RequestContext';
 import {
@@ -85,7 +83,7 @@ export class StructuredLogger {
 
   private shouldLog(level: LogLevel): boolean {
     // Safe: level and minLevel are typed LogLevel enums
-    // eslint-disable-next-line security/detect-object-injection
+
     const currentPriority = LOG_LEVEL_PRIORITY[level];
     const minPriority = LOG_LEVEL_PRIORITY[this.config.minLevel];
     return currentPriority <= minPriority;

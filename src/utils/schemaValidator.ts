@@ -55,6 +55,33 @@ export class SchemaValidator {
   }
 
   /**
+   * Execute validation check and handle errors
+   */
+  private executeValidationCheck(
+    checkFn: () => void,
+    errorPrefix: string,
+    result: SchemaValidationResult,
+    isOptional: boolean,
+    strict: boolean
+  ): void {
+    try {
+      checkFn();
+    } catch (error) {
+      if (error instanceof DatabaseError) {
+        const message = `${errorPrefix}: ${error.message}`;
+        if (isOptional && !strict) {
+          result.warnings.push(message);
+        } else {
+          result.issues.push(message);
+          result.valid = false;
+        }
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  /**
    * Validates the database schema and returns a validation result
    * @param {boolean} strict Whether to validate in strict mode
    * @returns {Promise<SchemaValidationResult>} Validation result
@@ -67,61 +94,41 @@ export class SchemaValidator {
     };
 
     try {
-      // Check schema version
-      try {
-        this.checkSchemaVersion();
-      } catch (error) {
-        if (error instanceof DatabaseError) {
-          result.issues.push(`Schema version issue: ${error.message}`);
-          result.valid = false;
-        } else {
-          throw error;
-        }
-      }
+      // Check schema version (critical)
+      this.executeValidationCheck(
+        () => this.checkSchemaVersion(),
+        'Schema version issue',
+        result,
+        false,
+        strict
+      );
 
-      // Validate tables
-      try {
-        this.validateTables();
-      } catch (error) {
-        if (error instanceof DatabaseError) {
-          result.issues.push(`Table validation issue: ${error.message}`);
-          result.valid = false;
-        } else {
-          throw error;
-        }
-      }
+      // Validate tables (critical)
+      this.executeValidationCheck(
+        () => this.validateTables(),
+        'Table validation issue',
+        result,
+        false,
+        strict
+      );
 
-      // Validate indexes in non-strict mode only (indexes can be recreated)
-      try {
-        this.validateIndexes();
-      } catch (error) {
-        if (error instanceof DatabaseError) {
-          if (strict) {
-            result.issues.push(`Index validation issue: ${error.message}`);
-            result.valid = false;
-          } else {
-            result.warnings.push(`Index issue: ${error.message}`);
-          }
-        } else {
-          throw error;
-        }
-      }
+      // Validate indexes (optional - can be recreated)
+      this.executeValidationCheck(
+        () => this.validateIndexes(),
+        'Index validation issue',
+        result,
+        true,
+        strict
+      );
 
-      // Validate views in non-strict mode only (views can be recreated)
-      try {
-        this.validateViews();
-      } catch (error) {
-        if (error instanceof DatabaseError) {
-          if (strict) {
-            result.issues.push(`View validation issue: ${error.message}`);
-            result.valid = false;
-          } else {
-            result.warnings.push(`View issue: ${error.message}`);
-          }
-        } else {
-          throw error;
-        }
-      }
+      // Validate views (optional - can be recreated)
+      this.executeValidationCheck(
+        () => this.validateViews(),
+        'View validation issue',
+        result,
+        true,
+        strict
+      );
 
       return result;
     } catch (error) {
@@ -145,7 +152,9 @@ export class SchemaValidator {
       this.validateViews();
       return true;
     } catch (error) {
-      logger.error('Schema validation failed', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Schema validation failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return false;
     }
   }
@@ -396,7 +405,9 @@ export class SchemaValidator {
     } catch (error) {
       // Rollback transaction on error
       this.db.exec('ROLLBACK');
-      logger.error('Failed to create or update schema:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Failed to create or update schema:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return false;
     }
   }

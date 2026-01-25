@@ -8,13 +8,15 @@ import type {
   FormatLastContactFunction,
   FormatRelevanceScoreFunction,
   GetFrequencyBadgeFunction,
-  GetRelevanceBadgeFunction
+  GetRelevanceBadgeFunction,
 } from '../types/contactIntelligenceTypes';
 
 /**
  * Get color class based on confidence score
  */
-export const getConfidenceColor: ConfidenceColorFunction = (confidence: number): string => {
+export const getConfidenceColor: ConfidenceColorFunction = (
+  confidence: number
+): string => {
   if (confidence >= 0.8) return 'text-green-600';
   if (confidence >= 0.6) return 'text-yellow-600';
   if (confidence >= 0.4) return 'text-orange-600';
@@ -24,7 +26,9 @@ export const getConfidenceColor: ConfidenceColorFunction = (confidence: number):
 /**
  * Format last contact date for display
  */
-export const formatLastContact: FormatLastContactFunction = (date: Date | string): string => {
+export const formatLastContact: FormatLastContactFunction = (
+  date: Date | string
+): string => {
   if (!date) return 'Never';
 
   const contactDate = typeof date === 'string' ? new Date(date) : date;
@@ -37,14 +41,16 @@ export const formatLastContact: FormatLastContactFunction = (date: Date | string
   if (diffDays < 7) return `${diffDays} days ago`;
   if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
   if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-  
+
   return `${Math.floor(diffDays / 365)} years ago`;
 };
 
 /**
  * Format relevance score for display
  */
-export const formatRelevanceScore: FormatRelevanceScoreFunction = (score: number): string => {
+export const formatRelevanceScore: FormatRelevanceScoreFunction = (
+  score: number
+): string => {
   if (!score || score < 0) return '0%';
   return `${Math.round(score * 100)}%`;
 };
@@ -52,7 +58,9 @@ export const formatRelevanceScore: FormatRelevanceScoreFunction = (score: number
 /**
  * Get frequency badge configuration
  */
-export const getFrequencyBadge: GetFrequencyBadgeFunction = (frequency: number) => {
+export const getFrequencyBadge: GetFrequencyBadgeFunction = (
+  frequency: number
+) => {
   if (frequency >= 20) {
     return { variant: 'success', text: 'Very High' };
   }
@@ -69,6 +77,72 @@ export const getFrequencyBadge: GetFrequencyBadgeFunction = (frequency: number) 
 };
 
 /**
+ * Get badge based on relationship type
+ */
+const getRelationshipTypeBadge = (relationshipType: string) => {
+  const type = relationshipType.toLowerCase();
+
+  if (type === 'colleague' || type === 'coworker') {
+    return {
+      variant: 'success',
+      text: 'Colleague',
+      tooltip: 'Work-related contact',
+    };
+  }
+  if (type === 'client' || type === 'customer') {
+    return {
+      variant: 'info',
+      text: 'Client',
+      tooltip: 'Business customer or client',
+    };
+  }
+  if (type === 'vendor' || type === 'supplier') {
+    return {
+      variant: 'warning',
+      text: 'Vendor',
+      tooltip: 'Service provider or supplier',
+    };
+  }
+  if (type === 'partner') {
+    return { variant: 'success', text: 'Partner', tooltip: 'Business partner' };
+  }
+  if (type === 'prospect') {
+    return { variant: 'info', text: 'Prospect', tooltip: 'Potential customer' };
+  }
+
+  return null;
+};
+
+/**
+ * Get badge based on relevance score
+ */
+const getScoreBasedBadge = (score: number) => {
+  if (score >= 0.8) {
+    return {
+      variant: 'success',
+      text: 'High',
+      tooltip: `${formatRelevanceScore(score)} relevance`,
+    };
+  }
+  if (score >= 0.6) {
+    return {
+      variant: 'info',
+      text: 'Medium',
+      tooltip: `${formatRelevanceScore(score)} relevance`,
+    };
+  }
+  if (score >= 0.4) {
+    return {
+      variant: 'warning',
+      text: 'Low',
+      tooltip: `${formatRelevanceScore(score)} relevance`,
+    };
+  }
+
+  return null;
+};
+
+/**
  * Get relevance badge configuration
  */
 export const getRelevanceBadge: GetRelevanceBadgeFunction = (
@@ -77,74 +151,20 @@ export const getRelevanceBadge: GetRelevanceBadgeFunction = (
 ) => {
   // Base on relationship type if available
   if (relationshipType) {
-    switch (relationshipType.toLowerCase()) {
-      case 'colleague':
-      case 'coworker':
-        return {
-          variant: 'success',
-          text: 'Colleague',
-          tooltip: 'Work-related contact'
-        };
-      case 'client':
-      case 'customer':
-        return {
-          variant: 'info',
-          text: 'Client',
-          tooltip: 'Business customer or client'
-        };
-      case 'vendor':
-      case 'supplier':
-        return {
-          variant: 'warning',
-          text: 'Vendor',
-          tooltip: 'Service provider or supplier'
-        };
-      case 'partner':
-        return {
-          variant: 'success',
-          text: 'Partner',
-          tooltip: 'Business partner'
-        };
-      case 'prospect':
-        return {
-          variant: 'info',
-          text: 'Prospect',
-          tooltip: 'Potential customer'
-        };
-      default:
-        break;
-    }
+    const typeBadge = getRelationshipTypeBadge(relationshipType);
+    if (typeBadge) return typeBadge;
   }
 
   // Fall back to score-based relevance
   if (score !== undefined) {
-    if (score >= 0.8) {
-      return {
-        variant: 'success',
-        text: 'High',
-        tooltip: `${formatRelevanceScore(score)} relevance`
-      };
-    }
-    if (score >= 0.6) {
-      return {
-        variant: 'info',
-        text: 'Medium',
-        tooltip: `${formatRelevanceScore(score)} relevance`
-      };
-    }
-    if (score >= 0.4) {
-      return {
-        variant: 'warning',
-        text: 'Low',
-        tooltip: `${formatRelevanceScore(score)} relevance`
-      };
-    }
+    const scoreBadge = getScoreBasedBadge(score);
+    if (scoreBadge) return scoreBadge;
   }
 
   return {
     variant: 'default',
     text: 'Unknown',
-    tooltip: 'Relevance not determined'
+    tooltip: 'Relevance not determined',
   };
 };
 
@@ -180,7 +200,7 @@ export const getAvatarColor = (identifier: string): string => {
     '#A855F7', // purple
     '#D946EF', // fuchsia
     '#EC4899', // pink
-    '#F43F5E'  // rose
+    '#F43F5E', // rose
   ];
 
   let hash = 0;
@@ -220,13 +240,17 @@ export const sanitizeContactForDisplay = (contact: any): any => {
   return {
     ...contact,
     // Keep safe fields, omit potentially sensitive ones
-    email: contact.email ? `${contact.email.substring(0, 3)}***@${contact.email.split('@')[1]}` : '',
-    phone: contact.phone ? '***-***-' + (contact.phone.slice(-4) || 'XXXX') : '',
+    email: contact.email
+      ? `${contact.email.substring(0, 3)}***@${contact.email.split('@')[1]}`
+      : '',
+    phone: contact.phone
+      ? '***-***-' + (contact.phone.slice(-4) || 'XXXX')
+      : '',
     // Keep non-sensitive fields as-is
     first_name: contact.first_name,
     last_name: contact.last_name,
     company: contact.company,
-    title: contact.title
+    title: contact.title,
   };
 };
 
@@ -253,10 +277,10 @@ export const isValidPhone = (phone: string): boolean => {
  */
 export const formatPhoneNumber = (phone: string): string => {
   if (!phone) return '';
-  
+
   // Remove all non-digits
   const digits = phone.replace(/\D/g, '');
-  
+
   // Format based on length
   if (digits.length === 10) {
     return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
@@ -264,7 +288,7 @@ export const formatPhoneNumber = (phone: string): string => {
   if (digits.length === 11 && digits[0] === '1') {
     return `+1 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
   }
-  
+
   return phone; // Return original if can't format
 };
 
@@ -273,12 +297,12 @@ export const formatPhoneNumber = (phone: string): string => {
  */
 export const calculateSimilarity = (str1: string, str2: string): number => {
   if (!str1 || !str2) return 0;
-  
+
   const longer = str1.length > str2.length ? str1 : str2;
   const shorter = str1.length > str2.length ? str2 : str1;
-  
+
   if (longer.length === 0) return 1;
-  
+
   const editDistance = levenshteinDistance(longer, shorter);
   return (longer.length - editDistance) / longer.length;
 };
@@ -288,15 +312,15 @@ export const calculateSimilarity = (str1: string, str2: string): number => {
  */
 const levenshteinDistance = (str1: string, str2: string): number => {
   const matrix: number[][] = [];
-  
+
   for (let i = 0; i <= str2.length; i++) {
     matrix[i] = [i];
   }
-  
+
   for (let j = 0; j <= str1.length; j++) {
     matrix[0][j] = j;
   }
-  
+
   for (let i = 1; i <= str2.length; i++) {
     for (let j = 1; j <= str1.length; j++) {
       if (str2.charAt(i - 1) === str1.charAt(j - 1)) {
@@ -310,7 +334,7 @@ const levenshteinDistance = (str1: string, str2: string): number => {
       }
     }
   }
-  
+
   return matrix[str2.length][str1.length];
 };
 
@@ -320,9 +344,9 @@ const levenshteinDistance = (str1: string, str2: string): number => {
 export const debounce = <T extends (...args: any[]) => any>(
   func: T,
   wait: number
-): (...args: Parameters<T>) => void => {
+): ((...args: Parameters<T>) => void) => {
   let timeout: NodeJS.Timeout;
-  
+
   return (...args: Parameters<T>) => {
     clearTimeout(timeout);
     timeout = setTimeout(() => func(...args), wait);
@@ -335,7 +359,8 @@ export const debounce = <T extends (...args: any[]) => any>(
 export const deepClone = <T>(obj: T): T => {
   if (obj === null || typeof obj !== 'object') return obj;
   if (obj instanceof Date) return new Date(obj.getTime()) as unknown as T;
-  if (obj instanceof Array) return obj.map(item => deepClone(item)) as unknown as T;
+  if (obj instanceof Array)
+    return obj.map((item) => deepClone(item)) as unknown as T;
   if (typeof obj === 'object') {
     const clonedObj = {} as T;
     for (const key in obj) {
@@ -365,7 +390,7 @@ export const isEmpty = (value: any): boolean => {
 export const safeStringify = (obj: any, indent?: number): string => {
   try {
     return JSON.stringify(obj, null, indent);
-  } catch (error) {
+  } catch {
     return '[Unable to stringify object]';
   }
 };
@@ -376,7 +401,7 @@ export const safeStringify = (obj: any, indent?: number): string => {
 export const safeParse = <T = any>(str: string, defaultValue?: T): T => {
   try {
     return JSON.parse(str);
-  } catch (error) {
+  } catch {
     return defaultValue as T;
   }
 };

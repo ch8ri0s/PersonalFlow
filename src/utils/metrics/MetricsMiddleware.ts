@@ -4,8 +4,6 @@
  * Decorators and helpers for automatic metrics collection
  */
 
-/* global performance */
-
 import { metrics, MetricLabels } from '../../services/MetricsCollectionService';
 import { RequestContext } from '../../types/RequestContext';
 
@@ -76,13 +74,20 @@ export function TrackMetrics(options: MetricsMethodOptions) {
         // Track duration
         if (options.trackDuration !== false) {
           const duration = performance.now() - startTime;
-          metrics.recordHistogram('service_request_duration_ms', duration, labels);
+          metrics.recordHistogram(
+            'service_request_duration_ms',
+            duration,
+            labels
+          );
         }
 
         // Track success
         if (options.trackRequests !== false) {
           const status =
-            typeof result === 'object' && result && 'success' in result && result.success
+            typeof result === 'object' &&
+            result &&
+            'success' in result &&
+            result.success
               ? 'success'
               : 'completed';
 
@@ -303,19 +308,34 @@ export function trackBatchOperation(options: {
   successCount: number;
   failureCount: number;
 }): void {
-  const { operation, service, batchSize, duration, successCount, failureCount } = options;
+  const {
+    operation,
+    service,
+    batchSize,
+    duration,
+    successCount,
+    failureCount,
+  } = options;
   // Track total items processed
-  metrics.incrementCounter('batch_items_processed_total', {
-    service,
-    operation,
-    status: 'success',
-  }, successCount);
+  metrics.incrementCounter(
+    'batch_items_processed_total',
+    {
+      service,
+      operation,
+      status: 'success',
+    },
+    successCount
+  );
 
-  metrics.incrementCounter('batch_items_processed_total', {
-    service,
-    operation,
-    status: 'failure',
-  }, failureCount);
+  metrics.incrementCounter(
+    'batch_items_processed_total',
+    {
+      service,
+      operation,
+      status: 'failure',
+    },
+    failureCount
+  );
 
   // Track batch duration
   metrics.recordHistogram('batch_operation_duration_ms', duration, {

@@ -289,7 +289,7 @@ export async function up(db: Database.Database): Promise<void> {
             AND r.is_current = 1
         ),
         tags = (
-          SELECT group_concat(e.name, ',')
+          SELECT json_group_array(e.name)
           FROM relations r
           JOIN entities e ON r.to_entity_id = e.id
           WHERE r.from_entity_id = NEW.from_entity_id
@@ -380,7 +380,7 @@ export async function up(db: Database.Database): Promise<void> {
             AND r.is_current = 1
         ),
         tags = (
-          SELECT group_concat(e.name, ',')
+          SELECT json_group_array(e.name)
           FROM relations r
           JOIN entities e ON r.to_entity_id = e.id
           WHERE r.from_entity_id = NEW.from_entity_id

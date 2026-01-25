@@ -4,7 +4,7 @@
  */
 
 import type { CreateEntityOptions } from '../../../../src/services/kg/EntityServiceFacade';
-import type { CreateRelationOptions } from '../../../../src/services/kg/RelationshipService';
+import type { CreateRelationOptions } from '../../../../src/services/kg/RelationshipService.types';
 
 /**
  * Sample contact data
@@ -60,6 +60,7 @@ export const sampleCompanies: CreateEntityOptions[] = [
     type: 'Company',
     name: 'TechCorp Inc.',
     data: {
+      name: 'TechCorp Inc.',
       company_name: 'TechCorp Inc.',
       domain: 'techcorp.com',
       industry: 'Technology',
@@ -72,6 +73,7 @@ export const sampleCompanies: CreateEntityOptions[] = [
     type: 'Company',
     name: 'StartupXYZ',
     data: {
+      name: 'StartupXYZ',
       company_name: 'StartupXYZ',
       domain: 'startupxyz.com',
       industry: 'Technology',
@@ -84,6 +86,7 @@ export const sampleCompanies: CreateEntityOptions[] = [
     type: 'Company',
     name: 'Enterprise Solutions Ltd.',
     data: {
+      name: 'Enterprise Solutions Ltd.',
       company_name: 'Enterprise Solutions Ltd.',
       domain: 'enterprise-solutions.com',
       industry: 'Consulting',
@@ -246,7 +249,8 @@ export function generateBulkContacts(count: number): CreateEntityOptions[] {
       first_name: `First${i}`,
       last_name: `Last${i}`,
       email: `contact${i}@example.com`,
-      job_title: i % 3 === 0 ? 'Engineer' : i % 3 === 1 ? 'Manager' : 'Designer',
+      job_title:
+        i % 3 === 0 ? 'Engineer' : i % 3 === 1 ? 'Manager' : 'Designer',
       index: i,
     },
   }));
@@ -319,6 +323,7 @@ export const completeContactExample: CompleteContactData = {
     type: 'Company',
     name: 'Skynet Technologies',
     data: {
+      name: 'Skynet Technologies',
       company_name: 'Skynet Technologies',
       domain: 'skynet.com',
       industry: 'AI',
@@ -467,13 +472,17 @@ export const complexNetworkScenario: NetworkGraphScenario = {
     {
       type: 'Contact',
       name: 'Carol Engineer',
-      data: { first_name: 'Carol', last_name: 'Engineer', job_title: 'Engineer' },
+      data: {
+        first_name: 'Carol',
+        last_name: 'Engineer',
+        job_title: 'Engineer',
+      },
     },
     // Company
     {
       type: 'Company',
       name: 'BigCorp',
-      data: { company_name: 'BigCorp', domain: 'bigcorp.com' },
+      data: { name: 'BigCorp', company_name: 'BigCorp', domain: 'bigcorp.com' },
     },
     // Email for Alice
     {
@@ -485,7 +494,11 @@ export const complexNetworkScenario: NetworkGraphScenario = {
     {
       type: 'Meeting',
       name: 'Team Sync',
-      data: { title: 'Team Sync', platform: 'zoom' },
+      data: {
+        title: 'Team Sync',
+        platform: 'zoom',
+        start_time: '2024-01-15T14:00:00Z',
+      },
     },
   ],
   relations: [

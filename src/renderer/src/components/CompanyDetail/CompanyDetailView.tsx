@@ -3,13 +3,13 @@
  * Tab-based detail view with Information, Contacts, and Notes tabs
  */
 
-/* eslint-disable max-lines, max-lines-per-function, complexity, react/jsx-max-depth, sonarjs/no-identical-functions */
+/* eslint-disable max-lines, max-lines-per-function, complexity, sonarjs/no-identical-functions */
 /* Complex detail view component with necessary depth for comprehensive company information display */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useEntityNavigation } from '../../hooks/useEntityNavigation';
+import { useEntityNavigation } from '../../hooks';
 import {
   ArrowLeft,
   UserPlus,
@@ -53,6 +53,10 @@ import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { AddNoteDialog } from './AddNoteDialog';
 import { NotesList } from './NotesList';
 import { Company, Contact, Note } from '../../types/entities';
+import {
+  getContactDisplayName,
+  getContactInitials,
+} from '../../utils/contactUtils';
 
 interface CompanyDetailViewProps {
   company: Company | null;
@@ -164,6 +168,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
       .substring(0, 2);
   };
 
+
   if (isLoading) {
     return <CompanyDetailSkeleton />;
   }
@@ -249,7 +254,10 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
         <EntityCard
           avatar={
             <Avatar className="h-16 w-16" data-testid="company-avatar">
-              <AvatarFallback className="text-lg bg-muted" data-testid="company-avatar-fallback">
+              <AvatarFallback
+                className="text-lg bg-muted"
+                data-testid="company-avatar-fallback"
+              >
                 {getInitials(company.name)}
               </AvatarFallback>
             </Avatar>
@@ -263,10 +271,23 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
       </DetailPageHeader>
 
       {/* Tabs */}
-      <div className="flex-1 overflow-auto p-6" data-testid="company-detail-content">
-        <Tabs value={activeTab} onValueChange={setActiveTab} data-testid="company-detail-tabs">
-          <TabsList className="grid w-full grid-cols-3 mb-6" data-testid="company-tabs-list">
-            <TabsTrigger value="information" data-testid="company-tab-information">
+      <div
+        className="flex-1 overflow-auto p-6"
+        data-testid="company-detail-content"
+      >
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          data-testid="company-detail-tabs"
+        >
+          <TabsList
+            className="grid w-full grid-cols-3 mb-6"
+            data-testid="company-tabs-list"
+          >
+            <TabsTrigger
+              value="information"
+              data-testid="company-tab-information"
+            >
               {t('companies.information')}
             </TabsTrigger>
             <TabsTrigger value="contacts" data-testid="company-tab-contacts">
@@ -278,7 +299,11 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
           </TabsList>
 
           {/* Information Tab */}
-          <TabsContent value="information" className="space-y-6" data-testid="company-information-tab">
+          <TabsContent
+            value="information"
+            className="space-y-6"
+            data-testid="company-information-tab"
+          >
             <Card data-testid="company-information-card">
               <CardHeader>
                 <h2 className="text-lg font-semibold" id="company-info-heading">
@@ -357,10 +382,17 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                     <p className="text-sm font-medium text-muted-foreground mb-2">
                       {t('companies.specialties')}
                     </p>
-                    <div className="flex flex-wrap gap-2" data-testid="company-specialties-list">
+                    <div
+                      className="flex flex-wrap gap-2"
+                      data-testid="company-specialties-list"
+                    >
                       {company.specialties.map(
                         (specialty: string, index: number) => (
-                          <Badge key={index} variant="secondary" data-testid={`company-specialty-${index}`}>
+                          <Badge
+                            key={index}
+                            variant="secondary"
+                            data-testid={`company-specialty-${index}`}
+                          >
                             {specialty}
                           </Badge>
                         )
@@ -419,9 +451,16 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                   </h2>
                 </CardHeader>
                 <CardContent>
-                  <div className="flex flex-wrap gap-2" data-testid="company-tags-list">
+                  <div
+                    className="flex flex-wrap gap-2"
+                    data-testid="company-tags-list"
+                  >
                     {company.tags.map((tag: string, index: number) => (
-                      <Badge key={index} variant="outline" data-testid={`company-tag-${index}`}>
+                      <Badge
+                        key={index}
+                        variant="outline"
+                        data-testid={`company-tag-${index}`}
+                      >
                         {tag}
                       </Badge>
                     ))}
@@ -457,9 +496,8 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                     data-testid="company-contacts-list"
                   >
                     {contacts.map((contact, index) => {
-                      const contactName = contact.displayName && contact.displayName !== 'Unnamed Contact'
-                        ? contact.displayName
-                        : `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
+                      // Use utility function that handles both camelCase and snake_case
+                      const contactName = getContactDisplayName(contact);
                       const contactTitle =
                         contact.position || t('contacts.noTitle');
                       const hasEmail = contact.email ? 'has email' : '';
@@ -491,14 +529,11 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
                               data-testid={`company-contact-avatar-${index}`}
                             >
                               <span className="text-sm font-semibold">
-                                {contact.firstName?.[0]}
-                                {contact.lastName?.[0]}
+                                {getContactInitials(contact)}
                               </span>
                             </div>
                             <div>
-                              <p className="font-medium">
-                                {contactName}
-                              </p>
+                              <p className="font-medium">{contactName}</p>
                               {contact.position && (
                                 <p className="text-sm text-muted-foreground">
                                   {contact.position}

@@ -155,10 +155,7 @@ export class DeduplicationService extends BaseService {
   private readonly contactStrategy: ContactDeduplicationStrategy;
   private readonly companyStrategy: CompanyDeduplicationStrategy;
 
-  constructor(
-    db: any,
-    config: Partial<DeduplicationServiceConfig> = {}
-  ) {
+  constructor(db: any, config: Partial<DeduplicationServiceConfig> = {}) {
     super('DeduplicationService', db);
 
     // Merge with defaults
@@ -300,9 +297,7 @@ export class DeduplicationService extends BaseService {
 
     // Build entity list to check
     const entitiesToCheck =
-      candidates && candidates.length > 0
-        ? [entity, ...candidates]
-        : [entity];
+      candidates && candidates.length > 0 ? [entity, ...candidates] : [entity];
 
     const pipelineConfig: DeduplicationConfig = {
       threshold,
@@ -400,11 +395,7 @@ export class DeduplicationService extends BaseService {
         emitEvents: this.config.enableEvents,
       };
 
-      return await this.orchestrator.deduplicate(
-        entities,
-        entityType,
-        config
-      );
+      return await this.orchestrator.deduplicate(entities, entityType, config);
     } catch (error) {
       return {
         success: false,
@@ -441,9 +432,8 @@ export class DeduplicationService extends BaseService {
     entityType: 'Contact' | 'Company',
     config: Partial<EntityTypeConfig>
   ): void {
-    // eslint-disable-next-line security/detect-object-injection
     const currentConfig = this.config.entityConfigs[entityType];
-    // eslint-disable-next-line security/detect-object-injection
+
     this.config.entityConfigs[entityType] = {
       ...currentConfig,
       ...config,

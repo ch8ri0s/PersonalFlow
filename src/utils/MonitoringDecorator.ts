@@ -1,4 +1,3 @@
- 
 import { ServiceResult } from '../types/services';
 import { logger } from './logger';
 
@@ -6,7 +5,10 @@ import { logger } from './logger';
  * Interface for monitoring services
  */
 export interface IMonitoringService {
-  startOperation(_type: string, _metadata?: Record<string, any>): Promise<string | null>;
+  startOperation(
+    _type: string,
+    _metadata?: Record<string, any>
+  ): Promise<string | null>;
   completeOperation(
     _operationId: string | null,
     _success: boolean,
@@ -29,16 +31,19 @@ export class MonitoringDecorator {
     operationType: string,
     monitoringService?: IMonitoringService
   ): T {
-    return (async function (this: any, ..._args: any[]) {
+    return async function (this: any, ..._args: any[]) {
       if (!monitoringService) {
         // If no monitoring service, just execute the original method
         return originalMethod.apply(this, _args);
       }
 
-      const operationId = await monitoringService.startOperation(operationType, {
-        method: originalMethod.name,
-        argsCount: _args.length
-      });
+      const operationId = await monitoringService.startOperation(
+        operationType,
+        {
+          method: originalMethod.name,
+          argsCount: _args.length,
+        }
+      );
 
       try {
         const result = await originalMethod.apply(this, _args);
@@ -50,14 +55,15 @@ export class MonitoringDecorator {
           result.success ? undefined : result.error,
           {
             duration: Date.now(),
-            success: result.success
+            success: result.success,
           }
         );
 
         return result;
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown error';
+
         await monitoringService.completeOperation(
           operationId,
           false,
@@ -66,13 +72,13 @@ export class MonitoringDecorator {
           {
             duration: Date.now(),
             success: false,
-            exception: true
+            exception: true,
           }
         );
 
         throw error;
       }
-    }) as T;
+    } as T;
   }
 
   /**
@@ -82,7 +88,7 @@ export class MonitoringDecorator {
     originalMethod: T,
     methodName?: string
   ): T {
-    return (async function (this: any, ..._args: any[]) {
+    return async function (this: any, ..._args: any[]) {
       const startTime = Date.now();
       const name = methodName || originalMethod.name || 'anonymous';
 
@@ -90,22 +96,22 @@ export class MonitoringDecorator {
         logger.debug(`${name}: Starting operation`);
         const result = await originalMethod.apply(this, _args);
         const duration = Date.now() - startTime;
-        
-        logger.debug(`${name}: Operation completed`, { 
+
+        logger.debug(`${name}: Operation completed`, {
           duration,
-          success: result?.success !== false
+          success: result?.success !== false,
         });
-        
+
         return result;
       } catch (error) {
         const duration = Date.now() - startTime;
-        logger.error(`${name}: Operation failed`, { 
+        logger.error(`${name}: Operation failed`, {
           duration,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
         throw error;
       }
-    }) as T;
+    } as T;
   }
 
   /**
@@ -117,24 +123,24 @@ export class MonitoringDecorator {
     cache: Map<string, { result: any; timestamp: number }>,
     ttlMinutes = 5
   ): T {
-    return (async function (this: any, ..._args: any[]) {
+    return async function (this: any, ..._args: any[]) {
       const key = cacheKey(..._args);
       const cached = cache.get(key);
-      
+
       if (cached && Date.now() - cached.timestamp < ttlMinutes * 60 * 1000) {
         logger.debug('Cache hit', { key: key.substring(0, 20) + '...' });
         return cached.result;
       }
 
       const result = await originalMethod.apply(this, _args);
-      
+
       if (result.success) {
         cache.set(key, { result, timestamp: Date.now() });
         logger.debug('Result cached', { key: key.substring(0, 20) + '...' });
       }
 
       return result;
-    }) as T;
+    } as T;
   }
 
   /**
@@ -145,40 +151,46 @@ export class MonitoringDecorator {
     maxRetries = 2,
     delayMs = 1000
   ): T {
-    return (async function (this: any, ..._args: any[]) {
+    return async function (this: any, ..._args: any[]) {
       let lastError: any;
-      
+
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
           const result = await originalMethod.apply(this, _args);
-          
+
           if (result.success || attempt === maxRetries) {
             return result;
           }
-          
+
           lastError = new Error(result.error);
         } catch (error) {
           lastError = error;
-          
+
           if (attempt === maxRetries) {
             throw error;
           }
         }
 
         if (attempt < maxRetries) {
-          await new Promise(resolve => globalThis.setTimeout(resolve, delayMs * (attempt + 1)));
-          logger.debug(`Retrying operation (attempt ${attempt + 2}/${maxRetries + 1})`);
+          await new Promise((resolve) =>
+            globalThis.setTimeout(resolve, delayMs * (attempt + 1))
+          );
+          logger.debug(
+            `Retrying operation (attempt ${attempt + 2}/${maxRetries + 1})`
+          );
         }
       }
 
       throw lastError;
-    }) as T;
+    } as T;
   }
 
   /**
    * Comprehensive decorator that combines multiple features
    */
-  static comprehensive<T extends (...args: any[]) => Promise<ServiceResult<any>>>(
+  static comprehensive<
+    T extends (...args: any[]) => Promise<ServiceResult<any>>,
+  >(
     originalMethod: T,
     options: {
       operationType: string;
@@ -235,16 +247,23 @@ export class MonitoringDecorator {
 /**
  * Method decorator for TypeScript classes
  */
-export function Monitored(operationType: string, monitoringService?: IMonitoringService) {
-  return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
+export function Monitored(
+  operationType: string,
+  monitoringService?: IMonitoringService
+) {
+  return function (
+    target: any,
+    propertyKey: string,
+    descriptor: PropertyDescriptor
+  ) {
     const originalMethod = descriptor.value;
-    
+
     descriptor.value = MonitoringDecorator.monitor(
       originalMethod,
       operationType,
       monitoringService
     );
-    
+
     return descriptor;
   };
 }
@@ -253,14 +272,18 @@ export function Monitored(operationType: string, monitoringService?: IMonitoring
  * Performance logging decorator for TypeScript classes
  */
 export function LogPerformance(methodName?: string) {
-  return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
+  return function (
+    target: any,
+    propertyKey: string,
+    descriptor: PropertyDescriptor
+  ) {
     const originalMethod = descriptor.value;
-    
+
     descriptor.value = MonitoringDecorator.logPerformance(
       originalMethod,
       methodName || `${target.constructor.name}.${propertyKey}`
     );
-    
+
     return descriptor;
   };
 }

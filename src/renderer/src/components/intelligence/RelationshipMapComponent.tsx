@@ -1,7 +1,19 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { ReactFlowGraph, GraphData, GraphOptions } from '../RelationshipGraph';
 import type { GraphNode, GraphEdge } from '../RelationshipGraph';
-import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, Progress } from '../ui';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Button,
+  Badge,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  Progress,
+} from '../ui';
 import { Users, Network, Zap, Eye, Settings, RefreshCw } from 'lucide-react';
 import { logger } from '../../utils/logger';
 
@@ -75,7 +87,9 @@ interface RelationshipMapComponentProps {
   onRelationshipUpdate?: () => void;
 }
 
-export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> = ({
+export const RelationshipMapComponent: React.FC<
+  RelationshipMapComponentProps
+> = ({
   contactId,
   width = 800,
   height = 600,
@@ -84,13 +98,15 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
   minStrength = 0.1,
   className,
   onContactSelect,
-  onRelationshipUpdate,
+  onRelationshipUpdate: _onRelationshipUpdate,
 }) => {
   const [networkData, setNetworkData] = useState<NetworkGraphData | null>(null);
   const [metrics, setMetrics] = useState<NetworkMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(contactId || null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+    contactId || null
+  );
   const [showSettings, setShowSettings] = useState(false);
 
   // Fetch network data from backend intelligence service
@@ -98,7 +114,7 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
     try {
       setLoading(true);
       setError(null);
-      
+
       logger.info('Fetching network graph data', {
         contactId,
         depth,
@@ -116,17 +132,27 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
 
       if (result.success) {
         setNetworkData(result.data);
-        
+
         // Calculate metrics
         const networkMetrics: NetworkMetrics = {
-          totalContacts: result.data.nodes.filter((n: any) => n.type === 'contact').length,
+          totalContacts: result.data.nodes.filter(
+            (n: any) => n.type === 'contact'
+          ).length,
           totalConnections: result.data.edges.length,
           networkDensity: result.data.metadata?.network_density || 0,
-          averageInfluence: result.data.nodes.reduce((sum: number, node: any) => 
-            sum + (node.properties?.influence_score || 0), 0) / result.data.nodes.length,
+          averageInfluence:
+            result.data.nodes.reduce(
+              (sum: number, node: any) =>
+                sum + (node.properties?.influence_score || 0),
+              0
+            ) / result.data.nodes.length,
           topInfluencers: result.data.nodes
             .filter((n: any) => n.properties?.influence_score)
-            .sort((a: any, b: any) => (b.properties?.influence_score || 0) - (a.properties?.influence_score || 0))
+            .sort(
+              (a: any, b: any) =>
+                (b.properties?.influence_score || 0) -
+                (a.properties?.influence_score || 0)
+            )
             .slice(0, 5)
             .map((node: any) => ({
               id: node.id,
@@ -134,11 +160,13 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
               score: node.properties?.influence_score || 0,
               type: node.type,
             })),
-          clusteringCoefficient: result.data.metadata?.avg_clustering_coefficient || 0,
-          bridgeContacts: result.data.nodes.filter((n: any) => 
-            (n.properties?.bridge_score || 0) > 0.5).length,
+          clusteringCoefficient:
+            result.data.metadata?.avg_clustering_coefficient || 0,
+          bridgeContacts: result.data.nodes.filter(
+            (n: any) => (n.properties?.bridge_score || 0) > 0.5
+          ).length,
         };
-        
+
         setMetrics(networkMetrics);
       } else {
         throw new Error(result.error || 'Failed to fetch network data');
@@ -173,7 +201,10 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
         },
       },
       // Size based on influence score
-      size: Math.max(12, Math.min(25, (node.properties?.influence_score || 0.5) * 40)),
+      size: Math.max(
+        12,
+        Math.min(25, (node.properties?.influence_score || 0.5) * 40)
+      ),
     }));
 
     const edges: GraphEdge[] = networkData.edges.map((edge) => ({
@@ -197,33 +228,39 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
   }, [networkData]);
 
   // Graph visualization options
-  const graphOptions: GraphOptions = useMemo(() => ({
-    centerNodeId: selectedNodeId || undefined,
-    nodeColors: {
-      contact: '#4f46e5', // Indigo for contacts
-      company: '#9333ea', // Purple for companies
-      default: '#64748b',
-    },
-    edgeColors: {
-      employment: 'rgba(79, 70, 229, 0.8)',
-      colleague: 'rgba(37, 99, 235, 0.6)',
-      manager: 'rgba(220, 38, 38, 0.7)',
-      friend: 'rgba(34, 197, 94, 0.6)',
-      business: 'rgba(245, 158, 11, 0.6)',
-      default: 'rgba(100, 116, 139, 0.5)',
-    },
-    highlightColor: '#fbbf24',
-    showLabels: true,
-    animated: true,
-  }), [selectedNodeId]);
+  const graphOptions: GraphOptions = useMemo(
+    () => ({
+      centerNodeId: selectedNodeId || undefined,
+      nodeColors: {
+        contact: '#4f46e5', // Indigo for contacts
+        company: '#9333ea', // Purple for companies
+        default: '#64748b',
+      },
+      edgeColors: {
+        employment: 'rgba(79, 70, 229, 0.8)',
+        colleague: 'rgba(37, 99, 235, 0.6)',
+        manager: 'rgba(220, 38, 38, 0.7)',
+        friend: 'rgba(34, 197, 94, 0.6)',
+        business: 'rgba(245, 158, 11, 0.6)',
+        default: 'rgba(100, 116, 139, 0.5)',
+      },
+      highlightColor: '#fbbf24',
+      showLabels: true,
+      animated: true,
+    }),
+    [selectedNodeId]
+  );
 
   // Handle node selection
-  const handleNodeClick = useCallback((nodeId: string) => {
-    setSelectedNodeId(nodeId);
-    if (onContactSelect) {
-      onContactSelect(nodeId);
-    }
-  }, [onContactSelect]);
+  const handleNodeClick = useCallback(
+    (nodeId: string) => {
+      setSelectedNodeId(nodeId);
+      if (onContactSelect) {
+        onContactSelect(nodeId);
+      }
+    },
+    [onContactSelect]
+  );
 
   // Get influence color based on score
   const getInfluenceColor = (score: number) => {
@@ -283,15 +320,19 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
           <Card className="p-4">
             <div className="flex items-center justify-between">
               <Users className="h-5 w-5 text-blue-600" />
-              <span className="text-2xl font-bold">{metrics.totalContacts}</span>
+              <span className="text-2xl font-bold">
+                {metrics.totalContacts}
+              </span>
             </div>
             <p className="text-sm text-muted-foreground">Total Contacts</p>
           </Card>
-          
+
           <Card className="p-4">
             <div className="flex items-center justify-between">
               <Network className="h-5 w-5 text-purple-600" />
-              <span className="text-2xl font-bold">{metrics.totalConnections}</span>
+              <span className="text-2xl font-bold">
+                {metrics.totalConnections}
+              </span>
             </div>
             <p className="text-sm text-muted-foreground">Connections</p>
           </Card>
@@ -299,7 +340,9 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
           <Card className="p-4">
             <div className="flex items-center justify-between">
               <Zap className="h-5 w-5 text-amber-600" />
-              <span className="text-2xl font-bold">{metrics.bridgeContacts}</span>
+              <span className="text-2xl font-bold">
+                {metrics.bridgeContacts}
+              </span>
             </div>
             <p className="text-sm text-muted-foreground">Bridge Contacts</p>
           </Card>
@@ -343,16 +386,19 @@ export const RelationshipMapComponent: React.FC<RelationshipMapComponentProps> =
                 <TooltipContent>Adjust network view settings</TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            
+
             <Button onClick={fetchNetworkData} variant="outline" size="sm">
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
           </div>
         </CardHeader>
-        
+
         <CardContent className="p-0">
-          <div className="relative" style={{ height: `${height}px`, width: `${width}px` }}>
+          <div
+            className="relative"
+            style={{ height: `${height}px`, width: `${width}px` }}
+          >
             <ReactFlowGraph
               data={graphData}
               options={graphOptions}

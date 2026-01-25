@@ -4,18 +4,32 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ContactIntelligencePanel from '../../../../src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel';
 
-// Mock window.api
-const mockApi = {
+// Mock window.kg (current IPC API)
+const mockKg = {
   invoke: vi.fn(),
-  createContact: vi.fn(),
+  workflow: {
+    createContact: vi.fn(),
+  },
   analytics: {
     track: vi.fn(),
   },
 };
 
+Object.defineProperty(window, 'kg', {
+  value: mockKg,
+  writable: true,
+  configurable: true,
+});
+
+// Keep window.api for backward compatibility in tests
+const mockApi = {
+  invoke: vi.fn(),
+};
+
 Object.defineProperty(window, 'api', {
   value: mockApi,
   writable: true,
+  configurable: true,
 });
 
 // Mock all the hooks
@@ -190,7 +204,17 @@ vi.mock('../../../../src/renderer/src/components/ContactModal', () => ({
   ContactModal: ({ open, onSubmit, initialData }: any) =>
     open ? (
       <div data-testid="contact-modal">
-        <button onClick={() => onSubmit(initialData)}>Submit Contact</button>
+        <button
+          onClick={() => {
+            // Catch rejected promises to prevent unhandled rejection errors
+            // The component re-throws after trackError, so we need to catch here
+            Promise.resolve(onSubmit(initialData)).catch(() => {
+              // Error already tracked by component, ignore here
+            });
+          }}
+        >
+          Submit Contact
+        </button>
       </div>
     ) : null,
 }));
@@ -260,9 +284,8 @@ describe('ContactIntelligencePanel', () => {
     };
 
     // Apply mocks to the hook modules
-    const hooks = await import(
-      '../../../../src/renderer/src/components/ContactIntelligence/hooks'
-    );
+    const hooks =
+      await import('../../../../src/renderer/src/components/ContactIntelligence/hooks');
     Object.keys(mockHooks).forEach((hookName) => {
       vi.mocked(hooks[hookName]).mockReturnValue(mockHooks[hookName]);
     });
@@ -408,12 +431,12 @@ describe('ContactIntelligencePanel', () => {
     });
 
     it('should handle contact creation from Gmail suggestion', async () => {
-      mockApi.createContact.mockResolvedValue({
+      mockKg.workflow.createContact.mockResolvedValue({
         success: true,
         data: { id: 'new-contact-123' },
       });
 
-      mockApi.invoke.mockResolvedValue({
+      mockKg.invoke.mockResolvedValue({
         success: true,
         data: { id: 'method-123' },
       });
@@ -438,23 +461,25 @@ describe('ContactIntelligencePanel', () => {
       fireEvent.click(submitButton);
 
       await waitFor(() => {
-        expect(mockApi.createContact).toHaveBeenCalledWith(
+        expect(mockKg.workflow.createContact).toHaveBeenCalledWith(
           expect.objectContaining({
-            first_name: 'John',
-            last_name: 'Doe',
-            email: 'john@example.com',
-            phone: '+1-555-1234',
-            company: 'Test Corp',
-            job_title: 'Developer',
+            data: expect.objectContaining({
+              first_name: 'John',
+              last_name: 'Doe',
+              email: 'john@example.com',
+              phone: '+1-555-1234',
+              company: 'Test Corp',
+              job_title: 'Developer',
+            }),
           })
         );
       });
 
       await waitFor(() => {
-        expect(mockApi.invoke).toHaveBeenCalledWith(
+        expect(mockKg.invoke).toHaveBeenCalledWith(
           'contact:addContactMethod',
-          'new-contact-123',
           expect.objectContaining({
+            contactId: 'new-contact-123',
             method_type: 'email',
             subtype: 'work',
             value: 'john@example.com',
@@ -519,10 +544,9 @@ describe('ContactIntelligencePanel', () => {
       expect(alert).toBeInTheDocument();
 
       const description = screen.getByTestId('alert-description');
-      expect(description).toHaveTextContent('Found 2 potential duplicates');
-      expect(description).toHaveTextContent(
-        'Found 1 new contact suggestion from Gmail'
-      );
+      // Check for the combined message with both duplicates and suggestions
+      expect(description).toHaveTextContent(/Found 2 potential duplicate/);
+      expect(description).toHaveTextContent(/Found 1 new contact suggestion/);
     });
 
     it('should not show alert when no duplicates or suggestions exist', () => {
@@ -534,7 +558,9 @@ describe('ContactIntelligencePanel', () => {
 
   describe('Error Handling', () => {
     it('should handle contact creation errors gracefully', async () => {
-      mockApi.createContact.mockRejectedValue(new Error('Creation failed'));
+      mockKg.workflow.createContact.mockRejectedValue(
+        new Error('Creation failed')
+      );
 
       render(<ContactIntelligencePanel />);
 

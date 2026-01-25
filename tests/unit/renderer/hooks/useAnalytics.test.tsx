@@ -30,7 +30,7 @@ import {
   useAnalytics,
   withAnalytics,
   useTrackInteraction,
-} from '../../../../src/renderer/src/hooks/useAnalytics';
+} from '../../../../src/renderer/src/hooks/app/useAnalytics';
 import {
   analytics,
   trackEvent,

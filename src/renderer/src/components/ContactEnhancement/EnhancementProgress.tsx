@@ -1,4 +1,5 @@
 import React from 'react';
+import { ProgressStep } from './components/ProgressStep';
 
 export interface EnhancementProgressStep {
   id: string;
@@ -10,74 +11,68 @@ interface EnhancementProgressProps {
   steps: EnhancementProgressStep[];
   currentStep: string;
   progress: number; // 0-100
+  'data-testid'?: string;
 }
+
+const getCurrentStepLabel = (
+  steps: EnhancementProgressStep[],
+  currentStep: string
+): string => {
+  return (
+    steps.find((step) => step.id === currentStep)?.label || 'Processing...'
+  );
+};
+
+const getTestId = (baseId: string | undefined, suffix: string): string => {
+  return baseId ? `${baseId}-${suffix}` : `enhancement-progress-${suffix}`;
+};
 
 export const EnhancementProgress: React.FC<EnhancementProgressProps> = ({
   steps,
   currentStep,
-  progress
+  progress,
+  'data-testid': dataTestId,
 }) => {
+  const baseTestId = dataTestId || 'enhancement-progress';
+  const currentLabel = getCurrentStepLabel(steps, currentStep);
+  const roundedProgress = Math.round(progress);
+
   return (
-    <div className="enhancement-progress">
-      <div className="progress-bar-container">
-        <div className="progress-bar-label">
-          <span>{steps.find(step => step.id === currentStep)?.label || 'Processing...'}</span>
-          <span className="progress-percentage">{Math.round(progress)}%</span>
+    <div data-testid={baseTestId} className="enhancement-progress">
+      <div
+        data-testid={getTestId(dataTestId, 'bar-container')}
+        className="progress-bar-container"
+      >
+        <div
+          data-testid={getTestId(dataTestId, 'bar-label')}
+          className="progress-bar-label"
+        >
+          <span>{currentLabel}</span>
+          <span className="progress-percentage">{roundedProgress}%</span>
         </div>
-        <div className="progress-bar-track">
-          <div 
-            className="progress-bar-indicator" 
+        <div
+          data-testid={getTestId(dataTestId, 'bar-track')}
+          className="progress-bar-track"
+        >
+          <div
+            data-testid={getTestId(dataTestId, 'bar-indicator')}
+            className="progress-bar-indicator"
             style={{ width: `${progress}%` }}
           ></div>
         </div>
       </div>
-      
-      <div className="progress-steps">
-        {steps.map((step) => (
-          <div 
-            key={step.id} 
-            className={`progress-step ${
-              step.status === 'completed' ? 'completed' : 
-              step.status === 'in-progress' ? 'in-progress' : 
-              step.status === 'error' ? 'error' : ''
-            }`}
-          >
-            <div className="step-indicator">
-              {step.status === 'completed' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon completed" width="16"
-height="16" viewBox="0 0 24 24" fill="none"
-stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-              )}
-              {step.status === 'in-progress' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon spinner" width="16"
-height="16" viewBox="0 0 24 24" fill="none"
-stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <path d="M12 6v6l4 2"></path>
-                </svg>
-              )}
-              {step.status === 'error' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon error" width="16"
-height="16" viewBox="0 0 24 24" fill="none"
-stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="15" y1="9" x2="9"
-y2="15"></line>
-                  <line x1="9" y1="9" x2="15"
-y2="15"></line>
-                </svg>
-              )}
-              {step.status === 'waiting' && (
-                <span className="step-number">{steps.indexOf(step) + 1}</span>
-              )}
-            </div>
-            <div className="step-label">{step.label}</div>
-          </div>
+
+      <div
+        data-testid={getTestId(dataTestId, 'steps')}
+        className="progress-steps"
+      >
+        {steps.map((step, index) => (
+          <ProgressStep
+            key={step.id}
+            step={step}
+            stepNumber={index + 1}
+            baseTestId={baseTestId}
+          />
         ))}
       </div>
     </div>

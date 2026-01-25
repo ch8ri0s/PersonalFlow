@@ -136,12 +136,23 @@ export const VirtualizedDataTable = <TData, TValue>({
 
   // Load settings using IPC calls like Settings page
   useEffect(() => {
-    const loadSettings = async () => {
+    const loadBackendSettings = async () => {
       try {
         const response = await window.kg.invoke('kg:settings:get-all');
         if (response?.success && response.data) {
-          const savedSettings = response.data;
-          setCurrentPageSize(savedSettings.contactsPerPage || defaultPageSize);
+          const backendSettings = response.data;
+          const backendPageSize = backendSettings.contactsPerPage || defaultPageSize;
+
+          // Set the page size from backend (single source of truth)
+          setCurrentPageSize(backendPageSize);
+
+          // Sync localStorage with backend settings
+          if (persistentSettings?.key) {
+            const currentLocalSettings = loadSettings();
+            if (currentLocalSettings.pageSize !== backendPageSize) {
+              saveSettings({ pageSize: backendPageSize });
+            }
+          }
         }
       } catch (error) {
         console.warn('Failed to load table settings:', error);
@@ -150,7 +161,7 @@ export const VirtualizedDataTable = <TData, TValue>({
       }
     };
 
-    loadSettings();
+    loadBackendSettings();
   }, []);
 
   // Save settings when they change
@@ -162,9 +173,30 @@ export const VirtualizedDataTable = <TData, TValue>({
     saveSettings({ columnVisibility });
   }, [columnVisibility]);
 
+  // Sync page size to localStorage AND backend
   useEffect(() => {
+    // Skip initial mount (settings are loading from backend)
+    if (isLoadingSettings) {
+      return;
+    }
+
+    // Save to localStorage
     saveSettings({ pageSize: currentPageSize });
-  }, [currentPageSize]);
+
+    // Save to backend settings
+    const updateBackendSettings = async () => {
+      try {
+        await window.kg.invoke('kg:settings:update', {
+          contactsPerPage: currentPageSize,
+        });
+      } catch (error) {
+        // Gracefully handle errors - localStorage still works
+        console.warn('Failed to sync page size to backend:', error);
+      }
+    };
+
+    updateBackendSettings();
+  }, [currentPageSize, isLoadingSettings]);
 
   const table = useReactTable({
     data,

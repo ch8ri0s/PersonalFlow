@@ -32,7 +32,10 @@ export function initializeConnectors(
     logger.info(`  ✓ Registered: ${gmailConnector.metadata.displayName}`);
 
     // Register LinkedIn connector
-    const linkedInConnector = new LinkedInConnector(entityService, settingsService);
+    const linkedInConnector = new LinkedInConnector(
+      entityService,
+      settingsService
+    );
     connectorRegistry.register(linkedInConnector);
     logger.info(`  ✓ Registered: ${linkedInConnector.metadata.displayName}`);
 
@@ -40,17 +43,27 @@ export function initializeConnectors(
     if (process.platform === 'darwin' && appleSyncService) {
       const appleConnector = new AppleContactsConnector(appleSyncService);
       connectorRegistry.register(appleConnector);
-      logger.info(`  ✓ Registered: ${appleConnector.metadata.displayName} (macOS)`);
+      logger.info(
+        `  ✓ Registered: ${appleConnector.metadata.displayName} (macOS)`
+      );
     } else if (process.platform !== 'darwin') {
-      logger.info(`  ⊘ Skipped: Apple Contacts (not available on ${process.platform})`);
+      logger.info(
+        `  ⊘ Skipped: Apple Contacts (not available on ${process.platform})`
+      );
     } else {
       logger.warn('  ⚠ Skipped: Apple Contacts (service not provided)');
     }
 
     // Log registry statistics
     const stats = connectorRegistry.getStats();
-    logger.info(`📊 Connector registry initialized: ${stats.total} connectors registered`);
-    logger.info(`   By type: ${Object.entries(stats.bySourceType).map(([type, count]) => `${type}=${count}`).join(', ')}`);
+    logger.info(
+      `📊 Connector registry initialized: ${stats.total} connectors registered`
+    );
+    logger.info(
+      `   By type: ${Object.entries(stats.bySourceType)
+        .map(([type, count]) => `${type}=${count}`)
+        .join(', ')}`
+    );
   } catch (error) {
     logger.error('Failed to initialize connectors:', error as Error);
     throw error;

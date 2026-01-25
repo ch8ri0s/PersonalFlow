@@ -86,25 +86,53 @@ export interface EntityService {
   isInitialized(): boolean;
 
   // CRUD operations
-  createEntity(type: EntityType, data: Record<string, any>, options?: any): Promise<ServiceResult<Entity>>;
+  createEntity(
+    type: EntityType,
+    data: Record<string, any>,
+    options?: any
+  ): Promise<ServiceResult<Entity>>;
   getEntity(id: string): Promise<ServiceResult<Entity | null>>;
-  updateEntity(id: string, updates: Record<string, any>, options?: any): Promise<ServiceResult<Entity>>;
+  updateEntity(
+    id: string,
+    updates: Record<string, any>,
+    options?: any
+  ): Promise<ServiceResult<Entity>>;
   deleteEntity(id: string, userId?: string): Promise<ServiceResult<boolean>>;
 
   // Query operations
-  queryEntities(filter: EntityQueryFilter, options?: EntityQueryOptions): Promise<ServiceResult<EntityQueryResult>>;
-  searchEntities(query: string, options?: any): Promise<ServiceResult<Entity[]>>;
+  queryEntities(
+    filter: EntityQueryFilter,
+    options?: EntityQueryOptions
+  ): Promise<ServiceResult<EntityQueryResult>>;
+  searchEntities(
+    query: string,
+    options?: any
+  ): Promise<ServiceResult<Entity[]>>;
   getEntitiesByType(type: EntityType): Promise<ServiceResult<Entity[]>>;
   exists(id: string): Promise<boolean>;
 
   // Batch operations
-  batchCreate(items: Array<{ type: EntityType; data: Record<string, any> }>, options?: BatchCreateOptions): Promise<ServiceResult<BatchResult<Entity>>>;
-  batchUpdate(items: Array<{ id: string; updates: Record<string, any> }>, options?: BatchUpdateOptions): Promise<ServiceResult<BatchResult<Entity>>>;
-  batchDelete(ids: string[], options?: BatchDeleteOptions): Promise<ServiceResult<BatchResult<boolean>>>;
-  batchGet(ids: string[], options?: BatchGetOptions): Promise<ServiceResult<Entity[]>>;
+  batchCreate(
+    items: Array<{ type: EntityType; data: Record<string, any> }>,
+    options?: BatchCreateOptions
+  ): Promise<ServiceResult<BatchResult<Entity>>>;
+  batchUpdate(
+    items: Array<{ id: string; updates: Record<string, any> }>,
+    options?: BatchUpdateOptions
+  ): Promise<ServiceResult<BatchResult<Entity>>>;
+  batchDelete(
+    ids: string[],
+    options?: BatchDeleteOptions
+  ): Promise<ServiceResult<BatchResult<boolean>>>;
+  batchGet(
+    ids: string[],
+    options?: BatchGetOptions
+  ): Promise<ServiceResult<Entity[]>>;
 
   // Contact operations
-  getContactList(options?: ContactListOptions): Promise<ServiceResult<ContactListResult>>;
+  getContactList(
+    options?: ContactListOptions
+  ): Promise<ServiceResult<ContactListResult>>;
 
   // Cache operations
   invalidateCache(id: string): void;
@@ -113,7 +141,10 @@ export interface EntityService {
 
   // History and validation
   getEntityHistory(id: string): Promise<ServiceResult<EntityHistoryEntry[]>>;
-  validateEntity(type: EntityType, data: Record<string, any>): Promise<ServiceResult<ValidationResult>>;
+  validateEntity(
+    type: EntityType,
+    data: Record<string, any>
+  ): Promise<ServiceResult<ValidationResult>>;
 }
 
 /**

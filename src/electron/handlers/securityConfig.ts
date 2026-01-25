@@ -44,6 +44,10 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     // Bulk Import operations (CSV import feature)
     'bulk-import:*',
 
+    // Duplicate detection and merge operations
+    'duplicate:*',
+    'merge:*',
+
     // Integration channels
     'gmail:*',
     'linkedin:*',

@@ -1,7 +1,9 @@
 // Mock for googleapis library
+import { vi } from 'vitest';
+
 const mockOAuth2Client = {
-  generateAuthUrl: jest.fn().mockReturnValue('https://accounts.google.com/oauth/authorize?...'),
-  getToken: jest.fn().mockResolvedValue({
+  generateAuthUrl: vi.fn().mockReturnValue('https://accounts.google.com/oauth/authorize?...'),
+  getToken: vi.fn().mockResolvedValue({
     tokens: {
       access_token: 'mock-access-token',
       refresh_token: 'mock-refresh-token',
@@ -10,17 +12,17 @@ const mockOAuth2Client = {
       expiry_date: Date.now() + 3600000
     }
   }),
-  setCredentials: jest.fn(),
-  revokeToken: jest.fn().mockResolvedValue(true)
+  setCredentials: vi.fn(),
+  revokeToken: vi.fn().mockResolvedValue(true)
 };
 
 const mockGmail = {
   users: {
-    getProfile: jest.fn().mockResolvedValue({
+    getProfile: vi.fn().mockResolvedValue({
       data: { emailAddress: 'test@example.com' }
     }),
     messages: {
-      list: jest.fn().mockResolvedValue({
+      list: vi.fn().mockResolvedValue({
         data: {
           messages: [
             { id: 'msg1', threadId: 'thread1' },
@@ -28,7 +30,7 @@ const mockGmail = {
           ]
         }
       }),
-      get: jest.fn().mockResolvedValue({
+      get: vi.fn().mockResolvedValue({
         data: {
           id: 'msg1',
           threadId: 'thread1',
@@ -49,7 +51,7 @@ const mockGmail = {
 
 const mockCalendar = {
   events: {
-    list: jest.fn().mockResolvedValue({
+    list: vi.fn().mockResolvedValue({
       data: {
         items: [
           {
@@ -68,13 +70,13 @@ const mockCalendar = {
   }
 };
 
-module.exports = {
+export default {
   google: {
     auth: {
-      OAuth2: jest.fn().mockImplementation(() => mockOAuth2Client)
+      OAuth2: vi.fn().mockImplementation(() => mockOAuth2Client)
     },
-    gmail: jest.fn().mockReturnValue(mockGmail),
-    calendar: jest.fn().mockReturnValue(mockCalendar)
+    gmail: vi.fn().mockReturnValue(mockGmail),
+    calendar: vi.fn().mockReturnValue(mockCalendar)
   },
   // Export individual mocks for direct access in tests
   __mocks: {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Contact } from '../types';
-import { ContactModal } from './ContactModal';
+import { ContactModal, type ContactSubmissionData } from './ContactModal';
 
 interface AddContactModalProps {
   open: boolean;
@@ -13,30 +13,30 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
   open,
   onOpenChange,
   onSubmit,
-  loading = false,
+  loading: _loading = false,
 }) => {
   return (
     <ContactModal
       open={open}
       onOpenChange={onOpenChange}
-      onSubmit={async (workflowData) => {
-        // The new ContactModal handles the entire workflow
-        // Extract the contact data from the workflow result
-        const contactData = workflowData.information || workflowData;
-        
+      onSubmit={async (submissionData: ContactSubmissionData) => {
+        // Extract the contact data from the submission result
+        const contactData = submissionData.streamlinedData;
+
         // Map ContactModal data to Partial<Contact>
+        // Note: streamlinedData uses snake_case (BackendContactData format)
         const mapped: Partial<Contact> = {
-          first_name: contactData.firstName?.trim(),
-          last_name: contactData.lastName?.trim(),
+          first_name: contactData.first_name?.trim(),
+          last_name: contactData.last_name?.trim(),
           email:
-            contactData.emails?.find((e: any) => e.isPrimary)?.value ||
-            contactData.emails?.[0]?.value,
+            contactData.emails?.find((e) => e.is_primary)?.address ||
+            contactData.emails?.[0]?.address,
           phone:
-            contactData.phones?.find((p: any) => p.isPrimary)?.value ||
-            contactData.phones?.[0]?.value,
+            contactData.phones?.find((p) => p.is_primary)?.number ||
+            contactData.phones?.[0]?.number,
           company: contactData.company,
-          job_title: contactData.jobTitle,
-          linkedin: contactData.linkedinUrl,
+          job_title: contactData.job_title,
+          linkedin: contactData.linkedin_url,
           notes: contactData.notes,
         };
         await onSubmit(mapped);

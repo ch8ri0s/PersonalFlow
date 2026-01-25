@@ -3,15 +3,20 @@ import { MessageCircle, X } from 'lucide-react';
 
 interface FeedbackWidgetProps {
   className?: string;
+  'data-testid'?: string;
 }
 
-const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({ className = '' }) => {
+const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
+  className = '',
+  'data-testid': dataTestId,
+}) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const handleFeedbackClick = () => {
     // Open the Google Form in a new window
-    const feedbackUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSdGH4JR-qvGiI7XwknoExlcSPekgzukDWcWepsSufoADbIftQ/viewform?usp=header';
-    
+    const feedbackUrl =
+      'https://docs.google.com/forms/d/e/1FAIpQLSdGH4JR-qvGiI7XwknoExlcSPekgzukDWcWepsSufoADbIftQ/viewform?usp=header';
+
     // Use Electron's shell to open external URL
     if (window.kg) {
       window.kg.invoke('open-external-url', feedbackUrl);
@@ -19,7 +24,7 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({ className = '' }) => {
       // Fallback for web version
       window.open(feedbackUrl, '_blank', 'width=800,height=600');
     }
-    
+
     setIsExpanded(false);
   };
 
@@ -28,30 +33,87 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({ className = '' }) => {
   };
 
   return (
-    <div className={`fixed bottom-6 right-6 z-50 ${className}`}>
+    <div
+      className={`fixed bottom-6 right-6 z-50 ${className}`}
+      data-testid={dataTestId || 'feedback-widget'}
+    >
       {/* Expanded state - shows feedback options */}
       {isExpanded && (
-        <div className="mb-3 mr-2 animate-in slide-in-from-bottom-2 duration-200">
-          <div className="bg-background rounded-lg shadow-lg border border-border p-4 min-w-[280px]">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-foreground">
+        <div
+          className="mb-3 mr-2 animate-in slide-in-from-bottom-2 duration-200"
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-expanded-panel`
+              : 'feedback-widget-expanded-panel'
+          }
+        >
+          <div
+            className="bg-background rounded-lg shadow-lg border border-border p-4 min-w-[280px]"
+            data-testid={
+              dataTestId ? `${dataTestId}-card` : 'feedback-widget-card'
+            }
+          >
+            <div
+              className="flex items-center justify-between mb-3"
+              data-testid={
+                dataTestId ? `${dataTestId}-header` : 'feedback-widget-header'
+              }
+            >
+              <h3
+                className="text-sm font-semibold text-foreground"
+                data-testid={
+                  dataTestId ? `${dataTestId}-title` : 'feedback-widget-title'
+                }
+              >
                 Share Your Feedback
               </h3>
               <button
                 onClick={toggleExpanded}
                 className="text-muted-foreground hover:text-foreground transition-colors"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-close-button`
+                    : 'feedback-widget-close-button'
+                }
               >
-                <X size={16} />
+                <X
+                  size={16}
+                  data-testid={
+                    dataTestId
+                      ? `${dataTestId}-close-icon`
+                      : 'feedback-widget-close-icon'
+                  }
+                />
               </button>
             </div>
-            <p className="text-xs text-muted-foreground mb-3">
-              Help us improve PersonalFlow CRM by sharing your thoughts and suggestions.
+            <p
+              className="text-xs text-muted-foreground mb-3"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-description`
+                  : 'feedback-widget-description'
+              }
+            >
+              Help us improve PersonalFlow CRM by sharing your thoughts and
+              suggestions.
             </p>
             <button
               onClick={handleFeedbackClick}
               className="w-full bg-blue-primary hover:bg-blue-primary/90 text-white text-sm font-medium py-2 px-3 rounded-md transition-colors duration-200 flex items-center justify-center gap-2"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-send-button`
+                  : 'feedback-widget-send-button'
+              }
             >
-              <MessageCircle size={16} />
+              <MessageCircle
+                size={16}
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-send-icon`
+                    : 'feedback-widget-send-icon'
+                }
+              />
               Send Feedback
             </button>
           </div>
@@ -63,16 +125,20 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({ className = '' }) => {
         onClick={isExpanded ? handleFeedbackClick : toggleExpanded}
         className="bg-blue-primary hover:bg-blue-primary/90 text-white p-3 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 group"
         title="Feedback"
+        data-testid={dataTestId ? `${dataTestId}-fab` : 'feedback-widget-fab'}
       >
-        <MessageCircle 
-          size={24} 
+        <MessageCircle
+          size={24}
           className={`transition-transform duration-200 ${
             isExpanded ? 'scale-110' : 'group-hover:scale-110'
-          }`} 
+          }`}
+          data-testid={
+            dataTestId ? `${dataTestId}-fab-icon` : 'feedback-widget-fab-icon'
+          }
         />
       </button>
     </div>
   );
 };
 
-export default FeedbackWidget; 
+export default FeedbackWidget;

@@ -18,7 +18,7 @@
       "@/*": ["./src/renderer/*"]
     }
   },
-  "include": ["src/renderer", "src/types", "src/lib", "vite.config.ts", "*.tsx"],
+  "include": ["src/renderer", "src/types", "src/lib", "src/contracts", "vite.config.ts", "*.tsx"],
   "exclude": [
     "node_modules",
     "dist*",

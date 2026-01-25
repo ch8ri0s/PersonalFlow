@@ -56,7 +56,9 @@ export class ContactValidationAgent implements IAgent {
   canEnhance(appleContact: AppleContact): boolean {
     return !!(
       appleContact.identifier &&
-      (appleContact.givenName || appleContact.familyName || appleContact.emailAddresses?.length)
+      (appleContact.givenName ||
+        appleContact.familyName ||
+        appleContact.emailAddresses?.length)
     );
   }
 
@@ -65,39 +67,72 @@ export class ContactValidationAgent implements IAgent {
     const suggestions: string[] = [];
     let confidence = 1.0;
 
-    // Validate required fields
-    if (!appleContact.givenName && !appleContact.familyName) {
-      warnings.push('Contact has no name - using email or phone as identifier');
-      confidence *= 0.7;
-    }
-
-    if (!appleContact.emailAddresses?.length && !appleContact.phoneNumbers?.length) {
-      warnings.push('Contact has no contact methods');
-      confidence *= 0.8;
-    }
-
-    // Validate email formats
-    if (appleContact.emailAddresses) {
-      for (const email of appleContact.emailAddresses) {
-        if (!this.isValidEmail(email.value)) {
-          warnings.push(`Invalid email format: ${email.value}`);
-          confidence *= 0.9;
-        }
-      }
-    }
-
-    // Suggest enrichment opportunities
-    if (!appleContact.organizationName && appleContact.emailAddresses?.length) {
-      suggestions.push('Company can be extracted from email domain');
-    }
+    confidence = this.validateRequiredFields(
+      appleContact,
+      warnings,
+      confidence
+    );
+    this.validateEmailFormats(appleContact, warnings);
+    this.suggestEnrichments(appleContact, suggestions);
 
     return {
       confidence,
       enriched_data: {},
       warnings,
       suggestions,
-      field_mappings: []
+      field_mappings: [],
     };
+  }
+
+  /**
+   * Validate required contact fields
+   */
+  private validateRequiredFields(
+    contact: AppleContact,
+    warnings: string[],
+    confidence: number
+  ): number {
+    let adjustedConfidence = confidence;
+
+    if (!contact.givenName && !contact.familyName) {
+      warnings.push('Contact has no name - using email or phone as identifier');
+      adjustedConfidence *= 0.7;
+    }
+
+    if (!contact.emailAddresses?.length && !contact.phoneNumbers?.length) {
+      warnings.push('Contact has no contact methods');
+      adjustedConfidence *= 0.8;
+    }
+
+    return adjustedConfidence;
+  }
+
+  /**
+   * Validate email formats
+   */
+  private validateEmailFormats(
+    contact: AppleContact,
+    warnings: string[]
+  ): void {
+    if (!contact.emailAddresses) return;
+
+    for (const email of contact.emailAddresses) {
+      if (!this.isValidEmail(email.value)) {
+        warnings.push(`Invalid email format: ${email.value}`);
+      }
+    }
+  }
+
+  /**
+   * Suggest enrichment opportunities
+   */
+  private suggestEnrichments(
+    contact: AppleContact,
+    suggestions: string[]
+  ): void {
+    if (!contact.organizationName && contact.emailAddresses?.length) {
+      suggestions.push('Company can be extracted from email domain');
+    }
   }
 
   getConfidence(): number {
@@ -126,96 +161,129 @@ export class DuplicateDetectionAgent implements IAgent {
   }
 
   async enhance(appleContact: AppleContact): Promise<DuplicateDetectionResult> {
-    const duplicates: Entity[] = [];
-    let confidence = 0.0;
-    let reasoning = '';
-
     try {
-      // Strategy 1: Email matching (highest confidence)
-      if (appleContact.emailAddresses && appleContact.emailAddresses.length > 0) {
-        const primaryEmail = appleContact.emailAddresses[0].value;
-        const emailResult = await this.searchService.findByEmail(primaryEmail);
+      // Try email matching first (highest confidence)
+      const emailResult = await this.tryEmailMatching(appleContact);
+      if (emailResult) return emailResult;
 
-        if (emailResult.success && emailResult.data && emailResult.data.length > 0) {
-          duplicates.push(...emailResult.data);
-          confidence = 0.95;
-          reasoning = `Exact email match found: ${primaryEmail}`;
+      // Try name matching second (medium confidence)
+      const nameResult = await this.tryNameMatching(appleContact);
+      if (nameResult) return nameResult;
 
-          return {
-            is_duplicate: true,
-            confidence,
-            duplicate_entities: duplicates,
-            reasoning,
-            merge_recommendation: 'auto_merge'
-          };
-        }
-      }
-
-      // Strategy 2: Name matching (medium confidence)
-      if (appleContact.givenName && appleContact.familyName) {
-        const nameResult = await this.searchService.findDuplicateContacts({
-          first_name: appleContact.givenName,
-          last_name: appleContact.familyName
-        });
-
-        if (nameResult.success && nameResult.data && nameResult.data.length > 0) {
-          // Filter out false positives
-          const filtered = nameResult.data.filter((contact: Entity) =>
-            contact.confidence && contact.confidence > 0.7
-          );
-
-          if (filtered.length > 0) {
-            duplicates.push(...filtered);
-            confidence = 0.75;
-            reasoning = `Name match found: ${appleContact.givenName} ${appleContact.familyName}`;
-
-            return {
-              is_duplicate: true,
-              confidence,
-              duplicate_entities: duplicates,
-              reasoning,
-              merge_recommendation: duplicates.length === 1 ? 'manual_review' : 'skip'
-            };
-          }
-        }
-      }
-
-      // Strategy 3: Phone matching (medium-low confidence)
-      if (appleContact.phoneNumbers && appleContact.phoneNumbers.length > 0) {
-        const primaryPhone = appleContact.phoneNumbers[0].value;
-        const phoneResult = await this.searchService.findByPhone(primaryPhone);
-
-        if (phoneResult.success && phoneResult.data && phoneResult.data.length > 0) {
-          duplicates.push(...phoneResult.data);
-          confidence = 0.65;
-          reasoning = `Phone number match found: ${primaryPhone}`;
-
-          return {
-            is_duplicate: true,
-            confidence,
-            duplicate_entities: duplicates,
-            reasoning,
-            merge_recommendation: 'manual_review'
-          };
-        }
-      }
+      // Try phone matching third (lowest confidence)
+      const phoneResult = await this.tryPhoneMatching(appleContact);
+      if (phoneResult) return phoneResult;
 
       // No duplicates found
-      return {
-        is_duplicate: false,
-        confidence: 0.9,
-        duplicate_entities: [],
-        reasoning: 'No duplicates detected'
-      };
+      return this.noDuplicatesFound();
     } catch (error) {
       logger.error('Duplicate detection error:', error as Error);
+      return this.detectionFailed(error as Error);
+    }
+  }
+
+  /**
+   * Try matching by email address
+   */
+  private async tryEmailMatching(
+    contact: AppleContact
+  ): Promise<DuplicateDetectionResult | null> {
+    if (!contact.emailAddresses?.length) return null;
+
+    const primaryEmail = contact.emailAddresses[0].value;
+    const emailResult = await this.searchService.findByEmail(primaryEmail);
+
+    if (emailResult.success && emailResult.data?.length) {
       return {
-        is_duplicate: false,
-        confidence: 0.0,
-        duplicate_entities: [],
-        reasoning: `Detection failed: ${(error as Error).message}`
+        is_duplicate: true,
+        confidence: 0.95,
+        duplicate_entities: emailResult.data,
+        reasoning: `Exact email match found: ${primaryEmail}`,
+        merge_recommendation: 'auto_merge',
       };
     }
+
+    return null;
+  }
+
+  /**
+   * Try matching by name
+   */
+  private async tryNameMatching(
+    contact: AppleContact
+  ): Promise<DuplicateDetectionResult | null> {
+    if (!contact.givenName || !contact.familyName) return null;
+
+    const nameResult = await this.searchService.findDuplicateContacts({
+      first_name: contact.givenName,
+      last_name: contact.familyName,
+    });
+
+    if (!nameResult.success || !nameResult.data?.length) return null;
+
+    const filtered = nameResult.data.filter(
+      (c: Entity) => c.confidence && c.confidence > 0.7
+    );
+
+    if (filtered.length > 0) {
+      return {
+        is_duplicate: true,
+        confidence: 0.75,
+        duplicate_entities: filtered,
+        reasoning: `Name match found: ${contact.givenName} ${contact.familyName}`,
+        merge_recommendation: filtered.length === 1 ? 'manual_review' : 'skip',
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Try matching by phone number
+   */
+  private async tryPhoneMatching(
+    contact: AppleContact
+  ): Promise<DuplicateDetectionResult | null> {
+    if (!contact.phoneNumbers?.length) return null;
+
+    const primaryPhone = contact.phoneNumbers[0].value;
+    const phoneResult = await this.searchService.findByPhone(primaryPhone);
+
+    if (phoneResult.success && phoneResult.data?.length) {
+      return {
+        is_duplicate: true,
+        confidence: 0.65,
+        duplicate_entities: phoneResult.data,
+        reasoning: `Phone number match found: ${primaryPhone}`,
+        merge_recommendation: 'manual_review',
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Return no duplicates found result
+   */
+  private noDuplicatesFound(): DuplicateDetectionResult {
+    return {
+      is_duplicate: false,
+      confidence: 0.9,
+      duplicate_entities: [],
+      reasoning: 'No duplicates detected',
+    };
+  }
+
+  /**
+   * Return detection failed result
+   */
+  private detectionFailed(error: Error): DuplicateDetectionResult {
+    return {
+      is_duplicate: false,
+      confidence: 0.0,
+      duplicate_entities: [],
+      reasoning: `Detection failed: ${error.message}`,
+    };
   }
 
   getConfidence(): number {
@@ -234,7 +302,7 @@ export class FieldMappingAgent implements IAgent {
     this.intelligenceService = intelligenceService;
   }
 
-  canEnhance(data: any): boolean {
+  canEnhance(_data: any): boolean {
     return true; // Can always map fields
   }
 
@@ -248,7 +316,7 @@ export class FieldMappingAgent implements IAgent {
         source_field: 'givenName',
         target_field: 'first_name',
         value: appleContact.givenName,
-        confidence: 1.0
+        confidence: 1.0,
       });
     }
 
@@ -257,7 +325,7 @@ export class FieldMappingAgent implements IAgent {
         source_field: 'familyName',
         target_field: 'last_name',
         value: appleContact.familyName,
-        confidence: 1.0
+        confidence: 1.0,
       });
     }
 
@@ -266,7 +334,7 @@ export class FieldMappingAgent implements IAgent {
         source_field: 'middleName',
         target_field: 'middle_name',
         value: appleContact.middleName,
-        confidence: 1.0
+        confidence: 1.0,
       });
     }
 
@@ -275,7 +343,7 @@ export class FieldMappingAgent implements IAgent {
         source_field: 'organizationName',
         target_field: 'company',
         value: appleContact.organizationName,
-        confidence: 0.95
+        confidence: 0.95,
       });
     }
 
@@ -284,7 +352,7 @@ export class FieldMappingAgent implements IAgent {
         source_field: 'jobTitle',
         target_field: 'title',
         value: appleContact.jobTitle,
-        confidence: 0.95
+        confidence: 0.95,
       });
     }
 
@@ -293,7 +361,7 @@ export class FieldMappingAgent implements IAgent {
         source_field: 'departmentName',
         target_field: 'department',
         value: appleContact.departmentName,
-        confidence: 0.9
+        confidence: 0.9,
       });
     }
 
@@ -302,7 +370,7 @@ export class FieldMappingAgent implements IAgent {
         source_field: 'note',
         target_field: 'notes',
         value: appleContact.note,
-        confidence: 1.0
+        confidence: 1.0,
       });
     }
 
@@ -318,7 +386,7 @@ export class FieldMappingAgent implements IAgent {
       enriched_data,
       warnings: [],
       suggestions: [],
-      field_mappings
+      field_mappings,
     };
   }
 
@@ -343,79 +411,132 @@ export class ConflictResolutionAgent implements IAgent {
   }): Promise<ConflictResolutionResult> {
     const { local, apple, strategy = 'newest' } = data;
 
-    // Detect conflicts
+    const conflicts = this.detectConflicts(local, apple);
+
+    if (conflicts.length === 0) {
+      return this.noConflictsResult();
+    }
+
+    return this.applyStrategy(strategy, local, apple, conflicts);
+  }
+
+  /**
+   * Detect conflicts between local and Apple data
+   */
+  private detectConflicts(local: Entity, apple: AppleContact): string[] {
     const conflicts: string[] = [];
     const props = local.properties || {};
 
-    if (props.first_name !== apple.givenName) {
-      conflicts.push('first_name');
-    }
+    if (props.first_name !== apple.givenName) conflicts.push('first_name');
+    if (props.last_name !== apple.familyName) conflicts.push('last_name');
+    if (props.company !== apple.organizationName) conflicts.push('company');
 
-    if (props.last_name !== apple.familyName) {
-      conflicts.push('last_name');
-    }
+    return conflicts;
+  }
 
-    if (props.company !== apple.organizationName) {
-      conflicts.push('company');
-    }
+  /**
+   * Return no conflicts result
+   */
+  private noConflictsResult(): ConflictResolutionResult {
+    return {
+      resolution: 'keep_local',
+      confidence: 1.0,
+      reasoning: 'No conflicts detected',
+    };
+  }
 
-    // No conflicts
-    if (conflicts.length === 0) {
-      return {
-        resolution: 'keep_local',
-        confidence: 1.0,
-        reasoning: 'No conflicts detected'
-      };
-    }
-
-    // Apply resolution strategy
+  /**
+   * Apply resolution strategy
+   */
+  private applyStrategy(
+    strategy: string,
+    local: Entity,
+    apple: AppleContact,
+    conflicts: string[]
+  ): ConflictResolutionResult {
     switch (strategy) {
       case 'prefer_local':
-        return {
-          resolution: 'keep_local',
-          confidence: 0.9,
-          reasoning: `Keeping local data (conflicts in: ${conflicts.join(', ')})`
-        };
+        return this.preferLocalResult(conflicts);
 
       case 'prefer_apple':
-        return {
-          resolution: 'keep_apple',
-          confidence: 0.9,
-          reasoning: `Keeping Apple data (conflicts in: ${conflicts.join(', ')})`
-        };
+        return this.preferAppleResult(conflicts);
 
-      case 'newest': {
-        const localDate = local.updated_at ? new Date(local.updated_at) : new Date(0);
-        const appleDate = apple.modificationDate || new Date(0);
-
-        if (appleDate > localDate) {
-          return {
-            resolution: 'keep_apple',
-            confidence: 0.85,
-            reasoning: `Apple data is newer (modified ${appleDate.toISOString()})`
-          };
-        } else {
-          return {
-            resolution: 'keep_local',
-            confidence: 0.85,
-            reasoning: `Local data is newer (modified ${localDate.toISOString()})`
-          };
-        }
-      }
+      case 'newest':
+        return this.newestDataResult(local, apple);
 
       case 'manual':
       default:
-        return {
-          resolution: 'merge',
-          merged_data: {
-            ...local.properties,
-            _apple_conflicts: conflicts,
-            _apple_data: apple
-          },
-          confidence: 0.5,
-          reasoning: `Manual review required (conflicts in: ${conflicts.join(', ')})`
-        };
+        return this.manualReviewResult(local, apple, conflicts);
     }
+  }
+
+  /**
+   * Prefer local data result
+   */
+  private preferLocalResult(conflicts: string[]): ConflictResolutionResult {
+    return {
+      resolution: 'keep_local',
+      confidence: 0.9,
+      reasoning: `Keeping local data (conflicts in: ${conflicts.join(', ')})`,
+    };
+  }
+
+  /**
+   * Prefer Apple data result
+   */
+  private preferAppleResult(conflicts: string[]): ConflictResolutionResult {
+    return {
+      resolution: 'keep_apple',
+      confidence: 0.9,
+      reasoning: `Keeping Apple data (conflicts in: ${conflicts.join(', ')})`,
+    };
+  }
+
+  /**
+   * Choose newest data result
+   */
+  private newestDataResult(
+    local: Entity,
+    apple: AppleContact
+  ): ConflictResolutionResult {
+    const localDate = local.updated_at
+      ? new Date(local.updated_at)
+      : new Date(0);
+    const appleDate = apple.modificationDate || new Date(0);
+
+    if (appleDate > localDate) {
+      return {
+        resolution: 'keep_apple',
+        confidence: 0.85,
+        reasoning: `Apple data is newer (modified ${appleDate.toISOString()})`,
+      };
+    }
+
+    return {
+      resolution: 'keep_local',
+      confidence: 0.85,
+      reasoning: `Local data is newer (modified ${localDate.toISOString()})`,
+    };
+  }
+
+  /**
+   * Manual review required result
+   */
+  private manualReviewResult(
+    local: Entity,
+    apple: AppleContact,
+    conflicts: string[]
+  ): ConflictResolutionResult {
+    return {
+      resolution: 'merge',
+      merged_data: {
+        ...local.properties,
+        _apple_conflicts: conflicts,
+        _apple_data: apple,
+      },
+      confidence: 0.5,
+      reasoning: `Manual review required (conflicts in: ${conflicts.join(', ')})`,
+    };
   }
 
   getConfidence(): number {
@@ -466,7 +587,7 @@ export class AppleContactsSyncAgentOrchestrator {
     return {
       validation,
       duplicates,
-      mapping
+      mapping,
     };
   }
 

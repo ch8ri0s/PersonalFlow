@@ -10,7 +10,7 @@ import { logger } from '../../../../utils/logger';
 /**
  * Register all contact CRUD operation handlers
  */
-// eslint-disable-next-line max-lines-per-function
+
 export function registerContactCRUDHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -45,7 +45,7 @@ export function registerContactCRUDHandlers(
     channel: 'kg:workflow:updateContact',
     schema: schemas.workflow.updateContact,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
       logger.debug('Workflow: Updating contact', {
         contactId: params.contactId,
@@ -89,14 +89,10 @@ export function registerContactCRUDHandlers(
     channel: 'contact:streamlined:create',
     schema: schemas.workflow.streamlinedCreate,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
-      logger.info('Legacy: Streamlined contact creation', {
-        firstName: params.streamlinedData.first_name,
-        lastName: params.streamlinedData.last_name,
-        emailsReceived: params.streamlinedData.emails,
-        phonesReceived: params.streamlinedData.phones,
-        companyReceived: params.streamlinedData.company,
+      logger.debug('Streamlined contact creation', {
+        hasData: !!params.streamlinedData,
       });
 
       if (!services.kgContactWorkflowService) {

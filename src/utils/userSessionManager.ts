@@ -54,7 +54,9 @@ export class UserSessionManager {
   /**
    * Try to restore session from stored userId
    */
-  private async tryRestoreStoredSession(userService: UserService): Promise<boolean> {
+  private async tryRestoreStoredSession(
+    userService: UserService
+  ): Promise<boolean> {
     const storedUserId = await this.loadStoredUserId();
     if (!storedUserId) {
       return false;

@@ -2,6 +2,7 @@ import React, { useCallback, useMemo } from 'react';
 import { Search, X } from 'lucide-react';
 import { Input, Button } from '../../../ui';
 import { cn } from '../../../utils/cn';
+import { useTranslation } from '../../../hooks';
 
 interface SettingsSearchProps {
   value: string;
@@ -17,9 +18,11 @@ interface SettingsSearchProps {
 export const SettingsSearch: React.FC<SettingsSearchProps> = ({
   value,
   onValueChange,
-  placeholder = 'Search settings...',
+  placeholder,
   className,
 }) => {
+  const { tSettings, tAccessibility } = useTranslation();
+  const effectivePlaceholder = placeholder ?? tSettings('searchPlaceholder');
   // Memoize handlers to prevent unnecessary re-renders
   const handleChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -53,7 +56,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
         role="searchbox"
         value={value}
         onChange={handleChange}
-        placeholder={placeholder}
+        placeholder={effectivePlaceholder}
         className="pl-10 pr-10"
         autoComplete="off"
       />
@@ -65,7 +68,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
           onClick={handleClear}
           className="absolute right-1 h-8 w-8 p-0 hover:bg-transparent"
           data-testid="clear-search"
-          aria-label="Clear search"
+          aria-label={tAccessibility('clearSearch')}
         >
           <X className="h-4 w-4" />
         </Button>

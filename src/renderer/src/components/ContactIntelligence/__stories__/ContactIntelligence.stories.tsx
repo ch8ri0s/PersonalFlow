@@ -31,24 +31,26 @@ export const Duplicates: StoryObj = {
   render: () => (
     <div className="p-4 bg-[var(--surface-default)]">
       <DuplicateContactsPanel
-        duplicates={[
-          {
-            id: 'dup-1',
-            name: 'Alex Johnson',
-            email: 'alex@example.com',
-            company: 'Acme Inc',
-            confidence: 88,
-            conflictFields: ['email', 'company'],
-          },
-          {
-            id: 'dup-2',
-            name: 'Sam Taylor',
-            email: 'sam@example.com',
-            company: 'Globex',
-            confidence: 62,
-            conflictFields: ['email'],
-          },
-        ] as any}
+        duplicates={
+          [
+            {
+              id: 'dup-1',
+              name: 'Alex Johnson',
+              email: 'alex@example.com',
+              company: 'Acme Inc',
+              confidence: 88,
+              conflictFields: ['email', 'company'],
+            },
+            {
+              id: 'dup-2',
+              name: 'Sam Taylor',
+              email: 'sam@example.com',
+              company: 'Globex',
+              confidence: 62,
+              conflictFields: ['email'],
+            },
+          ] as any
+        }
         isLoading={false}
         isScanning={false}
         mergeInProgress={null}
@@ -100,27 +102,29 @@ export const GmailWithSuggestions: StoryObj = {
     return (
       <div className="p-4 bg-[var(--surface-default)]">
         <GmailSuggestionsPanel
-          suggestions={[
-            {
-              id: 's1',
-              name: 'Jordan Lee',
-              email: 'jordan@example.com',
-              source: 'gmail',
-              frequency: 5,
-              lastContact: new Date().toISOString(),
-              additionalData: { company: 'Acme' },
-              relevanceScore: 0.78,
-            },
-            {
-              id: 's2',
-              name: 'Morgan Yu',
-              email: 'morgan@example.com',
-              source: 'gmail',
-              frequency: 2,
-              lastContact: new Date().toISOString(),
-              additionalData: { company: 'Globex' },
-            },
-          ] as any}
+          suggestions={
+            [
+              {
+                id: 's1',
+                name: 'Jordan Lee',
+                email: 'jordan@example.com',
+                source: 'gmail',
+                frequency: 5,
+                lastContact: new Date().toISOString(),
+                additionalData: { company: 'Acme' },
+                relevanceScore: 0.78,
+              },
+              {
+                id: 's2',
+                name: 'Morgan Yu',
+                email: 'morgan@example.com',
+                source: 'gmail',
+                frequency: 2,
+                lastContact: new Date().toISOString(),
+                additionalData: { company: 'Globex' },
+              },
+            ] as any
+          }
           isLoading={false}
           loadingMore={false}
           hasMore={false}
@@ -147,14 +151,16 @@ export const EnhancementForContact: StoryObj = {
   render: () => (
     <div className="p-4 bg-[var(--surface-default)]">
       <ContactEnhancementPanel
-        contact={{
-          first_name: 'Avery',
-          last_name: 'Stone',
-          email: 'avery@example.com',
-          company: 'Acme',
-          job_title: 'PM',
-          phone: '+1 555 0100',
-        } as any}
+        contact={
+          {
+            first_name: 'Avery',
+            last_name: 'Stone',
+            email: 'avery@example.com',
+            company: 'Acme',
+            job_title: 'PM',
+            phone: '+1 555 0100',
+          } as any
+        }
         loadingProfile={false}
         lastEnhanced={new Date()}
         debugInfo={[
@@ -176,36 +182,42 @@ export const PublicProfileData: StoryObj = {
   render: () => (
     <div className="p-4 bg-[var(--surface-default)]">
       <ProfileDataPanel
-        profileData={{
-          confidence: 86,
-          sources: ['linkedin', 'wikipedia'],
-          linkedin: {
-            name: 'Riley Chen',
-            headline: 'Engineering Manager @ Acme',
-            company: 'Acme',
-            location: 'Paris, FR',
-            imageUrl: '',
-            summary:
-              'Engineering leader with a focus on developer experience and platform reliability.',
-            experience: [
-              { title: 'EM', company: 'Acme', duration: '2022–Present' },
-              { title: 'Senior SWE', company: 'Globex', duration: '2019–2022' },
-              { title: 'SWE', company: 'Hooli', duration: '2016–2019' },
-            ],
-            education: [
-              { school: 'MIT', degree: 'MEng', field: 'CS' },
-              { school: 'MIT', degree: 'BSc', field: 'CS' },
-            ],
-          },
-          wikipedia: {
-            name: 'Riley Chen',
-            url: 'https://example.com',
-            occupation: 'Engineer',
-            birthDate: '1990-01-01',
-            nationality: 'French',
-            knownFor: ['OSS', 'DX'],
-          },
-        } as any}
+        profileData={
+          {
+            confidence: 86,
+            sources: ['linkedin', 'wikipedia'],
+            linkedin: {
+              name: 'Riley Chen',
+              headline: 'Engineering Manager @ Acme',
+              company: 'Acme',
+              location: 'Paris, FR',
+              imageUrl: '',
+              summary:
+                'Engineering leader with a focus on developer experience and platform reliability.',
+              experience: [
+                { title: 'EM', company: 'Acme', duration: '2022–Present' },
+                {
+                  title: 'Senior SWE',
+                  company: 'Globex',
+                  duration: '2019–2022',
+                },
+                { title: 'SWE', company: 'Hooli', duration: '2016–2019' },
+              ],
+              education: [
+                { school: 'MIT', degree: 'MEng', field: 'CS' },
+                { school: 'MIT', degree: 'BSc', field: 'CS' },
+              ],
+            },
+            wikipedia: {
+              name: 'Riley Chen',
+              url: 'https://example.com',
+              occupation: 'Engineer',
+              birthDate: '1990-01-01',
+              nationality: 'French',
+              knownFor: ['OSS', 'DX'],
+            },
+          } as any
+        }
         loadingProfile={false}
         profileError={null}
         contact={{ id: 'contact-1' } as any}

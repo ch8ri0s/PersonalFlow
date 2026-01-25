@@ -1,9 +1,9 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { cwd } from 'process';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 /**
  * Example E2E test for PersonalFlow CRM
@@ -13,7 +13,7 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
   test('should launch application and show main window', async () => {
     // Launch Electron app
     const electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.cjs')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',
@@ -32,20 +32,20 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
     let mainWindow;
     let attempts = 0;
     const maxAttempts = 10;
-    
+
     while (attempts < maxAttempts && !mainWindow) {
       const windows = electronApp.windows();
-      
+
       for (const window of windows) {
         try {
           const url = window.url();
           const title = await window.title();
-          
+
           // Skip DevTools windows
           if (url.includes('devtools://') || title === 'DevTools') {
             continue;
           }
-          
+
           // This should be our main app window
           mainWindow = window;
           break;
@@ -53,10 +53,10 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
           // Continue if window is not ready
         }
       }
-      
+
       if (!mainWindow) {
         // Wait and try again
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 1000));
         attempts++;
       }
     }
@@ -65,14 +65,14 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
       // Fallback to first window
       mainWindow = electronApp.firstWindow();
     }
-    
+
     if (!mainWindow) {
       throw new Error('Could not find any application window');
     }
-    
+
     // Wait for the window to load
     await mainWindow.waitForLoadState('domcontentloaded');
-    
+
     // Wait for React app to mount
     await mainWindow.waitForTimeout(2000);
 
@@ -93,12 +93,12 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
 
   test('should navigate to contacts page', async () => {
     const electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.cjs')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',
         TESTING: 'true',
-      }
+      },
     });
 
     const window = await electronApp.firstWindow();
@@ -113,7 +113,9 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
     await expect(contactsHeader).toBeVisible({ timeout: 5000 });
 
     // Check if contact table or list is present
-    const contactsList = window.locator('[data-testid="contacts-table"], [data-testid="contacts-list"]');
+    const contactsList = window.locator(
+      '[data-testid="contacts-table"], [data-testid="contacts-list"]'
+    );
     await expect(contactsList).toBeVisible();
 
     await electronApp.close();
@@ -121,12 +123,12 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
 
   test('should open add contact modal', async () => {
     const electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.cjs')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',
         TESTING: 'true',
-      }
+      },
     });
 
     const window = await electronApp.firstWindow();
@@ -134,22 +136,32 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
 
     // Navigate to contacts
     await window.locator('text=Contacts').click();
-    
+
     // Look for add contact button
-    const addButton = window.locator('button:has-text("Add Contact"), button:has-text("New Contact"), [data-testid="add-contact"]');
+    const addButton = window.locator(
+      'button:has-text("Add Contact"), button:has-text("New Contact"), [data-testid="add-contact"]'
+    );
     await expect(addButton).toBeVisible();
-    
+
     // Click add contact button
     await addButton.click();
 
     // Check if modal opened
-    const modal = window.locator('[role="dialog"], .modal, [data-testid="contact-modal"]');
+    const modal = window.locator(
+      '[role="dialog"], .modal, [data-testid="contact-modal"]'
+    );
     await expect(modal).toBeVisible({ timeout: 3000 });
 
     // Check for form fields
-    const firstNameField = window.locator('input[name="firstName"], input[placeholder*="First"], input[placeholder*="first"]');
-    const lastNameField = window.locator('input[name="lastName"], input[placeholder*="Last"], input[placeholder*="last"]');
-    const emailField = window.locator('input[name="email"], input[type="email"], input[placeholder*="email"]');
+    const firstNameField = window.locator(
+      'input[name="firstName"], input[placeholder*="First"], input[placeholder*="first"]'
+    );
+    const lastNameField = window.locator(
+      'input[name="lastName"], input[placeholder*="Last"], input[placeholder*="last"]'
+    );
+    const emailField = window.locator(
+      'input[name="email"], input[type="email"], input[placeholder*="email"]'
+    );
 
     await expect(firstNameField).toBeVisible();
     await expect(lastNameField).toBeVisible();
@@ -165,28 +177,28 @@ test.describe('PersonalFlow CRM - Basic Functionality', () => {
 test.describe('PersonalFlow CRM - Performance', () => {
   test('should start up within reasonable time', async () => {
     const startTime = Date.now();
-    
+
     const electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.cjs')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',
         TESTING: 'true',
-      }
+      },
     });
 
     const window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
-    
+
     // Wait for main UI to be ready
     await window.locator('[data-testid="sidebar"]').waitFor({ timeout: 10000 });
-    
+
     const endTime = Date.now();
     const startupTime = endTime - startTime;
 
     // App should start within 10 seconds
     expect(startupTime).toBeLessThan(10000);
-    
+
     console.log(`✅ App startup time: ${startupTime}ms`);
 
     await electronApp.close();

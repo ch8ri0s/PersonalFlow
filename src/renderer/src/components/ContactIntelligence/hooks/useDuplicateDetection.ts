@@ -1,5 +1,5 @@
 // @ts-nocheck
-/* eslint-disable max-lines-per-function, max-nested-callbacks, @typescript-eslint/no-unused-vars */
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { useState, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import type {
@@ -49,25 +49,45 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         source: 'contact_intelligence_panel',
       });
 
-      const result = await window.kg.invoke('kg:search:duplicates', {
-        entity_type: 'Contact',
-        threshold: 0.6,
+      // Use new duplicate detection endpoint
+      const result = await window.kg.duplicate.findAll({
+        entityType: 'Contact',
+        similarityThreshold: 0.6,
       });
 
       if (result.success && result.data) {
-        const duplicates = result.data.map((duplicate: any) => ({
-          id: duplicate.id,
-          name: duplicate.name,
-          email: duplicate.email,
-          company: duplicate.company,
-          confidence: duplicate.confidence,
-          conflictFields: duplicate.conflictFields || [],
-          mergePreview: duplicate.mergePreview || {
-            primaryContact: duplicate.primaryContact,
-            duplicateContact: duplicate.duplicateContact,
-            suggestedMerge: duplicate.suggestedMerge,
-          },
-        }));
+        // Transform duplicate groups to old format for compatibility
+        const duplicates =
+          result.data.duplicate_groups?.flatMap((group: any) => {
+            if (!group.members || group.members.length < 2) return [];
+
+            // Extract the representative and other members
+            const representative = group.members.find(
+              (m: any) => m.is_representative
+            );
+            const otherMembers = group.members.filter(
+              (m: any) => !m.is_representative
+            );
+
+            // Create duplicate entries for each non-representative member
+            return otherMembers.map((member: any) => ({
+              id: member.entity_id,
+              name:
+                member.entity?.properties?.first_name &&
+                member.entity?.properties?.last_name
+                  ? `${member.entity.properties.first_name} ${member.entity.properties.last_name}`
+                  : member.entity?.properties?.name || 'Unknown',
+              email: member.entity?.properties?.email || '',
+              company: member.entity?.properties?.company || '',
+              confidence: group.confidence_score,
+              conflictFields: Object.keys(member.field_scores || {}),
+              mergePreview: {
+                primaryContact: representative?.entity,
+                duplicateContact: member.entity,
+                suggestedMerge: representative?.entity,
+              },
+            }));
+          }) || [];
 
         setState((prev) => ({
           ...prev,
@@ -300,6 +320,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       mediumConfidence,
       lowConfidence,
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.duplicates]);
 
   /**

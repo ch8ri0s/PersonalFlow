@@ -36,6 +36,24 @@ vi.mock('react-i18next', () => ({
         'contacts.deleteConfirmation': `This will permanently delete ${params?.name || 'this contact'}. This action cannot be undone.`,
         'common.delete': 'Delete',
         'common.error': 'An error occurred',
+        // Column header translations
+        'contacts.person': 'Person',
+        'contacts.nameLast': 'Name › Last',
+        'contacts.nameFirst': 'Name › First',
+        'contacts.email': 'Email',
+        'contacts.phone': 'Phone',
+        'contacts.company': 'Company',
+        'common.actions': 'Actions',
+        // Search placeholder
+        'contacts.searchContacts': 'Search contacts...',
+        // Filter and selection translations
+        'contacts.tags': 'Tags',
+        'navigation.companies': 'Companies',
+        'contacts.clearFilters': 'Clear Filters',
+        'contacts.selected': 'selected',
+        'contacts.deleteSelected': 'Delete Selected',
+        'contacts.clearSelection': 'Clear Selection',
+        'contacts.areYouSureDeleteMultiple': `Are you sure you want to delete ${params?.count || 0} contact(s)?`,
       };
       return translations[key] || key;
     },

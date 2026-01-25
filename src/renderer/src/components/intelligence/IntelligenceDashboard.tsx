@@ -1,6 +1,27 @@
 import React, { useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, Tabs, TabsContent, TabsList, TabsTrigger, Button, Badge } from '../ui';
-import { Brain, Users, Network, Tags, TrendingUp, Lightbulb, Activity, Sparkles } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Button,
+  Badge,
+} from '../ui';
+import {
+  Brain,
+  Users,
+  Network,
+  Tags,
+  TrendingUp,
+  Lightbulb,
+  Activity,
+  Sparkles,
+} from 'lucide-react';
+import { logger } from '../../utils/logger';
 
 // Import all intelligence components
 import RelationshipMapComponent from './RelationshipMapComponent';
@@ -14,7 +35,7 @@ import NetworkHealthDashboard from './NetworkHealthDashboard';
 /**
  * Comprehensive Intelligence Dashboard that demonstrates the integration
  * of all PersonalFlow AI-powered relationship intelligence components.
- * 
+ *
  * This component serves as both a functional dashboard and a reference
  * implementation for how to integrate the various intelligence services.
  */
@@ -34,46 +55,63 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
   onActionTaken,
 }) => {
   const [selectedTab, setSelectedTab] = useState(defaultTab);
-  const [selectedContact, setSelectedContact] = useState<string | null>(contactId || null);
+  const [selectedContact, setSelectedContact] = useState<string | null>(
+    contactId || null
+  );
   const [showDeduplication, setShowDeduplication] = useState(false);
-  const [duplicateData, setDuplicateData] = useState<any>(null);
+  const [duplicateData] = useState<any>(null);
 
   // Handle contact selection from any component
-  const handleContactSelect = useCallback((contactId: string) => {
-    setSelectedContact(contactId);
-    if (onContactSelect) {
-      onContactSelect(contactId);
-    }
-  }, [onContactSelect]);
+  const handleContactSelect = useCallback(
+    (contactId: string) => {
+      setSelectedContact(contactId);
+      if (onContactSelect) {
+        onContactSelect(contactId);
+      }
+    },
+    [onContactSelect]
+  );
 
   // Handle recommendation actions
-  const handleRecommendationAction = useCallback((recommendationId: string, action: string) => {
-    if (onActionTaken) {
-      onActionTaken(`recommendation_${action}`, { recommendationId, action });
-    }
-  }, [onActionTaken]);
+  const handleRecommendationAction = useCallback(
+    (recommendationId: string, action: string) => {
+      if (onActionTaken) {
+        onActionTaken(`recommendation_${action}`, { recommendationId, action });
+      }
+    },
+    [onActionTaken]
+  );
 
   // Handle merge decisions from deduplication
-  const handleMergeDecision = useCallback((duplicateId: string, decision: any) => {
-    console.log('Merge decision:', duplicateId, decision);
-    if (onActionTaken) {
-      onActionTaken('merge_decision', { duplicateId, decision });
-    }
-  }, [onActionTaken]);
+  const handleMergeDecision = useCallback(
+    (duplicateId: string, decision: any) => {
+      logger.debug('Merge decision:', { duplicateId, decision });
+      if (onActionTaken) {
+        onActionTaken('merge_decision', { duplicateId, decision });
+      }
+    },
+    [onActionTaken]
+  );
 
   // Handle tag selection
-  const handleTagSelect = useCallback((tag: string, action: 'add' | 'remove') => {
-    if (onActionTaken) {
-      onActionTaken(`tag_${action}`, { tag, contactId: selectedContact });
-    }
-  }, [onActionTaken, selectedContact]);
+  const handleTagSelect = useCallback(
+    (tag: string, action: 'add' | 'remove') => {
+      if (onActionTaken) {
+        onActionTaken(`tag_${action}`, { tag, contactId: selectedContact });
+      }
+    },
+    [onActionTaken, selectedContact]
+  );
 
   // Handle dashboard actions
-  const handleDashboardAction = useCallback((action: string, context: any) => {
-    if (onActionTaken) {
-      onActionTaken(`dashboard_${action}`, context);
-    }
-  }, [onActionTaken]);
+  const handleDashboardAction = useCallback(
+    (action: string, context: any) => {
+      if (onActionTaken) {
+        onActionTaken(`dashboard_${action}`, context);
+      }
+    },
+    [onActionTaken]
+  );
 
   return (
     <div className={`space-y-6 ${className}`}>
@@ -93,7 +131,11 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
       </Card>
 
       {/* Main Intelligence Tabs */}
-      <Tabs value={selectedTab} onValueChange={setSelectedTab} className="w-full">
+      <Tabs
+        value={selectedTab}
+        onValueChange={setSelectedTab}
+        className="w-full"
+      >
         <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="overview" className="flex items-center gap-2">
             <Activity className="h-4 w-4" />
@@ -103,11 +145,17 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
             <Network className="h-4 w-4" />
             Network
           </TabsTrigger>
-          <TabsTrigger value="relationships" className="flex items-center gap-2">
+          <TabsTrigger
+            value="relationships"
+            className="flex items-center gap-2"
+          >
             <Users className="h-4 w-4" />
             Relationships
           </TabsTrigger>
-          <TabsTrigger value="recommendations" className="flex items-center gap-2">
+          <TabsTrigger
+            value="recommendations"
+            className="flex items-center gap-2"
+          >
             <Lightbulb className="h-4 w-4" />
             Insights
           </TabsTrigger>
@@ -132,7 +180,7 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
                   showDetails={true}
                   showComparison={true}
                   onScoreClick={(id, score) => {
-                    console.log('Influence score clicked:', id, score);
+                    logger.debug('Influence score clicked:', { id, score });
                     setSelectedTab('relationships');
                   }}
                 />
@@ -140,14 +188,16 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
             )}
 
             {/* Network Health Dashboard */}
-            <div className={selectedContact ? 'lg:col-span-2' : 'lg:col-span-3'}>
+            <div
+              className={selectedContact ? 'lg:col-span-2' : 'lg:col-span-3'}
+            >
               <NetworkHealthDashboard
                 timeframe="month"
                 showRecommendations={true}
                 showTrends={true}
                 onActionClick={handleDashboardAction}
                 onContactSegmentClick={(segment, filters) => {
-                  console.log('Segment clicked:', segment, filters);
+                  logger.debug('Segment clicked:', { segment, filters });
                   // Could filter contacts based on segment
                 }}
               />
@@ -203,7 +253,7 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
                 onContactSelect={handleContactSelect}
                 onRelationshipUpdate={() => {
                   // Refresh network data
-                  console.log('Network updated');
+                  logger.debug('Network updated');
                 }}
               />
             </div>
@@ -251,11 +301,11 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
                   contactId={selectedContact}
                   height={500}
                   onInteractionClick={(interaction) => {
-                    console.log('Interaction clicked:', interaction);
+                    logger.debug('Interaction clicked:', { interaction });
                     // Could show interaction details modal
                   }}
                   onTimelineUpdate={() => {
-                    console.log('Timeline updated');
+                    logger.debug('Timeline updated');
                   }}
                 />
               </div>
@@ -275,10 +325,11 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
                 <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                 <h3 className="text-lg font-medium mb-2">Select a Contact</h3>
                 <p className="text-muted-foreground">
-                  Choose a contact from the network view to see detailed relationship analysis.
+                  Choose a contact from the network view to see detailed
+                  relationship analysis.
                 </p>
-                <Button 
-                  onClick={() => setSelectedTab('network')} 
+                <Button
+                  onClick={() => setSelectedTab('network')}
                   className="mt-4"
                   variant="outline"
                 >
@@ -312,7 +363,8 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
               <CardContent>
                 <div className="space-y-4 text-center">
                   <div className="text-muted-foreground">
-                    More AI-powered insights and recommendations will appear here as they become available.
+                    More AI-powered insights and recommendations will appear
+                    here as they become available.
                   </div>
                   <Button variant="outline" size="sm">
                     Request Analysis
@@ -333,13 +385,16 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
             allowCustomTags={true}
             onTagSelect={handleTagSelect}
             onBulkApply={(tags) => {
-              console.log('Bulk apply tags:', tags);
+              logger.debug('Bulk apply tags:', { tags });
               if (onActionTaken) {
-                onActionTaken('bulk_tag_apply', { tags, contactId: selectedContact });
+                onActionTaken('bulk_tag_apply', {
+                  tags,
+                  contactId: selectedContact,
+                });
               }
             }}
             onCreateTag={(name, category) => {
-              console.log('Create tag:', name, category);
+              logger.debug('Create tag:', { name, category });
               if (onActionTaken) {
                 onActionTaken('create_tag', { name, category });
               }
@@ -355,7 +410,7 @@ export const IntelligenceDashboard: React.FC<IntelligenceDashboardProps> = ({
             showTrends={true}
             onActionClick={handleDashboardAction}
             onContactSegmentClick={(segment, filters) => {
-              console.log('Contact segment clicked:', segment, filters);
+              logger.debug('Contact segment clicked:', { segment, filters });
               // Could navigate to filtered contact list
             }}
           />

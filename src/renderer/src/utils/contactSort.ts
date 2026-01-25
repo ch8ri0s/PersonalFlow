@@ -7,7 +7,7 @@ import { logger } from './logger';
 export type SortDirection = 'asc' | 'desc';
 
 // Contact sort field
-export type ContactSortField = 
+export type ContactSortField =
   | 'name'
   | 'email'
   | 'company'
@@ -24,7 +24,7 @@ export interface SortState {
 // Default sort state
 export const DEFAULT_SORT: SortState = {
   field: 'updated_at',
-  direction: 'desc'
+  direction: 'desc',
 };
 
 // Local storage key for sort preference
@@ -37,12 +37,12 @@ export function getStoredSort(): SortState | null {
   try {
     const sortJson = localStorage.getItem(SORT_STORAGE_KEY);
     if (!sortJson) return null;
-    
+
     const sort = JSON.parse(sortJson);
     if (sort && sort.field && sort.direction) {
       return sort as SortState;
     }
-    
+
     return null;
   } catch (e) {
     logger.error('Error reading sort preferences', { error: e });
@@ -103,7 +103,7 @@ export function toggleSortDirection(direction: SortDirection): SortDirection {
 export function getSortLabel(sort: SortState): string {
   const fieldLabel = getSortFieldLabel(sort.field);
   const directionLabel = sort.direction === 'asc' ? 'ascending' : 'descending';
-  
+
   return `${fieldLabel} (${directionLabel})`;
 }
 
@@ -113,6 +113,6 @@ export function getSortLabel(sort: SortState): string {
 export function getSortDisplay(sort: SortState): string {
   const fieldLabel = getSortFieldLabel(sort.field);
   const directionIcon = getSortDirectionIcon(sort.direction);
-  
+
   return `${fieldLabel} ${directionIcon}`;
 }

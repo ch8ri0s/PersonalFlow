@@ -12,14 +12,14 @@ export class ContactDataTransformer {
     emails: Array<{ value: string; isPrimary?: boolean }> = []
   ): ContactEmail[] {
     return emails
-      .filter(e => e.value?.trim())
-      .map(e => ({
+      .filter((e) => e.value?.trim())
+      .map((e) => ({
         id: '',
         contact_id: '',
         email: e.value,
         type: 'personal' as const,
         is_primary: e.isPrimary || false,
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
       }));
   }
 
@@ -30,15 +30,15 @@ export class ContactDataTransformer {
     phones: Array<{ value: string; isPrimary?: boolean; type?: string }> = []
   ): ContactPhone[] {
     return phones
-      .filter(p => p.value?.trim())
-      .map(p => ({
+      .filter((p) => p.value?.trim())
+      .map((p) => ({
         id: '',
         contact_id: '',
         phone: p.value,
         type: (p.type as 'work' | 'mobile' | 'home' | 'other') || 'work',
         is_primary: p.isPrimary || false,
         is_whatsapp: false,
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
       }));
   }
 
@@ -59,7 +59,7 @@ export class ContactDataTransformer {
       jobTitle: informationData.jobTitle,
       notes: informationData.notes,
       emails: this.toContactEmails(informationData.emails),
-      phones: this.toContactPhones(informationData.phones)
+      phones: this.toContactPhones(informationData.phones),
     };
   }
 
@@ -80,7 +80,7 @@ export class ContactDataTransformer {
       job_title: informationData.jobTitle,
       notes: informationData.notes,
       emails: this.toContactEmails(informationData.emails),
-      phones: this.toContactPhones(informationData.phones)
+      phones: this.toContactPhones(informationData.phones),
     };
   }
 
@@ -91,11 +91,11 @@ export class ContactDataTransformer {
     emails: Array<{ value: string; isPrimary?: boolean }>
   ): Array<{ id: string; value: string; isPrimary: boolean }> {
     return emails
-      .filter(e => e.value?.trim())
+      .filter((e) => e.value?.trim())
       .map((email, index) => ({
         id: `email-${index}`,
         value: email.value,
-        isPrimary: index === 0 || email.isPrimary === true
+        isPrimary: index === 0 || email.isPrimary === true,
       }));
   }
 
@@ -106,12 +106,12 @@ export class ContactDataTransformer {
     phones: Array<{ value: string; isPrimary?: boolean; type?: string }>
   ): Array<{ id: string; value: string; isPrimary: boolean; type: string }> {
     return phones
-      .filter(p => p.value?.trim())
+      .filter((p) => p.value?.trim())
       .map((phone, index) => ({
         id: `phone-${index}`,
         value: phone.value,
         isPrimary: index === 0 || phone.isPrimary === true,
-        type: phone.type || 'work'
+        type: phone.type || 'work',
       }));
   }
 }

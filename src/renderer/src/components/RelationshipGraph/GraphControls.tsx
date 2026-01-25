@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '../../hooks';
 
 interface GraphControlsProps {
   onZoomIn: () => void;
@@ -19,6 +20,7 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
   showLabels,
   hasCenterNode,
 }) => {
+  const { tAccessibility } = useTranslation();
   const btn =
     'h-10 w-10 inline-flex items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-focus-ring hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]';
 
@@ -26,10 +28,10 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
     <div className="absolute top-3 right-3 z-10 flex items-center gap-1 select-none">
       <button
         type="button"
-        aria-label="Zoom in"
+        aria-label={tAccessibility('zoomIn')}
         className={btn}
         onClick={onZoomIn}
-        title="Zoom in"
+        title={tAccessibility('zoomIn')}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -54,10 +56,10 @@ y2="11"></line>
 
       <button
         type="button"
-        aria-label="Zoom out"
+        aria-label={tAccessibility('zoomOut')}
         className={btn}
         onClick={onZoomOut}
-        title="Zoom out"
+        title={tAccessibility('zoomOut')}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -81,10 +83,10 @@ y2="11"></line>
       {hasCenterNode && onCenterNode && (
         <button
           type="button"
-          aria-label="Center graph"
+          aria-label={tAccessibility('centerGraph')}
           className={btn}
           onClick={onCenterNode}
-          title="Center graph"
+          title={tAccessibility('centerGraph')}
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -134,10 +136,10 @@ y2="9"></line>
 
       <button
         type="button"
-        aria-label="Reset view"
+        aria-label={tAccessibility('resetView')}
         className={btn}
         onClick={onReset}
-        title="Reset view"
+        title={tAccessibility('resetView')}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

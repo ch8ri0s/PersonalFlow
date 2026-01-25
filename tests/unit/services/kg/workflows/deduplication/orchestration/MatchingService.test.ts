@@ -456,6 +456,84 @@ describe('MatchingService', () => {
     });
   });
 
+  describe('Edge Cases with Field Scores', () => {
+    it('should preserve field scores in match results', () => {
+      const contact1 = createNormalizedContact('contact-1', 'john@example.com');
+      const contact2 = createNormalizedContact('contact-2', 'john@example.com');
+
+      const comparisonWithFieldScores: ComparisonResult = {
+        pair: [contact1, contact2],
+        score: {
+          overall: 0.95,
+          components: {
+            email: 1.0,
+            firstName: 0.9,
+            lastName: 0.95,
+          },
+          fieldScores: {
+            email: 1.0,
+            firstName: 0.9,
+            lastName: 0.95,
+          },
+        },
+      };
+
+      const result = matchingService.matchPair(
+        comparisonWithFieldScores,
+        'Contact',
+        0.8
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data!.isDuplicate).toBe(true);
+      expect(result.data!.similarityScore).toBeDefined();
+      expect(result.data!.similarityScore?.fieldScores).toEqual({
+        email: 1.0,
+        firstName: 0.9,
+        lastName: 0.95,
+      });
+    });
+
+    it('should handle batch with field scores', () => {
+      const contact1 = createNormalizedContact('contact-1', 'john@example.com');
+      const contact2 = createNormalizedContact('contact-2', 'john@example.com');
+      const contact3 = createNormalizedContact('contact-3', 'jane@different.com');
+
+      const comparisonsWithFieldScores: ComparisonResult[] = [
+        {
+          pair: [contact1, contact2],
+          score: {
+            overall: 0.95,
+            fieldScores: {
+              email: 1.0,
+              firstName: 0.9,
+            },
+          },
+        },
+        {
+          pair: [contact2, contact3],
+          score: {
+            overall: 0.2,
+            fieldScores: {
+              email: 0.0,
+              firstName: 0.4,
+            },
+          },
+        },
+      ];
+
+      const result = matchingService.batchMatch(
+        comparisonsWithFieldScores,
+        'Contact',
+        0.8
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data!.length).toBe(2);
+      expect(result.data![0].similarityScore?.fieldScores).toBeDefined();
+    });
+  });
+
   describe('Match Statistics', () => {
     it('should include match statistics in result metadata', () => {
       const contact1 = createNormalizedContact('contact-1', 'john@example.com');

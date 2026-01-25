@@ -20,15 +20,25 @@ import AIAssistantPanel from '../AIAssistantPanel';
 
 // Mock all child components to avoid complex rendering issues
 vi.mock('../../ContactIntelligence/ContactIntelligencePanel', () => ({
-  default: () => <div data-testid="contact-intelligence-panel">Mock Contact Intelligence</div>,
+  default: () => (
+    <div data-testid="contact-intelligence-panel">
+      Mock Contact Intelligence
+    </div>
+  ),
 }));
 
 vi.mock('../panels/CompanyIntelligencePanel', () => ({
-  default: () => <div data-testid="company-intelligence-panel">Mock Company Intelligence</div>,
+  default: () => (
+    <div data-testid="company-intelligence-panel">
+      Mock Company Intelligence
+    </div>
+  ),
 }));
 
 vi.mock('../panels/ReportInsightsPanel', () => ({
-  default: () => <div data-testid="report-insights-panel">Mock Report Insights</div>,
+  default: () => (
+    <div data-testid="report-insights-panel">Mock Report Insights</div>
+  ),
 }));
 
 vi.mock('../components/AIContextualChat', () => ({
@@ -36,7 +46,9 @@ vi.mock('../components/AIContextualChat', () => ({
 }));
 
 vi.mock('../components/AIProcessingDashboard', () => ({
-  default: () => <div data-testid="ai-processing-dashboard">Mock AI Processing</div>,
+  default: () => (
+    <div data-testid="ai-processing-dashboard">Mock AI Processing</div>
+  ),
 }));
 
 vi.mock('../ui/AIContextBar', () => ({
@@ -44,7 +56,11 @@ vi.mock('../ui/AIContextBar', () => ({
 }));
 
 vi.mock('../ui/ResizeHandle', () => ({
-  default: ({ onResize }: any) => <div data-testid="resize-handle" onClick={() => onResize(450)}>Resize</div>,
+  default: ({ onResize }: any) => (
+    <div data-testid="resize-handle" onClick={() => onResize(450)}>
+      Resize
+    </div>
+  ),
 }));
 
 // Mock logger
@@ -114,9 +130,18 @@ describe('AIAssistantPanel - Issue #3: API Usage', () => {
 
       const { container } = renderPanel();
 
+      // First wait for settings.get to be called
+      await waitFor(() => {
+        expect(mockSettingsGet).toHaveBeenCalledWith('aiAssistantPanelWidth');
+      });
+
+      // Then wait for the state to update and re-render
       await waitFor(() => {
         const panel = container.querySelector('[class*="fixed"]');
-        expect(panel).toHaveStyle({ width: '500px' });
+        expect(panel).toHaveAttribute(
+          'style',
+          expect.stringContaining('width: 500px')
+        );
       });
     });
 
@@ -129,22 +154,34 @@ describe('AIAssistantPanel - Issue #3: API Usage', () => {
       const { container } = renderPanel();
 
       await waitFor(() => {
-        // Should use default width (384px)
-        const panel = container.querySelector('[class*="fixed"]');
-        expect(panel).toHaveStyle({ width: '384px' });
+        expect(mockSettingsGet).toHaveBeenCalled();
       });
+
+      // Should use default width (384px) - check immediately since no async update expected
+      const panel = container.querySelector('[class*="fixed"]');
+      expect(panel).toHaveAttribute(
+        'style',
+        expect.stringContaining('width: 384px')
+      );
     });
 
     it('should handle settings.get error gracefully', async () => {
-      mockSettingsGet.mockRejectedValue(new Error('Settings service unavailable'));
+      mockSettingsGet.mockRejectedValue(
+        new Error('Settings service unavailable')
+      );
 
       const { container } = renderPanel();
 
       await waitFor(() => {
-        // Should use default width and not crash
-        const panel = container.querySelector('[class*="fixed"]');
-        expect(panel).toHaveStyle({ width: '384px' });
+        expect(mockSettingsGet).toHaveBeenCalled();
       });
+
+      // Should use default width and not crash
+      const panel = container.querySelector('[class*="fixed"]');
+      expect(panel).toHaveAttribute(
+        'style',
+        expect.stringContaining('width: 384px')
+      );
     });
   });
 

@@ -163,27 +163,30 @@ describe('Relation IPC Handlers', () => {
         },
       };
 
-      mockServices.kgRelationshipService!.createRelation = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.createRelation = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:create');
       const result = await handler.handler({
         from_entity_id: 'entity-1',
         to_entity_id: 'entity-2',
-        type: 'has_email',
+        relation_type: 'has_email',
         properties: { is_primary: true },
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.createRelation).toHaveBeenCalledWith(
-        'entity-1',
-        'entity-2',
-        'has_email',
-        { is_primary: true }
-      );
+      // Handler calls service with positional arguments
+      expect(
+        mockServices.kgRelationshipService!.createRelation
+      ).toHaveBeenCalledWith('entity-1', 'entity-2', 'has_email', {
+        is_primary: true,
+      });
     });
 
     it('should throw error when service not available', async () => {
-      const handlerWithoutService = registeredHandlers.get('kg:relation:create');
+      const handlerWithoutService =
+        registeredHandlers.get('kg:relation:create');
       const servicesWithoutRelation = {} as Services;
 
       factory = {
@@ -216,7 +219,9 @@ describe('Relation IPC Handlers', () => {
         },
       };
 
-      mockServices.kgRelationshipService!.createRelation = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.createRelation = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:create');
       const result = await handler.handler({
@@ -249,7 +254,9 @@ describe('Relation IPC Handlers', () => {
         ],
       };
 
-      mockServices.kgRelationshipService!.getRelations = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.getRelations = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:get');
       const result = await handler.handler({
@@ -257,11 +264,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.getRelations).toHaveBeenCalledWith(
-        'entity-1',
-        undefined,
-        undefined
-      );
+      expect(
+        mockServices.kgRelationshipService!.getRelations
+      ).toHaveBeenCalledWith('entity-1', undefined, undefined);
     });
 
     it('should get relations with type filter', async () => {
@@ -277,20 +282,20 @@ describe('Relation IPC Handlers', () => {
         ],
       };
 
-      mockServices.kgRelationshipService!.getRelations = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.getRelations = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:get');
       const result = await handler.handler({
         from_entity_id: 'entity-1',
-        type: 'has_email',
+        relation_type: 'has_email',
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.getRelations).toHaveBeenCalledWith(
-        'entity-1',
-        undefined,
-        'has_email'
-      );
+      expect(
+        mockServices.kgRelationshipService!.getRelations
+      ).toHaveBeenCalledWith('entity-1', undefined, 'has_email');
     });
 
     it('should get relations between two specific entities', async () => {
@@ -306,7 +311,9 @@ describe('Relation IPC Handlers', () => {
         ],
       };
 
-      mockServices.kgRelationshipService!.getRelations = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.getRelations = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:get');
       const result = await handler.handler({
@@ -315,11 +322,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.getRelations).toHaveBeenCalledWith(
-        'entity-1',
-        'entity-2',
-        undefined
-      );
+      expect(
+        mockServices.kgRelationshipService!.getRelations
+      ).toHaveBeenCalledWith('entity-1', 'entity-2', undefined);
     });
   });
 
@@ -327,19 +332,25 @@ describe('Relation IPC Handlers', () => {
     it('should delete relation by id', async () => {
       const mockResult = { success: true, data: true };
 
-      mockServices.kgRelationshipService!.deleteRelation = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.deleteRelation = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:delete');
       const result = await handler.handler({ id: 'rel-123' });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.deleteRelation).toHaveBeenCalledWith('rel-123');
+      expect(
+        mockServices.kgRelationshipService!.deleteRelation
+      ).toHaveBeenCalledWith('rel-123');
     });
 
     it('should handle deletion of non-existent relation', async () => {
       const mockResult = { success: false, error: 'Relation not found' };
 
-      mockServices.kgRelationshipService!.deleteRelation = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.deleteRelation = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:delete');
       const result = await handler.handler({ id: 'non-existent' });
@@ -358,13 +369,23 @@ describe('Relation IPC Handlers', () => {
             ['entity-1', 'entity-3', 'entity-4'],
           ],
           relations: [
-            { id: 'rel-1', from_entity_id: 'entity-1', to_entity_id: 'entity-2' },
-            { id: 'rel-2', from_entity_id: 'entity-1', to_entity_id: 'entity-3' },
+            {
+              id: 'rel-1',
+              from_entity_id: 'entity-1',
+              to_entity_id: 'entity-2',
+            },
+            {
+              id: 'rel-2',
+              from_entity_id: 'entity-1',
+              to_entity_id: 'entity-3',
+            },
           ],
         },
       };
 
-      mockServices.kgRelationshipService!.traverseRelations = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.traverseRelations = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:traverse');
       const result = await handler.handler({
@@ -373,12 +394,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.traverseRelations).toHaveBeenCalledWith(
-        'entity-1',
-        2,
-        undefined,
-        undefined
-      );
+      expect(
+        mockServices.kgRelationshipService!.traverseRelations
+      ).toHaveBeenCalledWith('entity-1', 2, undefined, undefined);
     });
 
     it('should traverse with relation type filter', async () => {
@@ -390,7 +408,9 @@ describe('Relation IPC Handlers', () => {
         },
       };
 
-      mockServices.kgRelationshipService!.traverseRelations = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.traverseRelations = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:traverse');
       const result = await handler.handler({
@@ -400,12 +420,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.traverseRelations).toHaveBeenCalledWith(
-        'entity-1',
-        1,
-        'has_email',
-        undefined
-      );
+      expect(
+        mockServices.kgRelationshipService!.traverseRelations
+      ).toHaveBeenCalledWith('entity-1', 1, 'has_email', undefined);
     });
 
     it('should traverse with direction filter', async () => {
@@ -417,7 +434,9 @@ describe('Relation IPC Handlers', () => {
         },
       };
 
-      mockServices.kgRelationshipService!.traverseRelations = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.traverseRelations = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:traverse');
       const result = await handler.handler({
@@ -427,12 +446,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.traverseRelations).toHaveBeenCalledWith(
-        'entity-1',
-        2,
-        undefined,
-        'outgoing'
-      );
+      expect(
+        mockServices.kgRelationshipService!.traverseRelations
+      ).toHaveBeenCalledWith('entity-1', 2, undefined, 'outgoing');
     });
   });
 
@@ -447,13 +463,23 @@ describe('Relation IPC Handlers', () => {
             { id: 'entity-3', type: 'Phone', name: '+1234567890' },
           ],
           relations: [
-            { id: 'rel-1', from_entity_id: 'entity-1', to_entity_id: 'entity-2' },
-            { id: 'rel-2', from_entity_id: 'entity-1', to_entity_id: 'entity-3' },
+            {
+              id: 'rel-1',
+              from_entity_id: 'entity-1',
+              to_entity_id: 'entity-2',
+            },
+            {
+              id: 'rel-2',
+              from_entity_id: 'entity-1',
+              to_entity_id: 'entity-3',
+            },
           ],
         },
       };
 
-      mockServices.kgRelationshipService!.getEntityNetwork = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.getEntityNetwork = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:network');
       const result = await handler.handler({
@@ -462,10 +488,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.getEntityNetwork).toHaveBeenCalledWith(
-        'entity-1',
-        1
-      );
+      expect(
+        mockServices.kgRelationshipService!.getEntityNetwork
+      ).toHaveBeenCalledWith('entity-1', 1);
     });
 
     it('should get network with default depth', async () => {
@@ -478,7 +503,9 @@ describe('Relation IPC Handlers', () => {
         },
       };
 
-      mockServices.kgRelationshipService!.getEntityNetwork = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.getEntityNetwork = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:network');
       const result = await handler.handler({
@@ -486,10 +513,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.getEntityNetwork).toHaveBeenCalledWith(
-        'entity-1',
-        undefined
-      );
+      expect(
+        mockServices.kgRelationshipService!.getEntityNetwork
+      ).toHaveBeenCalledWith('entity-1', undefined);
     });
 
     it('should get deep network', async () => {
@@ -503,14 +529,28 @@ describe('Relation IPC Handlers', () => {
             { id: 'entity-4', type: 'Contact' },
           ],
           relations: [
-            { id: 'rel-1', from_entity_id: 'entity-1', to_entity_id: 'entity-2' },
-            { id: 'rel-2', from_entity_id: 'entity-2', to_entity_id: 'entity-3' },
-            { id: 'rel-3', from_entity_id: 'entity-3', to_entity_id: 'entity-4' },
+            {
+              id: 'rel-1',
+              from_entity_id: 'entity-1',
+              to_entity_id: 'entity-2',
+            },
+            {
+              id: 'rel-2',
+              from_entity_id: 'entity-2',
+              to_entity_id: 'entity-3',
+            },
+            {
+              id: 'rel-3',
+              from_entity_id: 'entity-3',
+              to_entity_id: 'entity-4',
+            },
           ],
         },
       };
 
-      mockServices.kgRelationshipService!.getEntityNetwork = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgRelationshipService!.getEntityNetwork = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:relation:network');
       const result = await handler.handler({
@@ -519,10 +559,9 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgRelationshipService!.getEntityNetwork).toHaveBeenCalledWith(
-        'entity-1',
-        3
-      );
+      expect(
+        mockServices.kgRelationshipService!.getEntityNetwork
+      ).toHaveBeenCalledWith('entity-1', 3);
     });
   });
 
@@ -564,7 +603,9 @@ describe('Relation IPC Handlers', () => {
 
       const handler = registeredHandlers.get('kg:relation:delete');
 
-      await expect(handler.handler({ id: 'rel-123' })).rejects.toThrow('Delete failed');
+      await expect(handler.handler({ id: 'rel-123' })).rejects.toThrow(
+        'Delete failed'
+      );
     });
 
     it('should handle service errors in traverse', async () => {

@@ -5,21 +5,39 @@
  * Feature: 001-csv-bulk-import (T033-T036)
  */
 
+ 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { ArrowLeft, FileText, Settings, CheckCircle, Upload, Sliders, History } from 'lucide-react';
+import {
+  ArrowLeft,
+  FileText,
+  Settings,
+  CheckCircle,
+  Upload,
+  Sliders,
+  History,
+} from 'lucide-react';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { Button } from '../ui';
 import { logger } from '../utils/logger';
 import { CSVUploadZone } from '../components/BulkImport/CSVUploadZone';
 import { ColumnMappingInterface } from '../components/BulkImport/ColumnMappingInterface';
 import { ValidationResults } from '../components/BulkImport/ValidationResults';
-import { ImportOptionsPanel, ImportOptions } from '../components/BulkImport/ImportOptionsPanel';
+import {
+  ImportOptionsPanel,
+  ImportOptions,
+} from '../components/BulkImport/ImportOptionsPanel';
 import { ImportExecution } from '../components/BulkImport/ImportExecution';
 import { ImportHistory } from '../components/BulkImport/ImportHistory';
 
-type ImportStep = 'upload' | 'mapping' | 'validation' | 'options' | 'execution' | 'complete';
+type ImportStep =
+  | 'upload'
+  | 'mapping'
+  | 'validation'
+  | 'options'
+  | 'execution'
+  | 'complete';
 
 interface ImportSession {
   sessionId: string;
@@ -71,8 +89,11 @@ const ImportContacts: React.FC = () => {
   const [currentStep, setCurrentStep] = useState<ImportStep>('upload');
   const [session, setSession] = useState<ImportSession | null>(null);
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
-  const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
-  const [importOptions, setImportOptions] = useState<ImportOptions | null>(null);
+  const [validationResult, setValidationResult] =
+    useState<ValidationResult | null>(null);
+  const [importOptions, setImportOptions] = useState<ImportOptions | null>(
+    null
+  );
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
@@ -99,7 +120,8 @@ const ImportContacts: React.FC = () => {
 
       // Extract CSV columns from preview
       const previewRows = result.data.parse_result.preview_rows;
-      const csvColumns = previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
+      const csvColumns =
+        previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
 
       // Set session data
       setSession({
@@ -122,7 +144,9 @@ const ImportContacts: React.FC = () => {
     }
   };
 
-  const handleMappingsConfigured = async (configuredMappings: ColumnMapping[]) => {
+  const handleMappingsConfigured = async (
+    configuredMappings: ColumnMapping[]
+  ) => {
     // Save mappings to session
     setMappings(configuredMappings);
 
@@ -140,7 +164,10 @@ const ImportContacts: React.FC = () => {
       // Move to validation step
       setCurrentStep('validation');
     } catch (error) {
-      logger.error('Mapping configuration failed', error as Record<string, any>);
+      logger.error(
+        'Mapping configuration failed',
+        error as Record<string, any>
+      );
       toast.error(`Failed to save mappings: ${(error as Error).message}`);
     }
   };
@@ -192,8 +219,13 @@ const ImportContacts: React.FC = () => {
 
       toast.success('Error report downloaded successfully!');
     } catch (error) {
-      logger.error('Error report download failed', error as Record<string, any>);
-      toast.error(`Failed to download error report: ${(error as Error).message}`);
+      logger.error(
+        'Error report download failed',
+        error as Record<string, any>
+      );
+      toast.error(
+        `Failed to download error report: ${(error as Error).message}`
+      );
     }
   };
 
@@ -235,7 +267,10 @@ const ImportContacts: React.FC = () => {
   }
 
   return (
-    <div className="container mx-auto px-4 pb-8">
+    <div
+      className="container mx-auto px-4 pb-8"
+      data-testid="page-import-contacts"
+    >
       {/* Header */}
       <PageHeader
         title="Import Contacts from CSV"
@@ -246,6 +281,7 @@ const ImportContacts: React.FC = () => {
               variant="outline"
               size="sm"
               onClick={() => navigate('/contacts')}
+              data-testid="page-import-contacts-back-button"
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back to Contacts
@@ -254,17 +290,25 @@ const ImportContacts: React.FC = () => {
               variant="outline"
               size="sm"
               onClick={() => setShowHistory(true)}
+              data-testid="page-import-contacts-history-button"
             >
               <History className="w-4 h-4 mr-2" />
               View History
             </Button>
           </div>
         }
+        data-testid="page-import-contacts-header"
       />
 
       {/* Progress Steps */}
-      <div className="mt-6 space-y-6">
-        <div className="rounded-lg border bg-card p-6">
+      <div
+        className="mt-6 space-y-6"
+        data-testid="page-import-contacts-content"
+      >
+        <div
+          className="rounded-lg border bg-card p-6"
+          data-testid="page-import-contacts-steps-container"
+        >
           <div className="flex items-center justify-between">
             {steps.map((step, index) => {
               const Icon = step.icon;
@@ -295,9 +339,7 @@ const ImportContacts: React.FC = () => {
                     <div>
                       <p
                         className={`text-sm font-medium ${
-                          isActive
-                            ? 'text-foreground'
-                            : 'text-muted-foreground'
+                          isActive ? 'text-foreground' : 'text-muted-foreground'
                         }`}
                       >
                         {step.label}
@@ -308,9 +350,7 @@ const ImportContacts: React.FC = () => {
                   {index < steps.length - 1 && (
                     <div
                       className={`flex-1 h-0.5 mx-4 ${
-                        index < currentStepIndex
-                          ? 'bg-green-500'
-                          : 'bg-border'
+                        index < currentStepIndex ? 'bg-green-500' : 'bg-border'
                       }`}
                     />
                   )}

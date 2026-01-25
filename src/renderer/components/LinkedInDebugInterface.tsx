@@ -1,4 +1,5 @@
 // src/renderer/components/LinkedInDebugInterface.tsx
+/* eslint-disable max-lines-per-function, max-lines, complexity */
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   Camera,
@@ -9,7 +10,7 @@ import {
   AlertCircle,
   Eye,
 } from 'lucide-react';
-import { logger } from '../../utils/logger';
+import { logger } from '../src/utils/logger';
 
 interface ProfileCandidate {
   profileUrl: string;
@@ -112,10 +113,10 @@ export const LinkedInDebugInterface: React.FC = () => {
       }
 
       // Start enhanced scraping
-      const result = await window.kg?.invoke(
-        'linkedin:scrapeProfileEnhanced',
-        { query, options }
-      );
+      const result = await window.kg?.invoke('linkedin:scrapeProfileEnhanced', {
+        query,
+        options,
+      });
 
       if (result?.success) {
         setScrapingResults(result.data);
@@ -189,10 +190,9 @@ export const LinkedInDebugInterface: React.FC = () => {
     if (!debugSession) return;
 
     try {
-      const result = await window.kg?.invoke(
-        'linkedin:endDebugSession',
-        { sessionId: debugSession.sessionId }
-      );
+      const result = await window.kg?.invoke('linkedin:endDebugSession', {
+        sessionId: debugSession.sessionId,
+      });
 
       if (result?.success) {
         setDebugSession(null);

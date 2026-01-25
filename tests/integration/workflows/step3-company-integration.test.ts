@@ -12,11 +12,26 @@
  * - Error handling and edge cases
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import {
+  vi,
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
-import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../src/services/kg/SearchService';
+import {
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+} from '../../helpers/facade-factory';
+import type { EntityServiceFacade } from '../../../src/services/kg/EntityServiceFacade';
+import type { RelationshipServiceFacade } from '../../../src/services/kg/RelationshipServiceFacade';
+import type { SearchServiceFacade } from '../../../src/services/kg/SearchServiceFacade';
 import {
   extractCompanyFromEmailDomain,
   extractCompanyFromJobTitle,
@@ -28,10 +43,9 @@ import { KG_SCHEMA } from '../../setup/testSchema';
 
 describe('Step 3: Company Search Integration', () => {
   let db: Database.Database;
-  let dbService: any;
-  let entityService: EntityService;
-  let relationshipService: RelationshipService;
-  let searchService: SearchService;
+  let entityService: EntityServiceFacade;
+  let relationshipService: RelationshipServiceFacade;
+  let searchService: SearchServiceFacade;
 
   beforeAll(async () => {
     // Use in-memory SQLite database for fast, isolated tests
@@ -42,18 +56,10 @@ describe('Step 3: Company Search Integration', () => {
     // Apply Knowledge Graph schema
     db.exec(KG_SCHEMA);
 
-    // Create database service wrapper
-    dbService = {
-      db,
-      isConnected: () => true,
-      initialize: async () => {},
-      shutdown: async () => {},
-    };
-
-    // Initialize services
-    entityService = new EntityService(dbService);
-    relationshipService = new RelationshipService(dbService);
-    searchService = new SearchService(dbService);
+    // Initialize services using facade factory
+    entityService = createEntityServiceFacade(db);
+    relationshipService = createRelationshipServiceFacade(db);
+    searchService = createSearchServiceFacade(db);
 
     // Initialize services (required for some to work properly)
     await entityService.initialize();
@@ -80,7 +86,7 @@ describe('Step 3: Company Search Integration', () => {
         data: {
           name: 'Google Inc',
           domain: 'google.com',
-          employee_count: 150000
+          employee_count: 150000,
         },
       });
 
@@ -89,7 +95,7 @@ describe('Step 3: Company Search Integration', () => {
         data: {
           name: 'Microsoft Corporation',
           domain: 'microsoft.com',
-          employee_count: 200000
+          employee_count: 200000,
         },
       });
 
@@ -229,7 +235,8 @@ describe('Step 3: Company Search Integration', () => {
 
     it('should extract multiple companies from bio text', () => {
       // TEST: Multiple companies in text
-      const bio = 'Former Google employee, now at Netflix, previously worked at Microsoft';
+      const bio =
+        'Former Google employee, now at Netflix, previously worked at Microsoft';
       const companies = extractCompaniesFromText(bio);
 
       expect(companies).toContain('Google');
@@ -247,13 +254,19 @@ describe('Step 3: Company Search Integration', () => {
 
     it('should calculate company name similarity', () => {
       // TEST: Exact match after normalization
-      expect(calculateCompanySimilarity('Google Inc', 'Google')).toBeGreaterThan(0.9);
+      expect(
+        calculateCompanySimilarity('Google Inc', 'Google')
+      ).toBeGreaterThan(0.9);
 
       // TEST: Substring match
-      expect(calculateCompanySimilarity('Google', 'Google LLC')).toBeGreaterThan(0.7);
+      expect(
+        calculateCompanySimilarity('Google', 'Google LLC')
+      ).toBeGreaterThan(0.7);
 
       // TEST: Different names
-      expect(calculateCompanySimilarity('Google', 'Microsoft')).toBeLessThan(0.5);
+      expect(calculateCompanySimilarity('Google', 'Microsoft')).toBeLessThan(
+        0.5
+      );
     });
   });
 
@@ -273,7 +286,9 @@ describe('Step 3: Company Search Integration', () => {
       });
 
       const beforeCompanyCount = db
-        .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+        .prepare(
+          'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+        )
         .get('Company') as { count: number };
 
       // Step 3: Create contact entity
@@ -300,30 +315,32 @@ describe('Step 3: Company Search Integration', () => {
       expect(companyResult.success).toBe(true);
 
       // Step 5: Create works_at relation
-      const relationResult = await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        { detection_method: 'email_domain', confidence: 0.85 }
-      );
+      const relationResult = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+        properties: { detection_method: 'email_domain', confidence: 0.85 },
+      });
 
       expect(relationResult.success).toBe(true);
 
       // VERIFY: Database state
       const afterCompanyCount = db
-        .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+        .prepare(
+          'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+        )
         .get('Company') as { count: number };
 
       expect(afterCompanyCount.count).toBe(beforeCompanyCount.count + 1);
 
       // VERIFY: Relation exists
-      const relations = await relationshipService.getRelationsFromEntity(
+      const relations = await relationshipService.getEntityRelations(
         contactResult.data!.id
       );
 
       expect(relations.success).toBe(true);
       expect(relations.data!.length).toBe(1);
-      expect(relations.data![0].type).toBe('works_at');
+      expect(relations.data![0].relation_type).toBe('works_at');
     });
 
     it('should create contact with existing company (no duplicate)', async () => {
@@ -340,7 +357,9 @@ describe('Step 3: Company Search Integration', () => {
       expect(existingCompany.success).toBe(true);
 
       const beforeCompanyCount = db
-        .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+        .prepare(
+          'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+        )
         .get('Company') as { count: number };
 
       // SCENARIO: User creates contact with Google email
@@ -374,18 +393,19 @@ describe('Step 3: Company Search Integration', () => {
       expect(contactResult.success).toBe(true);
 
       // Step 4: Link to existing company
-      const relationResult = await relationshipService.createRelation(
-        contactResult.data!.id,
-        matchedCompany.id,
-        'works_at',
-        {}
-      );
+      const relationResult = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: matchedCompany.id,
+        type: 'works_at',
+      });
 
       expect(relationResult.success).toBe(true);
 
       // VERIFY: No new company created (count unchanged)
       const afterCompanyCount = db
-        .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+        .prepare(
+          'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+        )
         .get('Company') as { count: number };
 
       expect(afterCompanyCount.count).toBe(beforeCompanyCount.count);
@@ -395,7 +415,9 @@ describe('Step 3: Company Search Integration', () => {
       // SCENARIO: User chooses to skip company selection
 
       const beforeCompanyCount = db
-        .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+        .prepare(
+          'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+        )
         .get('Company') as { count: number };
 
       // Step 1: Create contact without company
@@ -411,17 +433,21 @@ describe('Step 3: Company Search Integration', () => {
       expect(contactResult.success).toBe(true);
 
       // Step 2: Verify no company relation
-      const relations = await relationshipService.getRelationsFromEntity(
+      const relations = await relationshipService.getEntityRelations(
         contactResult.data!.id
       );
 
       expect(relations.success).toBe(true);
-      const worksAtRelations = relations.data!.filter((r) => r.type === 'works_at');
+      const worksAtRelations = relations.data!.filter(
+        (r) => r.relation_type === 'works_at'
+      );
       expect(worksAtRelations.length).toBe(0);
 
       // VERIFY: No new company created
       const afterCompanyCount = db
-        .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+        .prepare(
+          'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+        )
         .get('Company') as { count: number };
 
       expect(afterCompanyCount.count).toBe(beforeCompanyCount.count);
@@ -463,17 +489,19 @@ describe('Step 3: Company Search Integration', () => {
       expect(companyResult.data!.name).toBe(customCompanyName);
 
       // Step 4: Link contact to company
-      const relationResult = await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        { detection_method: 'manual' }
-      );
+      const relationResult = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+        properties: { detection_method: 'manual' },
+      });
 
       expect(relationResult.success).toBe(true);
 
       // VERIFY: Company exists with exact name
-      const verifyCompany = await entityService.getEntity(companyResult.data!.id);
+      const verifyCompany = await entityService.getEntity(
+        companyResult.data!.id
+      );
       expect(verifyCompany.success).toBe(true);
       expect(verifyCompany.data!.name).toBe(customCompanyName);
     });
@@ -500,12 +528,12 @@ describe('Step 3: Company Search Integration', () => {
         department: 'Engineering',
       };
 
-      const relationResult = await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        employmentDetails
-      );
+      const relationResult = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+        properties: employmentDetails,
+      });
 
       expect(relationResult.success).toBe(true);
 
@@ -536,12 +564,12 @@ describe('Step 3: Company Search Integration', () => {
         is_current: false,
       };
 
-      const relationResult = await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        pastEmployment
-      );
+      const relationResult = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+        properties: pastEmployment,
+      });
 
       expect(relationResult.success).toBe(true);
       expect(relationResult.data!.properties.end_date).toBe('2022-12-31');
@@ -565,30 +593,42 @@ describe('Step 3: Company Search Integration', () => {
       });
 
       // Create two concurrent employments
-      await relationshipService.createRelation(
-        contactResult.data!.id,
-        company1.data!.id,
-        'works_at',
-        { job_title: 'Consultant', is_current: true, is_primary: true }
-      );
+      await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: company1.data!.id,
+        type: 'works_at',
+        properties: {
+          job_title: 'Consultant',
+          is_current: true,
+          is_primary: true,
+        },
+      });
 
-      await relationshipService.createRelation(
-        contactResult.data!.id,
-        company2.data!.id,
-        'works_at',
-        { job_title: 'Part-time Advisor', is_current: true, is_primary: false }
-      );
+      await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: company2.data!.id,
+        type: 'works_at',
+        properties: {
+          job_title: 'Part-time Advisor',
+          is_current: true,
+          is_primary: false,
+        },
+      });
 
       // VERIFY: Both relations exist
-      const relations = await relationshipService.getRelationsFromEntity(
+      const relations = await relationshipService.getEntityRelations(
         contactResult.data!.id
       );
 
-      const worksAtRelations = relations.data!.filter((r) => r.type === 'works_at');
+      const worksAtRelations = relations.data!.filter(
+        (r) => r.relation_type === 'works_at'
+      );
       expect(worksAtRelations.length).toBe(2);
 
       // VERIFY: Only one primary employment
-      const primaryEmployments = worksAtRelations.filter((r) => r.properties.is_primary);
+      const primaryEmployments = worksAtRelations.filter(
+        (r) => r.properties.is_primary
+      );
       expect(primaryEmployments.length).toBe(1);
     });
   });
@@ -620,14 +660,7 @@ describe('Step 3: Company Search Integration', () => {
       const tempDb = new Database(':memory:');
       tempDb.close();
 
-      const tempService = {
-        db: tempDb,
-        isConnected: () => true,
-        initialize: async () => {},
-        shutdown: async () => {},
-      };
-
-      const failingEntityService = new EntityService(tempService);
+      const failingEntityService = createEntityServiceFacade(tempDb);
 
       // ACTION: Try to create company with closed database
       const result = await failingEntityService.createEntity({
@@ -647,9 +680,9 @@ describe('Step 3: Company Search Integration', () => {
         data: {}, // Empty data
       });
 
-      // Should handle gracefully (name can be empty in KG)
-      // The entity service allows this, but validation happens at higher levels
-      expect(result.success).toBe(true);
+      // EntityValidationService in the facade rejects Company with no name
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
     });
 
     it('should prevent duplicate company relations', async () => {
@@ -664,28 +697,26 @@ describe('Step 3: Company Search Integration', () => {
       });
 
       // Create first relation
-      const relation1 = await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        {}
-      );
+      const relation1 = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+      });
 
       expect(relation1.success).toBe(true);
 
       // Try to create duplicate relation
-      const relation2 = await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        {}
-      );
+      const relation2 = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+      });
 
       // Both succeed (KG allows multiple relations, business logic prevents duplicates)
       expect(relation2.success).toBe(true);
 
       // VERIFY: Can query both relations
-      const allRelations = await relationshipService.getRelationsFromEntity(
+      const allRelations = await relationshipService.getEntityRelations(
         contactResult.data!.id
       );
       expect(allRelations.data!.length).toBeGreaterThanOrEqual(1);
@@ -704,12 +735,11 @@ describe('Step 3: Company Search Integration', () => {
         data: { name: 'Test Corp' },
       });
 
-      const relationResult = await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        {}
-      );
+      const relationResult = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+      });
 
       // VERIFY: Relation references valid entities
       const relation = db
@@ -734,13 +764,19 @@ describe('Step 3: Company Search Integration', () => {
     it('should verify entity counts after operations', async () => {
       const beforeCounts = {
         contacts: db
-          .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+          .prepare(
+            'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+          )
           .get('Contact') as { count: number },
         companies: db
-          .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+          .prepare(
+            'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+          )
           .get('Company') as { count: number },
         relations: db
-          .prepare('SELECT COUNT(*) as count FROM relations WHERE is_current = 1')
+          .prepare(
+            'SELECT COUNT(*) as count FROM relations WHERE is_current = 1'
+          )
           .get() as { count: number },
       };
 
@@ -755,28 +791,37 @@ describe('Step 3: Company Search Integration', () => {
         data: { name: 'Count Corp' },
       });
 
-      await relationshipService.createRelation(
-        contactResult.data!.id,
-        companyResult.data!.id,
-        'works_at',
-        {}
-      );
+      await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: companyResult.data!.id,
+        type: 'works_at',
+      });
 
       const afterCounts = {
         contacts: db
-          .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+          .prepare(
+            'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+          )
           .get('Contact') as { count: number },
         companies: db
-          .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1')
+          .prepare(
+            'SELECT COUNT(*) as count FROM entities WHERE type = ? AND is_current = 1'
+          )
           .get('Company') as { count: number },
         relations: db
-          .prepare('SELECT COUNT(*) as count FROM relations WHERE is_current = 1')
+          .prepare(
+            'SELECT COUNT(*) as count FROM relations WHERE is_current = 1'
+          )
           .get() as { count: number },
       };
 
       expect(afterCounts.contacts.count).toBe(beforeCounts.contacts.count + 1);
-      expect(afterCounts.companies.count).toBe(beforeCounts.companies.count + 1);
-      expect(afterCounts.relations.count).toBe(beforeCounts.relations.count + 1);
+      expect(afterCounts.companies.count).toBe(
+        beforeCounts.companies.count + 1
+      );
+      expect(afterCounts.relations.count).toBe(
+        beforeCounts.relations.count + 1
+      );
     });
 
     it('should validate foreign key constraints', async () => {
@@ -789,16 +834,15 @@ describe('Step 3: Company Search Integration', () => {
       const fakeCompanyId = 'non-existent-company-id';
 
       // SQLite with foreign keys enabled will reject this
-      const result = await relationshipService.createRelation(
-        contactResult.data!.id,
-        fakeCompanyId,
-        'works_at',
-        {}
-      );
+      const result = await relationshipService.createRelation({
+        from: contactResult.data!.id,
+        to: fakeCompanyId,
+        type: 'works_at',
+      });
 
-      // Should fail due to foreign key constraint
+      // Should fail due to foreign key or entity validation
       expect(result.success).toBe(false);
-      expect(result.error).toContain('foreign key');
+      expect(result.error).toBeDefined();
     });
   });
 
@@ -837,7 +881,9 @@ describe('Step 3: Company Search Integration', () => {
       // VERIFY: Completes quickly
       expect(duration).toBeLessThan(2000); // Under 2 seconds
 
-      console.log(`Batch search (10 queries) completed in ${duration.toFixed(2)}ms`);
+      console.log(
+        `Batch search (10 queries) completed in ${duration.toFixed(2)}ms`
+      );
     });
 
     it('should create complete contact-company workflow efficiently', async () => {
@@ -860,12 +906,11 @@ describe('Step 3: Company Search Integration', () => {
           },
         });
 
-        await relationshipService.createRelation(
-          contact.data!.id,
-          company.data!.id,
-          'works_at',
-          {}
-        );
+        await relationshipService.createRelation({
+          from: contact.data!.id,
+          to: company.data!.id,
+          type: 'works_at',
+        });
       }
 
       const endTime = performance.now();

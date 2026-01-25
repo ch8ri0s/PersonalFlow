@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import { webcrypto } from 'crypto';
 
 // Polyfill crypto for jsdom environment
@@ -23,69 +23,69 @@ if (!global.crypto.randomUUID) {
 Object.defineProperty(window, 'electronAPI', {
   value: {
     contacts: {
-      getAll: jest.fn(),
-      getById: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-      search: jest.fn(),
-      searchContacts: jest.fn(),
-      exportContacts: jest.fn(),
-      getContactsByUser: jest.fn(),
-      getContactsByOrg: jest.fn(),
-      addTag: jest.fn(),
-      removeTag: jest.fn(),
-      getTags: jest.fn(),
-      updateTags: jest.fn(),
-      updateLastContacted: jest.fn(),
+      getAll: vi.fn(),
+      getById: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      search: vi.fn(),
+      searchContacts: vi.fn(),
+      exportContacts: vi.fn(),
+      getContactsByUser: vi.fn(),
+      getContactsByOrg: vi.fn(),
+      addTag: vi.fn(),
+      removeTag: vi.fn(),
+      getTags: vi.fn(),
+      updateTags: vi.fn(),
+      updateLastContacted: vi.fn(),
     },
     organizations: {
-      getAll: jest.fn(),
-      getById: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-      search: jest.fn(),
+      getAll: vi.fn(),
+      getById: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      search: vi.fn(),
     },
     settings: {
-      get: jest.fn(),
-      set: jest.fn(),
-      getAll: jest.fn(),
-      reset: jest.fn(),
+      get: vi.fn(),
+      set: vi.fn(),
+      getAll: vi.fn(),
+      reset: vi.fn(),
     },
     ai: {
-      enhanceContact: jest.fn(),
-      generateOutreach: jest.fn(),
-      summarizeNotes: jest.fn(),
-      analyzeInteractions: jest.fn(),
-      clearModelCache: jest.fn(),
+      enhanceContact: vi.fn(),
+      generateOutreach: vi.fn(),
+      summarizeNotes: vi.fn(),
+      analyzeInteractions: vi.fn(),
+      clearModelCache: vi.fn(),
     },
     database: {
-      backup: jest.fn(),
-      restore: jest.fn(),
-      vacuum: jest.fn(),
-      getStats: jest.fn(),
+      backup: vi.fn(),
+      restore: vi.fn(),
+      vacuum: vi.fn(),
+      getStats: vi.fn(),
     },
     import: {
-      importFromCSV: jest.fn(),
-      importFromVCard: jest.fn(),
-      importFromJSON: jest.fn(),
+      importFromCSV: vi.fn(),
+      importFromVCard: vi.fn(),
+      importFromJSON: vi.fn(),
     },
     export: {
-      exportToCSV: jest.fn(),
-      exportToVCard: jest.fn(),
-      exportToJSON: jest.fn(),
+      exportToCSV: vi.fn(),
+      exportToVCard: vi.fn(),
+      exportToJSON: vi.fn(),
     },
     app: {
-      getVersion: jest.fn().mockReturnValue('1.0.0'),
-      quit: jest.fn(),
-      restart: jest.fn(),
-      openExternal: jest.fn(),
+      getVersion: vi.fn().mockReturnValue('1.0.0'),
+      quit: vi.fn(),
+      restart: vi.fn(),
+      openExternal: vi.fn(),
     },
     dialog: {
-      showSaveDialog: jest.fn(),
-      showOpenDialog: jest.fn(),
-      showMessageBox: jest.fn(),
+      showSaveDialog: vi.fn(),
+      showOpenDialog: vi.fn(),
+      showMessageBox: vi.fn(),
     },
   },
   writable: true,
@@ -94,55 +94,55 @@ Object.defineProperty(window, 'electronAPI', {
 // Mock window.api for IPC communication
 Object.defineProperty(window, 'api', {
   value: {
-    log: jest.fn(),
-    invoke: jest.fn(),
-    send: jest.fn(),
-    on: jest.fn(),
-    removeAllListeners: jest.fn(),
+    log: vi.fn(),
+    invoke: vi.fn(),
+    send: vi.fn(),
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
   },
   writable: true,
 });
 
 // Mock IntersectionObserver for components that use it
-global.IntersectionObserver = jest.fn().mockImplementation(() => ({
-  observe: jest.fn(),
-  unobserve: jest.fn(),
-  disconnect: jest.fn(),
+global.IntersectionObserver = vi.fn().mockImplementation(() => ({
+  observe: vi.fn(),
+  unobserve: vi.fn(),
+  disconnect: vi.fn(),
 }));
 
 // Mock ResizeObserver for components that use it
-global.ResizeObserver = jest.fn().mockImplementation(() => ({
-  observe: jest.fn(),
-  unobserve: jest.fn(),
-  disconnect: jest.fn(),
+global.ResizeObserver = vi.fn().mockImplementation(() => ({
+  observe: vi.fn(),
+  unobserve: vi.fn(),
+  disconnect: vi.fn(),
 }));
 
 // Mock matchMedia for responsive components
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: jest.fn().mockImplementation((query) => ({
+  value: vi.fn().mockImplementation((query) => ({
     matches: false,
     media: query,
     onchange: null,
-    addListener: jest.fn(), // deprecated
-    removeListener: jest.fn(), // deprecated
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
+    addListener: vi.fn(), // deprecated
+    removeListener: vi.fn(), // deprecated
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
   })),
 });
 
 // Mock scrollTo for components that scroll
-window.scrollTo = jest.fn();
+window.scrollTo = vi.fn();
 
 // Mock localStorage
 const localStorageMock = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
+  getItem: vi.fn(),
+  setItem: vi.fn(),
+  removeItem: vi.fn(),
+  clear: vi.fn(),
   length: 0,
-  key: jest.fn(),
+  key: vi.fn(),
 };
 Object.defineProperty(window, 'localStorage', {
   value: localStorageMock,
@@ -154,14 +154,14 @@ Object.defineProperty(window, 'sessionStorage', {
 });
 
 // Mock URL.createObjectURL for file handling components
-global.URL.createObjectURL = jest.fn(() => 'mock-object-url');
-global.URL.revokeObjectURL = jest.fn();
+global.URL.createObjectURL = vi.fn(() => 'mock-object-url');
+global.URL.revokeObjectURL = vi.fn();
 
 // Mock File and FileReader for file upload components
-global.File = jest.fn() as any;
-global.FileReader = jest.fn().mockImplementation(() => ({
-  readAsText: jest.fn(),
-  readAsDataURL: jest.fn(),
+global.File = vi.fn() as any;
+global.FileReader = vi.fn().mockImplementation(() => ({
+  readAsText: vi.fn(),
+  readAsDataURL: vi.fn(),
   onload: null,
   onerror: null,
   result: null,
@@ -211,8 +211,8 @@ afterAll(() => {
 // Cleanup after each test
 afterEach(() => {
   cleanup();
-  jest.clearAllMocks();
-  
+  vi.clearAllMocks();
+
   // Reset localStorage/sessionStorage mocks
   localStorageMock.getItem.mockClear();
   localStorageMock.setItem.mockClear();

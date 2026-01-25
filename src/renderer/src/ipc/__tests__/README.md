@@ -27,6 +27,7 @@ The tests in `contactsClient.test.ts` **pass at runtime** because:
 When using `any`, developers lose:
 
 ### 1. **No Autocomplete**
+
 ```typescript
 const result = await contactsClient.getById({ id: '...' });
 if (result.success) {
@@ -35,17 +36,19 @@ if (result.success) {
 ```
 
 ### 2. **No Type Checking**
+
 ```typescript
 const result = await contactsClient.getById({ id: '...' });
 if (result.success) {
   // ❌ These should error but don't:
-  result.data.nonExistent;  // No error!
-  result.data();            // No error!
+  result.data.nonExistent; // No error!
+  result.data(); // No error!
   const num: number = result.data.firstName; // No error!
 }
 ```
 
 ### 3. **Type Inference Fails**
+
 ```typescript
 function processContact<T>(result: { success: boolean; data: T }) {
   return result.data; // T is inferred as 'any', not Contact
@@ -55,18 +58,22 @@ function processContact<T>(result: { success: boolean; data: T }) {
 ## How to Verify the Bug
 
 ### Method 1: Check Source Code
+
 Look at `contactsClient.ts` lines 18, 26, 42, 50, 57:
+
 ```typescript
-Promise<ServiceResult<any>> // ❌ Should be ServiceResult<Contact>
+Promise<ServiceResult<any>>; // ❌ Should be ServiceResult<Contact>
 ```
 
 ### Method 2: Try in IDE
+
 1. Open a file that uses `contactsClient`
 2. Type: `const result = await contactsClient.getById(...)`
 3. Type: `result.data.` - **no autocomplete appears**
 4. This proves `data` is typed as `any`
 
 ### Method 3: Type Test File
+
 See `contactsClient.type-test.ts` which contains examples that should error but don't.
 
 ## Test Strategy

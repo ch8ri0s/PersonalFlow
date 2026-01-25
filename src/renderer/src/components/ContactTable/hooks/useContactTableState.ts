@@ -88,9 +88,10 @@ export const useContactTableState = ({
     if (debouncedSearchValue) {
       const searchLower = debouncedSearchValue.toLowerCase();
       filtered = filtered.filter((contact) => {
-        const firstName = contact.first_name?.toLowerCase() || '';
-        const lastName = contact.last_name?.toLowerCase() || '';
-        const company = contact.company?.toLowerCase() || '';
+        // Contact type uses camelCase - firstName, lastName
+        const firstName = (typeof contact.firstName === 'string' ? contact.firstName : '').toLowerCase();
+        const lastName = (typeof contact.lastName === 'string' ? contact.lastName : '').toLowerCase();
+        const company = (typeof contact.company === 'string' ? contact.company : '').toLowerCase();
         const email = contact.emails?.[0]?.email?.toLowerCase() || '';
         const phone = contact.phones?.[0]?.phone || '';
 
@@ -106,17 +107,14 @@ export const useContactTableState = ({
 
     // Apply sorting
     filtered.sort((a, b) => {
-      let aValue: any = '';
-      let bValue: any = '';
+      let aValue: string = '';
+      let bValue: string = '';
 
       switch (sortField) {
         case 'first_name':
-          aValue = a.first_name || '';
-          bValue = b.first_name || '';
-          break;
-        case 'last_name':
-          aValue = a.last_name || '';
-          bValue = b.last_name || '';
+        case 'firstName':
+          aValue = typeof a.firstName === 'string' ? a.firstName : '';
+          bValue = typeof b.firstName === 'string' ? b.firstName : '';
           break;
         case 'email':
           aValue = a.emails?.[0]?.email || '';
@@ -127,23 +125,23 @@ export const useContactTableState = ({
           bValue = b.phones?.[0]?.phone || '';
           break;
         case 'company':
-          aValue = a.company || '';
-          bValue = b.company || '';
+          aValue = typeof a.company === 'string' ? a.company : '';
+          bValue = typeof b.company === 'string' ? b.company : '';
           break;
+        case 'last_name':
+        case 'lastName':
         default:
-          aValue = a.last_name || '';
-          bValue = b.last_name || '';
+          aValue = typeof a.lastName === 'string' ? a.lastName : '';
+          bValue = typeof b.lastName === 'string' ? b.lastName : '';
       }
 
-      if (typeof aValue === 'string') {
-        aValue = aValue.toLowerCase();
-        bValue = bValue.toLowerCase();
-      }
+      const aLower = aValue.toLowerCase();
+      const bLower = bValue.toLowerCase();
 
       if (sortDirection === 'asc') {
-        return aValue > bValue ? 1 : aValue < bValue ? -1 : 0;
+        return aLower > bLower ? 1 : aLower < bLower ? -1 : 0;
       } else {
-        return aValue < bValue ? 1 : aValue > bValue ? -1 : 0;
+        return aLower < bLower ? 1 : aLower > bLower ? -1 : 0;
       }
     });
 

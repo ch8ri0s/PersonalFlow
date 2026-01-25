@@ -4,7 +4,8 @@
  * Maintains stateful operations with auto-updater
  */
 import { app, shell, BrowserWindow } from 'electron';
-import { autoUpdater } from 'electron-updater';
+import electronUpdater from 'electron-updater';
+const { autoUpdater } = electronUpdater;
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
@@ -101,7 +102,6 @@ function configureAutoUpdater(): void {
   });
 }
 
-// eslint-disable-next-line max-lines-per-function
 export function registerUpdateHandlers(
   factory: IPCHandlerFactory,
   _services: Services

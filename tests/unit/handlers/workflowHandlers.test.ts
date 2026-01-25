@@ -4,7 +4,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerWorkflowHandlers } from '../../../src/electron/handlers/migrated/workflowHandlers';
+import { registerContactWorkflowHandlers } from '../../../src/electron/handlers/migrated/contactWorkflowHandlers';
+import { registerMergeWorkflowHandlers } from '../../../src/electron/handlers/migrated/mergeWorkflowHandlers';
+import { registerImportWorkflowHandlers } from '../../../src/electron/handlers/migrated/importWorkflowHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 
@@ -51,6 +53,7 @@ describe('Workflow IPC Handlers', () => {
       kgEntityService: {
         createEntity: vi.fn(),
         getEntity: vi.fn(),
+        getEntitiesByIds: vi.fn(),
         deleteEntity: vi.fn(),
       },
       kgRelationshipService: {
@@ -59,8 +62,10 @@ describe('Workflow IPC Handlers', () => {
       },
     } as any;
 
-    // Register handlers
-    registerWorkflowHandlers(factory, mockServices);
+    // Register all workflow handlers
+    registerContactWorkflowHandlers(factory, mockServices);
+    registerMergeWorkflowHandlers(factory, mockServices);
+    registerImportWorkflowHandlers(factory, mockServices);
   });
 
   describe('Handler Registration', () => {
@@ -246,8 +251,8 @@ describe('Workflow IPC Handlers', () => {
       );
     });
 
-    it('should register all 13 workflow handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(13);
+    it('should register all 22 workflow handlers (14 contact + 6 merge + 2 import)', () => {
+      expect(factory.register).toHaveBeenCalledTimes(22);
     });
   });
 
@@ -267,7 +272,7 @@ describe('Workflow IPC Handlers', () => {
         },
       };
 
-      mockServices.kgWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:workflow:createContact');
       const result = await handlerConfig.handler({
@@ -277,7 +282,7 @@ describe('Workflow IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.contact.type).toBe('Contact');
-      expect(mockServices.kgWorkflowService!.createContact).toHaveBeenCalledWith({
+      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith({
         contact_data: { first_name: 'John', last_name: 'Doe' },
         create_relations: true,
       });
@@ -289,26 +294,27 @@ describe('Workflow IPC Handlers', () => {
         data: { contact: { id: 'contact-123' } },
       };
 
-      mockServices.kgWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:workflow:createContact');
       await handlerConfig.handler({ contact_data: {} });
 
-      expect(mockServices.kgWorkflowService!.createContact).toHaveBeenCalledWith(
+      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalledWith(
         expect.objectContaining({
           create_relations: true,
         })
       );
     });
 
-    it('should throw error when service is not available', async () => {
-      mockServices.kgWorkflowService = undefined;
+    it('should return error when service is not available', async () => {
+      mockServices.kgContactWorkflowService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:workflow:createContact');
 
-      await expect(
-        handlerConfig.handler({ contact_data: {} })
-      ).rejects.toThrow('Contact creation service is not available');
+      const result = await handlerConfig.handler({ contact_data: {} });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Contact creation service is not available');
     });
 
     it('should have strict rate limits for contact creation', () => {
@@ -349,14 +355,15 @@ describe('Workflow IPC Handlers', () => {
       );
     });
 
-    it('should throw error when service is not available', async () => {
+    it('should return error when service is not available', async () => {
       mockServices.kgContactWorkflowService = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:workflow:updateContact');
 
-      await expect(
-        handlerConfig.handler({ contactId: 'contact-123' })
-      ).rejects.toThrow('Contact update service is not available');
+      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Contact update service is not available');
     });
 
     it('should have higher rate limits than create', () => {
@@ -655,14 +662,14 @@ describe('Workflow IPC Handlers', () => {
         },
       };
 
-      mockServices.kgWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgContactWorkflowService!.createContact = vi.fn().mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('contact:streamlined:create');
       const result = await handlerConfig.handler({
         streamlinedData: {
-          firstName: 'Jane',
-          lastName: 'Smith',
-          emails: [{ value: 'jane@example.com', isPrimary: true }],
+          first_name: 'Jane',
+          last_name: 'Smith',
+          emails: [{ address: 'jane@example.com', is_primary: true }],
         },
         workflowOptions: {
           skipDuplicateCheck: false,
@@ -671,14 +678,14 @@ describe('Workflow IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.contactId).toBe('contact-123');
-      expect(mockServices.kgWorkflowService!.createContact).toHaveBeenCalled();
+      expect(mockServices.kgContactWorkflowService!.createContact).toHaveBeenCalled();
     });
 
     it('should reject payload exceeding size limit', async () => {
       const largeData = {
         streamlinedData: {
-          firstName: 'Test',
-          lastName: 'User',
+          first_name: 'Test',
+          last_name: 'User',
           notes: 'x'.repeat(200 * 1024), // 200KB of notes
         },
         workflowOptions: {},
@@ -686,22 +693,24 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('contact:streamlined:create');
 
-      await expect(handlerConfig.handler(largeData)).rejects.toThrow(
-        'Contact data is too large'
-      );
+      const result = await handlerConfig.handler(largeData);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Contact data is too large');
     });
 
-    it('should throw error when service is not available', async () => {
-      mockServices.kgWorkflowService = undefined;
+    it('should return error when service is not available', async () => {
+      mockServices.kgContactWorkflowService = undefined;
 
       const handlerConfig = registeredHandlers.get('contact:streamlined:create');
 
-      await expect(
-        handlerConfig.handler({
-          streamlinedData: { firstName: 'Test', lastName: 'User' },
-          workflowOptions: {},
-        })
-      ).rejects.toThrow('Contact creation service is not available');
+      const result = await handlerConfig.handler({
+        streamlinedData: { first_name: 'Test', last_name: 'User' },
+        workflowOptions: {},
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Contact creation service is not available');
     });
   });
 
@@ -712,13 +721,13 @@ describe('Workflow IPC Handlers', () => {
         data: [{ from_entity_id: 'contact-123', to_entity_id: 'note-1', relation_type: 'has_note' }],
       };
 
-      const mockNote = {
+      const mockNotes = {
         success: true,
-        data: { id: 'note-1', type: 'Note', properties: { content: 'Test note' } },
+        data: [{ id: 'note-1', type: 'Note', properties: { content: 'Test note' } }],
       };
 
       mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue(mockRelations);
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue(mockNote);
+      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue(mockNotes);
 
       const handlerConfig = registeredHandlers.get('contact:getNotes');
       const result = await handlerConfig.handler({ contactId: 'contact-123' });
@@ -741,14 +750,15 @@ describe('Workflow IPC Handlers', () => {
       expect(result.data).toHaveLength(0);
     });
 
-    it('should throw error when services not available', async () => {
+    it('should return error when services not available', async () => {
       mockServices.kgRelationshipService = undefined;
 
       const handlerConfig = registeredHandlers.get('contact:getNotes');
 
-      await expect(
-        handlerConfig.handler({ contactId: 'contact-123' })
-      ).rejects.toThrow('Required services not available');
+      const result = await handlerConfig.handler({ contactId: 'contact-123' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Required services not available');
     });
   });
 
@@ -786,7 +796,7 @@ describe('Workflow IPC Handlers', () => {
       expect(mockServices.kgRelationshipService!.createRelation).toHaveBeenCalled();
     });
 
-    it('should throw error when note creation fails', async () => {
+    it('should return error when note creation fails', async () => {
       mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
         success: false,
         error: 'Failed to create note',
@@ -794,9 +804,10 @@ describe('Workflow IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('contact:addNote');
 
-      await expect(
-        handlerConfig.handler({ contactId: 'contact-123', content: 'Test' })
-      ).rejects.toThrow('Failed to create note entity');
+      const result = await handlerConfig.handler({ contactId: 'contact-123', content: 'Test' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Failed to create note');
     });
   });
 
@@ -812,14 +823,15 @@ describe('Workflow IPC Handlers', () => {
       expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith('note-123');
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return error when service not available', async () => {
       mockServices.kgEntityService = undefined;
 
       const handlerConfig = registeredHandlers.get('contact:deleteNote');
 
-      await expect(
-        handlerConfig.handler({ noteId: 'note-123' })
-      ).rejects.toThrow('Entity service not available');
+      const result = await handlerConfig.handler({ noteId: 'note-123' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
     });
   });
 
@@ -833,21 +845,16 @@ describe('Workflow IPC Handlers', () => {
         ],
       };
 
-      const mockEmail = {
+      const mockEntities = {
         success: true,
-        data: { id: 'email-1', type: 'Email', properties: { address: 'test@example.com' } },
-      };
-
-      const mockCompany = {
-        success: true,
-        data: { id: 'company-1', type: 'Company', properties: { name: 'Acme Corp' } },
+        data: [
+          { id: 'email-1', type: 'Email', properties: { address: 'test@example.com' } },
+          { id: 'company-1', type: 'Company', properties: { name: 'Acme Corp' } },
+        ],
       };
 
       mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue(mockRelations);
-      mockServices.kgEntityService!.getEntity = vi
-        .fn()
-        .mockResolvedValueOnce(mockEmail)
-        .mockResolvedValueOnce(mockCompany);
+      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue(mockEntities);
 
       const handlerConfig = registeredHandlers.get('contact:getRelationships');
       const result = await handlerConfig.handler({ contactId: 'contact-123' });
@@ -873,8 +880,8 @@ describe('Workflow IPC Handlers', () => {
   });
 
   describe('Error Handling', () => {
-    it('should handle service throwing exceptions', async () => {
-      mockServices.kgWorkflowService!.createContact = vi
+    it('should propagate service exceptions', async () => {
+      mockServices.kgContactWorkflowService!.createContact = vi
         .fn()
         .mockRejectedValue(new Error('Database error'));
 

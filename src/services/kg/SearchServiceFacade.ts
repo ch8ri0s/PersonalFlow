@@ -29,13 +29,9 @@ import type {
   SearchResult,
 } from './search/SemanticSearchService';
 
-import type {
-  DuplicateSearchOptions,
-} from './search/DuplicateSearchService';
+import type { DuplicateSearchOptions } from './search/DuplicateSearchService';
 
-import type {
-  EntityNetwork,
-} from './search/NetworkSearchService';
+import type { EntityNetwork } from './search/NetworkSearchService';
 
 import type {
   CompanyDashboardOptions,
@@ -95,8 +91,17 @@ export class SearchServiceFacade extends BaseService {
 
     // Initialize specialized services
     this.fullTextSearchService = new FullTextSearchService(db);
-    this.semanticSearchService = new SemanticSearchService(db, transformersService, vectorRepository);
-    this.duplicateSearchService = new DuplicateSearchService(db, transformersService, vectorRepository, opikService);
+    this.semanticSearchService = new SemanticSearchService(
+      db,
+      transformersService,
+      vectorRepository
+    );
+    this.duplicateSearchService = new DuplicateSearchService(
+      db,
+      transformersService,
+      vectorRepository,
+      opikService
+    );
     this.networkSearchService = new NetworkSearchService(db);
     this.entitySearchService = new EntitySearchService(db);
   }
@@ -150,7 +155,12 @@ export class SearchServiceFacade extends BaseService {
     value: any,
     context?: RequestContext
   ): Promise<ServiceResult<Entity[]>> {
-    return this.entitySearchService.findByProperty(entity_type, property_path, value, context);
+    return this.entitySearchService.findByProperty(
+      entity_type,
+      property_path,
+      value,
+      context
+    );
   }
 
   /**
@@ -203,7 +213,11 @@ export class SearchServiceFacade extends BaseService {
     depth: number = 2,
     relationTypes?: string[]
   ): Promise<ServiceResult<EntityNetwork>> {
-    return this.networkSearchService.getEntityNetwork(entityId, depth, relationTypes);
+    return this.networkSearchService.getEntityNetwork(
+      entityId,
+      depth,
+      relationTypes
+    );
   }
 
   /**
@@ -286,6 +300,14 @@ export class SearchServiceFacade extends BaseService {
   }
 
   /**
+   * Get the DuplicateSearchService instance for external use
+   * Used by EntityCRUDService for duplicate detection during creation
+   */
+  getDuplicateSearchService(): DuplicateSearchService {
+    return this.duplicateSearchService;
+  }
+
+  /**
    * Create searchable text from entity properties for embedding generation
    * Delegates to SemanticSearchService
    */
@@ -293,7 +315,10 @@ export class SearchServiceFacade extends BaseService {
     entityType: EntityType,
     properties: Record<string, any>
   ): string {
-    return this.semanticSearchService.createSearchTextFromProperties(entityType, properties);
+    return this.semanticSearchService.createSearchTextFromProperties(
+      entityType,
+      properties
+    );
   }
 
   /**

@@ -1,4 +1,4 @@
-/* eslint-disable max-params, max-lines-per-function, max-lines, complexity, sonarjs/cognitive-complexity */
+/* eslint-disable max-params, max-lines, complexity, sonarjs/cognitive-complexity */
 /**
  * Contact Workflow Service
  * Handles contact-specific workflow operations including creation, deduplication, and relation management
@@ -8,12 +8,13 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
-import type { Relation } from '../RelationshipService';
+import type { Relation } from '../RelationshipService.types';
 import { TransactionManager } from '../TransactionManager';
 import { ValidationService } from '../ValidationService';
 import type { OpikService } from '../integrations/OpikService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
+import type { DedupeKeyService } from './deduplication/DedupeKeyService';
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {
@@ -155,6 +156,7 @@ export class ContactWorkflowService extends BaseService {
   private validationService: ValidationService;
   private contactRelationService: any;
   private opikService?: OpikService;
+  private dedupeKeyService?: DedupeKeyService;
 
   constructor(
     db: DatabaseService,
@@ -164,7 +166,8 @@ export class ContactWorkflowService extends BaseService {
     validationService: ValidationService,
     transactionManager: TransactionManager,
     contactRelationService: any,
-    opikService?: OpikService
+    opikService?: OpikService,
+    dedupeKeyService?: DedupeKeyService
   ) {
     super('ContactWorkflowService', db);
     this.entityService = entityService;
@@ -174,6 +177,7 @@ export class ContactWorkflowService extends BaseService {
     this.transactionManager = transactionManager;
     this.contactRelationService = contactRelationService;
     this.opikService = opikService;
+    this.dedupeKeyService = dedupeKeyService;
   }
 
   protected async initializeService(): Promise<void> {
@@ -183,6 +187,20 @@ export class ContactWorkflowService extends BaseService {
     }
 
     logger.info('ContactWorkflowService initialized');
+  }
+
+  /**
+   * Fetch entities by their IDs
+   */
+  private async fetchEntitiesByIds(entityIds: string[]): Promise<Entity[]> {
+    const entities: Entity[] = [];
+    for (const entityId of entityIds) {
+      const entityResult = await this.entityService.getEntity(entityId);
+      if (entityResult.success && entityResult.data) {
+        entities.push(entityResult.data);
+      }
+    }
+    return entities;
   }
 
   /**
@@ -259,68 +277,152 @@ export class ContactWorkflowService extends BaseService {
               'deduplication'
             );
 
-            const duplicateSearchData = {
-              first_name: contact_data.first_name,
-              last_name: contact_data.last_name,
-              email: contact_data.email,
-              emails: contact_data.emails,
-              phone: contact_data.phone,
-              phones: contact_data.phones,
-            };
-
-            const duplicateSearch = await this.searchService.findDuplicates({
-              entity_type: 'Contact',
-              properties: duplicateSearchData,
-              similarity_threshold: 0.7,
-              max_results: 10,
-            });
-
-            await this.opikService?.endSpan(dedupSpan!);
-
-            if (duplicateSearch.data && duplicateSearch.data.length > 0) {
-              // Extract entities from search results (format: { entity, similarity })
-              result.duplicates_found = duplicateSearch.data.map(
-                (result: any) => result.entity
+            // 1a. Fast O(1) hash-based duplicate lookup (if DedupeKeyService available)
+            let hashMatchFound = false;
+            if (this.dedupeKeyService) {
+              const hashSpan = await this.opikService?.startSpan(
+                traceId!,
+                'hash_lookup'
               );
 
-              if (auto_merge) {
-                // Auto-merge with highest similarity duplicate
-                const bestMatch = duplicateSearch.data.reduce(
-                  (best: any, current: any) =>
-                    (current.similarity || 0) > (best.similarity || 0)
-                      ? current
-                      : best
-                );
+              // Collect all emails and phones for key generation
+              const primaryEmail = contact_data.email || '';
+              const primaryPhone = contact_data.phone || '';
+              const allEmails = [
+                primaryEmail,
+                ...(contact_data.emails?.map((e) => e.address) || []),
+              ].filter(Boolean);
+              const allPhones = [
+                primaryPhone,
+                ...(contact_data.phones?.map((p) => p.number) || []),
+              ].filter(Boolean);
 
-                const mergeSpan = await this.opikService?.startSpan(
-                  traceId!,
-                  'auto_merge'
-                );
+              // Generate dedupe keys for the new contact
+              const keysResult = this.dedupeKeyService.generateKeys({
+                primaryEmail,
+                primaryPhone,
+                allEmails,
+                allPhones,
+              });
 
-                const mergeResult = await this.entityService.updateEntity({
-                  id: bestMatch.entity.id,
-                  data: {
-                    ...contact_data,
-                    ...bestMatch.entity.properties,
-                  },
-                  userId: user_id,
+              // Skip if key generation failed
+              if (!keysResult.success || !keysResult.data) {
+                await this.opikService?.endSpan(hashSpan!);
+              } else {
+                // Find matches using O(1) hash lookup
+                const matchResult = await this.dedupeKeyService.findMatches({
+                  keys: keysResult.data,
+                  limit: 10,
                 });
 
-                await this.opikService?.endSpan(mergeSpan!);
+                const hasMatches =
+                  matchResult.success &&
+                  matchResult.data &&
+                  matchResult.data.matchedEntityIds.length > 0;
 
-                if (mergeResult.data) {
-                  result.contact = mergeResult.data;
-                  result.was_merged = true;
-                  await this.opikService?.endTrace(traceId!, result);
-                  return result;
+                if (hasMatches) {
+                  hashMatchFound = true;
+                  const matchedIds = matchResult.data!.matchedEntityIds;
+                  const matchedEntities = await this.fetchEntitiesByIds(matchedIds);
+                  result.duplicates_found = matchedEntities;
+
+                  // Handle auto-merge for hash matches
+                  if (auto_merge && matchedEntities.length > 0) {
+                    const bestMatch = matchedEntities[0];
+                    const mergeSpan = await this.opikService?.startSpan(traceId!, 'auto_merge_hash');
+
+                    const mergeResult = await this.entityService.updateEntity({
+                      id: bestMatch.id,
+                      data: { ...contact_data, ...bestMatch.properties },
+                      userId: user_id,
+                    });
+
+                    await this.opikService?.endSpan(mergeSpan!);
+
+                    if (mergeResult.data) {
+                      result.contact = mergeResult.data;
+                      result.was_merged = true;
+                      await this.opikService?.endSpan(hashSpan!);
+                      await this.opikService?.endSpan(dedupSpan!);
+                      await this.opikService?.endTrace(traceId!, result);
+                      return result;
+                    }
+                  } else if (matchedEntities.length > 0) {
+                    result.warnings.push(
+                      `Found ${matchedEntities.length} exact duplicate(s) via hash match`
+                    );
+                  }
                 }
-              } else {
-                // Return duplicate warning but continue with creation
-                result.warnings.push(
-                  `Found ${duplicateSearch.data.length} potential duplicate(s)`
-                );
+                await this.opikService?.endSpan(hashSpan!);
               }
             }
+
+            // 1b. Fallback to slower similarity-based search if no hash match found
+            if (!hashMatchFound) {
+              const duplicateSearchData = {
+                first_name: contact_data.first_name,
+                last_name: contact_data.last_name,
+                email: contact_data.email,
+                emails: contact_data.emails,
+                phone: contact_data.phone,
+                phones: contact_data.phones,
+              };
+
+              const duplicateSearch = await this.searchService.findDuplicates({
+                entity_type: 'Contact',
+                properties: duplicateSearchData,
+                similarity_threshold: 0.7,
+                max_results: 10,
+              });
+
+              if (duplicateSearch.data && duplicateSearch.data.length > 0) {
+                // Extract entities from search results (format: { entity, similarity })
+                result.duplicates_found = duplicateSearch.data.map(
+                  (r: any) => r.entity
+                );
+
+                if (auto_merge) {
+                  // Auto-merge with highest similarity duplicate
+                  const bestMatch = duplicateSearch.data.reduce(
+                    (best: any, current: any) =>
+                      (current.similarity || 0) > (best.similarity || 0)
+                        ? current
+                        : best
+                  );
+
+                  const mergeSpan = await this.opikService?.startSpan(
+                    traceId!,
+                    'auto_merge'
+                  );
+
+                  const mergeResult = await this.entityService.updateEntity({
+                    id: bestMatch.entity.id,
+                    data: {
+                      ...contact_data,
+                      ...bestMatch.entity.properties,
+                    },
+                    userId: user_id,
+                  });
+
+                  await this.opikService?.endSpan(mergeSpan!);
+
+                  if (mergeResult.data) {
+                    result.contact = mergeResult.data;
+                    result.was_merged = true;
+                    await this.opikService?.endSpan(dedupSpan!);
+                    await this.opikService?.endTrace(traceId!, result);
+                    return result;
+                  }
+                } else {
+                  // Return duplicate warning but continue with creation
+                  result.warnings.push(
+                    `Found ${duplicateSearch.data.length} potential duplicate(s)`
+                  );
+                }
+              }
+            }
+
+            await this.opikService?.endSpan(dedupSpan!);
           }
 
           // 2. Create new contact
@@ -369,17 +471,43 @@ export class ContactWorkflowService extends BaseService {
               error: contactResult.error,
               fullResult: contactResult,
             });
-            throw new DatabaseError(`Failed to create contact entity: ${contactResult.error || 'Unknown error'}`, {
-              contactData: {
-                firstName: contact_data.first_name,
-                lastName: contact_data.last_name,
-              },
-              operation: 'createContact',
-              error: contactResult.error,
-            });
+            throw new DatabaseError(
+              `Failed to create contact entity: ${contactResult.error || 'Unknown error'}`,
+              {
+                contactData: {
+                  firstName: contact_data.first_name,
+                  lastName: contact_data.last_name,
+                },
+                operation: 'createContact',
+                error: contactResult.error,
+              }
+            );
           }
 
           result.contact = contactResult.data;
+
+          // 2b. Generate dedupe keys for the new contact (if DedupeKeyService available)
+          if (this.dedupeKeyService && result.contact.id) {
+            const keyGenSpan = await this.opikService?.startSpan(
+              traceId!,
+              'generate_dedupe_keys'
+            );
+
+            const keyGenResult = await this.dedupeKeyService.generateAndSaveKeys(
+              result.contact.id
+            );
+
+            if (!keyGenResult.success) {
+              // Log warning but don't fail the creation
+              logger.warn('Failed to generate dedupe keys for new contact', {
+                contactId: result.contact.id,
+                error: keyGenResult.error,
+              });
+              result.warnings.push('Failed to generate dedupe keys');
+            }
+
+            await this.opikService?.endSpan(keyGenSpan!);
+          }
 
           // 3. Create related entities and relationships
           if (create_relations) {
@@ -387,10 +515,11 @@ export class ContactWorkflowService extends BaseService {
               traceId!,
               'create_relations'
             );
-            const relations = await this.contactRelationService.createContactRelations(
-              result.contact,
-              user_id
-            );
+            const relations =
+              await this.contactRelationService.createContactRelations(
+                result.contact,
+                user_id
+              );
             result.created_relations = relations;
             await this.opikService?.endSpan(relationsSpan!);
           }
@@ -508,22 +637,24 @@ export class ContactWorkflowService extends BaseService {
           // Add new emails
           if (options.add_emails) {
             for (const emailData of options.add_emails) {
-              const emailEntity = await this.contactRelationService.createEmailEntity(
-                emailData,
-                options.user_id
-              );
+              const emailEntity =
+                await this.contactRelationService.createEmailEntity(
+                  emailData,
+                  options.user_id
+                );
               updateResult.entities_added.push(emailEntity);
 
-              const relation = await this.contactRelationService.createContactRelation(
-                contactId,
-                emailEntity.id,
-                'has_email',
-                {
-                  is_primary: emailData.is_primary || false,
-                  type: emailData.type || 'work',
-                },
-                options.user_id
-              );
+              const relation =
+                await this.contactRelationService.createContactRelation(
+                  contactId,
+                  emailEntity.id,
+                  'has_email',
+                  {
+                    is_primary: emailData.is_primary || false,
+                    type: emailData.type || 'work',
+                  },
+                  options.user_id
+                );
               updateResult.relations_added.push(relation);
             }
           }
@@ -531,11 +662,16 @@ export class ContactWorkflowService extends BaseService {
           // Remove emails
           if (options.remove_emails) {
             for (const emailId of options.remove_emails) {
-              await this.contactRelationService.removeContactRelation(contactId, emailId, 'has_email');
+              await this.contactRelationService.removeContactRelation(
+                contactId,
+                emailId,
+                'has_email'
+              );
               updateResult.relations_removed.push(emailId);
 
               // Check if email is orphaned (no other relationships)
-              const isOrphaned = await this.contactRelationService.isEntityOrphaned(emailId);
+              const isOrphaned =
+                await this.contactRelationService.isEntityOrphaned(emailId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: emailId,
@@ -570,22 +706,24 @@ export class ContactWorkflowService extends BaseService {
           // Add new phones
           if (options.add_phones) {
             for (const phoneData of options.add_phones) {
-              const phoneEntity = await this.contactRelationService.createPhoneEntity(
-                phoneData,
-                options.user_id
-              );
+              const phoneEntity =
+                await this.contactRelationService.createPhoneEntity(
+                  phoneData,
+                  options.user_id
+                );
               updateResult.entities_added.push(phoneEntity);
 
-              const relation = await this.contactRelationService.createContactRelation(
-                contactId,
-                phoneEntity.id,
-                'has_phone',
-                {
-                  is_primary: phoneData.is_primary || false,
-                  type: phoneData.type || 'work',
-                },
-                options.user_id
-              );
+              const relation =
+                await this.contactRelationService.createContactRelation(
+                  contactId,
+                  phoneEntity.id,
+                  'has_phone',
+                  {
+                    is_primary: phoneData.is_primary || false,
+                    type: phoneData.type || 'work',
+                  },
+                  options.user_id
+                );
               updateResult.relations_added.push(relation);
             }
           }
@@ -593,10 +731,15 @@ export class ContactWorkflowService extends BaseService {
           // Remove phones
           if (options.remove_phones) {
             for (const phoneId of options.remove_phones) {
-              await this.contactRelationService.removeContactRelation(contactId, phoneId, 'has_phone');
+              await this.contactRelationService.removeContactRelation(
+                contactId,
+                phoneId,
+                'has_phone'
+              );
               updateResult.relations_removed.push(phoneId);
 
-              const isOrphaned = await this.contactRelationService.isEntityOrphaned(phoneId);
+              const isOrphaned =
+                await this.contactRelationService.isEntityOrphaned(phoneId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: phoneId,
@@ -631,22 +774,24 @@ export class ContactWorkflowService extends BaseService {
           // Add new video accounts
           if (options.add_video_accounts) {
             for (const videoData of options.add_video_accounts) {
-              const videoEntity = await this.contactRelationService.createVideoAccountEntity(
-                videoData,
-                options.user_id
-              );
+              const videoEntity =
+                await this.contactRelationService.createVideoAccountEntity(
+                  videoData,
+                  options.user_id
+                );
               updateResult.entities_added.push(videoEntity);
 
-              const relation = await this.contactRelationService.createContactRelation(
-                contactId,
-                videoEntity.id,
-                'has_video_account',
-                {
-                  is_primary: videoData.is_primary || false,
-                  type: videoData.type || 'work',
-                },
-                options.user_id
-              );
+              const relation =
+                await this.contactRelationService.createContactRelation(
+                  contactId,
+                  videoEntity.id,
+                  'has_video_account',
+                  {
+                    is_primary: videoData.is_primary || false,
+                    type: videoData.type || 'work',
+                  },
+                  options.user_id
+                );
               updateResult.relations_added.push(relation);
             }
           }
@@ -661,7 +806,8 @@ export class ContactWorkflowService extends BaseService {
               );
               updateResult.relations_removed.push(videoId);
 
-              const isOrphaned = await this.contactRelationService.isEntityOrphaned(videoId);
+              const isOrphaned =
+                await this.contactRelationService.isEntityOrphaned(videoId);
               if (isOrphaned) {
                 await this.entityService.deleteEntity({
                   id: videoId,
@@ -697,6 +843,35 @@ export class ContactWorkflowService extends BaseService {
           }
 
           await this.opikService?.endSpan(videoSpan!);
+
+          // 5. Regenerate dedupe keys if emails or phones were modified
+          const emailsOrPhonesChanged =
+            options.add_emails?.length ||
+            options.remove_emails?.length ||
+            options.add_phones?.length ||
+            options.remove_phones?.length;
+
+          if (this.dedupeKeyService && emailsOrPhonesChanged) {
+            const keyRegenSpan = await this.opikService?.startSpan(
+              traceId!,
+              'regenerate_dedupe_keys'
+            );
+
+            const keyRegenResult = await this.dedupeKeyService.regenerateKeys(
+              contactId
+            );
+
+            if (!keyRegenResult.success) {
+              // Log warning but don't fail the update
+              logger.warn('Failed to regenerate dedupe keys for updated contact', {
+                contactId,
+                error: keyRegenResult.error,
+              });
+              updateResult.warnings.push('Failed to regenerate dedupe keys');
+            }
+
+            await this.opikService?.endSpan(keyRegenSpan!);
+          }
 
           return updateResult;
         }

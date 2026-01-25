@@ -18,7 +18,10 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { RelationRepository } from '../../../src/repositories/RelationRepository';
 import type { DatabaseService } from '../../../src/types/services';
-import type { Relation, RelationCreateData } from '../../../src/repositories/interfaces/IRelationRepository';
+import type {
+  Relation,
+  RelationCreateData,
+} from '../../../src/repositories/interfaces/IRelationRepository';
 
 describe('RelationRepository', () => {
   let db: Database.Database;
@@ -81,6 +84,11 @@ describe('RelationRepository', () => {
       isConnected: () => true,
       initialize: async () => {},
       shutdown: async () => {},
+      withTransaction: <T>(fn: () => T): T => {
+        // Use SQLite's transaction wrapper
+        const transactionFn = db.transaction(fn);
+        return transactionFn();
+      },
     } as DatabaseService;
 
     // Create repository instance
@@ -101,10 +109,12 @@ describe('RelationRepository', () => {
   // Helper function to create test entities
   const createEntity = (type: string, name: string): string => {
     const id = `entity-${Date.now()}-${Math.random().toString(36).substring(7)}`;
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO entities (id, type, name, properties, created_at, updated_at)
       VALUES (?, ?, ?, '{}', datetime('now'), datetime('now'))
-    `).run(id, type, name);
+    `
+    ).run(id, type, name);
     return id;
   };
 
@@ -284,7 +294,9 @@ describe('RelationRepository', () => {
     });
 
     it('should throw error for invalid ID', async () => {
-      await expect(repository.findById('')).rejects.toThrow(/Invalid relation ID/);
+      await expect(repository.findById('')).rejects.toThrow(
+        /Invalid relation ID/
+      );
     });
 
     it('should find multiple relations by IDs', async () => {
@@ -298,7 +310,7 @@ describe('RelationRepository', () => {
       const found = await repository.findByIds([testRelation.id, relation2.id]);
 
       expect(found).toHaveLength(2);
-      expect(found.map(r => r.id).sort()).toEqual(
+      expect(found.map((r) => r.id).sort()).toEqual(
         [testRelation.id, relation2.id].sort()
       );
     });
@@ -377,9 +389,9 @@ describe('RelationRepository', () => {
     });
 
     it('should throw error for invalid relation ID', async () => {
-      await expect(
-        repository.update('', { properties: {} })
-      ).rejects.toThrow(/Invalid relation ID/);
+      await expect(repository.update('', { properties: {} })).rejects.toThrow(
+        /Invalid relation ID/
+      );
     });
 
     it('should not update soft-deleted relations', async () => {
@@ -478,7 +490,9 @@ describe('RelationRepository', () => {
     it('should search by relation type', async () => {
       const hasEmailRelations = await repository.findByType('has_email');
       expect(hasEmailRelations).toHaveLength(2);
-      expect(hasEmailRelations.every(r => r.relation_type === 'has_email')).toBe(true);
+      expect(
+        hasEmailRelations.every((r) => r.relation_type === 'has_email')
+      ).toBe(true);
     });
 
     it('should search by multiple relation types', async () => {
@@ -489,7 +503,7 @@ describe('RelationRepository', () => {
     it('should search by from_entity_id', async () => {
       const results = await repository.search({ from_entity_id: contact1Id });
       expect(results).toHaveLength(2);
-      expect(results.every(r => r.from_entity_id === contact1Id)).toBe(true);
+      expect(results.every((r) => r.from_entity_id === contact1Id)).toBe(true);
     });
 
     it('should search by to_entity_id', async () => {
@@ -501,7 +515,7 @@ describe('RelationRepository', () => {
     it('should search with confidence threshold', async () => {
       const results = await repository.search({ confidence_threshold: 0.9 });
       expect(results).toHaveLength(2);
-      expect(results.every(r => r.confidence >= 0.9)).toBe(true);
+      expect(results.every((r) => r.confidence >= 0.9)).toBe(true);
     });
 
     it('should search with type and from_entity', async () => {
@@ -514,7 +528,10 @@ describe('RelationRepository', () => {
     });
 
     it('should search with limit', async () => {
-      const results = await repository.search({ relation_type: 'has_email', limit: 1 });
+      const results = await repository.search({
+        relation_type: 'has_email',
+        limit: 1,
+      });
       expect(results).toHaveLength(1);
     });
 
@@ -587,9 +604,9 @@ describe('RelationRepository', () => {
       const network = await repository.getEntityNetwork(contactId, 1);
 
       expect(network).toHaveLength(3);
-      expect(network.every(n => n.entity_id === contactId)).toBe(true);
-      expect(network.map(n => n.relation_type)).toContain('has_email');
-      expect(network.map(n => n.relation_type)).toContain('works_at');
+      expect(network.every((n) => n.entity_id === contactId)).toBe(true);
+      expect(network.map((n) => n.relation_type)).toContain('has_email');
+      expect(network.map((n) => n.relation_type)).toContain('works_at');
     });
 
     it('should get entity network at depth 2', async () => {
@@ -600,26 +617,28 @@ describe('RelationRepository', () => {
     });
 
     it('should filter network by relation types', async () => {
-      const network = await repository.getEntityNetwork(contactId, 1, ['has_email']);
+      const network = await repository.getEntityNetwork(contactId, 1, [
+        'has_email',
+      ]);
 
       expect(network).toHaveLength(1);
       expect(network[0].relation_type).toBe('has_email');
     });
 
     it('should throw error for invalid depth', async () => {
-      await expect(
-        repository.getEntityNetwork(contactId, 0)
-      ).rejects.toThrow(/Depth must be between 1 and 10/);
+      await expect(repository.getEntityNetwork(contactId, 0)).rejects.toThrow(
+        /Depth must be between 1 and 10/
+      );
 
-      await expect(
-        repository.getEntityNetwork(contactId, 11)
-      ).rejects.toThrow(/Depth must be between 1 and 10/);
+      await expect(repository.getEntityNetwork(contactId, 11)).rejects.toThrow(
+        /Depth must be between 1 and 10/
+      );
     });
 
     it('should throw error for invalid entity ID', async () => {
-      await expect(
-        repository.getEntityNetwork('')
-      ).rejects.toThrow(/Invalid entity ID/);
+      await expect(repository.getEntityNetwork('')).rejects.toThrow(
+        /Invalid entity ID/
+      );
     });
   });
 
@@ -659,10 +678,10 @@ describe('RelationRepository', () => {
       const paths = await repository.traverseFromEntity(node1, undefined, 3);
 
       expect(paths.length).toBeGreaterThan(0);
-      expect(paths.some(p => p.depth === 3)).toBe(true);
+      expect(paths.some((p) => p.depth === 3)).toBe(true);
 
       // Verify path includes all nodes
-      const depth3Path = paths.find(p => p.depth === 3);
+      const depth3Path = paths.find((p) => p.depth === 3);
       expect(depth3Path?.path).toContain(node1);
       expect(depth3Path?.path).toContain(node2);
       expect(depth3Path?.path).toContain(node3);
@@ -682,7 +701,9 @@ describe('RelationRepository', () => {
         3
       );
 
-      expect(paths.every(p => p.relation.relation_type === 'connects_to')).toBe(true);
+      expect(
+        paths.every((p) => p.relation.relation_type === 'connects_to')
+      ).toBe(true);
     });
 
     it('should detect cycles in graph', async () => {
@@ -869,7 +890,7 @@ describe('RelationRepository', () => {
 
       const validation = await repository.validateRelation(createData);
       expect(validation.valid).toBe(false);
-      expect(validation.errors.some(e => e.includes('object'))).toBe(true);
+      expect(validation.errors.some((e) => e.includes('object'))).toBe(true);
     });
   });
 
@@ -882,10 +903,26 @@ describe('RelationRepository', () => {
       const nodeD = createEntity('Node', 'D');
 
       await repository.createMany([
-        { from_entity_id: nodeA, to_entity_id: nodeB, relation_type: 'connects_to' },
-        { from_entity_id: nodeA, to_entity_id: nodeC, relation_type: 'connects_to' },
-        { from_entity_id: nodeB, to_entity_id: nodeD, relation_type: 'connects_to' },
-        { from_entity_id: nodeC, to_entity_id: nodeD, relation_type: 'connects_to' },
+        {
+          from_entity_id: nodeA,
+          to_entity_id: nodeB,
+          relation_type: 'connects_to',
+        },
+        {
+          from_entity_id: nodeA,
+          to_entity_id: nodeC,
+          relation_type: 'connects_to',
+        },
+        {
+          from_entity_id: nodeB,
+          to_entity_id: nodeD,
+          relation_type: 'connects_to',
+        },
+        {
+          from_entity_id: nodeC,
+          to_entity_id: nodeD,
+          relation_type: 'connects_to',
+        },
       ]);
 
       const path = await repository.findShortestPath(nodeA, nodeD, 5);
@@ -918,14 +955,34 @@ describe('RelationRepository', () => {
       ];
 
       await repository.createMany([
-        { from_entity_id: nodes[0], to_entity_id: nodes[1], relation_type: 'next' },
-        { from_entity_id: nodes[1], to_entity_id: nodes[2], relation_type: 'next' },
-        { from_entity_id: nodes[2], to_entity_id: nodes[3], relation_type: 'next' },
-        { from_entity_id: nodes[3], to_entity_id: nodes[4], relation_type: 'next' },
+        {
+          from_entity_id: nodes[0],
+          to_entity_id: nodes[1],
+          relation_type: 'next',
+        },
+        {
+          from_entity_id: nodes[1],
+          to_entity_id: nodes[2],
+          relation_type: 'next',
+        },
+        {
+          from_entity_id: nodes[2],
+          to_entity_id: nodes[3],
+          relation_type: 'next',
+        },
+        {
+          from_entity_id: nodes[3],
+          to_entity_id: nodes[4],
+          relation_type: 'next',
+        },
       ]);
 
       // Max depth 2 shouldn't reach E from A
-      const pathShort = await repository.findShortestPath(nodes[0], nodes[4], 2);
+      const pathShort = await repository.findShortestPath(
+        nodes[0],
+        nodes[4],
+        2
+      );
       expect(pathShort).toBeNull();
 
       // Max depth 5 should reach E from A
@@ -1005,7 +1062,7 @@ describe('RelationRepository', () => {
       ]);
 
       expect(relations).toHaveLength(3);
-      expect(relations.every(r => r.id !== undefined)).toBe(true);
+      expect(relations.every((r) => r.id !== undefined)).toBe(true);
 
       const count = await repository.count();
       expect(count).toBe(3);

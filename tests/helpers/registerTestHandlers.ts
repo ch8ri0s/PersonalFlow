@@ -5,8 +5,8 @@
  */
 import { IpcMain } from 'electron';
 import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { SearchService } from '../../src/services/kg/SearchService';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import { logger } from '../../src/utils/logger';
 
 /**

@@ -15,20 +15,24 @@ import {
 } from '../../fixtures/screenTestData';
 
 // Import the hook to be mocked
-import * as useUnifiedDataModule from '../../../src/renderer/src/hooks/useUnifiedData';
+import * as useUnifiedDataModule from '../../../src/renderer/src/hooks/domain/useUnifiedData';
 
 // Mock useUnifiedData hook
-vi.mock('../../../src/renderer/src/hooks/useUnifiedData', () => ({
+vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
   useUnifiedData: vi.fn(),
   useUnifiedMutation: vi.fn(() => ({
     mutate: vi.fn(),
     loading: false,
     error: null,
   })),
+  useContacts: vi.fn(),
+  useCompanies: vi.fn(),
+  useContact: vi.fn(),
+  useCompany: vi.fn(),
 }));
 
 // Mock useTranslation
-vi.mock('../../../src/renderer/src/hooks/useTranslation', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
   useTranslation: () => ({
     tDashboard: (key: string) => {
       const translations: Record<string, string> = {
@@ -52,11 +56,17 @@ vi.mock('../../../src/renderer/src/hooks/useTranslation', () => ({
       };
       return translations[key] || key;
     },
+    tErrors: (key: string) => {
+      const translations: Record<string, string> = {
+        error: 'Error',
+      };
+      return translations[key] || key;
+    },
   }),
 }));
 
 // Mock useAnalytics
-vi.mock('../../../src/renderer/src/hooks/useAnalytics', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useAnalytics', () => ({
   useAnalytics: () => ({}),
 }));
 

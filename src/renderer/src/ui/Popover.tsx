@@ -7,12 +7,6 @@ interface PopoverProps {
   children: React.ReactNode;
 }
 
-interface PopoverTriggerProps {
-  asChild?: boolean;
-  children: React.ReactNode;
-  onClick?: () => void;
-}
-
 interface PopoverContentProps {
   className?: string;
   align?: 'start' | 'center' | 'end';
@@ -113,7 +107,7 @@ const PopoverContent: React.FC<PopoverContentProps> = ({
       return () =>
         document.removeEventListener('mousedown', handleClickOutside);
     }
-  }, [open, setOpen]);
+  }, [open, setOpen, triggerRef]);
 
   if (!open) return null;
 

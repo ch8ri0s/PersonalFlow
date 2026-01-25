@@ -8,6 +8,13 @@
  */
 
 import type { Entity } from '../types/kg';
+import {
+  generateEmailBlockingKeys,
+  generatePhoneBlockingKeys,
+  generateLastNameBlockingKeys,
+  generateDomainBlockingKeys,
+  generateCompanyNameBlockingKeys,
+} from './helpers/blockingKeys';
 
 /**
  * Entity types supported for blocking key generation
@@ -222,79 +229,26 @@ export function normalizeCompanyName(name: string): string {
  * // Returns: ['domain:apple.com', 'domain_tld:com', 'name_initial:a']
  */
 
-/**
- * Entity-like object for blocking key generation
- * Can be full Entity or minimal object with properties
- */
-export interface BlockingKeyEntity {
-  properties?: Record<string, unknown>;
-}
-
 export function generateBlockingKeys(
-  entity: Partial<Entity> | BlockingKeyEntity,
+  entity: Partial<Entity> | import('./helpers/blockingKeys').BlockingKeyEntity,
   type: EntityType
 ): string[] {
-  const keys: string[] = [];
   const properties = entity.properties || {};
 
   if (type === 'Contact') {
-    // Email domain blocking key
-    const email = properties.email || properties.address;
-    if (email && typeof email === 'string') {
-      const domain = email.split('@')[1];
-      if (domain) {
-        keys.push(`email_domain:${domain.toLowerCase()}`);
-      }
-    }
-
-    // Phone area code blocking key (first 3 digits after country code)
-    const phone = properties.phone || properties.number;
-    if (phone && typeof phone === 'string') {
-      const normalized = normalizePhone(phone);
-      if (normalized.length >= 3) {
-        // Handle country codes: if starts with 1, take next 3 digits
-        const areaCode =
-          normalized.startsWith('1') && normalized.length >= 4
-            ? normalized.substring(1, 4)
-            : normalized.substring(0, 3);
-        keys.push(`phone_area:${areaCode}`);
-      }
-    }
-
-    // Last name first letter blocking key
-    const lastName = properties.last_name || properties.lastName;
-    if (lastName && typeof lastName === 'string' && lastName.length > 0) {
-      keys.push(`lastname_initial:${lastName.charAt(0).toLowerCase()}`);
-    }
-  } else if (type === 'Company') {
-    // Domain blocking key (exact domain)
-    const domain = properties.domain;
-    if (domain && typeof domain === 'string') {
-      const normalizedDomain = normalizeDomain(domain);
-      if (normalizedDomain) {
-        keys.push(`domain:${normalizedDomain}`);
-
-        // Domain TLD blocking key (.com, .org, etc.)
-        const tldMatch = normalizedDomain.match(/\.([a-z]+)$/);
-        if (tldMatch) {
-          keys.push(`domain_tld:${tldMatch[1]}`);
-        }
-      }
-    }
-
-    // Company name first letter blocking key
-    const companyName = properties.name || properties.company_name;
-    if (
-      companyName &&
-      typeof companyName === 'string' &&
-      companyName.length > 0
-    ) {
-      const normalized = normalizeCompanyName(companyName);
-      if (normalized.length > 0) {
-        keys.push(`name_initial:${normalized.charAt(0).toLowerCase()}`);
-      }
-    }
+    return [
+      ...generateEmailBlockingKeys(properties),
+      ...generatePhoneBlockingKeys(properties),
+      ...generateLastNameBlockingKeys(properties),
+    ];
   }
 
-  return keys;
+  if (type === 'Company') {
+    return [
+      ...generateDomainBlockingKeys(properties),
+      ...generateCompanyNameBlockingKeys(properties),
+    ];
+  }
+
+  return [];
 }

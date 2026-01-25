@@ -27,7 +27,9 @@ import type { Contact } from '../../../types/contacts';
 vi.mock('@radix-ui/react-avatar', () => ({
   Root: ({ children }: any) => <div data-testid="avatar-root">{children}</div>,
   Image: ({ alt }: any) => <img alt={alt} />,
-  Fallback: ({ children }: any) => <div data-testid="avatar-fallback">{children}</div>,
+  Fallback: ({ children }: any) => (
+    <div data-testid="avatar-fallback">{children}</div>
+  ),
 }));
 
 // Mock window.kg for IPC calls
@@ -93,10 +95,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
   describe('Component Rendering', () => {
     it('should render without crashing', () => {
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // Component renders successfully
@@ -105,10 +104,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
 
     it('should display all contacts', () => {
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // All contacts should be visible (no filtering applied)
@@ -119,10 +115,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
 
     it('should show loading state when isLoading is true', () => {
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={[]}
-          isLoading={true}
-        />
+        <VirtualizedContactTable contacts={[]} isLoading={true} />
       );
 
       expect(screen.getByText('Loading contacts...')).toBeInTheDocument();
@@ -156,10 +149,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       const { container } = renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // Verify no search input exists in PARENT component
@@ -186,10 +176,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // All contacts are displayed (no filtering)
@@ -199,7 +186,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
 
       // Filtering logic never executes, so all contacts always shown
       const contactLinks = screen.getAllByRole('link');
-      const contactNameLinks = contactLinks.filter(link =>
+      const contactNameLinks = contactLinks.filter((link) =>
         link.getAttribute('href')?.startsWith('/contacts/')
       );
 
@@ -225,10 +212,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // VirtualizedDataTable receives contacts directly (or filteredData which === contacts)
@@ -254,14 +238,13 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       const { container } = renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // Check for search inputs
-      const searchInputs = container.querySelectorAll('input[type="text"], input[placeholder*="search" i]');
+      const searchInputs = container.querySelectorAll(
+        'input[type="text"], input[placeholder*="search" i]'
+      );
 
       // If search inputs exist, they belong to VirtualizedDataTable (child component)
       // The parent component has no search inputs that modify its searchTerm state
@@ -295,10 +278,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // All contacts visible regardless of content
@@ -326,10 +306,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       const { rerender } = renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // Initial render: all contacts shown
@@ -339,10 +316,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
       // Re-render with same contacts
       rerender(
         <BrowserRouter>
-          <VirtualizedContactTable
-            contacts={mockContacts}
-            isLoading={false}
-          />
+          <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
         </BrowserRouter>
       );
 
@@ -369,10 +343,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // All contacts displayed (same as before, but without dead code)
@@ -385,10 +356,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
   describe('VirtualizedDataTable Integration', () => {
     it('should pass contacts to VirtualizedDataTable', () => {
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // Contacts are rendered (either via filteredData or contacts, doesn't matter)
@@ -406,10 +374,7 @@ describe('VirtualizedContactTable - Dead Code Detection (Issue #2)', () => {
        */
 
       renderWithRouter(
-        <VirtualizedContactTable
-          contacts={mockContacts}
-          isLoading={false}
-        />
+        <VirtualizedContactTable contacts={mockContacts} isLoading={false} />
       );
 
       // Table is configured to handle its own search

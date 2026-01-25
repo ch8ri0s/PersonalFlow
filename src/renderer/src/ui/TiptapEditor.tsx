@@ -5,6 +5,8 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Highlight from '@tiptap/extension-highlight';
 import CodeBlock from '@tiptap/extension-code-block';
 import { cn } from '../utils/cn';
+import { logger } from '../utils/logger';
+import { formatJSON, findJSONInText } from './TiptapEditor/formatJSON';
 
 interface TiptapEditorProps {
   value: string;
@@ -15,110 +17,9 @@ interface TiptapEditorProps {
   minHeight?: string;
 }
 
-// Enhanced JSON formatting utility that handles embedded JSON
-const formatJSON = (text: string): string => {
-  try {
-    // First, try to format the entire text as JSON
-    const trimmed = text.trim();
-    if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || 
-        (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-      const parsed = JSON.parse(trimmed);
-      return JSON.stringify(parsed, null, 2);
-    }
-    
-    // If not pure JSON, look for JSON objects/arrays within the text
-    // More comprehensive regex to find JSON objects
-    const jsonObjectRegex = /\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g;
-    const jsonArrayRegex = /\[[^[\]]*(?:\{[^{}]*\}[^[\]]*)*\]/g;
-    
-    let formattedText = text;
-    let hasChanges = false;
-    
-    // Find and format JSON objects
-    let match;
-    while ((match = jsonObjectRegex.exec(text)) !== null) {
-      try {
-        const jsonStr = match[0];
-        const parsed = JSON.parse(jsonStr);
-        const formatted = JSON.stringify(parsed, null, 2);
-        if (formatted !== jsonStr) {
-          formattedText = formattedText.replace(jsonStr, formatted);
-          hasChanges = true;
-        }
-      } catch {
-        // If this specific match isn't valid JSON, continue
-        continue;
-      }
-    }
-    
-    // Find and format JSON arrays
-    while ((match = jsonArrayRegex.exec(text)) !== null) {
-      try {
-        const jsonStr = match[0];
-        const parsed = JSON.parse(jsonStr);
-        const formatted = JSON.stringify(parsed, null, 2);
-        if (formatted !== jsonStr) {
-          formattedText = formattedText.replace(jsonStr, formatted);
-          hasChanges = true;
-        }
-      } catch {
-        // If this specific match isn't valid JSON, continue
-        continue;
-      }
-    }
-    
-    return hasChanges ? formattedText : text;
-  } catch {
-    return text;
-  }
-};
+// JSON formatting functions moved to formatJSON.ts
 
-// Enhanced JSON detection that finds JSON within text
-const findJSONInText = (text: string): { hasJSON: boolean; jsonCount: number } => {
-  try {
-    // Check if entire text is JSON
-    const trimmed = text.trim();
-    if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || 
-        (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-      JSON.parse(trimmed);
-      return { hasJSON: true, jsonCount: 1 };
-    }
-    
-    // Look for JSON objects/arrays within the text
-    const jsonObjectRegex = /\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g;
-    const jsonArrayRegex = /\[[^[\]]*(?:\{[^{}]*\}[^[\]]*)*\]/g;
-    
-    let jsonCount = 0;
-    
-    // Count JSON objects
-    let match;
-    while ((match = jsonObjectRegex.exec(text)) !== null) {
-      try {
-        JSON.parse(match[0]);
-        jsonCount++;
-      } catch {
-        // Not valid JSON, continue
-        continue;
-      }
-    }
-    
-    // Count JSON arrays
-    while ((match = jsonArrayRegex.exec(text)) !== null) {
-      try {
-        JSON.parse(match[0]);
-        jsonCount++;
-      } catch {
-        // Not valid JSON, continue
-        continue;
-      }
-    }
-    
-    return { hasJSON: jsonCount > 0, jsonCount };
-  } catch {
-    return { hasJSON: false, jsonCount: 0 };
-  }
-};
-
+/* eslint-disable max-lines-per-function, complexity */
 export const TiptapEditor: FC<TiptapEditorProps> = ({
   value,
   onChange,
@@ -157,22 +58,22 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
 
   const handleFormatJSON = () => {
     if (!editor) return;
-    
+
     const currentContent = editor.getText();
-    console.log('Current content length:', currentContent.length);
-    
+    logger.debug('Current content length:', { length: currentContent.length });
+
     const formatted = formatJSON(currentContent);
-    console.log('Formatted content length:', formatted.length);
-    console.log('Content changed:', formatted !== currentContent);
-    
+    logger.debug('Formatted content length:', { length: formatted.length });
+    logger.debug('Content changed:', { changed: formatted !== currentContent });
+
     if (formatted !== currentContent) {
       // Update the editor content
       editor.commands.setContent(formatted);
       // Also call onChange to ensure parent component is updated
       onChange(formatted);
-      console.log('JSON formatted successfully');
+      logger.debug('JSON formatted successfully');
     } else {
-      console.log('No JSON found to format');
+      logger.debug('No JSON found to format');
     }
   };
 
@@ -181,7 +82,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
     if (editor && !readOnly) {
       const currentContent = editor.getText();
       const { hasJSON } = findJSONInText(currentContent);
-      
+
       if (hasJSON) {
         const formatted = formatJSON(currentContent);
         if (formatted !== currentContent) {
@@ -214,8 +115,8 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
         )}
         style={{ minHeight }}
       >
-        <EditorContent 
-          editor={editor} 
+        <EditorContent
+          editor={editor}
           className={cn(
             'p-3 text-foreground',
             'prose-headings:text-foreground prose-headings:font-semibold',
@@ -235,7 +136,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
           )}
         />
       </div>
-      
+
       {/* Editor toolbar for non-readonly mode */}
       {!readOnly && (
         <div className="flex items-center gap-1 p-2 border-t border-border bg-muted/30 rounded-b-md">
@@ -291,7 +192,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
               H
             </span>
           </button>
-          
+
           {/* JSON Format Button */}
           {hasJSON && (
             <button
@@ -302,7 +203,7 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
               JSON
             </button>
           )}
-          
+
           {/* Always show format button for prompt editing */}
           <button
             onClick={handleFormatJSON}
@@ -313,11 +214,14 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
           </button>
         </div>
       )}
-      
+
       {/* JSON indicator */}
       {hasJSON && (
         <div className="absolute top-2 left-2 text-xs text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded border border-blue-200 dark:border-blue-800">
-          {jsonCount > 1 ? `${jsonCount} JSON objects detected` : 'JSON detected'} - Auto-formatted
+          {jsonCount > 1
+            ? `${jsonCount} JSON objects detected`
+            : 'JSON detected'}{' '}
+          - Auto-formatted
         </div>
       )}
     </div>

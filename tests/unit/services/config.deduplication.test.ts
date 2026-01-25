@@ -3,7 +3,7 @@ import {
   getDeduplicationConfig,
   getDeduplicationDocumentation,
   DeduplicationConfigLoader,
-  DEFAULT_DEDUPLICATION_CONFIG
+  DEFAULT_DEDUPLICATION_CONFIG,
 } from '../../../src/config/deduplication.config';
 
 describe('Deduplication Configuration', () => {
@@ -33,14 +33,14 @@ describe('Deduplication Configuration', () => {
       // Vector configuration
       expect(config.vector.enabled).toBe(true);
       expect(config.vector.similarityThreshold).toBe(0.85);
-      expect(config.vector.llmVerificationThreshold).toBe(0.70);
+      expect(config.vector.llmVerificationThreshold).toBe(0.7);
       expect(config.vector.topK).toBe(10);
       expect(config.vector.useLLMVerification).toBe(true);
 
       // Fuzzy configuration
       expect(config.fuzzy.enabled).toBe(true);
       expect(config.fuzzy.confidenceThreshold).toBe(80);
-      expect(config.fuzzy.fieldWeights.firstName).toBe(0.20);
+      expect(config.fuzzy.fieldWeights.firstName).toBe(0.2);
       expect(config.fuzzy.fieldWeights.email).toBe(0.35);
 
       // LLM configuration
@@ -62,7 +62,7 @@ describe('Deduplication Configuration', () => {
 
       expect(upperThreshold).toBeGreaterThan(lowerThreshold);
       expect(upperThreshold).toBe(0.85); // 85% - high confidence
-      expect(lowerThreshold).toBe(0.70); // 70% - borderline starts here
+      expect(lowerThreshold).toBe(0.7); // 70% - borderline starts here
     });
   });
 
@@ -87,7 +87,7 @@ describe('Deduplication Configuration', () => {
       const config = getDeduplicationConfig();
 
       expect(config.vector.enabled).toBe(false);
-      expect(config.vector.similarityThreshold).toBe(0.90);
+      expect(config.vector.similarityThreshold).toBe(0.9);
       expect(config.vector.llmVerificationThreshold).toBe(0.75);
       expect(config.vector.topK).toBe(5);
       expect(config.vector.useLLMVerification).toBe(false);
@@ -120,11 +120,11 @@ describe('Deduplication Configuration', () => {
         duplicateThreshold: 95,
         vector: {
           similarityThreshold: 0.95,
-          llmVerificationThreshold: 0.80
+          llmVerificationThreshold: 0.8,
         },
         llm: {
-          deduplicationTemperature: 0.2
-        }
+          deduplicationTemperature: 0.2,
+        },
       });
 
       const config = getDeduplicationConfig();
@@ -132,7 +132,7 @@ describe('Deduplication Configuration', () => {
       // Overridden values
       expect(config.duplicateThreshold).toBe(95);
       expect(config.vector.similarityThreshold).toBe(0.95);
-      expect(config.vector.llmVerificationThreshold).toBe(0.80);
+      expect(config.vector.llmVerificationThreshold).toBe(0.8);
       expect(config.llm.deduplicationTemperature).toBe(0.2);
 
       // Default values should remain
@@ -145,21 +145,21 @@ describe('Deduplication Configuration', () => {
       DeduplicationConfigLoader.setConfig({
         fuzzy: {
           fieldWeights: {
-            email: 0.40 // Only override email weight
-          }
-        }
+            email: 0.4, // Only override email weight
+          },
+        },
       });
 
       const config = getDeduplicationConfig();
 
       // Overridden value
-      expect(config.fuzzy.fieldWeights.email).toBe(0.40);
+      expect(config.fuzzy.fieldWeights.email).toBe(0.4);
 
       // Other weights should remain default
-      expect(config.fuzzy.fieldWeights.firstName).toBe(0.20);
-      expect(config.fuzzy.fieldWeights.lastName).toBe(0.20);
+      expect(config.fuzzy.fieldWeights.firstName).toBe(0.2);
+      expect(config.fuzzy.fieldWeights.lastName).toBe(0.2);
       expect(config.fuzzy.fieldWeights.phone).toBe(0.15);
-      expect(config.fuzzy.fieldWeights.company).toBe(0.10);
+      expect(config.fuzzy.fieldWeights.company).toBe(0.1);
       expect(config.fuzzy.fieldWeights.fullNameBonus).toBe(0.25);
     });
   });
@@ -198,9 +198,11 @@ describe('Deduplication Configuration', () => {
 
       const config = getDeduplicationConfig();
 
-      // Should fall back to defaults for invalid values
-      expect(config.duplicateThreshold).toBe(NaN); // parseInt returns NaN
-      expect(config.vector.similarityThreshold).toBe(NaN); // parseFloat returns NaN
+      // Implementation validates and falls back to defaults for invalid values
+      // DEDUP_DUPLICATE_THRESHOLD has explicit validation that rejects non-numeric values
+      expect(config.duplicateThreshold).toBe(85); // Falls back to default
+      // DEDUP_VECTOR_SIMILARITY_THRESHOLD also validates and rejects NaN values
+      expect(config.vector.similarityThreshold).toBe(0.85); // Falls back to default
     });
 
     it('should maintain singleton pattern', () => {
@@ -249,7 +251,7 @@ describe('Deduplication Configuration', () => {
       expect(weights.email).toBeGreaterThan(weights.company);
 
       // Verify name fields have significant weight
-      expect(weights.firstName + weights.lastName).toBe(0.40);
+      expect(weights.firstName + weights.lastName).toBe(0.4);
     });
   });
 

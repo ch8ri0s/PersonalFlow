@@ -1,6 +1,29 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Input, ScrollArea, Progress, Separator } from '../ui';
-import { Tags, Sparkles, Plus, X, Check, Search, Filter, TrendingUp, Users, Building, Target, Brain } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Button,
+  Badge,
+  Input,
+  ScrollArea,
+  Progress,
+} from '../ui';
+import {
+  Tags,
+  Sparkles,
+  Plus,
+  X,
+  Check,
+  Search,
+  Filter,
+  TrendingUp,
+  Users,
+  Building,
+  Target,
+  Brain,
+} from 'lucide-react';
 import { logger } from '../../utils/logger';
 
 /**
@@ -9,10 +32,23 @@ import { logger } from '../../utils/logger';
 interface TagRecommendation {
   id: string;
   name: string;
-  category: 'skill' | 'industry' | 'role' | 'interest' | 'location' | 'relationship' | 'project' | 'custom';
+  category:
+    | 'skill'
+    | 'industry'
+    | 'role'
+    | 'interest'
+    | 'location'
+    | 'relationship'
+    | 'project'
+    | 'custom';
   confidence_score: number; // 0-1 scale
   reasoning: {
-    source: 'profile_analysis' | 'content_analysis' | 'network_analysis' | 'behavioral_pattern' | 'manual_rule';
+    source:
+      | 'profile_analysis'
+      | 'content_analysis'
+      | 'network_analysis'
+      | 'behavioral_pattern'
+      | 'manual_rule';
     evidence: string[];
     related_contacts?: Array<{
       id: string;
@@ -79,7 +115,9 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
   onBulkApply,
   onCreateTag,
 }) => {
-  const [recommendations, setRecommendations] = useState<TagRecommendation[]>([]);
+  const [recommendations, setRecommendations] = useState<TagRecommendation[]>(
+    []
+  );
   const [clusters, setClusters] = useState<TagCluster[]>([]);
   const [popularTags, setPopularTags] = useState<ExistingTag[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>(existingTags);
@@ -88,14 +126,16 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [customTagInput, setCustomTagInput] = useState('');
-  const [activeTab, setActiveTab] = useState<'recommendations' | 'clusters' | 'popular'>('recommendations');
+  const [activeTab, setActiveTab] = useState<
+    'recommendations' | 'clusters' | 'popular'
+  >('recommendations');
 
   // Fetch tag recommendations
   const fetchRecommendations = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      
+
       logger.info('Fetching tag recommendations', {
         contactId,
         companyId,
@@ -153,7 +193,14 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [contactId, companyId, context, existingTags, maxRecommendations, showClusters]);
+  }, [
+    contactId,
+    companyId,
+    context,
+    existingTags,
+    maxRecommendations,
+    showClusters,
+  ]);
 
   // Initial data load
   useEffect(() => {
@@ -162,37 +209,46 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
 
   // Filter recommendations based on search and category
   const filteredRecommendations = useMemo(() => {
-    return recommendations.filter(rec => {
-      const matchesSearch = !searchQuery || 
-        rec.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        rec.reasoning.evidence.some(e => e.toLowerCase().includes(searchQuery.toLowerCase()));
-      
-      const matchesCategory = filterCategory === 'all' || rec.category === filterCategory;
-      
-      const notAlreadySelected = !selectedTags.includes(rec.name);
-      
-      return matchesSearch && matchesCategory && notAlreadySelected;
-    }).sort((a, b) => b.confidence_score - a.confidence_score);
+    return recommendations
+      .filter((rec) => {
+        const matchesSearch =
+          !searchQuery ||
+          rec.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          rec.reasoning.evidence.some((e) =>
+            e.toLowerCase().includes(searchQuery.toLowerCase())
+          );
+
+        const matchesCategory =
+          filterCategory === 'all' || rec.category === filterCategory;
+
+        const notAlreadySelected = !selectedTags.includes(rec.name);
+
+        return matchesSearch && matchesCategory && notAlreadySelected;
+      })
+      .sort((a, b) => b.confidence_score - a.confidence_score);
   }, [recommendations, searchQuery, filterCategory, selectedTags]);
 
   // Handle tag selection
-  const handleTagToggle = useCallback((tagName: string) => {
-    const isSelected = selectedTags.includes(tagName);
-    const newSelectedTags = isSelected 
-      ? selectedTags.filter(t => t !== tagName)
-      : [...selectedTags, tagName];
-    
-    setSelectedTags(newSelectedTags);
-    
-    if (onTagSelect) {
-      onTagSelect(tagName, isSelected ? 'remove' : 'add');
-    }
-  }, [selectedTags, onTagSelect]);
+  const handleTagToggle = useCallback(
+    (tagName: string) => {
+      const isSelected = selectedTags.includes(tagName);
+      const newSelectedTags = isSelected
+        ? selectedTags.filter((t) => t !== tagName)
+        : [...selectedTags, tagName];
+
+      setSelectedTags(newSelectedTags);
+
+      if (onTagSelect) {
+        onTagSelect(tagName, isSelected ? 'remove' : 'add');
+      }
+    },
+    [selectedTags, onTagSelect]
+  );
 
   // Handle bulk apply
   const handleBulkApply = useCallback(() => {
     if (onBulkApply) {
-      const newTags = selectedTags.filter(tag => !existingTags.includes(tag));
+      const newTags = selectedTags.filter((tag) => !existingTags.includes(tag));
       onBulkApply(newTags);
     }
   }, [selectedTags, existingTags, onBulkApply]);
@@ -301,8 +357,8 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
             </div>
             <div className="flex gap-1 flex-wrap">
               {selectedTags.slice(0, 10).map((tag) => (
-                <Badge 
-                  key={tag} 
+                <Badge
+                  key={tag}
                   variant="default"
                   className="cursor-pointer hover:bg-primary/80"
                   onClick={() => handleTagToggle(tag)}
@@ -355,7 +411,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                 onChange={(e) => setCustomTagInput(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && handleCreateCustomTag()}
               />
-              <Button 
+              <Button
                 onClick={handleCreateCustomTag}
                 disabled={!customTagInput.trim()}
                 size="sm"
@@ -407,7 +463,9 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
               {filteredRecommendations.length === 0 ? (
                 <div className="text-center py-8">
                   <Tags className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <h3 className="text-lg font-medium mb-2">No suggestions available</h3>
+                  <h3 className="text-lg font-medium mb-2">
+                    No suggestions available
+                  </h3>
                   <p className="text-muted-foreground text-sm">
                     Try adjusting your search or category filter.
                   </p>
@@ -422,19 +480,28 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                       <div className="flex items-center gap-3">
                         <div className="flex items-center gap-2">
                           {getCategoryIcon(recommendation.category)}
-                          <span className="font-medium">{recommendation.name}</span>
+                          <span className="font-medium">
+                            {recommendation.name}
+                          </span>
                         </div>
                         <Badge variant="outline" className="text-xs">
                           {recommendation.category}
                         </Badge>
-                        <Badge className={`text-xs ${getConfidenceColor(recommendation.confidence_score)}`}>
-                          {(recommendation.confidence_score * 100).toFixed(0)}% confidence
+                        <Badge
+                          className={`text-xs ${getConfidenceColor(recommendation.confidence_score)}`}
+                        >
+                          {(recommendation.confidence_score * 100).toFixed(0)}%
+                          confidence
                         </Badge>
                       </div>
 
                       <Button
                         size="sm"
-                        variant={selectedTags.includes(recommendation.name) ? 'default' : 'outline'}
+                        variant={
+                          selectedTags.includes(recommendation.name)
+                            ? 'default'
+                            : 'outline'
+                        }
                         onClick={() => handleTagToggle(recommendation.name)}
                       >
                         {selectedTags.includes(recommendation.name) ? (
@@ -454,23 +521,29 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                     {/* Reasoning */}
                     <div className="space-y-2">
                       <div className="text-sm text-muted-foreground">
-                        <strong>Why suggested:</strong> {recommendation.reasoning.source.replace('_', ' ')}
+                        <strong>Why suggested:</strong>{' '}
+                        {recommendation.reasoning.source.replace('_', ' ')}
                       </div>
-                      
+
                       {recommendation.reasoning.evidence.length > 0 && (
                         <div className="text-sm">
                           <strong>Evidence:</strong>
                           <ul className="list-disc list-inside mt-1 space-y-1">
-                            {recommendation.reasoning.evidence.slice(0, 2).map((evidence, idx) => (
-                              <li key={idx} className="text-muted-foreground">{evidence}</li>
-                            ))}
+                            {recommendation.reasoning.evidence
+                              .slice(0, 2)
+                              .map((evidence, idx) => (
+                                <li key={idx} className="text-muted-foreground">
+                                  {evidence}
+                                </li>
+                              ))}
                           </ul>
                         </div>
                       )}
 
                       {recommendation.suggested_context && (
                         <div className="text-sm bg-blue-50 p-2 rounded border border-blue-200">
-                          💡 <strong>Context:</strong> {recommendation.suggested_context}
+                          💡 <strong>Context:</strong>{' '}
+                          {recommendation.suggested_context}
                         </div>
                       )}
                     </div>
@@ -478,35 +551,57 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                     {/* Usage Stats */}
                     {recommendation.usage_stats && (
                       <div className="flex gap-4 text-xs text-muted-foreground border-t pt-2">
-                        <span>Used by {recommendation.usage_stats.total_contacts} contacts</span>
+                        <span>
+                          Used by {recommendation.usage_stats.total_contacts}{' '}
+                          contacts
+                        </span>
                         {recommendation.usage_stats.trend !== 'stable' && (
-                          <span className={
-                            recommendation.usage_stats.trend === 'rising' ? 'text-green-600' : 'text-red-600'
-                          }>
-                            {recommendation.usage_stats.trend === 'rising' ? '↗ Trending up' : '↘ Declining'}
+                          <span
+                            className={
+                              recommendation.usage_stats.trend === 'rising'
+                                ? 'text-green-600'
+                                : 'text-red-600'
+                            }
+                          >
+                            {recommendation.usage_stats.trend === 'rising'
+                              ? '↗ Trending up'
+                              : '↘ Declining'}
                           </span>
                         )}
                       </div>
                     )}
 
                     {/* Related Contacts */}
-                    {recommendation.reasoning.related_contacts && recommendation.reasoning.related_contacts.length > 0 && (
-                      <div>
-                        <div className="text-sm font-medium mb-1">Also tagged:</div>
-                        <div className="flex gap-1 flex-wrap">
-                          {recommendation.reasoning.related_contacts.slice(0, 3).map((contact) => (
-                            <Badge key={contact.id} variant="outline" className="text-xs">
-                              {contact.name}
-                            </Badge>
-                          ))}
-                          {recommendation.reasoning.related_contacts.length > 3 && (
-                            <Badge variant="outline" className="text-xs">
-                              +{recommendation.reasoning.related_contacts.length - 3} more
-                            </Badge>
-                          )}
+                    {recommendation.reasoning.related_contacts &&
+                      recommendation.reasoning.related_contacts.length > 0 && (
+                        <div>
+                          <div className="text-sm font-medium mb-1">
+                            Also tagged:
+                          </div>
+                          <div className="flex gap-1 flex-wrap">
+                            {recommendation.reasoning.related_contacts
+                              .slice(0, 3)
+                              .map((contact) => (
+                                <Badge
+                                  key={contact.id}
+                                  variant="outline"
+                                  className="text-xs"
+                                >
+                                  {contact.name}
+                                </Badge>
+                              ))}
+                            {recommendation.reasoning.related_contacts.length >
+                              3 && (
+                              <Badge variant="outline" className="text-xs">
+                                +
+                                {recommendation.reasoning.related_contacts
+                                  .length - 3}{' '}
+                                more
+                              </Badge>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
                   </div>
                 ))
               )}
@@ -521,19 +616,25 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                       {(cluster.confidence * 100).toFixed(0)}% related
                     </Badge>
                   </div>
-                  
-                  <p className="text-sm text-muted-foreground mb-3">{cluster.theme}</p>
-                  
+
+                  <p className="text-sm text-muted-foreground mb-3">
+                    {cluster.theme}
+                  </p>
+
                   <div className="flex gap-1 flex-wrap">
                     {cluster.tags.map((tag) => (
                       <Badge
                         key={tag}
-                        variant={selectedTags.includes(tag) ? 'default' : 'outline'}
+                        variant={
+                          selectedTags.includes(tag) ? 'default' : 'outline'
+                        }
                         className="cursor-pointer"
                         onClick={() => handleTagToggle(tag)}
                       >
                         {tag}
-                        {selectedTags.includes(tag) && <Check className="h-3 w-3 ml-1" />}
+                        {selectedTags.includes(tag) && (
+                          <Check className="h-3 w-3 ml-1" />
+                        )}
                       </Badge>
                     ))}
                   </div>
@@ -544,7 +645,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
             /* Popular Tags Tab */
             <div className="space-y-2">
               {popularTags
-                .filter(tag => !selectedTags.includes(tag.name))
+                .filter((tag) => !selectedTags.includes(tag.name))
                 .slice(0, 50)
                 .map((tag) => (
                   <div
@@ -563,7 +664,7 @@ export const TagRecommendationPanel: React.FC<TagRecommendationPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    
+
                     <Button
                       size="sm"
                       variant="outline"

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { useGraphData } from '../../../../src/renderer/src/hooks/useGraphData';
+import { useGraphData } from '../../../../src/renderer/src/hooks/domain/useGraphData';
 import type { GraphData, GraphOptions } from '../../../../src/types/graph';
 
 describe('useGraphData', () => {
@@ -58,7 +58,7 @@ describe('useGraphData', () => {
       const { result } = renderHook(() => useGraphData(data, options));
 
       expect(result.current.nodes[0].data.isCenter).toBe(true);
-      expect(result.current.nodes[1].data.isCenter).toBeUndefined();
+      expect(result.current.nodes[1].data.isCenter).toBe(false);
     });
 
     it('should use force layout when specified', () => {

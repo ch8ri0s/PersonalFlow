@@ -1,4 +1,4 @@
-/* eslint-disable max-lines, complexity, max-lines-per-function */
+/* eslint-disable max-lines, max-lines-per-function */
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   Dialog,
@@ -47,12 +47,14 @@ interface CompanyExtractionDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onExtractionComplete?: () => void;
+  'data-testid'?: string;
 }
 
 const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
   isOpen,
   onClose,
   onExtractionComplete,
+  'data-testid': dataTestId,
 }) => {
   const [isExtracting, setIsExtracting] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -239,6 +241,7 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
 
       <div className="flex justify-center">
         <Button
+          data-testid="company-extraction-dialog-start"
           onClick={handleExtractCompanies}
           disabled={isExtracting}
           className="min-w-[200px]"
@@ -275,17 +278,30 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleSelectAll}>
+          <Button
+            data-testid="company-extraction-dialog-select-all"
+            variant="outline"
+            size="sm"
+            onClick={handleSelectAll}
+          >
             Select All
           </Button>
-          <Button variant="outline" size="sm" onClick={handleDeselectAll}>
+          <Button
+            data-testid="company-extraction-dialog-deselect-all"
+            variant="outline"
+            size="sm"
+            onClick={handleDeselectAll}
+          >
             Deselect All
           </Button>
         </div>
       </div>
 
       {extractionSummary && (
-        <div className="bg-muted/50 rounded-lg p-3 text-sm">
+        <div
+          data-testid="company-extraction-dialog-summary"
+          className="bg-muted/50 rounded-lg p-3 text-sm"
+        >
           <div className="flex items-center gap-2 mb-2">
             <AlertCircle className="w-4 h-4" />
             <span className="font-medium">Extraction Summary</span>
@@ -398,7 +414,10 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+      <DialogContent
+        data-testid={dataTestId || 'company-extraction-dialog'}
+        className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Building2 className="w-5 h-5" />
@@ -414,17 +433,26 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
 
         <DialogFooter>
           {currentStep === 'extraction' && (
-            <Button variant="outline" onClick={onClose}>
+            <Button
+              data-testid="company-extraction-dialog-cancel"
+              variant="outline"
+              onClick={onClose}
+            >
               Cancel
             </Button>
           )}
 
           {currentStep === 'review' && (
             <>
-              <Button variant="outline" onClick={onClose}>
+              <Button
+                data-testid="company-extraction-dialog-cancel"
+                variant="outline"
+                onClick={onClose}
+              >
                 Cancel
               </Button>
               <Button
+                data-testid="company-extraction-dialog-create"
                 onClick={handleCreateSelected}
                 disabled={isCreating || selectedCompanies.size === 0}
               >
@@ -444,7 +472,12 @@ const CompanyExtractionDialog: React.FC<CompanyExtractionDialogProps> = ({
           )}
 
           {currentStep === 'complete' && (
-            <Button onClick={onClose}>Done</Button>
+            <Button
+              data-testid="company-extraction-dialog-done"
+              onClick={onClose}
+            >
+              Done
+            </Button>
           )}
         </DialogFooter>
       </DialogContent>

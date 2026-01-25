@@ -123,7 +123,9 @@ export class MockPlatformChecker implements IPlatformChecker {
  * @param mock Optional mock platform for testing
  * @returns Platform checker instance
  */
-export function createPlatformChecker(mock?: NodeJS.Platform): IPlatformChecker {
+export function createPlatformChecker(
+  mock?: NodeJS.Platform
+): IPlatformChecker {
   if (mock !== undefined) {
     return new MockPlatformChecker(mock);
   }

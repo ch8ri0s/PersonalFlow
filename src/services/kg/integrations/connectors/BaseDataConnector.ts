@@ -34,28 +34,67 @@ export abstract class BaseDataConnector implements IDataConnector {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    // Check connector name matches
+    this.validateConnectorName(config, errors);
+    this.validateRequiredCredentials(config, errors);
+    this.validateCredentialValues(config, errors);
+    this.validateUnexpectedCredentials(config, warnings);
+
+    return {
+      valid: errors.length === 0,
+      errors: errors.length > 0 ? errors : undefined,
+      warnings: warnings.length > 0 ? warnings : undefined,
+    };
+  }
+
+  /**
+   * Validate connector name matches
+   */
+  private validateConnectorName(
+    config: ConnectorConfig,
+    errors: string[]
+  ): void {
     if (config.connectorName !== this.metadata.name) {
       errors.push(
         `Connector name mismatch: expected '${this.metadata.name}', got '${config.connectorName}'`
       );
     }
+  }
 
-    // Check required credentials
+  /**
+   * Validate required credentials are present
+   */
+  private validateRequiredCredentials(
+    config: ConnectorConfig,
+    errors: string[]
+  ): void {
     for (const field of this.metadata.requiredCredentials) {
       if (!config.credentials[field]) {
         errors.push(`Missing required credential: ${field}`);
       }
     }
+  }
 
-    // Check for empty credentials
+  /**
+   * Validate credential values are not empty
+   */
+  private validateCredentialValues(
+    config: ConnectorConfig,
+    errors: string[]
+  ): void {
     for (const [key, value] of Object.entries(config.credentials)) {
       if (!value || value.trim() === '') {
         errors.push(`Credential '${key}' is empty`);
       }
     }
+  }
 
-    // Check for unexpected credentials (warning only)
+  /**
+   * Check for unexpected credentials
+   */
+  private validateUnexpectedCredentials(
+    config: ConnectorConfig,
+    warnings: string[]
+  ): void {
     const allCredentials = [
       ...this.metadata.requiredCredentials,
       ...(this.metadata.optionalCredentials || []),
@@ -65,12 +104,6 @@ export abstract class BaseDataConnector implements IDataConnector {
         warnings.push(`Unexpected credential: ${key}`);
       }
     }
-
-    return {
-      valid: errors.length === 0,
-      errors: errors.length > 0 ? errors : undefined,
-      warnings: warnings.length > 0 ? warnings : undefined,
-    };
   }
 
   /**
@@ -126,10 +159,14 @@ export abstract class BaseDataConnector implements IDataConnector {
       }
     } catch (error) {
       const responseTime = Date.now() - startTime;
-      logger.error(`Connection test failed for ${this.metadata.name}:`, error as Error);
+      logger.error(
+        `Connection test failed for ${this.metadata.name}:`,
+        error as Error
+      );
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Connection test failed',
+        error:
+          error instanceof Error ? error.message : 'Connection test failed',
         data: {
           healthy: false,
           message: 'Connection test failed',
@@ -146,7 +183,7 @@ export abstract class BaseDataConnector implements IDataConnector {
    * Override this method if the connector supports rate limiting
    */
   async getRateLimitInfo(
-    integrationId: string
+    _integrationId: string
   ): Promise<ServiceResult<RateLimitInfo>> {
     // Default: no rate limiting
     return {
@@ -162,7 +199,10 @@ export abstract class BaseDataConnector implements IDataConnector {
   /**
    * Helper: Log connector activity
    */
-  protected logActivity(activity: string, metadata?: Record<string, any>): void {
+  protected logActivity(
+    activity: string,
+    metadata?: Record<string, any>
+  ): void {
     logger.info(`[${this.metadata.name}] ${activity}`, {
       connector: this.metadata.name,
       ...metadata,
@@ -172,7 +212,10 @@ export abstract class BaseDataConnector implements IDataConnector {
   /**
    * Helper: Log connector error
    */
-  protected logError(error: Error | string, metadata?: Record<string, any>): void {
+  protected logError(
+    error: Error | string,
+    metadata?: Record<string, any>
+  ): void {
     const errorMessage = error instanceof Error ? error.message : error;
     logger.error(`[${this.metadata.name}] ${errorMessage}`, {
       connector: this.metadata.name,

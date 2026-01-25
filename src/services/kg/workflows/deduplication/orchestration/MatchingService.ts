@@ -1,6 +1,6 @@
 import type { EntityType } from '../../../../../types/kg';
 import type { ServiceResult } from '../../../../../types/services';
-import type { NormalizedEntity } from '../interfaces';
+import type { NormalizedEntity, SimilarityScore } from '../interfaces';
 import type { ComparisonResult } from './ComparisonService';
 
 /**
@@ -52,8 +52,10 @@ import type { ComparisonResult } from './ComparisonService';
 export interface MatchResult {
   /** The entity pair that was matched */
   pair: [NormalizedEntity, NormalizedEntity];
-  /** The similarity score from comparison */
+  /** The overall similarity score (for backward compatibility) */
   score: number;
+  /** The complete similarity score with field-level breakdown */
+  similarityScore: SimilarityScore;
   /** Whether the pair is a duplicate (score >= threshold) */
   isDuplicate: boolean;
 }
@@ -111,6 +113,7 @@ export class MatchingService {
       const matchResult: MatchResult = {
         pair: comparisonResult.pair,
         score,
+        similarityScore: comparisonResult.score,
         isDuplicate,
       };
 

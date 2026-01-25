@@ -21,13 +21,17 @@ import {
 } from '@playwright/test';
 import path from 'path';
 import fs from 'fs';
+import { cwd } from 'process';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 test.describe('CSV Bulk Import - E2E Tests', () => {
   let electronApp: ElectronApplication;
   let page: Page;
 
   // Test fixture paths
-  const FIXTURES_DIR = path.join(__dirname, '../fixtures/csv');
+  const FIXTURES_DIR = path.join(PROJECT_ROOT, 'tests/fixtures/csv');
   const VALID_CONTACTS_CSV = path.join(FIXTURES_DIR, 'valid-contacts.csv');
   const INVALID_EMAILS_CSV = path.join(FIXTURES_DIR, 'invalid-emails.csv');
   const MISSING_REQUIRED_CSV = path.join(FIXTURES_DIR, 'missing-required.csv');
@@ -43,8 +47,8 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
     expect(fs.existsSync(LARGE_DATASET_CSV)).toBe(true);
 
     // Build path
-    const mainPath = path.join(__dirname, '../../dist-electron/main/index.js');
-    const userDataPath = path.join(__dirname, '../../electron-data-test');
+    const mainPath = path.join(PROJECT_ROOT, 'dist-electron/main/index.js');
+    const userDataPath = path.join(PROJECT_ROOT, 'electron-data-test');
 
     // Launch Electron app
     electronApp = await electron.launch({
@@ -64,7 +68,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
     await page.waitForTimeout(8000); // Services initialization
 
     // Wait for React app
-    await page.waitForSelector('nav, [class*="sidebar"], main', { timeout: 15000 });
+    await page.waitForSelector('nav, [class*="sidebar"], main', {
+      timeout: 15000,
+    });
   });
 
   test.afterAll(async () => {
@@ -97,9 +103,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await expect(page.locator('text=email')).toBeVisible();
 
       // Verify mappings displayed
-      const firstNameMapping = page.locator('[data-testid="mapping-firstName"]').or(
-        page.locator('text=firstName').locator('..')
-      );
+      const firstNameMapping = page
+        .locator('[data-testid="mapping-firstName"]')
+        .or(page.locator('text=firstName').locator('..'));
       await expect(firstNameMapping).toBeVisible();
 
       // Step 4: Click "Next" to validation
@@ -110,7 +116,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await page.click('button:has-text("Start Validation")');
 
       // Wait for validation to complete
-      await page.waitForSelector('text=Validation Complete', { timeout: 15000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 15000,
+      });
 
       // Step 6: Verify validation results
       await expect(page.locator('text=10 valid')).toBeVisible();
@@ -138,7 +146,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
 
       // Step 10: Check imported contacts exist
       await page.click('text=View Contacts');
-      await page.waitForSelector('[data-testid="contact-table"]', { timeout: 5000 });
+      await page.waitForSelector('[data-testid="contact-table"]', {
+        timeout: 5000,
+      });
 
       // Verify at least one imported contact is visible
       await expect(page.locator('text=John Doe')).toBeVisible();
@@ -164,9 +174,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
 
       // Test 2: Invalid file type should show error
       // (Playwright file upload validation would be handled by input accept attribute)
-      const uploadZone = page.locator('[data-testid="csv-upload-zone"]').or(
-        page.locator('text=Drag and drop CSV file')
-      );
+      const uploadZone = page
+        .locator('[data-testid="csv-upload-zone"]')
+        .or(page.locator('text=Drag and drop CSV file'));
       await expect(uploadZone).toBeVisible();
 
       // Test 3: Empty file validation
@@ -177,7 +187,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await fileInput.setInputFiles(emptyCSV);
 
       // Verify error message
-      await expect(page.locator('text=empty').or(page.locator('text=no data'))).toBeVisible({
+      await expect(
+        page.locator('text=empty').or(page.locator('text=no data'))
+      ).toBeVisible({
         timeout: 5000,
       });
 
@@ -225,15 +237,22 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await page.waitForSelector('text=Column Mapping', { timeout: 10000 });
 
       // Verify auto-detection works
-      await expect(page.locator('text=firstName').locator('..').locator('text=100%')).toBeVisible();
-      await expect(page.locator('text=lastName').locator('..').locator('text=100%')).toBeVisible();
-      await expect(page.locator('text=email').locator('..').locator('text=100%')).toBeVisible();
+      await expect(
+        page.locator('text=firstName').locator('..').locator('text=100%')
+      ).toBeVisible();
+      await expect(
+        page.locator('text=lastName').locator('..').locator('text=100%')
+      ).toBeVisible();
+      await expect(
+        page.locator('text=email').locator('..').locator('text=100%')
+      ).toBeVisible();
 
       // Manually change a mapping
       // Find the dropdown for 'firstName' and change it
-      const firstNameDropdown = page.locator('select[name*="firstName"]').or(
-        page.locator('[data-testid="mapping-dropdown-firstName"]')
-      ).first();
+      const firstNameDropdown = page
+        .locator('select[name*="firstName"]')
+        .or(page.locator('[data-testid="mapping-dropdown-firstName"]'))
+        .first();
 
       if (await firstNameDropdown.isVisible()) {
         await firstNameDropdown.selectOption('lastName'); // Change to lastName
@@ -271,7 +290,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
 
       // Verify unmapped columns are shown
       await expect(page.locator('text=customField1')).toBeVisible();
-      await expect(page.locator('text=Skip column').or(page.locator('text=Unmapped'))).toBeVisible();
+      await expect(
+        page.locator('text=Skip column').or(page.locator('text=Unmapped'))
+      ).toBeVisible();
 
       // Cleanup
       fs.unlinkSync(extraColumnsCSV);
@@ -295,14 +316,22 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
 
       // Start validation
       await page.click('button:has-text("Start Validation")');
-      await page.waitForSelector('text=Validation Complete', { timeout: 15000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 15000,
+      });
 
       // Verify errors displayed
-      await expect(page.locator('text=5 errors').or(page.locator('text=invalid email'))).toBeVisible();
+      await expect(
+        page.locator('text=5 errors').or(page.locator('text=invalid email'))
+      ).toBeVisible();
 
       // Check specific error rows
-      await expect(page.locator('text=Row 1').or(page.locator('text=invalid-email-format'))).toBeVisible();
-      await expect(page.locator('text=email').locator('..').locator('text=invalid')).toBeVisible();
+      await expect(
+        page.locator('text=Row 1').or(page.locator('text=invalid-email-format'))
+      ).toBeVisible();
+      await expect(
+        page.locator('text=email').locator('..').locator('text=invalid')
+      ).toBeVisible();
     });
 
     test('should allow filtering and downloading error report', async () => {
@@ -317,12 +346,14 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await page.click('button:has-text("Next")');
       await page.waitForSelector('text=Validation', { timeout: 5000 });
       await page.click('button:has-text("Start Validation")');
-      await page.waitForSelector('text=Validation Complete', { timeout: 15000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 15000,
+      });
 
       // Filter by error type
-      const filterDropdown = page.locator('select[name*="errorType"]').or(
-        page.locator('[data-testid="error-filter"]')
-      );
+      const filterDropdown = page
+        .locator('select[name*="errorType"]')
+        .or(page.locator('[data-testid="error-filter"]'));
 
       if (await filterDropdown.isVisible()) {
         await filterDropdown.selectOption('missing_required');
@@ -332,9 +363,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       }
 
       // Download error report
-      const downloadButton = page.locator('button:has-text("Download")').or(
-        page.locator('[data-testid="download-errors"]')
-      );
+      const downloadButton = page
+        .locator('button:has-text("Download")')
+        .or(page.locator('[data-testid="download-errors"]'));
 
       if (await downloadButton.isVisible()) {
         const [download] = await Promise.all([
@@ -362,28 +393,32 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await page.click('button:has-text("Next")');
       await page.waitForSelector('text=Validation', { timeout: 5000 });
       await page.click('button:has-text("Start Validation")');
-      await page.waitForSelector('text=Validation Complete', { timeout: 15000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 15000,
+      });
 
       // Navigate to options step
       await page.click('button:has-text("Next")');
       await page.waitForSelector('text=Import Options', { timeout: 5000 });
 
       // Test 1: Change duplicate handling
-      const duplicateHandlingSelect = page.locator('select[name*="duplicate"]').or(
-        page.locator('[data-testid="duplicate-handling"]')
-      );
+      const duplicateHandlingSelect = page
+        .locator('select[name*="duplicate"]')
+        .or(page.locator('[data-testid="duplicate-handling"]'));
 
       if (await duplicateHandlingSelect.isVisible()) {
         await duplicateHandlingSelect.selectOption('update'); // Update existing
 
         // Verify option saved
-        await expect(page.locator('option[value="update"][selected]')).toBeVisible();
+        await expect(
+          page.locator('option[value="update"][selected]')
+        ).toBeVisible();
       }
 
       // Test 2: Toggle company creation
-      const autoCreateCompaniesCheckbox = page.locator('input[type="checkbox"][name*="company"]').or(
-        page.locator('[data-testid="auto-create-companies"]')
-      );
+      const autoCreateCompaniesCheckbox = page
+        .locator('input[type="checkbox"][name*="company"]')
+        .or(page.locator('[data-testid="auto-create-companies"]'));
 
       if (await autoCreateCompaniesCheckbox.isVisible()) {
         const isChecked = await autoCreateCompaniesCheckbox.isChecked();
@@ -394,9 +429,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       }
 
       // Test 3: Configure auto-tagging
-      const autoTagInput = page.locator('input[name*="tag"]').or(
-        page.locator('[data-testid="auto-tag-input"]')
-      );
+      const autoTagInput = page
+        .locator('input[name*="tag"]')
+        .or(page.locator('[data-testid="auto-tag-input"]'));
 
       if (await autoTagInput.isVisible()) {
         await autoTagInput.fill('imported-2024');
@@ -406,9 +441,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       }
 
       // Test 4: Change batch size
-      const batchSizeInput = page.locator('input[name*="batch"]').or(
-        page.locator('[data-testid="batch-size"]')
-      );
+      const batchSizeInput = page
+        .locator('input[name*="batch"]')
+        .or(page.locator('[data-testid="batch-size"]'));
 
       if (await batchSizeInput.isVisible()) {
         await batchSizeInput.fill('50');
@@ -436,16 +471,18 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await page.click('button:has-text("Next")');
       await page.waitForSelector('text=Validation', { timeout: 5000 });
       await page.click('button:has-text("Start Validation")');
-      await page.waitForSelector('text=Validation Complete', { timeout: 15000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 15000,
+      });
       await page.click('button:has-text("Next")');
       await page.waitForSelector('text=Import Options', { timeout: 5000 });
       await page.click('button:has-text("Start Import")');
       await page.waitForSelector('text=Import Complete', { timeout: 30000 });
 
       // Click "View History"
-      const historyButton = page.locator('button:has-text("History")').or(
-        page.locator('[data-testid="view-history"]')
-      );
+      const historyButton = page
+        .locator('button:has-text("History")')
+        .or(page.locator('[data-testid="view-history"]'));
 
       if (await historyButton.isVisible()) {
         await historyButton.click();
@@ -453,16 +490,22 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
 
         // Verify import listed
         await expect(page.locator('text=valid-contacts.csv')).toBeVisible();
-        await expect(page.locator('text=10').locator('..').locator('text=imported')).toBeVisible();
+        await expect(
+          page.locator('text=10').locator('..').locator('text=imported')
+        ).toBeVisible();
 
         // Check import statistics
-        await expect(page.locator('text=Successful').locator('..').locator('text=10')).toBeVisible();
-        await expect(page.locator('text=Failed').locator('..').locator('text=0')).toBeVisible();
+        await expect(
+          page.locator('text=Successful').locator('..').locator('text=10')
+        ).toBeVisible();
+        await expect(
+          page.locator('text=Failed').locator('..').locator('text=0')
+        ).toBeVisible();
 
         // Filter by status
-        const statusFilter = page.locator('select[name*="status"]').or(
-          page.locator('[data-testid="status-filter"]')
-        );
+        const statusFilter = page
+          .locator('select[name*="status"]')
+          .or(page.locator('[data-testid="status-filter"]'));
 
         if (await statusFilter.isVisible()) {
           await statusFilter.selectOption('completed');
@@ -487,7 +530,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await page.click('button:has-text("Next")');
       await page.waitForSelector('text=Validation', { timeout: 5000 });
       await page.click('button:has-text("Start Validation")');
-      await page.waitForSelector('text=Validation Complete', { timeout: 15000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 15000,
+      });
 
       // Verify Unicode names are displayed correctly
       await expect(page.locator('text=José García')).toBeVisible();
@@ -524,7 +569,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       expect(uploadTime).toBeLessThan(10000);
 
       // Verify row count
-      await expect(page.locator('text=100').or(page.locator('text=101'))).toBeVisible(); // 100 rows + header
+      await expect(
+        page.locator('text=100').or(page.locator('text=101'))
+      ).toBeVisible(); // 100 rows + header
 
       // Proceed to validation
       await page.click('button:has-text("Next")');
@@ -532,7 +579,9 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
 
       const validationStartTime = Date.now();
       await page.click('button:has-text("Start Validation")');
-      await page.waitForSelector('text=Validation Complete', { timeout: 30000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 30000,
+      });
       const validationTime = Date.now() - validationStartTime;
 
       // Validation should complete in reasonable time (< 20 seconds for 100 rows)
@@ -568,17 +617,27 @@ test.describe('CSV Bulk Import - E2E Tests', () => {
       await page.click('button:has-text("Next")');
       await page.waitForSelector('text=Validation', { timeout: 5000 });
       await page.click('button:has-text("Start Validation")');
-      await page.waitForSelector('text=Validation Complete', { timeout: 15000 });
+      await page.waitForSelector('text=Validation Complete', {
+        timeout: 15000,
+      });
 
       // Should show validation errors
       await expect(page.locator('text=5 errors')).toBeVisible();
 
       // Go back and start over
-      await page.click('button:has-text("Cancel")').or(page.click('button:has-text("Back")')).catch(() => {});
-      await page.click('button:has-text("Start Over")').or(page.click('text=Upload CSV')).catch(() => {});
+      await page
+        .click('button:has-text("Cancel")')
+        .or(page.click('button:has-text("Back")'))
+        .catch(() => {});
+      await page
+        .click('button:has-text("Start Over")')
+        .or(page.click('text=Upload CSV'))
+        .catch(() => {});
 
       // Verify back at upload step
-      await expect(page.locator('text=Drag and drop').or(page.locator('text=Upload CSV'))).toBeVisible();
+      await expect(
+        page.locator('text=Drag and drop').or(page.locator('text=Upload CSV'))
+      ).toBeVisible();
 
       // Upload valid file
       await fileInput.setInputFiles(VALID_CONTACTS_CSV);

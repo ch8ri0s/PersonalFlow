@@ -10,14 +10,14 @@
 
 import { test, expect, _electron as electron } from '@playwright/test';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { cwd } from 'process';
 import {
   AppleContactsMockData,
   AppleContactsTestPresets,
 } from '../helpers/appleContactsMockData';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 test.describe('Apple Contacts Two-Way Sync', () => {
   let electronApp: any;
@@ -35,7 +35,7 @@ test.describe('Apple Contacts Two-Way Sync', () => {
     };
 
     electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../dist-electron/main/index.cjs')],
+      args: [path.join(PROJECT_ROOT, 'dist-electron/main/index.js')],
       env: {
         ...process.env,
         NODE_ENV: 'test',

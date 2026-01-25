@@ -12,7 +12,6 @@ import type { RepositoryManager } from '../../../repositories/RepositoryManager'
 import type { ServiceResult } from '../../../types/services';
 import type {
   ColumnMapping,
-  ColumnMappingConfig,
   PersonalFlowField,
 } from '../../../types/bulkImport';
 import { normalizeColumnName } from '../../../utils/csvUtils';
@@ -223,68 +222,96 @@ export class ColumnMappingService extends BaseService {
   }
 
   /**
+   * Analyze mappings for duplicates and required fields
+   */
+  private analyzeMappings(mappings: ColumnMapping[]): {
+    hasRequiredField: boolean;
+    hasEmailMapped: boolean;
+    duplicates: Set<string>;
+  } {
+    const mappedFields = new Set<string>();
+    const duplicates = new Set<string>();
+    let hasRequiredField = false;
+    let hasEmailMapped = false;
+
+    for (const mapping of mappings) {
+      if (mapping.skip_column || !mapping.mapped_to_field) {
+        continue;
+      }
+
+      const field = mapping.mapped_to_field;
+
+      // Check for duplicates
+      if (mappedFields.has(field)) {
+        duplicates.add(field);
+      } else {
+        mappedFields.add(field);
+      }
+
+      // Check required fields
+      if (['firstName', 'lastName', 'email'].includes(field)) {
+        hasRequiredField = true;
+      }
+      if (field === 'email') {
+        hasEmailMapped = true;
+      }
+    }
+
+    return { hasRequiredField, hasEmailMapped, duplicates };
+  }
+
+  /**
+   * Generate validation warnings
+   */
+  private generateValidationWarnings(
+    hasRequiredField: boolean,
+    hasEmailMapped: boolean,
+    duplicates: Set<string>
+  ): Array<{ type: string; message: string }> {
+    const warnings: Array<{ type: string; message: string }> = [];
+
+    if (!hasRequiredField) {
+      warnings.push({
+        type: 'NO_REQUIRED_FIELDS',
+        message:
+          'At least one of firstName, lastName, or email should be mapped',
+      });
+    }
+
+    if (!hasEmailMapped) {
+      warnings.push({
+        type: 'NO_EMAIL_MAPPED',
+        message:
+          'No email column mapped - contacts without email are harder to deduplicate',
+      });
+    }
+
+    if (duplicates.size > 0) {
+      warnings.push({
+        type: 'DUPLICATE_MAPPINGS',
+        message: `Multiple columns mapped to same fields: ${Array.from(duplicates).join(', ')}`,
+      });
+    }
+
+    return warnings;
+  }
+
+  /**
    * Validate column mappings (T044)
    */
-  validateMappings(
-    mappings: ColumnMapping[]
-  ): ServiceResult<{
+  validateMappings(mappings: ColumnMapping[]): ServiceResult<{
     valid: boolean;
     warnings: Array<{ type: string; message: string }>;
   }> {
     try {
-      const warnings: Array<{ type: string; message: string }> = [];
-      const mappedFields = new Set<string>();
-      const duplicates = new Set<string>();
+      const { hasRequiredField, hasEmailMapped, duplicates } =
+        this.analyzeMappings(mappings);
 
-      // Check for mapped fields
-      let hasRequiredField = false;
-      let hasEmailMapped = false;
-
-      for (const mapping of mappings) {
-        if (mapping.skip_column) continue;
-
-        const field = mapping.mapped_to_field;
-        if (!field) continue;
-
-        // Check for duplicates
-        if (mappedFields.has(field)) {
-          duplicates.add(field);
-        } else {
-          mappedFields.add(field);
-        }
-
-        // Check required fields
-        if (['firstName', 'lastName', 'email'].includes(field)) {
-          hasRequiredField = true;
-        }
-        if (field === 'email') {
-          hasEmailMapped = true;
-        }
-      }
-
-      // Generate warnings
-      if (!hasRequiredField) {
-        warnings.push({
-          type: 'NO_REQUIRED_FIELDS',
-          message:
-            'At least one of firstName, lastName, or email should be mapped',
-        });
-      }
-
-      if (!hasEmailMapped) {
-        warnings.push({
-          type: 'NO_EMAIL_MAPPED',
-          message:
-            'No email column mapped - contacts without email are harder to deduplicate',
-        });
-      }
-
-      if (duplicates.size > 0) {
-        warnings.push({
-          type: 'DUPLICATE_MAPPINGS',
-          message: `Multiple columns mapped to same fields: ${Array.from(duplicates).join(', ')}`,
-        });
-      }
+      const warnings = this.generateValidationWarnings(
+        hasRequiredField,
+        hasEmailMapped,
+        duplicates
+      );
 
       return {
         success: true,

@@ -18,6 +18,8 @@ export interface Services {
   kgEntityMergeService: any | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
   kgContactRelationService: any | null; // ContactRelationService - contact relationship management
+  kgDuplicateReviewService: any | null; // DuplicateReviewService - duplicate detection and review
+  contactHydrationService: any | null; // ContactHydrationService - batch hydrate contacts with emails/phones
   kgSettingsService: any | null; // SettingsService - settings as KG entities
   kgUserService: any | null; // UserService - user management as KG entities
 
@@ -36,6 +38,11 @@ export interface Services {
   linkedInService: any | null; // LinkedIn integration
   analyticsService: any | null; // Analytics service (general)
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
+
+  // Legacy Services (still referenced in code - TODO: migrate to KG services)
+  contactService: any | null; // Legacy contact service
+  settingsService: any | null; // Legacy settings service (use kgSettingsService)
+  userService: any | null; // Legacy user service (use kgUserService)
 }
 
 /**

@@ -11,13 +11,15 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { nanoid } from 'nanoid';
 
-const dbPath = process.env.DB_PATH || join(
-  homedir(),
-  'Library',
-  'Application Support',
-  'PersonalFlow',
-  'database-dev.db'
-);
+const dbPath =
+  process.env.DB_PATH ||
+  join(
+    homedir(),
+    'Library',
+    'Application Support',
+    'PersonalFlow',
+    'database-dev.db'
+  );
 
 interface LegacyContact {
   id: string;
@@ -60,7 +62,9 @@ interface LegacyTag {
 const entityIdMap = new Map<string, string>();
 
 async function migrateDevToKG() {
-  console.log('🚀 Starting DEV database migration to KG-first architecture...\n');
+  console.log(
+    '🚀 Starting DEV database migration to KG-first architecture...\n'
+  );
 
   const db = new (Database as any)(dbPath);
 
@@ -72,7 +76,11 @@ async function migrateDevToKG() {
 
     // Step 1: Verify KG tables exist
     console.log('📋 Step 1: Verifying KG tables exist...');
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('entities', 'relations', 'observations')").all();
+    const tables = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('entities', 'relations', 'observations')"
+      )
+      .all();
 
     if (tables.length !== 3) {
       console.error('❌ KG tables not found. Run migrations first!');
@@ -83,17 +91,21 @@ async function migrateDevToKG() {
 
     // Step 2: Migrate Contacts (19)
     console.log('📋 Step 2: Migrating 19 contacts...');
-    const contacts = db.prepare('SELECT * FROM contacts').all() as LegacyContact[];
+    const contacts = db
+      .prepare('SELECT * FROM contacts')
+      .all() as LegacyContact[];
     console.log(`Found ${contacts.length} contacts to migrate`);
 
     for (const contact of contacts) {
       const entityId = nanoid();
       entityIdMap.set(contact.id, entityId);
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         entityId,
         'Contact',
         `${contact.first_name} ${contact.last_name}`,
@@ -104,7 +116,7 @@ async function migrateDevToKG() {
           bio: contact.bio,
           notes: contact.notes,
           last_contacted: contact.last_contacted,
-          legacy_id: contact.id
+          legacy_id: contact.id,
         }),
         contact.created_at,
         contact.updated_at
@@ -114,17 +126,21 @@ async function migrateDevToKG() {
 
     // Step 3: Migrate Companies (3)
     console.log('📋 Step 3: Migrating companies...');
-    const companies = db.prepare('SELECT * FROM companies').all() as LegacyCompany[];
+    const companies = db
+      .prepare('SELECT * FROM companies')
+      .all() as LegacyCompany[];
     console.log(`Found ${companies.length} companies to migrate`);
 
     for (const company of companies) {
       const entityId = nanoid();
       entityIdMap.set(company.id, entityId);
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      `).run(
+      `
+      ).run(
         entityId,
         'Company',
         company.name,
@@ -132,7 +148,7 @@ async function migrateDevToKG() {
           name: company.name,
           website: company.website,
           description: company.description,
-          legacy_id: company.id
+          legacy_id: company.id,
         })
       );
     }
@@ -140,7 +156,9 @@ async function migrateDevToKG() {
 
     // Step 4: Migrate Contact Methods (10 - emails/phones)
     console.log('📋 Step 4: Migrating contact methods...');
-    const methods = db.prepare('SELECT * FROM contact_methods').all() as LegacyContactMethod[];
+    const methods = db
+      .prepare('SELECT * FROM contact_methods')
+      .all() as LegacyContactMethod[];
     console.log(`Found ${methods.length} contact methods to migrate`);
 
     let emailCount = 0;
@@ -149,7 +167,9 @@ async function migrateDevToKG() {
     for (const method of methods) {
       const contactEntityId = entityIdMap.get(method.contact_id);
       if (!contactEntityId) {
-        console.warn(`⚠️  Contact ${method.contact_id} not found for method ${method.id}`);
+        console.warn(
+          `⚠️  Contact ${method.contact_id} not found for method ${method.id}`
+        );
         continue;
       }
 
@@ -157,28 +177,33 @@ async function migrateDevToKG() {
       const methodType = method.method_type === 'email' ? 'Email' : 'Phone';
 
       // Create Email or Phone entity
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      `).run(
+      `
+      ).run(
         methodEntityId,
         methodType,
         method.value,
         JSON.stringify({
           [method.method_type === 'email' ? 'address' : 'number']: method.value,
           subtype: method.subtype,
-          legacy_id: method.id
+          legacy_id: method.id,
         })
       );
 
       // Create relationship
       const relationId = nanoid();
-      const relationType = method.method_type === 'email' ? 'has_email' : 'has_phone';
+      const relationType =
+        method.method_type === 'email' ? 'has_email' : 'has_phone';
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, created_at)
         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-      `).run(
+      `
+      ).run(
         relationId,
         contactEntityId,
         methodEntityId,
@@ -200,17 +225,19 @@ async function migrateDevToKG() {
       const entityId = nanoid();
       entityIdMap.set(tag.id, entityId);
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      `).run(
+      `
+      ).run(
         entityId,
         'Tag',
         tag.name,
         JSON.stringify({
           name: tag.name,
           color: tag.color,
-          legacy_id: tag.id
+          legacy_id: tag.id,
         })
       );
     }
@@ -218,7 +245,9 @@ async function migrateDevToKG() {
 
     // Step 6: Migrate Contact-Tag Relationships
     console.log('📋 Step 6: Migrating contact-tag relationships...');
-    const contactTags = db.prepare('SELECT * FROM contact_tags').all() as Array<{contact_id: string, tag_id: string}>;
+    const contactTags = db
+      .prepare('SELECT * FROM contact_tags')
+      .all() as Array<{ contact_id: string; tag_id: string }>;
     console.log(`Found ${contactTags.length} contact-tag relationships`);
 
     for (const ct of contactTags) {
@@ -227,42 +256,72 @@ async function migrateDevToKG() {
 
       if (contactEntityId && tagEntityId) {
         const relationId = nanoid();
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, created_at)
           VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-        `).run(relationId, contactEntityId, tagEntityId, 'tagged_with');
+        `
+        ).run(relationId, contactEntityId, tagEntityId, 'tagged_with');
       }
     }
     console.log(`✅ Migrated ${contactTags.length} relationships\n`);
 
     // Step 7: Verify migration
     console.log('📋 Step 7: Verifying migration...');
-    const entityCounts = db.prepare(`
+    const entityCounts = db
+      .prepare(
+        `
       SELECT type, COUNT(*) as count
       FROM entities
       GROUP BY type
-    `).all() as Array<{type: string, count: number}>;
+    `
+      )
+      .all() as Array<{ type: string; count: number }>;
 
     console.log('\nEntity counts after migration:');
-    entityCounts.forEach(({type, count}) => {
+    entityCounts.forEach(({ type, count }) => {
       console.log(`  ${type}: ${count}`);
     });
 
-    const relationCount = db.prepare('SELECT COUNT(*) as count FROM relations').get() as {count: number};
+    const relationCount = db
+      .prepare('SELECT COUNT(*) as count FROM relations')
+      .get() as { count: number };
     console.log(`  Relations: ${relationCount.count}\n`);
 
     // Step 8: Drop legacy tables
     console.log('📋 Step 8: Dropping legacy tables...');
     const legacyTables = [
-      'contacts', 'companies', 'contact_methods', 'tags', 'contact_tags',
-      'notes', 'positions', 'employments', 'reminders', 'settings',
-      'company_tags', 'company_entities', 'contact_entities',
-      'entity_relations', 'relationships', 'linkedin_credentials',
-      'enrichment_queue', 'company_deduplication_log', 'company_embeddings',
-      'company_enrichment_history', 'company_external_data', 'company_intelligence',
-      'user_profiles', 'users', 'v_company_with_intelligence',
-      'SequelizeMeta', 'fts_companies', 'fts_companies_config', 'fts_companies_data',
-      'fts_companies_docsize', 'fts_companies_idx'
+      'contacts',
+      'companies',
+      'contact_methods',
+      'tags',
+      'contact_tags',
+      'notes',
+      'positions',
+      'employments',
+      'reminders',
+      'settings',
+      'company_tags',
+      'company_entities',
+      'contact_entities',
+      'entity_relations',
+      'relationships',
+      'linkedin_credentials',
+      'enrichment_queue',
+      'company_deduplication_log',
+      'company_embeddings',
+      'company_enrichment_history',
+      'company_external_data',
+      'company_intelligence',
+      'user_profiles',
+      'users',
+      'v_company_with_intelligence',
+      'SequelizeMeta',
+      'fts_companies',
+      'fts_companies_config',
+      'fts_companies_data',
+      'fts_companies_docsize',
+      'fts_companies_idx',
     ];
 
     let droppedCount = 0;
@@ -270,7 +329,7 @@ async function migrateDevToKG() {
       try {
         db.exec(`DROP TABLE IF EXISTS ${table}`);
         droppedCount++;
-      } catch (_error) {
+      } catch {
         // Table may not exist, continue
       }
     }
@@ -278,18 +337,24 @@ async function migrateDevToKG() {
 
     // Step 9: Final verification
     console.log('📋 Step 9: Final verification...');
-    const remainingTables = db.prepare(`
+    const remainingTables = db
+      .prepare(
+        `
       SELECT name FROM sqlite_master
       WHERE type='table'
       ORDER BY name
-    `).all() as Array<{name: string}>;
+    `
+      )
+      .all() as Array<{ name: string }>;
 
     console.log('\nRemaining tables:');
-    remainingTables.forEach(({name}) => {
+    remainingTables.forEach(({ name }) => {
       console.log(`  - ${name}`);
     });
 
-    console.log('\n✅ Migration complete! Database is now pure KG-first architecture.');
+    console.log(
+      '\n✅ Migration complete! Database is now pure KG-first architecture.'
+    );
     console.log(`\n📊 Summary:`);
     console.log(`  - ${contacts.length} contacts migrated`);
     console.log(`  - ${companies.length} companies migrated`);
@@ -298,7 +363,6 @@ async function migrateDevToKG() {
     console.log(`  - ${contactTags.length} contact-tag relationships created`);
     console.log(`  - ${droppedCount} legacy tables dropped`);
     console.log(`  - ${remainingTables.length} KG tables remaining\n`);
-
   } catch (error) {
     console.error('❌ Migration failed:', error);
     throw error;
@@ -309,7 +373,7 @@ async function migrateDevToKG() {
 
 // Run migration if called directly
 if (require.main === module) {
-  migrateDevToKG().catch(error => {
+  migrateDevToKG().catch((error) => {
     console.error('Fatal error:', error);
     process.exit(1);
   });

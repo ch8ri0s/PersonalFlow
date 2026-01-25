@@ -99,7 +99,6 @@ export class MetricsUtils {
         .filter((e) => e.duration !== undefined)
         .map((e) => e.duration!);
 
-      // eslint-disable-next-line security/detect-object-injection -- Safe: 'name' comes from controlled Map keys
       allMetrics[name] = {
         totalCalls: entries.length,
         successCount,

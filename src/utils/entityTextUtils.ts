@@ -9,6 +9,108 @@
 import type { Entity, EntityType } from '../services/kg/EntityService.types';
 
 /**
+ * Add properties to parts array if they exist
+ */
+function addPropertiesIfPresent(
+  parts: string[],
+  props: Record<string, any>,
+  propertyNames: string[]
+): void {
+  for (const propName of propertyNames) {
+    if (props[propName]) {
+      parts.push(props[propName]);
+    }
+  }
+}
+
+/**
+ * Extract Contact-specific searchable text
+ */
+function extractContactText(parts: string[], props: Record<string, any>): void {
+  addPropertiesIfPresent(parts, props, [
+    'first_name',
+    'last_name',
+    'email',
+    'company',
+    'job_title',
+    'title',
+    'bio',
+    'notes',
+  ]);
+}
+
+/**
+ * Extract Company-specific searchable text
+ */
+function extractCompanyText(parts: string[], props: Record<string, any>): void {
+  addPropertiesIfPresent(parts, props, [
+    'name',
+    'company_name',
+    'description',
+    'industry',
+    'location',
+    'website',
+  ]);
+}
+
+/**
+ * Extract Meeting-specific searchable text
+ */
+function extractMeetingText(parts: string[], props: Record<string, any>): void {
+  addPropertiesIfPresent(parts, props, ['title', 'description', 'agenda']);
+}
+
+/**
+ * Extract Note-specific searchable text
+ */
+function extractNoteText(parts: string[], props: Record<string, any>): void {
+  addPropertiesIfPresent(parts, props, ['content', 'title']);
+}
+
+/**
+ * Extract default entity text (for unknown types)
+ */
+function extractDefaultText(parts: string[], props: Record<string, any>): void {
+  Object.values(props).forEach((value) => {
+    if (typeof value === 'string' && value.length > 0 && value.length < 500) {
+      parts.push(value);
+    }
+  });
+}
+
+/**
+ * Extract type-specific text from entity properties
+ */
+function extractTypeSpecificText(
+  entityType: EntityType,
+  props: Record<string, any>,
+  parts: string[]
+): void {
+  switch (entityType) {
+    case 'Contact':
+      extractContactText(parts, props);
+      break;
+    case 'Company':
+      extractCompanyText(parts, props);
+      break;
+    case 'Email':
+      addPropertiesIfPresent(parts, props, ['address']);
+      break;
+    case 'Phone':
+      addPropertiesIfPresent(parts, props, ['number']);
+      break;
+    case 'Meeting':
+      extractMeetingText(parts, props);
+      break;
+    case 'Note':
+      extractNoteText(parts, props);
+      break;
+    default:
+      extractDefaultText(parts, props);
+  }
+}
+
+/**
  * Convert entity to searchable text for embedding generation
  *
  * This is the canonical implementation used across the codebase for:
@@ -21,62 +123,14 @@ import type { Entity, EntityType } from '../services/kg/EntityService.types';
  */
 export function entityToSearchableText(entity: Entity): string {
   const parts: string[] = [];
+  const props = entity.properties || {};
 
   // Always include entity name and type
   if (entity.name) parts.push(entity.name);
   parts.push(entity.type);
 
   // Extract type-specific properties
-  const props = entity.properties || {};
-
-  switch (entity.type) {
-    case 'Contact':
-      if (props.first_name) parts.push(props.first_name);
-      if (props.last_name) parts.push(props.last_name);
-      if (props.email) parts.push(props.email);
-      if (props.company) parts.push(props.company);
-      if (props.job_title) parts.push(props.job_title);
-      if (props.title) parts.push(props.title);
-      if (props.bio) parts.push(props.bio);
-      if (props.notes) parts.push(props.notes);
-      break;
-
-    case 'Company':
-      if (props.name) parts.push(props.name);
-      if (props.company_name) parts.push(props.company_name); // TransformersService used this
-      if (props.description) parts.push(props.description);
-      if (props.industry) parts.push(props.industry);
-      if (props.location) parts.push(props.location);
-      if (props.website) parts.push(props.website);
-      break;
-
-    case 'Email':
-      if (props.address) parts.push(props.address);
-      break;
-
-    case 'Phone':
-      if (props.number) parts.push(props.number);
-      break;
-
-    case 'Meeting':
-      if (props.title) parts.push(props.title);
-      if (props.description) parts.push(props.description);
-      if (props.agenda) parts.push(props.agenda);
-      break;
-
-    case 'Note':
-      if (props.content) parts.push(props.content);
-      if (props.title) parts.push(props.title);
-      break;
-
-    default:
-      // For other types, include name and any text-like properties
-      Object.values(props).forEach((value) => {
-        if (typeof value === 'string' && value.length > 0 && value.length < 500) {
-          parts.push(value);
-        }
-      });
-  }
+  extractTypeSpecificText(entity.type, props, parts);
 
   // Add tags if present (used in TransformersService)
   if (props.tags && Array.isArray(props.tags)) {
@@ -95,8 +149,24 @@ export function entityToSearchableText(entity: Entity): string {
  */
 export function getSearchableFields(entityType: EntityType): string[] {
   const searchableFields: Record<EntityType, string[]> = {
-    Contact: ['first_name', 'last_name', 'email', 'company', 'job_title', 'title', 'bio', 'notes'],
-    Company: ['name', 'company_name', 'description', 'industry', 'location', 'website'],
+    Contact: [
+      'first_name',
+      'last_name',
+      'email',
+      'company',
+      'job_title',
+      'title',
+      'bio',
+      'notes',
+    ],
+    Company: [
+      'name',
+      'company_name',
+      'description',
+      'industry',
+      'location',
+      'website',
+    ],
     Email: ['address'],
     Phone: ['number'],
     Meeting: ['title', 'description', 'agenda'],
@@ -117,4 +187,23 @@ export function getSearchableFields(entityType: EntityType): string[] {
   };
 
   return searchableFields[entityType] || [];
+}
+
+/**
+ * Check if any searchable fields have changed between old and new entity data
+ * Used to determine if embedding regeneration is needed
+ */
+export function hasSearchableFieldsChanged(
+  oldEntity: Entity,
+  newProperties: Record<string, any>
+): boolean {
+  const fieldsToCheck = getSearchableFields(oldEntity.type);
+  for (const field of fieldsToCheck) {
+    const oldValue = oldEntity.properties?.[field];
+    const newValue = newProperties[field];
+    if (newValue !== undefined && oldValue !== newValue) {
+      return true;
+    }
+  }
+  return false;
 }

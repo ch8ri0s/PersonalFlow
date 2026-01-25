@@ -173,7 +173,7 @@ export class SecurityValidator {
    * @param path - Path for error messages
    * @throws {Error} If non-serializable values are found
    */
-  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+  // eslint-disable-next-line sonarjs/cognitive-complexity
   private static checkNonSerializable(obj: any, path: string): void {
     if (obj === null || obj === undefined) {
       return;

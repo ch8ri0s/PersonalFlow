@@ -48,7 +48,7 @@ async function batchCreateContacts(
 /**
  * Register all contact batch operation handlers
  */
-// eslint-disable-next-line max-lines-per-function
+
 export function registerContactBatchHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -188,7 +188,7 @@ export function registerContactBatchHandlers(
     channel: 'contact:addContactMethod',
     schema: schemas.workflow.addContactMethod,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
       logger.debug('Adding contact method', {
         contactId: params.contactId,

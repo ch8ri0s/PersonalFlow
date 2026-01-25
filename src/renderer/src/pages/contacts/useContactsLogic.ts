@@ -5,8 +5,7 @@
 
 import { useState, useCallback } from 'react';
 import { Contact } from '../../types';
-import { useContacts } from '../../hooks/useUnifiedData';
-import { useAnalytics } from '../../hooks/useAnalytics';
+import { useContacts, useAnalytics } from '../../hooks';
 import { useContactsCRUD } from './useContactsCRUD';
 import { logger } from '../../utils/logger';
 

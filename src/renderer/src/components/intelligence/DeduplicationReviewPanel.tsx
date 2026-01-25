@@ -1,6 +1,29 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Progress, Separator, Avatar, AvatarFallback, ScrollArea } from '../ui';
-import { Users, AlertTriangle, CheckCircle, X, Eye, Merge, SkipForward, Info, Zap, Mail, Phone, Building, Calendar } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Button,
+  Badge,
+  Progress,
+  Avatar,
+  AvatarFallback,
+  ScrollArea,
+} from '../ui';
+import {
+  Users,
+  AlertTriangle,
+  CheckCircle,
+  Eye,
+  Merge,
+  SkipForward,
+  Info,
+  Zap,
+  Mail,
+  Phone,
+  Building,
+} from 'lucide-react';
 import { logger } from '../../utils/logger';
 
 /**
@@ -31,7 +54,11 @@ interface DuplicateContact {
     similarity: number;
     match_method: 'exact' | 'normalized' | 'phonetic' | 'semantic';
   }>;
-  suggested_merge_strategy: 'keep_existing' | 'keep_new' | 'merge_both' | 'manual_review';
+  suggested_merge_strategy:
+    | 'keep_existing'
+    | 'keep_new'
+    | 'merge_both'
+    | 'manual_review';
   merge_conflicts?: Array<{
     field: string;
     existing_value: string;
@@ -80,21 +107,27 @@ interface DeduplicationReviewPanelProps {
   autoResolveBelow?: number; // Auto-resolve duplicates below this threshold
 }
 
-export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> = ({
+export const DeduplicationReviewPanel: React.FC<
+  DeduplicationReviewPanelProps
+> = ({
   newContactData,
   duplicates,
-  threshold = 0.8,
+  threshold: _threshold = 0.8,
   onDecision,
   onViewContact,
   className,
   autoResolveBelow = 0.3,
 }) => {
   const [decisions, setDecisions] = useState<Record<string, MergeDecision>>({});
-  const [expandedDuplicate, setExpandedDuplicate] = useState<string | null>(null);
+  const [expandedDuplicate, setExpandedDuplicate] = useState<string | null>(
+    null
+  );
   const [processingId, setProcessingId] = useState<string | null>(null);
 
   // Sort duplicates by similarity score (highest first)
-  const sortedDuplicates = duplicates.sort((a, b) => b.similarity_score - a.similarity_score);
+  const sortedDuplicates = duplicates.sort(
+    (a, b) => b.similarity_score - a.similarity_score
+  );
 
   // Get similarity color based on score and confidence
   const getSimilarityColor = (score: number, confidence: string) => {
@@ -122,49 +155,61 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
   };
 
   // Handle merge decision
-  const handleDecision = useCallback(async (duplicate: DuplicateContact, action: 'merge' | 'skip' | 'manual_review') => {
-    setProcessingId(duplicate.id);
-    
-    try {
-      const decision: MergeDecision = { action };
-      
-      if (action === 'merge') {
-        // Default merge strategy based on suggested approach
-        if (duplicate.suggested_merge_strategy === 'keep_existing') {
-          decision.keep_existing = true;
-          decision.keep_new = false;
-        } else if (duplicate.suggested_merge_strategy === 'keep_new') {
-          decision.keep_existing = false;
-          decision.keep_new = true;
-        } else {
-          // Merge both - combine data intelligently
-          decision.keep_existing = true;
-          decision.keep_new = true;
-          
-          // Set merge field preferences based on conflicts
-          if (duplicate.merge_conflicts) {
-            decision.merge_fields = {};
-            duplicate.merge_conflicts.forEach(conflict => {
-              if (decision.merge_fields) {
-                // Map backend recommendation format to frontend decision format
-                const mappedRecommendation = conflict.recommendation === 'keep_existing' ? 'existing' 
-                  : conflict.recommendation === 'keep_new' ? 'new' 
-                  : 'combine';
-                decision.merge_fields[conflict.field] = mappedRecommendation;
-              }
-            });
+  const handleDecision = useCallback(
+    async (
+      duplicate: DuplicateContact,
+      action: 'merge' | 'skip' | 'manual_review'
+    ) => {
+      setProcessingId(duplicate.id);
+
+      try {
+        const decision: MergeDecision = { action };
+
+        if (action === 'merge') {
+          // Default merge strategy based on suggested approach
+          if (duplicate.suggested_merge_strategy === 'keep_existing') {
+            decision.keep_existing = true;
+            decision.keep_new = false;
+          } else if (duplicate.suggested_merge_strategy === 'keep_new') {
+            decision.keep_existing = false;
+            decision.keep_new = true;
+          } else {
+            // Merge both - combine data intelligently
+            decision.keep_existing = true;
+            decision.keep_new = true;
+
+            // Set merge field preferences based on conflicts
+            if (duplicate.merge_conflicts) {
+              decision.merge_fields = {};
+              duplicate.merge_conflicts.forEach((conflict) => {
+                if (decision.merge_fields) {
+                  // Map backend recommendation format to frontend decision format
+                  const mappedRecommendation =
+                    conflict.recommendation === 'keep_existing'
+                      ? 'existing'
+                      : conflict.recommendation === 'keep_new'
+                        ? 'new'
+                        : 'combine';
+                  decision.merge_fields[conflict.field] = mappedRecommendation;
+                }
+              });
+            }
           }
         }
+
+        setDecisions((prev) => ({ ...prev, [duplicate.id]: decision }));
+        await onDecision(duplicate.id, decision);
+      } catch (error) {
+        logger.error('Failed to handle merge decision', {
+          error,
+          duplicateId: duplicate.id,
+        });
+      } finally {
+        setProcessingId(null);
       }
-      
-      setDecisions(prev => ({ ...prev, [duplicate.id]: decision }));
-      await onDecision(duplicate.id, decision);
-    } catch (error) {
-      logger.error('Failed to handle merge decision', { error, duplicateId: duplicate.id });
-    } finally {
-      setProcessingId(null);
-    }
-  }, [onDecision]);
+    },
+    [onDecision]
+  );
 
   // Format field value for display
   const formatFieldValue = (value: string | undefined) => {
@@ -187,8 +232,11 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
 
   // Auto-resolve low confidence duplicates
   useEffect(() => {
-    sortedDuplicates.forEach(duplicate => {
-      if (duplicate.similarity_score < autoResolveBelow && !decisions[duplicate.id]) {
+    sortedDuplicates.forEach((duplicate) => {
+      if (
+        duplicate.similarity_score < autoResolveBelow &&
+        !decisions[duplicate.id]
+      ) {
         handleDecision(duplicate, 'skip');
       }
     });
@@ -201,7 +249,9 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
           <div className="text-center space-y-3">
             <CheckCircle className="h-12 w-12 text-green-500 mx-auto" />
             <div>
-              <h3 className="text-lg font-medium text-green-700">No Duplicates Detected</h3>
+              <h3 className="text-lg font-medium text-green-700">
+                No Duplicates Detected
+              </h3>
               <p className="text-sm text-muted-foreground">
                 This contact appears to be unique in your database.
               </p>
@@ -219,17 +269,23 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
           <Users className="h-5 w-5" />
           Duplicate Detection Review
           <Badge variant="outline" className="ml-2">
-            {duplicates.length} potential {duplicates.length === 1 ? 'duplicate' : 'duplicates'}
+            {duplicates.length} potential{' '}
+            {duplicates.length === 1 ? 'duplicate' : 'duplicates'}
           </Badge>
         </CardTitle>
-        
+
         {/* Summary Progress */}
         <div className="space-y-2">
           <div className="flex justify-between text-sm">
             <span>Review Progress</span>
-            <span>{Object.keys(decisions).length} of {duplicates.length} reviewed</span>
+            <span>
+              {Object.keys(decisions).length} of {duplicates.length} reviewed
+            </span>
           </div>
-          <Progress value={(Object.keys(decisions).length / duplicates.length) * 100} className="h-2" />
+          <Progress
+            value={(Object.keys(decisions).length / duplicates.length) * 100}
+            className="h-2"
+          />
         </div>
       </CardHeader>
 
@@ -242,7 +298,8 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
           </h4>
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <strong>Name:</strong> {newContactData.first_name} {newContactData.last_name}
+              <strong>Name:</strong> {newContactData.first_name}{' '}
+              {newContactData.last_name}
             </div>
             {newContactData.email && (
               <div>
@@ -273,17 +330,17 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
             const decision = decisions[duplicate.id];
             const isExpanded = expandedDuplicate === duplicate.id;
             const isProcessing = processingId === duplicate.id;
-            
+
             return (
               <div
                 key={duplicate.id}
                 className={`border rounded-lg p-4 transition-all ${
-                  decision 
-                    ? decision.action === 'merge' 
-                      ? 'bg-blue-50 border-blue-200' 
+                  decision
+                    ? decision.action === 'merge'
+                      ? 'bg-blue-50 border-blue-200'
                       : decision.action === 'skip'
-                      ? 'bg-gray-50 border-gray-200'
-                      : 'bg-amber-50 border-amber-200'
+                        ? 'bg-gray-50 border-gray-200'
+                        : 'bg-amber-50 border-amber-200'
                     : 'bg-white hover:bg-muted/50'
                 }`}
               >
@@ -293,20 +350,25 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
                     <div className="text-lg font-bold text-muted-foreground">
                       #{index + 1}
                     </div>
-                    
+
                     <Avatar className="h-10 w-10">
                       <AvatarFallback>
-                        {duplicate.existing_contact.first_name?.[0]}{duplicate.existing_contact.last_name?.[0]}
+                        {duplicate.existing_contact.first_name?.[0]}
+                        {duplicate.existing_contact.last_name?.[0]}
                       </AvatarFallback>
                     </Avatar>
 
                     <div>
                       <h4 className="font-medium">
-                        {duplicate.existing_contact.first_name} {duplicate.existing_contact.last_name}
+                        {duplicate.existing_contact.first_name}{' '}
+                        {duplicate.existing_contact.last_name}
                       </h4>
                       <p className="text-sm text-muted-foreground">
-                        {duplicate.existing_contact.company && `${duplicate.existing_contact.company}`}
-                        {duplicate.existing_contact.company && duplicate.existing_contact.title && ' • '}
+                        {duplicate.existing_contact.company &&
+                          `${duplicate.existing_contact.company}`}
+                        {duplicate.existing_contact.company &&
+                          duplicate.existing_contact.title &&
+                          ' • '}
                         {duplicate.existing_contact.title}
                       </p>
                     </div>
@@ -314,16 +376,29 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
 
                   <div className="flex items-center gap-2">
                     {getConfidenceIcon(duplicate.confidence_level)}
-                    <Badge className={getSimilarityColor(duplicate.similarity_score, duplicate.confidence_level)}>
+                    <Badge
+                      className={getSimilarityColor(
+                        duplicate.similarity_score,
+                        duplicate.confidence_level
+                      )}
+                    >
                       {(duplicate.similarity_score * 100).toFixed(0)}% match
                     </Badge>
                     {decision && (
-                      <Badge variant={
-                        decision.action === 'merge' ? 'default' : 
-                        decision.action === 'skip' ? 'secondary' : 'outline'
-                      }>
-                        {decision.action === 'merge' ? 'Will Merge' :
-                         decision.action === 'skip' ? 'Skipped' : 'Manual Review'}
+                      <Badge
+                        variant={
+                          decision.action === 'merge'
+                            ? 'default'
+                            : decision.action === 'skip'
+                              ? 'secondary'
+                              : 'outline'
+                        }
+                      >
+                        {decision.action === 'merge'
+                          ? 'Will Merge'
+                          : decision.action === 'skip'
+                            ? 'Skipped'
+                            : 'Manual Review'}
                       </Badge>
                     )}
                   </div>
@@ -334,31 +409,46 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
                   <div className="grid grid-cols-2 gap-4 text-sm">
                     <div>
                       <span className="text-muted-foreground">Email:</span>
-                      <span className="ml-2">{formatFieldValue(duplicate.existing_contact.email)}</span>
+                      <span className="ml-2">
+                        {formatFieldValue(duplicate.existing_contact.email)}
+                      </span>
                     </div>
                     <div>
                       <span className="text-muted-foreground">Phone:</span>
-                      <span className="ml-2">{formatFieldValue(duplicate.existing_contact.phone)}</span>
+                      <span className="ml-2">
+                        {formatFieldValue(duplicate.existing_contact.phone)}
+                      </span>
                     </div>
                     <div>
                       <span className="text-muted-foreground">Created:</span>
                       <span className="ml-2">
-                        {new Date(duplicate.existing_contact.created_at).toLocaleDateString()}
+                        {new Date(
+                          duplicate.existing_contact.created_at
+                        ).toLocaleDateString()}
                       </span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Interactions:</span>
-                      <span className="ml-2">{duplicate.existing_contact.interaction_count || 0}</span>
+                      <span className="text-muted-foreground">
+                        Interactions:
+                      </span>
+                      <span className="ml-2">
+                        {duplicate.existing_contact.interaction_count || 0}
+                      </span>
                     </div>
                   </div>
 
                   {/* Matching Fields Summary */}
                   <div className="flex gap-2 flex-wrap">
                     {duplicate.matching_fields.slice(0, 3).map((field, idx) => (
-                      <div key={idx} className="flex items-center gap-1 text-xs bg-muted px-2 py-1 rounded">
+                      <div
+                        key={idx}
+                        className="flex items-center gap-1 text-xs bg-muted px-2 py-1 rounded"
+                      >
                         {getFieldIcon(field.field)}
                         <span>{field.field}:</span>
-                        <span className="font-medium">{(field.similarity * 100).toFixed(0)}%</span>
+                        <span className="font-medium">
+                          {(field.similarity * 100).toFixed(0)}%
+                        </span>
                       </div>
                     ))}
                     {duplicate.matching_fields.length > 3 && (
@@ -376,18 +466,29 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
                         <h5 className="font-medium mb-2">Field Comparison</h5>
                         <div className="space-y-2">
                           {duplicate.matching_fields.map((field, idx) => (
-                            <div key={idx} className="flex items-center justify-between text-sm bg-muted/50 p-2 rounded">
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between text-sm bg-muted/50 p-2 rounded"
+                            >
                               <div className="flex items-center gap-2">
                                 {getFieldIcon(field.field)}
-                                <span className="font-medium">{field.field}</span>
+                                <span className="font-medium">
+                                  {field.field}
+                                </span>
                               </div>
                               <div className="flex items-center gap-4">
                                 <div className="text-right">
-                                  <div className="text-xs text-muted-foreground">Existing</div>
-                                  <div>{formatFieldValue(field.existing_value)}</div>
+                                  <div className="text-xs text-muted-foreground">
+                                    Existing
+                                  </div>
+                                  <div>
+                                    {formatFieldValue(field.existing_value)}
+                                  </div>
                                 </div>
                                 <div className="text-right">
-                                  <div className="text-xs text-muted-foreground">New</div>
+                                  <div className="text-xs text-muted-foreground">
+                                    New
+                                  </div>
                                   <div>{formatFieldValue(field.new_value)}</div>
                                 </div>
                                 <Badge variant="outline">
@@ -405,39 +506,80 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
                           <h5 className="font-medium mb-2">AI Analysis</h5>
                           <div className="grid grid-cols-3 gap-4">
                             <div className="text-center p-2 bg-muted/50 rounded">
-                              <div className="text-lg font-bold">{(duplicate.vector_analysis.embedding_similarity * 100).toFixed(0)}%</div>
-                              <div className="text-xs text-muted-foreground">Embedding Similarity</div>
+                              <div className="text-lg font-bold">
+                                {(
+                                  duplicate.vector_analysis
+                                    .embedding_similarity * 100
+                                ).toFixed(0)}
+                                %
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                Embedding Similarity
+                              </div>
                             </div>
                             <div className="text-center p-2 bg-muted/50 rounded">
-                              <div className="text-lg font-bold">{(duplicate.vector_analysis.semantic_closeness * 100).toFixed(0)}%</div>
-                              <div className="text-xs text-muted-foreground">Semantic Closeness</div>
+                              <div className="text-lg font-bold">
+                                {(
+                                  duplicate.vector_analysis.semantic_closeness *
+                                  100
+                                ).toFixed(0)}
+                                %
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                Semantic Closeness
+                              </div>
                             </div>
                             <div className="text-center p-2 bg-muted/50 rounded">
-                              <div className="text-lg font-bold">{(duplicate.vector_analysis.contextual_match * 100).toFixed(0)}%</div>
-                              <div className="text-xs text-muted-foreground">Context Match</div>
+                              <div className="text-lg font-bold">
+                                {(
+                                  duplicate.vector_analysis.contextual_match *
+                                  100
+                                ).toFixed(0)}
+                                %
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                Context Match
+                              </div>
                             </div>
                           </div>
                         </div>
                       )}
 
                       {/* Merge Conflicts */}
-                      {duplicate.merge_conflicts && duplicate.merge_conflicts.length > 0 && (
-                        <div>
-                          <h5 className="font-medium mb-2">Merge Conflicts</h5>
-                          <div className="space-y-2">
-                            {duplicate.merge_conflicts.map((conflict, idx) => (
-                              <div key={idx} className="flex items-center justify-between text-sm bg-amber-50 p-2 rounded border border-amber-200">
-                                <div className="font-medium">{conflict.field}</div>
-                                <div className="flex items-center gap-2">
-                                  <Badge variant="outline" className="text-xs">
-                                    Recommends: {conflict.recommendation.replace('_', ' ')}
-                                  </Badge>
-                                </div>
-                              </div>
-                            ))}
+                      {duplicate.merge_conflicts &&
+                        duplicate.merge_conflicts.length > 0 && (
+                          <div>
+                            <h5 className="font-medium mb-2">
+                              Merge Conflicts
+                            </h5>
+                            <div className="space-y-2">
+                              {duplicate.merge_conflicts.map(
+                                (conflict, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="flex items-center justify-between text-sm bg-amber-50 p-2 rounded border border-amber-200"
+                                  >
+                                    <div className="font-medium">
+                                      {conflict.field}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <Badge
+                                        variant="outline"
+                                        className="text-xs"
+                                      >
+                                        Recommends:{' '}
+                                        {conflict.recommendation.replace(
+                                          '_',
+                                          ' '
+                                        )}
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                )
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
                     </div>
                   )}
                 </div>
@@ -448,17 +590,21 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setExpandedDuplicate(isExpanded ? null : duplicate.id)}
+                      onClick={() =>
+                        setExpandedDuplicate(isExpanded ? null : duplicate.id)
+                      }
                     >
                       <Eye className="h-4 w-4 mr-1" />
                       {isExpanded ? 'Hide Details' : 'View Details'}
                     </Button>
-                    
+
                     {onViewContact && (
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => onViewContact(duplicate.existing_contact.id)}
+                        onClick={() =>
+                          onViewContact(duplicate.existing_contact.id)
+                        }
                       >
                         View Contact
                       </Button>
@@ -476,7 +622,7 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
                         <SkipForward className="h-4 w-4 mr-1" />
                         Skip
                       </Button>
-                      
+
                       <Button
                         size="sm"
                         onClick={() => handleDecision(duplicate, 'merge')}
@@ -502,10 +648,20 @@ export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> =
           <div className="pt-4 border-t bg-green-50 p-4 rounded-lg">
             <div className="flex items-center justify-between">
               <div>
-                <h4 className="font-medium text-green-800">All Duplicates Reviewed</h4>
+                <h4 className="font-medium text-green-800">
+                  All Duplicates Reviewed
+                </h4>
                 <p className="text-sm text-green-600">
-                  {Object.values(decisions).filter(d => d.action === 'merge').length} merges, {' '}
-                  {Object.values(decisions).filter(d => d.action === 'skip').length} skipped
+                  {
+                    Object.values(decisions).filter((d) => d.action === 'merge')
+                      .length
+                  }{' '}
+                  merges,{' '}
+                  {
+                    Object.values(decisions).filter((d) => d.action === 'skip')
+                      .length
+                  }{' '}
+                  skipped
                 </p>
               </div>
               <CheckCircle className="h-6 w-6 text-green-600" />

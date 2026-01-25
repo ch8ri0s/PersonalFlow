@@ -1,0 +1,38 @@
+import React from 'react';
+import { Layers } from 'lucide-react';
+
+interface BatchSizeOptionProps {
+  batchSize: number;
+  onChange: (value: number) => void;
+}
+
+export const BatchSizeOption: React.FC<BatchSizeOptionProps> = ({
+  batchSize,
+  onChange,
+}) => {
+  return (
+    <div>
+      <div className="flex items-center mb-2">
+        <Layers className="w-4 h-4 mr-2 text-muted-foreground" />
+        <label className="font-medium text-sm text-foreground">
+          Batch Size
+        </label>
+      </div>
+      <p className="text-xs text-muted-foreground mb-2">
+        Number of contacts to process at once. Larger batches are faster but use
+        more memory.
+      </p>
+      <select
+        data-testid="import-options-panel-batch-size"
+        value={batchSize}
+        onChange={(e) => onChange(parseInt(e.target.value))}
+        className="w-full px-3 py-2 border border rounded-lg text-sm bg-background text-foreground focus:ring-2 focus:ring-primary"
+      >
+        <option value={50}>50 (Slower, less memory)</option>
+        <option value={100}>100 (Recommended)</option>
+        <option value={200}>200 (Faster, more memory)</option>
+        <option value={500}>500 (Fastest, high memory)</option>
+      </select>
+    </div>
+  );
+};

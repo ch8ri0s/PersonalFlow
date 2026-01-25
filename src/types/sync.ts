@@ -54,7 +54,11 @@ export interface SyncConfig {
   sync_interval_minutes?: number;
   sync_direction: 'to_integration' | 'from_integration' | 'bidirectional';
   field_mappings?: Record<string, string>;
-  conflict_resolution_strategy: 'prefer_local' | 'prefer_integration' | 'newest' | 'manual';
+  conflict_resolution_strategy:
+    | 'prefer_local'
+    | 'prefer_integration'
+    | 'newest'
+    | 'manual';
   last_sync_at?: Date;
   created_at?: Date;
   updated_at?: Date;

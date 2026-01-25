@@ -4,13 +4,18 @@
  */
 
 import type BetterSqlite3 from 'better-sqlite3';
-import * as sqliteVec from 'sqlite-vec';
 import { getDatabaseConstructor } from '../../database/sqliteLoader';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 import { SecurityValidator } from '../../utils/securityValidation';
+import { DatabaseEncryptionService } from '../../services/database/security/DatabaseEncryptionService';
 import { performance } from 'perf_hooks';
+import {
+  shouldMigrateToEncrypted,
+  performEncryptionMigration,
+} from './helpers/encryption-helpers';
+import { loadVectorExtension } from './helpers/vector-extension-loader';
 
 /**
  * LRU (Least Recently Used) Cache implementation for prepared statements
@@ -111,6 +116,8 @@ export class MainDatabaseService {
   private transactionDepth = 0;
   private savepoints: string[] = [];
   private vectorSearchEnabled = false;
+  private encryptionService: DatabaseEncryptionService | null = null;
+  private encryptionEnabled = false;
 
   // LRU cache for prepared statements (500 max size)
   private statementCache = new LRUCache<string, BetterSqlite3.Statement>(500);
@@ -121,6 +128,9 @@ export class MainDatabaseService {
   constructor(dbPath?: string) {
     // Use injected path or canonical default from appSetup
     this.dbPath = dbPath || paths.dbPath;
+
+    // Check if encryption should be enabled
+    this.encryptionEnabled = DatabaseEncryptionService.isEncryptionEnabled();
   }
 
   /**
@@ -136,43 +146,83 @@ export class MainDatabaseService {
 
   async initialize(): Promise<void> {
     try {
-      // Get the appropriate SQLite constructor based on environment
-      const DatabaseConstructor = getDatabaseConstructor();
-      this._db = new DatabaseConstructor(this.dbPath);
-      this._db.pragma('journal_mode = WAL');
-      this._db.pragma('foreign_keys = ON');
-
-      // Performance optimizations (2025-11-08)
-      this._db.pragma('cache_size = -64000'); // 64MB cache for better query performance
-      this._db.pragma('temp_store = MEMORY'); // Use memory for temp tables instead of disk
-      this._db.pragma('mmap_size = 30000000000'); // Memory-mapped I/O for faster reads
-      this._db.pragma('synchronous = NORMAL'); // Balance safety/performance (safe with WAL)
-      this._db.pragma('optimize'); // Update query planner statistics
-
-      // Load sqlite-vec extension for vector search
-      try {
-        sqliteVec.load(this._db);
-        this.vectorSearchEnabled = true;
-        logger.info('sqlite-vec extension loaded successfully');
-      } catch (vecError) {
-        this.vectorSearchEnabled = false;
-        logger.warn('Failed to load sqlite-vec extension, vector search will be disabled', {
-          error: vecError instanceof Error ? vecError.message : String(vecError),
-        });
-        // Continue without vector search - graceful degradation
-      }
+      await this.initializeEncryption();
+      this.initializeDatabase();
+      this.applyEncryptionPragmas();
+      this.applyStandardPragmas();
+      this.vectorSearchEnabled = loadVectorExtension(this._db!);
 
       logger.info('Database initialized successfully', {
         path: this.dbPath,
         vectorSearchEnabled: this.vectorSearchEnabled,
       });
 
-      // Run pending migrations automatically
       await this.runMigrations();
     } catch (error) {
       logger.error('Failed to initialize database', error as Error);
       throw error;
     }
+  }
+
+  /**
+   * Initialize encryption service if enabled
+   */
+  private async initializeEncryption(): Promise<void> {
+    if (!this.encryptionEnabled) return;
+
+    logger.info(
+      'Database encryption is enabled, initializing encryption service'
+    );
+    this.encryptionService = DatabaseEncryptionService.getInstance();
+    await this.encryptionService.initialize();
+
+    // Check if we need to migrate an existing unencrypted database
+    const needsMigration = await shouldMigrateToEncrypted(
+      this.encryptionService,
+      this.dbPath
+    );
+    if (needsMigration) {
+      await performEncryptionMigration(this.encryptionService, this.dbPath);
+    }
+  }
+
+  /**
+   * Initialize database connection
+   */
+  private initializeDatabase(): void {
+    const DatabaseConstructor = getDatabaseConstructor();
+    this._db = new DatabaseConstructor(this.dbPath);
+  }
+
+  /**
+   * Apply encryption pragmas if encryption is enabled
+   */
+  private applyEncryptionPragmas(): void {
+    if (!this.encryptionEnabled || !this.encryptionService || !this._db) return;
+
+    const encryptionPragmas = this.encryptionService.getEncryptionPragmas();
+    for (const pragma of encryptionPragmas) {
+      this._db.exec(pragma);
+    }
+    logger.info('Applied database encryption pragmas');
+  }
+
+  /**
+   * Apply standard SQLite pragmas for performance and safety
+   */
+  private applyStandardPragmas(): void {
+    if (!this._db) return;
+
+    // Standard SQLite pragmas
+    this._db.pragma('journal_mode = WAL');
+    this._db.pragma('foreign_keys = ON');
+
+    // Performance optimizations (2025-11-08)
+    this._db.pragma('cache_size = -64000'); // 64MB cache
+    this._db.pragma('temp_store = MEMORY'); // Memory temp tables
+    this._db.pragma('mmap_size = 30000000000'); // Memory-mapped I/O
+    this._db.pragma('synchronous = NORMAL'); // Balance safety/performance
+    this._db.pragma('optimize'); // Update query planner statistics
   }
 
   private async runMigrations(): Promise<void> {
@@ -219,6 +269,12 @@ export class MainDatabaseService {
       this._db.close();
       this._db = null;
       logger.info('Database closed');
+    }
+
+    // Clean up encryption service
+    if (this.encryptionService) {
+      await this.encryptionService.cleanup();
+      this.encryptionService = null;
     }
   }
 
@@ -566,6 +622,107 @@ export class MainDatabaseService {
    */
   isVectorSearchEnabled(): boolean {
     return this.vectorSearchEnabled;
+  }
+
+  /**
+   * Check if database encryption is enabled
+   */
+  isEncryptionEnabled(): boolean {
+    return this.encryptionEnabled;
+  }
+
+  /**
+   * Get encryption status information
+   */
+  async getEncryptionStatus(): Promise<{
+    enabled: boolean;
+    encrypted: boolean;
+    algorithm?: string;
+    keyPresent?: boolean;
+  }> {
+    const status = {
+      enabled: this.encryptionEnabled,
+      encrypted: false,
+      algorithm: undefined as string | undefined,
+      keyPresent: false,
+    };
+
+    if (this.encryptionEnabled && this.encryptionService) {
+      status.encrypted = await this.encryptionService.isDatabaseEncrypted(
+        this.dbPath
+      );
+      status.algorithm = 'AES-256-CBC (SQLCipher)';
+      status.keyPresent = await this.encryptionService.validateKey(this.dbPath);
+    }
+
+    return status;
+  }
+
+  /**
+   * Re-key the database with a new encryption key
+   * Requires the database to already be encrypted
+   */
+  async rekeyDatabase(): Promise<void> {
+    if (!this.encryptionEnabled || !this.encryptionService) {
+      throw new Error('Encryption is not enabled');
+    }
+
+    const isEncrypted = await this.encryptionService.isDatabaseEncrypted(
+      this.dbPath
+    );
+    if (!isEncrypted) {
+      throw new Error(
+        'Database is not encrypted. Use migration to encrypt first.'
+      );
+    }
+
+    // Close current connection
+    if (this._db) {
+      await this.close();
+    }
+
+    // Perform rekey operation
+    await this.encryptionService.rekeyDatabase(this.dbPath);
+
+    // Re-initialize with new key
+    await this.initialize();
+
+    logger.info('Database re-keyed successfully');
+  }
+
+  /**
+   * Export the encryption key for backup (requires elevated permissions)
+   * Returns base64 encoded key
+   */
+  async exportEncryptionKey(): Promise<string | null> {
+    if (!this.encryptionEnabled || !this.encryptionService) {
+      return null;
+    }
+
+    const secureStorage =
+      require('../services/SecureStorageService').secureStorage;
+    return await secureStorage.exportKey();
+  }
+
+  /**
+   * Import an encryption key from backup
+   */
+  async importEncryptionKey(base64Key: string): Promise<void> {
+    if (!this.encryptionEnabled) {
+      throw new Error('Encryption is not enabled');
+    }
+
+    const secureStorage =
+      require('../services/SecureStorageService').secureStorage;
+    await secureStorage.importKey(base64Key);
+
+    // Re-initialize with imported key
+    if (this._db) {
+      await this.close();
+    }
+    await this.initialize();
+
+    logger.info('Encryption key imported successfully');
   }
 }
 

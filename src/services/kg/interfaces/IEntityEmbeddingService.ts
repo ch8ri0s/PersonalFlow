@@ -38,7 +38,9 @@ export interface IEntityEmbeddingService {
    * @param entity - Entity to generate embedding for
    * @returns Result indicating success/failure
    */
-  generateAndStoreEmbedding(entity: Entity): Promise<ServiceResult<EmbeddingGenerationResult>>;
+  generateAndStoreEmbedding(
+    entity: Entity
+  ): Promise<ServiceResult<EmbeddingGenerationResult>>;
 
   /**
    * Queue embedding generation for background processing

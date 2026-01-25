@@ -13,7 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../ui';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 interface ContactActionsProps {
   onAddContact: () => void;
@@ -35,13 +35,17 @@ export const ContactActions: React.FC<ContactActionsProps> = ({
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div
+      className="flex items-center gap-2"
+      data-testid="contact-actions-container"
+    >
       <Button
         onClick={onAddContact}
         disabled={disabled}
         variant="default"
         size="sm"
         className="flex items-center gap-2"
+        data-testid="contact-actions-add-button"
       >
         <Plus className="h-4 w-4" />
         {tContacts('addContact')}
@@ -54,17 +58,24 @@ export const ContactActions: React.FC<ContactActionsProps> = ({
             size="sm"
             disabled={disabled}
             className="flex items-center gap-2"
+            data-testid="contact-actions-menu-button"
           >
             {tCommon('actions')}
             <ChevronDown className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={handleImportClick}>
+          <DropdownMenuItem
+            onClick={handleImportClick}
+            data-testid="contact-actions-import-item"
+          >
             <Upload className="mr-2 h-4 w-4" />
             {tContacts('importContacts')}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={onExport}>
+          <DropdownMenuItem
+            onClick={onExport}
+            data-testid="contact-actions-export-item"
+          >
             <Download className="mr-2 h-4 w-4" />
             {tContacts('exportContacts')}
           </DropdownMenuItem>

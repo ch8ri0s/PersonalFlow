@@ -7,30 +7,29 @@ interface RadioGroupProps extends React.HTMLAttributes<HTMLDivElement> {
   onValueChange?: (value: string) => void;
 }
 
-const RadioGroup = React.forwardRef<
-  HTMLDivElement,
-  RadioGroupProps
->(({ className, value, onValueChange, children, ...props }, ref) => {
-  return (
-    <div
-      ref={ref}
-      className={cn('grid gap-2', className)}
-      {...props}
-    >
-      {React.Children.map(children, (child) => {
-        if (React.isValidElement(child) && child.props && typeof child.props === 'object') {
-          const childProps = child.props as any;
-          return React.cloneElement(child as React.ReactElement<any>, {
-            ...childProps,
-            checked: childProps.value === value,
-            onClick: () => onValueChange?.(childProps.value),
-          });
-        }
-        return child;
-      })}
-    </div>
-  );
-});
+const RadioGroup = React.forwardRef<HTMLDivElement, RadioGroupProps>(
+  ({ className, value, onValueChange, children, ...props }, ref) => {
+    return (
+      <div ref={ref} className={cn('grid gap-2', className)} {...props}>
+        {React.Children.map(children, (child) => {
+          if (
+            React.isValidElement(child) &&
+            child.props &&
+            typeof child.props === 'object'
+          ) {
+            const childProps = child.props as any;
+            return React.cloneElement(child as React.ReactElement<any>, {
+              ...childProps,
+              checked: childProps.value === value,
+              onClick: () => onValueChange?.(childProps.value),
+            });
+          }
+          return child;
+        })}
+      </div>
+    );
+  }
+);
 RadioGroup.displayName = 'RadioGroup';
 
 const RadioGroupItem = React.forwardRef<
@@ -39,7 +38,7 @@ const RadioGroupItem = React.forwardRef<
     checked?: boolean;
     value?: string;
   }
->(({ className, checked, value, ...props }, ref) => {
+>(({ className, checked, value: _value, ...props }, ref) => {
   return (
     <button
       ref={ref}
@@ -54,7 +53,10 @@ const RadioGroupItem = React.forwardRef<
       {...props}
     >
       {checked && (
-        <Circle className="h-2.5 w-2.5 fill-current text-primary" />
+        <Circle
+          className="h-2.5 w-2.5 fill-current text-primary"
+          aria-hidden="true"
+        />
       )}
     </button>
   );

@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function */
+ 
 /* Dialog component with comprehensive form handling */
 
 import React, { useState } from 'react';
@@ -17,13 +17,19 @@ import {
 import { toast } from 'react-hot-toast';
 import { logger } from '../../utils/logger';
 
+interface Note {
+  id: string;
+  content: string;
+  created_at: string;
+}
+
 interface AddNoteDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entityId: string;
   entityType: string;
   entityName?: string;
-  onNoteAdded?: () => void;
+  onNoteAdded?: (note: Note) => void;
 }
 
 export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
@@ -76,7 +82,13 @@ export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
       onOpenChange(false);
 
       if (onNoteAdded) {
-        onNoteAdded();
+        // Pass the created note to the callback
+        const createdNote: Note = {
+          id: result.data.id,
+          content: content.trim(),
+          created_at: result.data.created_at || new Date().toISOString(),
+        };
+        onNoteAdded(createdNote);
       }
     } catch (err) {
       const errorObj = err instanceof Error ? err : new Error(String(err));
@@ -137,7 +149,9 @@ export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
               {t('companies.notes.cancel')}
             </Button>
             <Button type="submit" disabled={isSubmitting || !content.trim()}>
-              {isSubmitting ? t('contacts.saving') : t('companies.notes.saveNote')}
+              {isSubmitting
+                ? t('contacts.saving')
+                : t('companies.notes.saveNote')}
             </Button>
           </DialogFooter>
         </form>

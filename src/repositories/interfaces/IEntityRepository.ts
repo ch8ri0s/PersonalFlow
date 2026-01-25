@@ -12,15 +12,18 @@ export interface EntityData {
   properties: Record<string, any>;
   confidence?: number;
   source?: string;
-  encrypted_properties?: string;  // TEXT in DB, not Buffer
+  encrypted_properties?: string; // TEXT in DB, not Buffer
   embedding?: Buffer;
   created_by?: string;
   updated_by?: string;
 }
 
-export interface Entity extends Required<Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>> {
+export interface Entity
+  extends Required<
+    Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>
+  > {
   id: string;
-  encrypted_properties?: string;  // TEXT in DB, not Buffer
+  encrypted_properties?: string; // TEXT in DB, not Buffer
   embedding?: Buffer;
   is_current: boolean;
   created_at: Date;
@@ -43,20 +46,28 @@ export interface EntityCreateData extends Omit<EntityData, 'id'> {
   // All fields from EntityData except id
 }
 
-export interface EntityUpdateData extends Partial<Omit<EntityData, 'id' | 'type'>> {
+export interface EntityUpdateData
+  extends Partial<Omit<EntityData, 'id' | 'type'>> {
   // Partial update data, cannot change id or type
 }
 
-export interface IEntityRepository extends IRepository<Entity, EntityCreateData, EntityUpdateData> {
+export interface IEntityRepository
+  extends IRepository<Entity, EntityCreateData, EntityUpdateData> {
   /**
    * Find entities by type
    */
-  findByType(type: string, options?: Omit<EntitySearchOptions, 'type'>): Promise<Entity[]>;
+  findByType(
+    type: string,
+    options?: Omit<EntitySearchOptions, 'type'>
+  ): Promise<Entity[]>;
 
   /**
    * Find entities by types
    */
-  findByTypes(types: string[], options?: Omit<EntitySearchOptions, 'types'>): Promise<Entity[]>;
+  findByTypes(
+    types: string[],
+    options?: Omit<EntitySearchOptions, 'types'>
+  ): Promise<Entity[]>;
 
   /**
    * Search entities with full-text search
@@ -71,12 +82,19 @@ export interface IEntityRepository extends IRepository<Entity, EntityCreateData,
   /**
    * Find entities by multiple properties
    */
-  findByProperties(properties: Record<string, any>, type?: string): Promise<Entity[]>;
+  findByProperties(
+    properties: Record<string, any>,
+    type?: string
+  ): Promise<Entity[]>;
 
   /**
    * Find entities with embedding similarity search
    */
-  findSimilar(embedding: Buffer, threshold?: number, limit?: number): Promise<Array<Entity & { similarity: number }>>;
+  findSimilar(
+    embedding: Buffer,
+    threshold?: number,
+    limit?: number
+  ): Promise<Array<Entity & { similarity: number }>>;
 
   /**
    * Soft delete entity (set is_current = false)
@@ -106,7 +124,9 @@ export interface IEntityRepository extends IRepository<Entity, EntityCreateData,
   /**
    * Batch update embeddings
    */
-  batchUpdateEmbeddings(updates: Array<{ id: string; embedding: Buffer }>): Promise<number>;
+  batchUpdateEmbeddings(
+    updates: Array<{ id: string; embedding: Buffer }>
+  ): Promise<number>;
 
   /**
    * Get entities without embeddings
@@ -126,14 +146,19 @@ export interface IEntityRepository extends IRepository<Entity, EntityCreateData,
   /**
    * Validate entity data before creation/update
    */
-  validateEntity(data: EntityCreateData | EntityUpdateData): Promise<{ valid: boolean; errors: string[] }>;
+  validateEntity(
+    data: EntityCreateData | EntityUpdateData
+  ): Promise<{ valid: boolean; errors: string[] }>;
 
   /**
    * Update embedding status for an entity
    * @param id - Entity ID
    * @param status - Embedding status ('none' | 'pending' | 'ready' | 'failed')
    */
-  updateEmbeddingStatus(id: string, status: 'none' | 'pending' | 'ready' | 'failed'): Promise<boolean>;
+  updateEmbeddingStatus(
+    id: string,
+    status: 'none' | 'pending' | 'ready' | 'failed'
+  ): Promise<boolean>;
 
   /**
    * Track embedding generation error

@@ -1,4 +1,25 @@
+// App-Level Hooks - Application-wide functionality
+
+// Core App State
 export { useTheme } from './useTheme';
-export { useSidebar } from './useSidebar';
-export { useAppState } from './useAppState';
 export { useSettings } from './useSettings';
+export { useSidebar } from './useSidebar';
+
+// App Lifecycle & Performance
+export { useServiceReadiness } from './useServiceReadiness';
+export { useStartupOptimization } from './useStartupOptimization';
+
+// Integrations & Connectors
+export { useConnectors } from './useConnectors';
+export { useIntegrationStatus } from './useIntegrationStatus';
+
+// Analytics & Tracking
+export { useAnalytics } from './useAnalytics';
+export { usePostHogAnalytics } from './usePostHogAnalytics';
+
+// UI Feedback
+export { useToast, truncate } from './useToast';
+export type { ToastConfig, PromiseToastMessages } from './useToast';
+
+// Internationalization
+export { useTranslation } from './useTranslation';

@@ -24,7 +24,7 @@ async function createEntity(data: any, context: RequestContext) {
     service: 'EntityService',
     operation: 'createEntity',
     entityType: data.type,
-    metadata: { dataSize: JSON.stringify(data).length }
+    metadata: { dataSize: JSON.stringify(data).length },
   });
 
   // ... implementation
@@ -50,7 +50,7 @@ class MyService extends BaseService {
         return { success: true, data: entity };
       },
       {
-        metadata: { entityType: data.type }
+        metadata: { entityType: data.type },
       }
     );
   }
@@ -66,7 +66,7 @@ class EntityService {
   @LogMethod({
     service: 'EntityService',
     trackPerformance: true,
-    logResult: true
+    logResult: true,
   })
   async createEntity(data: any, context: RequestContext) {
     // Automatically logged with performance tracking
@@ -81,10 +81,13 @@ class EntityService {
 import { withIPCLogging } from '@/utils/logging';
 
 // Wrap handler with automatic logging
-const handler = withIPCLogging('entity:create', async (params, event, context) => {
-  // Handler implementation
-  return { success: true, data: result };
-});
+const handler = withIPCLogging(
+  'entity:create',
+  async (params, event, context) => {
+    // Handler implementation
+    return { success: true, data: result };
+  }
+);
 
 ipcMain.handle('entity:create', handler);
 ```
@@ -101,7 +104,7 @@ async function queryEntities(context: RequestContext) {
     {
       table: 'entities',
       sql: 'SELECT * FROM entities WHERE type = ?',
-      params: ['Contact']
+      params: ['Contact'],
     },
     async () => {
       return db.prepare('SELECT * FROM entities WHERE type = ?').all('Contact');
@@ -121,7 +124,7 @@ structuredLogger.service('info', 'Operation completed', context, {
   entityId: 'ent-123',
   entityType: 'Contact',
   performance: { duration: 25.5 },
-  metadata: { batch: true }
+  metadata: { batch: true },
 });
 ```
 
@@ -132,7 +135,7 @@ structuredLogger.ipc('debug', 'IPC request received', context, {
   channel: 'entity:create',
   direction: 'request',
   params: { type: 'Contact' },
-  performance: { duration: 15.2 }
+  performance: { duration: 15.2 },
 });
 ```
 
@@ -146,7 +149,7 @@ structuredLogger.database('debug', 'Query executed', context, {
   params: ['ent-123'],
   rowCount: 1,
   performance: { duration: 2.3 },
-  cacheHit: true
+  cacheHit: true,
 });
 ```
 
@@ -161,9 +164,9 @@ structuredLogger.error('Operation failed', context, {
   recovery: {
     attempted: true,
     successful: false,
-    strategy: 'retry'
+    strategy: 'retry',
   },
-  context: { entityId: 'ent-123' }
+  context: { entityId: 'ent-123' },
 });
 ```
 
@@ -176,7 +179,7 @@ structuredLogger.security('warn', 'Rate limit exceeded', context, {
   action: 'create',
   allowed: false,
   reason: 'Too many requests',
-  ipAddress: '192.168.1.1'
+  ipAddress: '192.168.1.1',
 });
 ```
 
@@ -188,7 +191,7 @@ structuredLogger.metric('Cache hit rate', context, {
   value: 0.85,
   unit: 'percentage',
   tags: { service: 'EntityService', cache: 'LRU' },
-  aggregation: 'gauge'
+  aggregation: 'gauge',
 });
 ```
 
@@ -228,6 +231,7 @@ console.log(`Operation took ${performance.duration}ms`);
 ### Log Aggregation (Planned)
 
 A dedicated `LogAggregationService` is planned for future releases to provide:
+
 - SQLite-based log storage with advanced querying
 - Log statistics and analytics
 - Configurable retention policies
@@ -274,7 +278,7 @@ class EntityService extends BaseService {
         service: 'EntityService',
         operation: 'createEntity',
         entityId: entity.id,
-        performance
+        performance,
       });
 
       return { success: true, data: entity };
@@ -284,7 +288,7 @@ class EntityService extends BaseService {
       structuredLogger.error('Failed to create entity', context, {
         error,
         service: 'EntityService',
-        operation: 'createEntity'
+        operation: 'createEntity',
       });
 
       throw error;
@@ -303,7 +307,7 @@ import { structuredLogger } from '@/utils/logging';
 structuredLogger.updateConfig({
   minLevel: 'info',
   enablePerformanceTracking: true,
-  enableValidation: false // Disable in production for performance
+  enableValidation: false, // Disable in production for performance
 });
 ```
 
@@ -359,14 +363,14 @@ logService.info('Entity created', context, {
   metadata: {
     source: 'import',
     batchId: 'batch-123',
-    processingTime: 25.5
-  }
+    processingTime: 25.5,
+  },
 });
 
 // ❌ Bad - No context
 logService.info('Entity created', context, {
   service: 'EntityService',
-  operation: 'createEntity'
+  operation: 'createEntity',
 });
 ```
 
@@ -381,7 +385,7 @@ try {
     error,
     service: 'MyService',
     operation: 'doOperation',
-    context: { attemptedAction: 'create', resourceId: 'res-123' }
+    context: { attemptedAction: 'create', resourceId: 'res-123' },
   });
   throw error; // Re-throw for caller
 }
@@ -406,7 +410,9 @@ try {
   const performance = structuredLogger.endPerformanceTracking(operationId);
 
   logService.info('Operation completed', context, {
-    service, operation, performance
+    service,
+    operation,
+    performance,
   });
 
   return result;
@@ -449,7 +455,7 @@ console.log('Creating entity', data);
 logService.debug('Creating entity', context, {
   service: 'EntityService',
   operation: 'createEntity',
-  metadata: { entityType: data.type }
+  metadata: { entityType: data.type },
 });
 ```
 
@@ -463,7 +469,7 @@ logger.info('Entity created:', entity.id);
 logService.info('Entity created', context, {
   service: 'EntityService',
   operation: 'createEntity',
-  entityId: entity.id
+  entityId: entity.id,
 });
 ```
 
@@ -477,7 +483,7 @@ this.log('INFO', 'Operation completed', { duration: 25 });
 logService.info('Operation completed', context, {
   service: this.serviceName,
   operation: 'doOperation',
-  performance: { duration: 25 }
+  performance: { duration: 25 },
 });
 ```
 

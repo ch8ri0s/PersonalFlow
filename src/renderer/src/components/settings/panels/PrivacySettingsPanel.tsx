@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function, complexity, react/jsx-max-depth */
+ 
 import React, { FC, useState, useEffect } from 'react';
 import { Shield, Info, Trash2, Activity, AlertTriangle } from 'lucide-react';
 import {
@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../ui';
-import { useTranslation } from '../../../hooks/useTranslation';
+import { useTranslation } from '../../../hooks';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -39,12 +39,14 @@ export interface PrivacySettingsPanelProps {
   settings: PrivacySettings;
   onSettingsChange: (settings: Partial<PrivacySettings>) => void;
   onDeleteAllData: () => Promise<void>;
+  'data-testid'?: string;
 }
 
 const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   settings,
   onSettingsChange,
   onDeleteAllData,
+  'data-testid': dataTestId,
 }) => {
   const { tSettings, tCommon } = useTranslation();
   const [analyticsStatus, setAnalyticsStatus] =
@@ -139,8 +141,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
   return (
     <>
-      <Card data-testid="privacy-panel">
-        <CardHeader>
+      <Card data-testid={dataTestId || 'privacy-settings-panel'}>
+        <CardHeader
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-header`
+              : 'privacy-settings-panel-header'
+          }
+        >
           <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5" />
             {tSettings('dataPrivacy')}
@@ -149,9 +157,23 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
             {tSettings('managePrivacySettings')}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent
+          className="space-y-6"
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-content`
+              : 'privacy-settings-panel-content'
+          }
+        >
           {/* Debug Traces Toggle */}
-          <div className="flex items-center justify-between">
+          <div
+            className="flex items-center justify-between"
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-debug-traces-row`
+                : 'privacy-settings-panel-debug-traces-row'
+            }
+          >
             <div className="space-y-1">
               <Label className="text-sm font-medium">
                 {tSettings('sendDebugTraces')}
@@ -163,11 +185,23 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
             <Switch
               checked={settings.debugTraces}
               onCheckedChange={handleDebugTracesChange}
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-debug-traces-switch`
+                  : 'privacy-settings-panel-debug-traces-switch'
+              }
             />
           </div>
 
           {/* Opik Telemetry Toggle */}
-          <div className="flex items-center justify-between">
+          <div
+            className="flex items-center justify-between"
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-opik-row`
+                : 'privacy-settings-panel-opik-row'
+            }
+          >
             <div className="space-y-1">
               <Label className="text-sm font-medium">
                 {tSettings('enableLLMObservability')}
@@ -181,11 +215,22 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               onCheckedChange={(checked) =>
                 onSettingsChange({ opikEnabled: checked })
               }
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-opik-switch`
+                  : 'privacy-settings-panel-opik-switch'
+              }
             />
           </div>
 
           {settings.debugTraces && (
-            <Alert>
+            <Alert
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-debug-info-alert`
+                  : 'privacy-settings-panel-debug-info-alert'
+              }
+            >
               <Info className="h-4 w-4" />
               <AlertDescription>
                 <strong>{tSettings('dataBeingCollected')}</strong>
@@ -201,7 +246,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
                 {/* Analytics Privacy Status - Only show when consent is given */}
                 {analyticsStatus && analyticsStatus.consentGiven && (
-                  <div className="mt-4 pt-3 border-t border-muted">
+                  <div
+                    className="mt-4 pt-3 border-t border-muted"
+                    data-testid={
+                      dataTestId
+                        ? `${dataTestId}-analytics-status`
+                        : 'privacy-settings-panel-analytics-status'
+                    }
+                  >
                     <div className="flex items-center gap-2 mb-3">
                       <Activity className="h-4 w-4" />
                       <span className="text-sm font-medium">
@@ -212,11 +264,19 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                     <div className="space-y-2 text-sm">
                       <div className="flex items-center justify-between">
                         <span>{tSettings('events24h')}</span>
-                        <span>{tSettings('eventsPending', { count: analyticsStatus.localEventsCount })}</span>
+                        <span>
+                          {tSettings('eventsPending', {
+                            count: analyticsStatus.localEventsCount,
+                          })}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>{tSettings('dataRetentionLabel')}</span>
-                        <span>{tSettings('dataRetentionDays', { days: analyticsStatus.dataRetentionDays })}</span>
+                        <span>
+                          {tSettings('dataRetentionDays', {
+                            days: analyticsStatus.dataRetentionDays,
+                          })}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>{tSettings('consentGivenLabel')}</span>
@@ -232,7 +292,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           )}
 
           {/* Clear All Data */}
-          <div className="space-y-4 pt-4 border-t">
+          <div
+            className="space-y-4 pt-4 border-t"
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-delete-section`
+                : 'privacy-settings-panel-delete-section'
+            }
+          >
             <div className="flex items-center justify-between">
               <div className="space-y-1">
                 <Label className="flex items-center gap-2 text-destructive">
@@ -247,7 +314,11 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 onClick={handleDeleteAllData}
                 variant="destructive"
                 size="sm"
-                data-testid="delete-all-data-button"
+                data-testid={
+                  dataTestId
+                    ? `${dataTestId}-delete-button`
+                    : 'privacy-settings-panel-delete-button'
+                }
               >
                 {tSettings('deleteAllData')}
               </Button>
@@ -255,19 +326,35 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           </div>
 
           {/* Privacy Notice */}
-          <Alert>
+          <Alert
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-privacy-notice`
+                : 'privacy-settings-panel-privacy-notice'
+            }
+          >
             <Info className="h-4 w-4" />
-            <AlertDescription>
-              {tSettings('privacyNotice')}
-            </AlertDescription>
+            <AlertDescription>{tSettings('privacyNotice')}</AlertDescription>
           </Alert>
         </CardContent>
       </Card>
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={showDeleteDialog} onOpenChange={closeDeleteDialog}>
-        <DialogContent data-testid="confirm-dialog">
-          <DialogHeader>
+        <DialogContent
+          data-testid={
+            dataTestId
+              ? `${dataTestId}-delete-dialog`
+              : 'privacy-settings-panel-delete-dialog'
+          }
+        >
+          <DialogHeader
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-delete-dialog-header`
+                : 'privacy-settings-panel-delete-dialog-header'
+            }
+          >
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive" />
               {tSettings('confirmDataDeletion')}
@@ -285,12 +372,23 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               </strong>
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2">
+          <DialogFooter
+            className="gap-2"
+            data-testid={
+              dataTestId
+                ? `${dataTestId}-delete-dialog-footer`
+                : 'privacy-settings-panel-delete-dialog-footer'
+            }
+          >
             <Button
               variant="outline"
               onClick={closeDeleteDialog}
               disabled={isDeleting}
-              data-testid="cancel-delete-button"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-cancel-delete`
+                  : 'privacy-settings-panel-cancel-delete'
+              }
             >
               {tCommon('cancel')}
             </Button>
@@ -298,22 +396,45 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
               variant="destructive"
               onClick={confirmDelete}
               disabled={isDeleting}
-              data-testid="confirm-delete-button"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-confirm-delete`
+                  : 'privacy-settings-panel-confirm-delete'
+              }
             >
               {isDeleting ? tSettings('deleting') : tSettings('deleteAllData')}
             </Button>
           </DialogFooter>
           {deleteResult && (
-            <div className="mt-4">
+            <div
+              className="mt-4"
+              data-testid={
+                dataTestId
+                  ? `${dataTestId}-delete-result`
+                  : 'privacy-settings-panel-delete-result'
+              }
+            >
               {deleteResult.success ? (
-                <Alert data-testid="success-message">
+                <Alert
+                  data-testid={
+                    dataTestId
+                      ? `${dataTestId}-success-message`
+                      : 'privacy-settings-panel-success-message'
+                  }
+                >
                   <Info className="h-4 w-4" />
                   <AlertDescription>
                     {deleteResult.message || tSettings('dataDeletedSuccess')}
                   </AlertDescription>
                 </Alert>
               ) : (
-                <Alert data-testid="error-message">
+                <Alert
+                  data-testid={
+                    dataTestId
+                      ? `${dataTestId}-error-message`
+                      : 'privacy-settings-panel-error-message'
+                  }
+                >
                   <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
                     {tCommon('error')}: {deleteResult.error}

@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import { webcrypto } from 'crypto';
 import { TextEncoder, TextDecoder } from 'util';
 // Import Jest DOM for testing library matchers
@@ -50,161 +50,161 @@ if (typeof globalThis !== 'undefined') {
 // Mock DOM methods required by Radix UI components (only in jsdom environment)
 if (typeof Element !== 'undefined' && Element.prototype) {
   Object.defineProperty(Element.prototype, 'scrollIntoView', {
-    value: jest.fn(),
+    value: vi.fn(),
     writable: true,
     configurable: true,
   });
 }
 
 // Mock ResizeObserver
-global.ResizeObserver = jest.fn().mockImplementation(() => ({
-  observe: jest.fn(),
-  unobserve: jest.fn(),
-  disconnect: jest.fn(),
+global.ResizeObserver = vi.fn().mockImplementation(() => ({
+  observe: vi.fn(),
+  unobserve: vi.fn(),
+  disconnect: vi.fn(),
 }));
 
 // Mock IntersectionObserver
-global.IntersectionObserver = jest.fn().mockImplementation(() => ({
-  observe: jest.fn(),
-  unobserve: jest.fn(),
-  disconnect: jest.fn(),
+global.IntersectionObserver = vi.fn().mockImplementation(() => ({
+  observe: vi.fn(),
+  unobserve: vi.fn(),
+  disconnect: vi.fn(),
 }));
 
 // Mock getComputedStyle (only in jsdom environment)
 if (typeof window !== 'undefined') {
-  window.getComputedStyle = jest.fn().mockReturnValue({
-    getPropertyValue: jest.fn().mockReturnValue(''),
+  window.getComputedStyle = vi.fn().mockReturnValue({
+    getPropertyValue: vi.fn().mockReturnValue(''),
   });
 }
 
 // Mock matchMedia (only in jsdom environment)
 if (typeof window !== 'undefined') {
-  window.matchMedia = jest.fn().mockImplementation((query) => ({
+  window.matchMedia = vi.fn().mockImplementation((query) => ({
     matches: false,
     media: query,
     onchange: null,
-    addListener: jest.fn(),
-    removeListener: jest.fn(),
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
   }));
 }
 
 // Mock logger before other imports
-jest.mock('@/utils/logger', () => ({
+vi.mock('@/utils/logger', () => ({
   logger: {
-    info: jest.fn(),
-    error: jest.fn(),
-    warn: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   },
-  logError: jest.fn(),
-  logWarning: jest.fn(),
+  logError: vi.fn(),
+  logWarning: vi.fn(),
 }));
 
 // Mock the logger import that validation.ts is trying to use
-jest.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger', () => ({
   logger: {
-    info: jest.fn(),
-    error: jest.fn(),
-    warn: jest.fn(),
-    debug: jest.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
   },
 }));
 
 // Mock better-sqlite3 for database operations
-jest.mock('better-sqlite3', () => {
+vi.mock('better-sqlite3', () => {
   const mockPreparedStatement = {
-    run: jest.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
-    get: jest.fn().mockReturnValue(null),
-    all: jest.fn().mockReturnValue([]),
-    finalize: jest.fn(),
+    run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
+    get: vi.fn().mockReturnValue(null),
+    all: vi.fn().mockReturnValue([]),
+    finalize: vi.fn(),
   };
 
   const mockDatabase = {
-    prepare: jest.fn(() => mockPreparedStatement),
-    exec: jest.fn(),
-    close: jest.fn(),
-    pragma: jest.fn().mockReturnValue([]),
-    transaction: jest.fn().mockImplementation((fn: Function) => fn),
+    prepare: vi.fn(() => mockPreparedStatement),
+    exec: vi.fn(),
+    close: vi.fn(),
+    pragma: vi.fn().mockReturnValue([]),
+    transaction: vi.fn().mockImplementation((fn: Function) => fn),
   };
 
-  return jest.fn(() => mockDatabase);
+  return vi.fn(() => mockDatabase);
 });
 
 // Mock electron modules
-jest.mock('electron', () => ({
+vi.mock('electron', () => ({
   app: {
-    getPath: jest.fn((name) => `/mock-path/${name}`),
-    getVersion: jest.fn(() => '1.0.0'),
-    getName: jest.fn(() => 'PersonalFlow'),
-    isReady: jest.fn(() => true),
-    whenReady: jest.fn().mockResolvedValue(undefined),
-    quit: jest.fn(),
-    on: jest.fn(),
-    once: jest.fn(),
+    getPath: vi.fn((name) => `/mock-path/${name}`),
+    getVersion: vi.fn(() => '1.0.0'),
+    getName: vi.fn(() => 'PersonalFlow'),
+    isReady: vi.fn(() => true),
+    whenReady: vi.fn().mockResolvedValue(undefined),
+    quit: vi.fn(),
+    on: vi.fn(),
+    once: vi.fn(),
   },
-  BrowserWindow: jest.fn().mockImplementation(() => ({
-    loadURL: jest.fn(),
-    loadFile: jest.fn(),
-    show: jest.fn(),
-    hide: jest.fn(),
-    close: jest.fn(),
+  BrowserWindow: vi.fn().mockImplementation(() => ({
+    loadURL: vi.fn(),
+    loadFile: vi.fn(),
+    show: vi.fn(),
+    hide: vi.fn(),
+    close: vi.fn(),
     webContents: {
-      send: jest.fn(),
-      on: jest.fn(),
+      send: vi.fn(),
+      on: vi.fn(),
     },
-    on: jest.fn(),
+    on: vi.fn(),
   })),
   ipcMain: {
-    handle: jest.fn(),
-    on: jest.fn(),
-    removeAllListeners: jest.fn(),
+    handle: vi.fn(),
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
   },
   ipcRenderer: {
-    invoke: jest.fn(),
-    on: jest.fn(),
-    removeAllListeners: jest.fn(),
+    invoke: vi.fn(),
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
   },
   contextBridge: {
-    exposeInMainWorld: jest.fn(),
+    exposeInMainWorld: vi.fn(),
   },
   shell: {
-    openExternal: jest.fn(),
+    openExternal: vi.fn(),
   },
   dialog: {
-    showOpenDialog: jest.fn(),
-    showSaveDialog: jest.fn(),
-    showMessageBox: jest.fn(),
+    showOpenDialog: vi.fn(),
+    showSaveDialog: vi.fn(),
+    showMessageBox: vi.fn(),
   },
 }));
 
 // Mock service manager to avoid circular dependencies
-jest.mock('@/electron/serviceManager', () => ({
-  getServices: jest.fn().mockReturnValue({
+vi.mock('@/electron/serviceManager', () => ({
+  getServices: vi.fn().mockReturnValue({
     analyticsService: {
-      trackError: jest.fn().mockResolvedValue(undefined),
+      trackError: vi.fn().mockResolvedValue(undefined),
     },
   }),
 }));
 
 // Mock fs module for tests that need file operations
-jest.mock('fs', () => ({
-  mkdtempSync: jest.fn(() => '/tmp/test-dir'),
-  existsSync: jest.fn(() => false),
-  unlinkSync: jest.fn(),
-  rmdirSync: jest.fn(),
-  rmSync: jest.fn(),
-  readFileSync: jest.fn(() => 'mock-file-content'),
-  writeFileSync: jest.fn(),
-  mkdirSync: jest.fn(), // Add this to fix SecureStorageService
+vi.mock('fs', () => ({
+  mkdtempSync: vi.fn(() => '/tmp/test-dir'),
+  existsSync: vi.fn(() => false),
+  unlinkSync: vi.fn(),
+  rmdirSync: vi.fn(),
+  rmSync: vi.fn(),
+  readFileSync: vi.fn(() => 'mock-file-content'),
+  writeFileSync: vi.fn(),
+  mkdirSync: vi.fn(), // Add this to fix SecureStorageService
   promises: {
-    readFile: jest.fn().mockResolvedValue('mock-file-content'),
-    writeFile: jest.fn().mockResolvedValue(undefined),
-    unlink: jest.fn().mockResolvedValue(undefined),
-    mkdir: jest.fn().mockResolvedValue(undefined),
+    readFile: vi.fn().mockResolvedValue('mock-file-content'),
+    writeFile: vi.fn().mockResolvedValue(undefined),
+    unlink: vi.fn().mockResolvedValue(undefined),
+    mkdir: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -224,36 +224,36 @@ global.createMockContact = (overrides = {}) => ({
 });
 
 global.createMockDatabaseService = () => ({
-  isConnected: jest.fn().mockReturnValue(true),
-  initialize: jest.fn().mockResolvedValue(undefined),
-  close: jest.fn().mockResolvedValue(undefined),
-  shutdown: jest.fn().mockResolvedValue(undefined),
-  dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
-  dbGet: jest.fn().mockResolvedValue(null),
-  dbAll: jest.fn().mockResolvedValue([]),
-  beginTransaction: jest.fn().mockResolvedValue(undefined),
-  commitTransaction: jest.fn().mockResolvedValue(undefined),
-  rollbackTransaction: jest.fn().mockResolvedValue(undefined),
-  encrypt: jest.fn().mockImplementation((data: any) => `encrypted:${data}`),
-  decrypt: jest
+  isConnected: vi.fn().mockReturnValue(true),
+  initialize: vi.fn().mockResolvedValue(undefined),
+  close: vi.fn().mockResolvedValue(undefined),
+  shutdown: vi.fn().mockResolvedValue(undefined),
+  dbRun: vi.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
+  dbGet: vi.fn().mockResolvedValue(null),
+  dbAll: vi.fn().mockResolvedValue([]),
+  beginTransaction: vi.fn().mockResolvedValue(undefined),
+  commitTransaction: vi.fn().mockResolvedValue(undefined),
+  rollbackTransaction: vi.fn().mockResolvedValue(undefined),
+  encrypt: vi.fn().mockImplementation((data: any) => `encrypted:${data}`),
+  decrypt: vi
     .fn()
     .mockImplementation((data: any) =>
       typeof data === 'string' ? data.replace('encrypted:', '') : ''
     ),
-  sqlEscape: jest
+  sqlEscape: vi
     .fn()
     .mockImplementation((str: any) => str?.replace(/'/g, "''")),
-  prepare: jest.fn().mockReturnValue({
-    run: jest.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
-    get: jest.fn().mockReturnValue(null),
-    all: jest.fn().mockReturnValue([]),
-    finalize: jest.fn(),
+  prepare: vi.fn().mockReturnValue({
+    run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
+    get: vi.fn().mockReturnValue(null),
+    all: vi.fn().mockReturnValue([]),
+    finalize: vi.fn(),
   }),
 });
 
 // Clear all mocks before each test
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
 });
 
 // Cleanup after each test
@@ -270,10 +270,10 @@ afterEach(async () => {
   }
 
   // Clear all mocks
-  jest.clearAllMocks();
+  vi.clearAllMocks();
 
   // Reset modules to ensure fresh imports
-  jest.resetModules();
+  vi.resetModules();
 });
 
 // Suppress console output in tests unless explicitly needed

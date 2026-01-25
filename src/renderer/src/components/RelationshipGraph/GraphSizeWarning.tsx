@@ -44,7 +44,8 @@ export const GraphSizeWarning: React.FC<GraphSizeWarningProps> = ({
 }) => {
   // Determine warning level
   const isError = nodeCount >= GRAPH_SIZE_LIMITS.ERROR_THRESHOLD;
-  const isWarning = nodeCount >= GRAPH_SIZE_LIMITS.WARNING_THRESHOLD && !isError;
+  const isWarning =
+    nodeCount >= GRAPH_SIZE_LIMITS.WARNING_THRESHOLD && !isError;
 
   // Don't show if graph is within safe limits
   if (!isWarning && !isError) {
@@ -74,7 +75,8 @@ export const GraphSizeWarning: React.FC<GraphSizeWarningProps> = ({
         <div className="flex-1 text-sm">
           <p className="font-semibold mb-1">{warningText}</p>
           <p className="text-xs opacity-90">
-            Recommended max: {recommendedMax} nodes. Try filtering by entity type, date range, or relationships.
+            Recommended max: {recommendedMax} nodes. Try filtering by entity
+            type, date range, or relationships.
           </p>
         </div>
 

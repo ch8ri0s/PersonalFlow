@@ -1,43 +1,26 @@
 import React from 'react';
-import {
-  X,
-  Play,
-  CheckCircle,
-  AlertCircle,
-  RefreshCw,
-  Download,
-  BarChart3,
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   Button,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-  Progress,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Badge,
 } from '../../ui';
-import { logger } from '../../utils/logger';
-
-interface BulkEnrichmentProgress {
-  total: number;
-  processed: number;
-  enriched: number;
-  failed: number;
-  currentCompany?: string;
-  status: 'preparing' | 'processing' | 'completed' | 'failed';
-  errors: string[];
-}
+import { EnrichmentOverview } from './components/EnrichmentOverview';
+import { EnrichmentProgress } from './components/EnrichmentProgress';
+import { EnrichmentResults } from './components/EnrichmentResults';
+import { EnrichmentErrors } from './components/EnrichmentErrors';
+import { EnrichmentActions } from './components/EnrichmentActions';
+import { useBulkEnrichment } from './hooks/useBulkEnrichment';
+import { useEnrichmentStatus } from './hooks/useEnrichmentStatus';
 
 interface BulkEnrichmentDialogProps {
   isOpen: boolean;
   onClose: () => void;
   selectedCompanyIds?: string[];
   onEnrichmentComplete?: (results: any) => void;
+  'data-testid'?: string;
 }
 
 const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
@@ -45,175 +28,45 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
   onClose,
   selectedCompanyIds,
   onEnrichmentComplete,
+  'data-testid': dataTestId,
 }) => {
-  const [progress, setProgress] = React.useState<BulkEnrichmentProgress | null>(
-    null
-  );
-  const [isRunning, setIsRunning] = React.useState(false);
-  const [finalResults, setFinalResults] = React.useState<any>(null);
+  const {
+    progress,
+    isRunning,
+    finalResults,
+    startBulkEnrichment,
+    exportResults,
+    resetState,
+    getProgressPercentage,
+  } = useBulkEnrichment(isOpen, selectedCompanyIds, onEnrichmentComplete);
 
-  React.useEffect(() => {
-    if (isOpen && !progress && !isRunning) {
-      // Reset state when dialog opens
-      setProgress(null);
-      setFinalResults(null);
-    }
-  }, [isOpen]);
-
-  React.useEffect(() => {
-    if (!isOpen) return;
-
-    // Listen for progress updates from main process
-    const handleProgress = (
-      progressData: BulkEnrichmentProgress
-    ) => {
-      setProgress(progressData);
-
-      if (
-        progressData.status === 'completed' ||
-        progressData.status === 'failed'
-      ) {
-        setIsRunning(false);
-        setFinalResults(progressData);
-        if (onEnrichmentComplete) {
-          onEnrichmentComplete(progressData);
-        }
-      }
-    };
-
-    const unsubscribe = window.kg.on('company:bulkEnrichmentProgress', handleProgress);
-
-    return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
-    };
-  }, [isOpen, onEnrichmentComplete]);
-
-  const startBulkEnrichment = async () => {
-    try {
-      setIsRunning(true);
-      setProgress({
-        total: 0,
-        processed: 0,
-        enriched: 0,
-        failed: 0,
-        status: 'preparing',
-        errors: [],
-      });
-
-      const result =
-        await window.kg.invoke('company:bulkEnrichment', selectedCompanyIds);
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to start bulk enrichment');
-      }
-    } catch (error) {
-      logger.error('Failed to start bulk enrichment:', { error });
-      setProgress((prev) =>
-        prev
-          ? {
-              ...prev,
-              status: 'failed',
-              errors: [
-                ...prev.errors,
-                error instanceof Error ? error.message : String(error),
-              ],
-            }
-          : null
-      );
-      setIsRunning(false);
-    }
-  };
-
-  const getProgressPercentage = () => {
-    if (!progress || progress.total === 0) return 0;
-    return Math.round((progress.processed / progress.total) * 100);
-  };
-
-  const getStatusIcon = () => {
-    if (!progress) return <BarChart3 className="h-5 w-5" />;
-
-    switch (progress.status) {
-      case 'preparing':
-        return <RefreshCw className="h-5 w-5 animate-spin" />;
-      case 'processing':
-        return <RefreshCw className="h-5 w-5 animate-spin" />;
-      case 'completed':
-        return (
-          <CheckCircle className="h-5 w-5 text-green-600" />
-        );
-      case 'failed':
-        return (
-          <AlertCircle className="h-5 w-5 text-red-600" />
-        );
-      default:
-        return <BarChart3 className="h-5 w-5" />;
-    }
-  };
-
-  const getStatusText = () => {
-    if (!progress) return 'Ready to start';
-
-    switch (progress.status) {
-      case 'preparing':
-        return 'Preparing enrichment...';
-      case 'processing':
-        return `Processing ${progress.currentCompany || 'companies'}...`;
-      case 'completed':
-        return 'Enrichment completed successfully!';
-      case 'failed':
-        return 'Enrichment failed';
-      default:
-        return 'Unknown status';
-    }
-  };
+  const { statusIcon, statusText } = useEnrichmentStatus(progress);
 
   const handleClose = () => {
     if (isRunning) {
-      // Could add confirmation dialog here
       return;
     }
     onClose();
   };
 
-  const exportResults = () => {
-    if (!finalResults) return;
-
-    const data = {
-      summary: {
-        total: finalResults.total,
-        processed: finalResults.processed,
-        enriched: finalResults.enriched,
-        failed: finalResults.failed,
-        successRate: `${Math.round((finalResults.enriched / finalResults.total) * 100)}%`,
-      },
-      errors: finalResults.errors,
-      timestamp: new Date().toISOString(),
-    };
-
-    const blob = new Blob([JSON.stringify(data, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bulk-enrichment-results-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
+  const progressPercentage = getProgressPercentage();
+  const showProgress = progress !== null;
+  const showResults = finalResults?.status === 'completed';
+  const showErrors = progress && progress.errors.length > 0;
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent
+        data-testid={dataTestId || 'bulk-enrichment-dialog'}
+        className="max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {getStatusIcon()}
+            {statusIcon}
             Bulk Company Enrichment
           </DialogTitle>
           <Button
+            data-testid="bulk-enrichment-dialog-close"
             variant="ghost"
             size="sm"
             className="absolute right-4 top-4"
@@ -225,230 +78,35 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* Overview */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Enrichment Overview</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <span className="text-muted-foreground">
-                    Target:
-                  </span>
-                  <div className="font-medium">
-                    {selectedCompanyIds && selectedCompanyIds.length > 0
-                      ? `${selectedCompanyIds.length} selected companies`
-                      : 'All companies with incomplete profiles'}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">
-                    Process:
-                  </span>
-                  <div className="font-medium">AI-powered data enhancement</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <EnrichmentOverview selectedCompanyIds={selectedCompanyIds} />
 
-          {/* Progress Section */}
-          {progress && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center justify-between">
-                  <span>Progress</span>
-                  <Badge variant="outline">
-                    {progress.processed} of {progress.total}
-                  </Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {/* Progress Bar */}
-                <div className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span>{getStatusText()}</span>
-                    <span>{getProgressPercentage()}%</span>
-                  </div>
-                  <Progress value={getProgressPercentage()} className="h-2" />
-                </div>
-
-                {/* Current Status */}
-                {progress.status === 'processing' &&
-                  progress.currentCompany && (
-                    <div className="text-sm">
-                      <span className="text-muted-foreground">
-                        Currently processing:{' '}
-                      </span>
-                      <span className="font-medium">
-                        {progress.currentCompany}
-                      </span>
-                    </div>
-                  )}
-
-                {/* Statistics */}
-                <div className="grid grid-cols-3 gap-4 pt-2">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600">
-                      {progress.enriched}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      Enhanced
-                    </div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-foreground">
-                      {progress.processed}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      Processed
-                    </div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-red-600">
-                      {progress.failed}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      Failed
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+          {showProgress && (
+            <EnrichmentProgress
+              progress={progress}
+              statusText={statusText}
+              progressPercentage={progressPercentage}
+            />
           )}
 
-          {/* Results Summary */}
-          {finalResults && finalResults.status === 'completed' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Enrichment Complete
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-sm text-muted-foreground">
-                        ✓ Companies Enhanced:
-                      </span>
-                      <span className="font-medium">
-                        {finalResults.enriched}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-sm text-muted-foreground">
-                        ✓ Total Processed:
-                      </span>
-                      <span className="font-medium">
-                        {finalResults.processed}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-sm text-muted-foreground">
-                        ⚠ Failed:
-                      </span>
-                      <span className="font-medium">{finalResults.failed}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-sm text-muted-foreground">
-                        Success Rate:
-                      </span>
-                      <span className="font-medium text-green-600">
-                        {Math.round(
-                          (finalResults.enriched / finalResults.total) * 100
-                        )}
-                        %
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {finalResults.failed > 0 && (
-                  <div className="mt-4 p-3 bg-yellow-50 dark:bg-yellow-600/20 rounded-lg">
-                    <div className="text-sm font-medium text-yellow-700 dark:text-yellow-200 mb-1">
-                      {finalResults.failed} companies need manual review
-                    </div>
-                    <div className="text-xs text-yellow-600 dark:text-yellow-400">
-                      These companies may have incomplete data or require
-                      verification
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+          {showResults && (
+            <EnrichmentResults
+              enriched={finalResults.enriched}
+              processed={finalResults.processed}
+              failed={finalResults.failed}
+              total={finalResults.total}
+            />
           )}
 
-          {/* Errors */}
-          {progress && progress.errors.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 text-red-600" />
-                  Issues ({progress.errors.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="max-h-32 overflow-y-auto space-y-1">
-                  {progress.errors.slice(0, 5).map((error, index) => (
-                    <div
-                      key={index}
-                      className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-600/20 p-2 rounded"
-                    >
-                      {error}
-                    </div>
-                  ))}
-                  {progress.errors.length > 5 && (
-                    <div className="text-xs text-muted-foreground italic">
-                      ... and {progress.errors.length - 5} more issues
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          {showErrors && <EnrichmentErrors errors={progress.errors} />}
 
-          {/* Actions */}
-          <div className="flex justify-between">
-            <div>
-              {finalResults && (
-                <Button variant="outline" size="sm" onClick={exportResults}>
-                  <Download className="h-4 w-4 mr-2" />
-                  Export Results
-                </Button>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={handleClose}
-                disabled={isRunning}
-              >
-                {isRunning ? 'Running...' : 'Close'}
-              </Button>
-              {!progress && (
-                <Button onClick={startBulkEnrichment} disabled={isRunning}>
-                  <Play className="h-4 w-4 mr-2" />
-                  Start Enrichment
-                </Button>
-              )}
-              {finalResults && finalResults.status === 'completed' && (
-                <Button
-                  onClick={() => {
-                    setProgress(null);
-                    setFinalResults(null);
-                  }}
-                  variant="outline"
-                >
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  Run Again
-                </Button>
-              )}
-            </div>
-          </div>
+          <EnrichmentActions
+            progress={progress}
+            isRunning={isRunning}
+            onClose={handleClose}
+            onStart={startBulkEnrichment}
+            onExport={exportResults}
+            onRunAgain={resetState}
+          />
         </div>
       </DialogContent>
     </Dialog>

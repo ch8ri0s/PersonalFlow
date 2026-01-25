@@ -7,11 +7,11 @@ vi.mock('../../../src/renderer/src/hooks/app/useSettings', () => ({
   useSettings: vi.fn(),
 }));
 
-vi.mock('../../../src/renderer/src/hooks/useSettingsSearch', () => ({
+vi.mock('../../../src/renderer/src/hooks/ui/useSettingsSearch', () => ({
   useSettingsSearch: vi.fn(),
 }));
 
-vi.mock('../../../src/renderer/src/hooks/usePostHogAnalytics', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/usePostHogAnalytics', () => ({
   usePostHogAnalytics: vi.fn(() => ({
     trackEvent: vi.fn(),
   })),
@@ -22,12 +22,19 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
     info: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),
+    debug: vi.fn(),
   },
 }));
 
+// Mock useIntegrationStatus to avoid window.kg.invoke calls
+vi.mock('../../../src/renderer/src/hooks/app/useIntegrationStatus', () => ({
+  useIntegrationStatus: vi.fn(),
+}));
+
 import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
-import { useSettingsSearch } from '../../../src/renderer/src/hooks/useSettingsSearch';
-import { usePostHogAnalytics } from '../../../src/renderer/src/hooks/usePostHogAnalytics';
+import { useSettingsSearch } from '../../../src/renderer/src/hooks/ui/useSettingsSearch';
+import { usePostHogAnalytics } from '../../../src/renderer/src/hooks/app/usePostHogAnalytics';
+import { useIntegrationStatus } from '../../../src/renderer/src/hooks/app/useIntegrationStatus';
 
 describe('useSettingsLogic', () => {
   const mockSettings = {
@@ -37,11 +44,13 @@ describe('useSettingsLogic', () => {
   };
 
   const mockUpdateSetting = vi.fn();
-  const mockConnectIntegration = vi.fn();
-  const mockDisconnectIntegration = vi.fn();
   const mockShowMessage = vi.fn();
   const mockTrackEvent = vi.fn();
   const mockSetThemeMode = vi.fn();
+  const mockConnectIntegration = vi.fn().mockResolvedValue(undefined);
+  const mockDisconnectIntegration = vi.fn().mockResolvedValue(undefined);
+  const mockRefreshIntegration = vi.fn().mockResolvedValue(undefined);
+  const mockLoadAllStatuses = vi.fn().mockResolvedValue(undefined);
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -51,13 +60,8 @@ describe('useSettingsLogic', () => {
       isLoading: false,
       isSaving: false,
       saveMessage: null,
-      gmailStatus: { connected: false },
-      linkedinStatus: { connected: false },
-      macContactsStatus: { connected: false },
       updateSetting: mockUpdateSetting,
       showMessage: mockShowMessage,
-      connectIntegration: mockConnectIntegration,
-      disconnectIntegration: mockDisconnectIntegration,
     });
 
     (useSettingsSearch as any).mockReturnValue({
@@ -68,6 +72,16 @@ describe('useSettingsLogic', () => {
 
     (usePostHogAnalytics as any).mockReturnValue({
       trackEvent: mockTrackEvent,
+    });
+
+    (useIntegrationStatus as any).mockReturnValue({
+      gmailStatus: { connected: false },
+      linkedinStatus: { connected: false },
+      macContactsStatus: { connected: false },
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+      refreshIntegration: mockRefreshIntegration,
+      loadAllStatuses: mockLoadAllStatuses,
     });
   });
 
@@ -210,7 +224,7 @@ describe('useSettingsLogic', () => {
     );
 
     expect(result.current.integrationServices).toHaveLength(3);
-    expect(result.current.integrationServices[2]?.id).toBe('mac-contacts');
+    expect(result.current.integrationServices[2]?.id).toBe('macContacts');
 
     global.window = originalWindow;
   });
@@ -224,6 +238,7 @@ describe('useSettingsLogic', () => {
       await result.current.integrationActions.onConnect('gmail');
     });
 
+    // connectIntegration comes from useIntegrationStatus mock
     expect(mockConnectIntegration).toHaveBeenCalledWith('gmail');
   });
 
@@ -236,6 +251,7 @@ describe('useSettingsLogic', () => {
       await result.current.integrationActions.onDisconnect('gmail');
     });
 
+    // disconnectIntegration comes from useIntegrationStatus mock
     expect(mockDisconnectIntegration).toHaveBeenCalledWith('gmail');
   });
 
@@ -258,13 +274,8 @@ describe('useSettingsLogic', () => {
       isLoading: false,
       isSaving: true,
       saveMessage: 'Saving...',
-      gmailStatus: { connected: false },
-      linkedinStatus: { connected: false },
-      macContactsStatus: { connected: false },
       updateSetting: mockUpdateSetting,
       showMessage: mockShowMessage,
-      connectIntegration: mockConnectIntegration,
-      disconnectIntegration: mockDisconnectIntegration,
     });
 
     const { result } = renderHook(() =>
@@ -275,22 +286,19 @@ describe('useSettingsLogic', () => {
     expect(result.current.saveMessage).toBe('Saving...');
   });
 
-  it('should reflect integration status from useSettings', () => {
+  it('should reflect integration status from useIntegrationStatus', () => {
     const gmailStatus = { connected: true, email: 'test@gmail.com' };
     const linkedinStatus = { connected: true, profile: 'linkedin.com/in/test' };
 
-    (useSettings as any).mockReturnValue({
-      settings: mockSettings,
-      isLoading: false,
-      isSaving: false,
-      saveMessage: null,
+    // Integration status comes from useIntegrationStatus, not useSettings
+    (useIntegrationStatus as any).mockReturnValue({
       gmailStatus,
       linkedinStatus,
       macContactsStatus: { connected: false },
-      updateSetting: mockUpdateSetting,
-      showMessage: mockShowMessage,
       connectIntegration: mockConnectIntegration,
       disconnectIntegration: mockDisconnectIntegration,
+      refreshIntegration: vi.fn(),
+      loadAllStatuses: vi.fn(),
     });
 
     const { result } = renderHook(() =>

@@ -1,9 +1,9 @@
 /**
  * Database Query Optimization Utilities for PersonalFlow CRM
- * 
+ *
  * This module provides optimized query patterns to replace inefficient
  * SELECT * and JSON_EXTRACT operations with high-performance alternatives.
- * 
+ *
  * PERFORMANCE GAINS:
  * - SELECT * replacement: 40-70% faster
  * - JSON operations: 80-95% faster
@@ -27,12 +27,15 @@ export class QueryOptimizer {
    * Replaces: SELECT * FROM entities WHERE type = 'company'
    * Performance gain: 40-70% faster, 60-80% less memory
    */
-  
+
   // ✅ OPTIMIZED: Company list with specific columns
-  async getOptimizedCompanies(limit = 1000): Promise<QueryOptimizationResult<any[]>> {
+  async getOptimizedCompanies(
+    limit = 1000
+  ): Promise<QueryOptimizationResult<any[]>> {
     const startTime = performance.now();
-    
-    const companies = await this.db.dbAll(`
+
+    const companies = await this.db.dbAll(
+      `
       SELECT 
         e.id,
         e.name,
@@ -48,22 +51,27 @@ export class QueryOptimizer {
       WHERE e.type = 'company'
       ORDER BY e.name ASC
       LIMIT ?
-    `, [limit]);
+    `,
+      [limit]
+    );
 
     const executionTime = performance.now() - startTime;
-    
+
     return {
       data: companies,
-      executionTimeMs: executionTime
+      executionTimeMs: executionTime,
     };
   }
 
   // ✅ OPTIMIZED: Company by industry using index
-  async getCompaniesByIndustryOptimized(industry: string): Promise<QueryOptimizationResult<any[]>> {
+  async getCompaniesByIndustryOptimized(
+    industry: string
+  ): Promise<QueryOptimizationResult<any[]>> {
     const startTime = performance.now();
-    
+
     // Uses idx_entities_industry_extracted index
-    const companies = await this.db.dbAll(`
+    const companies = await this.db.dbAll(
+      `
       SELECT 
         e.id,
         e.name,
@@ -74,20 +82,24 @@ export class QueryOptimizer {
       WHERE e.type = 'company' 
         AND JSON_EXTRACT(e.properties, '$.industry') = ?
       ORDER BY JSON_EXTRACT(e.properties, '$.confidence_score') DESC, e.name ASC
-    `, [industry]);
+    `,
+      [industry]
+    );
 
     const executionTime = performance.now() - startTime;
-    
+
     return {
       data: companies,
-      executionTimeMs: executionTime
+      executionTimeMs: executionTime,
     };
   }
 
   // ✅ OPTIMIZED: Industry analytics with pre-indexed JSON
-  async getIndustryAnalyticsOptimized(): Promise<QueryOptimizationResult<any[]>> {
+  async getIndustryAnalyticsOptimized(): Promise<
+    QueryOptimizationResult<any[]>
+  > {
     const startTime = performance.now();
-    
+
     // Uses idx_entities_industry_extracted for fast GROUP BY
     const analytics = await this.db.dbAll(`
       SELECT 
@@ -103,10 +115,10 @@ export class QueryOptimizer {
     `);
 
     const executionTime = performance.now() - startTime;
-    
+
     return {
       data: analytics,
-      executionTimeMs: executionTime
+      executionTimeMs: executionTime,
     };
   }
 
@@ -115,12 +127,15 @@ export class QueryOptimizer {
    * Replaces: SELECT * FROM contacts
    * Performance gain: 50-75% faster
    */
-  
+
   // ✅ OPTIMIZED: Contact list with specific columns
-  async getOptimizedContacts(limit = 1000): Promise<QueryOptimizationResult<any[]>> {
+  async getOptimizedContacts(
+    limit = 1000
+  ): Promise<QueryOptimizationResult<any[]>> {
     const startTime = performance.now();
-    
-    const contacts = await this.db.dbAll(`
+
+    const contacts = await this.db.dbAll(
+      `
       SELECT 
         c.id,
         c.first_name,
@@ -145,22 +160,27 @@ export class QueryOptimizer {
       ) emp ON c.id = emp.contact_id
       ORDER BY c.last_name, c.first_name
       LIMIT ?
-    `, [limit]);
+    `,
+      [limit]
+    );
 
     const executionTime = performance.now() - startTime;
-    
+
     return {
       data: contacts,
-      executionTimeMs: executionTime
+      executionTimeMs: executionTime,
     };
   }
 
   // ✅ OPTIMIZED: Contact with methods (replaces multiple SELECT * queries)
-  async getContactWithMethodsOptimized(contactId: string): Promise<QueryOptimizationResult<any>> {
+  async getContactWithMethodsOptimized(
+    contactId: string
+  ): Promise<QueryOptimizationResult<any>> {
     const startTime = performance.now();
-    
+
     // Single optimized query instead of multiple SELECT * queries
-    const result = await this.db.dbGet(`
+    const result = await this.db.dbGet(
+      `
       SELECT 
         c.id,
         c.first_name,
@@ -185,13 +205,15 @@ export class QueryOptimizer {
       LEFT JOIN contact_methods cm ON c.id = cm.contact_id
       WHERE c.id = ?
       GROUP BY c.id
-    `, [contactId]);
+    `,
+      [contactId]
+    );
 
     const executionTime = performance.now() - startTime;
-    
+
     return {
       data: result,
-      executionTimeMs: executionTime
+      executionTimeMs: executionTime,
     };
   }
 
@@ -200,13 +222,17 @@ export class QueryOptimizer {
    * Replaces: LIKE '%pattern%' with FTS
    * Performance gain: 85-95% faster
    */
-  
+
   // ✅ OPTIMIZED: Full-text search using FTS virtual table
-  async searchCompaniesOptimized(searchTerm: string, limit = 50): Promise<QueryOptimizationResult<any[]>> {
+  async searchCompaniesOptimized(
+    searchTerm: string,
+    limit = 50
+  ): Promise<QueryOptimizationResult<any[]>> {
     const startTime = performance.now();
-    
+
     // Use FTS virtual table for lightning-fast search
-    const companies = await this.db.dbAll(`
+    const companies = await this.db.dbAll(
+      `
       SELECT 
         e.id,
         e.name,
@@ -220,24 +246,28 @@ export class QueryOptimizer {
       WHERE fts_companies MATCH ?
       ORDER BY fts.rank
       LIMIT ?
-    `, [searchTerm, limit]);
+    `,
+      [searchTerm, limit]
+    );
 
     const executionTime = performance.now() - startTime;
-    
+
     return {
       data: companies,
-      executionTimeMs: executionTime
+      executionTimeMs: executionTime,
     };
   }
 
   /**
    * PERFORMANCE MONITORING UTILITIES
    */
-  
+
   // Analyze query performance with EXPLAIN QUERY PLAN
   async analyzeQuery(sql: string, params: any[] = []): Promise<string> {
     const plan = await this.db.dbAll(`EXPLAIN QUERY PLAN ${sql}`, params);
-    return plan.map(row => `${row.id}|${row.parent}|${row.notused}|${row.detail}`).join('\n');
+    return plan
+      .map((row) => `${row.id}|${row.parent}|${row.notused}|${row.detail}`)
+      .join('\n');
   }
 
   // Get table statistics for optimization planning
@@ -260,7 +290,9 @@ export class QueryOptimizer {
     // Add row counts
     for (const stat of stats) {
       try {
-        const rowCount = await this.db.dbGet(`SELECT COUNT(*) as count FROM "${stat.table_name}"`);
+        const rowCount = await this.db.dbGet(
+          `SELECT COUNT(*) as count FROM "${stat.table_name}"`
+        );
         stat.row_count = rowCount?.count || 0;
       } catch {
         stat.row_count = 'N/A';
@@ -272,7 +304,8 @@ export class QueryOptimizer {
 
   // Check index usage for a specific table
   async getIndexUsage(tableName: string): Promise<any[]> {
-    return await this.db.dbAll(`
+    return await this.db.dbAll(
+      `
       SELECT 
         name as index_name,
         sql as index_definition,
@@ -283,13 +316,15 @@ export class QueryOptimizer {
         AND tbl_name = ? 
         AND name NOT LIKE 'sqlite_%'
       ORDER BY name
-    `, [tableName]);
+    `,
+      [tableName]
+    );
   }
 }
 
 /**
  * MIGRATION HELPER: Query Pattern Replacements
- * 
+ *
  * Use these patterns to replace existing inefficient queries:
  */
 
@@ -334,12 +369,12 @@ export const QUERY_REPLACEMENTS = {
     WHERE type = 'company'
     GROUP BY JSON_EXTRACT(properties, '$.industry')
     ORDER BY count DESC
-  `
+  `,
 };
 
 /**
  * PERFORMANCE BEST PRACTICES
- * 
+ *
  * 1. Always use specific column names instead of SELECT *
  * 2. Use FTS for text search instead of LIKE with wildcards
  * 3. Leverage JSON indexes for frequent JSON_EXTRACT operations

@@ -25,7 +25,7 @@ export function createErrorContext(
   return {
     operation,
     service,
-    details
+    details,
   };
 }
 
@@ -45,7 +45,7 @@ export async function withServiceErrorHandling<T>(
     logger.error(`${context.service}.${context.operation} failed`, {
       error: errorMessage,
       context,
-      category
+      category,
     });
 
     return ServiceResultBuilder.error(

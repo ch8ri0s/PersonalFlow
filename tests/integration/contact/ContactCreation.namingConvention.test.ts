@@ -14,64 +14,78 @@
  * were empty in the database. The fix ensures proper camelCase → snake_case transformation.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import {
+  vi,
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
-import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
-import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../src/services/kg/SearchService';
+import {
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+  createDatabaseWrapper,
+} from '../../helpers/facade-factory';
+import type { EntityServiceFacade } from '../../../src/services/kg/EntityServiceFacade';
+import type { RelationshipServiceFacade } from '../../../src/services/kg/RelationshipServiceFacade';
+import type { SearchServiceFacade } from '../../../src/services/kg/SearchServiceFacade';
 import { ContactWorkflowService } from '../../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../../src/services/kg/workflows/ContactRelationService';
 import { ValidationService } from '../../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';
+import { KG_SCHEMA } from '../../setup/testSchema';
 
 describe('Contact Creation - Naming Convention Compliance', () => {
   let db: Database.Database;
-  let mainDb: MainDatabaseService;
-  let entityService: EntityService;
-  let relationshipService: RelationshipService;
-  let searchService: SearchService;
+  let dbService: any;
+  let entityService: EntityServiceFacade;
+  let relationshipService: RelationshipServiceFacade;
+  let searchService: SearchServiceFacade;
   let contactWorkflowService: ContactWorkflowService;
   let contactRelationService: ContactRelationService;
   let validationService: ValidationService;
   let transactionManager: TransactionManager;
 
   beforeAll(async () => {
-    // Initialize MainDatabaseService with in-memory database
-    mainDb = new MainDatabaseService(':memory:');
-    await mainDb.initialize();
-
-    // Get the underlying database instance
-    db = (mainDb as any).db;
-
-    // Enable foreign keys (critical for referential integrity)
+    // Create in-memory database with KG schema (avoid MainDatabaseService migration issues)
+    db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
+    db.exec(KG_SCHEMA);
 
-    // Initialize services
-    entityService = new EntityService(mainDb as any);
+    dbService = createDatabaseWrapper(db);
+
+    // Initialize services using facade factory (pass raw db instance)
+    entityService = createEntityServiceFacade(db);
     await entityService.initialize();
 
-    relationshipService = new RelationshipService(mainDb as any);
+    relationshipService = createRelationshipServiceFacade(db);
     await relationshipService.initialize();
 
-    searchService = new SearchService(mainDb as any);
+    searchService = createSearchServiceFacade(db);
     await searchService.initialize();
 
     // ValidationService doesn't extend BaseService, no initialize needed
     validationService = new ValidationService();
 
     // TransactionManager doesn't extend BaseService, no initialize needed
-    transactionManager = new TransactionManager(mainDb as any);
+    transactionManager = new TransactionManager(dbService);
 
     contactRelationService = new ContactRelationService(
-      mainDb as any,
+      dbService,
       entityService,
-      relationshipService
+      relationshipService,
+      searchService
     );
     await contactRelationService.initialize();
 
     contactWorkflowService = new ContactWorkflowService(
-      mainDb as any,
+      dbService,
       entityService,
       relationshipService,
       searchService,
@@ -83,7 +97,6 @@ describe('Contact Creation - Naming Convention Compliance', () => {
   });
 
   afterAll(async () => {
-    await mainDb.close();
     db.close();
   });
 
@@ -284,7 +297,7 @@ describe('Contact Creation - Naming Convention Compliance', () => {
       );
 
       // Fetch through EntityService (should return snake_case as-is)
-      const entityResult = await entityService.getEntity({ id: contactId });
+      const entityResult = await entityService.getEntity(contactId);
 
       expect(entityResult.success).toBe(true);
       expect(entityResult.data).toBeDefined();
@@ -362,14 +375,14 @@ describe('Contact Creation - Naming Convention Compliance', () => {
       // 4. Retrieve through SearchService
       const searchResult = await searchService.searchEntities({
         type: 'Contact',
-        query: 'Frank Miller',
+        name: 'Frank Miller',
         limit: 1,
       });
 
       expect(searchResult.success).toBe(true);
-      expect(searchResult.data!.entities.length).toBeGreaterThan(0);
+      expect(searchResult.data!.length).toBeGreaterThan(0);
 
-      const retrievedContact = searchResult.data!.entities[0];
+      const retrievedContact = searchResult.data![0];
       expect(retrievedContact.name).toBe('Frank Miller');
       expect(retrievedContact.properties.first_name).toBe('Frank');
       expect(retrievedContact.properties.last_name).toBe('Miller');
@@ -402,18 +415,18 @@ describe('Contact Creation - Naming Convention Compliance', () => {
       expect(contact.name).toBe('Grace Hopper');
 
       // Verify email relation was created
-      const emailRelations = await relationshipService.getRelations({
-        fromEntityId: contact.id,
-        relationType: 'has_email',
+      const emailRelations = await relationshipService.queryRelations({
+        from_entity_id: contact.id,
+        relation_type: 'has_email',
       });
 
       expect(emailRelations.success).toBe(true);
       expect(emailRelations.data!.length).toBeGreaterThan(0);
 
       // Verify phone relation was created
-      const phoneRelations = await relationshipService.getRelations({
-        fromEntityId: contact.id,
-        relationType: 'has_phone',
+      const phoneRelations = await relationshipService.queryRelations({
+        from_entity_id: contact.id,
+        relation_type: 'has_phone',
       });
 
       expect(phoneRelations.success).toBe(true);
@@ -462,12 +475,15 @@ describe('Contact Creation - Naming Convention Compliance', () => {
       const contactId = createResult.data!.contact.id;
 
       // Update contact with new job title
-      const updateResult = await contactWorkflowService.updateContact(contactId, {
-        contact_data: {
-          job_title: 'Founder',
-          company: 'Ford Motor Company',
-        },
-      });
+      const updateResult = await contactWorkflowService.updateContact(
+        contactId,
+        {
+          contact_data: {
+            job_title: 'Founder',
+            company: 'Ford Motor Company',
+          },
+        }
+      );
 
       expect(updateResult.success).toBe(true);
 
@@ -566,7 +582,9 @@ describe('Contact Creation - Naming Convention Compliance', () => {
       expect(new Set(contactIds).size).toBe(3); // All unique IDs
 
       // Verify database has all 3 contacts
-      const dbResults = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+      const dbResults = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       expect(dbResults.count).toBeGreaterThanOrEqual(3);
     });
   });

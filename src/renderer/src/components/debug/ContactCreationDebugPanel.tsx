@@ -39,7 +39,6 @@ interface DebugPanelProps {
   };
 }
 
-
 const DebugPanelHeader: React.FC<{
   isExpanded: boolean;
   onToggle: () => void;
@@ -69,10 +68,12 @@ export const ContactCreationDebugPanel: React.FC<DebugPanelProps> = ({
   validation,
   isSubmitting,
   deduplicationStatus,
-  workflowStatus
+  workflowStatus,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<'form' | 'validation' | 'deduplication' | 'workflow'>('form');
+  const [activeTab, setActiveTab] = useState<
+    'form' | 'validation' | 'deduplication' | 'workflow'
+  >('form');
 
   // Only show in development mode
   if (process.env.NODE_ENV === 'production') {
@@ -81,9 +82,17 @@ export const ContactCreationDebugPanel: React.FC<DebugPanelProps> = ({
 
   const tabs = [
     { id: 'form', label: 'Form Data', icon: '📋' },
-    { id: 'validation', label: 'Validation', icon: validation.isValid ? '✅' : '❌' },
-    { id: 'deduplication', label: 'Deduplication', icon: deduplicationStatus?.result?.hasDuplicates ? '⚠️' : '🔍' },
-    { id: 'workflow', label: 'Workflow', icon: '🔄' }
+    {
+      id: 'validation',
+      label: 'Validation',
+      icon: validation.isValid ? '✅' : '❌',
+    },
+    {
+      id: 'deduplication',
+      label: 'Deduplication',
+      icon: deduplicationStatus?.result?.hasDuplicates ? '⚠️' : '🔍',
+    },
+    { id: 'workflow', label: 'Workflow', icon: '🔄' },
   ];
 
   const renderTabContent = () => {
@@ -91,11 +100,19 @@ export const ContactCreationDebugPanel: React.FC<DebugPanelProps> = ({
       case 'form':
         return <FormDataTab formData={formData} />;
       case 'validation':
-        return <ValidationTab validation={validation} isSubmitting={isSubmitting} />;
+        return (
+          <ValidationTab validation={validation} isSubmitting={isSubmitting} />
+        );
       case 'deduplication':
         return <DeduplicationTab deduplicationStatus={deduplicationStatus} />;
       case 'workflow':
-        return <WorkflowTab workflowStatus={workflowStatus} validation={validation} isSubmitting={isSubmitting} />;
+        return (
+          <WorkflowTab
+            workflowStatus={workflowStatus}
+            validation={validation}
+            isSubmitting={isSubmitting}
+          />
+        );
       default:
         return null;
     }

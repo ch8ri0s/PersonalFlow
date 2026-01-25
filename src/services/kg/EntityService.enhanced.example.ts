@@ -15,10 +15,19 @@
 import { BaseService } from '../BaseService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
 import { RequestContext } from '../../types/RequestContext';
-import { Entity, CreateEntityOptions, UpdateEntityOptions, EntityType } from './EntityService.types';
+import {
+  Entity,
+  CreateEntityOptions,
+  UpdateEntityOptions,
+  EntityType,
+} from './EntityService.types';
 
 // Import metrics and logging
-import { TrackMetrics, trackKGOperation, trackCacheMetrics } from '../../utils/metrics';
+import {
+  TrackMetrics,
+  trackKGOperation,
+  trackCacheMetrics,
+} from '../../utils/metrics';
 import { logService, structuredLogger } from '../../utils/logging';
 
 /**
@@ -35,14 +44,18 @@ export class EntityServiceEnhanced extends BaseService {
 
   protected async initializeService(): Promise<void> {
     // Log service initialization
-    logService.info('EntityService initialized', this.createDefaultContext('initialize'), {
-      service: 'EntityService',
-      operation: 'initialize',
-      metadata: {
-        cacheEnabled: true,
-        cacheMaxSize: 1000,
-      },
-    });
+    logService.info(
+      'EntityService initialized',
+      this.createDefaultContext('initialize'),
+      {
+        service: 'EntityService',
+        operation: 'initialize',
+        metadata: {
+          cacheEnabled: true,
+          cacheMaxSize: 1000,
+        },
+      }
+    );
   }
 
   /**
@@ -426,8 +439,11 @@ export class EntityServiceEnhanced extends BaseService {
   async batchCreateEntities(
     entities: CreateEntityOptions[],
     context?: RequestContext
-  ): Promise<ServiceResult<{ successful: number; failed: number; entities: Entity[] }>> {
-    const reqContext = context || this.createDefaultContext('batchCreateEntities');
+  ): Promise<
+    ServiceResult<{ successful: number; failed: number; entities: Entity[] }>
+  > {
+    const reqContext =
+      context || this.createDefaultContext('batchCreateEntities');
 
     logService.info('Starting batch entity creation', reqContext, {
       service: 'EntityService',
@@ -453,7 +469,7 @@ export class EntityServiceEnhanced extends BaseService {
           } else {
             failCount++;
           }
-        } catch (error) {
+        } catch {
           failCount++;
         }
       }
@@ -468,7 +484,7 @@ export class EntityServiceEnhanced extends BaseService {
           batchSize: entities.length,
           duration,
           successCount,
-          failureCount: failCount
+          failureCount: failCount,
         });
       });
 
@@ -542,11 +558,15 @@ export class EntityServiceEnhanced extends BaseService {
     const stats = this.getCacheStats();
     trackCacheMetrics('EntityService', stats.size, stats.hitRate);
 
-    logService.debug('Cache metrics updated', this.createDefaultContext('updateCacheMetrics'), {
-      service: 'EntityService',
-      operation: 'updateCacheMetrics',
-      metadata: stats,
-    });
+    logService.debug(
+      'Cache metrics updated',
+      this.createDefaultContext('updateCacheMetrics'),
+      {
+        service: 'EntityService',
+        operation: 'updateCacheMetrics',
+        metadata: stats,
+      }
+    );
   }
 }
 

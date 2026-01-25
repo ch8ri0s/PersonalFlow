@@ -17,14 +17,12 @@
 import { z } from 'zod';
 import type { DatabaseService } from '../types/services';
 import { logger } from '../utils/logger';
-import type { SyncState, ConflictData, SyncMetadata } from '../types/sync';
+import type { SyncState } from '../types/sync';
 import {
   AppleIdentifierSchema,
   ConflictDataSchema,
   SyncMetadataSchema,
   SyncStateSchema,
-  CreateSyncStateSchema,
-  UpdateSyncStateSchema
 } from '../validation/sync-schemas';
 
 /**
@@ -67,7 +65,7 @@ export class AppleSyncStateRepository {
     } catch (error) {
       logger.error('Failed to find sync state by Apple ID:', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        appleId
+        appleId,
       });
       throw error;
     }
@@ -96,7 +94,7 @@ export class AppleSyncStateRepository {
     } catch (error) {
       logger.error('Failed to find sync state by contact ID:', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        contactId
+        contactId,
       });
       throw error;
     }
@@ -129,11 +127,11 @@ export class AppleSyncStateRepository {
 
       const rows = this.db.prepare(sql).all(...params) as any[];
 
-      return rows.map(row => this.rowToSyncState(row));
+      return rows.map((row) => this.rowToSyncState(row));
     } catch (error) {
       logger.error('Failed to find sync states:', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        filter
+        filter,
       });
       throw error;
     }
@@ -153,10 +151,10 @@ export class AppleSyncStateRepository {
 
       const rows = this.db.prepare(sql).all() as any[];
 
-      return rows.map(row => this.rowToSyncState(row));
+      return rows.map((row) => this.rowToSyncState(row));
     } catch (error) {
       logger.error('Failed to find pending conflicts:', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -171,18 +169,22 @@ export class AppleSyncStateRepository {
       // SECURITY: Validate entire sync state structure
       const validatedState = SyncStateSchema.parse({
         ...state,
-        last_synced: state.last_synced.toISOString()
+        last_synced: state.last_synced.toISOString(),
       });
 
       // SECURITY: Validate and serialize conflict_data if present
       let safeConflictData: string | null = null;
       if (validatedState.conflict_data) {
-        const validatedConflict = ConflictDataSchema.parse(validatedState.conflict_data);
+        const validatedConflict = ConflictDataSchema.parse(
+          validatedState.conflict_data
+        );
         safeConflictData = JSON.stringify(validatedConflict);
       }
 
       // SECURITY: Validate and serialize metadata
-      const validatedMetadata = SyncMetadataSchema.parse(validatedState.metadata);
+      const validatedMetadata = SyncMetadataSchema.parse(
+        validatedState.metadata
+      );
       const safeMetadata = JSON.stringify(validatedMetadata);
 
       const sql = `
@@ -191,35 +193,39 @@ export class AppleSyncStateRepository {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       `;
 
-      this.db.prepare(sql).run(
-        validatedState.id,
-        validatedState.contact_id || null,
-        validatedState.apple_identifier,
-        validatedState.change_token || null,
-        validatedState.last_synced,
-        validatedState.sync_status,
-        validatedState.sync_direction,
-        safeConflictData,
-        safeMetadata
-      );
+      this.db
+        .prepare(sql)
+        .run(
+          validatedState.id,
+          validatedState.contact_id || null,
+          validatedState.apple_identifier,
+          validatedState.change_token || null,
+          validatedState.last_synced,
+          validatedState.sync_status,
+          validatedState.sync_direction,
+          safeConflictData,
+          safeMetadata
+        );
 
       logger.info('Sync state saved successfully', {
         syncStateId: validatedState.id,
         contactId: validatedState.contact_id,
-        status: validatedState.sync_status
+        status: validatedState.sync_status,
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
         logger.error('SECURITY: Invalid sync state data structure detected', {
           errors: error.issues,
-          syncStateId: state.id
+          syncStateId: state.id,
         });
-        throw new Error(`Sync state validation failed: ${error.issues[0].message}`);
+        throw new Error(
+          `Sync state validation failed: ${error.issues[0].message}`
+        );
       }
 
       logger.error('Failed to save sync state:', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        syncStateId: state.id
+        syncStateId: state.id,
       });
       throw error;
     }
@@ -256,13 +262,13 @@ export class AppleSyncStateRepository {
 
       logger.info('Sync state status updated', {
         syncStateId: id,
-        newStatus: status
+        newStatus: status,
       });
     } catch (error) {
       logger.error('Failed to update sync state status:', {
         error: error instanceof Error ? error.message : 'Unknown error',
         syncStateId: id,
-        status
+        status,
       });
       throw error;
     }
@@ -281,7 +287,7 @@ export class AppleSyncStateRepository {
     } catch (error) {
       logger.error('Failed to delete sync state:', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        syncStateId: id
+        syncStateId: id,
       });
       throw error;
     }
@@ -300,7 +306,7 @@ export class AppleSyncStateRepository {
     } catch (error) {
       logger.error('Failed to delete sync state by contact ID:', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        contactId
+        contactId,
       });
       throw error;
     }
@@ -335,11 +341,11 @@ export class AppleSyncStateRepository {
         pending: row.pending || 0,
         synced: row.synced || 0,
         conflicts: row.conflicts || 0,
-        errors: row.errors || 0
+        errors: row.errors || 0,
       };
     } catch (error) {
       logger.error('Failed to get sync state stats:', {
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -361,7 +367,7 @@ export class AppleSyncStateRepository {
       conflict_data: row.conflict_data ? JSON.parse(row.conflict_data) : null,
       metadata: row.metadata ? JSON.parse(row.metadata) : {},
       created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined
+      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
     };
   }
 }

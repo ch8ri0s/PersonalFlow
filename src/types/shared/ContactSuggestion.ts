@@ -10,7 +10,7 @@ export interface ContactSuggestion {
   frequency: number;
   lastContact: Date;
   source: 'gmail' | 'calendar' | 'linkedin';
-  
+
   additionalData?: {
     company?: string;
     title?: string;
@@ -18,12 +18,12 @@ export interface ContactSuggestion {
     suggestedFirstName?: string;
     suggestedLastName?: string;
   };
-  
+
   // Enhanced LLM-powered fields
   relevanceScore?: number;
   relationshipType?: string;
   suggestedAction?: string;
-  
+
   analysisMetadata?: {
     confidence: number;
     reasoning?: string;

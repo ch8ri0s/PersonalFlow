@@ -214,6 +214,21 @@ interface InteractionOperations {
 // Workflow operations
 interface WorkflowOperations {
   createContact: (params: { data: any }) => Promise<ServiceResult>;
+  updateContact: (params: {
+    contactId: string;
+    contact_data?: Record<string, any>;
+    add_emails?: Array<{
+      address: string;
+      type?: string;
+      is_primary?: boolean;
+    }>;
+    remove_emails?: string[];
+    update_emails?: Array<{ id: string; is_primary?: boolean; type?: string }>;
+    add_phones?: Array<{ number: string; type?: string; is_primary?: boolean }>;
+    remove_phones?: string[];
+    update_phones?: Array<{ id: string; is_primary?: boolean; type?: string }>;
+    user_id?: string;
+  }) => Promise<ServiceResult>;
   mergeEntities: (params: {
     primaryEntityId: string;
     duplicateEntityIds: string[];

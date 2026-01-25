@@ -12,7 +12,6 @@ import {
 } from '../../oauthCallbackServer';
 import { getMainWindow } from '../../windowManager';
 
-/* eslint-disable max-lines-per-function, complexity */
 export function registerGmailHandlers(
   factory: IPCHandlerFactory,
   services: Services

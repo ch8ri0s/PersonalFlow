@@ -8,11 +8,11 @@ import {
   Textarea,
   Card,
   CardHeader,
-  CardContent
+  CardContent,
 } from '../../ui';
 import { ContactMethodsManager } from './components/ContactMethodsManager';
 import { logger } from '../../../utils/logger';
-import { useTranslation } from '../../../hooks/useTranslation';
+import { useTranslation } from '../../../hooks';
 
 export interface InformationStepProps {
   contactData: any;
@@ -26,7 +26,6 @@ export interface InformationStepProps {
 }
 
  
-/* eslint-disable max-lines-per-function, complexity */
 export const InformationStep: React.FC<InformationStepProps> = ({
   contactData,
   mode,
@@ -35,7 +34,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
   onSubmit,
   isSubmitting = false,
   hideButtons = false,
-  onChange
+  onChange,
 }) => {
   const { tContacts, tForms, tCommon } = useTranslation();
   const [formData, setFormData] = useState({
@@ -46,7 +45,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     notes: '',
     emails: [{ value: '', isPrimary: true }],
     phones: [{ value: '', isPrimary: true }],
-    ...contactData
+    ...contactData,
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -57,39 +56,41 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     setFormData((prev: any) => {
       const updatedData = {
         ...prev,
-        ...contactData
+        ...contactData,
       };
-      
+
       // Ensure default phone entry exists if no phones provided
       if (!updatedData.phones || updatedData.phones.length === 0) {
         updatedData.phones = [{ value: '', isPrimary: true }];
       }
-      
+
       return updatedData;
     });
   }, [contactData]);
 
-  const updateField = useCallback((field: string, value: any) => {
-    const newFormData = {
-      ...formData,
-      [field]: value
-    };
-    
-    setFormData(newFormData);
+  const updateField = useCallback(
+    (field: string, value: any) => {
+      const newFormData = {
+        ...formData,
+        [field]: value,
+      };
 
-    // Notify parent of data changes
-    onChange?.(newFormData);
+      setFormData(newFormData);
 
-    // Clear error when user starts typing
-    if (errors[field]) {
-      setErrors((prev: any) => ({
-        ...prev,
-        [field]: ''
-      }));
-    }
-  }, [formData, onChange, errors]);
+      // Notify parent of data changes
+      onChange?.(newFormData);
 
-   
+      // Clear error when user starts typing
+      if (errors[field]) {
+        setErrors((prev: any) => ({
+          ...prev,
+          [field]: '',
+        }));
+      }
+    },
+    [formData, onChange, errors]
+  );
+
   const validateForm = useCallback(() => {
     const newErrors: Record<string, string> = {};
 
@@ -103,10 +104,14 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     }
 
     // Email validation (optional) - RFC 5322 compliant
-    const validEmails = formData.emails?.filter((email: any) => email.value?.trim()) || [];
+    const validEmails =
+      formData.emails?.filter((email: any) => email.value?.trim()) || [];
     if (validEmails.length > 0) {
-      const invalidEmails = validEmails.filter((email: any) =>
-        !/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(email.value)
+      const invalidEmails = validEmails.filter(
+        (email: any) =>
+          !/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(
+            email.value
+          )
       );
       if (invalidEmails.length > 0) {
         newErrors.emails = tForms('validEmails');
@@ -114,9 +119,10 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     }
 
     // Phone validation (if provided) - More permissive for international formats
-    const validPhones = formData.phones?.filter((phone: any) => phone.value?.trim()) || [];
-    const invalidPhones = validPhones.filter((phone: any) =>
-      !/^[+]?[\d\s\-()]{7,20}$/.test(phone.value)
+    const validPhones =
+      formData.phones?.filter((phone: any) => phone.value?.trim()) || [];
+    const invalidPhones = validPhones.filter(
+      (phone: any) => !/^[+]?[\d\s\-()]{7,20}$/.test(phone.value)
     );
     if (invalidPhones.length > 0) {
       newErrors.phones = tForms('validPhones');
@@ -124,16 +130,16 @@ export const InformationStep: React.FC<InformationStepProps> = ({
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [formData]);
+  }, [formData, tContacts, tForms]);
 
   const handleNext = useCallback(async () => {
     setIsValidating(true);
-    
+
     logger.debug('InformationStep: Validating form', { formData });
 
     if (validateForm()) {
       logger.debug('InformationStep: Form valid, proceeding', { mode });
-      
+
       if (mode === 'update') {
         // For update mode, submit directly
         onSubmit?.(formData);
@@ -144,8 +150,9 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     } else {
       logger.warn('InformationStep: Form validation failed', { errors });
     }
-    
+
     setIsValidating(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData, validateForm, mode, onNext, onSubmit]);
 
   const getNextButtonText = () => {
@@ -175,7 +182,9 @@ export const InformationStep: React.FC<InformationStepProps> = ({
           <CardHeader>
             <div className="flex items-center space-x-2">
               <User className="w-5 h-5 text-blue-500" />
-              <h3 className="text-lg font-semibold">{tContacts('basicInformation')}</h3>
+              <h3 className="text-lg font-semibold">
+                {tContacts('basicInformation')}
+              </h3>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -184,16 +193,25 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                 <Label htmlFor="firstName">{tContacts('firstName')} *</Label>
                 <Input
                   id="firstName"
+                  data-testid="basic-info-section-first-name-input"
                   value={formData.firstName}
                   onChange={(e) => updateField('firstName', e.target.value)}
                   className={errors.firstName ? 'border-red-500' : ''}
                   placeholder={tContacts('enterFirstName')}
                   aria-required="true"
                   aria-invalid={!!errors.firstName}
-                  aria-describedby={errors.firstName ? 'firstName-error' : undefined}
+                  aria-describedby={
+                    errors.firstName ? 'firstName-error' : undefined
+                  }
                 />
                 {errors.firstName && (
-                  <p id="firstName-error" role="alert" className="text-sm text-red-600 mt-1">{errors.firstName}</p>
+                  <p
+                    id="firstName-error"
+                    role="alert"
+                    className="text-sm text-red-600 mt-1"
+                  >
+                    {errors.firstName}
+                  </p>
                 )}
               </div>
 
@@ -201,16 +219,25 @@ export const InformationStep: React.FC<InformationStepProps> = ({
                 <Label htmlFor="lastName">{tContacts('lastName')} *</Label>
                 <Input
                   id="lastName"
+                  data-testid="basic-info-section-last-name-input"
                   value={formData.lastName}
                   onChange={(e) => updateField('lastName', e.target.value)}
                   className={errors.lastName ? 'border-red-500' : ''}
                   placeholder={tContacts('enterLastName')}
                   aria-required="true"
                   aria-invalid={!!errors.lastName}
-                  aria-describedby={errors.lastName ? 'lastName-error' : undefined}
+                  aria-describedby={
+                    errors.lastName ? 'lastName-error' : undefined
+                  }
                 />
                 {errors.lastName && (
-                  <p id="lastName-error" role="alert" className="text-sm text-red-600 mt-1">{errors.lastName}</p>
+                  <p
+                    id="lastName-error"
+                    role="alert"
+                    className="text-sm text-red-600 mt-1"
+                  >
+                    {errors.lastName}
+                  </p>
                 )}
               </div>
             </div>
@@ -219,6 +246,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
               <Label htmlFor="jobTitle">{tContacts('jobTitle')}</Label>
               <Input
                 id="jobTitle"
+                data-testid="basic-info-section-job-title-input"
                 value={formData.jobTitle}
                 onChange={(e) => updateField('jobTitle', e.target.value)}
                 placeholder={tContacts('enterJobTitle')}
@@ -229,6 +257,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
               <Label htmlFor="companyName">{tContacts('company')}</Label>
               <Input
                 id="companyName"
+                data-testid="basic-info-section-company-input"
                 value={formData.companyName}
                 onChange={(e) => updateField('companyName', e.target.value)}
                 placeholder={tContacts('enterCompanyName')}
@@ -242,7 +271,9 @@ export const InformationStep: React.FC<InformationStepProps> = ({
           <CardHeader>
             <div className="flex items-center space-x-2">
               <Mail className="w-5 h-5 text-green-500" />
-              <h3 className="text-lg font-semibold">{tContacts('contactMethods')}</h3>
+              <h3 className="text-lg font-semibold">
+                {tContacts('contactMethods')}
+              </h3>
             </div>
           </CardHeader>
           <CardContent>
@@ -251,9 +282,9 @@ export const InformationStep: React.FC<InformationStepProps> = ({
               phones={formData.phones}
               onEmailsChange={(emails) => updateField('emails', emails)}
               onPhonesChange={(phones) => updateField('phones', phones)}
-              errors={{ 
-                emails: errors.emails, 
-                phones: errors.phones 
+              errors={{
+                emails: errors.emails,
+                phones: errors.phones,
               }}
             />
           </CardContent>
@@ -264,7 +295,9 @@ export const InformationStep: React.FC<InformationStepProps> = ({
           <CardHeader>
             <div className="flex items-center space-x-2">
               <FileText className="w-5 h-5 text-purple-500" />
-              <h3 className="text-lg font-semibold">{tContacts('additionalInformation')}</h3>
+              <h3 className="text-lg font-semibold">
+                {tContacts('additionalInformation')}
+              </h3>
             </div>
           </CardHeader>
           <CardContent>
@@ -273,7 +306,9 @@ export const InformationStep: React.FC<InformationStepProps> = ({
               <Textarea
                 id="notes"
                 value={formData.notes}
-                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => updateField('notes', e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                  updateField('notes', e.target.value)
+                }
                 placeholder={tContacts('addNotesAboutContact')}
                 rows={3}
               />

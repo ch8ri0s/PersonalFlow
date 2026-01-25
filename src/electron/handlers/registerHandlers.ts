@@ -30,6 +30,17 @@ import { registerMetricsHandlers } from './migrated/metricsHandlers';
 import { registerCompanyHandlers } from './migrated/companyHandlers';
 import { registerConnectorHandlers } from './migrated/connectorHandlers';
 import { registerBulkImportHandlers } from './migrated/bulkImportHandlers';
+import { registerDuplicateHandlers } from './migrated/duplicateHandlers';
+import { registerMergeHandlers } from './migrated/mergeHandlers';
+import { registerContactDetailHandlers } from './migrated/contact/contactDetailHandlers';
+import { registerContactTagHandlers } from './migrated/contact/contactTagHandlers';
+import { registerContactNotesHandlers } from './migrated/contact/contactNotesHandlers';
+import {
+  registerMergeFieldSelectionHandlers,
+  type MergeFieldSelectionHandlerDependencies,
+} from './migrated/mergeFieldSelectionHandlers';
+import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
+import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 
 let factory: IPCHandlerFactory | null = null;
 let systemHandlersRegistered = false;
@@ -50,7 +61,173 @@ function registerSystemHandlers(): void {
 
   // Mark as registered
   systemHandlersRegistered = true;
-  logger.debug('Legacy system handlers registration (empty - migrated to factory)');
+  logger.debug(
+    'Legacy system handlers registration (empty - migrated to factory)'
+  );
+}
+
+/**
+ * Helper to register and log a handler module
+ */
+function registerAndLog(
+  name: string,
+  factory: IPCHandlerFactory,
+  registerFn: (factory: IPCHandlerFactory, services: Services) => void,
+  services: Services
+): void {
+  const beforeCount = factory.getMetrics().totalHandlers;
+  registerFn(factory, services);
+  const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
+  logger.info(`  ✓ ${name}: ${handlerCount} channels registered`);
+}
+
+/**
+ * Register core Knowledge Graph handlers
+ */
+function registerCoreHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  registerAndLog('Entity handlers', factory, registerEntityHandlers, services);
+  registerAndLog(
+    'Relation handlers',
+    factory,
+    registerRelationHandlers,
+    services
+  );
+  registerAndLog('Search handlers', factory, registerSearchHandlers, services);
+  registerAndLog(
+    'Settings handlers',
+    factory,
+    registerSettingsHandlers,
+    services
+  );
+  registerAndLog(
+    'Contact workflow handlers',
+    factory,
+    registerContactWorkflowHandlers,
+    services
+  );
+  registerAndLog(
+    'Merge workflow handlers',
+    factory,
+    registerMergeWorkflowHandlers,
+    services
+  );
+  registerAndLog(
+    'Import workflow handlers',
+    factory,
+    registerImportWorkflowHandlers,
+    services
+  );
+}
+
+/**
+ * Register intelligence handlers
+ */
+function registerIntelligenceHandlersGroup(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  const beforeCount = factory.getMetrics().totalHandlers;
+  registerIntelligenceHandlers(factory, services);
+  registerContactIntelligenceHandlers(factory, services);
+  const count = factory.getMetrics().totalHandlers - beforeCount;
+  logger.info(`  ✓ Intelligence handlers: ${count} channels registered`);
+  registerAndLog('User handlers', factory, registerUserHandlers, services);
+}
+
+/**
+ * Register integration handlers
+ */
+function registerIntegrationHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  registerAndLog(
+    'Analytics handlers',
+    factory,
+    registerAnalyticsHandlers,
+    services
+  );
+  registerAndLog(
+    'LinkedIn handlers',
+    factory,
+    registerLinkedInHandlers,
+    services
+  );
+  registerAndLog('Gmail handlers', factory, registerGmailHandlers, services);
+  registerAndLog(
+    'Mac Contact handlers',
+    factory,
+    registerMacContactHandlers,
+    services
+  );
+  registerAndLog('AI handlers', factory, registerAiHandlers, services);
+  registerAndLog(
+    'System handlers',
+    factory,
+    registerSystemHandlersFactory,
+    services
+  );
+  registerAndLog('Update handlers', factory, registerUpdateHandlers, services);
+  registerAndLog(
+    'Metrics handlers',
+    factory,
+    registerMetricsHandlers,
+    services
+  );
+  registerAndLog(
+    'Company handlers',
+    factory,
+    registerCompanyHandlers,
+    services
+  );
+  registerAndLog(
+    'Connector handlers',
+    factory,
+    registerConnectorHandlers,
+    services
+  );
+  registerAndLog(
+    'Duplicate handlers',
+    factory,
+    registerDuplicateHandlers,
+    services
+  );
+  registerAndLog('Merge handlers', factory, registerMergeHandlers, services);
+
+  // Contact detail handlers (Feature: 006)
+  registerAndLog(
+    'Contact detail handlers',
+    factory,
+    registerContactDetailHandlers,
+    services
+  );
+  registerAndLog(
+    'Contact tag handlers',
+    factory,
+    registerContactTagHandlers,
+    services
+  );
+  registerAndLog(
+    'Contact notes handlers',
+    factory,
+    registerContactNotesHandlers,
+    services
+  );
+
+  // Register merge field selection handlers with dependencies (Feature: 004)
+  if (services.db) {
+    const mergeFieldSelectionDeps: MergeFieldSelectionHandlerDependencies = {
+      duplicateGroupRepo: new DuplicateGroupRepository(services.db),
+      mergeFieldSelectionService: new MergeFieldSelectionService(),
+    };
+    const beforeCount = factory.getMetrics().totalHandlers;
+    registerMergeFieldSelectionHandlers(factory, services, mergeFieldSelectionDeps);
+    const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
+    logger.info(`  ✓ Merge field selection handlers: ${handlerCount} channels registered`);
+  }
 }
 
 /**
@@ -63,125 +240,9 @@ function registerFactoryHandlers(
   logger.info('📦 Registering All IPC Handlers (Factory Pattern)');
   logger.info('-'.repeat(60));
 
-  // Core KG Handlers
-  const beforeEntityCount = factory.getMetrics().totalHandlers;
-  registerEntityHandlers(factory, services);
-  const entityCount = factory.getMetrics().totalHandlers - beforeEntityCount;
-  logger.info(`  ✓ Entity handlers: ${entityCount} channels registered`);
-
-  const beforeRelationCount = factory.getMetrics().totalHandlers;
-  registerRelationHandlers(factory, services);
-  const relationCount =
-    factory.getMetrics().totalHandlers - beforeRelationCount;
-  logger.info(`  ✓ Relation handlers: ${relationCount} channels registered`);
-
-  const beforeSearchCount = factory.getMetrics().totalHandlers;
-  registerSearchHandlers(factory, services);
-  const searchCount = factory.getMetrics().totalHandlers - beforeSearchCount;
-  logger.info(`  ✓ Search handlers: ${searchCount} channels registered`);
-
-  const beforeSettingsCount = factory.getMetrics().totalHandlers;
-  registerSettingsHandlers(factory, services);
-  const settingsCount =
-    factory.getMetrics().totalHandlers - beforeSettingsCount;
-  logger.info(`  ✓ Settings handlers: ${settingsCount} channels registered`);
-
-  const beforeContactWorkflowCount = factory.getMetrics().totalHandlers;
-  registerContactWorkflowHandlers(factory, services);
-  const contactWorkflowCount =
-    factory.getMetrics().totalHandlers - beforeContactWorkflowCount;
-  logger.info(
-    `  ✓ Contact workflow handlers: ${contactWorkflowCount} channels registered`
-  );
-
-  const beforeMergeWorkflowCount = factory.getMetrics().totalHandlers;
-  registerMergeWorkflowHandlers(factory, services);
-  const mergeWorkflowCount =
-    factory.getMetrics().totalHandlers - beforeMergeWorkflowCount;
-  logger.info(
-    `  ✓ Merge workflow handlers: ${mergeWorkflowCount} channels registered`
-  );
-
-  const beforeImportWorkflowCount = factory.getMetrics().totalHandlers;
-  registerImportWorkflowHandlers(factory, services);
-  const importWorkflowCount =
-    factory.getMetrics().totalHandlers - beforeImportWorkflowCount;
-  logger.info(
-    `  ✓ Import workflow handlers: ${importWorkflowCount} channels registered`
-  );
-
-  const beforeIntelligenceCount = factory.getMetrics().totalHandlers;
-  registerIntelligenceHandlers(factory, services);
-  registerContactIntelligenceHandlers(factory, services);
-  const intelligenceCount =
-    factory.getMetrics().totalHandlers - beforeIntelligenceCount;
-  logger.info(
-    `  ✓ Intelligence handlers: ${intelligenceCount} channels registered`
-  );
-
-  const beforeUserCount = factory.getMetrics().totalHandlers;
-  registerUserHandlers(factory, services);
-  const userCount = factory.getMetrics().totalHandlers - beforeUserCount;
-  logger.info(`  ✓ User handlers: ${userCount} channels registered`);
-
-  // Integration Handlers (newly migrated)
-  const beforeAnalyticsCount = factory.getMetrics().totalHandlers;
-  registerAnalyticsHandlers(factory, services);
-  const analyticsCount =
-    factory.getMetrics().totalHandlers - beforeAnalyticsCount;
-  logger.info(`  ✓ Analytics handlers: ${analyticsCount} channels registered`);
-
-  const beforeLinkedInCount = factory.getMetrics().totalHandlers;
-  registerLinkedInHandlers(factory, services);
-  const linkedInCount =
-    factory.getMetrics().totalHandlers - beforeLinkedInCount;
-  logger.info(`  ✓ LinkedIn handlers: ${linkedInCount} channels registered`);
-
-  const beforeGmailCount = factory.getMetrics().totalHandlers;
-  registerGmailHandlers(factory, services);
-  const gmailCount = factory.getMetrics().totalHandlers - beforeGmailCount;
-  logger.info(`  ✓ Gmail handlers: ${gmailCount} channels registered`);
-
-  const beforeMacContactCount = factory.getMetrics().totalHandlers;
-  registerMacContactHandlers(factory, services);
-  const macContactCount =
-    factory.getMetrics().totalHandlers - beforeMacContactCount;
-  logger.info(
-    `  ✓ Mac Contact handlers: ${macContactCount} channels registered`
-  );
-
-  const beforeAiCount = factory.getMetrics().totalHandlers;
-  registerAiHandlers(factory, services);
-  const aiCount = factory.getMetrics().totalHandlers - beforeAiCount;
-  logger.info(`  ✓ AI handlers: ${aiCount} channels registered`);
-
-  const beforeSystemCount = factory.getMetrics().totalHandlers;
-  registerSystemHandlersFactory(factory, services);
-  const systemCount = factory.getMetrics().totalHandlers - beforeSystemCount;
-  logger.info(`  ✓ System handlers: ${systemCount} channels registered`);
-
-  const beforeUpdateCount = factory.getMetrics().totalHandlers;
-  registerUpdateHandlers(factory, services);
-  const updateCount = factory.getMetrics().totalHandlers - beforeUpdateCount;
-  logger.info(`  ✓ Update handlers: ${updateCount} channels registered`);
-
-  const beforeMetricsCount = factory.getMetrics().totalHandlers;
-  registerMetricsHandlers(factory, services);
-  const metricsCount = factory.getMetrics().totalHandlers - beforeMetricsCount;
-  logger.info(`  ✓ Metrics handlers: ${metricsCount} channels registered`);
-
-  const beforeCompanyCount = factory.getMetrics().totalHandlers;
-  registerCompanyHandlers(factory, services);
-  const companyCount = factory.getMetrics().totalHandlers - beforeCompanyCount;
-  logger.info(`  ✓ Company handlers: ${companyCount} channels registered`);
-
-  const beforeConnectorCount = factory.getMetrics().totalHandlers;
-  registerConnectorHandlers(factory, services);
-  const connectorCount =
-    factory.getMetrics().totalHandlers - beforeConnectorCount;
-  logger.info(
-    `  ✓ Connector handlers: ${connectorCount} channels registered`
-  );
+  registerCoreHandlers(factory, services);
+  registerIntelligenceHandlersGroup(factory, services);
+  registerIntegrationHandlers(factory, services);
 
   // Register Bulk Import handlers (direct registration, not factory pattern)
   logger.info('  🔧 Registering Bulk Import handlers...');
@@ -224,9 +285,7 @@ export async function registerHandlersWithFactory(
       '  ✓ Legacy system handlers: 5 channels registered (kg:system:isReady, kg:subscribe, kg:unsubscribe, kg:entity:getByType, kg:system:operation)'
     );
 
-    logger.info(
-      `✅ All handlers: ${factoryHandlerCount + 5} total registered`
-    );
+    logger.info(`✅ All handlers: ${factoryHandlerCount + 5} total registered`);
   } catch (error) {
     logger.error('❌ Failed to register handlers:', {
       message: (error as Error).message,

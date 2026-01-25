@@ -8,8 +8,7 @@ import {
   Alert,
   AlertDescription,
 } from '../../ui';
-import { withComponentErrorHandling } from '../../../../utils/errorHandling';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 // Import decomposed components
 import DuplicateContactsPanel from './DuplicateContactsPanel';
@@ -60,7 +59,12 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       duplicateDetection.scanForDuplicates();
       gmailSuggestions.loadSuggestions();
     }
-  }, [selectedContactId]);
+  }, [
+    selectedContactId,
+    contactEnhancement,
+    duplicateDetection,
+    gmailSuggestions,
+  ]);
 
   // Handle Gmail suggestion selection for standard modal
   const handleGmailSuggestionSelect = (suggestion: any) => {
@@ -98,20 +102,22 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   const handleContactCreate = async (formData: any) => {
     try {
       // Convert form data to contact format and create
-      const result = await window.kg.createContact({
-        first_name: formData.firstName?.trim() || '',
-        last_name: formData.lastName?.trim() || '',
-        display_name: formData.displayName?.trim() || undefined,
-        email:
-          formData.emails?.find((e: any) => e.isPrimary)?.value ||
-          formData.emails?.[0]?.value,
-        phone:
-          formData.phones?.find((p: any) => p.isPrimary)?.value ||
-          formData.phones?.[0]?.value,
-        company: formData.company || undefined,
-        job_title: formData.jobTitle || undefined,
-        linkedin: formData.linkedinUrl || undefined,
-        notes: formData.notes || undefined,
+      const result = await window.kg.workflow.createContact({
+        data: {
+          first_name: formData.firstName?.trim() || '',
+          last_name: formData.lastName?.trim() || '',
+          display_name: formData.displayName?.trim() || undefined,
+          email:
+            formData.emails?.find((e: any) => e.isPrimary)?.value ||
+            formData.emails?.[0]?.value,
+          phone:
+            formData.phones?.find((p: any) => p.isPrimary)?.value ||
+            formData.phones?.[0]?.value,
+          company: formData.company || undefined,
+          job_title: formData.jobTitle || undefined,
+          linkedin: formData.linkedinUrl || undefined,
+          notes: formData.notes || undefined,
+        },
       });
 
       if (result.success) {
@@ -174,7 +180,10 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   // Show contact enhancement for specific contact
   if (selectedContactId) {
     return (
-      <div className="h-full flex flex-col space-y-4 p-4">
+      <div
+        className="h-full flex flex-col space-y-4 p-4"
+        data-testid="intelligence-enhancement-container"
+      >
         {/* Contact Enhancement Panel */}
         <ContactEnhancementPanel
           contact={contactEnhancement.contact}
@@ -205,22 +214,40 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   // Show duplicates and Gmail suggestions for general contact intelligence
   return (
-    <div className="h-full flex flex-col">
+    <div
+      className="h-full flex flex-col"
+      data-testid="intelligence-panel-container"
+    >
       <Tabs defaultValue="duplicates" className="w-full flex flex-col h-full">
-        <TabsList className="grid w-full grid-cols-2 m-4 mb-0">
-          <TabsTrigger value="duplicates" className="flex items-center gap-2">
+        <TabsList
+          className="grid w-full grid-cols-2 m-4 mb-0"
+          data-testid="intelligence-panel-tabs"
+        >
+          <TabsTrigger
+            value="duplicates"
+            className="flex items-center gap-2"
+            data-testid="intelligence-panel-duplicates-tab"
+          >
             {tIntelligence('duplicatesTab', {
               count: duplicateDetection.duplicates?.length || 0,
             })}
           </TabsTrigger>
-          <TabsTrigger value="gmail" className="flex items-center gap-2">
+          <TabsTrigger
+            value="gmail"
+            className="flex items-center gap-2"
+            data-testid="intelligence-panel-gmail-tab"
+          >
             {tIntelligence('gmailSuggestionsTab', {
               count: gmailSuggestions.suggestions?.length || 0,
             })}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="duplicates" className="flex-1 flex flex-col p-4">
+        <TabsContent
+          value="duplicates"
+          className="flex-1 flex flex-col p-4"
+          data-testid="intelligence-panel-duplicates-content"
+        >
           <DuplicateContactsPanel
             duplicates={duplicateDetection.duplicates || []}
             isLoading={duplicateDetection.loading}
@@ -238,7 +265,11 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           />
         </TabsContent>
 
-        <TabsContent value="gmail" className="flex-1 flex flex-col p-4">
+        <TabsContent
+          value="gmail"
+          className="flex-1 flex flex-col p-4"
+          data-testid="intelligence-panel-gmail-content"
+        >
           <GmailSuggestionsPanel
             suggestions={gmailSuggestions.suggestions}
             isLoading={gmailSuggestions.loading}
@@ -278,9 +309,12 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       {/* Summary Alert */}
       {((duplicateDetection.duplicates?.length || 0) > 0 ||
         (gmailSuggestions.suggestions?.length || 0) > 0) && (
-        <Alert className="m-4 u-strip-surface">
+        <Alert
+          className="m-4 u-strip-surface"
+          data-testid="intelligence-panel-summary-alert"
+        >
           <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>
+          <AlertDescription data-testid="intelligence-panel-alert-description">
             {(duplicateDetection.duplicates?.length || 0) > 0 && (
               <span>
                 {tIntelligence('foundPotentialDuplicatesAlert', {
@@ -306,7 +340,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           !open && modalState.closeDuplicatePreviewModal()
         }
         mergeData={modalState.getModalData('duplicatePreviewModal')}
-        onConfirmMerge={async (mergeData, customMerge) => {
+        onConfirmMerge={async (mergeData, _customMerge) => {
           await duplicateDetection.mergeDuplicate(mergeData.id);
           modalState.closeDuplicatePreviewModal();
         }}

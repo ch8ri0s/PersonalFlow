@@ -43,8 +43,7 @@ jobs:
         run: node scripts/dependency-cleanup.cjs
 
       - name: Security audit
-        run: npm audit --audit-level moderate
-        continue-on-error: true
+        run: npm audit --audit-level critical
 
       - name: Run tests
         run: npm test
@@ -53,7 +52,6 @@ jobs:
 
       - name: Test coverage
         run: npm run test:coverage
-        continue-on-error: true
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@v4

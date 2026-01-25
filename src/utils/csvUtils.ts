@@ -60,12 +60,22 @@ export function readFileSample(
 /**
  * Detect delimiter by counting occurrences in first few lines
  */
-export function detectDelimiterFromSample(
-  sample: string
-): CSVDelimiter | null {
+export function detectDelimiterFromSample(sample: string): CSVDelimiter | null {
   const lines = sample.split('\n').slice(0, 5); // First 5 lines
   if (lines.length === 0) return null;
 
+  const counts = countDelimitersInLines(lines);
+  const bestDelimiter = findBestDelimiter(counts);
+
+  return bestDelimiter || ','; // Default to comma
+}
+
+/**
+ * Count delimiter occurrences in lines
+ */
+function countDelimitersInLines(
+  lines: string[]
+): Record<CSVDelimiter, number[]> {
   const delimiters: CSVDelimiter[] = [',', ';', '\t'];
   const counts: Record<CSVDelimiter, number[]> = {
     ',': [],
@@ -73,16 +83,26 @@ export function detectDelimiterFromSample(
     '\t': [],
   };
 
-  // Count delimiter occurrences per line
   for (const line of lines) {
     if (line.trim().length === 0) continue;
 
     for (const delimiter of delimiters) {
-      counts[delimiter].push((line.match(new RegExp(`\\${delimiter}`, 'g')) || []).length);
+      counts[delimiter].push(
+        (line.match(new RegExp(`\\${delimiter}`, 'g')) || []).length
+      );
     }
   }
 
-  // Find delimiter with consistent count across lines
+  return counts;
+}
+
+/**
+ * Find delimiter with best consistency score
+ */
+function findBestDelimiter(
+  counts: Record<CSVDelimiter, number[]>
+): CSVDelimiter | null {
+  const delimiters: CSVDelimiter[] = [',', ';', '\t'];
   let bestDelimiter: CSVDelimiter | null = null;
   let bestScore = 0;
 
@@ -90,19 +110,33 @@ export function detectDelimiterFromSample(
     const delimiterCounts = counts[delimiter];
     if (delimiterCounts.length === 0) continue;
 
-    const avgCount = delimiterCounts.reduce((a, b) => a + b, 0) / delimiterCounts.length;
-    const variance = delimiterCounts.reduce((sum, count) => sum + Math.pow(count - avgCount, 2), 0) / delimiterCounts.length;
+    const score = calculateDelimiterScore(delimiterCounts);
 
-    // Score: high average count with low variance
-    const score = avgCount > 0 ? avgCount / (1 + variance) : 0;
-
-    if (score > bestScore && avgCount > 0) {
+    if (score > bestScore) {
       bestScore = score;
       bestDelimiter = delimiter;
     }
   }
 
-  return bestDelimiter || ','; // Default to comma
+  return bestDelimiter;
+}
+
+/**
+ * Calculate consistency score for delimiter
+ */
+function calculateDelimiterScore(delimiterCounts: number[]): number {
+  const avgCount =
+    delimiterCounts.reduce((a, b) => a + b, 0) / delimiterCounts.length;
+  if (avgCount === 0) return 0;
+
+  const variance =
+    delimiterCounts.reduce(
+      (sum, count) => sum + Math.pow(count - avgCount, 2),
+      0
+    ) / delimiterCounts.length;
+
+  // Score: high average count with low variance
+  return avgCount / (1 + variance);
 }
 
 /**

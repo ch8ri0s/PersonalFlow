@@ -145,8 +145,8 @@ describe('Entity IPC Handlers', () => {
       );
     });
 
-    it('should register all 7 entity handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(7);
+    it('should register all 9 entity handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(9);
     });
   });
 
@@ -166,7 +166,9 @@ describe('Entity IPC Handlers', () => {
         },
       };
 
-      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:entity:create');
       const result = await handlerConfig.handler({
@@ -235,14 +237,18 @@ describe('Entity IPC Handlers', () => {
         },
       };
 
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:entity:get');
       const result = await handlerConfig.handler({ id: 'entity-123' });
 
       expect(result.success).toBe(true);
       expect(result.data.id).toBe('entity-123');
-      expect(mockServices.kgEntityService!.getEntity).toHaveBeenCalledWith('entity-123');
+      expect(mockServices.kgEntityService!.getEntity).toHaveBeenCalledWith(
+        'entity-123'
+      );
     });
 
     it('should handle non-existent entity', async () => {
@@ -291,7 +297,9 @@ describe('Entity IPC Handlers', () => {
         },
       };
 
-      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:entity:update');
       const result = await handlerConfig.handler({
@@ -345,14 +353,18 @@ describe('Entity IPC Handlers', () => {
         data: true,
       };
 
-      mockServices.kgEntityService!.deleteEntity = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:entity:delete');
       const result = await handlerConfig.handler({ id: 'entity-123' });
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(true);
-      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith('entity-123');
+      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
+        'entity-123'
+      );
     });
 
     it('should handle deletion of non-existent entity', async () => {
@@ -413,7 +425,9 @@ describe('Entity IPC Handlers', () => {
         ],
       };
 
-      mockServices.kgEntityService!.searchEntities = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgEntityService!.searchEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:entity:search');
       const result = await handlerConfig.handler({
@@ -424,11 +438,13 @@ describe('Entity IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(2);
-      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith({
-        type: 'Contact',
-        query: 'test',
-        limit: 10,
-      });
+      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
+        {
+          type: 'Contact',
+          query: 'test',
+          limit: 10,
+        }
+      );
     });
 
     it('should handle empty search results', async () => {
@@ -461,7 +477,9 @@ describe('Entity IPC Handlers', () => {
         data: [],
       };
 
-      mockServices.kgEntityService!.searchEntities = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgEntityService!.searchEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:entity:search');
       await handlerConfig.handler({
@@ -484,7 +502,9 @@ describe('Entity IPC Handlers', () => {
         data: [],
       };
 
-      mockServices.kgEntityService!.searchEntities = vi.fn().mockResolvedValue(mockResult);
+      mockServices.kgEntityService!.searchEntities = vi
+        .fn()
+        .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:entity:search');
       await handlerConfig.handler({
@@ -533,11 +553,13 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('should handle timeout scenarios', async () => {
-      mockServices.kgEntityService!.searchEntities = vi.fn().mockImplementation(() => {
-        return new Promise((resolve) => {
-          setTimeout(() => resolve({ success: true, data: [] }), 5000);
+      mockServices.kgEntityService!.searchEntities = vi
+        .fn()
+        .mockImplementation(() => {
+          return new Promise((resolve) => {
+            setTimeout(() => resolve({ success: true, data: [] }), 5000);
+          });
         });
-      });
 
       const handlerConfig = registeredHandlers.get('kg:entity:search');
 
@@ -584,7 +606,9 @@ describe('Entity IPC Handlers', () => {
       expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(
         createConfig.rateLimit.maxRequests
       );
-      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(getConfig.rateLimit.maxRequests);
+      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(
+        getConfig.rateLimit.maxRequests
+      );
     });
 
     it('should have highest limits for read operations', () => {

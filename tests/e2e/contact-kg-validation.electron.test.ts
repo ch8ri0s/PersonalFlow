@@ -12,7 +12,11 @@
 import { test, expect, Page, ElectronApplication } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'path';
+import { cwd } from 'process';
 import Database from 'better-sqlite3';
+
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 interface TestContact {
   firstName: string;
@@ -50,7 +54,11 @@ interface DatabaseRelation {
 /**
  * Helper to query database from Electron main process
  */
-async function queryDatabase(electronApp: ElectronApplication, sql: string, params: any[] = []): Promise<any[]> {
+async function queryDatabase(
+  electronApp: ElectronApplication,
+  sql: string,
+  params: any[] = []
+): Promise<any[]> {
   const result = await electronApp.evaluate(
     async ({ app }, { sql, params }) => {
       const Database = require('better-sqlite3');
@@ -140,14 +148,21 @@ async function waitForEntity(
   maxAttempts = 10
 ): Promise<DatabaseEntity> {
   for (let i = 0; i < maxAttempts; i++) {
-    const entity = await getEntityByTypeAndProperty(electronApp, type, propertyKey, propertyValue);
+    const entity = await getEntityByTypeAndProperty(
+      electronApp,
+      type,
+      propertyKey,
+      propertyValue
+    );
     if (entity) {
       return entity;
     }
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
 
-  throw new Error(`Entity not found after ${maxAttempts} attempts: ${type} with ${propertyKey}=${propertyValue}`);
+  throw new Error(
+    `Entity not found after ${maxAttempts} attempts: ${type} with ${propertyKey}=${propertyValue}`
+  );
 }
 
 test.describe('Contact Creation with Knowledge Graph Validation', () => {
@@ -160,8 +175,8 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     // Note: Test database must be initialized before running tests
     // Run: npx tsx tests/e2e/setup-test-database.ts
 
-    const mainPath = path.join(__dirname, '../../dist-electron/main/index.js');
-    const userDataPath = path.join(__dirname, '../../electron-data-test');
+    const mainPath = path.join(PROJECT_ROOT, 'dist-electron/main/index.js');
+    const userDataPath = path.join(PROJECT_ROOT, 'electron-data-test');
 
     // Launch Electron app in production mode (uses built dist/index.html)
     electronApp = await electron.launch({
@@ -249,7 +264,7 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     const testContact: TestContact = {
       firstName: 'Alice',
       lastName: 'Smith',
-      email: 'alice.smith@example.com'
+      email: 'alice.smith@example.com',
     };
 
     // Open add contact modal
@@ -261,18 +276,27 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     await page.fill('#lastName', testContact.lastName);
 
     // Fill email (first email input that's already present)
-    const emailInput = page.locator('input[placeholder="john@example.com"]').first();
+    const emailInput = page
+      .locator('input[placeholder="john@example.com"]')
+      .first();
     await emailInput.fill(testContact.email!);
 
     // Submit form
     await page.click('button:has-text("Create Contact")');
 
     // Wait for "Creating..." button to appear and disappear
-    await page.waitForSelector('button:has-text("Creating...")', { timeout: 5000 });
-    await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden', timeout: 15000 });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      timeout: 5000,
+    });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      state: 'hidden',
+      timeout: 15000,
+    });
 
     // Verify UI shows contact
-    await expect(page.locator(`text=${testContact.firstName} ${testContact.lastName}`)).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.locator(`text=${testContact.firstName} ${testContact.lastName}`)
+    ).toBeVisible({ timeout: 5000 });
 
     // DATABASE VALIDATION
     console.log('[Test]: Validating Knowledge Graph entities and relations...');
@@ -332,7 +356,9 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
       console.log(`[DB]: Email relation properties:`, relationProps);
     }
 
-    console.log(`[DB]: has_email relation created with ID: ${hasEmailRelation!.id}`);
+    console.log(
+      `[DB]: has_email relation created with ID: ${hasEmailRelation!.id}`
+    );
     console.log('[Test]: ✓ Contact → Email → has_email relation validated');
   });
 
@@ -340,7 +366,7 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     const testContact: TestContact = {
       firstName: 'Bob',
       lastName: 'Johnson',
-      phone: '+1-555-123-4567'
+      phone: '+1-555-123-4567',
     };
 
     // Open add contact modal
@@ -352,25 +378,36 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     await page.fill('#lastName', testContact.lastName);
 
     // Add email first (required)
-    const emailInput = page.locator('input[placeholder="john@example.com"]').first();
+    const emailInput = page
+      .locator('input[placeholder="john@example.com"]')
+      .first();
     await emailInput.fill('bob.johnson@example.com');
 
     // Add phone number
     await page.click('button:has-text("Add Phone")');
     await page.waitForTimeout(500);
 
-    const phoneInput = page.locator('input[placeholder="+1 (555) 123-4567"]').first();
+    const phoneInput = page
+      .locator('input[placeholder="+1 (555) 123-4567"]')
+      .first();
     await phoneInput.fill(testContact.phone!);
 
     // Submit form
     await page.click('button:has-text("Create Contact")');
 
     // Wait for submission to complete
-    await page.waitForSelector('button:has-text("Creating...")', { timeout: 5000 });
-    await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden', timeout: 15000 });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      timeout: 5000,
+    });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      state: 'hidden',
+      timeout: 15000,
+    });
 
     // Verify UI shows contact
-    await expect(page.locator(`text=${testContact.firstName} ${testContact.lastName}`)).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.locator(`text=${testContact.firstName} ${testContact.lastName}`)
+    ).toBeVisible({ timeout: 5000 });
 
     // DATABASE VALIDATION
     console.log('[Test]: Validating Knowledge Graph entities and relations...');
@@ -423,7 +460,9 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
       console.log(`[DB]: Phone relation properties:`, relationProps);
     }
 
-    console.log(`[DB]: has_phone relation created with ID: ${hasPhoneRelation!.id}`);
+    console.log(
+      `[DB]: has_phone relation created with ID: ${hasPhoneRelation!.id}`
+    );
     console.log('[Test]: ✓ Contact → Phone → has_phone relation validated');
   });
 
@@ -433,7 +472,7 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
       lastName: 'Williams',
       email: 'carol.williams@techcorp.com',
       company: 'TechCorp Industries',
-      jobTitle: 'Software Engineer'
+      jobTitle: 'Software Engineer',
     };
 
     // Open add contact modal
@@ -444,7 +483,9 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     await page.fill('#firstName', testContact.firstName);
     await page.fill('#lastName', testContact.lastName);
 
-    const emailInput = page.locator('input[placeholder="john@example.com"]').first();
+    const emailInput = page
+      .locator('input[placeholder="john@example.com"]')
+      .first();
     await emailInput.fill(testContact.email!);
 
     // Add company
@@ -457,11 +498,18 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     await page.click('button:has-text("Create Contact")');
 
     // Wait for submission to complete
-    await page.waitForSelector('button:has-text("Creating...")', { timeout: 5000 });
-    await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden', timeout: 15000 });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      timeout: 5000,
+    });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      state: 'hidden',
+      timeout: 15000,
+    });
 
     // Verify UI shows contact
-    await expect(page.locator(`text=${testContact.firstName} ${testContact.lastName}`)).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.locator(`text=${testContact.firstName} ${testContact.lastName}`)
+    ).toBeVisible({ timeout: 5000 });
 
     // DATABASE VALIDATION
     console.log('[Test]: Validating Knowledge Graph entities and relations...');
@@ -534,7 +582,9 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
       }
     }
 
-    console.log(`[DB]: works_at relation created with ID: ${worksAtRelation!.id}`);
+    console.log(
+      `[DB]: works_at relation created with ID: ${worksAtRelation!.id}`
+    );
     console.log('[Test]: ✓ Contact → Company → works_at relation validated');
   });
 
@@ -545,7 +595,7 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
       email: 'david.martinez@startup.io',
       phone: '+1-555-987-6543',
       company: 'StartupIO',
-      jobTitle: 'CTO'
+      jobTitle: 'CTO',
     };
 
     // Open add contact modal
@@ -557,13 +607,17 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     await page.fill('#lastName', testContact.lastName);
 
     // Email
-    const emailInput = page.locator('input[placeholder="john@example.com"]').first();
+    const emailInput = page
+      .locator('input[placeholder="john@example.com"]')
+      .first();
     await emailInput.fill(testContact.email!);
 
     // Phone
     await page.click('button:has-text("Add Phone")');
     await page.waitForTimeout(500);
-    const phoneInput = page.locator('input[placeholder="+1 (555) 123-4567"]').first();
+    const phoneInput = page
+      .locator('input[placeholder="+1 (555) 123-4567"]')
+      .first();
     await phoneInput.fill(testContact.phone!);
 
     // Company
@@ -576,11 +630,18 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     await page.click('button:has-text("Create Contact")');
 
     // Wait for submission to complete
-    await page.waitForSelector('button:has-text("Creating...")', { timeout: 5000 });
-    await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden', timeout: 15000 });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      timeout: 5000,
+    });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      state: 'hidden',
+      timeout: 15000,
+    });
 
     // Verify UI shows contact
-    await expect(page.locator(`text=${testContact.firstName} ${testContact.lastName}`)).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.locator(`text=${testContact.firstName} ${testContact.lastName}`)
+    ).toBeVisible({ timeout: 5000 });
 
     // COMPREHENSIVE DATABASE VALIDATION
     console.log('[Test]: Validating complete Knowledge Graph structure...');
@@ -672,13 +733,10 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
   test('should handle multiple emails with is_primary flags', async () => {
     const testContact: TestContact = {
       firstName: 'Emma',
-      lastName: 'Davis'
+      lastName: 'Davis',
     };
 
-    const emails = [
-      'emma.work@company.com',
-      'emma.personal@gmail.com'
-    ];
+    const emails = ['emma.work@company.com', 'emma.personal@gmail.com'];
 
     // Open add contact modal
     await page.click('button:has-text("Add Contact")');
@@ -689,22 +747,31 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
     await page.fill('#lastName', testContact.lastName);
 
     // Add first email (already present in form)
-    const firstEmailInput = page.locator('input[placeholder="john@example.com"]').first();
+    const firstEmailInput = page
+      .locator('input[placeholder="john@example.com"]')
+      .first();
     await firstEmailInput.fill(emails[0]);
 
     // Add second email
     await page.click('button:has-text("Add Email")');
     await page.waitForTimeout(500);
 
-    const secondEmailInput = page.locator('input[placeholder="john@example.com"]').nth(1);
+    const secondEmailInput = page
+      .locator('input[placeholder="john@example.com"]')
+      .nth(1);
     await secondEmailInput.fill(emails[1]);
 
     // Submit form
     await page.click('button:has-text("Create Contact")');
 
     // Wait for submission to complete
-    await page.waitForSelector('button:has-text("Creating...")', { timeout: 5000 });
-    await page.waitForSelector('button:has-text("Creating...")', { state: 'hidden', timeout: 15000 });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      timeout: 5000,
+    });
+    await page.waitForSelector('button:has-text("Creating...")', {
+      state: 'hidden',
+      timeout: 15000,
+    });
 
     // DATABASE VALIDATION
     console.log('[Test]: Validating multiple email entities and relations...');
@@ -729,7 +796,9 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
       );
 
       expect(emailEntity).toBeTruthy();
-      console.log(`[DB]: Email entity created for ${email} (ID: ${emailEntity.id})`);
+      console.log(
+        `[DB]: Email entity created for ${email} (ID: ${emailEntity.id})`
+      );
 
       // Verify has_email relation
       await page.waitForTimeout(500);
@@ -745,10 +814,14 @@ test.describe('Contact Creation with Knowledge Graph Validation', () => {
       // Check is_primary flag
       if (hasEmailRelation!.properties) {
         const relationProps = JSON.parse(hasEmailRelation!.properties);
-        console.log(`[DB]: Email ${email} is_primary: ${relationProps.is_primary || false}`);
+        console.log(
+          `[DB]: Email ${email} is_primary: ${relationProps.is_primary || false}`
+        );
       }
     }
 
-    console.log('[Test]: ✓ Multiple email entities and has_email relations validated');
+    console.log(
+      '[Test]: ✓ Multiple email entities and has_email relations validated'
+    );
   });
 });

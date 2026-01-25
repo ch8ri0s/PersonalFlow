@@ -1,6 +1,0 @@
-version: "Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)"
-options: "b5a880cd0682ac210e8248c8a2f82147f1d0c9a029086efa48308b6b225b53b5"
-build_start_time: [1754854747, 136015000]
-build_end_time: [1754854748, 901209000]
-inputs:
-  "/Users/olivier/Projects/PersonalFlow/native/mac/ContactsHelper/Sources/main.swift": [1754854153, 551174821]

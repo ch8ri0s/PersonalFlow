@@ -1,10 +1,10 @@
 import { FullConfig } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { cwd } from 'process';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Use process.cwd() for paths - works in both ESM and CJS contexts
+const PROJECT_ROOT = cwd();
 
 /**
  * Global teardown for Playwright E2E tests
@@ -18,14 +18,14 @@ async function globalTeardown(config: FullConfig) {
   if (devServer) {
     console.log('🛑 Stopping dev server...');
     devServer.kill('SIGTERM');
-    
+
     // Wait for graceful shutdown
     await new Promise<void>((resolve) => {
       devServer.on('close', () => {
         console.log('✅ Dev server stopped');
         resolve();
       });
-      
+
       // Force kill after 5 seconds if not gracefully closed
       setTimeout(() => {
         if (!devServer.killed) {
@@ -49,7 +49,7 @@ async function globalTeardown(config: FullConfig) {
   }
 
   // Clean up any temporary test files
-  const tempDir = path.join(__dirname, '../../temp-e2e');
+  const tempDir = path.join(PROJECT_ROOT, 'temp-e2e');
   if (fs.existsSync(tempDir)) {
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });

@@ -7,7 +7,8 @@ import { BaseService } from '../BaseService';
 import { ServiceResult, ServiceResultBuilder } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { app } from 'electron';
-import { autoUpdater } from 'electron-updater';
+import electronUpdater from 'electron-updater';
+const { autoUpdater } = electronUpdater;
 import * as crypto from 'crypto';
 import * as fs from 'fs/promises';
 

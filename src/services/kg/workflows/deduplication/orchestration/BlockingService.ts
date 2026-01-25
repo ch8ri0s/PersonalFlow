@@ -104,7 +104,7 @@ export class BlockingService {
       const seenPairs = new Set<string>();
 
       // Generate pairs within each block
-      for (const [_blockKey, blockEntities] of Array.from(blocks.entries())) {
+      for (const blockEntities of Array.from(blocks.values())) {
         this.generatePairsFromBlock(blockEntities, pairs, seenPairs);
       }
 
@@ -142,9 +142,8 @@ export class BlockingService {
     // Generate all pairs within block
     for (let i = 0; i < blockEntities.length; i++) {
       for (let j = i + 1; j < blockEntities.length; j++) {
-        // eslint-disable-next-line security/detect-object-injection
         const entity1 = blockEntities[i];
-        // eslint-disable-next-line security/detect-object-injection
+
         const entity2 = blockEntities[j];
 
         // Create canonical pair key (sorted IDs to avoid duplicates)

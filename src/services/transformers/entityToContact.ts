@@ -37,6 +37,7 @@ interface Contact {
   email?: string | null;
   phone?: string | null;
   company?: string | null;
+  companyId?: string | null;
   jobTitle?: string | null;
   title?: string | null;
   location?: string | null;
@@ -80,21 +81,51 @@ export async function transformEntityToContact(
     properties = (entity.properties as any) || {};
   }
 
-  // Fetch related entities (emails, phones, etc.)
-  const emailRows = await fetchRelatedEntities(db, entity.id, 'Email');
-  const phoneRows = await fetchRelatedEntities(db, entity.id, 'Phone');
+  // Check for pre-hydrated emails/phones from ContactHydrationService
+  // If present, use them; otherwise fall back to database fetch
+  const hasHydratedEmails = Array.isArray(properties.emails);
+  const hasHydratedPhones = Array.isArray(properties.phones);
+
+  // Only fetch from DB if not already hydrated
+  const emailRows = hasHydratedEmails
+    ? []
+    : await fetchRelatedEntities(db, entity.id, 'Email');
+  const phoneRows = hasHydratedPhones
+    ? []
+    : await fetchRelatedEntities(db, entity.id, 'Phone');
 
   // Base contact from entity data
   // Convert snake_case (backend) to camelCase (frontend)
+  // Build display name with fallbacks:
+  // display_name -> entity.name -> first+last -> primary email -> 'Unnamed Contact'
+  const firstName = properties.first_name || '';
+  const lastName = properties.last_name || '';
+  const fullName = `${firstName} ${lastName}`.trim();
+
+  // Get primary email from hydrated data for fallback
+  const primaryEmail = hasHydratedEmails
+    ? properties.emails.find((e: any) => e.is_primary)?.address ||
+      properties.emails[0]?.address ||
+      null
+    : null;
+
+  const computedDisplayName =
+    properties.display_name ||
+    entity.name ||
+    fullName ||
+    primaryEmail ||
+    'Unnamed Contact';
+
   const contact: Contact = {
     id: entity.id,
-    firstName: properties.first_name || '',
-    lastName: properties.last_name || '',
-    displayName: properties.display_name || null,
+    firstName,
+    lastName,
+    displayName: computedDisplayName,
     email: properties.email || null,
     phone: properties.phone || null,
     company: properties.company || null,
-    jobTitle: properties.job_title || null,
+    companyId: properties.company_id || null,
+    jobTitle: properties.job_title || properties.current_position || null,
     title: properties.title || null,
     location: properties.location || null,
     bio: properties.bio || null,
@@ -113,34 +144,63 @@ export async function transformEntityToContact(
   };
 
   // Transform emails from snake_case to camelCase
-  contact.emails = emailRows.map((row, index) => {
-    const props = (row.properties as any) || {};
-    return {
-      id: row.id,
-      contactId: entity.id,
-      email: props.email || props.address || '',
-      type: props.type || 'work',
-      isPrimary:
-        props.is_primary === 1 || props.is_primary === true || index === 0,
-      createdAt: row.created_at || new Date().toISOString(),
-    } as ContactEmail;
-  });
+  // Use pre-hydrated data if available, otherwise use database rows
+  if (hasHydratedEmails) {
+    contact.emails = properties.emails.map(
+      (hydratedEmail: any, index: number) => ({
+        id: `email_${entity.id}_${index}`,
+        contactId: entity.id,
+        email: hydratedEmail.address || '',
+        type: hydratedEmail.type || 'work',
+        isPrimary: hydratedEmail.is_primary || index === 0,
+        createdAt: entity.created_at || new Date().toISOString(),
+      })
+    );
+  } else {
+    contact.emails = emailRows.map((row, index) => {
+      const props = (row.properties as any) || {};
+      return {
+        id: row.id,
+        contactId: entity.id,
+        email: props.email || props.address || '',
+        type: props.type || 'work',
+        isPrimary:
+          props.is_primary === 1 || props.is_primary === true || index === 0,
+        createdAt: row.created_at || new Date().toISOString(),
+      } as ContactEmail;
+    });
+  }
 
   // Transform phones from snake_case to camelCase
-  contact.phones = phoneRows.map((row, index) => {
-    const props = (row.properties as any) || {};
-    return {
-      id: row.id,
-      contactId: entity.id,
-      phone: props.phone || props.number || '',
-      type: props.type || 'work',
-      isPrimary:
-        props.is_primary === 1 || props.is_primary === true || index === 0,
-      isWhatsapp:
-        props.is_whatsapp === 1 || props.is_whatsapp === true || false,
-      createdAt: row.created_at || new Date().toISOString(),
-    } as ContactPhone;
-  });
+  // Use pre-hydrated data if available, otherwise use database rows
+  if (hasHydratedPhones) {
+    contact.phones = properties.phones.map(
+      (hydratedPhone: any, index: number) => ({
+        id: `phone_${entity.id}_${index}`,
+        contactId: entity.id,
+        phone: hydratedPhone.number || '',
+        type: hydratedPhone.type || 'work',
+        isPrimary: hydratedPhone.is_primary || index === 0,
+        isWhatsapp: false,
+        createdAt: entity.created_at || new Date().toISOString(),
+      })
+    );
+  } else {
+    contact.phones = phoneRows.map((row, index) => {
+      const props = (row.properties as any) || {};
+      return {
+        id: row.id,
+        contactId: entity.id,
+        phone: props.phone || props.number || '',
+        type: props.type || 'work',
+        isPrimary:
+          props.is_primary === 1 || props.is_primary === true || index === 0,
+        isWhatsapp:
+          props.is_whatsapp === 1 || props.is_whatsapp === true || false,
+        createdAt: row.created_at || new Date().toISOString(),
+      } as ContactPhone;
+    });
+  }
 
   return contact;
 }

@@ -1,2 +1,9 @@
-export { RelationshipEventEmitter, CommonRelationshipHooks } from './RelationshipEventEmitter';
-export type { RelationshipEventType, RelationshipEventPayload, RelationshipEventHandler } from './RelationshipEventEmitter';
+export {
+  RelationshipEventEmitter,
+  CommonRelationshipHooks,
+} from './RelationshipEventEmitter';
+export type {
+  RelationshipEventType,
+  RelationshipEventPayload,
+  RelationshipEventHandler,
+} from './RelationshipEventEmitter';

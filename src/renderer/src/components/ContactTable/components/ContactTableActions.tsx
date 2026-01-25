@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router';
+import { Link } from 'react-router-dom';
 import {
   MoreHorizontal,
   User,
@@ -24,6 +24,7 @@ interface ContactTableActionsProps {
   onDelete: (contact: Contact) => void;
   onEnhance: (contactId: string) => void;
   onContactView: (contactId: string) => void;
+  'data-testid'?: string;
 }
 
 export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
@@ -31,11 +32,17 @@ export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
   onDelete,
   onEnhance,
   onContactView,
+  'data-testid': dataTestId,
 }) => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+        <Button
+          data-testid={dataTestId}
+          variant="ghost"
+          size="sm"
+          className="h-8 w-8 p-0"
+        >
           <span className="sr-only">
             Open menu for {contact.first_name} {contact.last_name}
           </span>
@@ -47,6 +54,7 @@ export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
 
         <DropdownMenuItem asChild>
           <Link
+            data-testid={`contact-table-actions-view-${contact.id}`}
             to={`/contacts/${contact.id}`}
             className="flex items-center"
             onClick={() => onContactView(contact.id)}
@@ -56,12 +64,16 @@ export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
           </Link>
         </DropdownMenuItem>
 
-        <DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid={`contact-table-actions-email-${contact.id}`}
+        >
           <Mail className="mr-2 h-4 w-4" />
           Send email
         </DropdownMenuItem>
 
-        <DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid={`contact-table-actions-call-${contact.id}`}
+        >
           <Phone className="mr-2 h-4 w-4" />
           Call contact
         </DropdownMenuItem>
@@ -69,6 +81,7 @@ export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
         <DropdownMenuSeparator />
 
         <DropdownMenuItem
+          data-testid={`contact-table-actions-enhance-${contact.id}`}
           onClick={() => onEnhance(contact.id)}
           className="text-primary"
         >
@@ -79,6 +92,7 @@ export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
         <DropdownMenuSeparator />
 
         <DropdownMenuItem
+          data-testid={`contact-table-actions-delete-${contact.id}`}
           className="text-destructive"
           onClick={() => onDelete(contact)}
         >

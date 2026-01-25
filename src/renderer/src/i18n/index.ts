@@ -94,7 +94,7 @@ export const getCurrentLanguage = (): SupportedLanguage => {
 };
 
 // Function to initialize language from settings
-// eslint-disable-next-line complexity
+ 
 export const initializeLanguageFromSettings = async () => {
   try {
     if (typeof window === 'undefined' || !window.kg) {

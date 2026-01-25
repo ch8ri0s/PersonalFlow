@@ -291,24 +291,24 @@ export const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_contacts_name ON contacts(first_name, last_name)',
   'CREATE INDEX IF NOT EXISTS idx_contacts_created_at ON contacts(created_at)',
   'CREATE INDEX IF NOT EXISTS idx_contacts_updated_at ON contacts(updated_at)',
-  
+
   // Multi-contact data indexes
   'CREATE INDEX IF NOT EXISTS idx_contact_emails_contact ON contact_emails(contact_id)',
   'CREATE INDEX IF NOT EXISTS idx_contact_emails_email ON contact_emails(email)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_email ON contact_emails(contact_id) WHERE is_primary = 1',
-  
+
   'CREATE INDEX IF NOT EXISTS idx_contact_phones_contact ON contact_phones(contact_id)',
   'CREATE INDEX IF NOT EXISTS idx_contact_phones_phone ON contact_phones(phone)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_phone ON contact_phones(contact_id) WHERE is_primary = 1',
-  
+
   'CREATE INDEX IF NOT EXISTS idx_contact_meeting_ids_contact ON contact_meeting_ids(contact_id)',
   'CREATE INDEX IF NOT EXISTS idx_contact_meeting_ids_platform ON contact_meeting_ids(platform)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_meeting_platform ON contact_meeting_ids(contact_id, platform) WHERE is_primary = 1',
-  
+
   'CREATE INDEX IF NOT EXISTS idx_contact_addresses_contact ON contact_addresses(contact_id)',
   'CREATE INDEX IF NOT EXISTS idx_contact_addresses_type ON contact_addresses(type)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_address ON contact_addresses(contact_id) WHERE is_primary = 1',
-  
+
   // Other entity indexes
   'CREATE INDEX IF NOT EXISTS idx_companies_name ON companies(name)',
   'CREATE INDEX IF NOT EXISTS idx_companies_domain ON companies(domain)',

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { logger } from './logger';
+import {
+  handleNullInput,
+  validateStringLength,
+  parseJsonString,
+  validateWithSchema,
+} from './helpers/jsonParsing';
 
 /**
  * Error thrown when JSON parsing fails
@@ -60,43 +65,55 @@ export const CommonSchemas = {
   numberArray: z.array(z.number()),
 
   /** Metadata object with common fields */
-  metadata: z.object({
-    custom_title: z.string().optional(),
-    confidence_score: z.number().optional(),
-    created_at: z.string().optional(),
-    updated_at: z.string().optional(),
-  }).catchall(z.unknown()).default({}),
+  metadata: z
+    .object({
+      custom_title: z.string().optional(),
+      confidence_score: z.number().optional(),
+      created_at: z.string().optional(),
+      updated_at: z.string().optional(),
+    })
+    .catchall(z.unknown())
+    .default({}),
 
   /** Employment properties */
-  employmentProperties: z.object({
-    title: z.string().optional(),
-    start_date: z.string().optional(),
-    end_date: z.string().optional(),
-    department: z.string().optional(),
-    location: z.string().optional(),
-    is_current: z.boolean().optional(),
-    confidence_score: z.number().optional(),
-  }).catchall(z.unknown()).default({}),
+  employmentProperties: z
+    .object({
+      title: z.string().optional(),
+      start_date: z.string().optional(),
+      end_date: z.string().optional(),
+      department: z.string().optional(),
+      location: z.string().optional(),
+      is_current: z.boolean().optional(),
+      confidence_score: z.number().optional(),
+    })
+    .catchall(z.unknown())
+    .default({}),
 
   /** Company properties */
-  companyProperties: z.object({
-    industry: z.string().optional(),
-    size: z.string().optional(),
-    location: z.string().optional(),
-    website: z.string().optional(),
-    description: z.string().optional(),
-    founded: z.string().optional(),
-    confidence_score: z.number().optional(),
-  }).catchall(z.unknown()).default({}),
+  companyProperties: z
+    .object({
+      industry: z.string().optional(),
+      size: z.string().optional(),
+      location: z.string().optional(),
+      website: z.string().optional(),
+      description: z.string().optional(),
+      founded: z.string().optional(),
+      confidence_score: z.number().optional(),
+    })
+    .catchall(z.unknown())
+    .default({}),
 
   /** LLM extraction result */
-  llmExtraction: z.object({
-    company_name: z.string().optional(),
-    industry: z.string().optional(),
-    size: z.string().optional(),
-    description: z.string().optional(),
-    confidence: z.number().optional(),
-  }).catchall(z.unknown()).default({}),
+  llmExtraction: z
+    .object({
+      company_name: z.string().optional(),
+      industry: z.string().optional(),
+      size: z.string().optional(),
+      description: z.string().optional(),
+      confidence: z.number().optional(),
+    })
+    .catchall(z.unknown())
+    .default({}),
 };
 
 /**
@@ -119,93 +136,96 @@ export class SafeJsonParser {
     } = options;
 
     // Handle null/undefined input
-    if (!jsonString) {
-      if (defaultValue !== undefined) {
-        return defaultValue as T;
-      }
-      if (schema) {
-        try {
-          return schema.parse({});
-        } catch (error) {
-          throw new JsonValidationError(
-            `Failed to create default value for ${context}`,
-            error as z.ZodError,
-            {}
-          );
-        }
-      }
-      return {} as T;
+    const nullResult = handleNullInput(jsonString, schema, defaultValue);
+    if (nullResult !== null) {
+      return nullResult;
     }
 
-    // Check string length to prevent DoS
-    if (jsonString.length > maxLength) {
-      const error = new JsonParseError(
-        `JSON string too long (${jsonString.length} > ${maxLength}) in ${context}`,
-        undefined,
-        jsonString.substring(0, 100) + '...'
+    // Check string length
+    const lengthValid = this.checkStringLength(
+      jsonString!,
+      maxLength,
+      logErrors,
+      context,
+      defaultValue
+    );
+    if (!lengthValid && defaultValue !== undefined) {
+      return defaultValue as T;
+    }
+
+    // Parse and validate
+    return this.parseAndValidate(
+      jsonString!,
+      schema,
+      logErrors,
+      context,
+      defaultValue as T
+    );
+  }
+
+  /**
+   * Check string length to prevent DoS
+   */
+  private static checkStringLength(
+    jsonString: string,
+    maxLength: number,
+    logErrors: boolean,
+    context: string,
+    defaultValue: unknown
+  ): boolean {
+    try {
+      validateStringLength(
+        jsonString,
+        maxLength,
+        logErrors,
+        context,
+        defaultValue
       );
-      if (logErrors) {
-        logger.error('JSON string too long', {
-          context,
-          length: jsonString.length,
-          maxLength
-        });
+      return true;
+    } catch (error) {
+      if (defaultValue === undefined) {
+        throw error;
       }
-
-      if (defaultValue !== undefined) {
-        return defaultValue as T;
-      }
-      throw error;
+      return false;
     }
+  }
 
+  /**
+   * Parse JSON string and validate with schema
+   */
+  private static parseAndValidate<T>(
+    jsonString: string,
+    schema: z.ZodSchema<T> | undefined,
+    logErrors: boolean,
+    context: string,
+    defaultValue: T
+  ): T {
     // Parse JSON
     let parsed: unknown;
     try {
-      parsed = JSON.parse(jsonString);
+      parsed = parseJsonString(jsonString, logErrors, context, defaultValue);
     } catch (error) {
-      const parseError = new JsonParseError(
-        `Failed to parse JSON in ${context}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error : new Error(String(error)),
-        jsonString.length > 200 ? jsonString.substring(0, 200) + '...' : jsonString
-      );
-
-      if (logErrors) {
-        logger.error('JSON parse error', {
-          context,
-          error: error instanceof Error ? error.message : String(error),
-          jsonString: jsonString.length > 200 ? jsonString.substring(0, 200) + '...' : jsonString,
-        });
-      }
-
       if (defaultValue !== undefined) {
-        return defaultValue as T;
+        return defaultValue;
       }
-      throw parseError;
+      throw error;
     }
 
     // Validate with schema if provided
     if (schema) {
       try {
-        return schema.parse(parsed);
-      } catch (error) {
-        const validationError = new JsonValidationError(
-          `JSON validation failed in ${context}: ${error instanceof z.ZodError ? error.message : 'Unknown validation error'}`,
-          error as z.ZodError,
-          parsed
+        return validateWithSchema(
+          parsed,
+          schema,
+          logErrors,
+          context,
+          defaultValue
         );
-
-        if (logErrors) {
-          logger.error('JSON validation error', {
-            context,
-            validationErrors: error instanceof z.ZodError ? error.issues : [],
-            parsedData: parsed,
-          });
-        }
-
+      } catch (error) {
         if (defaultValue !== undefined) {
-          return defaultValue as T;
+          return defaultValue;
         }
-        throw validationError;
+        throw error;
       }
     }
 
@@ -237,15 +257,11 @@ export class SafeJsonParser {
     metadataString: string | null | undefined,
     options: JsonParseOptions = {}
   ): Record<string, unknown> {
-    return this.parse(
-      metadataString,
-      CommonSchemas.metadata,
-      {
-        defaultValue: {},
-        context: 'metadata parsing',
-        ...options,
-      }
-    );
+    return this.parse(metadataString, CommonSchemas.metadata, {
+      defaultValue: {},
+      context: 'metadata parsing',
+      ...options,
+    });
   }
 
   /**
@@ -255,15 +271,11 @@ export class SafeJsonParser {
     propertiesString: string | null | undefined,
     options: JsonParseOptions = {}
   ): Record<string, unknown> {
-    return this.parse(
-      propertiesString,
-      CommonSchemas.employmentProperties,
-      {
-        defaultValue: {},
-        context: 'employment properties parsing',
-        ...options,
-      }
-    );
+    return this.parse(propertiesString, CommonSchemas.employmentProperties, {
+      defaultValue: {},
+      context: 'employment properties parsing',
+      ...options,
+    });
   }
 
   /**
@@ -273,15 +285,11 @@ export class SafeJsonParser {
     propertiesString: string | null | undefined,
     options: JsonParseOptions = {}
   ): Record<string, unknown> {
-    return this.parse(
-      propertiesString,
-      CommonSchemas.companyProperties,
-      {
-        defaultValue: {},
-        context: 'company properties parsing',
-        ...options,
-      }
-    );
+    return this.parse(propertiesString, CommonSchemas.companyProperties, {
+      defaultValue: {},
+      context: 'company properties parsing',
+      ...options,
+    });
   }
 
   /**
@@ -291,15 +299,11 @@ export class SafeJsonParser {
     embeddingString: string | null | undefined,
     options: JsonParseOptions = {}
   ): number[] {
-    return this.parse(
-      embeddingString,
-      CommonSchemas.numberArray,
-      {
-        defaultValue: [],
-        context: 'embedding vector parsing',
-        ...options,
-      }
-    );
+    return this.parse(embeddingString, CommonSchemas.numberArray, {
+      defaultValue: [],
+      context: 'embedding vector parsing',
+      ...options,
+    });
   }
 
   /**
@@ -309,15 +313,11 @@ export class SafeJsonParser {
     extractionString: string | null | undefined,
     options: JsonParseOptions = {}
   ): Record<string, unknown> {
-    return this.parse(
-      extractionString,
-      CommonSchemas.llmExtraction,
-      {
-        defaultValue: {},
-        context: 'LLM extraction parsing',
-        ...options,
-      }
-    );
+    return this.parse(extractionString, CommonSchemas.llmExtraction, {
+      defaultValue: {},
+      context: 'LLM extraction parsing',
+      ...options,
+    });
   }
 
   /**
@@ -391,11 +391,16 @@ export class SafeJsonParser {
 
 // Export convenient aliases
 export const parseJson = SafeJsonParser.parse.bind(SafeJsonParser);
-export const parseProperties = SafeJsonParser.parseProperties.bind(SafeJsonParser);
+export const parseProperties =
+  SafeJsonParser.parseProperties.bind(SafeJsonParser);
 export const parseMetadata = SafeJsonParser.parseMetadata.bind(SafeJsonParser);
-export const parseEmploymentProperties = SafeJsonParser.parseEmploymentProperties.bind(SafeJsonParser);
-export const parseCompanyProperties = SafeJsonParser.parseCompanyProperties.bind(SafeJsonParser);
-export const parseEmbedding = SafeJsonParser.parseEmbedding.bind(SafeJsonParser);
-export const parseLLMExtraction = SafeJsonParser.parseLLMExtraction.bind(SafeJsonParser);
+export const parseEmploymentProperties =
+  SafeJsonParser.parseEmploymentProperties.bind(SafeJsonParser);
+export const parseCompanyProperties =
+  SafeJsonParser.parseCompanyProperties.bind(SafeJsonParser);
+export const parseEmbedding =
+  SafeJsonParser.parseEmbedding.bind(SafeJsonParser);
+export const parseLLMExtraction =
+  SafeJsonParser.parseLLMExtraction.bind(SafeJsonParser);
 export const tryParseJson = SafeJsonParser.tryParse.bind(SafeJsonParser);
 export const parseJsonSecure = SafeJsonParser.parseSecure.bind(SafeJsonParser);

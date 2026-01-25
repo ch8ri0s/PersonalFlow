@@ -1,35 +1,36 @@
 /**
  * Mock implementation of fs for testing
  */
+import { vi } from 'vitest';
 
 // Mock file stats
 const mockStats = {
   size: 1024,
-  isFile: jest.fn(() => true),
-  isDirectory: jest.fn(() => false),
+  isFile: vi.fn(() => true),
+  isDirectory: vi.fn(() => false),
 };
 
 // Mock promises API
 const promises = {
-  stat: jest.fn(() => Promise.resolve(mockStats)),
-  readFile: jest.fn(() => Promise.resolve('')),
-  writeFile: jest.fn(() => Promise.resolve()),
-  mkdir: jest.fn(() => Promise.resolve()),
-  rmdir: jest.fn(() => Promise.resolve()),
-  unlink: jest.fn(() => Promise.resolve()),
-  access: jest.fn(() => Promise.resolve()),
+  stat: vi.fn(() => Promise.resolve(mockStats)),
+  readFile: vi.fn(() => Promise.resolve('')),
+  writeFile: vi.fn(() => Promise.resolve()),
+  mkdir: vi.fn(() => Promise.resolve()),
+  rmdir: vi.fn(() => Promise.resolve()),
+  unlink: vi.fn(() => Promise.resolve()),
+  access: vi.fn(() => Promise.resolve()),
 };
 
 // Main fs mock object
 const fs = {
   promises,
   // Mock sync API
-  stat: jest.fn((path, callback) => {
+  stat: vi.fn((path, callback) => {
     if (callback) {
       callback(null, mockStats);
     }
   }),
-  readFile: jest.fn((path, options, callback) => {
+  readFile: vi.fn((path, options, callback) => {
     if (typeof options === 'function') {
       callback = options;
       options = {};
@@ -38,7 +39,7 @@ const fs = {
       callback(null, '');
     }
   }),
-  writeFile: jest.fn((path, data, options, callback) => {
+  writeFile: vi.fn((path, data, options, callback) => {
     if (typeof options === 'function') {
       callback = options;
       options = {};
@@ -47,15 +48,15 @@ const fs = {
       callback(null);
     }
   }),
-  existsSync: jest.fn(() => true),
-  mkdirSync: jest.fn(),
-  mkdtempSync: jest.fn(() => '/tmp/test-dir'),
-  writeFileSync: jest.fn(),
-  readFileSync: jest.fn(() => ''),
-  unlinkSync: jest.fn(),
-  copyFileSync: jest.fn(),
-  readdirSync: jest.fn(() => []),
-  rmSync: jest.fn(),
+  existsSync: vi.fn(() => true),
+  mkdirSync: vi.fn(),
+  mkdtempSync: vi.fn(() => '/tmp/test-dir'),
+  writeFileSync: vi.fn(),
+  readFileSync: vi.fn(() => ''),
+  unlinkSync: vi.fn(),
+  copyFileSync: vi.fn(),
+  readdirSync: vi.fn(() => []),
+  rmSync: vi.fn(),
 };
 
-module.exports = fs;
+export default fs;

@@ -3,14 +3,21 @@
  * Provides comprehensive validation for all contact form fields
  */
 
-import { ContactFormData, ValidationResult, FieldErrors } from '../types/contactModal';
+import {
+  ContactFormData,
+  ValidationResult,
+  FieldErrors,
+} from '../types/contactModal';
 
 /**
  * Validate email format
  */
-export function validateEmail(email: string, options?: { allowPartial?: boolean }): boolean {
+export function validateEmail(
+  email: string,
+  options?: { allowPartial?: boolean }
+): boolean {
   if (!email) return false;
-  
+
   // Allow partial emails during typing if specified
   if (options?.allowPartial) {
     // Don't validate incomplete emails during typing
@@ -23,7 +30,7 @@ export function validateEmail(email: string, options?: { allowPartial?: boolean 
       return true;
     }
   }
-  
+
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
 }
@@ -31,24 +38,27 @@ export function validateEmail(email: string, options?: { allowPartial?: boolean 
 /**
  * Validate phone number format
  */
-export function validatePhone(phone: string): { isValid: boolean; formatted?: string } {
+export function validatePhone(phone: string): {
+  isValid: boolean;
+  formatted?: string;
+} {
   if (!phone) return { isValid: false };
-  
+
   // Remove all non-digit characters
   const digitsOnly = phone.replace(/\D/g, '');
-  
+
   // Check for valid length - must be at least 7 digits, but not less than 7
   // Also reject things like '123' or very short numbers
   const isValid = digitsOnly.length >= 7 && digitsOnly.length <= 15;
-  
+
   // Additional check - if it contains letters, it's invalid
   if (/[a-zA-Z]/.test(phone)) {
     return { isValid: false };
   }
-  
+
   return {
     isValid,
-    formatted: isValid ? phone.replace(/[^\d+]/g, '') : undefined
+    formatted: isValid ? phone.replace(/[^\d+]/g, '') : undefined,
   };
 }
 
@@ -57,7 +67,7 @@ export function validatePhone(phone: string): { isValid: boolean; formatted?: st
  */
 export function validateLinkedInUrl(url: string): boolean {
   if (!url) return false;
-  
+
   // Allow with or without protocol
   const linkedinRegex = /^(https?:\/\/)?(www\.)?linkedin\.com\/in\/[\w-]+\/?$/;
   return linkedinRegex.test(url);
@@ -73,97 +83,160 @@ export function validateRequiredFields(formData: Partial<ContactFormData>): {
 } {
   const errors: string[] = [];
   const sanitizedData: Partial<ContactFormData> = {};
-  
-  // Check and sanitize first name
-  const firstName = formData.firstName?.trim();
-  if (!firstName) {
-    errors.push('First name is required');
+
+  validateAndSanitizeName(formData, 'firstName', errors, sanitizedData);
+  validateAndSanitizeName(formData, 'lastName', errors, sanitizedData);
+  copyOptionalFields(formData, sanitizedData);
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    sanitizedData: errors.length === 0 ? sanitizedData : undefined,
+  };
+}
+
+/**
+ * Validate and sanitize a name field
+ */
+function validateAndSanitizeName(
+  formData: Partial<ContactFormData>,
+  fieldName: 'firstName' | 'lastName',
+  errors: string[],
+  sanitizedData: Partial<ContactFormData>
+): void {
+  const value = formData[fieldName]?.trim();
+  if (!value) {
+    const displayName = fieldName === 'firstName' ? 'First name' : 'Last name';
+    errors.push(`${displayName} is required`);
   } else {
-    sanitizedData.firstName = firstName;
+    sanitizedData[fieldName] = value;
   }
-  
-  // Check and sanitize last name
-  const lastName = formData.lastName?.trim();
-  if (!lastName) {
-    errors.push('Last name is required');
-  } else {
-    sanitizedData.lastName = lastName;
-  }
-  
-  // Copy other fields
+}
+
+/**
+ * Copy optional fields to sanitized data
+ */
+function copyOptionalFields(
+  formData: Partial<ContactFormData>,
+  sanitizedData: Partial<ContactFormData>
+): void {
   if (formData.emails) sanitizedData.emails = formData.emails;
   if (formData.phones) sanitizedData.phones = formData.phones;
   if (formData.company) sanitizedData.company = formData.company;
   if (formData.linkedinUrl) sanitizedData.linkedinUrl = formData.linkedinUrl;
   if (formData.notes) sanitizedData.notes = formData.notes;
-  
-  return {
-    isValid: errors.length === 0,
-    errors,
-    sanitizedData: errors.length === 0 ? sanitizedData : undefined
-  };
 }
 
 /**
  * Validate entire contact form
  */
-export function validateContactForm(formData: ContactFormData): ValidationResult {
+export function validateContactForm(
+  formData: ContactFormData
+): ValidationResult {
   const fieldErrors: FieldErrors = {};
   let errorCount = 0;
-  
-  // Validate required fields
+
+  errorCount += validateFormNames(formData, fieldErrors);
+  errorCount += validateFormEmails(formData, fieldErrors);
+  errorCount += validateFormPhones(formData, fieldErrors);
+  errorCount += validateFormLinkedInUrl(formData, fieldErrors);
+
+  return {
+    isValid: errorCount === 0,
+    fieldErrors,
+    errorCount,
+  };
+}
+
+/**
+ * Validate form name fields
+ */
+function validateFormNames(
+  formData: ContactFormData,
+  fieldErrors: FieldErrors
+): number {
+  let errorCount = 0;
+
   if (!formData.firstName?.trim()) {
     fieldErrors.firstName = ['First name is required'];
     errorCount++;
   }
-  
+
   if (!formData.lastName?.trim()) {
     fieldErrors.lastName = ['Last name is required'];
     errorCount++;
   }
-  
-  // Validate emails
-  if (formData.emails && formData.emails.length > 0) {
-    const emailErrors = formData.emails.map(email => {
-      if (!validateEmail(email.value)) {
-        errorCount++;
-        return ['Invalid email format'];
-      }
-      return null;
-    });
-    // Only add to fieldErrors if there are actual errors
-    if (emailErrors.some(err => err !== null)) {
-      fieldErrors.emails = emailErrors;
-    }
+
+  return errorCount;
+}
+
+/**
+ * Validate form email fields
+ */
+function validateFormEmails(
+  formData: ContactFormData,
+  fieldErrors: FieldErrors
+): number {
+  if (!formData.emails || formData.emails.length === 0) {
+    return 0;
   }
-  
-  // Validate phones
-  if (formData.phones && formData.phones.length > 0) {
-    const phoneErrors = formData.phones.map(phone => {
-      const validation = validatePhone(phone.value);
-      if (!validation.isValid) {
-        errorCount++;
-        return ['Invalid phone number'];
-      }
-      return null;
-    });
-    // Only add to fieldErrors if there are actual errors
-    if (phoneErrors.some(err => err !== null)) {
-      fieldErrors.phones = phoneErrors;
+
+  let errorCount = 0;
+  const emailErrors = formData.emails.map((email) => {
+    if (!validateEmail(email.value)) {
+      errorCount++;
+      return ['Invalid email format'];
     }
+    return null;
+  });
+
+  if (emailErrors.some((err) => err !== null)) {
+    fieldErrors.emails = emailErrors;
   }
-  
-  // Validate LinkedIn URL
+
+  return errorCount;
+}
+
+/**
+ * Validate form phone fields
+ */
+function validateFormPhones(
+  formData: ContactFormData,
+  fieldErrors: FieldErrors
+): number {
+  if (!formData.phones || formData.phones.length === 0) {
+    return 0;
+  }
+
+  let errorCount = 0;
+  const phoneErrors = formData.phones.map((phone) => {
+    const validation = validatePhone(phone.value);
+    if (!validation.isValid) {
+      errorCount++;
+      return ['Invalid phone number'];
+    }
+    return null;
+  });
+
+  if (phoneErrors.some((err) => err !== null)) {
+    fieldErrors.phones = phoneErrors;
+  }
+
+  return errorCount;
+}
+
+/**
+ * Validate form LinkedIn URL
+ */
+function validateFormLinkedInUrl(
+  formData: ContactFormData,
+  fieldErrors: FieldErrors
+): number {
   if (formData.linkedinUrl && !validateLinkedInUrl(formData.linkedinUrl)) {
     fieldErrors.linkedinUrl = ['Invalid LinkedIn URL format'];
-    errorCount++;
+    return 1;
   }
-  
-  return {
-    isValid: errorCount === 0,
-    fieldErrors,
-    errorCount
-  };
+  return 0;
 }
 
 /**
@@ -171,7 +244,7 @@ export function validateContactForm(formData: ContactFormData): ValidationResult
  */
 export function formatValidationErrors(errors: FieldErrors): string[] {
   const formatted: string[] = [];
-  
+
   Object.entries(errors).forEach(([field, error]) => {
     if (Array.isArray(error)) {
       // Handle array fields like emails/phones
@@ -184,14 +257,17 @@ export function formatValidationErrors(errors: FieldErrors): string[] {
       formatted.push(`${field}: ${error.join(', ')}`);
     }
   });
-  
+
   return formatted;
 }
 
 /**
  * Helper: Check if basic form fields have changed
  */
-function hasBasicFieldChanges(original: ContactFormData, current: ContactFormData): boolean {
+function hasBasicFieldChanges(
+  original: ContactFormData,
+  current: ContactFormData
+): boolean {
   if (original.firstName !== current.firstName) return true;
   if (original.lastName !== current.lastName) return true;
   if (original.company !== current.company) return true;
@@ -210,26 +286,28 @@ function arraysHaveDifferentLength<T>(arr1?: T[], arr2?: T[]): boolean {
 /**
  * Helper: Check if contact method arrays (emails/phones) have changed
  */
-function hasContactMethodChanges<T extends { value: string; isPrimary?: boolean }>(
-  original?: T[],
-  current?: T[]
-): boolean {
+function hasContactMethodChanges<
+  T extends { value: string; isPrimary?: boolean },
+>(original?: T[], current?: T[]): boolean {
   if (arraysHaveDifferentLength(original, current)) return true;
-  
+
   if (original) {
     for (let i = 0; i < original.length; i++) {
       if (original[i].value !== current?.[i]?.value) return true;
       if (original[i].isPrimary !== current?.[i]?.isPrimary) return true;
     }
   }
-  
+
   return false;
 }
 
 /**
  * Check if form has any changes
  */
-export function hasFormChanges(original: ContactFormData, current: ContactFormData): boolean {
+export function hasFormChanges(
+  original: ContactFormData,
+  current: ContactFormData
+): boolean {
   if (hasBasicFieldChanges(original, current)) return true;
   if (hasContactMethodChanges(original.emails, current.emails)) return true;
   if (hasContactMethodChanges(original.phones, current.phones)) return true;

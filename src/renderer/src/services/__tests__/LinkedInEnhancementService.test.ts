@@ -54,7 +54,10 @@ describe('LinkedInEnhancementService - Issue #4: API Pattern', () => {
       await LinkedInEnhancementService.saveCredentials(credentials);
 
       // Should use invoke pattern, not bracket notation
-      expect(mockInvoke).toHaveBeenCalledWith('linkedin:saveCredentials', credentials);
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'linkedin:saveCredentials',
+        credentials
+      );
     });
 
     it('should return true when credentials are saved successfully', async () => {
@@ -67,7 +70,8 @@ describe('LinkedInEnhancementService - Issue #4: API Pattern', () => {
         success: true,
       });
 
-      const result = await LinkedInEnhancementService.saveCredentials(credentials);
+      const result =
+        await LinkedInEnhancementService.saveCredentials(credentials);
 
       expect(result).toBe(true);
     });

@@ -1,6 +1,6 @@
 /**
  * PersonalFlow Intelligence Components
- * 
+ *
  * Comprehensive suite of AI-powered relationship intelligence components
  * that integrate with the backend intelligence services.
  */
@@ -31,7 +31,7 @@ export { default as NetworkHealthDashboard } from './NetworkHealthDashboard';
 
 2. CONTACT WORKFLOW INTEGRATION:
    - DeduplicationReviewPanel: Smart duplicate detection with merge recommendations
-   - Integrated with existing StreamlinedContactModal for seamless workflow
+   - Integrated with ContactModal for seamless workflow
 
 3. TAGGING & INTELLIGENCE:
    - TagRecommendationPanel: Contextual tag suggestions with confidence scoring

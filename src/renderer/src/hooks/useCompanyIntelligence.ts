@@ -30,7 +30,7 @@ interface CompanyAnalysis {
   growthTrend?: 'growing' | 'stable' | 'declining';
 }
 
-/* eslint-disable max-lines-per-function */
+ 
 export const useCompanyIntelligence = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [analyses] = useState<CompanyAnalysis[]>([]);

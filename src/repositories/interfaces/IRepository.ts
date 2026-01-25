@@ -3,7 +3,11 @@
  * Provides common CRUD operations for all repository implementations
  */
 
-export interface IRepository<T, TCreateData = Partial<T>, TUpdateData = Partial<T>> {
+export interface IRepository<
+  T,
+  TCreateData = Partial<T>,
+  TUpdateData = Partial<T>,
+> {
   /**
    * Create a new entity
    */
@@ -43,12 +47,15 @@ export interface IRepository<T, TCreateData = Partial<T>, TUpdateData = Partial<
   /**
    * Find entities by criteria
    */
-  findBy(criteria: Record<string, any>, options?: {
-    limit?: number;
-    offset?: number;
-    orderBy?: string;
-    orderDirection?: 'ASC' | 'DESC';
-  }): Promise<T[]>;
+  findBy(
+    criteria: Record<string, any>,
+    options?: {
+      limit?: number;
+      offset?: number;
+      orderBy?: string;
+      orderDirection?: 'ASC' | 'DESC';
+    }
+  ): Promise<T[]>;
 
   /**
    * Update entity by ID

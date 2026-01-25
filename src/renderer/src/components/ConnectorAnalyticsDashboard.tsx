@@ -1,3 +1,6 @@
+ 
+ 
+ 
 /**
  * Connector Analytics Dashboard
  * Displays performance metrics, health status, and usage statistics for all connectors
@@ -87,7 +90,9 @@ const MetricCard: FC<{
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className="text-2xl font-bold">{value}</p>
         {subtitle && (
-          <p className={`text-xs ${trend ? trendColors[trend] : 'text-muted-foreground'}`}>
+          <p
+            className={`text-xs ${trend ? trendColors[trend] : 'text-muted-foreground'}`}
+          >
             {subtitle}
           </p>
         )}
@@ -117,11 +122,14 @@ const ConnectorAnalyticsCard: FC<{
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="capitalize">{analytics.connectorName}</CardTitle>
+          <CardTitle className="capitalize">
+            {analytics.connectorName}
+          </CardTitle>
           <HealthBadge status={health.status} />
         </div>
         <CardDescription>
-          Last sync: {analytics.lastSync ? analytics.lastSync.toLocaleString() : 'Never'}
+          Last sync:{' '}
+          {analytics.lastSync ? analytics.lastSync.toLocaleString() : 'Never'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -131,21 +139,45 @@ const ConnectorAnalyticsCard: FC<{
             label="Total Syncs"
             value={analytics.totalSyncs}
             subtitle={`${analytics.successfulSyncs} successful`}
-            trend={analytics.errorRate === 0 ? 'up' : analytics.errorRate > 0.5 ? 'down' : 'neutral'}
+            trend={
+              analytics.errorRate === 0
+                ? 'up'
+                : analytics.errorRate > 0.5
+                  ? 'down'
+                  : 'neutral'
+            }
           />
           <MetricCard
             icon={TrendingUp}
             label="Success Rate"
             value={`${((1 - analytics.errorRate) * 100).toFixed(1)}%`}
             subtitle={`${analytics.failedSyncs} failed`}
-            trend={analytics.errorRate < 0.1 ? 'up' : analytics.errorRate > 0.5 ? 'down' : 'neutral'}
+            trend={
+              analytics.errorRate < 0.1
+                ? 'up'
+                : analytics.errorRate > 0.5
+                  ? 'down'
+                  : 'neutral'
+            }
           />
           <MetricCard
             icon={Clock}
             label="Avg Response"
             value={formatTime(analytics.avgResponseTime)}
-            subtitle={analytics.avgResponseTime < 1000 ? 'Fast' : analytics.avgResponseTime < 5000 ? 'Normal' : 'Slow'}
-            trend={analytics.avgResponseTime < 1000 ? 'up' : analytics.avgResponseTime > 5000 ? 'down' : 'neutral'}
+            subtitle={
+              analytics.avgResponseTime < 1000
+                ? 'Fast'
+                : analytics.avgResponseTime < 5000
+                  ? 'Normal'
+                  : 'Slow'
+            }
+            trend={
+              analytics.avgResponseTime < 1000
+                ? 'up'
+                : analytics.avgResponseTime > 5000
+                  ? 'down'
+                  : 'neutral'
+            }
           />
           <MetricCard
             icon={Database}
@@ -181,8 +213,12 @@ const ConnectorAnalyticsCard: FC<{
 };
 
 export const ConnectorAnalyticsDashboard: FC = () => {
-  const [analyticsMap, setAnalyticsMap] = useState<Map<string, ConnectorAnalytics>>(new Map());
-  const [healthMap, setHealthMap] = useState<Map<string, ConnectorHealth>>(new Map());
+  const [analyticsMap, setAnalyticsMap] = useState<
+    Map<string, ConnectorAnalytics>
+  >(new Map());
+  const [healthMap, setHealthMap] = useState<Map<string, ConnectorHealth>>(
+    new Map()
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
@@ -191,22 +227,52 @@ export const ConnectorAnalyticsDashboard: FC = () => {
       setIsLoading(true);
       logger.info('[Analytics Dashboard] Loading connector analytics...');
 
-      const analyticsResult = await window.electron.invoke('connector:get-all-analytics', {});
-      if (analyticsResult.success && analyticsResult.data) {
-        const map = new Map(Object.entries(analyticsResult.data) as [string, ConnectorAnalytics][]);
-        setAnalyticsMap(map);
-        logger.info('[Analytics Dashboard] Loaded analytics for connectors:', Array.from(map.keys()));
+      // Check if connector IPC bridge is available
+      // Note: Connector analytics is a planned feature - IPC handlers not yet implemented
+      const electronAPI = window.kg;
+      if (
+        !electronAPI ||
+        typeof (window as any).electron?.invoke !== 'function'
+      ) {
+        logger.warn(
+          '[Analytics Dashboard] Connector analytics IPC not available - feature pending implementation'
+        );
+        setIsLoading(false);
+        return;
       }
 
-      const healthResult = await window.electron.invoke('connector:get-all-health', {});
+      const analyticsResult = await (window as any).electron.invoke(
+        'connector:get-all-analytics',
+        {}
+      );
+      if (analyticsResult.success && analyticsResult.data) {
+        const map = new Map(
+          Object.entries(analyticsResult.data) as [string, ConnectorAnalytics][]
+        );
+        setAnalyticsMap(map);
+        logger.info(
+          '[Analytics Dashboard] Loaded analytics for connectors:',
+          Array.from(map.keys())
+        );
+      }
+
+      const healthResult = await (window as any).electron.invoke(
+        'connector:get-all-health',
+        {}
+      );
       if (healthResult.success && healthResult.data) {
-        const map = new Map(Object.entries(healthResult.data) as [string, ConnectorHealth][]);
+        const map = new Map(
+          Object.entries(healthResult.data) as [string, ConnectorHealth][]
+        );
         setHealthMap(map);
       }
 
       setLastRefresh(new Date());
     } catch (error) {
-      logger.error('[Analytics Dashboard] Failed to load analytics:', error as Error);
+      logger.error(
+        '[Analytics Dashboard] Failed to load analytics:',
+        error as Error
+      );
     } finally {
       setIsLoading(false);
     }
@@ -275,7 +341,9 @@ export const ConnectorAnalyticsDashboard: FC = () => {
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border hover:bg-accent"
             disabled={isLoading}
           >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
+            />
             Refresh
           </button>
           <p className="text-xs text-muted-foreground mt-1">

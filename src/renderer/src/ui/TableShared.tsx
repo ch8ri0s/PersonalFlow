@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import React from 'react';
 import {
   Search,
@@ -15,14 +16,11 @@ import { cn } from '../utils/cn';
 import { Button } from './shadcn/button';
 import { Input } from './shadcn/input';
 import { Alert, AlertDescription } from './Alert';
-import { Badge } from './Badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuLabel,
 } from './shadcn/dropdown-menu';
 
 // Shared interfaces
@@ -203,12 +201,12 @@ export const TableHeader: React.FC<TableHeaderProps> = ({
 }) => {
   const getSortIcon = (field: string) => {
     if (sortField !== field) {
-      return <ArrowUpDown className="ml-2 h-4 w-4" />;
+      return <ArrowUpDown className="ml-2 h-4 w-4" aria-hidden="true" />;
     }
     return sortDirection === 'asc' ? (
-      <ArrowUp className="ml-2 h-4 w-4" />
+      <ArrowUp className="ml-2 h-4 w-4" aria-hidden="true" />
     ) : (
-      <ArrowDown className="ml-2 h-4 w-4" />
+      <ArrowDown className="ml-2 h-4 w-4" aria-hidden="true" />
     );
   };
 
@@ -264,7 +262,10 @@ export const TableSearchBar: React.FC<TableSearchBarProps> = ({
     <div className="flex items-center justify-between">
       <div className="relative flex-grow max-w-md">
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Search className="h-4 w-4 text-muted-foreground" />
+          <Search
+            className="h-4 w-4 text-muted-foreground"
+            aria-hidden="true"
+          />
         </div>
         <Input
           type="text"
@@ -314,7 +315,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="text-xs">
                 {itemsPerPage} per page
-                <ChevronDown className="ml-1 h-3 w-3" />
+                <ChevronDown className="ml-1 h-3 w-3" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -325,7 +326,9 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                   className="text-xs"
                 >
                   {size} items
-                  {itemsPerPage === size && <Check className="h-3 w-3 ml-2" />}
+                  {itemsPerPage === size && (
+                    <Check className="h-3 w-3 ml-2" aria-hidden="true" />
+                  )}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -391,7 +394,10 @@ export const TableLoadingState: React.FC<TableLoadingStateProps> = ({
   message = 'Loading...',
 }) => (
   <div className="flex flex-col items-center justify-center py-12 space-y-4">
-    <Loader2 className="h-10 w-10 animate-spin text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
+    <Loader2
+      className="h-10 w-10 animate-spin text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]"
+      aria-hidden="true"
+    />
     <p className="text-[var(--color-gray-500)] text-sm">{message}</p>
   </div>
 );
@@ -406,7 +412,7 @@ export const TableErrorState: React.FC<TableErrorStateProps> = ({
       variant="destructive"
       className="mb-4 dark:bg-red-900/20 dark:text-red-200 dark:border-red-800"
     >
-      <AlertCircle className="h-4 w-4 mr-2" />
+      <AlertCircle className="h-4 w-4 mr-2" aria-hidden="true" />
       <AlertDescription>{error}</AlertDescription>
     </Alert>
     {onRetry && (
@@ -416,7 +422,7 @@ export const TableErrorState: React.FC<TableErrorStateProps> = ({
           variant="outline"
           className="border-border hover:bg-muted/50 text-muted-foreground"
         >
-          <Loader2 className="mr-2 h-4 w-4" />
+          <Loader2 className="mr-2 h-4 w-4" aria-hidden="true" />
           Retry
         </Button>
       </div>
@@ -460,7 +466,7 @@ export const FilterTag: React.FC<FilterTagProps> = ({ label, onRemove }) => (
       onClick={onRemove}
       className="ml-1 text-muted-foreground hover:text-foreground"
     >
-      <X className="h-3 w-3" />
+      <X className="h-3 w-3" aria-hidden="true" />
     </button>
   </span>
 );
@@ -510,7 +516,7 @@ export const TableFooter: React.FC<TableFooterProps> = ({
                       </span>
                     ) : (
                       <>
-                        <Plus className="h-3 w-3 mr-1" />
+                        <Plus className="h-3 w-3 mr-1" aria-hidden="true" />
                         <span>Add calculation</span>
                       </>
                     )}
@@ -524,7 +530,7 @@ export const TableFooter: React.FC<TableFooterProps> = ({
                       className="text-xs"
                     >
                       {columnCalculations[column.id] === option.id && (
-                        <Check className="h-3 w-3 mr-1" />
+                        <Check className="h-3 w-3 mr-1" aria-hidden="true" />
                       )}
                       {option.label}
                     </DropdownMenuItem>

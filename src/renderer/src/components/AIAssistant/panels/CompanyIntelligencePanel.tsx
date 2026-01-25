@@ -1,6 +1,6 @@
-/* eslint-disable max-lines-per-function, complexity */
+ 
 import React, { useState, useMemo } from 'react';
-import { useCompanyIntelligence } from '../../../hooks/useCompanyIntelligence';
+import { useCompanyIntelligence } from '../../../hooks';
 import CompanyIntelligencePanelHeader from '../../Company/CompanyIntelligencePanelHeader';
 import CompanyActionButtons from '../../Company/CompanyActionButtons';
 import CompanyFilters from '../../Company/CompanyFilters';
@@ -20,7 +20,7 @@ interface CompanyIntelligencePanelProps {
 const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   isOpen = true,
   onClose,
-  onWidthChange,
+  onWidthChange: _onWidthChange,
 }) => {
   const {
     companies,
@@ -43,8 +43,8 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   const [showBulkEnrichment, setShowBulkEnrichment] = useState(false);
   const [showSmartMerge, setShowSmartMerge] = useState(false);
   const [selectedDuplicate, setSelectedDuplicate] = useState<any>(null);
-  const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
-  const [panelWidth, setPanelWidth] = useState(384);
+  const [selectedCompanyIds] = useState<string[]>([]);
+  const [panelWidth] = useState(384);
   const [showExtractionDialog, setShowExtractionDialog] = useState(false);
 
   // Computed values
@@ -81,11 +81,6 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   }, [companies]);
 
   // Event handlers
-  const handleWidthChange = (width: number) => {
-    setPanelWidth(width);
-    onWidthChange?.(width);
-  };
-
   const handleMergeDuplicates = (duplicate: any) => {
     setSelectedDuplicate(duplicate);
     setShowSmartMerge(true);

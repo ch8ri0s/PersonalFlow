@@ -1,5 +1,5 @@
 import React from 'react';
-import { GraphNode, GraphEdge } from './index';
+import { GraphNode, GraphEdge } from './types';
 
 interface NodeDetailsPanelProps {
   node: GraphNode;
@@ -19,24 +19,26 @@ export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
   const getConnectionLabel = (edge: GraphEdge, connectedNode: GraphNode) => {
     // Set default label based on edge type
     let label = edge.type.replace(/_/g, ' ');
-    
+
     // Use edge label if available
     if (edge.label) {
       label = edge.label;
     }
-    
+
     // Add node label
     return `${label} ${connectedNode.label}`;
   };
-  
+
   return (
     <div className="node-details-panel">
       <div className="node-details-header">
         <div className={`node-type-indicator ${node.type}`}></div>
         <div className="node-title">{node.label}</div>
-        <button className="close-button" onClick={onClose}>×</button>
+        <button className="close-button" onClick={onClose}>
+          ×
+        </button>
       </div>
-      
+
       {/* Node properties (extracted from data object) */}
       {node.data && (
         <div className="node-properties">
@@ -48,7 +50,7 @@ export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
           ))}
         </div>
       )}
-      
+
       {/* Connections */}
       {connections.length > 0 && (
         <div className="connections-list">

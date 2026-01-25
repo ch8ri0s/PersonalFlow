@@ -21,12 +21,16 @@ export class PostHogService {
   private initialized: boolean = false;
 
   constructor(entityService: EntityService, settingsService: SettingsService) {
-    if (!entityService) throw new Error('EntityService is required for PostHogService');
-    if (!settingsService) throw new Error('SettingsService is required for PostHogService');
+    if (!entityService)
+      throw new Error('EntityService is required for PostHogService');
+    if (!settingsService)
+      throw new Error('SettingsService is required for PostHogService');
 
     this.entityService = entityService;
     this.settingsService = settingsService;
-    this.secureConfigService = new SecureConfigService((entityService as any).db);
+    this.secureConfigService = new SecureConfigService(
+      (entityService as any).db
+    );
     // DO NOT call initialize() here - must be called explicitly
   }
 
@@ -35,8 +39,13 @@ export class PostHogService {
       logger.warn('PostHogService already initialized');
       return;
     }
-    const apiKey = await this.secureConfigService.getOAuthCredential('posthog', 'api_key');
-    const host = await this.secureConfigService.getOAuthCredential('posthog', 'host') || 'https://app.posthog.com';
+    const apiKey = await this.secureConfigService.getOAuthCredential(
+      'posthog',
+      'api_key'
+    );
+    const host =
+      (await this.secureConfigService.getOAuthCredential('posthog', 'host')) ||
+      'https://app.posthog.com';
 
     if (apiKey) {
       try {
@@ -69,26 +78,36 @@ export class PostHogService {
       // Check for existing consent
       const consents = await this.entityService.queryEntities({
         type: 'Consent',
-        properties: { consent_type: 'posthog_analytics' }
+        properties: { consent_type: 'posthog_analytics' },
       });
 
-      if (!consents.success || !consents.data || consents.data.entities.length === 0) {
+      if (
+        !consents.success ||
+        !consents.data ||
+        consents.data.entities.length === 0
+      ) {
         // Create consent entity
         await this.entityService.createEntity('Consent', {
           consent_type: 'posthog_analytics',
           granted: true,
           purpose: 'Privacy-compliant analytics and product improvement',
-          data_categories: ['usage_analytics', 'feature_usage', 'performance_metrics'],
+          data_categories: [
+            'usage_analytics',
+            'feature_usage',
+            'performance_metrics',
+          ],
           granted_at: new Date(),
           revocable: true,
           integration_name: 'PostHog',
           auto_granted: true, // Auto-granted based on API key presence
           notice: 'PostHog analytics enabled for product improvement',
-          privacy_policy: 'https://posthog.com/privacy'
+          privacy_policy: 'https://posthog.com/privacy',
         });
         logger.info('Created PostHog analytics consent entity');
         this.loggingStartedAt = new Date();
-        logger.info(`PostHog logging started at: ${this.loggingStartedAt.toISOString()}`);
+        logger.info(
+          `PostHog logging started at: ${this.loggingStartedAt.toISOString()}`
+        );
       }
 
       this.consentChecked = true;
@@ -106,15 +125,19 @@ export class PostHogService {
     try {
       const consents = await this.entityService.queryEntities({
         type: 'Consent',
-        properties: { consent_type: 'posthog_analytics', granted: true }
+        properties: { consent_type: 'posthog_analytics', granted: true },
       });
 
-      if (consents.success && consents.data && consents.data.entities.length > 0) {
+      if (
+        consents.success &&
+        consents.data &&
+        consents.data.entities.length > 0
+      ) {
         for (const consent of consents.data.entities) {
           await this.entityService.updateEntity(consent.id, {
             granted: false,
             revoked_at: new Date(),
-            revoked_reason: 'User disabled PostHog analytics'
+            revoked_reason: 'User disabled PostHog analytics',
           });
         }
       }
@@ -140,10 +163,14 @@ export class PostHogService {
     try {
       const consents = await this.entityService.queryEntities({
         type: 'Consent',
-        properties: { consent_type: 'posthog_analytics', granted: true }
+        properties: { consent_type: 'posthog_analytics', granted: true },
       });
 
-      return !!(consents.success && consents.data && consents.data.entities.length > 0);
+      return !!(
+        consents.success &&
+        consents.data &&
+        consents.data.entities.length > 0
+      );
     } catch (error) {
       logger.error('Failed to check PostHog consent:', error as any);
       return false;
@@ -168,7 +195,9 @@ export class PostHogService {
     // Ensure logging timestamp is recorded
     if (!this.loggingStartedAt) {
       this.loggingStartedAt = new Date();
-      logger.info(`PostHog logging started at: ${this.loggingStartedAt.toISOString()}`);
+      logger.info(
+        `PostHog logging started at: ${this.loggingStartedAt.toISOString()}`
+      );
     }
 
     try {
@@ -178,8 +207,8 @@ export class PostHogService {
         properties: {
           entity_type: entityType,
           ...properties,
-          timestamp: new Date().toISOString()
-        }
+          timestamp: new Date().toISOString(),
+        },
       });
     } catch (error) {
       logger.error('PostHog tracking error', error as Error);
@@ -204,7 +233,9 @@ export class PostHogService {
     // Ensure logging timestamp is recorded
     if (!this.loggingStartedAt) {
       this.loggingStartedAt = new Date();
-      logger.info(`PostHog logging started at: ${this.loggingStartedAt.toISOString()}`);
+      logger.info(
+        `PostHog logging started at: ${this.loggingStartedAt.toISOString()}`
+      );
     }
 
     try {
@@ -214,8 +245,8 @@ export class PostHogService {
         properties: {
           relation_type: relationType,
           ...properties,
-          timestamp: new Date().toISOString()
-        }
+          timestamp: new Date().toISOString(),
+        },
       });
     } catch (error) {
       logger.error('PostHog tracking error', error as Error);
@@ -240,7 +271,9 @@ export class PostHogService {
     // Ensure logging timestamp is recorded
     if (!this.loggingStartedAt) {
       this.loggingStartedAt = new Date();
-      logger.info(`PostHog logging started at: ${this.loggingStartedAt.toISOString()}`);
+      logger.info(
+        `PostHog logging started at: ${this.loggingStartedAt.toISOString()}`
+      );
     }
 
     try {
@@ -251,8 +284,8 @@ export class PostHogService {
           search_type: searchType,
           result_count: resultCount,
           ...properties,
-          timestamp: new Date().toISOString()
-        }
+          timestamp: new Date().toISOString(),
+        },
       });
     } catch (error) {
       logger.error('PostHog tracking error', error as Error);
@@ -274,7 +307,9 @@ export class PostHogService {
     // Ensure logging timestamp is recorded
     if (!this.loggingStartedAt) {
       this.loggingStartedAt = new Date();
-      logger.info(`PostHog logging started at: ${this.loggingStartedAt.toISOString()}`);
+      logger.info(
+        `PostHog logging started at: ${this.loggingStartedAt.toISOString()}`
+      );
     }
 
     try {
@@ -284,8 +319,8 @@ export class PostHogService {
         properties: {
           $current_url: page,
           ...properties,
-          timestamp: new Date().toISOString()
-        }
+          timestamp: new Date().toISOString(),
+        },
       });
     } catch (error) {
       logger.error('PostHog page view tracking error', error as Error);
@@ -307,7 +342,9 @@ export class PostHogService {
     // Ensure logging timestamp is recorded
     if (!this.loggingStartedAt) {
       this.loggingStartedAt = new Date();
-      logger.info(`PostHog logging started at: ${this.loggingStartedAt.toISOString()}`);
+      logger.info(
+        `PostHog logging started at: ${this.loggingStartedAt.toISOString()}`
+      );
     }
 
     try {
@@ -316,8 +353,8 @@ export class PostHogService {
         event,
         properties: {
           ...properties,
-          timestamp: new Date().toISOString()
-        }
+          timestamp: new Date().toISOString(),
+        },
       });
     } catch (error) {
       logger.error('PostHog event tracking error', error as Error);
@@ -335,8 +372,8 @@ export class PostHogService {
           properties: {
             ...properties,
             kg_enabled: true,
-            app_version: process.env.npm_package_version
-          }
+            app_version: process.env.npm_package_version,
+          },
         });
       } catch (error) {
         logger.error('PostHog identify error', error as Error);

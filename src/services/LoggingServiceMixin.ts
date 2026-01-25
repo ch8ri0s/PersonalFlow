@@ -7,10 +7,7 @@
 
 import { RequestContext } from '../types/RequestContext';
 import { createRequestContext } from '../utils/requestContext';
-import {
-  structuredLogger,
-  PerformanceMetrics,
-} from '../utils/logging';
+import { structuredLogger, PerformanceMetrics } from '../utils/logging';
 import { ServiceResult } from '../types/services';
 
 /**
@@ -131,10 +128,15 @@ export class LoggingServiceMixin implements ILoggingService {
     const operationId = `${this.serviceName}.${operation}.${context.requestId}`;
 
     // Log operation start
-    this.logOperation('debug', `${this.serviceName}.${operation} started`, context, {
-      operation,
-      metadata: options?.metadata,
-    });
+    this.logOperation(
+      'debug',
+      `${this.serviceName}.${operation} started`,
+      context,
+      {
+        operation,
+        metadata: options?.metadata,
+      }
+    );
 
     // Start performance tracking
     structuredLogger.startPerformanceTracking(operationId);
@@ -188,7 +190,10 @@ export class LoggingServiceMixin implements ILoggingService {
    * Create default request context for operations without explicit context
    */
   createDefaultContext(operation: string, userId?: string): RequestContext {
-    return createRequestContext(`service:${this.serviceName}:${operation}`, userId);
+    return createRequestContext(
+      `service:${this.serviceName}:${operation}`,
+      userId
+    );
   }
 }
 
@@ -203,7 +208,9 @@ export function withLogging<T extends new (...args: any[]) => any>(Base: T) {
       super(...args);
       // Assumes first parameter or serviceName property exists
       const serviceName =
-        args[0] || (this as any).serviceName || Base.name.replace('Service', '');
+        args[0] ||
+        (this as any).serviceName ||
+        Base.name.replace('Service', '');
       this.loggingMixin = new LoggingServiceMixin(serviceName);
     }
 

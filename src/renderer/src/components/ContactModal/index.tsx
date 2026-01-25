@@ -29,6 +29,12 @@ export interface ContactModalProps {
   onSubmit: (data: any) => void;
   initialData?: any;
   initialStep?: number;
+  /** Optional variant for modal styling (legacy prop) */
+  variant?: 'form' | 'dialog';
+  /** Optional display mode (legacy prop) */
+  displayMode?: 'simple' | 'full';
+  /** Contact ID for update mode (legacy prop) */
+  contactId?: string;
 }
 
 export interface WorkflowStep {
@@ -63,7 +69,6 @@ const WORKFLOW_STEPS: WorkflowStep[] = [
   },
 ];
 
-/* eslint-disable max-lines-per-function, complexity, max-lines -- ContactModal requires comprehensive workflow management and validation */
 export const ContactModal: React.FC<ContactModalProps> = ({
   mode,
   open,
@@ -122,6 +127,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
     prevOpenRef.current = open;
     prevInitialDataRef.current = initialData;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- availableSteps is derived from mode which is already in deps
   }, [open, initialStep, initialData, availableSteps.length, mode]);
 
   const currentStep = availableSteps[currentStepIndex] || availableSteps[0];
@@ -151,12 +157,15 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             meetingIds: contactData.meetingIds || [],
           };
 
-          logger.debug('ContactModal handleNext: Extracted information step data', {
-            dataToSave,
-            emailsCount: (dataToSave.emails || []).length,
-            emails: dataToSave.emails,
-            contactDataEmails: contactData.emails,
-          });
+          logger.debug(
+            'ContactModal handleNext: Extracted information step data',
+            {
+              dataToSave,
+              emailsCount: (dataToSave.emails || []).length,
+              emails: dataToSave.emails,
+              contactDataEmails: contactData.emails,
+            }
+          );
         } else if (currentStep.id === 'deduplication') {
           // For deduplication, use existing workflow data or create from step state
           dataToSave = workflowData.deduplication || {
@@ -219,6 +228,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         setCurrentStepIndex((prev) => prev + 1);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleSubmit and workflowData.deduplication are stable/intentional omissions
     [currentStep, isLastStep, contactData]
   );
 
@@ -270,6 +280,24 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
   const handleSubmit = useCallback(
     async (finalData?: any) => {
+      // Validate that we're not submitting from the company step without collecting data
+      // This prevents the bug where footer button calls handleSubmit() directly on last step
+      if (
+        currentStep.id === 'company' &&
+        !finalData &&
+        !contactData.companyName
+      ) {
+        logger.error(
+          'ContactModal: Attempted to submit company step without data collection',
+          {
+            currentStepId: currentStep.id,
+            finalData,
+            contactDataCompanyName: contactData.companyName,
+          }
+        );
+        // This should never happen after the fix, but logging helps catch regressions
+      }
+
       // Ensure we have the information step data
       const informationData = workflowData.information || {
         firstName: contactData.firstName || contactData.first_name,
@@ -421,6 +449,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         setIsSubmitting(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- currentStep.id used for logging only, not reactive behavior
     [
       contactData,
       workflowData,
@@ -517,11 +546,11 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             </Button>
             <Button
               onClick={() => {
-                if (mode === 'update' || isLastStep) {
+                if (mode === 'update') {
                   handleSubmit();
                 } else {
-                  // Trigger current step's validation and data collection
-                  // For now, proceed without data - steps need to manage this
+                  // Always use handleNext() for create mode to ensure step data collection
+                  // handleNext() will call handleSubmit() when isLastStep === true
                   handleNext();
                 }
               }}
@@ -544,3 +573,21 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 };
 
 export default ContactModal;
+
+// Re-export types from types.ts
+export type {
+  ContactFormData,
+  ContactSubmissionData,
+  WorkflowOptions,
+  BackendContactData,
+  EmailEntry,
+  PhoneEntry,
+  BackendEmailEntry,
+  BackendPhoneEntry,
+  DuplicateCheckResult,
+  PossibleDuplicate,
+  WorkflowData,
+  InformationStepData,
+  DeduplicationStepData,
+  CompanyStepData,
+} from './types';

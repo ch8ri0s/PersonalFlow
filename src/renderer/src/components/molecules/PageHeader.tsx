@@ -51,7 +51,9 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           ) : null}
         </div>
         {actions ? (
-          <div className="flex shrink-0 items-center gap-[var(--spacing-3)]">{actions}</div>
+          <div className="flex shrink-0 items-center gap-[var(--spacing-3)]">
+            {actions}
+          </div>
         ) : null}
       </div>
 
@@ -66,4 +68,3 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 };
 
 export default PageHeader;
-

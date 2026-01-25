@@ -160,62 +160,8 @@ export class DuplicateDetectionService extends BaseService {
     existingContact: Entity
   ): ServiceResult<number> {
     try {
-      let totalScore = 0;
-      let factorsCount = 0;
-
-      // Email match (highest weight: 100 points if exact match)
-      if (csvData.email && existingContact.properties?.email) {
-        const csvEmail = normalizeEmail(csvData.email);
-        const existingEmail = normalizeEmail(existingContact.properties.email);
-        if (csvEmail === existingEmail) {
-          totalScore += 100;
-          factorsCount += 1;
-        }
-      }
-
-      // First name match (fuzzy, 0-100 points)
-      if (csvData.first_name && existingContact.properties?.first_name) {
-        const firstNameScore = fuzz.ratio(
-          csvData.first_name.toLowerCase(),
-          existingContact.properties.first_name.toLowerCase()
-        );
-        totalScore += firstNameScore;
-        factorsCount += 1;
-      }
-
-      // Last name match (fuzzy, 0-100 points)
-      if (csvData.last_name && existingContact.properties?.last_name) {
-        const lastNameScore = fuzz.ratio(
-          csvData.last_name.toLowerCase(),
-          existingContact.properties.last_name.toLowerCase()
-        );
-        totalScore += lastNameScore;
-        factorsCount += 1;
-      }
-
-      // Phone match (exact, 100 points)
-      if (csvData.phone && existingContact.properties?.phone) {
-        // Compare normalized phone numbers
-        const csvPhone = csvData.phone.replace(/\D/g, '');
-        const existingPhone = existingContact.properties.phone.replace(/\D/g, '');
-        if (csvPhone === existingPhone) {
-          totalScore += 100;
-          factorsCount += 1;
-        }
-      }
-
-      // Company match (fuzzy, 0-100 points, lower weight)
-      if (csvData.company && existingContact.properties?.company) {
-        const companyScore = fuzz.ratio(
-          csvData.company.toLowerCase(),
-          existingContact.properties.company.toLowerCase()
-        );
-        totalScore += companyScore * 0.5; // Half weight
-        factorsCount += 0.5;
-      }
-
-      // Calculate average confidence
-      const confidence = factorsCount > 0 ? totalScore / factorsCount : 0;
+      const scores = this.collectMatchScores(csvData, existingContact);
+      const confidence = this.calculateAverageScore(scores);
 
       return {
         success: true,
@@ -231,6 +177,140 @@ export class DuplicateDetectionService extends BaseService {
   }
 
   /**
+   * Collect all match scores
+   */
+  private collectMatchScores(
+    csvData: ContactImportData,
+    existingContact: Entity
+  ): Array<{ score: number; weight: number }> {
+    const scores: Array<{ score: number; weight: number }> = [];
+
+    this.addEmailScore(csvData, existingContact, scores);
+    this.addFirstNameScore(csvData, existingContact, scores);
+    this.addLastNameScore(csvData, existingContact, scores);
+    this.addPhoneScore(csvData, existingContact, scores);
+    this.addCompanyScore(csvData, existingContact, scores);
+
+    return scores;
+  }
+
+  /**
+   * Add email match score
+   */
+  private addEmailScore(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
+    if (!csvData.email || !existingContact.properties?.email) {
+      return;
+    }
+
+    const csvEmail = normalizeEmail(csvData.email);
+    const existingEmail = normalizeEmail(existingContact.properties.email);
+
+    if (csvEmail === existingEmail) {
+      scores.push({ score: 100, weight: 1 });
+    }
+  }
+
+  /**
+   * Add first name match score
+   */
+  private addFirstNameScore(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
+    if (!csvData.first_name || !existingContact.properties?.first_name) {
+      return;
+    }
+
+    const score = fuzz.ratio(
+      csvData.first_name.toLowerCase(),
+      existingContact.properties.first_name.toLowerCase()
+    );
+    scores.push({ score, weight: 1 });
+  }
+
+  /**
+   * Add last name match score
+   */
+  private addLastNameScore(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
+    if (!csvData.last_name || !existingContact.properties?.last_name) {
+      return;
+    }
+
+    const score = fuzz.ratio(
+      csvData.last_name.toLowerCase(),
+      existingContact.properties.last_name.toLowerCase()
+    );
+    scores.push({ score, weight: 1 });
+  }
+
+  /**
+   * Add phone match score
+   */
+  private addPhoneScore(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
+    if (!csvData.phone || !existingContact.properties?.phone) {
+      return;
+    }
+
+    const csvPhone = csvData.phone.replace(/\D/g, '');
+    const existingPhone = existingContact.properties.phone.replace(/\D/g, '');
+
+    if (csvPhone === existingPhone) {
+      scores.push({ score: 100, weight: 1 });
+    }
+  }
+
+  /**
+   * Add company match score
+   */
+  private addCompanyScore(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    scores: Array<{ score: number; weight: number }>
+  ): void {
+    if (!csvData.company || !existingContact.properties?.company) {
+      return;
+    }
+
+    const score = fuzz.ratio(
+      csvData.company.toLowerCase(),
+      existingContact.properties.company.toLowerCase()
+    );
+    scores.push({ score, weight: 0.5 }); // Half weight
+  }
+
+  /**
+   * Calculate weighted average score
+   */
+  private calculateAverageScore(
+    scores: Array<{ score: number; weight: number }>
+  ): number {
+    if (scores.length === 0) {
+      return 0;
+    }
+
+    const totalScore = scores.reduce(
+      (sum, item) => sum + item.score * item.weight,
+      0
+    );
+    const totalWeight = scores.reduce((sum, item) => sum + item.weight, 0);
+
+    return totalWeight > 0 ? totalScore / totalWeight : 0;
+  }
+
+  /**
    * Find best duplicate match for CSV row (T120)
    */
   async findBestMatch(
@@ -238,66 +318,14 @@ export class DuplicateDetectionService extends BaseService {
   ): Promise<ServiceResult<DuplicateMatch | null>> {
     return safeExecute(
       async () => {
-        const candidates: Array<{ entity: Entity; confidence: number }> = [];
+        const candidates = await this.collectMatchCandidates(csvData);
 
-        // 1. Try email match first (highest confidence)
-        if (csvData.email) {
-          const emailMatches = await this.findByEmail(csvData.email);
-          if (emailMatches.success && emailMatches.data) {
-            for (const entity of emailMatches.data) {
-              const confidenceResult = this.calculateConfidence(csvData, entity);
-              if (confidenceResult.success && confidenceResult.data) {
-                candidates.push({
-                  entity,
-                  confidence: confidenceResult.data,
-                });
-              }
-            }
-          }
-        }
-
-        // 2. Try name match if no email matches
-        if (candidates.length === 0 && (csvData.first_name || csvData.last_name)) {
-          const nameMatches = await this.findByName(
-            csvData.first_name,
-            csvData.last_name || undefined,
-            60 // Lower threshold for broader search
-          );
-          if (nameMatches.success && nameMatches.data) {
-            for (const match of nameMatches.data) {
-              const confidenceResult = this.calculateConfidence(
-                csvData,
-                match.entity
-              );
-              if (confidenceResult.success && confidenceResult.data) {
-                candidates.push({
-                  entity: match.entity,
-                  confidence: confidenceResult.data,
-                });
-              }
-            }
-          }
-        }
-
-        // 3. Find best match (highest confidence)
         if (candidates.length === 0) {
           return null;
         }
 
-        candidates.sort((a, b) => b.confidence - a.confidence);
-        const bestMatch = candidates[0];
-
-        const duplicateMatch: DuplicateMatch = {
-          existing_contact_id: bestMatch.entity.id,
-          confidence: bestMatch.confidence,
-          match_type:
-            csvData.email && csvData.email === bestMatch.entity.properties?.email
-              ? 'email_exact'
-              : 'name_fuzzy',
-          existing_data: bestMatch.entity.properties || {},
-        };
-
-        return duplicateMatch;
+        const bestMatch = this.selectBestCandidate(candidates);
+        return this.createDuplicateMatch(csvData, bestMatch);
       },
       {
         service: this.serviceName,
@@ -305,6 +333,109 @@ export class DuplicateDetectionService extends BaseService {
         context: 'findBestMatch',
       }
     );
+  }
+
+  /**
+   * Collect all match candidates from email and name searches
+   */
+  private async collectMatchCandidates(
+    csvData: ContactImportData
+  ): Promise<Array<{ entity: Entity; confidence: number }>> {
+    const candidates: Array<{ entity: Entity; confidence: number }> = [];
+
+    await this.addEmailMatchCandidates(csvData, candidates);
+
+    if (candidates.length === 0) {
+      await this.addNameMatchCandidates(csvData, candidates);
+    }
+
+    return candidates;
+  }
+
+  /**
+   * Add candidates from email matching
+   */
+  private async addEmailMatchCandidates(
+    csvData: ContactImportData,
+    candidates: Array<{ entity: Entity; confidence: number }>
+  ): Promise<void> {
+    if (!csvData.email) {
+      return;
+    }
+
+    const emailMatches = await this.findByEmail(csvData.email);
+    if (!emailMatches.success || !emailMatches.data) {
+      return;
+    }
+
+    for (const entity of emailMatches.data) {
+      const confidenceResult = this.calculateConfidence(csvData, entity);
+      if (confidenceResult.success && confidenceResult.data) {
+        candidates.push({
+          entity,
+          confidence: confidenceResult.data,
+        });
+      }
+    }
+  }
+
+  /**
+   * Add candidates from name matching
+   */
+  private async addNameMatchCandidates(
+    csvData: ContactImportData,
+    candidates: Array<{ entity: Entity; confidence: number }>
+  ): Promise<void> {
+    if (!csvData.first_name && !csvData.last_name) {
+      return;
+    }
+
+    const nameMatches = await this.findByName(
+      csvData.first_name,
+      csvData.last_name || undefined,
+      60 // Lower threshold for broader search
+    );
+
+    if (!nameMatches.success || !nameMatches.data) {
+      return;
+    }
+
+    for (const match of nameMatches.data) {
+      const confidenceResult = this.calculateConfidence(csvData, match.entity);
+      if (confidenceResult.success && confidenceResult.data) {
+        candidates.push({
+          entity: match.entity,
+          confidence: confidenceResult.data,
+        });
+      }
+    }
+  }
+
+  /**
+   * Select best candidate (highest confidence)
+   */
+  private selectBestCandidate(
+    candidates: Array<{ entity: Entity; confidence: number }>
+  ): { entity: Entity; confidence: number } {
+    candidates.sort((a, b) => b.confidence - a.confidence);
+    return candidates[0];
+  }
+
+  /**
+   * Create duplicate match result
+   */
+  private createDuplicateMatch(
+    csvData: ContactImportData,
+    bestMatch: { entity: Entity; confidence: number }
+  ): DuplicateMatch {
+    const isEmailMatch = csvData.email === bestMatch.entity.properties?.email;
+
+    return {
+      existing_contact_id: bestMatch.entity.id,
+      confidence: bestMatch.confidence,
+      match_type: isEmailMatch ? 'email_exact' : 'name_fuzzy',
+      existing_data: bestMatch.entity.properties || {},
+    };
   }
 
   /**
@@ -316,35 +447,77 @@ export class DuplicateDetectionService extends BaseService {
   ): string[] {
     const matchedFields: string[] = [];
 
-    if (
-      csvData.email &&
-      normalizeEmail(csvData.email) ===
-        normalizeEmail(existingContact.properties?.email)
-    ) {
+    this.checkEmailMatch(csvData, existingContact, matchedFields);
+    this.checkFirstNameMatch(csvData, existingContact, matchedFields);
+    this.checkLastNameMatch(csvData, existingContact, matchedFields);
+    this.checkPhoneMatch(csvData, existingContact, matchedFields);
+
+    return matchedFields;
+  }
+
+  /**
+   * Check if email matches
+   */
+  private checkEmailMatch(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    matchedFields: string[]
+  ): void {
+    if (!csvData.email || !existingContact.properties?.email) {
+      return;
+    }
+
+    const csvEmail = normalizeEmail(csvData.email);
+    const existingEmail = normalizeEmail(existingContact.properties.email);
+
+    if (csvEmail === existingEmail) {
       matchedFields.push('email');
     }
+  }
 
-    if (
-      csvData.first_name &&
-      csvData.first_name.toLowerCase() ===
-        existingContact.properties?.first_name?.toLowerCase()
-    ) {
+  /**
+   * Check if first name matches
+   */
+  private checkFirstNameMatch(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    matchedFields: string[]
+  ): void {
+    const csvName = csvData.first_name?.toLowerCase();
+    const existingName = existingContact.properties?.first_name?.toLowerCase();
+
+    if (csvName && existingName && csvName === existingName) {
       matchedFields.push('first_name');
     }
+  }
 
-    if (
-      csvData.last_name &&
-      csvData.last_name.toLowerCase() ===
-        existingContact.properties?.last_name?.toLowerCase()
-    ) {
+  /**
+   * Check if last name matches
+   */
+  private checkLastNameMatch(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    matchedFields: string[]
+  ): void {
+    const csvName = csvData.last_name?.toLowerCase();
+    const existingName = existingContact.properties?.last_name?.toLowerCase();
+
+    if (csvName && existingName && csvName === existingName) {
       matchedFields.push('last_name');
     }
+  }
 
+  /**
+   * Check if phone matches
+   */
+  private checkPhoneMatch(
+    csvData: ContactImportData,
+    existingContact: Entity,
+    matchedFields: string[]
+  ): void {
     if (csvData.phone && csvData.phone === existingContact.properties?.phone) {
       matchedFields.push('phone');
     }
-
-    return matchedFields;
   }
 
   /**
@@ -358,28 +531,7 @@ export class DuplicateDetectionService extends BaseService {
         const results: DuplicateDetectionResult[] = [];
 
         for (let i = 0; i < rows.length; i++) {
-          const row = rows[i];
-          const matchResult = await this.findBestMatch(row);
-
-          // Convert ContactImportData to Record<string, string>
-          const csvDataRecord: Record<string, string> = {};
-          if (row.first_name) csvDataRecord.first_name = row.first_name;
-          if (row.last_name) csvDataRecord.last_name = row.last_name || '';
-          if (row.email) csvDataRecord.email = row.email || '';
-          if (row.phone) csvDataRecord.phone = row.phone || '';
-          if (row.company) csvDataRecord.company = row.company || '';
-          if (row.job_title) csvDataRecord.job_title = row.job_title || '';
-          if (row.notes) csvDataRecord.notes = row.notes || '';
-
-          const result: DuplicateDetectionResult = {
-            csv_row_number: i + 1,
-            csv_data: csvDataRecord,
-            matches: matchResult.success && matchResult.data ? [matchResult.data] : [],
-            recommended_action: this.getRecommendedAction(
-              matchResult.success && matchResult.data ? matchResult.data : null
-            ),
-          };
-
+          const result = await this.detectRowDuplicate(rows[i], i + 1);
           results.push(result);
         }
 
@@ -391,6 +543,55 @@ export class DuplicateDetectionService extends BaseService {
         context: 'batchDetectDuplicates',
       }
     );
+  }
+
+  /**
+   * Detect duplicate for a single row
+   */
+  private async detectRowDuplicate(
+    row: ContactImportData,
+    rowNumber: number
+  ): Promise<DuplicateDetectionResult> {
+    const matchResult = await this.findBestMatch(row);
+    const csvDataRecord = this.convertToRecord(row);
+    const match =
+      matchResult.success && matchResult.data ? matchResult.data : null;
+
+    return {
+      csv_row_number: rowNumber,
+      csv_data: csvDataRecord,
+      matches: match ? [match] : [],
+      recommended_action: this.getRecommendedAction(match),
+    };
+  }
+
+  /**
+   * Convert ContactImportData to Record<string, string>
+   */
+  private convertToRecord(row: ContactImportData): Record<string, string> {
+    const fieldMappings: Array<{
+      key: Exclude<keyof ContactImportData, 'tags'>;
+      field: string;
+    }> = [
+      { key: 'first_name', field: 'first_name' },
+      { key: 'last_name', field: 'last_name' },
+      { key: 'email', field: 'email' },
+      { key: 'phone', field: 'phone' },
+      { key: 'company', field: 'company' },
+      { key: 'job_title', field: 'job_title' },
+      { key: 'notes', field: 'notes' },
+    ];
+
+    const record: Record<string, string> = {};
+
+    for (const { key, field } of fieldMappings) {
+      const value = row[key];
+      if (value) {
+        record[field] = value;
+      }
+    }
+
+    return record;
   }
 
   /**

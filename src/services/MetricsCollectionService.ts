@@ -5,7 +5,7 @@
  * Tracks counters, histograms, gauges, and summaries with labels.
  */
 
-/* eslint-disable max-lines, security/detect-object-injection */
+/* eslint-disable max-lines */
 
 import { BaseService } from './BaseService';
 import { ServiceResult } from '../types/services';
@@ -73,7 +73,11 @@ export interface SummaryMetric {
 /**
  * Union type for all metrics
  */
-export type Metric = CounterMetric | HistogramMetric | GaugeMetric | SummaryMetric;
+export type Metric =
+  | CounterMetric
+  | HistogramMetric
+  | GaugeMetric
+  | SummaryMetric;
 
 /**
  * Metric registry entry
@@ -129,9 +133,11 @@ export class MetricsCollectionService extends BaseService {
     this.registerCounter('kg_entity_deleted_total', 'Total entities deleted', [
       'type',
     ]);
-    this.registerCounter('kg_relation_created_total', 'Total relations created', [
-      'type',
-    ]);
+    this.registerCounter(
+      'kg_relation_created_total',
+      'Total relations created',
+      ['type']
+    );
 
     this.registerHistogram(
       'kg_operation_duration_ms',
@@ -171,7 +177,10 @@ export class MetricsCollectionService extends BaseService {
     this.registerHistogram('db_query_duration_ms', 'Database query duration', [
       'operation',
     ]);
-    this.registerGauge('db_connection_pool_size', 'Database connection pool size');
+    this.registerGauge(
+      'db_connection_pool_size',
+      'Database connection pool size'
+    );
 
     // Error metrics
     this.registerCounter('errors_total', 'Total errors', [
@@ -180,10 +189,14 @@ export class MetricsCollectionService extends BaseService {
     ]);
 
     // AI metrics
-    this.registerCounter('ai_inference_total', 'Total AI inferences', ['model']);
-    this.registerHistogram('ai_inference_duration_ms', 'AI inference duration', [
+    this.registerCounter('ai_inference_total', 'Total AI inferences', [
       'model',
     ]);
+    this.registerHistogram(
+      'ai_inference_duration_ms',
+      'AI inference duration',
+      ['model']
+    );
   }
 
   /**

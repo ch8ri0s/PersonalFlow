@@ -10,9 +10,9 @@ import {
   Badge,
 } from '../../../ui';
 import { IntegrationsPanelProps, IntegrationService } from '../types';
-import { useTranslation } from '../../../hooks/useTranslation';
+import { useTranslation } from '../../../hooks';
 
-/* eslint-disable max-lines-per-function, complexity, sonarjs/cognitive-complexity */
+ 
 const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
@@ -99,19 +99,21 @@ const IntegrationCard: FC<{
       <div className="flex items-center gap-2">
         {status.connected ? (
           <>
-            {process.env.NODE_ENV === 'development' && id === 'macContacts' && onViewContacts && (
-              <Button
-                onClick={() => onViewContacts(id)}
-                variant="ghost"
-                size="sm"
-                disabled={isLoading}
-                className="text-muted-foreground hover:text-foreground"
-                aria-label={`View ${name} contacts (Debug)`}
-                data-testid={`${id}-view-contacts-button`}
-              >
-                {tCompanies('viewContacts')}
-              </Button>
-            )}
+            {process.env.NODE_ENV === 'development' &&
+              id === 'macContacts' &&
+              onViewContacts && (
+                <Button
+                  onClick={() => onViewContacts(id)}
+                  variant="ghost"
+                  size="sm"
+                  disabled={isLoading}
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label={`View ${name} contacts (Debug)`}
+                  data-testid={`${id}-view-contacts-button`}
+                >
+                  {tCompanies('viewContacts')}
+                </Button>
+              )}
             <Button
               onClick={() => onRefresh(id)}
               variant="ghost"
@@ -200,7 +202,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
-        tCompanies('failedToDisconnect', { service: service?.name || 'service' })
+        tCompanies('failedToDisconnect', {
+          service: service?.name || 'service',
+        })
       );
     }
   };
@@ -211,7 +215,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'success',
-        tCompanies('connectionRefreshed', { service: service?.name || 'Service' })
+        tCompanies('connectionRefreshed', {
+          service: service?.name || 'Service',
+        })
       );
     } catch {
       const service = services.find((s) => s.id === serviceId);
@@ -235,7 +241,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       } else {
         throw new Error(result.error || 'Failed to view contacts');
       }
-    } catch (_error) {
+    } catch {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
@@ -247,7 +253,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   return (
     <Card data-testid="integrations-panel">
       <CardHeader>
-        <CardTitle className="text-foreground">{tCompanies('connectedServices')}</CardTitle>
+        <CardTitle className="text-foreground">
+          {tCompanies('connectedServices')}
+        </CardTitle>
         <CardDescription>{tCompanies('manageIntegrations')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

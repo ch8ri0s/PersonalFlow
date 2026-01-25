@@ -1,4 +1,4 @@
-/* eslint-disable max-lines-per-function */
+ 
 /* Notes list component with comprehensive note rendering */
 
 import React from 'react';
@@ -61,8 +61,14 @@ export const NotesList: React.FC<NotesListProps> = ({
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
-        <div className="text-sm text-muted-foreground">{t('common.loading')}</div>
+      <div
+        className="flex items-center justify-center py-8"
+        role="status"
+        aria-live="polite"
+      >
+        <div className="text-sm text-muted-foreground">
+          {t('common.loading')}
+        </div>
       </div>
     );
   }
@@ -70,14 +76,23 @@ export const NotesList: React.FC<NotesListProps> = ({
   if (notes.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
-        <FileText className="h-12 w-12 text-muted-foreground/50 mb-3" aria-hidden="true" />
-        <p className="text-sm text-muted-foreground mb-2">{t('companies.notes.noNotes')}</p>
+        <FileText
+          className="h-12 w-12 text-muted-foreground/50 mb-3"
+          aria-hidden="true"
+        />
+        <p className="text-sm text-muted-foreground mb-2">
+          {t('companies.notes.noNotes')}
+        </p>
         <p className="text-xs text-muted-foreground mb-4">
           {t('companies.notes.addFirstNote')}
         </p>
         {onAddNote && (
-          <Button variant="outline" size="sm" onClick={onAddNote}
-aria-label="Add your first note">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onAddNote}
+            aria-label="Add your first note"
+          >
             <FileText className="mr-2 h-4 w-4" aria-hidden="true" />
             {t('companies.addNote')}
           </Button>
@@ -98,7 +113,9 @@ aria-label="Add your first note">
           <div className="flex items-start justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Calendar className="h-3 w-3" aria-hidden="true" />
-              <time dateTime={note.createdAt}>{formatDate(note.createdAt)}</time>
+              <time dateTime={note.createdAt}>
+                {formatDate(note.createdAt)}
+              </time>
               {note.updatedAt && note.updatedAt !== note.createdAt && (
                 <Badge variant="secondary" className="text-xs">
                   Edited
@@ -117,7 +134,9 @@ aria-label="Add your first note">
           </div>
 
           {/* Note Content */}
-          <div className="text-sm whitespace-pre-wrap break-words">{note.content}</div>
+          <div className="text-sm whitespace-pre-wrap break-words">
+            {note.content}
+          </div>
 
           {/* Note Footer */}
           {note.source && (

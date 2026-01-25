@@ -2,7 +2,7 @@
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
-
+import { logger } from '../../utils/logger';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
 
@@ -196,11 +196,49 @@ export class SettingsService extends BaseService {
         );
 
         // Extract entities from EntityQueryResult structure
-        const entities = existingResult.data?.entities || existingResult.data || [];
+        const entities =
+          existingResult.data?.entities || existingResult.data || [];
 
         if (entities.length > 0) {
           // Update existing setting
           const existing = entities[0];
+
+          // Defensive check: detect corrupted properties (numeric keys from string spread)
+          // Valid Setting properties should have semantic keys like 'key', 'value', etc.
+          // Corrupted data has sequential numeric keys like '0', '1', '2', etc.
+          const propertyKeys = Object.keys(existing.properties || {});
+          const hasNumericKeys =
+            propertyKeys.length > 10 &&
+            propertyKeys.slice(0, 5).every((k) => /^\d+$/.test(k));
+
+          if (hasNumericKeys) {
+            logger.warn(
+              `Detected corrupted Setting entity, recreating: ${key}`,
+              {
+                entityId: existing.id,
+                propertyKeysCount: propertyKeys.length,
+              }
+            );
+            // Delete corrupted entity and create fresh
+            await this.entityService.deleteEntity(existing.id, user_id);
+            const createResult = await this.entityService.createEntity({
+              type: 'Setting',
+              name: key,
+              data: {
+                key,
+                value,
+                category: category || 'general',
+                description,
+                user_id,
+                is_sensitive,
+                created_at: new Date().toISOString(),
+                last_modified: new Date().toISOString(),
+              },
+              userId: user_id,
+            });
+            return createResult.data as SettingEntity;
+          }
+
           const updateResult = await this.entityService.updateEntity({
             id: existing.id,
             data: {
@@ -302,7 +340,6 @@ export class SettingsService extends BaseService {
             continue;
           }
 
-          // eslint-disable-next-line security/detect-object-injection -- key is from database query, not user input
           settings[key] = setting.properties.value;
         }
 
@@ -339,7 +376,6 @@ export class SettingsService extends BaseService {
               });
 
               if (result.success) {
-                // eslint-disable-next-line security/detect-object-injection -- key is from function parameter, validated by caller
                 results[key] = value;
               } else {
                 // Transaction will automatically rollback on error
@@ -361,7 +397,6 @@ export class SettingsService extends BaseService {
           });
 
           if (result.success) {
-            // eslint-disable-next-line security/detect-object-injection -- key is from function parameter, validated by caller
             results[key] = value;
           } else {
             throw new Error(`Failed to update setting ${key}: ${result.error}`);
@@ -400,10 +435,7 @@ export class SettingsService extends BaseService {
 
         const deleteEntities = this.extractEntities(searchResult);
         if (searchResult.success && deleteEntities.length > 0) {
-          await this.entityService.deleteEntity(
-            deleteEntities[0].id,
-            userId
-          );
+          await this.entityService.deleteEntity(deleteEntities[0].id, userId);
         }
       },
       {
@@ -411,6 +443,63 @@ export class SettingsService extends BaseService {
         operation: 'deleteSetting',
       }
     );
+  }
+
+  /**
+   * Parse properties from an entity, handling corrupted data gracefully
+   * @private
+   */
+  private parseEntityProperties(
+    properties: unknown,
+    category: string,
+    user_id: string
+  ): Record<string, unknown> {
+    if (!properties) {
+      return {};
+    }
+
+    // If properties is a string, parse it
+    if (typeof properties === 'string') {
+      try {
+        return JSON.parse(properties);
+      } catch {
+        return {};
+      }
+    }
+
+    if (typeof properties !== 'object' || Array.isArray(properties)) {
+      return {};
+    }
+
+    // Check for corrupted indexed-character objects (e.g., {"0":"{","1":"\""})
+    const keys = Object.keys(properties);
+    const isCorrupted = keys.length > 0 && keys.every((k) => /^\d+$/.test(k));
+
+    if (isCorrupted) {
+      return { category, user_id };
+    }
+
+    return properties as Record<string, unknown>;
+  }
+
+  /**
+   * Extract nested preferences from properties object
+   * @private
+   */
+  private extractNestedPreferences(
+    props: Record<string, unknown>
+  ): Record<string, unknown> {
+    const { preferences } = props;
+
+    if (
+      !preferences ||
+      typeof preferences !== 'object' ||
+      Array.isArray(preferences)
+    ) {
+      return {};
+    }
+
+    return preferences as Record<string, unknown>;
   }
 
   /**
@@ -441,47 +530,89 @@ export class SettingsService extends BaseService {
         );
 
         const existingEntities = this.extractEntities(existingResult);
+
         if (existingEntities.length > 0) {
-          // Update existing preferences
-          const existing = existingEntities[0];
-          const updateResult = await this.entityService.updateEntity({
-            id: existing.id,
-            data: {
-              ...existing.properties,
-              preferences: {
-                ...existing.properties.preferences,
-                ...preferences,
-              },
-              last_modified: new Date().toISOString(),
-            },
-            userId: user_id,
-          });
-
-          return updateResult.data as PreferenceEntity;
-        } else {
-          // Create new preferences
-          const createResult = await this.entityService.createEntity({
-            type: 'Preference',
-            name: `${user_id} preferences: ${category}`,
-            data: {
-              user_id,
-              category,
-              preferences,
-              description,
-              last_modified: new Date().toISOString(),
-              sync_across_devices: true,
-            },
-            userId: user_id,
-          });
-
-          return createResult.data as PreferenceEntity;
+          return this.updateExistingPreferences(
+            existingEntities[0],
+            category,
+            user_id,
+            preferences
+          );
         }
+
+        return this.createNewPreferences(
+          category,
+          user_id,
+          preferences,
+          description
+        );
       },
       {
         service: this.serviceName,
         operation: 'setPreferences',
       }
     );
+  }
+
+  /**
+   * Update existing preferences entity
+   * @private
+   */
+  private async updateExistingPreferences(
+    existing: Entity,
+    category: string,
+    user_id: string,
+    preferences: Record<string, unknown>
+  ): Promise<PreferenceEntity> {
+    const existingProps = this.parseEntityProperties(
+      existing.properties,
+      category,
+      user_id
+    );
+    const existingPrefs = this.extractNestedPreferences(existingProps);
+
+    const updateResult = await this.entityService.updateEntity({
+      id: existing.id,
+      data: {
+        category,
+        user_id,
+        preferences: {
+          ...existingPrefs,
+          ...preferences,
+        },
+        last_modified: new Date().toISOString(),
+      },
+      userId: user_id,
+    });
+
+    return updateResult.data as PreferenceEntity;
+  }
+
+  /**
+   * Create new preferences entity
+   * @private
+   */
+  private async createNewPreferences(
+    category: string,
+    user_id: string,
+    preferences: Record<string, unknown>,
+    description?: string
+  ): Promise<PreferenceEntity> {
+    const createResult = await this.entityService.createEntity({
+      type: 'Preference',
+      name: `${user_id} preferences: ${category}`,
+      data: {
+        user_id,
+        category,
+        preferences,
+        description,
+        last_modified: new Date().toISOString(),
+        sync_across_devices: true,
+      },
+      userId: user_id,
+    });
+
+    return createResult.data as PreferenceEntity;
   }
 
   /**
@@ -846,7 +977,7 @@ export class SettingsService extends BaseService {
 
   // Private helper methods
 
-  // eslint-disable-next-line max-lines-per-function -- Default settings initialization requires comprehensive configuration
+   
   private async initializeDefaultSettings(): Promise<void> {
     const defaultSettings = [
       {

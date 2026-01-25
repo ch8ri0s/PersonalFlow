@@ -1,9 +1,8 @@
 import { useState, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
-import type { 
-  UseContactModalStateReturn, 
+import type {
+  UseContactModalStateReturn,
   ContactModalStates,
-  ModalState 
 } from '../types/contactIntelligenceTypes';
 
 /**
@@ -15,7 +14,7 @@ export const useContactModalState = (): UseContactModalStateReturn => {
     standardContactModal: { isOpen: false, data: null },
     enhancementResultModal: { isOpen: false, data: null },
     gmailDetailModal: { isOpen: false, data: null },
-    duplicatePreviewModal: { isOpen: false, data: null }
+    duplicatePreviewModal: { isOpen: false, data: null },
   });
 
   /**
@@ -34,45 +33,51 @@ export const useContactModalState = (): UseContactModalStateReturn => {
   /**
    * Open a specific modal with optional data
    */
-  const openModal = useCallback((modalName: keyof ContactModalStates, data?: any) => {
-    setModalStates(prev => ({
-      ...prev,
-      [modalName]: {
-        isOpen: true,
-        data: data || null
-      }
-    }));
+  const openModal = useCallback(
+    (modalName: keyof ContactModalStates, data?: any) => {
+      setModalStates((prev) => ({
+        ...prev,
+        [modalName]: {
+          isOpen: true,
+          data: data || null,
+        },
+      }));
 
-    // Track modal opening
-    safeTrackEvent('contact_modal_opened', {
-      modal_name: modalName,
-      has_data: !!data,
-      data_type: data ? typeof data : null,
-      source: 'contact_intelligence_panel'
-    });
-  }, [safeTrackEvent]);
+      // Track modal opening
+      safeTrackEvent('contact_modal_opened', {
+        modal_name: modalName,
+        has_data: !!data,
+        data_type: data ? typeof data : null,
+        source: 'contact_intelligence_panel',
+      });
+    },
+    [safeTrackEvent]
+  );
 
   /**
    * Close a specific modal
    */
-  const closeModal = useCallback((modalName: keyof ContactModalStates) => {
-    const currentModal = modalStates[modalName];
-    
-    setModalStates(prev => ({
-      ...prev,
-      [modalName]: {
-        isOpen: false,
-        data: null
-      }
-    }));
+  const closeModal = useCallback(
+    (modalName: keyof ContactModalStates) => {
+      const currentModal = modalStates[modalName];
 
-    // Track modal closing
-    safeTrackEvent('contact_modal_closed', {
-      modal_name: modalName,
-      had_data: !!currentModal.data,
-      source: 'contact_intelligence_panel'
-    });
-  }, [modalStates, safeTrackEvent]);
+      setModalStates((prev) => ({
+        ...prev,
+        [modalName]: {
+          isOpen: false,
+          data: null,
+        },
+      }));
+
+      // Track modal closing
+      safeTrackEvent('contact_modal_closed', {
+        modal_name: modalName,
+        had_data: !!currentModal.data,
+        source: 'contact_intelligence_panel',
+      });
+    },
+    [modalStates, safeTrackEvent]
+  );
 
   /**
    * Close all modals at once
@@ -86,7 +91,7 @@ export const useContactModalState = (): UseContactModalStateReturn => {
       standardContactModal: { isOpen: false, data: null },
       enhancementResultModal: { isOpen: false, data: null },
       gmailDetailModal: { isOpen: false, data: null },
-      duplicatePreviewModal: { isOpen: false, data: null }
+      duplicatePreviewModal: { isOpen: false, data: null },
     });
 
     // Track bulk modal closing
@@ -94,7 +99,7 @@ export const useContactModalState = (): UseContactModalStateReturn => {
       safeTrackEvent('contact_modals_closed_all', {
         closed_modals: openModals,
         count: openModals.length,
-        source: 'contact_intelligence_panel'
+        source: 'contact_intelligence_panel',
       });
     }
   }, [modalStates, safeTrackEvent]);
@@ -103,50 +108,68 @@ export const useContactModalState = (): UseContactModalStateReturn => {
    * Check if any modal is currently open
    */
   const isAnyModalOpen = useCallback(() => {
-    return Object.values(modalStates).some(state => state.isOpen);
+    return Object.values(modalStates).some((state) => state.isOpen);
   }, [modalStates]);
 
   /**
    * Check if a specific modal is open
    */
-  const isModalOpen = useCallback((modalName: keyof ContactModalStates) => {
-    return modalStates[modalName].isOpen;
-  }, [modalStates]);
+  const isModalOpen = useCallback(
+    (modalName: keyof ContactModalStates) => {
+      return modalStates[modalName].isOpen;
+    },
+    [modalStates]
+  );
 
   /**
    * Get data for a specific modal
    */
-  const getModalData = useCallback((modalName: keyof ContactModalStates) => {
-    return modalStates[modalName].data;
-  }, [modalStates]);
+  const getModalData = useCallback(
+    (modalName: keyof ContactModalStates) => {
+      return modalStates[modalName].data;
+    },
+    [modalStates]
+  );
 
   /**
    * Open standard contact modal with contact data
    */
-  const openStandardContactModal = useCallback((contactData: any) => {
-    openModal('standardContactModal', contactData);
-  }, [openModal]);
+  const openStandardContactModal = useCallback(
+    (contactData: any) => {
+      openModal('standardContactModal', contactData);
+    },
+    [openModal]
+  );
 
   /**
    * Open enhancement result modal with enhancement data
    */
-  const openEnhancementResultModal = useCallback((enhancementData: any) => {
-    openModal('enhancementResultModal', enhancementData);
-  }, [openModal]);
+  const openEnhancementResultModal = useCallback(
+    (enhancementData: any) => {
+      openModal('enhancementResultModal', enhancementData);
+    },
+    [openModal]
+  );
 
   /**
    * Open Gmail detail modal with suggestion data
    */
-  const openGmailDetailModal = useCallback((suggestionData: any) => {
-    openModal('gmailDetailModal', suggestionData);
-  }, [openModal]);
+  const openGmailDetailModal = useCallback(
+    (suggestionData: any) => {
+      openModal('gmailDetailModal', suggestionData);
+    },
+    [openModal]
+  );
 
   /**
    * Open duplicate preview modal with duplicate data
    */
-  const openDuplicatePreviewModal = useCallback((duplicateData: any) => {
-    openModal('duplicatePreviewModal', duplicateData);
-  }, [openModal]);
+  const openDuplicatePreviewModal = useCallback(
+    (duplicateData: any) => {
+      openModal('duplicatePreviewModal', duplicateData);
+    },
+    [openModal]
+  );
 
   /**
    * Close standard contact modal
@@ -179,28 +202,31 @@ export const useContactModalState = (): UseContactModalStateReturn => {
   /**
    * Update modal data without closing/reopening
    */
-  const updateModalData = useCallback((modalName: keyof ContactModalStates, newData: any) => {
-    setModalStates(prev => ({
-      ...prev,
-      [modalName]: {
-        ...prev[modalName],
-        data: newData
-      }
-    }));
+  const updateModalData = useCallback(
+    (modalName: keyof ContactModalStates, newData: any) => {
+      setModalStates((prev) => ({
+        ...prev,
+        [modalName]: {
+          ...prev[modalName],
+          data: newData,
+        },
+      }));
 
-    // Track data update
-    safeTrackEvent('contact_modal_data_updated', {
-      modal_name: modalName,
-      has_new_data: !!newData,
-      source: 'contact_intelligence_panel'
-    });
-  }, [safeTrackEvent]);
+      // Track data update
+      safeTrackEvent('contact_modal_data_updated', {
+        modal_name: modalName,
+        has_new_data: !!newData,
+        source: 'contact_intelligence_panel',
+      });
+    },
+    [safeTrackEvent]
+  );
 
   /**
    * Get count of currently open modals
    */
   const getOpenModalCount = useCallback(() => {
-    return Object.values(modalStates).filter(state => state.isOpen).length;
+    return Object.values(modalStates).filter((state) => state.isOpen).length;
   }, [modalStates]);
 
   /**
@@ -215,13 +241,16 @@ export const useContactModalState = (): UseContactModalStateReturn => {
   /**
    * Toggle a modal (open if closed, close if open)
    */
-  const toggleModal = useCallback((modalName: keyof ContactModalStates, data?: any) => {
-    if (modalStates[modalName].isOpen) {
-      closeModal(modalName);
-    } else {
-      openModal(modalName, data);
-    }
-  }, [modalStates, openModal, closeModal]);
+  const toggleModal = useCallback(
+    (modalName: keyof ContactModalStates, data?: any) => {
+      if (modalStates[modalName].isOpen) {
+        closeModal(modalName);
+      } else {
+        openModal(modalName, data);
+      }
+    },
+    [modalStates, openModal, closeModal]
+  );
 
   /**
    * Reset all modal states to closed
@@ -231,11 +260,11 @@ export const useContactModalState = (): UseContactModalStateReturn => {
       standardContactModal: { isOpen: false, data: null },
       enhancementResultModal: { isOpen: false, data: null },
       gmailDetailModal: { isOpen: false, data: null },
-      duplicatePreviewModal: { isOpen: false, data: null }
+      duplicatePreviewModal: { isOpen: false, data: null },
     });
 
     safeTrackEvent('contact_modals_reset', {
-      source: 'contact_intelligence_panel'
+      source: 'contact_intelligence_panel',
     });
   }, [safeTrackEvent]);
 
@@ -262,6 +291,6 @@ export const useContactModalState = (): UseContactModalStateReturn => {
     getOpenModalCount,
     getOpenModalNames,
     toggleModal,
-    resetAllModals
+    resetAllModals,
   };
 };

@@ -1,23 +1,25 @@
 /**
- * Contact Detail Page
+ * Contact Detail Page (Feature: 006-contact-details-page)
  * Tab-based detail view with Information, Company, and Notes tabs
+ *
+ * Uses useContactDetail hook for centralized data fetching with employment
  */
 
-/* eslint-disable max-lines, max-lines-per-function, complexity, react/jsx-max-depth */
 /* Complex detail view component with necessary depth for comprehensive contact information display */
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useEntityNavigation } from '../hooks/useEntityNavigation';
-import { useEntityNotes } from '../hooks/useEntityNotes';
-import { StreamlinedContactModal } from '../components/contact/StreamlinedContactModal';
+import { useEntityNavigation, useEntityNotes } from '../hooks';
+import {
+  ContactModal,
+  type ContactSubmissionData,
+} from '../components/ContactModal';
 import {
   UserPlus,
   Edit,
   Trash2,
   FileText,
-  MapPin,
   Building2,
   Briefcase,
   Tag as TagIcon,
@@ -52,10 +54,11 @@ import {
 } from '../components/DetailPage/DetailPageHeader';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
-import { ContactMethodsList } from '../components/ContactMethods';
+import { ContactInfoTab } from '../components/ContactDetail';
 import { EntityNotesTab } from '../components/Notes';
 import { EmploymentHistoryCard } from '../components/Employment';
-import { InteractionTimeline } from '../components/Interaction';
+import { AddNoteDialog } from '../components/CompanyDetail';
+import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/contacts';
 import type { Company } from '../types/entities';
@@ -66,9 +69,19 @@ const ContactDetail: React.FC = () => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('information');
 
+  // Extended employment data type (from contact:getDetail endpoint, includes company)
+  interface EmploymentDataWithCompany extends EmploymentData {
+    company?: Company;
+  }
+
   // Data state
   const [contact, setContact] = useState<Contact | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
+  const [employment, setEmployment] =
+    useState<EmploymentDataWithCompany | null>(null);
+  const [employmentHistory, setEmploymentHistory] = useState<EmploymentData[]>(
+    []
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -104,7 +117,7 @@ const ContactDetail: React.FC = () => {
     autoLoad: false, // We'll manually trigger when notes tab is active
   });
 
-  // Fetch contact details
+  // Fetch contact details using contact:getDetail which includes employment data
   useEffect(() => {
     const fetchContactDetails = async () => {
       if (!id) return;
@@ -113,22 +126,36 @@ const ContactDetail: React.FC = () => {
         setIsLoading(true);
         setError(null);
 
-        // Fetch contact
-        const contactResponse = await window.kg.entity.get({ id });
+        // Fetch contact with employment data using the dedicated endpoint
+        const contactResponse = await window.kg.contact.getDetail({
+          id,
+          includeEmployment: true,
+        });
+
         if (!contactResponse.success || !contactResponse.data) {
           throw new Error('Contact not found');
         }
-        setContact(contactResponse.data as Contact);
 
-        // Fetch company if contact has one
-        const contactData = contactResponse.data as Contact;
-        if (contactData.companyId) {
-          const companyResponse = await window.kg.entity.get({
-            id: contactData.companyId,
-          });
-          if (companyResponse.success && companyResponse.data) {
-            setCompany(companyResponse.data as Company);
+        const { contact: contactData, employment: employmentData } =
+          contactResponse.data;
+        setContact(contactData as Contact);
+
+        // Store all employment records for history display
+        if (employmentData && employmentData.length > 0) {
+          // Set all employment records for history card
+          setEmploymentHistory(employmentData as EmploymentData[]);
+
+          // Use the first (current) employment for primary display
+          const primaryEmployment =
+            employmentData[0] as EmploymentDataWithCompany;
+          setEmployment(primaryEmployment);
+          if (primaryEmployment.company) {
+            setCompany(primaryEmployment.company as Company);
           }
+        } else {
+          setEmploymentHistory([]);
+          setEmployment(null);
+          setCompany(null);
         }
       } catch (err) {
         logger.error('Failed to fetch contact details:', { error: err });
@@ -176,9 +203,28 @@ const ContactDetail: React.FC = () => {
   };
 
   const getDisplayName = (contact: Contact): string => {
+    // Prefer displayName (from entity.name) over firstName/lastName
+    if (
+      contact.displayName &&
+      contact.displayName !== t('contacts.unnamedContact')
+    ) {
+      return contact.displayName;
+    }
+
+    // Fallback to firstName/lastName
     const firstName = contact.firstName || '';
     const lastName = contact.lastName || '';
-    return `${firstName} ${lastName}`.trim() || t('contacts.unnamedContact');
+    const fullName = `${firstName} ${lastName}`.trim();
+    if (fullName) return fullName;
+
+    // Fallback to primary email
+    const primaryEmail =
+      contact.emails?.find((e) => e.isPrimary)?.email ||
+      contact.emails?.[0]?.email ||
+      contact.email;
+    if (primaryEmail) return primaryEmail;
+
+    return t('contacts.unnamedContact');
   };
 
   const getInitials = (contact: Contact): string => {
@@ -217,7 +263,8 @@ const ContactDetail: React.FC = () => {
   }
 
   const fullName = getDisplayName(contact);
-  const jobTitle = contact.jobTitle || contact.position;
+  // Prefer employment position (from works_at relation), fallback to contact properties
+  const jobTitle = employment?.position || contact.jobTitle || contact.position;
   const subtitle =
     jobTitle && company ? (
       <>
@@ -332,229 +379,125 @@ const ContactDetail: React.FC = () => {
               </TabsTrigger>
             </TabsList>
 
-            {/* Information Tab */}
-            <TabsContent
-              value="information"
-              className="space-y-6"
-              data-testid="contact-information-tab"
-            >
-              <Card data-testid="contact-information-card">
-                <CardHeader>
-                  <h2 className="text-lg font-semibold">
-                    {t('forms.contactInformation')}
-                  </h2>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {/* Contact Methods (Emails, Phones & Video Platforms) */}
-                  <ContactMethodsList
-                    emails={contact.emails}
-                    phones={contact.phones}
-                    meetingIds={contact.meetingIds}
-                    legacyEmail={contact.email}
-                    legacyPhone={contact.phone}
-                    t={t}
-                    data-testid="contact-methods-list"
-                  />
-
-                  {/* Location */}
-                  {contact.location && (
-                    <div
-                      className="flex items-start space-x-3"
-                      data-testid="contact-location"
-                    >
-                      <MapPin
-                        className="h-5 w-5 text-muted-foreground mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">
-                          {t('companies.location')}
-                        </p>
-                        <p className="text-sm">{contact.location}</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Bio */}
-                  {contact.bio && (
-                    <div data-testid="contact-bio">
-                      <p className="text-sm font-medium text-muted-foreground mb-2">
-                        {t('contacts.bio')}
-                      </p>
-                      <p className="text-sm">{contact.bio}</p>
-                    </div>
-                  )}
-
-                  {/* Tags */}
-                  {contact.tags && contact.tags.length > 0 && (
-                    <div data-testid="contact-tags-section">
-                      <p className="text-sm font-medium text-muted-foreground mb-2">
-                        {t('contacts.tags')}
-                      </p>
-                      <div
-                        className="flex flex-wrap gap-2"
-                        data-testid="contact-tags-list"
-                      >
-                        {contact.tags.map((tag: string, index: number) => (
-                          <Badge
-                            key={index}
-                            variant="outline"
-                            data-testid={`contact-tag-${index}`}
-                          >
-                            {tag}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Employment History */}
-              <EmploymentHistoryCard
+            {/* Information Tab - Using extracted ContactInfoTab component */}
+            <TabsContent value="information">
+              <ContactInfoTab
+                contact={contact}
                 contactId={id || ''}
-                t={t}
-                data-testid="contact-employment-history"
+                onEdit={handleEdit}
               />
-
-              {/* Interaction Timeline */}
-              <InteractionTimeline
-                contactId={id || ''}
-                t={t}
-                data-testid="contact-interaction-timeline"
-              />
-
-              {/* Metadata */}
-              <Card data-testid="contact-metadata-card">
-                <CardHeader>
-                  <h2 className="text-lg font-semibold">
-                    {t('contacts.metadata')}
-                  </h2>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div data-testid="contact-created-at">
-                    <p className="text-sm font-medium text-muted-foreground">
-                      {t('contacts.created')}
-                    </p>
-                    <p className="text-sm">
-                      {contact.createdAt
-                        ? new Date(contact.createdAt).toLocaleDateString()
-                        : 'Unknown'}
-                    </p>
-                  </div>
-                  <div data-testid="contact-updated-at">
-                    <p className="text-sm font-medium text-muted-foreground">
-                      {t('contacts.lastUpdated')}
-                    </p>
-                    <p className="text-sm">
-                      {contact.updatedAt
-                        ? new Date(contact.updatedAt).toLocaleDateString()
-                        : 'Unknown'}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
             </TabsContent>
 
             {/* Company Tab */}
             <TabsContent value="company" data-testid="contact-company-tab">
-              {company ? (
-                <Card data-testid="contact-company-card">
-                  <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-lg font-semibold">
-                        {t('contacts.companyDetails')}
-                      </h2>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => navigate(`/companies/${company.id}`)}
-                        data-testid="contact-company-view-profile-button"
-                        aria-label={t('contacts.viewFullProfile')}
-                      >
-                        {t('contacts.viewFullProfile')}
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div
-                      className="flex items-start space-x-3"
-                      data-testid="contact-company-name"
-                    >
-                      <Building2
-                        className="h-5 w-5 text-muted-foreground mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">
-                          {t('contacts.companyName')}
-                        </p>
-                        <Link
-                          to={`/companies/${company.id}`}
-                          className="text-lg font-semibold text-primary hover:underline"
-                          data-testid="contact-company-link"
+              <div className="space-y-6">
+                {company ? (
+                  <Card data-testid="contact-company-card">
+                    <CardHeader>
+                      <div className="flex items-center justify-between">
+                        <h2 className="text-lg font-semibold">
+                          {t('contacts.companyDetails')}
+                        </h2>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => navigate(`/companies/${company.id}`)}
+                          data-testid="contact-company-view-profile-button"
+                          aria-label={t('contacts.viewFullProfile')}
                         >
-                          {company.name}
-                        </Link>
+                          {t('contacts.viewFullProfile')}
+                        </Button>
                       </div>
-                    </div>
-
-                    {contact.jobTitle && (
+                    </CardHeader>
+                    <CardContent className="space-y-4">
                       <div
                         className="flex items-start space-x-3"
-                        data-testid="contact-company-position"
+                        data-testid="contact-company-name"
                       >
-                        <Briefcase
+                        <Building2
                           className="h-5 w-5 text-muted-foreground mt-0.5"
                           aria-hidden="true"
                         />
                         <div>
                           <p className="text-sm font-medium text-muted-foreground">
-                            {t('contacts.position')}
+                            {t('contacts.companyName')}
                           </p>
-                          <p className="text-sm">{contact.jobTitle}</p>
+                          <Link
+                            to={`/companies/${company.id}`}
+                            className="text-lg font-semibold text-primary hover:underline"
+                            data-testid="contact-company-link"
+                          >
+                            {company.name}
+                          </Link>
                         </div>
                       </div>
-                    )}
 
-                    {company.industry && (
-                      <div data-testid="contact-company-industry">
-                        <p className="text-sm font-medium text-muted-foreground mb-2">
-                          {t('companies.industry')}
-                        </p>
-                        <Badge variant="secondary">{company.industry}</Badge>
-                      </div>
-                    )}
+                      {(employment?.position || contact.jobTitle) && (
+                        <div
+                          className="flex items-start space-x-3"
+                          data-testid="contact-company-position"
+                        >
+                          <Briefcase
+                            className="h-5 w-5 text-muted-foreground mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">
+                              {t('contacts.position')}
+                            </p>
+                            <p className="text-sm">
+                              {employment?.position || contact.jobTitle}
+                            </p>
+                          </div>
+                        </div>
+                      )}
 
-                    {company.description && (
-                      <div data-testid="contact-company-description">
-                        <p className="text-sm font-medium text-muted-foreground mb-2">
-                          {t('contacts.about')}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {company.description}
-                        </p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ) : (
-                <EmptyState
-                  icon={Building2}
-                  title={t('contacts.noCompanyAssociated')}
-                  description={t('contacts.noCompanyDescription')}
-                  action={{
-                    label: t('contacts.linkToCompany'),
-                    onClick: () => {
-                      // TODO: Implement link to company dialog
-                      logger.info('Link to company:', { contactId: id });
-                    },
-                    icon: UserPlus,
-                  }}
-                  size="md"
-                  data-testid="contact-no-company-empty-state"
+                      {company.industry && (
+                        <div data-testid="contact-company-industry">
+                          <p className="text-sm font-medium text-muted-foreground mb-2">
+                            {t('companies.industry')}
+                          </p>
+                          <Badge variant="secondary">{company.industry}</Badge>
+                        </div>
+                      )}
+
+                      {company.description && (
+                        <div data-testid="contact-company-description">
+                          <p className="text-sm font-medium text-muted-foreground mb-2">
+                            {t('contacts.about')}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {company.description}
+                          </p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <EmptyState
+                    icon={Building2}
+                    title={t('contacts.noCompanyAssociated')}
+                    description={t('contacts.noCompanyDescription')}
+                    action={{
+                      label: t('contacts.linkToCompany'),
+                      onClick: () => {
+                        // TODO: Implement link to company dialog
+                        logger.info('Link to company:', { contactId: id });
+                      },
+                      icon: UserPlus,
+                    }}
+                    size="md"
+                    data-testid="contact-no-company-empty-state"
+                  />
+                )}
+
+                {/* Employment History Card */}
+                <EmploymentHistoryCard
+                  contactId={id || ''}
+                  employment={employmentHistory}
+                  t={t}
                 />
-              )}
+              </div>
             </TabsContent>
 
             {/* Notes Tab */}
@@ -605,44 +548,91 @@ const ContactDetail: React.FC = () => {
 
         {/* Edit Contact Modal */}
         {isEditModalOpen && contact && (
-          <StreamlinedContactModal
+          <ContactModal
+            variant="form"
+            mode="update"
             open={isEditModalOpen}
+            displayMode="simple"
+            contactId={contact.id}
             onOpenChange={(open) => {
               if (!open) {
                 setIsEditModalOpen(false);
               }
             }}
-            onSuccess={(result) => {
-              logger.info('Contact updated successfully', { result });
+            onSubmit={async (_submissionData: ContactSubmissionData) => {
+              logger.info('Contact updated successfully');
               setIsEditModalOpen(false);
-              // Refetch contact details
-              window.kg.entity.get({ id: id! }).then((response) => {
-                if (response.success && response.data) {
-                  setContact(response.data as Contact);
-                }
-              });
+              // Refetch contact details using the dedicated endpoint
+              window.kg.contact
+                .getDetail({ id: id!, includeEmployment: true })
+                .then(
+                  (response: {
+                    success: boolean;
+                    data?: {
+                      contact: unknown;
+                      employment?: Array<{ company?: unknown }>;
+                    };
+                  }) => {
+                    if (response.success && response.data) {
+                      const {
+                        contact: contactData,
+                        employment: employmentData,
+                      } = response.data;
+                      setContact(contactData as Contact);
+                      // Update employment history and company if data changed
+                      if (employmentData && employmentData.length > 0) {
+                        setEmploymentHistory(
+                          employmentData as EmploymentData[]
+                        );
+                        const primaryEmployment =
+                          employmentData[0] as EmploymentDataWithCompany;
+                        setEmployment(primaryEmployment);
+                        if (primaryEmployment.company) {
+                          setCompany(primaryEmployment.company as Company);
+                        }
+                      } else {
+                        setEmploymentHistory([]);
+                        setEmployment(null);
+                        setCompany(null);
+                      }
+                    }
+                  }
+                );
             }}
-            mode="simple"
-            isEditMode={true}
-            contactId={contact.id}
             initialData={{
               firstName: contact.firstName,
               lastName: contact.lastName,
               jobTitle: contact.jobTitle || undefined,
-              company: contact.company || undefined,
+              companyName: contact.company || undefined,
               notes: contact.notes || undefined,
-              emails: contact.emails?.map((e: any) => ({
-                value: e.email,
-                isPrimary: e.isPrimary,
-              })),
-              phones: contact.phones?.map((p: any) => ({
-                value: p.phone,
-                isPrimary: p.isPrimary,
-              })),
+              emails: contact.emails?.map(
+                (e: { email: string; isPrimary: boolean; type?: string }) => ({
+                  value: e.email,
+                  isPrimary: e.isPrimary,
+                  type: e.type || 'work',
+                })
+              ),
+              phones: contact.phones?.map(
+                (p: { phone: string; isPrimary: boolean; type?: string }) => ({
+                  value: p.phone,
+                  isPrimary: p.isPrimary,
+                  type: p.type || 'work',
+                })
+              ),
               linkedinUrl: contact.linkedin || undefined,
             }}
           />
         )}
+
+        {/* Add Note Dialog */}
+        <AddNoteDialog
+          open={isAddNoteDialogOpen}
+          onOpenChange={closeAddNoteDialog}
+          entityId={id || ''}
+          entityType="Contact"
+          entityName={contact ? getDisplayName(contact) : undefined}
+          onNoteAdded={handleNoteAdded}
+        />
       </div>
     </ErrorBoundary>
   );

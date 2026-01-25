@@ -12,10 +12,7 @@ export {
   type MatchResult,
   type BatchMatchOptions,
 } from './MatchingService';
-export {
-  ClusteringService,
-  type EntityCluster,
-} from './ClusteringService';
+export { ClusteringService, type EntityCluster } from './ClusteringService';
 export {
   DeduplicationOrchestrator,
   type DeduplicationConfig,

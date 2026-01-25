@@ -29,16 +29,15 @@ async function demonstrateTypeSafetyIssue() {
   });
 
   if (createResult.success) {
-    // ❌ BUG: These should cause TypeScript errors but don't because data is 'any'
-    // This should fail: accessing non-existent property
-    const nonExistent = createResult.data.nonExistentProperty;
+    // ✅ FIXED: These now correctly cause TypeScript errors
+    // @ts-expect-error - accessing non-existent property correctly fails
+    const _nonExistent = createResult.data.nonExistentProperty;
 
-    // This should fail: calling non-existent method
+    // @ts-expect-error - calling non-existent method correctly fails
     createResult.data.nonExistentMethod();
 
-    // ❌ BUG: TypeScript can't provide autocomplete for Contact properties
-    // because data is 'any', not Contact
-    const firstName = createResult.data.firstName; // Should autocomplete
+    // ✅ FIXED: TypeScript now provides autocomplete for Contact properties
+    const _firstName = createResult.data.firstName; // Should autocomplete
   }
 
   // Test 2: getById() should return ServiceResult<Contact>
@@ -58,8 +57,8 @@ async function demonstrateTypeSafetyIssue() {
   if (getAllResult.success) {
     // This should fail: forEach expects Contact, not any
     getAllResult.data.forEach((contact: Contact) => {
-      // ❌ BUG: No type checking on contact properties
-      // This should error: accessing non-existent property
+      // ✅ FIXED: Type checking now works on contact properties
+      // @ts-expect-error - accessing non-existent property correctly fails
       console.log(contact.nonExistentField);
     });
   }
@@ -70,11 +69,11 @@ async function demonstrateTypeSafetyIssue() {
   });
 
   if (result.success) {
-    // ❌ BUG: IDE can't suggest Contact properties because data is 'any'
-    // Try typing "result.data." and note lack of autocomplete
+    // ✅ FIXED: IDE now suggests Contact properties with autocomplete
     const data = result.data;
 
-    // ❌ Still TODO: This doesn't error yet (data is still any)
+    // ✅ FIXED: This now correctly errors (data is Contact, not any)
+    // @ts-expect-error - accessing invalid property chain correctly fails
     data.completely.invalid.property.chain;
 
     // ✅ GOOD - Type safety working: catches calling Contact as function
@@ -83,7 +82,7 @@ async function demonstrateTypeSafetyIssue() {
 
     // ✅ GOOD - Type safety working: this now correctly errors!
     // @ts-expect-error - Type safety working: catches wrong type assignment
-    const num: number = data.firstName;
+    const _num: number = data.firstName;
   }
 }
 

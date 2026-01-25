@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Building, Briefcase, ChevronDown, ChevronUp } from 'lucide-react';
 import {
@@ -8,10 +8,11 @@ import {
   CardHeader,
   CardContent,
   Input,
-  Checkbox
+  Checkbox,
 } from '../../ui';
 import { CompanyAutocomplete } from '../../CompanyAutocomplete';
 import { logger } from '../../../utils/logger';
+import { useTranslation } from 'react-i18next';
 
 export interface CompanyStepProps {
   contactData: any;
@@ -24,13 +25,15 @@ export interface CompanyStepProps {
 
 export const CompanyStep: React.FC<CompanyStepProps> = ({
   contactData,
-  workflowData,
+  workflowData: _workflowData,
   onNext,
   onBack,
   hideButtons = false,
-  onChange
+  onChange,
 }) => {
-  const [companyName, setCompanyName] = useState('');
+  const { t } = useTranslation();
+  // Initialize with existing company name to preserve value from Information step
+  const [companyName, setCompanyName] = useState(contactData.companyName || '');
   const [showEmploymentDetails, setShowEmploymentDetails] = useState(false);
   const [jobTitle, setJobTitle] = useState(contactData.jobTitle || '');
   const [startDate, setStartDate] = useState('');
@@ -41,22 +44,24 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
   const emails = contactData.emails?.map((email: any) => email.value) || [];
 
   const handleNext = () => {
-    const employmentDetails = showEmploymentDetails ? {
-      jobTitle,
-      startDate,
-      endDate: isCurrent ? null : endDate,
-      isCurrent
-    } : null;
+    const employmentDetails = showEmploymentDetails
+      ? {
+          jobTitle,
+          startDate,
+          endDate: isCurrent ? null : endDate,
+          isCurrent,
+        }
+      : null;
 
-    logger.debug('CompanyStep: Proceeding with company', { 
-      companyName, 
-      employmentDetails 
+    logger.debug('CompanyStep: Proceeding with company', {
+      companyName,
+      employmentDetails,
     });
 
     onNext({
       company: { name: companyName },
       companyName: companyName,
-      employment: employmentDetails
+      employment: employmentDetails,
     });
   };
 
@@ -77,12 +82,12 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
         <CardHeader>
           <div className="flex items-center space-x-2">
             <Building className="w-5 h-5 text-blue-500" />
-            <h3 className="text-lg font-semibold">Company</h3>
+            <h3 className="text-lg font-semibold">{t('contacts.company')}</h3>
           </div>
         </CardHeader>
         <CardContent>
           <div>
-            <Label htmlFor="companyName">Company Name</Label>
+            <Label htmlFor="companyName">{t('contacts.companyName')}</Label>
             <CompanyAutocomplete
               value={companyName}
               onChange={(value) => {
@@ -90,11 +95,11 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
                 onChange?.({ companyName: value });
               }}
               emails={emails}
-              placeholder="Search or enter company name"
+              placeholder={t('contacts.searchOrEnterCompany')}
               className="mt-1"
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Start typing to search existing companies or create a new one
+              {t('companies.companiesAutomaticallyExtracted')}
             </p>
           </div>
         </CardContent>
@@ -110,7 +115,9 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
           >
             <div className="flex items-center space-x-2">
               <Briefcase className="w-5 h-5 text-purple-500" />
-              <h3 className="text-lg font-semibold">Employment Details (Optional)</h3>
+              <h3 className="text-lg font-semibold">
+                {t('contacts.employmentHistory')} ({t('forms.required')})
+              </h3>
             </div>
             {showEmploymentDetails ? (
               <ChevronUp className="w-5 h-5 text-gray-500" />
@@ -119,7 +126,7 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
             )}
           </button>
         </CardHeader>
-        
+
         {showEmploymentDetails && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
@@ -128,12 +135,12 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
           >
             <CardContent className="space-y-4">
               <div>
-                <Label htmlFor="jobTitle">Job Title</Label>
+                <Label htmlFor="jobTitle">{t('contacts.jobTitle')}</Label>
                 <Input
                   id="jobTitle"
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
-                  placeholder="Enter job title"
+                  placeholder={t('contacts.enterJobTitlePlaceholder')}
                 />
               </div>
 
@@ -185,25 +192,21 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
           <div>
             {onBack && (
               <Button variant="outline" onClick={onBack}>
-                Back
+                {t('common.back')}
               </Button>
             )}
           </div>
 
           <div className="flex space-x-2">
             <Button variant="outline" onClick={handleSkip}>
-              Skip
+              {t('common.next')}
             </Button>
-            <Button 
-              onClick={handleNext}
-              className="min-w-[200px]"
-            >
-              Create Contact
+            <Button onClick={handleNext} className="min-w-[200px]">
+              {t('contacts.createContact')}
             </Button>
           </div>
         </div>
       )}
-
     </motion.div>
   );
 };

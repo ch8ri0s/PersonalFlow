@@ -2,7 +2,7 @@
 /* Route configuration file with necessary length for all app routes */
 
 import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate } from 'react-router';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 
 // Lazy load pages for better HMR performance
@@ -10,6 +10,7 @@ const Dashboard = lazy(() => import('../pages/Dashboard'));
 const Contacts = lazy(() => import('../pages/Contacts'));
 const ImportContacts = lazy(() => import('../pages/ImportContacts'));
 const Companies = lazy(() => import('../pages/Companies'));
+const Duplicates = lazy(() => import('../pages/Duplicates'));
 const Settings = lazy(() => import('../pages/Settings'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 const ContactDetail = lazy(() => import('../pages/ContactDetail'));
@@ -138,6 +139,28 @@ export const AppRoutes: React.FC = () => {
             </RouteErrorBoundary>
           </AppLayout>
         }
+      />
+      <Route
+        path="/duplicates"
+        element={
+          <AppLayout>
+            <RouteErrorBoundary routeName="Duplicates">
+              <Suspense fallback={<PageLoading />}>
+                <Duplicates />
+              </Suspense>
+            </RouteErrorBoundary>
+          </AppLayout>
+        }
+      />
+      {/* Redirect old batch-review route to duplicates page */}
+      <Route
+        path="/batch-review/:batchId"
+        element={<Navigate to="/duplicates" replace />}
+      />
+      {/* Redirect old merge-history route to new duplicates tab */}
+      <Route
+        path="/merge-history"
+        element={<Navigate to="/duplicates?tab=history" replace />}
       />
       <Route
         path="/settings"

@@ -69,8 +69,8 @@ export function toStreamlinedContactData(
       job_title: contact.job_title || '',
       notes: contact.notes || '',
       company: contact.company || '',
-      company_id: contact.company_id,
-      linkedin_url: contact.linkedin || undefined,
+      company_id: contact.company_id ?? undefined,
+      linkedin_url: contact.linkedin ?? undefined,
       emails: emails.map((e: any) => ({
         address: typeof e === 'string' ? e : e.email || e.value || e.address,
         type: (typeof e === 'object' && e.type) || 'work',

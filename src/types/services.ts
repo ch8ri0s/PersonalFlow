@@ -21,6 +21,12 @@ import {
   EntityStats,
   ObservationSummary,
 } from './knowledgeGraph';
+import type { ServiceResult } from '../utils/ServiceResultBuilder';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+import type {
+  MergeWithFieldSelectionsRequest,
+  MergeWithFieldSelectionsResponse,
+} from './merge';
 
 // Analytics types
 export interface AnalyticsEvent {
@@ -38,18 +44,9 @@ export interface AnalyticsCompany {
   properties?: Record<string, any>;
 }
 
-// Generic service result type
-export interface ServiceResult<T> {
-  success: boolean;
-  data?: T;
-  message?: string;
-  error?: string;
-  code?: number;
-  metadata?: Record<string, any>;
-}
-
-// Export ServiceResultBuilder utility
-export { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+// Re-export ServiceResult for convenience
+export type { ServiceResult };
+export { ServiceResultBuilder };
 
 // Settings data type matching BDD specification
 interface SettingsData {
@@ -644,6 +641,97 @@ export interface EmbeddingsServiceInterface {
   >;
 }
 
+// Import KG service interfaces for proper typing
+// These imports are placed here to avoid circular dependencies
+
+import type { EntityService } from '../services/kg/EntityService.types';
+
+import type { RelationshipService } from '../services/kg/RelationshipService.types';
+
+import type { SearchService } from '../services/kg/SearchService.types';
+
+import type { IntelligenceService } from '../services/kg/IntelligenceService.types';
+
+// Import types from DuplicateReviewService for interface definition
+import type {
+  DetectDuplicatesOptions,
+  DetectDuplicatesResult,
+  DuplicateGroupWithEntities,
+} from '../services/kg/workflows/DuplicateReviewService';
+import type {
+  DuplicateGroup,
+  DuplicateGroupFilter,
+} from '../repositories/DuplicateGroupRepository';
+
+// Import types from EntityMergeService for interface definition
+import type {
+  EntityMergeOptions,
+  EntityMergeResult,
+} from '../services/kg/workflows/EntityMergeService';
+// Note: Entity is already imported from './knowledgeGraph' at the top of the file
+
+/**
+ * Interface for DuplicateReviewService
+ * Orchestrates batch review workflow for detected duplicate groups
+ */
+export interface DuplicateReviewServiceInterface extends BaseService {
+  detectDuplicates(
+    options: DetectDuplicatesOptions
+  ): Promise<ServiceResult<DetectDuplicatesResult>>;
+  getDuplicateGroups(
+    filter?: DuplicateGroupFilter,
+    options?: { includeMembers?: boolean; limit?: number; offset?: number }
+  ): Promise<ServiceResult<{ groups: DuplicateGroup[]; total_count: number; has_more: boolean }>>;
+  getGroupDetails(
+    group_id: string
+  ): Promise<ServiceResult<DuplicateGroupWithEntities | null>>;
+  getBatchQueue(batch_id: string): Promise<ServiceResult<DuplicateGroup[]>>;
+  markAsReviewed(
+    group_id: string,
+    decision: 'merge' | 'skip' | 'not_duplicate',
+    reviewed_by: string,
+    review_notes?: string
+  ): Promise<ServiceResult<DuplicateGroup>>;
+  dismissGroup(
+    group_id: string,
+    dismissed_by: string,
+    reason?: string
+  ): Promise<ServiceResult<DuplicateGroup>>;
+}
+
+/**
+ * Interface for EntityMergeService
+ * Handles entity merging operations with different strategies and relation management
+ */
+export interface EntityMergeServiceInterface extends BaseService {
+  mergeEntities(
+    options: EntityMergeOptions
+  ): Promise<ServiceResult<EntityMergeResult>>;
+  findMergeCandidates(
+    entityId: string,
+    threshold?: number
+  ): Promise<ServiceResult<Entity[]>>;
+  previewMerge(options: EntityMergeOptions): Promise<
+    ServiceResult<{
+      merged_properties: Record<string, any>;
+      relation_count: number;
+    }>
+  >;
+  undoMerge(
+    mergeHistoryId: string,
+    userId: string,
+    reason?: string
+  ): Promise<
+    ServiceResult<{
+      restored_entities: Entity[];
+      deleted_entity_id: string;
+    }>
+  >;
+  mergeWithFieldSelections(
+    request: MergeWithFieldSelectionsRequest
+  ): Promise<ServiceResult<MergeWithFieldSelectionsResponse>>;
+}
+
 /**
  * Interface defining all available services in the application
  * Knowledge Graph-first architecture with 7 core KG services
@@ -654,26 +742,27 @@ export interface Services {
   opikService: OpikService | null; // Observability/monitoring integration
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
-  kgEntityService: any | null;        // EntityService - handles all entity CRUD
-  kgRelationshipService: any | null;  // RelationshipService - handles all relationships
-  kgSearchService: any | null;        // SearchService - unified search
-  kgIntelligenceService: any | null;  // IntelligenceService - AI/ML features
-  kgWorkflowService: any | null;      // WorkflowService - business workflows
-  kgEntityMergeService: any | null;   // EntityMergeService - entity merging workflows
-  kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
-  kgSettingsService: any | null;      // SettingsService - settings as KG entities
-  kgUserService: any | null;          // UserService - user management as KG entities
+  kgEntityService: EntityService | null; // EntityService - handles all entity CRUD
+  kgRelationshipService: RelationshipService | null; // RelationshipService - handles all relationships
+  kgSearchService: SearchService | null; // SearchService - unified search
+  kgIntelligenceService: IntelligenceService | null; // IntelligenceService - AI/ML features
+  kgWorkflowService: BaseService | null; // WorkflowService - business workflows
+  kgEntityMergeService: EntityMergeServiceInterface | null; // EntityMergeService - entity merging workflows
+  kgContactWorkflowService: BaseService | null; // ContactWorkflowService - contact-specific workflows
+  kgDuplicateReviewService: DuplicateReviewServiceInterface | null; // DuplicateReviewService - duplicate detection and review
+  kgSettingsService: SettingsService | null; // SettingsService - settings as KG entities
+  kgUserService: UserService | null; // UserService - user management as KG entities
 
   // Integration Services (still in use)
-  postHogAnalyticsService: any | null; // PostHog analytics integration
-  gmailService: any | null;            // Gmail integration
-  linkedInService: any | null;         // LinkedIn integration
-  analyticsService: any | null;        // Analytics service
+  postHogAnalyticsService: PostHogAnalyticsService | null; // PostHog analytics integration
+  gmailService: GmailService | null; // Gmail integration
+  linkedInService: LinkedInService | null; // LinkedIn integration
+  analyticsService: AnalyticsService | null; // Analytics service
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
-  contactService: any | null;          // Legacy contact service
-  settingsService: any | null;         // Legacy settings service (use kgSettingsService)
-  userService: any | null;             // Legacy user service (use kgUserService)
+  contactService: ContactService | null; // Legacy contact service
+  settingsService: SettingsService | null; // Legacy settings service (use kgSettingsService)
+  userService: UserService | null; // Legacy user service (use kgUserService)
 }
 
 // Knowledge Graph Service types

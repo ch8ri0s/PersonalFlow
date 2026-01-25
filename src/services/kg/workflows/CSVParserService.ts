@@ -22,7 +22,6 @@ import {
   readFileSample,
   detectDelimiterFromSample,
   getFileSize,
-  estimateRowCount,
 } from '../../../utils/csvUtils';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as path from 'path';
@@ -95,6 +94,93 @@ export class CSVParserService extends BaseService {
   }
 
   /**
+   * Detect encoding for file
+   */
+  private async detectFileEncoding(
+    file_path: string,
+    detect_encoding: boolean
+  ): Promise<string> {
+    if (!detect_encoding) {
+      return 'UTF-8';
+    }
+
+    const encodingResult = await this.detectEncoding(file_path);
+    return encodingResult.success && encodingResult.data
+      ? encodingResult.data
+      : 'UTF-8';
+  }
+
+  /**
+   * Detect delimiter for file
+   */
+  private async detectFileDelimiter(
+    file_path: string,
+    detect_delimiter: boolean
+  ): Promise<CSVDelimiter> {
+    if (!detect_delimiter) {
+      return ',';
+    }
+
+    const delimiterResult = await this.detectDelimiter(file_path);
+    return delimiterResult.success && delimiterResult.data
+      ? delimiterResult.data
+      : ',';
+  }
+
+  /**
+   * Parse file content with Papa Parse
+   */
+  private parseCsvContent(
+    fileContent: string,
+    delimiter: CSVDelimiter
+  ): Record<string, string>[] {
+    const parseResult = Papa.parse<Record<string, string>>(fileContent, {
+      header: true,
+      delimiter,
+      skipEmptyLines: true,
+      dynamicTyping: false,
+      transformHeader: (header: string) => header.trim(),
+      transform: (value: string) => value.trim(),
+    });
+
+    if (parseResult.errors.length > 0) {
+      throw new Error(
+        `CSV parsing errors: ${parseResult.errors.map((e) => e.message).join('; ')}`
+      );
+    }
+
+    return parseResult.data;
+  }
+
+  /**
+   * Build CSV parse result object
+   */
+  private buildParseResult(
+    file_path: string,
+    parsedData: Record<string, string>[],
+    max_preview_rows: number,
+    delimiter: CSVDelimiter,
+    encoding: string
+  ): CSVParseResult {
+    const totalRows = parsedData.length;
+    const previewRows = parsedData.slice(0, max_preview_rows);
+    const sessionId = `imp-session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const filename = path.basename(file_path);
+    const fileSize = getFileSize(file_path);
+
+    return {
+      session_id: sessionId,
+      filename,
+      file_size: fileSize,
+      total_rows: totalRows,
+      preview_rows: previewRows,
+      detected_delimiter: delimiter,
+      detected_encoding: encoding,
+      has_header_row: true,
+    };
+  }
+
+  /**
    * Parse CSV file with Papa Parse (T022)
    */
   async parseCSVFile(
@@ -115,63 +201,28 @@ export class CSVParserService extends BaseService {
           throw new Error(validation.errors.join('; '));
         }
 
-        // Detect encoding
-        let encoding = 'UTF-8';
-        if (detect_encoding) {
-          const encodingResult = await this.detectEncoding(file_path);
-          if (encodingResult.success && encodingResult.data) {
-            encoding = encodingResult.data;
-          }
-        }
+        // Detect encoding and delimiter
+        const encoding = await this.detectFileEncoding(
+          file_path,
+          detect_encoding
+        );
+        const delimiter = await this.detectFileDelimiter(
+          file_path,
+          detect_delimiter
+        );
 
-        // Detect delimiter
-        let delimiter: CSVDelimiter = ',';
-        if (detect_delimiter) {
-          const delimiterResult = await this.detectDelimiter(file_path);
-          if (delimiterResult.success && delimiterResult.data) {
-            delimiter = delimiterResult.data;
-          }
-        }
-
-        // Read file content as string (Papa Parse handles encoding internally)
+        // Read and parse file content
         const fileContent = fs.readFileSync(file_path, 'utf8');
+        const parsedData = this.parseCsvContent(fileContent, delimiter);
 
-        // Parse with Papa Parse
-        const parseResult = Papa.parse<Record<string, string>>(fileContent, {
-          header: true,
+        // Build result object
+        return this.buildParseResult(
+          file_path,
+          parsedData,
+          max_preview_rows,
           delimiter,
-          skipEmptyLines: true,
-          dynamicTyping: false, // Keep as strings for validation
-          transformHeader: (header: string) => header.trim(),
-          transform: (value: string) => value.trim(),
-        });
-
-        if (parseResult.errors.length > 0) {
-          throw new Error(
-            `CSV parsing errors: ${parseResult.errors.map((e) => e.message).join('; ')}`
-          );
-        }
-
-        const totalRows = parseResult.data.length;
-        const previewRows = parseResult.data.slice(0, max_preview_rows);
-
-        // Generate session ID
-        const sessionId = `imp-session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-        const filename = path.basename(file_path);
-        const fileSize = getFileSize(file_path);
-
-        const result: CSVParseResult = {
-          session_id: sessionId,
-          filename,
-          file_size: fileSize,
-          total_rows: totalRows,
-          preview_rows: previewRows,
-          detected_delimiter: delimiter,
-          detected_encoding: encoding,
-          has_header_row: true,
-        };
-
-        return result;
+          encoding
+        );
       },
       {
         service: this.serviceName,

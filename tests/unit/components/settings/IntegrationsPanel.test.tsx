@@ -14,6 +14,9 @@ vi.mock('lucide-react', () => ({
   Loader2: () => <div data-testid="loader-icon" />,
   Check: () => <div data-testid="check-icon" />,
   AlertCircle: () => <div data-testid="alert-icon" />,
+  CheckCircle2: () => <div data-testid="check-circle-icon" />,
+  XCircle: () => <div data-testid="x-circle-icon" />,
+  Info: () => <div data-testid="info-icon" />,
 }));
 
 // Mock UI components
@@ -67,6 +70,50 @@ vi.mock('../../../../src/renderer/src/ui/Badge', () => ({
       {children}
     </div>
   ),
+}));
+
+// Mock useTranslation hook
+vi.mock('../../../../src/renderer/src/hooks/app/useTranslation', () => ({
+  useTranslation: () => ({
+    tCommon: (key: string) => {
+      const map: Record<string, string> = {
+        comingSoon: 'Coming Soon',
+        refresh: 'Refresh',
+      };
+      return map[key] || key;
+    },
+    tCompanies: (key: string, params?: any) => {
+      const map: Record<string, string> = {
+        connectedAs: `Connected as ${params?.email}`,
+        notConnectedTo: `Not connected to ${params?.name}`,
+        lastSyncTime: `Last sync: ${params?.date}`,
+        accessGranted: `Access granted: ${params?.date}`,
+        viewContacts: 'View Contacts',
+        refreshConnection: `Refresh connection to ${params?.name}`,
+        removeConnection: `Remove connection to ${params?.name}`,
+        removing: 'Removing...',
+        remove: 'Remove',
+        connectTo: `Connect to ${params?.name}`,
+        connecting: 'Connecting...',
+        failedToConnect: `Failed to connect to ${params?.service}`,
+        failedToDisconnect: `Failed to disconnect from ${params?.service}`,
+        connectionRefreshed: `Connection to ${params?.service} refreshed`,
+        failedToRefresh: `Failed to refresh connection to ${params?.service}`,
+        foundContacts: `Found ${params?.count} contacts`,
+        failedToView: `Failed to view contacts for ${params?.service}`,
+        connectedServices: 'Connected Services',
+        manageIntegrations: 'Manage your integrations with external services',
+      };
+      return map[key] || key;
+    },
+    tSettings: (key: string) => {
+      const map: Record<string, string> = {
+        connected: 'Connected',
+        connect: 'Connect',
+      };
+      return map[key] || key;
+    },
+  }),
 }));
 
 describe('IntegrationsPanel', () => {
@@ -295,7 +342,9 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.getByText('Coming Soon')).toBeInTheDocument();
+      // Coming soon text appears in both badge and content, so use getAllByText
+      const comingSoonElements = screen.getAllByText('Coming Soon');
+      expect(comingSoonElements.length).toBeGreaterThanOrEqual(1);
     });
 
     it('should not render connect button for coming soon integrations', () => {
@@ -311,7 +360,9 @@ describe('IntegrationsPanel', () => {
       expect(
         screen.queryByRole('button', { name: /Connect/i })
       ).not.toBeInTheDocument();
-      expect(screen.getByText('Coming Soon')).toBeInTheDocument();
+      // Coming soon text appears in both badge and content, so use getAllByText
+      const comingSoonElements = screen.getAllByText('Coming Soon');
+      expect(comingSoonElements.length).toBeGreaterThanOrEqual(1);
     });
 
     it('should display coming soon content for future integrations', () => {
@@ -361,10 +412,8 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(
-        screen.getByText('Connected as test@gmail.com')
-      ).toBeInTheDocument();
-      expect(screen.getByText('Coming Soon')).toBeInTheDocument();
+      expect(screen.getByText('Connected as test@gmail.com')).toBeInTheDocument();
+      expect(screen.getAllByText('Coming Soon')).toHaveLength(2);
     });
   });
 
@@ -472,8 +521,8 @@ describe('IntegrationsPanel', () => {
     it('should call actions with correct service IDs', async () => {
       const connectedService = {
         ...mockGmailService,
-        status: { 
-          connected: true, 
+        status: {
+          connected: true,
           email: 'test@gmail.com'
         },
       };

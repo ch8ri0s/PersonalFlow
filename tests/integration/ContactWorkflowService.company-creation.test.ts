@@ -18,19 +18,28 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
-import { SearchService } from '../../src/services/kg/SearchService';
+import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
+import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import { EntityCRUDService } from '../../src/services/kg/crud/EntityCRUDService';
+import { EntityBatchService } from '../../src/services/kg/batch/EntityBatchService';
+import { EntityQueryBuilder } from '../../src/services/kg/query/EntityQueryBuilder';
+import { EntityCacheService } from '../../src/services/kg/cache/EntityCacheService';
+import { ContactListService } from '../../src/services/kg/contacts/ContactListService';
+import { EntityValidationService } from '../../src/services/kg/validation/EntityValidationService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { ValidationService } from '../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../src/types/services';
 import { KG_SCHEMA } from '../setup/testSchema';
 
+vi.unmock('better-sqlite3');
+
 describe('ContactWorkflowService - Company Creation Tests', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let contactWorkflowService: ContactWorkflowService;
-  let entityService: EntityService;
+  let entityService: EntityServiceFacade;
   let relationshipService: RelationshipService;
   let searchService: SearchService;
   let validationService: ValidationService;
@@ -59,6 +68,9 @@ describe('ContactWorkflowService - Company Creation Tests', () => {
     db.exec(KG_SCHEMA);
 
     // Create DatabaseService wrapper
+    let transactionDepth = 0;
+    const savepoints: string[] = [];
+
     dbService = {
       db,
       get: (sql: string, params?: any[]) => db.prepare(sql).get(params),
@@ -74,10 +86,75 @@ describe('ContactWorkflowService - Company Creation Tests', () => {
       prepare: (sql: string) => db.prepare(sql),
       isConnected: () => true,
       initialize: async () => {},
+      beginTransaction: () => {
+        if (transactionDepth === 0) {
+          db.prepare('BEGIN IMMEDIATE').run();
+        } else {
+          const savepoint = `sp_${Date.now()}_${transactionDepth}`;
+          db.prepare(`SAVEPOINT ${savepoint}`).run();
+          savepoints.push(savepoint);
+        }
+        transactionDepth++;
+      },
+      commit: () => {
+        if (transactionDepth === 0) {
+          throw new Error('No active transaction to commit');
+        }
+        transactionDepth--;
+        if (transactionDepth === 0) {
+          db.prepare('COMMIT').run();
+          savepoints.length = 0;
+        } else {
+          const savepoint = savepoints.pop();
+          if (savepoint) {
+            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+          }
+        }
+      },
+      rollback: () => {
+        if (transactionDepth === 0) {
+          throw new Error('No active transaction to rollback');
+        }
+        transactionDepth--;
+        if (transactionDepth === 0) {
+          db.prepare('ROLLBACK').run();
+          savepoints.length = 0;
+        } else {
+          const savepoint = savepoints.pop();
+          if (savepoint) {
+            db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
+            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+          }
+        }
+      },
     } as any;
 
+    // Initialize Entity sub-services (order matters - validation first, then services that depend on it)
+    const entityValidation = new EntityValidationService(dbService);
+    const entityCache = new EntityCacheService(dbService);
+    const entityCRUD = new EntityCRUDService(dbService, entityValidation, entityCache);
+    const entityBatch = new EntityBatchService(dbService);
+    const entityQuery = new EntityQueryBuilder(dbService);
+    const contactList = new ContactListService(dbService);
+
+    // Initialize entity sub-services
+    await entityValidation.initialize();
+    await entityCache.initialize();
+    await entityCRUD.initialize();
+    await entityBatch.initialize();
+    await entityQuery.initialize();
+    await contactList.initialize();
+
     // Initialize services
-    entityService = new EntityService(dbService);
+    entityService = new EntityServiceFacade(
+      dbService,
+      entityCRUD,
+      entityBatch,
+      entityQuery,
+      entityCache,
+      contactList,
+      entityValidation
+    );
     relationshipService = new RelationshipService(dbService);
     searchService = new SearchService(dbService);
     validationService = new ValidationService();
@@ -88,13 +165,23 @@ describe('ContactWorkflowService - Company Creation Tests', () => {
     await relationshipService.initialize();
     await searchService.initialize();
 
+    // Create ContactRelationService
+    const contactRelationService = new ContactRelationService(
+      dbService,
+      entityService,
+      relationshipService,
+      searchService
+    );
+    await contactRelationService.initialize();
+
     contactWorkflowService = new ContactWorkflowService(
       dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
-      transactionManager
+      transactionManager,
+      contactRelationService
     );
 
     await contactWorkflowService.initialize();
@@ -127,6 +214,10 @@ describe('ContactWorkflowService - Company Creation Tests', () => {
         create_relations: true,
       });
 
+      if (!result.success) {
+        console.log('Full error:', JSON.stringify(result, null, 2));
+        throw new Error(`createContact failed: ${result.error}`);
+      }
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
 

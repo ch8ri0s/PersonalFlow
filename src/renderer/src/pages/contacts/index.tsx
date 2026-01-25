@@ -12,7 +12,7 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
 import { useContactsLogic } from './useContactsLogic';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 /**
  * Contacts Page Component
@@ -36,7 +36,10 @@ export const ContactsPage: React.FC = () => {
 
   if (loading && (!contacts || !contacts.length)) {
     return (
-      <div className="flex h-full items-center justify-center">
+      <div
+        className="flex h-full items-center justify-center"
+        data-testid="page-contacts-loading"
+      >
         <LoadingSpinner />
       </div>
     );
@@ -44,14 +47,17 @@ export const ContactsPage: React.FC = () => {
 
   if (error) {
     return (
-      <div className="flex h-full items-center justify-center">
+      <div
+        className="flex h-full items-center justify-center"
+        data-testid="page-contacts-error"
+      >
         <ErrorMessage message={error.message} />
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-testid="page-contacts">
       <PageHeader
         title={tContacts('title')}
         description={tContacts('subtitle')}
@@ -62,15 +68,23 @@ export const ContactsPage: React.FC = () => {
             disabled={submitting}
           />
         }
+        data-testid="page-contacts-header"
       />
-      <div className="flex-1 overflow-hidden p-6">
-        <TableCard title={`${tContacts('allContacts')} (${contacts.length})`}>
+      <div
+        className="flex-1 overflow-hidden p-6"
+        data-testid="page-contacts-content"
+      >
+        <TableCard
+          title={`${tContacts('allContacts')} (${contacts?.length ?? 0})`}
+          data-testid="page-contacts-table-card"
+        >
           <VirtualizedContactTable
-            contacts={contacts}
+            contacts={contacts ?? []}
             onEditContact={handleEditContact}
             onDeleteContact={handleDeleteContact}
             isLoading={loading}
             error={localError}
+            data-testid="page-contacts-table"
           />
         </TableCard>
       </div>

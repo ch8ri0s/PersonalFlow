@@ -27,6 +27,9 @@ describe('DuplicationIntelligenceService', () => {
 
   describe('Duplicate Group Detection', () => {
     it('should find duplicate groups', async () => {
+      mockEntityService.getEntitiesByType = vi.fn().mockResolvedValue({ data: [] });
+      mockSearchService.findDuplicates = vi.fn().mockResolvedValue({ data: [] });
+
       const result = await service.findDuplicateGroups({
         entity_type: 'Contact',
         similarity_threshold: 0.8,
@@ -36,6 +39,9 @@ describe('DuplicationIntelligenceService', () => {
     });
 
     it('should handle high similarity threshold', async () => {
+      mockEntityService.getEntitiesByType = vi.fn().mockResolvedValue({ data: [] });
+      mockSearchService.findDuplicates = vi.fn().mockResolvedValue({ data: [] });
+
       const result = await service.findDuplicateGroups({
         entity_type: 'Contact',
         similarity_threshold: 0.95,
@@ -46,15 +52,19 @@ describe('DuplicationIntelligenceService', () => {
 
   describe('Transformer-Based Duplication', () => {
     it('should find duplicates with transformers', async () => {
-      const result = await service.findDuplicatesWithTransformers({
-        entity_type: 'Contact',
-        properties: {
-          first_name: 'John',
-          last_name: 'Doe',
+      const entities = [
+        {
+          id: 'contact-1',
+          type: 'Contact',
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+          },
         },
-        similarity_threshold: 0.85,
-      });
-      expect(result.success).toBe(true);
+      ];
+
+      const result = await service.findDuplicatesWithTransformers(entities as any, 0.85);
+      expect(Array.isArray(result)).toBe(true);
     });
   });
 
@@ -86,7 +96,7 @@ describe('DuplicationIntelligenceService', () => {
         confidence: 0.7,
         properties: {},
       };
-      const strategy = service.determineMergeStrategy(entity1 as any, entity2 as any);
+      const strategy = service.determineMergeStrategy(entity1 as any, [entity2 as any]);
       expect(strategy).toBeDefined();
     });
 
@@ -101,7 +111,7 @@ describe('DuplicationIntelligenceService', () => {
         type: 'Contact',
         properties: { last_name: 'Doe' },
       };
-      const merged = service.createMergedEntity(entity1 as any, entity2 as any);
+      const merged = service.createMergedEntity(entity1 as any, [entity2 as any], 'properties');
       expect(merged).toBeDefined();
       expect(merged.type).toBe('Contact');
     });

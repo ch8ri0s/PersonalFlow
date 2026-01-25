@@ -1,7 +1,5 @@
-/* eslint-disable max-lines-per-function */
+ 
 /* eslint-disable complexity */
-/* eslint-disable security/detect-object-injection */
-/* global performance */
 /**
  * EntityCRUDService - Core CRUD Operations
  *
@@ -27,7 +25,7 @@ import type {
   Entity,
   EntityType,
   CreateEntityOptions,
-  UpdateEntityOptions
+  UpdateEntityOptions,
 } from './EntityService.types';
 
 export class EntityCRUDService extends BaseService {
@@ -70,10 +68,16 @@ export class EntityCRUDService extends BaseService {
   /**
    * Extract entity name based on type and properties
    */
-  private extractEntityName(type: EntityType, data: Record<string, any>): string {
+  private extractEntityName(
+    type: EntityType,
+    data: Record<string, any>
+  ): string {
     switch (type) {
       case 'Contact':
-        return `${data.first_name || ''} ${data.last_name || ''}`.trim() || 'Unnamed Contact';
+        return (
+          `${data.first_name || ''} ${data.last_name || ''}`.trim() ||
+          'Unnamed Contact'
+        );
       case 'Company':
         return data.name || data.company_name || 'Unnamed Company';
       case 'Email':
@@ -363,7 +367,7 @@ export class EntityCRUDService extends BaseService {
         // 2. Deep merge updated data with existing properties
         const updatedData = options.data
           ? this.mergeEntityData(existing.properties || {}, options.data)
-          : (existing.properties || {});
+          : existing.properties || {};
 
         // 3. Validate FINAL merged data BEFORE transaction
         const validationResult = await this.validationService.validateEntity(
@@ -384,8 +388,7 @@ export class EntityCRUDService extends BaseService {
         );
 
         const updatedName =
-          options.name ||
-          this.extractEntityName(existing.type, sanitizedData);
+          options.name || this.extractEntityName(existing.type, sanitizedData);
 
         // Use transaction for atomicity
         try {
@@ -411,20 +414,24 @@ export class EntityCRUDService extends BaseService {
                 : existing.confidence,
               now.toISOString(),
               options.userId || null,
-              options.id
+              options.id,
             ];
 
             const result = updateStmt.run(...updateParams);
 
             if (result.changes === 0) {
-              throw new Error(`Entity ${options.id} not found or update failed`);
+              throw new Error(
+                `Entity ${options.id} not found or update failed`
+              );
             }
 
             // 6. Invalidate cache BEFORE fetching updated data
             this.entityCache.delete(options.id);
 
             // 7. Query updated entity
-            const fetchStmt = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1');
+            const fetchStmt = db.prepare(
+              'SELECT * FROM entities WHERE id = ? AND is_current = 1'
+            );
             const updatedRow = fetchStmt.get(options.id) as any;
 
             if (!updatedRow) {
@@ -437,7 +444,11 @@ export class EntityCRUDService extends BaseService {
             this.entityCache.set(options.id, updatedEntity);
 
             // Track KG operation
-            trackKGOperation('update', updatedEntity.type, performance.now() - startTime);
+            trackKGOperation(
+              'update',
+              updatedEntity.type,
+              performance.now() - startTime
+            );
 
             logService.info('Entity updated successfully', reqContext, {
               service: 'EntityCRUDService',

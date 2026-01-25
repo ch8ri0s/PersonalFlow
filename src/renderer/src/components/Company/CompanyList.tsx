@@ -1,7 +1,7 @@
 import React from 'react';
 import { Building2, Loader2 } from 'lucide-react';
 import CompanyCard from './CompanyCard';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation } from '../../hooks';
 
 interface Company {
   id: string;
@@ -37,6 +37,7 @@ interface CompanyListProps {
   analyses: CompanyAnalysis[];
   isLoading: boolean;
   onAnalyzeCompany: (company: Company) => void;
+  'data-testid'?: string;
 }
 
 const CompanyList: React.FC<CompanyListProps> = ({
@@ -44,6 +45,7 @@ const CompanyList: React.FC<CompanyListProps> = ({
   analyses,
   isLoading,
   onAnalyzeCompany,
+  'data-testid': dataTestId,
 }) => {
   const { tCompanies } = useTranslation();
   const getCompanyAnalysis = (companyId: string) => {
@@ -52,7 +54,10 @@ const CompanyList: React.FC<CompanyListProps> = ({
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-8">
+      <div
+        data-testid={`${dataTestId || 'company-list'}-loading`}
+        className="flex items-center justify-center py-8"
+      >
         <Loader2 className="w-6 h-6 animate-spin mr-2" />
         {tCompanies('loadingCompanies')}
       </div>
@@ -61,7 +66,10 @@ const CompanyList: React.FC<CompanyListProps> = ({
 
   if (companies.length === 0) {
     return (
-      <div className="text-center py-8 text-muted-foreground">
+      <div
+        data-testid={`${dataTestId || 'company-list'}-empty`}
+        className="text-center py-8 text-muted-foreground"
+      >
         <Building2 className="w-12 h-12 mx-auto mb-3 opacity-50" />
         <p>{tCompanies('noCompaniesFound')}</p>
         <p className="text-xs">
@@ -72,12 +80,13 @@ const CompanyList: React.FC<CompanyListProps> = ({
   }
 
   return (
-    <div className="space-y-3">
+    <div data-testid={dataTestId || 'company-list'} className="space-y-3">
       {companies.map((company) => {
         const analysis = getCompanyAnalysis(company.id);
         return (
           <CompanyCard
             key={company.id}
+            data-testid={`company-list-card-${company.id}`}
             company={company}
             analysis={analysis}
             onAnalyze={onAnalyzeCompany}

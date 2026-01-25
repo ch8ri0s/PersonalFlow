@@ -1,6 +1,6 @@
 /**
  * Initialization Performance Monitoring
- * 
+ *
  * Tracks and monitors service initialization performance to optimize
  * the parallel initialization system.
  */
@@ -65,14 +65,18 @@ export class InitializationPerformanceMonitor {
       success: false,
       dependencies,
       category,
-      parallelGroup
+      parallelGroup,
     });
   }
 
   /**
    * Record service initialization completion
    */
-  recordServiceComplete(serviceId: string, success: boolean, error?: string): void {
+  recordServiceComplete(
+    serviceId: string,
+    success: boolean,
+    error?: string
+  ): void {
     const metric = this.metrics.get(serviceId);
     if (!metric) {
       logger.warn(`No start metric found for service ${serviceId}`);
@@ -84,11 +88,14 @@ export class InitializationPerformanceMonitor {
     metric.success = success;
     metric.error = error;
 
-    logger.debug(`📊 Service ${serviceId} initialized in ${metric.duration}ms`, {
-      success,
-      category: metric.category,
-      parallelGroup: metric.parallelGroup
-    });
+    logger.debug(
+      `📊 Service ${serviceId} initialized in ${metric.duration}ms`,
+      {
+        success,
+        category: metric.category,
+        parallelGroup: metric.parallelGroup,
+      }
+    );
   }
 
   /**
@@ -98,41 +105,56 @@ export class InitializationPerformanceMonitor {
     this.endTime = Date.now();
     const totalDuration = this.endTime - this.startTime;
 
-    const successfulServices = Array.from(this.metrics.values()).filter(m => m.success);
-    const failedServices = Array.from(this.metrics.values()).filter(m => !m.success);
+    const successfulServices = Array.from(this.metrics.values()).filter(
+      (m) => m.success
+    );
+    const failedServices = Array.from(this.metrics.values()).filter(
+      (m) => !m.success
+    );
 
     // Calculate sequential estimate
     this.sequentialEstimate = Array.from(this.metrics.values())
-      .filter(m => m.duration)
+      .filter((m) => m.duration)
       .reduce((sum, m) => sum + (m.duration || 0), 0);
 
-    const averageDuration = successfulServices.length > 0
-      ? successfulServices.reduce((sum, m) => sum + (m.duration || 0), 0) / successfulServices.length
-      : 0;
+    const averageDuration =
+      successfulServices.length > 0
+        ? successfulServices.reduce((sum, m) => sum + (m.duration || 0), 0) /
+          successfulServices.length
+        : 0;
 
-    const slowestService = successfulServices.length > 0
-      ? successfulServices.reduce((slowest, current) => 
-          (current.duration || 0) > (slowest.duration || 0) ? current : slowest
-        )
-      : null;
+    const slowestService =
+      successfulServices.length > 0
+        ? successfulServices.reduce((slowest, current) =>
+            (current.duration || 0) > (slowest.duration || 0)
+              ? current
+              : slowest
+          )
+        : null;
 
-    const fastestService = successfulServices.length > 0
-      ? successfulServices.reduce((fastest, current) => 
-          (current.duration || 0) < (fastest.duration || 0) ? current : fastest
-        )
-      : null;
+    const fastestService =
+      successfulServices.length > 0
+        ? successfulServices.reduce((fastest, current) =>
+            (current.duration || 0) < (fastest.duration || 0)
+              ? current
+              : fastest
+          )
+        : null;
 
     // Category breakdown
     const categoryBreakdown = {
       core: this.calculateCategoryMetrics('core'),
       essential: this.calculateCategoryMetrics('essential'),
-      background: this.calculateCategoryMetrics('background')
+      background: this.calculateCategoryMetrics('background'),
     };
 
     // Calculate parallel efficiency
-    const parallelEfficiency = this.sequentialEstimate > 0
-      ? ((this.sequentialEstimate - totalDuration) / this.sequentialEstimate) * 100
-      : 0;
+    const parallelEfficiency =
+      this.sequentialEstimate > 0
+        ? ((this.sequentialEstimate - totalDuration) /
+            this.sequentialEstimate) *
+          100
+        : 0;
 
     const summary: InitializationSummary = {
       totalServices: this.metrics.size,
@@ -143,7 +165,7 @@ export class InitializationPerformanceMonitor {
       slowestService,
       fastestService,
       categoryBreakdown,
-      parallelEfficiency
+      parallelEfficiency,
     };
 
     this.logSummary(summary);
@@ -153,15 +175,20 @@ export class InitializationPerformanceMonitor {
   /**
    * Calculate metrics for a specific category
    */
-  private calculateCategoryMetrics(category: 'core' | 'essential' | 'background'): { count: number; avgDuration: number } {
-    const categoryServices = Array.from(this.metrics.values())
-      .filter(m => m.category === category && m.success && m.duration);
+  private calculateCategoryMetrics(
+    category: 'core' | 'essential' | 'background'
+  ): { count: number; avgDuration: number } {
+    const categoryServices = Array.from(this.metrics.values()).filter(
+      (m) => m.category === category && m.success && m.duration
+    );
 
     return {
       count: categoryServices.length,
-      avgDuration: categoryServices.length > 0
-        ? categoryServices.reduce((sum, m) => sum + (m.duration || 0), 0) / categoryServices.length
-        : 0
+      avgDuration:
+        categoryServices.length > 0
+          ? categoryServices.reduce((sum, m) => sum + (m.duration || 0), 0) /
+            categoryServices.length
+          : 0,
     };
   }
 
@@ -178,14 +205,14 @@ export class InitializationPerformanceMonitor {
       parallelEfficiency: `${summary.parallelEfficiency.toFixed(1)}%`,
       sequentialEstimate: `${this.sequentialEstimate}ms`,
       timeSaved: `${this.sequentialEstimate - summary.totalDuration}ms`,
-      categoryBreakdown: summary.categoryBreakdown
+      categoryBreakdown: summary.categoryBreakdown,
     });
 
     if (summary.slowestService) {
       logger.info('🐌 Slowest service', {
         service: summary.slowestService.serviceId,
         duration: `${summary.slowestService.duration}ms`,
-        category: summary.slowestService.category
+        category: summary.slowestService.category,
       });
     }
 
@@ -193,7 +220,7 @@ export class InitializationPerformanceMonitor {
       logger.info('⚡ Fastest service', {
         service: summary.fastestService.serviceId,
         duration: `${summary.fastestService.duration}ms`,
-        category: summary.fastestService.category
+        category: summary.fastestService.category,
       });
     }
 
@@ -202,7 +229,9 @@ export class InitializationPerformanceMonitor {
     } else if (summary.parallelEfficiency > 25) {
       logger.info('👍 Good parallel efficiency achieved');
     } else {
-      logger.warn('⚠️ Low parallel efficiency - consider optimizing dependencies');
+      logger.warn(
+        '⚠️ Low parallel efficiency - consider optimizing dependencies'
+      );
     }
   }
 

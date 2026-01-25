@@ -40,17 +40,15 @@ export class EmbeddingService extends BaseService {
   ): Promise<ServiceResult<Float32Array>> {
     return safeExecute(
       async () => {
-        const {
-          text,
-          model = 'local',
-          dimensions = this.EMBEDDING_DIMENSIONS,
-        } = options;
+        const { text, dimensions = this.EMBEDDING_DIMENSIONS } = options;
 
         // Use AIProviderManager if available
         if (this.aiProvider) {
           const embedding = await this.aiProvider.generateEmbedding(text);
           // AIProviderManager returns Float32Array | number[]
-          return embedding instanceof Float32Array ? embedding : new Float32Array(embedding);
+          return embedding instanceof Float32Array
+            ? embedding
+            : new Float32Array(embedding);
         }
 
         // Fallback to simple embedding

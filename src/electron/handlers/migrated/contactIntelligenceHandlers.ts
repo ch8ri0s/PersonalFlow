@@ -16,7 +16,7 @@ export function registerContactIntelligenceHandlers(
     channel: 'contact:autoTag',
     schema: schemas.contactIntelligence.autoTag,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    // eslint-disable-next-line complexity
+
     handler: async (params: any) => {
       logger.debug('Intelligence: Auto-tagging contact', {
         contactId: params.contactId,

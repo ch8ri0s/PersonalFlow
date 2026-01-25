@@ -6,7 +6,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { logger } from '../../utils/logger';
-import { useToast } from '../useToast';
+import { useToast } from './useToast';
 
 export interface ConnectorMetadata {
   name: string;
@@ -89,7 +89,7 @@ interface UseConnectorsReturn {
  * Hook for managing all data connectors
  * Provides unified interface for connector discovery, authentication, and monitoring
  */
-// eslint-disable-next-line max-lines-per-function -- Complex hook managing connector lifecycle requires multiple callbacks
+
 export const useConnectors = (): UseConnectorsReturn => {
   const [connectors, setConnectors] = useState<ConnectorMetadata[]>([]);
   const [stats, setStats] = useState<ConnectorStats | null>(null);

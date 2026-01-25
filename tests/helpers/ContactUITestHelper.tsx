@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import type { Contact } from '../../src/types/database';
 
 /**
@@ -138,7 +139,7 @@ export class ContactUITestHelper {
    */
   static createMockWindowApi() {
     return {
-      invoke: jest.fn().mockImplementation((event: string, ...args: any[]) => {
+      invoke: vi.fn().mockImplementation((event: string, ...args: any[]) => {
         switch (event) {
           case 'contact:getAll':
             return Promise.resolve(this.createMockContacts(2));
@@ -158,9 +159,9 @@ export class ContactUITestHelper {
             return Promise.resolve(null);
         }
       }),
-      on: jest.fn(),
-      off: jest.fn(),
-      send: jest.fn()
+      on: vi.fn(),
+      off: vi.fn(),
+      send: vi.fn()
     };
   }
 

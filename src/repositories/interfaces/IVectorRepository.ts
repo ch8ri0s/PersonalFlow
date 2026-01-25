@@ -78,7 +78,10 @@ export interface IVectorRepository {
    * @param threshold - Distance threshold for duplicate detection (default: 0.1)
    * @returns Array of entity IDs that may be duplicates
    */
-  findDuplicates(embedding: Float32Array, threshold?: number): Promise<string[]>;
+  findDuplicates(
+    embedding: Float32Array,
+    threshold?: number
+  ): Promise<string[]>;
 
   /**
    * Index a single entity's embedding

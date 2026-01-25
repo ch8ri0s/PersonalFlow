@@ -9,7 +9,8 @@ import * as path from 'path';
 
 // Configure electron-log
 function configureElectronLog(): void {
-  const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
+  const isDev =
+    process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
 
   // Set log level based on environment
   log.transports.file.level = 'debug';
@@ -36,15 +37,17 @@ function configureElectronLog(): void {
   log.transports.file.maxSize = 10 * 1024 * 1024; // 10MB
 
   // Format log messages with timestamp
-  log.transports.file.format = '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {text}';
-  log.transports.console.format = '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {text}';
+  log.transports.file.format =
+    '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {text}';
+  log.transports.console.format =
+    '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {text}';
 
   // Catch errors at startup using errorHandler (replaces deprecated catchErrors)
   log.errorHandler.startCatching({
     showDialog: false,
     onError: (error) => {
       log.error('Uncaught error:', error);
-    }
+    },
   });
 
   // Log unhandled promise rejections
@@ -101,10 +104,9 @@ class ElectronLoggerWrapper implements Logger {
       log.error(message + this.formatData(data));
     }
 
-    // Track error in analytics if available (async, don't block logging)
-    this.trackErrorAnalytics(message, data).catch((analyticsError) => {
-      log.debug('Analytics error tracking failed:', analyticsError.message);
-    });
+    // NOTE: Analytics tracking removed to break circular dependency
+    // Logger should NEVER depend on other services
+    // Analytics error tracking should be handled by a higher-level error handler
   }
 
   debug(message: string, data: Record<string, any> = {}): void {
@@ -146,41 +148,8 @@ class ElectronLoggerWrapper implements Logger {
     this.debug(message, data);
   }
 
-  /**
-   * Track error in analytics service asynchronously
-   */
-  private async trackErrorAnalytics(
-    message: string | Error,
-    data: Record<string, any> = {}
-  ): Promise<void> {
-    try {
-      // Only track in main process (not renderer)
-      if (typeof window !== 'undefined') {
-        return;
-      }
-
-      // Dynamically import to avoid circular dependencies
-      const { getServices } = await import('../electron/serviceManager');
-      const services = getServices();
-
-      if (!services || !services.analyticsService) {
-        return;
-      }
-
-      const error = message instanceof Error ? message : new Error(message);
-
-      await services.analyticsService.trackError(error, {
-        service: data.service || 'unknown',
-        action: data.action || 'unknown',
-        ...data
-      });
-    } catch {
-      // Silently ignore - analytics should never break logging
-    }
-  }
-
   // Configuration methods
-  /* eslint-disable-next-line complexity -- Configuration method naturally has many conditional branches */
+   
   setOptions(options: LogOptions): void {
     this.options = {
       ...this.options,
@@ -215,7 +184,8 @@ class ElectronLoggerWrapper implements Logger {
    * Get the current log directory path
    */
   getLogDirectory(): string {
-    const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
+    const isDev =
+      process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
 
     if (isDev) {
       return path.join(process.cwd(), '.logs');
@@ -246,26 +216,41 @@ export const logger = new ElectronLoggerWrapper();
 /**
  * Utility functions for safe error logging
  */
-export const logError = (message: string, error: unknown, context?: Record<string, any>): void => {
-  const errorDetails = error instanceof Error
-    ? { error: error.message, stack: error.stack }
-    : { error: String(error) };
+export const logError = (
+  message: string,
+  error: unknown,
+  context?: Record<string, any>
+): void => {
+  const errorDetails =
+    error instanceof Error
+      ? { error: error.message, stack: error.stack }
+      : { error: String(error) };
 
   logger.error(message, { ...errorDetails, ...context });
 };
 
-export const logWarning = (message: string, error: unknown, context?: Record<string, any>): void => {
-  const errorDetails = error instanceof Error
-    ? { error: error.message, stack: error.stack }
-    : { error: String(error) };
+export const logWarning = (
+  message: string,
+  error: unknown,
+  context?: Record<string, any>
+): void => {
+  const errorDetails =
+    error instanceof Error
+      ? { error: error.message, stack: error.stack }
+      : { error: String(error) };
 
   logger.warn(message, { ...errorDetails, ...context });
 };
 
-export const logDebug = (message: string, error: unknown, context?: Record<string, any>): void => {
-  const errorDetails = error instanceof Error
-    ? { error: error.message, stack: error.stack }
-    : { error: String(error) };
+export const logDebug = (
+  message: string,
+  error: unknown,
+  context?: Record<string, any>
+): void => {
+  const errorDetails =
+    error instanceof Error
+      ? { error: error.message, stack: error.stack }
+      : { error: String(error) };
 
   logger.debug(message, { ...errorDetails, ...context });
 };

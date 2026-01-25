@@ -25,16 +25,23 @@ interface StreamlinedConfirmationDialogProps {
 }
 
 // Helper components to reduce complexity
-const DuplicatesSection: React.FC<{ duplicates: Array<{ id: string; name: string; confidence: number }> }> = ({ duplicates }) => (
+const DuplicatesSection: React.FC<{
+  duplicates: Array<{ id: string; name: string; confidence: number }>;
+}> = ({ duplicates }) => (
   <div className="mb-4">
     <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
       Similar contacts were found:
     </p>
     <div className="space-y-2">
       {duplicates.map((duplicate, index) => (
-        <div key={index} className="flex justify-between items-center p-2 bg-gray-50 dark:bg-gray-700 rounded">
+        <div
+          key={index}
+          className="flex justify-between items-center p-2 bg-gray-50 dark:bg-gray-700 rounded"
+        >
           <span className="text-sm">{duplicate.name}</span>
-          <span className="text-xs text-gray-500">{duplicate.confidence}% match</span>
+          <span className="text-xs text-gray-500">
+            {duplicate.confidence}% match
+          </span>
         </div>
       ))}
     </div>
@@ -44,7 +51,9 @@ const DuplicatesSection: React.FC<{ duplicates: Array<{ id: string; name: string
   </div>
 );
 
-const CompanyCreatedSection: React.FC<{ company: { id: string; name: string } }> = ({ company }) => (
+const CompanyCreatedSection: React.FC<{
+  company: { id: string; name: string };
+}> = ({ company }) => (
   <div className="mb-4 p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded">
     <p className="text-sm text-green-700 dark:text-green-300">
       ✓ Created new company: <strong>{company.name}</strong>
@@ -61,7 +70,9 @@ const TimerSection: React.FC<{ timer: number }> = ({ timer }) => (
   </div>
 );
 
-export const StreamlinedConfirmationDialog: React.FC<StreamlinedConfirmationDialogProps> = ({
+export const StreamlinedConfirmationDialog: React.FC<
+  StreamlinedConfirmationDialogProps
+> = ({
   open,
   confirmationData,
   confirmationTimer,
@@ -79,18 +90,21 @@ export const StreamlinedConfirmationDialog: React.FC<StreamlinedConfirmationDial
         <div className="flex items-center gap-3 mb-4">
           <AlertTriangle className="h-6 w-6 text-yellow-500" />
           <h3 className="text-lg font-semibold">
-            {confirmationData.duplicates ? 'Potential Duplicates Found' : 'Confirm Action'}
+            {confirmationData.duplicates
+              ? 'Potential Duplicates Found'
+              : 'Confirm Action'}
           </h3>
         </div>
-        
-        {confirmationData.duplicates && confirmationData.duplicates.length > 0 && (
-          <DuplicatesSection duplicates={confirmationData.duplicates} />
-        )}
-        
+
+        {confirmationData.duplicates &&
+          confirmationData.duplicates.length > 0 && (
+            <DuplicatesSection duplicates={confirmationData.duplicates} />
+          )}
+
         {confirmationData.companyCreated && (
           <CompanyCreatedSection company={confirmationData.companyCreated} />
         )}
-        
+
         {confirmationData.message && (
           <div className="mb-4">
             <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -98,25 +112,21 @@ export const StreamlinedConfirmationDialog: React.FC<StreamlinedConfirmationDial
             </p>
           </div>
         )}
-        
+
         {confirmationTimer !== null && confirmationTimer > 0 && (
           <TimerSection timer={confirmationTimer} />
         )}
-        
+
         <div className="flex gap-2">
-          <Button 
-            variant="outline" 
+          <Button
+            variant="outline"
             onClick={onCancel}
             className="flex-1"
             disabled={isExecuting}
           >
             Cancel
           </Button>
-          <Button 
-            onClick={onProceed}
-            disabled={isExecuting}
-            className="flex-1"
-          >
+          <Button onClick={onProceed} disabled={isExecuting} className="flex-1">
             {isExecuting ? (
               <>
                 <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-2" />

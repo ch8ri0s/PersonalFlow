@@ -17,10 +17,20 @@ export function createFakeIpc() {
     },
   } as unknown as Electron.IpcMain;
 
+  // Create a mock event that matches what Electron provides
+  const mockEvent = {
+    sender: {
+      id: 1,
+      send: () => {},
+    },
+    frameId: 1,
+    processId: 1,
+  };
+
   const invoke = async (channel: string, ...args: any[]) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`No handler registered for ${channel}`);
-    return await handler({}, ...args);
+    return await handler(mockEvent, ...args);
   };
 
   return { ipcMain, invoke, handlers };

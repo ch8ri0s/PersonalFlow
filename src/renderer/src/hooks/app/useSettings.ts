@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
-import { useToast } from '../useToast';
+import { useToast } from './useToast';
 
 export interface Settings {
   // General Settings
@@ -43,9 +43,13 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
 };
 
 // Reverse map for loading: backend key -> UI key
-const BACKEND_TO_UI_KEY_MAP: Record<string, keyof Settings> = Object.fromEntries(
-  Object.entries(SETTING_KEY_MAP).map(([uiKey, backendKey]) => [backendKey, uiKey as keyof Settings])
-) as Record<string, keyof Settings>;
+const BACKEND_TO_UI_KEY_MAP: Record<string, keyof Settings> =
+  Object.fromEntries(
+    Object.entries(SETTING_KEY_MAP).map(([uiKey, backendKey]) => [
+      backendKey,
+      uiKey as keyof Settings,
+    ])
+  ) as Record<string, keyof Settings>;
 
 export interface Message {
   type: 'success' | 'error' | 'info';
@@ -56,7 +60,7 @@ export interface Message {
  * Hook for managing application settings
  * Handles settings state, loading, saving, and UI updates
  */
-// eslint-disable-next-line max-lines-per-function -- Settings hook manages comprehensive state and operations
+
 export const useSettings = (
   initialTheme: 'light' | 'dark' | 'system' = 'system'
 ) => {
@@ -81,33 +85,44 @@ export const useSettings = (
   /**
    * Map backend settings to UI settings format
    */
-  const mapBackendToUI = useCallback((backendSettings: Record<string, any>): Partial<Settings> => {
-    const mapped: Partial<Settings> = {};
-    for (const [backendKey, value] of Object.entries(backendSettings)) {
-      const uiKey = BACKEND_TO_UI_KEY_MAP[backendKey];
-      if (uiKey) {
-        (mapped as any)[uiKey] = value;
-        logger.info(`[USE-SETTINGS] Mapped ${backendKey} -> ${uiKey} =`, value);
-      } else {
-        logger.warn(`[USE-SETTINGS] No UI key mapping for backend key: ${backendKey}`);
+  const mapBackendToUI = useCallback(
+    (backendSettings: Record<string, any>): Partial<Settings> => {
+      const mapped: Partial<Settings> = {};
+      for (const [backendKey, value] of Object.entries(backendSettings)) {
+        const uiKey = BACKEND_TO_UI_KEY_MAP[backendKey];
+        if (uiKey) {
+          (mapped as any)[uiKey] = value;
+          logger.info(
+            `[USE-SETTINGS] Mapped ${backendKey} -> ${uiKey} =`,
+            value
+          );
+        } else {
+          logger.warn(
+            `[USE-SETTINGS] No UI key mapping for backend key: ${backendKey}`
+          );
+        }
       }
-    }
-    return mapped;
-  }, []);
+      return mapped;
+    },
+    []
+  );
 
   /**
    * Map UI settings to backend settings format
    */
-  const mapUIToBackend = useCallback((uiSettings: Partial<Settings>): Record<string, any> => {
-    const mapped: Record<string, any> = {};
-    for (const [uiKey, value] of Object.entries(uiSettings)) {
-      const backendKey = SETTING_KEY_MAP[uiKey as keyof Settings];
-      if (backendKey) {
-        mapped[backendKey] = value;
+  const mapUIToBackend = useCallback(
+    (uiSettings: Partial<Settings>): Record<string, any> => {
+      const mapped: Record<string, any> = {};
+      for (const [uiKey, value] of Object.entries(uiSettings)) {
+        const backendKey = SETTING_KEY_MAP[uiKey as keyof Settings];
+        if (backendKey) {
+          mapped[backendKey] = value;
+        }
       }
-    }
-    return mapped;
-  }, []);
+      return mapped;
+    },
+    []
+  );
 
   /**
    * Show a message to the user
@@ -143,7 +158,10 @@ export const useSettings = (
 
       if (result.success && result.data) {
         const mappedSettings = mapBackendToUI(result.data);
-        logger.info('[USE-SETTINGS] Setting state with mapped settings:', mappedSettings);
+        logger.info(
+          '[USE-SETTINGS] Setting state with mapped settings:',
+          mappedSettings
+        );
         setSettings((prev) => ({ ...prev, ...mappedSettings }));
       }
     } catch (error) {
@@ -159,20 +177,27 @@ export const useSettings = (
    * Consolidates handleSave and saveSettingsImmediate into one function
    */
   const performSave = useCallback(
-    // eslint-disable-next-line complexity -- Complex result validation is necessary for ServiceResult pattern
     async (settingsToSave: Partial<Settings>, showToast = true) => {
       try {
         setIsSaving(true);
 
         const backendSettings = mapUIToBackend(settingsToSave);
 
+        // Create a clean plain object for IPC serialization
+        // This prevents "Too many properties to enumerate" errors
+        // caused by Proxy objects or complex object structures
+        const plainSettings: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(backendSettings)) {
+          plainSettings[key] = value;
+        }
+
         logger.info('[USE-SETTINGS] Sending settings update to backend:', {
           uiKeys: Object.keys(settingsToSave),
-          backendKeys: Object.keys(backendSettings),
-          backendSettings,
+          backendKeys: Object.keys(plainSettings),
+          backendSettings: plainSettings,
         });
 
-        const result = await window.kg.settings.update(backendSettings);
+        const result = await window.kg.settings.update(plainSettings);
 
         logger.info('[USE-SETTINGS] Received result from backend:', result);
 
@@ -205,7 +230,10 @@ export const useSettings = (
 
         if (showToast) {
           toast.error('Failed to save settings', {
-            description: error instanceof Error ? error.message : 'An unexpected error occurred',
+            description:
+              error instanceof Error
+                ? error.message
+                : 'An unexpected error occurred',
           });
         }
         throw error;

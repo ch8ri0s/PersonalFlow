@@ -3,9 +3,6 @@
  * Single-user desktop app - minimal API surface
  */
 
-import { Contact } from '../../../types/database';
-import { ServiceResult } from '../../../types/services';
-
 // Legacy support for components still using these interfaces
 interface Note {
   id: string;

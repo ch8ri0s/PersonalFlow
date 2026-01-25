@@ -19,10 +19,10 @@ export interface DuplicateContact {
 }
 
 // Re-export shared ContactSuggestion interfaces
-export type { 
-  ContactSuggestion, 
-  GmailContactSuggestion, 
-  SuggestionFilter 
+export type {
+  ContactSuggestion,
+  GmailContactSuggestion,
+  SuggestionFilter,
 } from '../../../../../types/shared/ContactSuggestion';
 
 // Import for use within this file
@@ -194,7 +194,9 @@ export interface UseGmailSuggestionsReturn {
   addToBlacklist: (suggestionId: string) => void;
   changePage: (page: number) => void;
   reset: () => void;
-  getSuggestionById: (suggestionId: string) => GmailContactSuggestion | undefined;
+  getSuggestionById: (
+    suggestionId: string
+  ) => GmailContactSuggestion | undefined;
   isBlacklisted: (suggestionId: string) => boolean;
   filterSuggestions: (criteria: any) => GmailContactSuggestion[];
   getStats: any;
@@ -252,20 +254,59 @@ export interface UseContactNameParsingReturn {
 }
 
 export interface UseContactIntelligenceAnalyticsReturn {
-  trackEnhancement: (contactId: string, source: string, success: boolean, metadata?: any) => void;
-  trackDuplicateDetection: (action: string, contactId?: string, metadata?: any) => void;
-  trackGmailSuggestion: (action: string, suggestionId?: string, metadata?: any) => void;
+  trackEnhancement: (
+    contactId: string,
+    source: string,
+    success: boolean,
+    metadata?: any
+  ) => void;
+  trackDuplicateDetection: (
+    action: string,
+    contactId?: string,
+    metadata?: any
+  ) => void;
+  trackGmailSuggestion: (
+    action: string,
+    suggestionId?: string,
+    metadata?: any
+  ) => void;
   trackModalOpen: (modalName: string, contactId?: string) => void;
   trackModalClose: (modalName: string, contactId?: string) => void;
   trackPanelInteraction: (interaction: string, metadata?: any) => void;
-  trackSearch: (searchType: string, query: string, resultsCount: number, metadata?: any) => void;
-  trackPerformance: (operation: string, duration: number, metadata?: any) => void;
+  trackSearch: (
+    searchType: string,
+    query: string,
+    resultsCount: number,
+    metadata?: any
+  ) => void;
+  trackPerformance: (
+    operation: string,
+    duration: number,
+    metadata?: any
+  ) => void;
   trackFeatureUsage: (feature: string, action: string, metadata?: any) => void;
-  trackError: (errorType: string, error: Error | string, metadata?: any) => void;
-  trackFeedback: (feedbackType: string, rating?: number, metadata?: any) => void;
+  trackError: (
+    errorType: string,
+    error: Error | string,
+    metadata?: any
+  ) => void;
+  trackFeedback: (
+    feedbackType: string,
+    rating?: number,
+    metadata?: any
+  ) => void;
   trackDataQuality: (dataType: string, quality: number, metadata?: any) => void;
-  trackExperiment: (experimentName: string, variant: string, action: string, metadata?: any) => void;
-  trackBatchOperation: (operation: string, itemCount: number, metadata?: any) => void;
+  trackExperiment: (
+    experimentName: string,
+    variant: string,
+    action: string,
+    metadata?: any
+  ) => void;
+  trackBatchOperation: (
+    operation: string,
+    itemCount: number,
+    metadata?: any
+  ) => void;
   createTimer: (operation: string) => { end: (metadata?: any) => number };
   trackSession: (sessionType: string, metadata?: any) => void;
 }

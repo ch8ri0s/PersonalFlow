@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { 
-  DEFAULT_DEDUPLICATION_CONFIG, 
+import {
+  DEFAULT_DEDUPLICATION_CONFIG,
   DeduplicationConfigLoader,
-  getDeduplicationConfig
+  getDeduplicationConfig,
 } from '../../../src/config/deduplication.config';
 
 describe('Deduplication Config', () => {
@@ -13,38 +13,40 @@ describe('Deduplication Config', () => {
 
   it('should load default configuration', () => {
     const config = getDeduplicationConfig();
-    
+
     expect(config.duplicateThreshold).toBe(85);
-    expect(config.autoMergeThreshold).toBe(98);
+    expect(config.autoMergeThreshold).toBe(99.5);
     expect(config.vector.similarityThreshold).toBe(0.85);
-    expect(config.vector.llmVerificationThreshold).toBe(0.70); // Lowered from 0.75
+    expect(config.vector.llmVerificationThreshold).toBe(0.7); // Lowered from 0.75
   });
 
   it('should support configuration overrides', () => {
     DeduplicationConfigLoader.setConfig({
       duplicateThreshold: 90,
       vector: {
-        llmVerificationThreshold: 0.65
-      }
+        llmVerificationThreshold: 0.65,
+      },
     });
 
     const config = getDeduplicationConfig();
-    
+
     expect(config.duplicateThreshold).toBe(90);
-    expect(config.autoMergeThreshold).toBe(98); // Unchanged
+    expect(config.autoMergeThreshold).toBe(99.5); // Unchanged
     expect(config.vector.llmVerificationThreshold).toBe(0.65); // Override
     expect(config.vector.similarityThreshold).toBe(0.85); // Default
   });
 
   it('should be optimized for Roger Fedrer case', () => {
     const config = getDeduplicationConfig();
-    
+
     // Roger Fedrer gets 70.3% vector similarity
     const rogerFedrerSimilarity = 0.703;
-    
+
     // Should pass the LLM verification threshold (70%)
-    expect(rogerFedrerSimilarity).toBeGreaterThan(config.vector.llmVerificationThreshold);
-    
+    expect(rogerFedrerSimilarity).toBeGreaterThan(
+      config.vector.llmVerificationThreshold
+    );
+
     // Should trigger confirmation (not auto-merge)
     const rogerFedrerConfidence = 97; // After LLM processing
     expect(rogerFedrerConfidence).toBeGreaterThan(config.duplicateThreshold);
@@ -53,10 +55,10 @@ describe('Deduplication Config', () => {
 
   it('should return correct threshold values', () => {
     const config = DEFAULT_DEDUPLICATION_CONFIG;
-    
+
     // These values should catch "Roger Fedrer" misspelling
     expect(config.duplicateThreshold).toBe(85); // Show merge screen
-    expect(config.autoMergeThreshold).toBe(98); // Prevent auto-merge for 97%
-    expect(config.vector.llmVerificationThreshold).toBe(0.70); // Catch 70.3% vector similarity
+    expect(config.autoMergeThreshold).toBe(99.5); // Prevent auto-merge for 97%
+    expect(config.vector.llmVerificationThreshold).toBe(0.7); // Catch 70.3% vector similarity
   });
 });

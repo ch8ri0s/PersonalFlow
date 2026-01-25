@@ -10,6 +10,7 @@
  * passed to EntityService.createEntity() in ContactWorkflowService.
  */
 
+// IMPORTANT: Unmock better-sqlite3 BEFORE any imports to use real database
 import {
   describe,
   it,
@@ -19,12 +20,19 @@ import {
   beforeEach,
   vi,
 } from 'vitest';
+vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../../../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../../../../src/services/kg/workflows/ContactRelationService';
-import { EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
-import { RelationshipService } from '../../../../../src/services/kg/RelationshipService';
-import { SearchService } from '../../../../../src/services/kg/SearchService';
+import { EntityServiceFacade as EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
+import { EntityCRUDService } from '../../../../../src/services/kg/crud/EntityCRUDService';
+import { EntityBatchService } from '../../../../../src/services/kg/batch/EntityBatchService';
+import { EntityQueryBuilder } from '../../../../../src/services/kg/query/EntityQueryBuilder';
+import { EntityCacheService } from '../../../../../src/services/kg/cache/EntityCacheService';
+import { ContactListService } from '../../../../../src/services/kg/contacts/ContactListService';
+import { EntityValidationService } from '../../../../../src/services/kg/validation/EntityValidationService';
+import { RelationshipServiceFacade as RelationshipService } from '../../../../../src/services/kg/RelationshipServiceFacade';
+import { SearchServiceFacade as SearchService } from '../../../../../src/services/kg/SearchServiceFacade';
 import { ValidationService } from '../../../../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
 import { KG_SCHEMA } from '../../../../setup/testSchema';
@@ -48,8 +56,6 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     db = new Database(':memory:');
 
     // CRITICAL: Enable foreign keys BEFORE creating schema
-    // SQLite foreign_keys is OFF by default and must be enabled per connection
-    // FK constraints are only checked/enforced if enabled BEFORE table creation
     db.exec('PRAGMA foreign_keys = ON;');
 
     // Create schema with FK constraints
@@ -59,29 +65,90 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     db.pragma('journal_mode = DELETE');
     db.pragma('synchronous = OFF');
 
-    // Create database service wrapper
+    // Create DatabaseService wrapper with transaction support
+    let transactionDepth = 0;
+    const savepoints: string[] = [];
+
     dbService = {
       db,
+      get: (sql: string, params?: any[]) => db.prepare(sql).get(params),
+      all: (sql: string, params?: any[]) => db.prepare(sql).all(params),
+      run: (sql: string, params?: any[]) => {
+        const stmt = db.prepare(sql);
+        const info = stmt.run(params);
+        return Promise.resolve({
+          changes: info.changes,
+          lastID: info.lastInsertRowid,
+        });
+      },
+      prepare: (sql: string) => db.prepare(sql),
       isConnected: () => true,
       initialize: async () => {},
       shutdown: async () => {},
-    } as DatabaseService;
-
-    // Create async wrapper for TransactionManager (better-sqlite3 is synchronous)
-    const transactionDb = {
-      run: async (sql: string) => {
-        db.exec(sql);
+      beginTransaction: () => {
+        if (transactionDepth === 0) {
+          db.prepare('BEGIN IMMEDIATE').run();
+        } else {
+          const savepoint = `sp_${Date.now()}_${transactionDepth}`;
+          db.prepare(`SAVEPOINT ${savepoint}`).run();
+          savepoints.push(savepoint);
+        }
+        transactionDepth++;
       },
-      get: (sql: string) => db.prepare(sql).get(),
-      all: (sql: string) => db.prepare(sql).all(),
-      prepare: (sql: string) => db.prepare(sql),
-      beginTransaction: () => db.exec('BEGIN TRANSACTION'),
-      commit: () => db.exec('COMMIT'),
-      rollback: () => db.exec('ROLLBACK'),
-    };
+      commit: () => {
+        if (transactionDepth === 0) return;
+        transactionDepth--;
+        if (transactionDepth === 0) {
+          db.prepare('COMMIT').run();
+          savepoints.length = 0;
+        } else {
+          const savepoint = savepoints.pop();
+          if (savepoint) {
+            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+          }
+        }
+      },
+      rollback: () => {
+        if (transactionDepth === 0) return;
+        transactionDepth--;
+        if (transactionDepth === 0) {
+          db.prepare('ROLLBACK').run();
+          savepoints.length = 0;
+        } else {
+          const savepoint = savepoints.pop();
+          if (savepoint) {
+            db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
+            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+          }
+        }
+      },
+    } as any;
 
-    // Initialize services
-    entityService = new EntityService(dbService);
+    // Initialize Entity sub-services (order matters)
+    const entityValidation = new EntityValidationService(dbService);
+    const entityCache = new EntityCacheService(dbService);
+    const entityCRUD = new EntityCRUDService(dbService, entityValidation, entityCache);
+    const entityBatch = new EntityBatchService(dbService);
+    const entityQuery = new EntityQueryBuilder(dbService);
+    const contactList = new ContactListService(dbService);
+
+    await entityValidation.initialize();
+    await entityCache.initialize();
+    await entityCRUD.initialize();
+    await entityBatch.initialize();
+    await entityQuery.initialize();
+    await contactList.initialize();
+
+    // Initialize EntityServiceFacade with all sub-services
+    entityService = new EntityService(
+      dbService,
+      entityCRUD,
+      entityBatch,
+      entityQuery,
+      entityCache,
+      contactList,
+      entityValidation
+    );
     await entityService.initialize();
 
     relationshipService = new RelationshipService(dbService);
@@ -92,7 +159,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
 
     validationService = new ValidationService();
     validationService.setRegion('US'); // Set to US for test phone numbers
-    transactionManager = new TransactionManager(transactionDb);
+    transactionManager = new TransactionManager(dbService);
 
     mockOpikService = {
       startTrace: vi.fn().mockResolvedValue('trace-123'),

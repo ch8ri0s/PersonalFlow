@@ -10,7 +10,7 @@
  * @see https://datatracker.ietf.org/doc/html/rfc8252
  */
 
-import { app, protocol } from 'electron';
+import { app } from 'electron';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { logger } from '../../utils/logger';
@@ -69,11 +69,9 @@ export class OAuthRedirectHandler {
     if (process.defaultApp) {
       // Development mode - register with electron executable
       if (process.argv.length >= 2) {
-        app.setAsDefaultProtocolClient(
-          this.customScheme,
-          process.execPath,
-          [process.argv[1]]
-        );
+        app.setAsDefaultProtocolClient(this.customScheme, process.execPath, [
+          process.argv[1],
+        ]);
       }
     } else {
       // Production mode - register with app
@@ -95,14 +93,18 @@ export class OAuthRedirectHandler {
     } else {
       app.on('second-instance', (event, commandLine) => {
         // Windows: Find protocol URL in command line arguments
-        const url = commandLine.find(arg => arg.startsWith(`${this.customScheme}://`));
+        const url = commandLine.find((arg) =>
+          arg.startsWith(`${this.customScheme}://`)
+        );
         if (url) {
           this.handleCustomSchemeCallback(url);
         }
       });
     }
 
-    logger.info('OAuth custom URI scheme registered', { scheme: this.customScheme });
+    logger.info('OAuth custom URI scheme registered', {
+      scheme: this.customScheme,
+    });
   }
 
   /**
@@ -154,7 +156,10 @@ export class OAuthRedirectHandler {
         this.currentPort = address.port;
 
         const redirectUri = `http://${host}:${address.port}/callback`;
-        logger.info('OAuth loopback server started', { redirectUri, port: address.port });
+        logger.info('OAuth loopback server started', {
+          redirectUri,
+          port: address.port,
+        });
 
         // Auto-shutdown after timeout
         setTimeout(() => {
@@ -196,7 +201,9 @@ export class OAuthRedirectHandler {
    */
   registerCallback(state: string, handler: OAuthCallbackHandler): void {
     this.callbackHandlers.set(state, handler);
-    logger.debug('OAuth callback handler registered', { state: state.substring(0, 8) + '...' });
+    logger.debug('OAuth callback handler registered', {
+      state: state.substring(0, 8) + '...',
+    });
   }
 
   /**
@@ -213,7 +220,9 @@ export class OAuthRedirectHandler {
    */
   private handleCustomSchemeCallback(url: string): void {
     try {
-      logger.info('Received custom scheme callback', { url: url.substring(0, 50) + '...' });
+      logger.info('Received custom scheme callback', {
+        url: url.substring(0, 50) + '...',
+      });
 
       const parsedUrl = new URL(url);
       const code = parsedUrl.searchParams.get('code');
@@ -228,7 +237,9 @@ export class OAuthRedirectHandler {
 
       const handler = this.callbackHandlers.get(state);
       if (!handler) {
-        logger.error('No handler registered for OAuth state', { state: state.substring(0, 8) + '...' });
+        logger.error('No handler registered for OAuth state', {
+          state: state.substring(0, 8) + '...',
+        });
         return;
       }
 
@@ -248,7 +259,6 @@ export class OAuthRedirectHandler {
         .catch((err) => {
           logger.error('OAuth callback handler error:', err);
         });
-
     } catch (error) {
       logger.error('Error parsing custom scheme callback:', error as Error);
     }
@@ -266,7 +276,9 @@ export class OAuthRedirectHandler {
     try {
       if (!req.url) {
         res.writeHead(400, { 'Content-Type': 'text/html' });
-        res.end('<html><body><h1>Bad Request</h1><p>Missing URL</p></body></html>');
+        res.end(
+          '<html><body><h1>Bad Request</h1><p>Missing URL</p></body></html>'
+        );
         return;
       }
 
@@ -286,19 +298,23 @@ export class OAuthRedirectHandler {
       logger.info('Received loopback callback', {
         hasCode: !!code,
         hasState: !!state,
-        hasError: !!error
+        hasError: !!error,
       });
 
       if (!state) {
         res.writeHead(400, { 'Content-Type': 'text/html' });
-        res.end('<html><body><h1>Error</h1><p>Missing state parameter</p></body></html>');
+        res.end(
+          '<html><body><h1>Error</h1><p>Missing state parameter</p></body></html>'
+        );
         return;
       }
 
       const handler = this.callbackHandlers.get(state);
       if (!handler) {
         res.writeHead(400, { 'Content-Type': 'text/html' });
-        res.end('<html><body><h1>Error</h1><p>Invalid or expired OAuth state</p></body></html>');
+        res.end(
+          '<html><body><h1>Error</h1><p>Invalid or expired OAuth state</p></body></html>'
+        );
         return;
       }
 
@@ -334,7 +350,6 @@ export class OAuthRedirectHandler {
         .catch((err) => {
           logger.error('OAuth loopback callback handler error:', err);
         });
-
     } catch (error) {
       logger.error('Error handling loopback callback:', error as Error);
       res.writeHead(500, { 'Content-Type': 'text/html' });

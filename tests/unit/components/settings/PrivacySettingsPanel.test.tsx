@@ -28,14 +28,28 @@ vi.mock('../../../../src/renderer/src/ui/Badge', () => ({
 }));
 
 vi.mock('../../../../src/renderer/src/ui/shadcn/switch', () => ({
-  Switch: ({ checked, onCheckedChange }: any) => (
+  Switch: ({ checked, onCheckedChange, 'data-testid': dataTestId, ...props }: any) => (
     <input
-      aria-label="analytics-toggle"
+      data-testid={dataTestId}
       type="checkbox"
       checked={checked}
       onChange={(e) => onCheckedChange?.(e.target.checked)}
+      {...props}
     />
   ),
+}));
+
+vi.mock('../../../../src/renderer/src/ui/shadcn/label', () => ({
+  Label: ({ children, ...props }: any) => <label {...props}>{children}</label>,
+}));
+
+vi.mock('../../../../src/renderer/src/ui/shadcn/dialog', () => ({
+  Dialog: ({ children, open }: any) => (open ? <div>{children}</div> : null),
+  DialogContent: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+  DialogHeader: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+  DialogTitle: ({ children }: any) => <div>{children}</div>,
+  DialogDescription: ({ children }: any) => <div>{children}</div>,
+  DialogFooter: ({ children, ...props }: any) => <div {...props}>{children}</div>,
 }));
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
@@ -92,11 +106,11 @@ describe('PrivacySettingsPanel', () => {
       expect(screen.getByText('Data Privacy')).toBeInTheDocument();
     });
 
-    // Check that the analytics toggle is rendered
-    expect(screen.getByLabelText('analytics-toggle')).toBeInTheDocument();
+    // Check that the debug traces switch is rendered
+    expect(screen.getByTestId('privacy-settings-panel-debug-traces-switch')).toBeInTheDocument();
+    expect(screen.getByTestId('privacy-settings-panel-debug-traces-switch')).toBeChecked();
 
-    // Check that privacy-related text is present (only visible when debugTraces is true)
-    expect(screen.getByText(/PostHog Analytics/i)).toBeInTheDocument();
-    expect(screen.getByText(/Opik tracing/i)).toBeInTheDocument();
+    // Check that the Opik switch is rendered
+    expect(screen.getByTestId('privacy-settings-panel-opik-switch')).toBeInTheDocument();
   });
 });

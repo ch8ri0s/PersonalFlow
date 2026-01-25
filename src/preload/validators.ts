@@ -1,8 +1,6 @@
-import { z } from 'zod';
 import {
   ContactCreateInputSchema,
   ContactIdParamSchema,
-  ContactUpdateArgsSchema,
 } from '../contracts/contacts';
 
 export const StrictContactCreateSchema = ContactCreateInputSchema.strict();

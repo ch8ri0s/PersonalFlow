@@ -1,7 +1,7 @@
 import React, { ReactNode } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
 import { MemoryRouter, MemoryRouterProps } from 'react-router-dom';
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 // Custom render function with router
 interface CustomRenderOptions extends Omit<RenderOptions, 'wrapper'> {
@@ -26,37 +26,37 @@ export const renderWithRouter = (
 // Mock Electron API utilities
 export const createMockElectronAPI = (overrides = {}) => ({
   contacts: {
-    getAll: jest.fn().mockResolvedValue([]),
-    getById: jest.fn().mockResolvedValue(null),
-    create: jest.fn().mockResolvedValue({ success: true, data: {} }),
-    update: jest.fn().mockResolvedValue({ success: true, data: {} }),
-    delete: jest.fn().mockResolvedValue({ success: true }),
-    search: jest.fn().mockResolvedValue([]),
+    getAll: vi.fn().mockResolvedValue([]),
+    getById: vi.fn().mockResolvedValue(null),
+    create: vi.fn().mockResolvedValue({ success: true, data: {} }),
+    update: vi.fn().mockResolvedValue({ success: true, data: {} }),
+    delete: vi.fn().mockResolvedValue({ success: true }),
+    search: vi.fn().mockResolvedValue([]),
     ...overrides.contacts,
   },
   organizations: {
-    getAll: jest.fn().mockResolvedValue([]),
-    getById: jest.fn().mockResolvedValue(null),
-    create: jest.fn().mockResolvedValue({ success: true, data: {} }),
-    update: jest.fn().mockResolvedValue({ success: true, data: {} }),
-    delete: jest.fn().mockResolvedValue({ success: true }),
+    getAll: vi.fn().mockResolvedValue([]),
+    getById: vi.fn().mockResolvedValue(null),
+    create: vi.fn().mockResolvedValue({ success: true, data: {} }),
+    update: vi.fn().mockResolvedValue({ success: true, data: {} }),
+    delete: vi.fn().mockResolvedValue({ success: true }),
     ...overrides.organizations,
   },
   settings: {
-    get: jest.fn().mockResolvedValue(null),
-    set: jest.fn().mockResolvedValue(undefined),
-    getAll: jest.fn().mockResolvedValue({}),
+    get: vi.fn().mockResolvedValue(null),
+    set: vi.fn().mockResolvedValue(undefined),
+    getAll: vi.fn().mockResolvedValue({}),
     ...overrides.settings,
   },
   ai: {
-    enhanceContact: jest.fn().mockResolvedValue({ enhanced: true }),
-    generateOutreach: jest.fn().mockResolvedValue('Generated template'),
+    enhanceContact: vi.fn().mockResolvedValue({ enhanced: true }),
+    generateOutreach: vi.fn().mockResolvedValue('Generated template'),
     ...overrides.ai,
   },
   dialog: {
-    showSaveDialog: jest.fn().mockResolvedValue({ canceled: false, filePath: '/tmp/test.csv' }),
-    showOpenDialog: jest.fn().mockResolvedValue({ canceled: false, filePaths: ['/tmp/test.csv'] }),
-    showMessageBox: jest.fn().mockResolvedValue({ response: 0 }),
+    showSaveDialog: vi.fn().mockResolvedValue({ canceled: false, filePath: '/tmp/test.csv' }),
+    showOpenDialog: vi.fn().mockResolvedValue({ canceled: false, filePaths: ['/tmp/test.csv'] }),
+    showMessageBox: vi.fn().mockResolvedValue({ response: 0 }),
     ...overrides.dialog,
   },
   ...overrides,
@@ -68,8 +68,8 @@ export const createMockContactContext = (overrides = {}) => ({
   organizations: [],
   isLoading: false,
   error: null,
-  refreshContacts: jest.fn(),
-  refreshOrganizations: jest.fn(),
+  refreshContacts: vi.fn(),
+  refreshOrganizations: vi.fn(),
   ...overrides,
 });
 
@@ -173,26 +173,26 @@ export const flushPromises = () => {
 
 // Mock intersection observer for components that use it
 export const createMockIntersectionObserver = () => {
-  const mockIntersectionObserver = jest.fn();
+  const mockIntersectionObserver = vi.fn();
   mockIntersectionObserver.mockReturnValue({
-    observe: jest.fn(),
-    unobserve: jest.fn(),
-    disconnect: jest.fn(),
+    observe: vi.fn(),
+    unobserve: vi.fn(),
+    disconnect: vi.fn(),
   });
-  
+
   window.IntersectionObserver = mockIntersectionObserver;
   return mockIntersectionObserver;
 };
 
 // Mock resize observer for components that use it
 export const createMockResizeObserver = () => {
-  const mockResizeObserver = jest.fn();
+  const mockResizeObserver = vi.fn();
   mockResizeObserver.mockReturnValue({
-    observe: jest.fn(),
-    unobserve: jest.fn(),
-    disconnect: jest.fn(),
+    observe: vi.fn(),
+    unobserve: vi.fn(),
+    disconnect: vi.fn(),
   });
-  
+
   window.ResizeObserver = mockResizeObserver;
   return mockResizeObserver;
 };
@@ -223,16 +223,16 @@ export const customMatchers = {
     };
   },
   
-  toHaveBeenCalledWithContact: (mockFn: jest.Mock, expectedContact: any) => {
+  toHaveBeenCalledWithContact: (mockFn: any, expectedContact: any) => {
     const calls = mockFn.mock.calls;
-    const foundCall = calls.find(call => 
-      call[0] && 
+    const foundCall = calls.find(call =>
+      call[0] &&
       call[0].firstName === expectedContact.firstName &&
       call[0].lastName === expectedContact.lastName
     );
-    
+
     return {
-      message: () => foundCall 
+      message: () => foundCall
         ? `Expected mock not to have been called with contact ${expectedContact.firstName} ${expectedContact.lastName}`
         : `Expected mock to have been called with contact ${expectedContact.firstName} ${expectedContact.lastName}`,
       pass: !!foundCall,
@@ -251,7 +251,7 @@ export const setupCustomMatchers = () => {
 };
 
 declare global {
-  namespace jest {
+  namespace Vi {
     interface Matchers<R> {
       toBeValidContact(): R;
       toHaveBeenCalledWithContact(expectedContact: any): R;

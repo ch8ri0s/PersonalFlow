@@ -99,7 +99,7 @@ async function findDuplicatesByPhone(
 /**
  * Helper: Search for duplicates by name
  */
-// eslint-disable-next-line complexity
+
 async function findDuplicatesByName(
   searchService: any,
   firstName: string,
@@ -165,7 +165,7 @@ function determineRecommendedAction(
 /**
  * Register all contact query operation handlers
  */
-// eslint-disable-next-line max-lines-per-function
+
 export function registerContactQueryHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -204,7 +204,8 @@ export function registerContactQueryHandlers(
       }
 
       // Use batch fetch - single query instead of N queries
-      const entitiesResult = await services.kgEntityService.getEntitiesByIds(entityIds);
+      const entitiesResult =
+        await services.kgEntityService.getEntitiesByIds(entityIds);
 
       if (!entitiesResult.success || !entitiesResult.data) {
         return { success: true, data: [] };
@@ -272,7 +273,7 @@ export function registerContactQueryHandlers(
     channel: 'contact:streamlined:checkDuplicates',
     schema: schemas.workflow.checkDuplicates,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+
     handler: async (params: any) => {
       logger.debug('Check contact duplicates', params);
 
@@ -307,15 +308,12 @@ export function registerContactQueryHandlers(
       }
 
       // Search by name if no duplicates found yet
-      if (
-        (data.first_name || data.last_name) &&
-        duplicates.length === 0
-      ) {
-        const nameQuery = `${data.first_name || ''} ${data.last_name || ''}`.trim();
+      if ((data.first_name || data.last_name) && duplicates.length === 0) {
+        const nameQuery =
+          `${data.first_name || ''} ${data.last_name || ''}`.trim();
         if (nameQuery) {
-          const nameResult = await services.kgSearchService.searchByName(
-            nameQuery
-          );
+          const nameResult =
+            await services.kgSearchService.searchByName(nameQuery);
           if (nameResult.success && nameResult.data) {
             // Filter to high-confidence matches only
             duplicates.push(
@@ -380,7 +378,7 @@ export function registerContactQueryHandlers(
       allDuplicates.push(...emailDupes);
       highestConfidence = Math.max(
         highestConfidence,
-        ...emailDupes.map(d => d.confidence)
+        ...emailDupes.map((d) => d.confidence)
       );
 
       // Search by phone using helper
@@ -391,7 +389,7 @@ export function registerContactQueryHandlers(
       );
       // Avoid adding same duplicate twice
       for (const dup of phoneDupes) {
-        if (!allDuplicates.find(d => d.id === dup.id)) {
+        if (!allDuplicates.find((d) => d.id === dup.id)) {
           allDuplicates.push(dup);
           highestConfidence = Math.max(highestConfidence, dup.confidence);
         }
@@ -406,7 +404,7 @@ export function registerContactQueryHandlers(
       );
       // Avoid adding same duplicate twice
       for (const dup of nameDupes) {
-        if (!allDuplicates.find(d => d.id === dup.id)) {
+        if (!allDuplicates.find((d) => d.id === dup.id)) {
           allDuplicates.push(dup);
           highestConfidence = Math.max(highestConfidence, dup.confidence);
         }

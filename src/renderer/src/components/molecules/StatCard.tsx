@@ -8,7 +8,7 @@ interface StatCardProps {
   label: string;
   onClick?: () => void;
   className?: string;
-  "data-testid"?: string;
+  'data-testid'?: string;
 }
 
 /**
@@ -51,9 +51,7 @@ export const StatCard: React.FC<StatCardProps> = ({
         className="w-full text-left rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         {...rest}
       >
-        <Card className="cursor-pointer">
-          {content}
-        </Card>
+        <Card className="cursor-pointer">{content}</Card>
       </button>
     );
   }
@@ -66,4 +64,3 @@ export const StatCard: React.FC<StatCardProps> = ({
 };
 
 export default StatCard;
-

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { VisibilityState } from '@tanstack/react-table';
+import { logger } from '../utils/logger';
 
 interface ColumnPersistenceOptions {
   key: string;
@@ -28,7 +29,7 @@ export function useColumnPersistence({
         return JSON.parse(stored);
       }
     } catch (error) {
-      console.warn(`Failed to load table settings for ${key}:`, error);
+      logger.warn(`Failed to load table settings for ${key}`, { error: String(error) });
     }
     return {};
   }, [storageKey, key]);
@@ -39,7 +40,7 @@ export function useColumnPersistence({
       try {
         localStorage.setItem(storageKey, JSON.stringify(settings));
       } catch (error) {
-        console.warn(`Failed to save table settings for ${key}:`, error);
+        logger.warn(`Failed to save table settings for ${key}`, { error: String(error) });
       }
     },
     [storageKey, key]
@@ -79,7 +80,7 @@ export function useColumnPersistence({
     try {
       localStorage.removeItem(storageKey);
     } catch (error) {
-      console.warn(`Failed to reset table settings for ${key}:`, error);
+      logger.warn(`Failed to reset table settings for ${key}`, { error: String(error) });
     }
   }, [defaultVisibility, storageKey, key]);
 

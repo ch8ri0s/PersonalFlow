@@ -12,9 +12,14 @@ import type {
   Message,
   DuplicationAnalysis,
   ProviderStatus,
-  ProviderModelInfo,
   AIProviderManagerConfig,
 } from './types';
+import {
+  selectActiveProviderName,
+  executeWithFallback,
+  initializeProviders,
+  cleanupProviders,
+} from './helpers/AIProviderHelpers';
 
 export class AIProviderManager {
   private providers: Map<string, AIProvider> = new Map();
@@ -47,15 +52,7 @@ export class AIProviderManager {
     this.providers.set('ollama', ollamaProvider);
 
     // Initialize all providers
-    await Promise.all(
-      Array.from(this.providers.values()).map(async (provider) => {
-        try {
-          await provider.initialize();
-        } catch (error) {
-          // Providers handle their own errors - continue
-        }
-      })
-    );
+    await initializeProviders(this.providers);
 
     // Select active provider based on availability and configuration
     await this.selectActiveProvider();
@@ -67,22 +64,10 @@ export class AIProviderManager {
    * Select active provider based on configuration and availability
    */
   private async selectActiveProvider(): Promise<void> {
-    if (this.config.preferredProvider === 'auto') {
-      // Auto mode: prefer Ollama if available, fall back to Transformers
-      const ollamaAvailable = await this.isProviderAvailable('ollama');
-      this.activeProviderName = ollamaAvailable ? 'ollama' : 'transformers';
-    } else if (this.config.preferredProvider === 'ollama') {
-      const ollamaAvailable = await this.isProviderAvailable('ollama');
-      if (!ollamaAvailable) {
-        throw new Error(
-          'Ollama provider is not available but was explicitly requested'
-        );
-      }
-      this.activeProviderName = 'ollama';
-    } else {
-      // Default to transformers
-      this.activeProviderName = 'transformers';
-    }
+    this.activeProviderName = await selectActiveProviderName(
+      this.config.preferredProvider ?? 'auto',
+      this.isProviderAvailable.bind(this)
+    );
   }
 
   /**
@@ -112,7 +97,9 @@ export class AIProviderManager {
   /**
    * Set active provider by name
    */
-  async setActiveProvider(providerName: 'auto' | 'transformers' | 'ollama'): Promise<void> {
+  async setActiveProvider(
+    providerName: 'auto' | 'transformers' | 'ollama'
+  ): Promise<void> {
     if (providerName === 'auto') {
       this.config.preferredProvider = 'auto';
       await this.selectActiveProvider();
@@ -136,26 +123,13 @@ export class AIProviderManager {
    * Generate embedding using active provider with fallback
    */
   async generateEmbedding(text: string): Promise<Float32Array | number[]> {
-    const activeProvider = this.providers.get(this.activeProviderName);
-    if (!activeProvider) {
-      throw new Error('No active provider available');
-    }
-
-    try {
-      return await activeProvider.generateEmbedding(text);
-    } catch (error) {
-      // Fall back to Transformers.js if enabled
-      if (
-        this.config.enableFallback &&
-        this.activeProviderName !== 'transformers'
-      ) {
-        const fallback = this.providers.get('transformers');
-        if (fallback) {
-          return await fallback.generateEmbedding(text);
-        }
-      }
-      throw error;
-    }
+    return executeWithFallback(
+      this.providers.get(this.activeProviderName),
+      this.activeProviderName,
+      this.providers.get('transformers'),
+      this.config.enableFallback ?? true,
+      (provider) => provider.generateEmbedding(text)
+    );
   }
 
   /**
@@ -174,26 +148,13 @@ export class AIProviderManager {
     text: string,
     entityTypes: string[]
   ): Promise<Entity[]> {
-    const activeProvider = this.providers.get(this.activeProviderName);
-    if (!activeProvider) {
-      throw new Error('No active provider available');
-    }
-
-    try {
-      return await activeProvider.extractEntities(text, entityTypes);
-    } catch (error) {
-      // Fall back to Transformers.js if enabled
-      if (
-        this.config.enableFallback &&
-        this.activeProviderName !== 'transformers'
-      ) {
-        const fallback = this.providers.get('transformers');
-        if (fallback) {
-          return await fallback.extractEntities(text, entityTypes);
-        }
-      }
-      throw error;
-    }
+    return executeWithFallback(
+      this.providers.get(this.activeProviderName),
+      this.activeProviderName,
+      this.providers.get('transformers'),
+      this.config.enableFallback ?? true,
+      (provider) => provider.extractEntities(text, entityTypes)
+    );
   }
 
   /**
@@ -203,26 +164,13 @@ export class AIProviderManager {
     text1: string,
     text2: string
   ): Promise<DuplicationAnalysis> {
-    const activeProvider = this.providers.get(this.activeProviderName);
-    if (!activeProvider) {
-      throw new Error('No active provider available');
-    }
-
-    try {
-      return await activeProvider.analyzeForDuplication(text1, text2);
-    } catch (error) {
-      // Fall back to Transformers.js if enabled
-      if (
-        this.config.enableFallback &&
-        this.activeProviderName !== 'transformers'
-      ) {
-        const fallback = this.providers.get('transformers');
-        if (fallback) {
-          return await fallback.analyzeForDuplication(text1, text2);
-        }
-      }
-      throw error;
-    }
+    return executeWithFallback(
+      this.providers.get(this.activeProviderName),
+      this.activeProviderName,
+      this.providers.get('transformers'),
+      this.config.enableFallback ?? true,
+      (provider) => provider.analyzeForDuplication(text1, text2)
+    );
   }
 
   /**
@@ -274,14 +222,7 @@ export class AIProviderManager {
    * Clean up all providers
    */
   async cleanup(): Promise<void> {
-    await Promise.all(
-      Array.from(this.providers.values()).map(async (provider) => {
-        if (provider.cleanup) {
-          await provider.cleanup();
-        }
-      })
-    );
-
+    await cleanupProviders(this.providers);
     this.providers.clear();
     this.isInitialized = false;
   }

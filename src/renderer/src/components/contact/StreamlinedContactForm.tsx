@@ -1,6 +1,6 @@
 import React from 'react';
 import { Plus, X } from 'lucide-react';
-import { 
+import {
   Button,
   Input,
   Label,
@@ -10,8 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../ui';
-import type { UseStreamlinedContactFormReturn } from '../../hooks/useStreamlinedContactForm';
-import type { StreamlinedContactData } from './StreamlinedContactModal';
+import type { UseStreamlinedContactFormReturn } from '../../hooks/domain/useStreamlinedContactForm';
+import type { StreamlinedContactData } from '../../types/streamlinedContact';
 
 interface StreamlinedContactFormProps {
   formHook: UseStreamlinedContactFormReturn;
@@ -35,10 +35,12 @@ const BasicInfoSection: React.FC<{
           placeholder="John"
         />
         {validationErrors.firstName && (
-          <p className="text-red-500 text-xs mt-1">{validationErrors.firstName}</p>
+          <p className="text-red-500 text-xs mt-1">
+            {validationErrors.firstName}
+          </p>
         )}
       </div>
-      
+
       <div>
         <Label htmlFor="lastName">Last Name *</Label>
         <Input
@@ -49,7 +51,9 @@ const BasicInfoSection: React.FC<{
           placeholder="Doe"
         />
         {validationErrors.lastName && (
-          <p className="text-red-500 text-xs mt-1">{validationErrors.lastName}</p>
+          <p className="text-red-500 text-xs mt-1">
+            {validationErrors.lastName}
+          </p>
         )}
       </div>
     </div>
@@ -64,13 +68,13 @@ const BasicInfoSection: React.FC<{
           placeholder="Software Engineer"
         />
       </div>
-      
+
       <div>
-        <Label htmlFor="company">Company</Label>
+        <Label htmlFor="companyName">Company</Label>
         <Input
-          id="company"
-          value={formData.company}
-          onChange={(e) => updateFormField('company', e.target.value)}
+          id="companyName"
+          value={formData.companyName}
+          onChange={(e) => updateFormField('companyName', e.target.value)}
           placeholder="Acme Corp"
         />
       </div>
@@ -83,7 +87,11 @@ const EmailSection: React.FC<{
   validationErrors: any;
   addEmail: () => void;
   removeEmail: (index: number) => void;
-  updateEmail: (index: number, field: 'value' | 'isPrimary', value: string | boolean) => void;
+  updateEmail: (
+    index: number,
+    field: 'value' | 'isPrimary',
+    value: string | boolean
+  ) => void;
 }> = ({ formData, validationErrors, addEmail, removeEmail, updateEmail }) => (
   <div>
     <div className="flex items-center justify-between mb-2">
@@ -94,7 +102,7 @@ onClick={addEmail}>
         Add Email
       </Button>
     </div>
-    
+
     {formData.emails?.map((email: any, index: number) => (
       <div key={index} className="flex gap-2 mb-2">
         <Input
@@ -103,10 +111,10 @@ onClick={addEmail}>
           placeholder="john@example.com"
           className={validationErrors[`email-${index}`] ? 'border-red-500' : ''}
         />
-        <Button 
-          type="button" 
-          variant="outline" 
-          size="sm" 
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
           onClick={() => removeEmail(index)}
           disabled={formData.emails?.length === 1}
         >
@@ -114,22 +122,27 @@ onClick={addEmail}>
         </Button>
       </div>
     ))}
-    
-    {formData.emails?.some((_: any, index: number) => validationErrors[`email-${index}`]) && (
+
+    {formData.emails?.some(
+      (_: any, index: number) => validationErrors[`email-${index}`]
+    ) && (
       <div className="space-y-1">
-        {formData.emails.map((_: any, index: number) => 
-          validationErrors[`email-${index}`] && (
-            <p key={index} className="text-red-500 text-xs">
-              Email {index + 1}: {validationErrors[`email-${index}`]}
-            </p>
-          )
+        {formData.emails.map(
+          (_: any, index: number) =>
+            validationErrors[`email-${index}`] && (
+              <p key={index} className="text-red-500 text-xs">
+                Email {index + 1}: {validationErrors[`email-${index}`]}
+              </p>
+            )
         )}
       </div>
     )}
   </div>
 );
 
-export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({ formHook }) => {
+export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
+  formHook,
+}) => {
   const {
     formData,
     validationErrors,
@@ -144,12 +157,12 @@ export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({ 
 
   return (
     <div className="space-y-6">
-      <BasicInfoSection 
+      <BasicInfoSection
         formData={formData}
         validationErrors={validationErrors}
         updateFormField={updateFormField}
       />
-      
+
       <EmailSection
         formData={formData}
         validationErrors={validationErrors}
@@ -167,17 +180,19 @@ onClick={addPhone}>
             Add Phone
           </Button>
         </div>
-        
+
         {formData.phones?.map((phone: any, index: number) => (
           <div key={index} className="flex gap-2 mb-2">
             <Input
               value={phone.value}
               onChange={(e) => updatePhone(index, 'value', e.target.value)}
               placeholder="+1 (555) 123-4567"
-              className={validationErrors[`phone-${index}`] ? 'border-red-500' : ''}
+              className={
+                validationErrors[`phone-${index}`] ? 'border-red-500' : ''
+              }
             />
-            <Select 
-              value={phone.type} 
+            <Select
+              value={phone.type}
               onValueChange={(value) => updatePhone(index, 'type', value)}
             >
               <SelectTrigger className="w-32">
@@ -189,10 +204,10 @@ onClick={addPhone}>
                 <SelectItem value="home">Home</SelectItem>
               </SelectContent>
             </Select>
-            <Button 
-              type="button" 
-              variant="outline" 
-              size="sm" 
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => removePhone(index)}
               disabled={formData.phones?.length === 1}
             >

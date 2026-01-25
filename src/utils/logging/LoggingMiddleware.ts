@@ -51,7 +51,7 @@ export function LogMethod(options: LogMethodOptions) {
     const originalMethod = descriptor.value;
     const operationName = options.operation || propertyKey;
 
-    // eslint-disable-next-line complexity -- Decorator complexity needed for comprehensive logging
+     
     descriptor.value = async function (...args: any[]) {
       // Find RequestContext in arguments
       const context = args.find(
@@ -276,13 +276,18 @@ export async function withDatabaseLogging<T>(
   } catch (error) {
     const performance = structuredLogger.endPerformanceTracking(operationId);
 
-    structuredLogger.database('error', `Database ${operation} failed`, context, {
-      operation,
-      table: options.table,
-      sql: options.sql,
-      params: options.params,
-      performance,
-    });
+    structuredLogger.database(
+      'error',
+      `Database ${operation} failed`,
+      context,
+      {
+        operation,
+        table: options.table,
+        sql: options.sql,
+        params: options.params,
+        performance,
+      }
+    );
 
     throw error;
   }
@@ -299,11 +304,16 @@ export async function withBatchLogging<T>(
 ): Promise<T> {
   const operationId = `batch.${operation}.${context.requestId}`;
 
-  structuredLogger.service('info', `Starting batch operation: ${operation}`, context, {
-    service: 'BatchOperation',
-    operation,
-    metadata: { batchSize },
-  });
+  structuredLogger.service(
+    'info',
+    `Starting batch operation: ${operation}`,
+    context,
+    {
+      service: 'BatchOperation',
+      operation,
+      metadata: { batchSize },
+    }
+  );
 
   structuredLogger.startPerformanceTracking(operationId);
 
@@ -311,17 +321,22 @@ export async function withBatchLogging<T>(
     const result = await fn();
     const performance = structuredLogger.endPerformanceTracking(operationId);
 
-    structuredLogger.service('info', `Batch operation completed: ${operation}`, context, {
-      service: 'BatchOperation',
-      operation,
-      performance,
-      metadata: {
-        batchSize,
-        averageTimePerItem: performance
-          ? performance.duration / batchSize
-          : undefined,
-      },
-    });
+    structuredLogger.service(
+      'info',
+      `Batch operation completed: ${operation}`,
+      context,
+      {
+        service: 'BatchOperation',
+        operation,
+        performance,
+        metadata: {
+          batchSize,
+          averageTimePerItem: performance
+            ? performance.duration / batchSize
+            : undefined,
+        },
+      }
+    );
 
     return result;
   } catch (error) {
@@ -357,14 +372,19 @@ export async function withRetryLogging<T>(
       const result = await fn();
 
       if (attempt > 1) {
-        structuredLogger.service('info', `Retry succeeded for ${operation}`, context, {
-          service: 'RetryHandler',
-          operation,
-          metadata: {
-            attempt,
-            maxRetries,
-          },
-        });
+        structuredLogger.service(
+          'info',
+          `Retry succeeded for ${operation}`,
+          context,
+          {
+            service: 'RetryHandler',
+            operation,
+            metadata: {
+              attempt,
+              maxRetries,
+            },
+          }
+        );
       }
 
       return result;
@@ -372,15 +392,20 @@ export async function withRetryLogging<T>(
       lastError = error as Error;
 
       if (attempt < maxRetries) {
-        structuredLogger.service('warn', `Retry attempt ${attempt} failed for ${operation}`, context, {
-          service: 'RetryHandler',
-          operation,
-          metadata: {
-            attempt,
-            maxRetries,
-            error: lastError.message,
-          },
-        });
+        structuredLogger.service(
+          'warn',
+          `Retry attempt ${attempt} failed for ${operation}`,
+          context,
+          {
+            service: 'RetryHandler',
+            operation,
+            metadata: {
+              attempt,
+              maxRetries,
+              error: lastError.message,
+            },
+          }
+        );
       }
     }
   }
@@ -452,13 +477,18 @@ export function logCacheOperation(
     metadata?: Record<string, any>;
   }
 ): void {
-  structuredLogger.service('trace', `Cache ${operation}: ${options.key}`, context, {
-    service: options.service,
-    operation: `cache_${operation}`,
-    metadata: {
-      cacheKey: options.key,
-      cacheOperation: operation,
-      ...options.metadata,
-    },
-  });
+  structuredLogger.service(
+    'trace',
+    `Cache ${operation}: ${options.key}`,
+    context,
+    {
+      service: options.service,
+      operation: `cache_${operation}`,
+      metadata: {
+        cacheKey: options.key,
+        cacheOperation: operation,
+        ...options.metadata,
+      },
+    }
+  );
 }

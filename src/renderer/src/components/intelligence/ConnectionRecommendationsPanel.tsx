@@ -1,6 +1,30 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Avatar, AvatarFallback, Progress, ScrollArea, Separator } from '../ui';
-import { Users, Star, Link, Building, Mail, MessageCircle, Calendar, CheckCircle, X, RefreshCw, Lightbulb, Phone } from 'lucide-react';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Button,
+  Badge,
+  Avatar,
+  AvatarFallback,
+  Progress,
+  ScrollArea,
+} from '../ui';
+import {
+  Users,
+  Star,
+  Link,
+  Building,
+  Mail,
+  MessageCircle,
+  Calendar,
+  CheckCircle,
+  X,
+  RefreshCw,
+  Lightbulb,
+  Phone,
+} from 'lucide-react';
 import { logger } from '../../utils/logger';
 
 /**
@@ -17,7 +41,12 @@ interface ConnectionRecommendation {
     avatar_url?: string;
     industry?: string;
   };
-  recommendation_type: 'mutual_connections' | 'similar_industry' | 'complementary_skills' | 'geographic_proximity' | 'shared_interests';
+  recommendation_type:
+    | 'mutual_connections'
+    | 'similar_industry'
+    | 'complementary_skills'
+    | 'geographic_proximity'
+    | 'shared_interests';
   confidence_score: number; // 0-1 scale
   reasoning: {
     primary_reason: string;
@@ -46,7 +75,12 @@ interface EngagementSuggestion {
   id: string;
   contact_id: string;
   contact_name: string;
-  suggestion_type: 'follow_up' | 'reconnect' | 'introduction' | 'event_invite' | 'content_share';
+  suggestion_type:
+    | 'follow_up'
+    | 'reconnect'
+    | 'introduction'
+    | 'event_invite'
+    | 'content_share';
   urgency: 'high' | 'medium' | 'low';
   title: string;
   description: string;
@@ -69,10 +103,15 @@ interface ConnectionRecommendationsPanelProps {
   showEngagementSuggestions?: boolean;
   className?: string;
   onContactSelect?: (contactId: string) => void;
-  onRecommendationAction?: (recommendationId: string, action: 'contact' | 'dismiss' | 'connect') => void;
+  onRecommendationAction?: (
+    recommendationId: string,
+    action: 'contact' | 'dismiss' | 'connect'
+  ) => void;
 }
 
-export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsPanelProps> = ({
+export const ConnectionRecommendationsPanel: React.FC<
+  ConnectionRecommendationsPanelProps
+> = ({
   contactId,
   limit = 10,
   showEngagementSuggestions = true,
@@ -80,22 +119,29 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
   onContactSelect,
   onRecommendationAction,
 }) => {
-  const [recommendations, setRecommendations] = useState<ConnectionRecommendation[]>([]);
-  const [engagementSuggestions, setEngagementSuggestions] = useState<EngagementSuggestion[]>([]);
+  const [recommendations, setRecommendations] = useState<
+    ConnectionRecommendation[]
+  >([]);
+  const [engagementSuggestions, setEngagementSuggestions] = useState<
+    EngagementSuggestion[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'recommendations' | 'engagement'>('recommendations');
+  const [activeTab, setActiveTab] = useState<'recommendations' | 'engagement'>(
+    'recommendations'
+  );
 
   // Fetch recommendations and engagement suggestions
   const fetchRecommendations = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      
+
       logger.info('Fetching connection recommendations', { contactId, limit });
 
       // Get connection recommendations
-      const recommendationsResult = await window.kg.invoke('relationship:getConnectionRecommendations',
+      const recommendationsResult = await window.kg.invoke(
+        'relationship:getConnectionRecommendations',
         {
           contactId: contactId || '',
           limit,
@@ -106,15 +152,21 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
       if (recommendationsResult.success) {
         setRecommendations(recommendationsResult.data);
       } else {
-        logger.warn('Failed to fetch recommendations', recommendationsResult.error);
+        logger.warn(
+          'Failed to fetch recommendations',
+          recommendationsResult.error
+        );
       }
 
       // Get engagement suggestions if enabled
       if (showEngagementSuggestions) {
-        const engagementResult = await window.kg.invoke('relationship:getEngagementSuggestions', {
-          limit: limit / 2,
-          urgency: 'medium',
-        });
+        const engagementResult = await window.kg.invoke(
+          'relationship:getEngagementSuggestions',
+          {
+            limit: limit / 2,
+            urgency: 'medium',
+          }
+        );
 
         if (engagementResult.success) {
           setEngagementSuggestions(engagementResult.data);
@@ -134,16 +186,32 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
   }, [fetchRecommendations]);
 
   // Handle recommendation action
-  const handleRecommendationAction = async (recommendationId: string, action: 'contact' | 'dismiss' | 'connect') => {
+  const handleRecommendationAction = async (
+    recommendationId: string,
+    action: 'contact' | 'dismiss' | 'connect'
+  ) => {
     try {
-      logger.info('Handling recommendation action', { recommendationId, action });
-      
+      logger.info('Handling recommendation action', {
+        recommendationId,
+        action,
+      });
+
       // Update recommendation status locally
-      setRecommendations(prev => prev.map(rec => 
-        rec.id === recommendationId 
-          ? { ...rec, status: action === 'contact' ? 'contacted' : action === 'connect' ? 'connected' : 'dismissed' }
-          : rec
-      ));
+      setRecommendations((prev) =>
+        prev.map((rec) =>
+          rec.id === recommendationId
+            ? {
+                ...rec,
+                status:
+                  action === 'contact'
+                    ? 'contacted'
+                    : action === 'connect'
+                      ? 'connected'
+                      : 'dismissed',
+              }
+            : rec
+        )
+      );
 
       // Call backend to update status (if such an endpoint exists)
       await window.kg.invoke('relationship:updateRecommendationStatus', {
@@ -298,7 +366,9 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
               {recommendations.length === 0 ? (
                 <div className="text-center py-8">
                   <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <h3 className="text-lg font-medium mb-2">No recommendations available</h3>
+                  <h3 className="text-lg font-medium mb-2">
+                    No recommendations available
+                  </h3>
                   <p className="text-muted-foreground text-sm">
                     We'll analyze your network and suggest new connections soon.
                   </p>
@@ -313,27 +383,38 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                     <div className="flex items-start gap-4">
                       <Avatar className="h-12 w-12">
                         <AvatarFallback>
-                          {recommendation.contact.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                          {recommendation.contact.name
+                            .split(' ')
+                            .map((n) => n[0])
+                            .join('')
+                            .slice(0, 2)}
                         </AvatarFallback>
                       </Avatar>
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
-                          <h4 
+                          <h4
                             className="font-medium text-sm cursor-pointer hover:text-primary"
-                            onClick={() => onContactSelect?.(recommendation.contact.id)}
+                            onClick={() =>
+                              onContactSelect?.(recommendation.contact.id)
+                            }
                           >
                             {recommendation.contact.name}
                           </h4>
-                          <Badge className={getPriorityColor(recommendation.priority)}>
+                          <Badge
+                            className={getPriorityColor(
+                              recommendation.priority
+                            )}
+                          >
                             {recommendation.priority}
                           </Badge>
                         </div>
-                        
+
                         {recommendation.contact.title && (
                           <p className="text-sm text-muted-foreground">
                             {recommendation.contact.title}
-                            {recommendation.contact.company && ` at ${recommendation.contact.company}`}
+                            {recommendation.contact.company &&
+                              ` at ${recommendation.contact.company}`}
                           </p>
                         )}
 
@@ -345,10 +426,15 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <div className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(recommendation.confidence_score)}`}>
-                          {(recommendation.confidence_score * 100).toFixed(0)}% match
+                        <div
+                          className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(recommendation.confidence_score)}`}
+                        >
+                          {(recommendation.confidence_score * 100).toFixed(0)}%
+                          match
                         </div>
-                        {getRecommendationIcon(recommendation.recommendation_type)}
+                        {getRecommendationIcon(
+                          recommendation.recommendation_type
+                        )}
                       </div>
                     </div>
 
@@ -361,23 +447,37 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                         </div>
                       </div>
 
-                      {recommendation.reasoning.mutual_connections && recommendation.reasoning.mutual_connections.length > 0 && (
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm text-muted-foreground">Mutual connections:</span>
-                          <div className="flex gap-1">
-                            {recommendation.reasoning.mutual_connections.slice(0, 3).map((connection) => (
-                              <Badge key={connection.id} variant="outline" className="text-xs">
-                                {connection.name}
-                              </Badge>
-                            ))}
-                            {recommendation.reasoning.mutual_connections.length > 3 && (
-                              <Badge variant="outline" className="text-xs">
-                                +{recommendation.reasoning.mutual_connections.length - 3} more
-                              </Badge>
-                            )}
+                      {recommendation.reasoning.mutual_connections &&
+                        recommendation.reasoning.mutual_connections.length >
+                          0 && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">
+                              Mutual connections:
+                            </span>
+                            <div className="flex gap-1">
+                              {recommendation.reasoning.mutual_connections
+                                .slice(0, 3)
+                                .map((connection) => (
+                                  <Badge
+                                    key={connection.id}
+                                    variant="outline"
+                                    className="text-xs"
+                                  >
+                                    {connection.name}
+                                  </Badge>
+                                ))}
+                              {recommendation.reasoning.mutual_connections
+                                .length > 3 && (
+                                <Badge variant="outline" className="text-xs">
+                                  +
+                                  {recommendation.reasoning.mutual_connections
+                                    .length - 3}{' '}
+                                  more
+                                </Badge>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
 
                       {recommendation.reasoning.potential_value && (
                         <div className="text-sm text-blue-600 bg-blue-50 p-2 rounded">
@@ -389,30 +489,44 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                     {/* Engagement Suggestions */}
                     {recommendation.engagement_suggestions.length > 0 && (
                       <div className="space-y-2">
-                        <div className="text-sm font-medium">How to connect:</div>
+                        <div className="text-sm font-medium">
+                          How to connect:
+                        </div>
                         <div className="grid grid-cols-1 gap-2">
-                          {recommendation.engagement_suggestions.slice(0, 2).map((suggestion, index) => (
-                            <div
-                              key={index}
-                              className="flex items-center gap-3 text-sm p-2 bg-muted/50 rounded"
-                            >
-                              {suggestion.type === 'email' && <Mail className="h-4 w-4 text-blue-500" />}
-                              {suggestion.type === 'linkedin' && <Link className="h-4 w-4 text-blue-500" />}
-                              {suggestion.type === 'introduction' && <Users className="h-4 w-4 text-purple-500" />}
-                              {suggestion.type === 'meeting' && <Calendar className="h-4 w-4 text-green-500" />}
-                              
-                              <div className="flex-1">
-                                <div className="font-medium">{suggestion.title}</div>
-                                <div className="text-xs text-muted-foreground">
-                                  {suggestion.description}
+                          {recommendation.engagement_suggestions
+                            .slice(0, 2)
+                            .map((suggestion, index) => (
+                              <div
+                                key={index}
+                                className="flex items-center gap-3 text-sm p-2 bg-muted/50 rounded"
+                              >
+                                {suggestion.type === 'email' && (
+                                  <Mail className="h-4 w-4 text-blue-500" />
+                                )}
+                                {suggestion.type === 'linkedin' && (
+                                  <Link className="h-4 w-4 text-blue-500" />
+                                )}
+                                {suggestion.type === 'introduction' && (
+                                  <Users className="h-4 w-4 text-purple-500" />
+                                )}
+                                {suggestion.type === 'meeting' && (
+                                  <Calendar className="h-4 w-4 text-green-500" />
+                                )}
+
+                                <div className="flex-1">
+                                  <div className="font-medium">
+                                    {suggestion.title}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {suggestion.description}
+                                  </div>
                                 </div>
+
+                                <Badge variant="outline" className="text-xs">
+                                  {suggestion.effort_level} effort
+                                </Badge>
                               </div>
-                              
-                              <Badge variant="outline" className="text-xs">
-                                {suggestion.effort_level} effort
-                              </Badge>
-                            </div>
-                          ))}
+                            ))}
                         </div>
                       </div>
                     )}
@@ -421,8 +535,16 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                     <div className="flex items-center gap-2 pt-2 border-t">
                       <Button
                         size="sm"
-                        onClick={() => handleRecommendationAction(recommendation.id, 'contact')}
-                        disabled={recommendation.status === 'contacted' || recommendation.status === 'connected'}
+                        onClick={() =>
+                          handleRecommendationAction(
+                            recommendation.id,
+                            'contact'
+                          )
+                        }
+                        disabled={
+                          recommendation.status === 'contacted' ||
+                          recommendation.status === 'connected'
+                        }
                       >
                         {recommendation.status === 'contacted' ? (
                           <>
@@ -440,7 +562,12 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => handleRecommendationAction(recommendation.id, 'connect')}
+                        onClick={() =>
+                          handleRecommendationAction(
+                            recommendation.id,
+                            'connect'
+                          )
+                        }
                         disabled={recommendation.status === 'connected'}
                       >
                         {recommendation.status === 'connected' ? (
@@ -459,7 +586,12 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => handleRecommendationAction(recommendation.id, 'dismiss')}
+                        onClick={() =>
+                          handleRecommendationAction(
+                            recommendation.id,
+                            'dismiss'
+                          )
+                        }
                         disabled={recommendation.status === 'dismissed'}
                       >
                         <X className="h-4 w-4" />
@@ -489,37 +621,56 @@ export const ConnectionRecommendationsPanel: React.FC<ConnectionRecommendationsP
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex items-center gap-2 mb-1">
-                          <h4 
+                          <h4
                             className="font-medium text-sm cursor-pointer hover:text-primary"
-                            onClick={() => onContactSelect?.(suggestion.contact_id)}
+                            onClick={() =>
+                              onContactSelect?.(suggestion.contact_id)
+                            }
                           >
                             {suggestion.contact_name}
                           </h4>
-                          <Badge className={getUrgencyColor(suggestion.urgency)}>
+                          <Badge
+                            className={getUrgencyColor(suggestion.urgency)}
+                          >
                             {suggestion.urgency} urgency
                           </Badge>
                         </div>
-                        <p className="text-sm font-medium">{suggestion.title}</p>
-                        <p className="text-sm text-muted-foreground">{suggestion.description}</p>
+                        <p className="text-sm font-medium">
+                          {suggestion.title}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {suggestion.description}
+                        </p>
                       </div>
                     </div>
 
                     {suggestion.context.days_since_contact && (
                       <div className="text-xs text-muted-foreground">
-                        Last contact: {suggestion.context.days_since_contact} days ago
+                        Last contact: {suggestion.context.days_since_contact}{' '}
+                        days ago
                       </div>
                     )}
 
                     <div className="flex gap-2">
-                      {suggestion.recommended_actions.slice(0, 2).map((action, index) => (
-                        <Button key={index} size="sm" variant="outline">
-                          {action.channel === 'email' && <Mail className="h-4 w-4 mr-2" />}
-                          {action.channel === 'phone' && <Phone className="h-4 w-4 mr-2" />}
-                          {action.channel === 'linkedin' && <Link className="h-4 w-4 mr-2" />}
-                          {action.channel === 'meeting' && <Calendar className="h-4 w-4 mr-2" />}
-                          {action.action}
-                        </Button>
-                      ))}
+                      {suggestion.recommended_actions
+                        .slice(0, 2)
+                        .map((action, index) => (
+                          <Button key={index} size="sm" variant="outline">
+                            {action.channel === 'email' && (
+                              <Mail className="h-4 w-4 mr-2" />
+                            )}
+                            {action.channel === 'phone' && (
+                              <Phone className="h-4 w-4 mr-2" />
+                            )}
+                            {action.channel === 'linkedin' && (
+                              <Link className="h-4 w-4 mr-2" />
+                            )}
+                            {action.channel === 'meeting' && (
+                              <Calendar className="h-4 w-4 mr-2" />
+                            )}
+                            {action.action}
+                          </Button>
+                        ))}
                     </div>
                   </div>
                 ))

@@ -1,57 +1,56 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useStreamlinedWorkflow } from '../../../src/renderer/src/hooks/useStreamlinedWorkflow';
-import type { StreamlinedContactData, WorkflowOptions } from '../../../src/renderer/src/components/contact/StreamlinedContactModal';
+import { useStreamlinedWorkflow } from '../../../src/renderer/src/hooks/domain/useStreamlinedWorkflow';
+import { useUnifiedMutation } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions,
+} from '../../../src/renderer/src/types/streamlinedContact';
 
-// Mock the useUnifiedMutation hook
-vi.mock('../../../src/renderer/src/hooks/useUnifiedData', () => ({
-  useUnifiedMutation: vi.fn(() => ({
-    mutate: vi.fn(),
-    loading: false,
-    error: null
-  }))
-}));
+vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData');
+vi.mock('../../../src/renderer/src/utils/logger');
 
-// Mock logger
-vi.mock('../../../src/renderer/src/utils/logger', () => ({
-  logger: {
-    info: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-    warn: vi.fn()
-  }
-}));
+// Mock window.kg for updateContact which uses direct API call
+const mockWorkflowApi = {
+  updateContact: vi.fn(),
+};
 
 describe('useStreamlinedWorkflow', () => {
   let mockMutate: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     mockMutate = vi.fn();
-    const { useUnifiedMutation } = require('../../../src/renderer/src/hooks/useUnifiedData');
-    useUnifiedMutation.mockReturnValue({
+    vi.mocked(useUnifiedMutation).mockReturnValue({
       mutate: mockMutate,
       loading: false,
-      error: null
+      error: null,
     });
+
+    // Setup window.kg.workflow mock for updateContact
+    (window as any).kg = {
+      workflow: mockWorkflowApi,
+    };
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    delete (window as any).kg;
   });
 
   const sampleContactData: StreamlinedContactData = {
     firstName: 'Roger',
     lastName: 'Fedrer',
     emails: [{ value: 'roger.fedrer@example.com', isPrimary: true }],
+    phones: [],
     jobTitle: 'Tennis Player',
-    company: 'ATP'
+    companyName: 'ATP',
   };
 
   const sampleWorkflowOptions: WorkflowOptions = {
     backgroundMode: false,
     skipDuplicateCheck: false,
     skipCompanyExtraction: false,
-    createMissingCompanies: true
+    createMissingCompanies: true,
   };
 
   describe('createContact', () => {
@@ -59,7 +58,7 @@ describe('useStreamlinedWorkflow', () => {
       const mockResult = {
         success: true,
         contactId: 'contact-123',
-        requiresConfirmation: false
+        requiresConfirmation: false,
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -68,22 +67,34 @@ describe('useStreamlinedWorkflow', () => {
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        workflowResult = await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(mockMutate).toHaveBeenCalledWith({
         entityType: 'contact',
         operation: 'create',
         data: {
-          streamlinedData: sampleContactData,
-          workflowOptions: sampleWorkflowOptions
-        }
+          streamlinedData: {
+            first_name: 'Roger',
+            last_name: 'Fedrer',
+            job_title: 'Tennis Player',
+            company_name: 'ATP',
+            notes: '',
+            linkedin_url: '',
+            emails: [{ value: 'roger.fedrer@example.com', isPrimary: true }],
+            phones: [],
+          },
+          workflowOptions: sampleWorkflowOptions,
+        },
       });
 
       expect(workflowResult).toEqual({
         success: true,
         contactId: 'contact-123',
-        requiresConfirmation: false
+        requiresConfirmation: false,
       });
 
       expect(result.current.isSubmitting).toBe(false);
@@ -95,13 +106,15 @@ describe('useStreamlinedWorkflow', () => {
         contactId: '',
         requiresConfirmation: true,
         confirmationData: {
-          duplicates: [{
-            id: 'roger-federer-existing',
-            name: 'Roger Federer',
-            confidence: 97,
-            email: 'roger.federer@atp.com'
-          }]
-        }
+          duplicates: [
+            {
+              id: 'roger-federer-existing',
+              name: 'Roger Federer',
+              confidence: 97,
+              email: 'roger.federer@atp.com',
+            },
+          ],
+        },
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -110,14 +123,17 @@ describe('useStreamlinedWorkflow', () => {
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        workflowResult = await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(workflowResult).toEqual({
         success: true,
         contactId: '',
         requiresConfirmation: true,
-        confirmationData: mockResult.confirmationData
+        confirmationData: mockResult.confirmationData,
       });
 
       // Should show merge dialog with duplicate
@@ -126,24 +142,30 @@ describe('useStreamlinedWorkflow', () => {
         id: 'roger-federer-existing',
         name: 'Roger Federer',
         confidence: 97,
-        email: 'roger.federer@atp.com'
+        email: 'roger.federer@atp.com',
       });
     });
 
     it('should handle contact creation failure', async () => {
-      const mockError = new Error('Required services not available for streamlined contact workflow');
+      const mockError = new Error(
+        'Required services not available for streamlined contact workflow'
+      );
       mockMutate.mockRejectedValue(mockError);
 
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        workflowResult = await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(workflowResult).toEqual({
         success: false,
-        error: 'Required services not available for streamlined contact workflow'
+        error:
+          'Required services not available for streamlined contact workflow',
       });
 
       expect(result.current.isSubmitting).toBe(false);
@@ -156,12 +178,15 @@ describe('useStreamlinedWorkflow', () => {
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        workflowResult = await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(workflowResult).toEqual({
         success: false,
-        error: 'Failed to create contact'
+        error: 'Failed to create contact',
       });
     });
 
@@ -174,9 +199,9 @@ describe('useStreamlinedWorkflow', () => {
           // No duplicates array
           companyCreated: {
             id: 'company-123',
-            name: 'ATP'
-          }
-        }
+            name: 'ATP',
+          },
+        },
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -184,59 +209,171 @@ describe('useStreamlinedWorkflow', () => {
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       await act(async () => {
-        await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(result.current.showConfirmation).toBe(true);
       expect(result.current.showMergeDialog).toBe(false);
     });
-  });
 
-  describe('updateContact', () => {
-    it('should successfully update contact', async () => {
+    it('should show company dialog when extracted companies exist', async () => {
       const mockResult = {
         success: true,
-        contactId: 'contact-123'
+        contactId: '',
+        requiresConfirmation: true,
+        confirmationData: {
+          companyExtraction: {
+            extractedCompanies: [
+              {
+                id: 'company-existing',
+                name: 'ATP Corp',
+                domain: 'atp.com',
+                confidence: 95,
+                source: 'domain',
+                isExisting: true,
+              },
+              {
+                name: 'ATP Tennis',
+                confidence: 75,
+                source: 'signature',
+                isExisting: false,
+              },
+            ],
+          },
+        },
       };
 
       mockMutate.mockResolvedValue(mockResult);
 
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
-      let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.updateContact('contact-123', sampleContactData, sampleWorkflowOptions);
+        await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
-      expect(mockMutate).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'update',
-        id: 'contact-123',
-        data: {
-          streamlinedData: sampleContactData,
-          workflowOptions: sampleWorkflowOptions
-        }
-      });
-
-      expect(workflowResult).toEqual({
-        success: true,
-        contactId: 'contact-123'
-      });
+      expect(result.current.showCompanyDialog).toBe(true);
+      expect(result.current.companyExtractionData).toEqual(
+        mockResult.confirmationData.companyExtraction
+      );
+      // Should not show merge dialog when company extraction takes priority
+      expect(result.current.showMergeDialog).toBe(false);
     });
 
-    it('should handle update failure', async () => {
-      mockMutate.mockResolvedValue(null);
+    it('should select duplicate with highest confidence when multiple exist', async () => {
+      const mockResult = {
+        success: true,
+        contactId: '',
+        requiresConfirmation: true,
+        confirmationData: {
+          duplicates: [
+            {
+              id: 'dup-1',
+              name: 'Roger F',
+              confidence: 75,
+              email: 'rf@test.com',
+            },
+            {
+              id: 'dup-2',
+              name: 'Roger Federer',
+              confidence: 98,
+              email: 'roger@atp.com',
+            },
+            {
+              id: 'dup-3',
+              name: 'R Federer',
+              confidence: 85,
+              email: 'rfed@example.com',
+            },
+          ],
+        },
+      };
+
+      mockMutate.mockResolvedValue(mockResult);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await act(async () => {
+        await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
+      });
+
+      expect(result.current.showMergeDialog).toBe(true);
+      expect(result.current.selectedDuplicate).toEqual({
+        id: 'dup-2',
+        name: 'Roger Federer',
+        confidence: 98,
+        email: 'roger@atp.com',
+      });
+    });
+  });
+
+  describe('updateContact', () => {
+    it('should successfully update contact', async () => {
+      // updateContact uses window.kg.workflow.updateContact directly
+      mockWorkflowApi.updateContact.mockResolvedValue({
+        success: true,
+        contact: { id: 'contact-123' },
+      });
 
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.updateContact('contact-123', sampleContactData, sampleWorkflowOptions);
+        workflowResult = await result.current.updateContact(
+          'contact-123',
+          sampleContactData,
+          sampleWorkflowOptions
+        );
+      });
+
+      // Check the workflow API was called with snake_case data
+      expect(mockWorkflowApi.updateContact).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contactId: 'contact-123',
+          contact_data: expect.objectContaining({
+            first_name: 'Roger',
+            last_name: 'Fedrer',
+            job_title: 'Tennis Player',
+            company: 'ATP',
+          }),
+        })
+      );
+
+      expect(workflowResult).toEqual({
+        success: true,
+        contactId: 'contact-123',
+      });
+    });
+
+    it('should handle update failure', async () => {
+      // updateContact uses window.kg.workflow.updateContact directly
+      mockWorkflowApi.updateContact.mockResolvedValue({
+        success: false,
+        error: 'Failed to update contact',
+      });
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      let workflowResult;
+      await act(async () => {
+        workflowResult = await result.current.updateContact(
+          'contact-123',
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(workflowResult).toEqual({
         success: false,
-        error: 'Failed to update contact'
+        error: 'Failed to update contact',
       });
     });
   });
@@ -245,7 +382,7 @@ describe('useStreamlinedWorkflow', () => {
     it('should create contact with skipDuplicateCheck=true', async () => {
       const mockResult = {
         success: true,
-        contactId: 'contact-123'
+        contactId: 'contact-123',
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -253,7 +390,10 @@ describe('useStreamlinedWorkflow', () => {
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       await act(async () => {
-        await result.current.handleConfirmationProceed(sampleContactData, sampleWorkflowOptions);
+        await result.current.handleConfirmationProceed(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(mockMutate).toHaveBeenCalledWith({
@@ -263,9 +403,9 @@ describe('useStreamlinedWorkflow', () => {
           streamlinedData: sampleContactData,
           workflowOptions: {
             ...sampleWorkflowOptions,
-            skipDuplicateCheck: true
-          }
-        }
+            skipDuplicateCheck: true,
+          },
+        },
       });
 
       // Should reset workflow state
@@ -281,7 +421,10 @@ describe('useStreamlinedWorkflow', () => {
 
       await expect(
         act(async () => {
-          await result.current.handleConfirmationProceed(sampleContactData, sampleWorkflowOptions);
+          await result.current.handleConfirmationProceed(
+            sampleContactData,
+            sampleWorkflowOptions
+          );
         })
       ).rejects.toThrow('Database connection failed');
     });
@@ -294,15 +437,15 @@ describe('useStreamlinedWorkflow', () => {
         lastName: 'Federer', // Corrected spelling
         emails: [
           { value: 'roger.fedrer@example.com', isPrimary: false },
-          { value: 'roger.federer@atp.com', isPrimary: true }
+          { value: 'roger.federer@atp.com', isPrimary: true },
         ],
         jobTitle: 'Tennis Player',
-        company: 'ATP'
+        company: 'ATP',
       };
 
       const mockResult = {
         success: true,
-        contactId: 'contact-merged-123'
+        contactId: 'contact-merged-123',
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -310,7 +453,10 @@ describe('useStreamlinedWorkflow', () => {
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       await act(async () => {
-        await result.current.handleMergeComplete(mergedData, sampleWorkflowOptions);
+        await result.current.handleMergeComplete(
+          mergedData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(mockMutate).toHaveBeenCalledWith({
@@ -320,10 +466,55 @@ describe('useStreamlinedWorkflow', () => {
           streamlinedData: mergedData,
           workflowOptions: {
             ...sampleWorkflowOptions,
-            skipDuplicateCheck: true
-          }
-        }
+            skipDuplicateCheck: true,
+          },
+        },
       });
+    });
+
+    it('should handle merge complete failure', async () => {
+      const mergedData: StreamlinedContactData = {
+        firstName: 'Roger',
+        lastName: 'Federer',
+        emails: [],
+      };
+
+      const mockError = new Error('Failed to create merged contact');
+      mockMutate.mockRejectedValue(mockError);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await expect(
+        act(async () => {
+          await result.current.handleMergeComplete(
+            mergedData,
+            sampleWorkflowOptions
+          );
+        })
+      ).rejects.toThrow('Failed to create merged contact');
+
+      expect(result.current.isSubmitting).toBe(false);
+    });
+
+    it('should handle null result from merge complete', async () => {
+      const mergedData: StreamlinedContactData = {
+        firstName: 'Test',
+        lastName: 'User',
+        emails: [],
+      };
+
+      mockMutate.mockResolvedValue(null);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await expect(
+        act(async () => {
+          await result.current.handleMergeComplete(
+            mergedData,
+            sampleWorkflowOptions
+          );
+        })
+      ).rejects.toThrow('Failed to create merged contact');
     });
   });
 
@@ -331,7 +522,7 @@ describe('useStreamlinedWorkflow', () => {
     it('should create contact ignoring duplicates', async () => {
       const mockResult = {
         success: true,
-        contactId: 'contact-skip-123'
+        contactId: 'contact-skip-123',
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -339,7 +530,10 @@ describe('useStreamlinedWorkflow', () => {
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       await act(async () => {
-        await result.current.handleMergeSkip(sampleContactData, sampleWorkflowOptions);
+        await result.current.handleMergeSkip(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(mockMutate).toHaveBeenCalledWith({
@@ -349,10 +543,174 @@ describe('useStreamlinedWorkflow', () => {
           streamlinedData: sampleContactData,
           workflowOptions: {
             ...sampleWorkflowOptions,
-            skipDuplicateCheck: true
-          }
-        }
+            skipDuplicateCheck: true,
+          },
+        },
       });
+    });
+
+    it('should handle merge skip failure', async () => {
+      const mockError = new Error(
+        'Failed to create contact after skipping duplicates'
+      );
+      mockMutate.mockRejectedValue(mockError);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await expect(
+        act(async () => {
+          await result.current.handleMergeSkip(
+            sampleContactData,
+            sampleWorkflowOptions
+          );
+        })
+      ).rejects.toThrow('Failed to create contact after skipping duplicates');
+
+      expect(result.current.isSubmitting).toBe(false);
+    });
+  });
+
+  describe('handleCompanyConfirmation', () => {
+    it('should create contact with new company', async () => {
+      const mockResult = {
+        success: true,
+        contactId: 'contact-with-company-123',
+      };
+
+      mockMutate.mockResolvedValue(mockResult);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await act(async () => {
+        await result.current.handleCompanyConfirmation(
+          sampleContactData,
+          {
+            action: 'create',
+            companyName: 'New Company Inc',
+          },
+          sampleWorkflowOptions
+        );
+      });
+
+      expect(mockMutate).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'companyConfirmation',
+        data: {
+          contactData: sampleContactData,
+          companyDecision: {
+            action: 'create',
+            companyName: 'New Company Inc',
+          },
+          workflowOptions: sampleWorkflowOptions,
+        },
+      });
+
+      // Should reset workflow after success
+      expect(result.current.showCompanyDialog).toBe(false);
+      expect(result.current.companyExtractionData).toBe(null);
+    });
+
+    it('should create contact with selected existing company', async () => {
+      const mockResult = {
+        success: true,
+        contactId: 'contact-with-existing-company',
+      };
+
+      mockMutate.mockResolvedValue(mockResult);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await act(async () => {
+        await result.current.handleCompanyConfirmation(
+          sampleContactData,
+          {
+            action: 'select',
+            companyId: 'existing-company-456',
+            companyName: 'Existing Corp',
+          },
+          sampleWorkflowOptions
+        );
+      });
+
+      expect(mockMutate).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'companyConfirmation',
+        data: {
+          contactData: sampleContactData,
+          companyDecision: {
+            action: 'select',
+            companyId: 'existing-company-456',
+            companyName: 'Existing Corp',
+          },
+          workflowOptions: sampleWorkflowOptions,
+        },
+      });
+    });
+
+    it('should create contact skipping company association', async () => {
+      const mockResult = {
+        success: true,
+        contactId: 'contact-no-company',
+      };
+
+      mockMutate.mockResolvedValue(mockResult);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await act(async () => {
+        await result.current.handleCompanyConfirmation(
+          sampleContactData,
+          { action: 'skip' },
+          sampleWorkflowOptions
+        );
+      });
+
+      expect(mockMutate).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'companyConfirmation',
+        data: {
+          contactData: sampleContactData,
+          companyDecision: { action: 'skip' },
+          workflowOptions: sampleWorkflowOptions,
+        },
+      });
+    });
+
+    it('should handle company confirmation failure', async () => {
+      const mockError = new Error(
+        'Failed to create contact with company confirmation'
+      );
+      mockMutate.mockRejectedValue(mockError);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await expect(
+        act(async () => {
+          await result.current.handleCompanyConfirmation(
+            sampleContactData,
+            { action: 'create', companyName: 'New Co' },
+            sampleWorkflowOptions
+          );
+        })
+      ).rejects.toThrow('Failed to create contact with company confirmation');
+
+      expect(result.current.isSubmitting).toBe(false);
+    });
+
+    it('should handle null result from company confirmation', async () => {
+      mockMutate.mockResolvedValue(null);
+
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      await expect(
+        act(async () => {
+          await result.current.handleCompanyConfirmation(
+            sampleContactData,
+            { action: 'create', companyName: 'Test' },
+            sampleWorkflowOptions
+          );
+        })
+      ).rejects.toThrow('Failed to create contact with company confirmation');
     });
   });
 
@@ -372,8 +730,8 @@ describe('useStreamlinedWorkflow', () => {
         contactId: '',
         requiresConfirmation: true,
         confirmationData: {
-          companyCreated: { id: 'company-123', name: 'ATP' }
-        }
+          companyCreated: { id: 'company-123', name: 'ATP' },
+        },
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -383,7 +741,7 @@ describe('useStreamlinedWorkflow', () => {
       await act(async () => {
         await result.current.createContact(sampleContactData, {
           ...sampleWorkflowOptions,
-          backgroundMode: true
+          backgroundMode: true,
         });
       });
 
@@ -432,7 +790,7 @@ describe('useStreamlinedWorkflow', () => {
         result.current.setSelectedDuplicate({
           id: 'test',
           name: 'Test',
-          confidence: 90
+          confidence: 90,
         });
         result.current.startConfirmationTimer();
       });
@@ -447,29 +805,147 @@ describe('useStreamlinedWorkflow', () => {
       expect(result.current.selectedDuplicate).toBe(null);
       expect(result.current.confirmationTimer).toBe(null);
     });
+
+    it('should manage showCompanyDialog state', () => {
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      expect(result.current.showCompanyDialog).toBe(false);
+
+      act(() => {
+        result.current.setShowCompanyDialog(true);
+      });
+
+      expect(result.current.showCompanyDialog).toBe(true);
+
+      act(() => {
+        result.current.setShowCompanyDialog(false);
+      });
+
+      expect(result.current.showCompanyDialog).toBe(false);
+    });
+
+    it('should manage companyExtractionData state', () => {
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      expect(result.current.companyExtractionData).toBe(null);
+
+      const extractionData = {
+        extractedCompanies: [
+          {
+            name: 'Test Corp',
+            confidence: 80,
+            source: 'domain' as const,
+            isExisting: false,
+          },
+        ],
+      };
+
+      act(() => {
+        result.current.setCompanyExtractionData(extractionData);
+      });
+
+      expect(result.current.companyExtractionData).toEqual(extractionData);
+
+      act(() => {
+        result.current.setCompanyExtractionData(null);
+      });
+
+      expect(result.current.companyExtractionData).toBe(null);
+    });
+
+    it('should reset company dialog state when resetWorkflow is called', () => {
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      // Set company-related state
+      act(() => {
+        result.current.setShowCompanyDialog(true);
+        result.current.setCompanyExtractionData({
+          extractedCompanies: [
+            {
+              name: 'Company',
+              confidence: 90,
+              source: 'signature' as const,
+              isExisting: true,
+            },
+          ],
+        });
+      });
+
+      expect(result.current.showCompanyDialog).toBe(true);
+      expect(result.current.companyExtractionData).not.toBe(null);
+
+      // Reset workflow
+      act(() => {
+        result.current.resetWorkflow();
+      });
+
+      expect(result.current.showCompanyDialog).toBe(false);
+      expect(result.current.companyExtractionData).toBe(null);
+    });
+
+    it('should properly toggle confirmation state', () => {
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      expect(result.current.showConfirmation).toBe(false);
+
+      act(() => {
+        result.current.setShowConfirmation(true);
+      });
+
+      expect(result.current.showConfirmation).toBe(true);
+
+      act(() => {
+        result.current.setShowConfirmation(false);
+      });
+
+      expect(result.current.showConfirmation).toBe(false);
+    });
+
+    it('should properly toggle merge dialog state', () => {
+      const { result } = renderHook(() => useStreamlinedWorkflow());
+
+      expect(result.current.showMergeDialog).toBe(false);
+
+      act(() => {
+        result.current.setShowMergeDialog(true);
+      });
+
+      expect(result.current.showMergeDialog).toBe(true);
+
+      act(() => {
+        result.current.setShowMergeDialog(false);
+      });
+
+      expect(result.current.showMergeDialog).toBe(false);
+    });
   });
 
   describe('edge cases', () => {
     it('should handle empty contact data', async () => {
       const emptyData: StreamlinedContactData = {
         firstName: '',
-        lastName: ''
+        lastName: '',
       };
 
       // This should likely fail validation at the service level
-      const mockError = new Error('Validation failed: firstName and lastName are required');
+      const mockError = new Error(
+        'Validation failed: firstName and lastName are required'
+      );
       mockMutate.mockRejectedValue(mockError);
 
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.createContact(emptyData, sampleWorkflowOptions);
+        workflowResult = await result.current.createContact(
+          emptyData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(workflowResult).toEqual({
         success: false,
-        error: 'Validation failed: firstName and lastName are required'
+        error: 'Validation failed: firstName and lastName are required',
       });
     });
 
@@ -477,12 +953,12 @@ describe('useStreamlinedWorkflow', () => {
       const specialCharData: StreamlinedContactData = {
         firstName: 'José María',
         lastName: 'García-Sánchez',
-        emails: [{ value: 'jose.garcia@empresa.es', isPrimary: true }]
+        emails: [{ value: 'jose.garcia@empresa.es', isPrimary: true }],
       };
 
       const mockResult = {
         success: true,
-        contactId: 'contact-special-123'
+        contactId: 'contact-special-123',
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -491,12 +967,15 @@ describe('useStreamlinedWorkflow', () => {
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.createContact(specialCharData, sampleWorkflowOptions);
+        workflowResult = await result.current.createContact(
+          specialCharData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(workflowResult).toEqual({
         success: true,
-        contactId: 'contact-special-123'
+        contactId: 'contact-special-123',
       });
     });
 
@@ -509,12 +988,15 @@ describe('useStreamlinedWorkflow', () => {
 
       let workflowResult;
       await act(async () => {
-        workflowResult = await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        workflowResult = await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       expect(workflowResult).toEqual({
         success: false,
-        error: 'Network request timed out'
+        error: 'Network request timed out',
       });
     });
   });

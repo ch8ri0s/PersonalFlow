@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { describe, it, expect, beforeEach, afterEach, jest } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Mock Electron APIs for E2E testing
 const mockElectronAPI = {
@@ -206,7 +206,7 @@ describe('Contact Suggestion Flow E2E', () => {
         data: { id: 'contact-123', ...mockContactData },
       });
 
-      const result = await window.api.createContact(mockContactData);
+      const result = await window.kg.workflow.createContact({ data: mockContactData });
 
       expect(result.success).toBe(true);
       expect(result.data.properties.first_name).toBe('John');
@@ -222,8 +222,10 @@ describe('Contact Suggestion Flow E2E', () => {
         error: 'Duplicate email address',
       });
 
-      const result = await window.api.createContact({
-        email: 'duplicate@example.com',
+      const result = await window.kg.workflow.createContact({
+        data: {
+          email: 'duplicate@example.com',
+        },
       });
 
       expect(result.success).toBe(false);
@@ -236,9 +238,11 @@ describe('Contact Suggestion Flow E2E', () => {
         error: 'Email is required',
       });
 
-      const result = await window.api.createContact({
-        firstName: 'John',
-        // Missing email
+      const result = await window.kg.workflow.createContact({
+        data: {
+          firstName: 'John',
+          // Missing email
+        },
       });
 
       expect(result.success).toBe(false);
@@ -484,8 +488,10 @@ describe('Contact Suggestion Flow E2E', () => {
       // Simulate bulk add operation
       for (let i = 0; i < 3; i++) {
         try {
-          const result = await window.api.createContact({
-            email: `test${i}@example.com`,
+          const result = await window.kg.workflow.createContact({
+            data: {
+              email: `test${i}@example.com`,
+            },
           });
           results.push(result);
         } catch (error) {

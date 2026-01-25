@@ -51,11 +51,7 @@ export default defineConfig({
     pool: 'forks',
     maxWorkers: 1, // Single worker to prevent memory duplication and OOM
     isolate: false, // Disable isolation to reduce memory overhead
-    poolOptions: {
-      forks: {
-        execArgv: ['--max-old-space-size=4096'], // 4GB for single worker
-      },
-    },
+    execArgv: ['--max-old-space-size=4096'], // 4GB for single worker (Vitest 4 format)
     fileParallelism: false, // Sequential file execution to control memory
 
     // Coverage configuration

@@ -17,6 +17,9 @@ import { logger } from '../utils/logger';
 import { SecurityValidator } from '../utils/securityValidation';
 import { ValidationError } from '../utils/errors';
 import * as EmbeddingHelper from './helpers/EntityEmbeddingHelper';
+import * as ValidationHelper from './helpers/EntityValidationHelper';
+import { mapRowToEntity } from './helpers/EntityMapperHelper';
+import * as SearchHelper from './helpers/EntitySearchHelper';
 
 export class EntityRepository
   extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
@@ -26,11 +29,7 @@ export class EntityRepository
     super(db, 'entities');
   }
 
-  /**
-   * Synchronous entity creation for use within transactions
-   * This method should be used when creating entities within transaction boundaries
-   */
-   
+  /** Synchronous entity creation for use within transactions */
   private createSync(data: EntityCreateData): Entity {
     const id = uuidv4();
     const now = new Date();
@@ -108,17 +107,12 @@ export class EntityRepository
     return entity;
   }
 
-  /**
-   * Async wrapper for entity creation (for backwards compatibility)
-   */
+  /** Async wrapper for entity creation (for backwards compatibility) */
   async create(data: EntityCreateData): Promise<Entity> {
     return this.createSync(data);
   }
 
-  /**
-   * Batch create entities within a single atomic transaction
-   * All entities will be created or none will be created (atomicity guarantee)
-   */
+  /** Batch create entities within a single atomic transaction */
   async createMany(data: EntityCreateData[]): Promise<Entity[]> {
     if (data.length === 0) return [];
 
@@ -135,7 +129,7 @@ export class EntityRepository
     `;
 
     const row = this.executeQueryOne<any>(sql, [id]);
-    return row ? this.mapRowToEntity(row) : null;
+    return row ? mapRowToEntity(row) : null;
   }
 
   async findByIds(ids: string[]): Promise<Entity[]> {
@@ -148,13 +142,10 @@ export class EntityRepository
     `;
 
     const rows = this.executeQuery<any>(sql, ids);
-    return rows.map((row) => this.mapRowToEntity(row));
+    return rows.map((row) => mapRowToEntity(row));
   }
 
-  /**
-   * Update entity with SQL injection protection
-   * SECURITY: Uses allowlist validation for field names
-   */
+  /** Update entity with SQL injection protection (uses allowlist validation) */
   async update(id: string, data: EntityUpdateData): Promise<Entity | null> {
     const existing = await this.findById(id);
     if (!existing) return null;
@@ -251,41 +242,7 @@ export class EntityRepository
   }
 
   async search(options: EntitySearchOptions): Promise<Entity[]> {
-    let whereConditions: string[] = [];
-    let params: any[] = [];
-
-    // Always filter by is_current unless including deleted
-    if (!options.include_deleted) {
-      whereConditions.push('is_current = 1');
-    }
-
-    // Type filtering
-    if (options.type) {
-      whereConditions.push('type = ?');
-      params.push(options.type);
-    } else if (options.types && options.types.length > 0) {
-      const placeholders = options.types.map(() => '?').join(', ');
-      whereConditions.push(`type IN (${placeholders})`);
-      params.push(...options.types);
-    }
-
-    // Confidence threshold
-    if (options.confidence_threshold !== undefined) {
-      whereConditions.push('confidence >= ?');
-      params.push(options.confidence_threshold);
-    }
-
-    // Full-text search on name and properties
-    if (options.query) {
-      whereConditions.push('(name LIKE ? OR properties LIKE ?)');
-      const searchPattern = `%${options.query}%`;
-      params.push(searchPattern, searchPattern);
-    }
-
-    const whereClause =
-      whereConditions.length > 0
-        ? `WHERE ${whereConditions.join(' AND ')}`
-        : '';
+    const { whereClause, params } = SearchHelper.buildSearchConditions(options);
     const orderByClause = this.buildOrderByClause(
       options.orderBy,
       options.orderDirection
@@ -302,7 +259,7 @@ export class EntityRepository
     const allParams = [...params, ...limitClause.params];
     const rows = this.executeQuery<any>(sql, allParams);
 
-    return rows.map((row) => this.mapRowToEntity(row));
+    return rows.map((row) => mapRowToEntity(row));
   }
 
   async findByProperty(
@@ -310,50 +267,27 @@ export class EntityRepository
     value: any,
     type?: string
   ): Promise<Entity[]> {
-    let whereConditions = ['is_current = 1', 'JSON_EXTRACT(properties, ?) = ?'];
-    let params = [`$.${key}`, value];
-
-    if (type) {
-      whereConditions.push('type = ?');
-      params.push(type);
-    }
-
-    const sql = `
-      SELECT * FROM entities
-      WHERE ${whereConditions.join(' AND ')}
-    `;
-
+    const { whereClause, params } = SearchHelper.buildSinglePropertyConditions(
+      key,
+      value,
+      type
+    );
+    const sql = `SELECT * FROM entities ${whereClause}`;
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map((row) => this.mapRowToEntity(row));
+    return rows.map((row) => mapRowToEntity(row));
   }
 
   async findByProperties(
     properties: Record<string, any>,
     type?: string
   ): Promise<Entity[]> {
-    let whereConditions = ['is_current = 1'];
-    let params: any[] = [];
-
-    // Add JSON property conditions
-    Object.entries(properties).forEach(([key, value]) => {
-      whereConditions.push('JSON_EXTRACT(properties, ?) = ?');
-      // Convert boolean to number for SQLite JSON comparison
-      const sqlValue = typeof value === 'boolean' ? (value ? 1 : 0) : value;
-      params.push(`$.${key}`, sqlValue);
-    });
-
-    if (type) {
-      whereConditions.push('type = ?');
-      params.push(type);
-    }
-
-    const sql = `
-      SELECT * FROM entities
-      WHERE ${whereConditions.join(' AND ')}
-    `;
-
+    const { whereClause, params } = SearchHelper.buildPropertyConditions(
+      properties,
+      type
+    );
+    const sql = `SELECT * FROM entities ${whereClause}`;
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map((row) => this.mapRowToEntity(row));
+    return rows.map((row) => mapRowToEntity(row));
   }
 
   async findSimilar(
@@ -407,7 +341,7 @@ export class EntityRepository
     `;
 
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map((row) => this.mapRowToEntity(row));
+    return rows.map((row) => mapRowToEntity(row));
   }
 
   async getVersions(id: string): Promise<Entity[]> {
@@ -418,12 +352,10 @@ export class EntityRepository
     `;
 
     const rows = this.executeQuery<any>(sql, [id]);
-    return rows.map((row) => this.mapRowToEntity(row));
+    return rows.map((row) => mapRowToEntity(row));
   }
 
-  /**
-   * Synchronous embedding update for use within transactions
-   */
+  /** Synchronous embedding update for use within transactions */
   updateEmbeddingSync(id: string, embedding: Buffer): boolean {
     const sql = `
       UPDATE entities
@@ -487,7 +419,7 @@ export class EntityRepository
 
     params.push(limit);
     const rows = this.executeQuery<any>(sql, params);
-    return rows.map((row) => this.mapRowToEntity(row));
+    return rows.map((row) => mapRowToEntity(row));
   }
 
   async countByType(type: string): Promise<number> {
@@ -505,65 +437,14 @@ export class EntityRepository
     return rows.map((row) => row.type);
   }
 
-  // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
+  /**
+   * Validate entity data for create or update operations
+   * Delegates to ValidationHelper for reduced complexity
+   */
   async validateEntity(
     data: EntityCreateData | EntityUpdateData
   ): Promise<{ valid: boolean; errors: string[] }> {
-    const errors: string[] = [];
-
-    // Determine if this is create data (has type and name as requirements)
-    const isCreateData = 'type' in data || 'name' in data;
-
-    // Type validation (required for create, optional for update)
-    if ('type' in data) {
-      if (!data.type || typeof data.type !== 'string') {
-        errors.push('Entity type is required and must be a string');
-      }
-    } else if (isCreateData && !('type' in data)) {
-      // If it looks like create data but missing type
-      errors.push('Entity type is required and must be a string');
-    }
-
-    // Name validation (required for create, optional for update)
-    if ('name' in data) {
-      if (!data.name || typeof data.name !== 'string') {
-        errors.push('Entity name is required and must be a string');
-      } else if (data.name.length > 255) {
-        errors.push('Entity name must be 255 characters or less');
-      }
-    } else if (isCreateData && !('name' in data)) {
-      // If it looks like create data but missing name
-      errors.push('Entity name is required and must be a string');
-    }
-
-    // Properties validation
-    if ('properties' in data) {
-      if (!data.properties || typeof data.properties !== 'object') {
-        errors.push('Entity properties must be an object');
-      } else {
-        try {
-          JSON.stringify(data.properties);
-        } catch {
-          errors.push('Entity properties must be JSON serializable');
-        }
-      }
-    }
-
-    // Confidence validation
-    if ('confidence' in data && data.confidence !== undefined) {
-      if (
-        typeof data.confidence !== 'number' ||
-        data.confidence < 0 ||
-        data.confidence > 1
-      ) {
-        errors.push('Confidence must be a number between 0 and 1');
-      }
-    }
-
-    return {
-      valid: errors.length === 0,
-      errors,
-    };
+    return ValidationHelper.validateEntityData(data);
   }
 
   /**
@@ -616,32 +497,8 @@ export class EntityRepository
   async getFailedEmbeddings(limit: number = 100): Promise<Entity[]> {
     return EmbeddingHelper.getFailedEmbeddings(
       this.db,
-      this.mapRowToEntity.bind(this),
+      mapRowToEntity.bind(this),
       limit
     );
-  }
-
-  /**
-   * Convert database row to Entity object
-   */
-  private mapRowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
-      properties:
-        typeof row.properties === 'string'
-          ? JSON.parse(row.properties)
-          : row.properties,
-      confidence: row.confidence,
-      source: row.source,
-      encrypted_properties: row.encrypted_properties,
-      embedding: row.embedding,
-      is_current: Boolean(row.is_current),
-      created_at: new Date(row.created_at),
-      updated_at: new Date(row.updated_at),
-      created_by: row.created_by || '',
-      updated_by: row.updated_by || '',
-    };
   }
 }

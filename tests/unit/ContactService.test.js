@@ -11,8 +11,8 @@ vi.mock('../../src/services/kg/EntityService', () => ({
   })),
 }));
 
-vi.mock('../../src/services/kg/RelationshipService', () => ({
-  RelationshipService: vi.fn().mockImplementation(() => ({
+vi.mock('../../src/services/kg/RelationshipServiceFacade', () => ({
+  RelationshipServiceFacade: vi.fn().mockImplementation(() => ({
     createRelation: vi.fn(),
     getEntityRelations: vi.fn(),
     deleteRelation: vi.fn(),
@@ -29,7 +29,7 @@ vi.mock('../../src/services/kg/SearchService', () => ({
 }));
 
 import { EntityService } from '../../src/services/kg/EntityService';
-import { RelationshipService } from '../../src/services/kg/RelationshipService';
+import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import { SearchService } from '../../src/services/kg/SearchService';
 
 let entityService;

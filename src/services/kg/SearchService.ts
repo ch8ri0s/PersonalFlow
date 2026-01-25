@@ -2,7 +2,7 @@
 /* eslint-disable sonarjs/cognitive-complexity -- Complex search algorithms with multiple strategies inherently have higher cognitive complexity */
 /* eslint-disable complexity -- Search methods require multiple conditional branches for different entity types and search strategies */
 /* eslint-disable max-lines-per-function -- Search methods require extensive logic for multiple search strategies */
- 
+
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { DatabaseService } from '../../types/services';
@@ -11,7 +11,7 @@ import { logger } from '../../utils/logger';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity, EntityType } from './EntityService.types';
-import type { Relation } from './RelationshipService';
+import type { Relation } from './RelationshipService.types';
 import type { OpikService } from './integrations/OpikService';
 import { RequestContext } from '../../types/RequestContext';
 import type { TransformersService } from './TransformersService';
@@ -282,9 +282,10 @@ export class SearchService extends BaseService {
             ORDER BY strength DESC
             LIMIT 10
           `;
-            const relationRows = this.db!.db
-              .prepare(relationSql)
-              .all(entity.id, entity.id) as any[];
+            const relationRows = this.db!.db.prepare(relationSql).all(
+              entity.id,
+              entity.id
+            ) as any[];
             searchResult.relations = relationRows.map(this.rowToRelation);
           }
 
@@ -353,7 +354,8 @@ export class SearchService extends BaseService {
               resultCount: results.length,
               avgRelevance:
                 results.length > 0
-                  ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
+                  ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) /
+                    results.length
                   : 0,
             },
           });
@@ -365,7 +367,11 @@ export class SearchService extends BaseService {
         const searchResult = await this.search(options, reqContext);
         const duration = performance.now() - startTime;
 
-        trackSearchOperation('semantic', searchResult.data?.length || 0, duration);
+        trackSearchOperation(
+          'semantic',
+          searchResult.data?.length || 0,
+          duration
+        );
 
         return searchResult.data || [];
       },
@@ -382,27 +388,38 @@ export class SearchService extends BaseService {
   ): Promise<SearchResult[]> {
     // Check if required services are available
     if (!this.transformersService || !this.vectorRepository) {
-      logger.warn('Vector search dependencies not available, falling back to keyword search');
+      logger.warn(
+        'Vector search dependencies not available, falling back to keyword search'
+      );
       return [];
     }
 
     try {
       // 1. Generate query embedding using TransformersService
-      const embeddingResult = await this.transformersService.generateEmbedding(options.query);
+      const embeddingResult = await this.transformersService.generateEmbedding(
+        options.query
+      );
 
       if (!embeddingResult.success || !embeddingResult.data) {
-        logger.warn('Failed to generate embedding for query', { query: options.query });
+        logger.warn('Failed to generate embedding for query', {
+          query: options.query,
+        });
         return [];
       }
 
       const queryEmbedding = embeddingResult.data.embedding;
 
       // 2. Search for similar entities using VectorRepository
-      const vectorResults = await this.vectorRepository.searchSimilar(queryEmbedding, {
-        limit: options.limit || 20,
-        distanceThreshold: options.similarity_threshold ? 1 / options.similarity_threshold - 1 : undefined,
-        entityType: options.entity_types?.[0], // Use first type if multiple specified
-      });
+      const vectorResults = await this.vectorRepository.searchSimilar(
+        queryEmbedding,
+        {
+          limit: options.limit || 20,
+          distanceThreshold: options.similarity_threshold
+            ? 1 / options.similarity_threshold - 1
+            : undefined,
+          entityType: options.entity_types?.[0], // Use first type if multiple specified
+        }
+      );
 
       // 3. Hydrate entities and build SearchResult objects
       const results: SearchResult[] = [];
@@ -411,7 +428,9 @@ export class SearchService extends BaseService {
         const entity = await this.getEntityById(vectorResult.id);
 
         if (!entity) {
-          logger.warn('Entity not found for vector result', { id: vectorResult.id });
+          logger.warn('Entity not found for vector result', {
+            id: vectorResult.id,
+          });
           continue;
         }
 
@@ -439,9 +458,11 @@ export class SearchService extends BaseService {
       logger.info('Vector semantic search completed', {
         query: options.query,
         resultCount: results.length,
-        avgSimilarity: results.length > 0
-          ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
-          : 0,
+        avgSimilarity:
+          results.length > 0
+            ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) /
+              results.length
+            : 0,
       });
 
       return results;
@@ -527,7 +548,7 @@ export class SearchService extends BaseService {
               if (currentValue === null || currentValue === undefined) {
                 return false;
               }
-               
+
               currentValue = currentValue[part];
             }
 
@@ -629,7 +650,6 @@ export class SearchService extends BaseService {
         // Remove duplicates
         return allEntities.filter(
           (entity, index, self) =>
-             
             index === self.findIndex((e) => e.id === entity.id)
         );
       },
@@ -687,7 +707,7 @@ export class SearchService extends BaseService {
   /**
    * Find potential duplicate entities using fuzzy matching and vector similarity
    */
-   
+
   async findDuplicates(
     options: DuplicateSearchOptions,
     context?: RequestContext
@@ -707,7 +727,6 @@ export class SearchService extends BaseService {
     const perfStartTime = performance.now();
 
     return this.withRetryAndContext(
-       
       async () => {
         const {
           entity_type,
@@ -845,7 +864,8 @@ export class SearchService extends BaseService {
           trackSearchOperation('duplicate', results.length, perfDuration);
 
           // Log with appropriate level based on results
-          const logLevel = results.length > 0 ? logService.warn : logService.debug;
+          const logLevel =
+            results.length > 0 ? logService.warn : logService.debug;
           logLevel('Duplicate detection completed', reqContext, {
             service: 'SearchService',
             operation: 'findDuplicates',
@@ -900,18 +920,27 @@ export class SearchService extends BaseService {
 
     try {
       // 1. Create searchable text from entity properties
-      const searchText = this.createSearchTextFromProperties(entityType, properties);
+      const searchText = this.createSearchTextFromProperties(
+        entityType,
+        properties
+      );
 
       if (!searchText) {
-        logger.warn('Could not create search text for duplicate detection', { entityType, properties });
+        logger.warn('Could not create search text for duplicate detection', {
+          entityType,
+          properties,
+        });
         return [];
       }
 
       // 2. Generate embedding for the entity
-      const embeddingResult = await this.transformersService.generateEmbedding(searchText);
+      const embeddingResult =
+        await this.transformersService.generateEmbedding(searchText);
 
       if (!embeddingResult.success || !embeddingResult.data) {
-        logger.warn('Failed to generate embedding for duplicate detection', { entityType });
+        logger.warn('Failed to generate embedding for duplicate detection', {
+          entityType,
+        });
         return [];
       }
 
@@ -921,13 +950,16 @@ export class SearchService extends BaseService {
       // Convert similarity threshold to distance threshold
       // similarity = 1 / (1 + distance)
       // distance = (1 / similarity) - 1
-      const distanceThreshold = threshold > 0 ? (1 / threshold) - 1 : undefined;
+      const distanceThreshold = threshold > 0 ? 1 / threshold - 1 : undefined;
 
-      const vectorResults = await this.vectorRepository.searchSimilar(queryEmbedding, {
-        limit: maxResults * 2, // Get more results to filter by type
-        distanceThreshold,
-        entityType, // Filter by entity type
-      });
+      const vectorResults = await this.vectorRepository.searchSimilar(
+        queryEmbedding,
+        {
+          limit: maxResults * 2, // Get more results to filter by type
+          distanceThreshold,
+          entityType, // Filter by entity type
+        }
+      );
 
       // 4. Hydrate entities and build SearchResult objects
       const results: SearchResult[] = [];
@@ -948,7 +980,10 @@ export class SearchService extends BaseService {
         const similarity = vectorResult.similarity ?? 0;
         if (similarity >= threshold) {
           // Identify which fields match
-          const matchingFields = this.identifyMatchingFields(properties, entity.properties || {});
+          const matchingFields = this.identifyMatchingFields(
+            properties,
+            entity.properties || {}
+          );
 
           results.push({
             entity,
@@ -962,9 +997,11 @@ export class SearchService extends BaseService {
       logger.info('Vector duplicate detection completed', {
         entityType,
         resultCount: results.length,
-        avgSimilarity: results.length > 0
-          ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) / results.length
-          : 0,
+        avgSimilarity:
+          results.length > 0
+            ? results.reduce((sum, r) => sum + (r.similarity || 0), 0) /
+              results.length
+            : 0,
       });
 
       // Sort by similarity descending and return top results
@@ -980,7 +1017,10 @@ export class SearchService extends BaseService {
   /**
    * Create searchable text from entity properties for embedding generation
    */
-  private createSearchTextFromProperties(entityType: EntityType, properties: Record<string, any>): string {
+  private createSearchTextFromProperties(
+    entityType: EntityType,
+    properties: Record<string, any>
+  ): string {
     // Build text representation based on entity type
     const parts: string[] = [];
 
@@ -999,7 +1039,11 @@ export class SearchService extends BaseService {
       // Generic approach for other entity types
       if (properties.name) parts.push(properties.name);
       Object.values(properties).forEach((value) => {
-        if (typeof value === 'string' && value.length > 0 && value.length < 200) {
+        if (
+          typeof value === 'string' &&
+          value.length > 0 &&
+          value.length < 200
+        ) {
           parts.push(value);
         }
       });
@@ -1042,7 +1086,9 @@ export class SearchService extends BaseService {
     const emailsToSearch: string[] = [];
     if (contactData.emails && Array.isArray(contactData.emails)) {
       // Extract email addresses from array of objects
-      emailsToSearch.push(...contactData.emails.map((e: any) => e.address).filter(Boolean));
+      emailsToSearch.push(
+        ...contactData.emails.map((e: any) => e.address).filter(Boolean)
+      );
     } else if (contactData.email) {
       emailsToSearch.push(contactData.email);
     }
@@ -1050,11 +1096,16 @@ export class SearchService extends BaseService {
     for (const email of emailsToSearch) {
       logger.debug('[findDuplicateContacts] Searching for email:', { email });
       const emailMatches = await this.findByEmail(email);
-      logger.debug('[findDuplicateContacts] Found email entities:', { count: emailMatches.data?.length || 0 });
+      logger.debug('[findDuplicateContacts] Found email entities:', {
+        count: emailMatches.data?.length || 0,
+      });
 
       if (emailMatches.data) {
         for (const emailEntity of emailMatches.data) {
-          logger.debug('[findDuplicateContacts] Email entity:', { id: emailEntity.id, type: emailEntity.type });
+          logger.debug('[findDuplicateContacts] Email entity:', {
+            id: emailEntity.id,
+            type: emailEntity.type,
+          });
 
           // Email entities found - now find the Contact entities that have these emails
           // Search for has_email relations pointing to this Email entity
@@ -1064,17 +1115,35 @@ export class SearchService extends BaseService {
               AND relation_type = 'has_email'
               AND is_current = 1
           `;
-          const relations = this.db!.db.prepare(relationSql).all(emailEntity.id) as any[];
-          logger.debug('[findDuplicateContacts] Found has_email relations:', { count: relations.length });
+          const relations = this.db!.db.prepare(relationSql).all(
+            emailEntity.id
+          ) as any[];
+          logger.debug('[findDuplicateContacts] Found has_email relations:', {
+            count: relations.length,
+          });
 
           // For each relation, get the Contact entity
           for (const relation of relations) {
-            logger.debug('[findDuplicateContacts] Relation from_entity_id:', { from_entity_id: relation.from_entity_id });
-            const contactEntity = await this.getEntityById(relation.from_entity_id);
-            logger.debug('[findDuplicateContacts] Contact entity:', { entity: contactEntity ? { id: contactEntity.id, type: contactEntity.type } : 'null' });
+            logger.debug('[findDuplicateContacts] Relation from_entity_id:', {
+              from_entity_id: relation.from_entity_id,
+            });
+            const contactEntity = await this.getEntityById(
+              relation.from_entity_id
+            );
+            logger.debug('[findDuplicateContacts] Contact entity:', {
+              entity: contactEntity
+                ? { id: contactEntity.id, type: contactEntity.type }
+                : 'null',
+            });
 
-            if (contactEntity && contactEntity.type === 'Contact' && !duplicates.find((d) => d.entity.id === contactEntity.id)) {
-              logger.debug('[findDuplicateContacts] Adding contact as duplicate');
+            if (
+              contactEntity &&
+              contactEntity.type === 'Contact' &&
+              !duplicates.find((d) => d.entity.id === contactEntity.id)
+            ) {
+              logger.debug(
+                '[findDuplicateContacts] Adding contact as duplicate'
+              );
               duplicates.push({
                 entity: contactEntity,
                 similarity: 1.0,
@@ -1092,7 +1161,9 @@ export class SearchService extends BaseService {
     const phonesToSearch: string[] = [];
     if (contactData.phones && Array.isArray(contactData.phones)) {
       // Extract phone numbers from array of objects
-      phonesToSearch.push(...contactData.phones.map((p: any) => p.number).filter(Boolean));
+      phonesToSearch.push(
+        ...contactData.phones.map((p: any) => p.number).filter(Boolean)
+      );
     } else if (contactData.phone) {
       phonesToSearch.push(contactData.phone);
     }
@@ -1109,12 +1180,20 @@ export class SearchService extends BaseService {
               AND relation_type = 'has_phone'
               AND is_current = 1
           `;
-          const relations = this.db!.db.prepare(relationSql).all(phoneEntity.id) as any[];
+          const relations = this.db!.db.prepare(relationSql).all(
+            phoneEntity.id
+          ) as any[];
 
           // For each relation, get the Contact entity
           for (const relation of relations) {
-            const contactEntity = await this.getEntityById(relation.from_entity_id);
-            if (contactEntity && contactEntity.type === 'Contact' && !duplicates.find((d) => d.entity.id === contactEntity.id)) {
+            const contactEntity = await this.getEntityById(
+              relation.from_entity_id
+            );
+            if (
+              contactEntity &&
+              contactEntity.type === 'Contact' &&
+              !duplicates.find((d) => d.entity.id === contactEntity.id)
+            ) {
               duplicates.push({
                 entity: contactEntity,
                 similarity: 1.0,
@@ -1175,9 +1254,9 @@ export class SearchService extends BaseService {
       async () => {
         // Get the central entity
         const entitySql = `SELECT * FROM entities WHERE id = ? AND is_current = 1`;
-        const centralEntity = this.db!.db
-          .prepare(entitySql)
-          .get(entityId) as any;
+        const centralEntity = this.db!.db.prepare(entitySql).get(
+          entityId
+        ) as any;
 
         if (!centralEntity) {
           throw new Error(`Entity ${entityId} not found`);
@@ -1208,9 +1287,9 @@ export class SearchService extends BaseService {
             relationParams.push(...relationTypes);
           }
 
-          const entityRelations = this.db!.db
-            .prepare(relationSql)
-            .all(...relationParams) as any[];
+          const entityRelations = this.db!.db.prepare(relationSql).all(
+            ...relationParams
+          ) as any[];
 
           for (const relationRow of entityRelations) {
             const relation = this.rowToRelation(relationRow);
@@ -1227,9 +1306,9 @@ export class SearchService extends BaseService {
               queue.push({ id: connectedId, currentDepth: currentDepth + 1 });
 
               // Get the connected entity details
-              const connectedEntityRow = this.db!.db
-                .prepare(entitySql)
-                .get(connectedId) as any;
+              const connectedEntityRow = this.db!.db.prepare(entitySql).get(
+                connectedId
+              ) as any;
               if (connectedEntityRow) {
                 connectedEntities.push(this.rowToEntity(connectedEntityRow));
               }
@@ -1261,14 +1340,12 @@ export class SearchService extends BaseService {
     return safeExecute(
       async () => {
         // Check if FTS table exists and is populated
-        const ftsExists = this.db!.db
-          .prepare(
-            `
+        const ftsExists = this.db!.db.prepare(
+          `
         SELECT name FROM sqlite_master
         WHERE type='table' AND name='entities_fts'
       `
-          )
-          .get();
+        ).get();
 
         if (!ftsExists) {
           // Fall back to regular search if FTS not available
@@ -1549,9 +1626,9 @@ export class SearchService extends BaseService {
 
       // Populate FTS table if empty
       // Use a safer query that handles missing rowid gracefully
-      const ftsCountResult = this.db!.db
-        .prepare(`SELECT COUNT(*) as count FROM entities_fts`)
-        .get() as any;
+      const ftsCountResult = this.db!.db.prepare(
+        `SELECT COUNT(*) as count FROM entities_fts`
+      ).get() as any;
 
       if (ftsCountResult && ftsCountResult.count === 0) {
         // Only populate if entities table has rowid column

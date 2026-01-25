@@ -10,6 +10,7 @@
 This refactoring initiative addresses code quality issues in three core service files that currently exceed acceptable complexity thresholds. The goal is to improve maintainability, testability, and adherence to SOLID principles while preserving all existing functionality.
 
 ### Current State
+
 - **IntelligenceService.ts**: 1,250 lines (limit: 500), has complexity, max-params, and max-depth violations
 - **RelationshipService.ts**: 2,386 lines (limit: 500), has complexity violations
 - **EntityRepository.ts**: 762 lines (limit: 500), exceeds line limit
@@ -17,12 +18,13 @@ This refactoring initiative addresses code quality issues in three core service 
 - **RelationRepository.ts**: 533 lines (limit: 500), exceeds line limit - blocking ESLint (SC-005)
 
 ### Target State
+
 - All three files comply with ESLint rules (500 line limit, complexity < 15)
 - Extracted helper services follow Single Responsibility Principle
 - 100% backward compatibility with existing APIs
 - All existing tests continue to pass
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 0 - Fix All Related Tests First (Priority: P0)
 
@@ -95,12 +97,118 @@ As a developer writing tests for PersonalFlow, I want smaller, focused service c
 
 ### Edge Cases
 
-- What happens when extracted services have circular dependencies? They must be designed to avoid this through careful interface design and dependency injection.
-- How does the system handle partial refactoring? Each file should be refactored independently while maintaining compatibility with the others.
-- What happens if an extracted service throws an error? Error handling behavior must match the original implementation exactly.
-- What if extracted code is called from multiple entry points? All call sites must continue to work without modification.
+#### EC-1: Circular Dependency Prevention
 
-## Requirements *(mandatory)*
+**Risk**: Extracted services may inadvertently depend on each other, creating circular import chains (e.g., EntityExtractionService → EmbeddingService → EntityExtractionService).
+
+**Prevention Strategy**:
+
+1. **Dependency Direction Rule**: All helper services depend only on:
+   - Repository layer (EntityRepository, RelationRepository)
+   - External libraries (Transformers.js, Zod)
+   - Shared utilities (logger, config)
+   - Never on other helper services at the same level
+
+2. **Facade as Coordinator**: The facade (IntelligenceService, RelationshipService) is the ONLY place where helper services interact. Helper services never import each other directly.
+
+3. **Dependency Graph**:
+
+   ```
+   Facade Layer:     IntelligenceService ─────────────────────────┐
+                            │                                      │
+                            ├─────────────┬────────────┬──────────┤
+                            ▼             ▼            ▼          ▼
+   Helper Layer:    EntityExtraction  Embedding  Duplication  Insights
+                            │             │            │          │
+                            └─────────────┴────────────┴──────────┘
+                                          │
+                                          ▼
+   Repository Layer:              EntityRepository
+   ```
+
+4. **Detection**: TypeScript will fail to compile with circular dependency errors. If detected, refactor to move shared logic to a lower-level utility module.
+
+#### EC-2: Partial Refactoring Scenario
+
+**Scenario**: Refactoring is interrupted mid-way (e.g., IntelligenceService completed, RelationshipService not started).
+
+**Handling Strategy**:
+
+1. **Independent Refactoring**: Each file (IntelligenceService, RelationshipService, EntityRepository) can be refactored independently. They do not depend on each other's internal structure.
+
+2. **Facade Compatibility**: Both old (monolithic) and new (facade) versions expose identical public APIs. Consuming code doesn't need to know which version is in use.
+
+3. **Incremental Commits**: Each file's refactoring should be committed separately with all tests passing:
+   - Commit 1: Fix P0 tests (no code changes to services)
+   - Commit 2: IntelligenceService refactoring
+   - Commit 3: RelationshipService refactoring
+   - Commit 4: EntityRepository refactoring
+
+4. **Rollback Safety**: If a refactoring introduces issues:
+   - Revert the single commit for that file
+   - Other refactored files remain functional
+   - No cascading failures
+
+5. **Partial State Validation**: Run full test suite after each file's refactoring. A partially refactored codebase must pass all tests.
+
+#### EC-3: Error Propagation Behavior
+
+**Requirement**: Extracted services must preserve exactly the same error behavior as the original monolithic implementation.
+
+**Error Flow Pattern**:
+
+```
+Original:    Service Method → throws/returns ServiceResult
+                    │
+Refactored:  Facade Method → Helper Service → throws/returns ServiceResult
+                    │              │
+                    └──────────────┘ (same result to caller)
+```
+
+**Preservation Rules**:
+
+1. **ServiceResult Passthrough**: Helper services return `ServiceResult<T>`. Facades pass these through unchanged:
+
+   ```typescript
+   // Helper service
+   async extractEntities(input: string): Promise<ServiceResult<Entity[]>> {
+     // ... logic
+     return ServiceResult.fail('Extraction failed', 'EXTRACTION_ERROR');
+   }
+
+   // Facade (passthrough - no error transformation)
+   async extractEntities(input: string): Promise<ServiceResult<Entity[]>> {
+     return this.entityExtractionService.extractEntities(input);
+   }
+   ```
+
+2. **Exception Handling**: If original threw exceptions, refactored code throws the same exceptions:
+
+   ```typescript
+   // Original behavior: throws on invalid input
+   if (!input) throw new Error('Input required');
+
+   // Helper must preserve this exact behavior
+   if (!input) throw new Error('Input required'); // Same message, same type
+   ```
+
+3. **Error Codes Preserved**: All error codes (e.g., 'ENTITY_NOT_FOUND', 'VALIDATION_ERROR') must remain unchanged.
+
+4. **Logging Unchanged**: Error logging happens at the same points with the same log levels. Helpers should not add extra logging unless it was in the original code.
+
+5. **Validation**: For each refactored method:
+   - Identify all error paths in original code
+   - Document expected error responses
+   - Verify helper produces identical errors
+   - Test with invalid inputs to confirm behavior
+
+#### EC-4: Multiple Entry Points
+
+**Scenario**: Extracted code is called from multiple places (IPC handlers, other services, tests).
+
+**Handling**: All call sites must continue to work without modification. The facade pattern ensures this by maintaining the original public API.
+
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -141,7 +249,7 @@ As a developer writing tests for PersonalFlow, I want smaller, focused service c
 - **Facade**: A service that coordinates multiple specialized services, presenting a unified interface to consumers
 - **Helper Service**: A focused service extracted to handle a specific responsibility, may or may not extend BaseService depending on whether it needs lifecycle management
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

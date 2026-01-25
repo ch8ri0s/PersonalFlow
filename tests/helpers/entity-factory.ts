@@ -48,7 +48,7 @@ export class EntityFactory {
     const email = faker.internet.email({ firstName, lastName });
 
     return {
-      entity_type: 'Contact',
+      type: 'Contact',
       properties: {
         first_name: firstName,
         last_name: lastName,
@@ -73,7 +73,7 @@ export class EntityFactory {
    */
   static createEmail(options: EntityFactoryOptions = {}): Partial<Entity> {
     return {
-      entity_type: 'Email',
+      type: 'Email',
       properties: {
         address: faker.internet.email(),
         is_verified: faker.datatype.boolean(),
@@ -91,7 +91,7 @@ export class EntityFactory {
    */
   static createPhone(options: EntityFactoryOptions = {}): Partial<Entity> {
     return {
-      entity_type: 'Phone',
+      type: 'Phone',
       properties: {
         number: faker.phone.number(),
         country_code: faker.location.countryCode(),
@@ -113,13 +113,20 @@ export class EntityFactory {
     const domain = faker.internet.domainName();
 
     return {
-      entity_type: 'Company',
+      type: 'Company',
       properties: {
         name: companyName,
         domain,
         website: `https://${domain}`,
         industry: faker.company.buzzNoun(),
-        size: faker.helpers.arrayElement(['1-10', '11-50', '51-200', '201-500', '501-1000', '1000+']),
+        size: faker.helpers.arrayElement([
+          '1-10',
+          '11-50',
+          '51-200',
+          '201-500',
+          '501-1000',
+          '1000+',
+        ]),
         founded_year: faker.date.past({ years: 30 }).getFullYear(),
         description: faker.company.catchPhrase(),
         linkedin_url: `https://linkedin.com/company/${companyName.toLowerCase().replace(/\s+/g, '-')}`,
@@ -140,7 +147,7 @@ export class EntityFactory {
     const endDate = new Date(startDate.getTime() + 60 * 60 * 1000); // 1 hour later
 
     return {
-      entity_type: 'Meeting',
+      type: 'Meeting',
       properties: {
         title: faker.lorem.words(3),
         description: faker.lorem.paragraph(),
@@ -152,7 +159,11 @@ export class EntityFactory {
           'Google Meet',
           'Microsoft Teams',
         ]),
-        status: faker.helpers.arrayElement(['scheduled', 'completed', 'cancelled']),
+        status: faker.helpers.arrayElement([
+          'scheduled',
+          'completed',
+          'cancelled',
+        ]),
         notes: faker.lorem.paragraph(),
         ...options.overrides,
       },
@@ -166,7 +177,7 @@ export class EntityFactory {
    */
   static createNote(options: EntityFactoryOptions = {}): Partial<Entity> {
     return {
-      entity_type: 'Note',
+      type: 'Note',
       properties: {
         title: faker.lorem.words(5),
         content: faker.lorem.paragraphs(3),
@@ -187,7 +198,7 @@ export class EntityFactory {
    */
   static createTag(options: EntityFactoryOptions = {}): Partial<Entity> {
     return {
-      entity_type: 'Tag',
+      type: 'Tag',
       properties: {
         name: faker.lorem.word(),
         color: faker.color.rgb(),
@@ -204,12 +215,22 @@ export class EntityFactory {
    */
   static createTask(options: EntityFactoryOptions = {}): Partial<Entity> {
     return {
-      entity_type: 'Task',
+      type: 'Task',
       properties: {
         title: faker.lorem.words(5),
         description: faker.lorem.paragraph(),
-        status: faker.helpers.arrayElement(['todo', 'in_progress', 'done', 'cancelled']),
-        priority: faker.helpers.arrayElement(['low', 'medium', 'high', 'urgent']),
+        status: faker.helpers.arrayElement([
+          'todo',
+          'in_progress',
+          'done',
+          'cancelled',
+        ]),
+        priority: faker.helpers.arrayElement([
+          'low',
+          'medium',
+          'high',
+          'urgent',
+        ]),
         due_date: faker.date.future().toISOString(),
         completed_at: null,
         ...options.overrides,
@@ -224,7 +245,7 @@ export class EntityFactory {
    */
   static createAddress(options: EntityFactoryOptions = {}): Partial<Entity> {
     return {
-      entity_type: 'Address',
+      type: 'Address',
       properties: {
         street: faker.location.streetAddress(),
         city: faker.location.city(),
@@ -244,11 +265,13 @@ export class EntityFactory {
   /**
    * Create a SocialProfile entity
    */
-  static createSocialProfile(options: EntityFactoryOptions = {}): Partial<Entity> {
+  static createSocialProfile(
+    options: EntityFactoryOptions = {}
+  ): Partial<Entity> {
     const username = faker.internet.username();
 
     return {
-      entity_type: 'SocialProfile',
+      type: 'SocialProfile',
       properties: {
         platform: faker.helpers.arrayElement([
           'linkedin',
@@ -315,7 +338,10 @@ export class EntityFactory {
   private static getFactoryMethod(
     entityType: EntityType
   ): (options: EntityFactoryOptions) => Partial<Entity> {
-    const methods: Record<string, (options: EntityFactoryOptions) => Partial<Entity>> = {
+    const methods: Record<
+      string,
+      (options: EntityFactoryOptions) => Partial<Entity>
+    > = {
       Contact: this.createContact,
       Email: this.createEmail,
       Phone: this.createPhone,
@@ -346,7 +372,7 @@ export class EntityFactory {
  */
 export function createMinimalContact(): Partial<Entity> {
   return {
-    entity_type: 'Contact',
+    type: 'Contact',
     properties: {
       first_name: faker.person.firstName(),
       last_name: faker.person.lastName(),
@@ -359,7 +385,7 @@ export function createMinimalContact(): Partial<Entity> {
  */
 export function createMinimalCompany(): Partial<Entity> {
   return {
-    entity_type: 'Company',
+    type: 'Company',
     properties: {
       name: faker.company.name(),
     },

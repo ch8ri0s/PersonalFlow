@@ -107,7 +107,7 @@ export function buildRecursiveCTEQuery(
       path,
       depth
     ) AS (
-      -- Base case: direct relations from starting entity
+      /* Base case: direct relations from starting entity */
       SELECT
         r.id,
         r.from_entity_id,
@@ -136,7 +136,7 @@ export function buildRecursiveCTEQuery(
   sql += `
       UNION ALL
 
-      -- Recursive case: follow relations
+      /* Recursive case: follow relations */
       SELECT
         r.id,
         r.from_entity_id,
@@ -155,7 +155,7 @@ export function buildRecursiveCTEQuery(
       JOIN network n ON r.from_entity_id = n.to_id
       WHERE r.is_current = 1
         AND n.depth < ?
-        -- Cycle detection: ensure we don't revisit nodes
+        /* Cycle detection: ensure we don't revisit nodes */
         AND NOT EXISTS (
           SELECT 1 FROM json_each(n.path)
           WHERE json_each.value = r.to_entity_id

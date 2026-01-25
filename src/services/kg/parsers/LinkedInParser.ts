@@ -28,11 +28,11 @@ function extractLinkedInName($: cheerio.CheerioAPI): string {
   );
 }
 
-function extractLinkedInHeadline($: cheerio.CheerioAPI): string {
-  return (
+function extractLinkedInHeadline($: cheerio.CheerioAPI): string | undefined {
+  const headline =
     $('.text-body-medium.break-words').first().text().trim() ||
-    $('.top-card-layout__headline').text().trim()
-  );
+    $('.top-card-layout__headline').text().trim();
+  return headline || undefined;
 }
 
 function extractLinkedInLocation($: cheerio.CheerioAPI): string {

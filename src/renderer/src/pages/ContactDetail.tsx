@@ -11,11 +11,10 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useEntityNavigation, useEntityNotes } from '../hooks';
-import { ContactModal } from '../components/ContactModal';
-import type {
-  StreamlinedContactData,
-  WorkflowOptions,
-} from '../types/streamlinedContact';
+import {
+  ContactModal,
+  type ContactSubmissionData,
+} from '../components/ContactModal';
 import {
   UserPlus,
   Edit,
@@ -78,8 +77,11 @@ const ContactDetail: React.FC = () => {
   // Data state
   const [contact, setContact] = useState<Contact | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
-  const [employment, setEmployment] = useState<EmploymentDataWithCompany | null>(null);
-  const [employmentHistory, setEmploymentHistory] = useState<EmploymentData[]>([]);
+  const [employment, setEmployment] =
+    useState<EmploymentDataWithCompany | null>(null);
+  const [employmentHistory, setEmploymentHistory] = useState<EmploymentData[]>(
+    []
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -134,7 +136,8 @@ const ContactDetail: React.FC = () => {
           throw new Error('Contact not found');
         }
 
-        const { contact: contactData, employment: employmentData } = contactResponse.data;
+        const { contact: contactData, employment: employmentData } =
+          contactResponse.data;
         setContact(contactData as Contact);
 
         // Store all employment records for history display
@@ -143,7 +146,8 @@ const ContactDetail: React.FC = () => {
           setEmploymentHistory(employmentData as EmploymentData[]);
 
           // Use the first (current) employment for primary display
-          const primaryEmployment = employmentData[0] as EmploymentDataWithCompany;
+          const primaryEmployment =
+            employmentData[0] as EmploymentDataWithCompany;
           setEmployment(primaryEmployment);
           if (primaryEmployment.company) {
             setCompany(primaryEmployment.company as Company);
@@ -441,7 +445,9 @@ const ContactDetail: React.FC = () => {
                             <p className="text-sm font-medium text-muted-foreground">
                               {t('contacts.position')}
                             </p>
-                            <p className="text-sm">{employment?.position || contact.jobTitle}</p>
+                            <p className="text-sm">
+                              {employment?.position || contact.jobTitle}
+                            </p>
                           </div>
                         </div>
                       )}
@@ -553,34 +559,45 @@ const ContactDetail: React.FC = () => {
                 setIsEditModalOpen(false);
               }
             }}
-            onSubmit={async (
-              _data: StreamlinedContactData,
-              _options: WorkflowOptions
-            ) => {
+            onSubmit={async (_submissionData: ContactSubmissionData) => {
               logger.info('Contact updated successfully');
               setIsEditModalOpen(false);
               // Refetch contact details using the dedicated endpoint
               window.kg.contact
                 .getDetail({ id: id!, includeEmployment: true })
-                .then((response: { success: boolean; data?: { contact: unknown; employment?: Array<{ company?: unknown }> } }) => {
-                  if (response.success && response.data) {
-                    const { contact: contactData, employment: employmentData } = response.data;
-                    setContact(contactData as Contact);
-                    // Update employment history and company if data changed
-                    if (employmentData && employmentData.length > 0) {
-                      setEmploymentHistory(employmentData as EmploymentData[]);
-                      const primaryEmployment = employmentData[0] as EmploymentDataWithCompany;
-                      setEmployment(primaryEmployment);
-                      if (primaryEmployment.company) {
-                        setCompany(primaryEmployment.company as Company);
+                .then(
+                  (response: {
+                    success: boolean;
+                    data?: {
+                      contact: unknown;
+                      employment?: Array<{ company?: unknown }>;
+                    };
+                  }) => {
+                    if (response.success && response.data) {
+                      const {
+                        contact: contactData,
+                        employment: employmentData,
+                      } = response.data;
+                      setContact(contactData as Contact);
+                      // Update employment history and company if data changed
+                      if (employmentData && employmentData.length > 0) {
+                        setEmploymentHistory(
+                          employmentData as EmploymentData[]
+                        );
+                        const primaryEmployment =
+                          employmentData[0] as EmploymentDataWithCompany;
+                        setEmployment(primaryEmployment);
+                        if (primaryEmployment.company) {
+                          setCompany(primaryEmployment.company as Company);
+                        }
+                      } else {
+                        setEmploymentHistory([]);
+                        setEmployment(null);
+                        setCompany(null);
                       }
-                    } else {
-                      setEmploymentHistory([]);
-                      setEmployment(null);
-                      setCompany(null);
                     }
                   }
-                });
+                );
             }}
             initialData={{
               firstName: contact.firstName,

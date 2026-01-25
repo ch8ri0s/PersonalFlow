@@ -1,16 +1,20 @@
- 
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2 } from 'lucide-react';
 import { Contact } from '../types/index';
 import { useTranslation, useAnalytics } from '../hooks';
-import { useUnifiedData, useUnifiedMutation } from '../hooks/domain/useUnifiedData';
+import {
+  useUnifiedData,
+  useUnifiedMutation,
+} from '../hooks/domain/useUnifiedData';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import ContactList from '../components/ContactList';
-import { ContactModal } from '../components/ContactModal';
+import {
+  ContactModal,
+  type ContactSubmissionData,
+} from '../components/ContactModal';
 import { logger } from '../utils/logger';
-import type { StreamlinedContactData, WorkflowOptions } from '../types/streamlinedContact';
 import { PageHeader } from '../components/molecules/PageHeader';
 import StatCard from '../components/molecules/StatCard';
 
@@ -156,7 +160,7 @@ export const Dashboard: React.FC = () => {
               setSelectedContact(null);
             }
           }}
-          onSubmit={async (_data: StreamlinedContactData, _options: WorkflowOptions) => {
+          onSubmit={async (_submissionData: ContactSubmissionData) => {
             logger.info('Contact updated successfully');
             setIsEditModalOpen(false);
             setSelectedContact(null);

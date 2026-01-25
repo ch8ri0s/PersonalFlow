@@ -1,14 +1,10 @@
 import React, { useCallback } from 'react';
 import {
   ContactModal,
-  ContactSubmissionData,
+  type ContactSubmissionData,
 } from '../../components/ContactModal';
 import { Contact } from '../../types';
 import { mapContactToModalData } from './helpers/contactDataMapper';
-import type {
-  StreamlinedContactData,
-  WorkflowOptions,
-} from '../../types/streamlinedContact';
 import { dataService } from '../../services/UnifiedDataService';
 import { logger } from '../../utils/logger';
 
@@ -34,7 +30,7 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
   refetch,
 }) => {
   const handleEditSubmit = useCallback(
-    async (_data: StreamlinedContactData, _options: WorkflowOptions) => {
+    async (_submissionData: ContactSubmissionData) => {
       onCloseModals();
     },
     [onCloseModals]

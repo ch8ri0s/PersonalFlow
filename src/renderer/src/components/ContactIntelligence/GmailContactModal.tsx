@@ -1,9 +1,12 @@
 import React from 'react';
 import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
-import { ContactModal, type ContactFormData } from '../ContactModal';
+import {
+  ContactModal,
+  type ContactFormData,
+  type ContactSubmissionData,
+} from '../ContactModal';
 import { convertSuggestionToStreamlinedData } from '../../utils/contactSuggestionConverter';
-import type { StreamlinedContactData, WorkflowOptions } from '../../types/streamlinedContact';
 
 interface GmailContactModalProps {
   open?: boolean;
@@ -42,7 +45,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
     }
   };
 
-  const handleSubmit = async (_data: StreamlinedContactData, _options: WorkflowOptions) => {
+  const handleSubmit = async (submissionData: ContactSubmissionData) => {
     try {
       logger.info('Gmail contact suggestion successfully added', {
         suggestionId: suggestion?.id,
@@ -50,7 +53,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
 
       // Call the legacy onAddContact if provided
       if (onAddContact) {
-        onAddContact(_data);
+        onAddContact(submissionData.streamlinedData);
       }
 
       // Call the suggestion-specific callback if provided

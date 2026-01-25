@@ -302,6 +302,12 @@ export interface ContactModalProps {
   onSubmit: (data: ContactSubmissionData) => void | Promise<void>;
   initialData?: ContactModalInitialData;
   initialStep?: number;
+  /** Optional variant for modal styling (legacy prop) */
+  variant?: 'form' | 'dialog';
+  /** Optional display mode (legacy prop) */
+  displayMode?: 'simple' | 'full';
+  /** Contact ID for update mode (legacy prop) */
+  contactId?: string;
 }
 
 /**

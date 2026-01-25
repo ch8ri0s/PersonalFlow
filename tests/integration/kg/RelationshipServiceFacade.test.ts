@@ -33,7 +33,7 @@ import {
 } from '../../helpers/relationship-factory';
 import type { Entity, Relation } from '../../../src/types';
 
-describe.skip('RelationshipServiceFacade Integration Tests', () => {
+describe('RelationshipServiceFacade Integration Tests', () => {
   let facade: RelationshipServiceFacade;
   let db: TestDatabase;
 

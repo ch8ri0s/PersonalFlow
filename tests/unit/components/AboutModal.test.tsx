@@ -29,9 +29,16 @@ const mockApi = {
   off: vi.fn(),
 };
 
+// Preserve getComputedStyle when extending window
+const originalGetComputedStyle = window.getComputedStyle;
 (global as any).window = {
   ...global.window,
   api: mockApi,
+  getComputedStyle:
+    originalGetComputedStyle ||
+    vi.fn().mockReturnValue({
+      getPropertyValue: vi.fn().mockReturnValue(''),
+    }),
 };
 
 describe('AboutModal', () => {
@@ -56,7 +63,9 @@ describe('AboutModal', () => {
     it('should not render modal when closed', () => {
       render(<AboutModal open={false} onOpenChange={mockOnOpenChange} />);
 
-      expect(screen.queryByText(/About PersonalFlow CRM/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/About PersonalFlow CRM/i)
+      ).not.toBeInTheDocument();
     });
 
     it('should load app info on mount', async () => {
@@ -183,10 +192,14 @@ describe('AboutModal', () => {
       render(<AboutModal open={true} onOpenChange={mockOnOpenChange} />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Check for Updates/i })).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', { name: /Check for Updates/i })
+        ).toBeInTheDocument();
       });
 
-      const checkButton = screen.getByRole('button', { name: /Check for Updates/i });
+      const checkButton = screen.getByRole('button', {
+        name: /Check for Updates/i,
+      });
 
       // First click should work
       await user.click(checkButton);
@@ -331,10 +344,14 @@ describe('AboutModal', () => {
       render(<AboutModal open={true} onOpenChange={mockOnOpenChange} />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Download Update/i })).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', { name: /Download Update/i })
+        ).toBeInTheDocument();
       });
 
-      await user.click(screen.getByRole('button', { name: /Download Update/i }));
+      await user.click(
+        screen.getByRole('button', { name: /Download Update/i })
+      );
 
       await waitFor(() => {
         expect(mockApi.invoke).toHaveBeenCalledWith('version:download');

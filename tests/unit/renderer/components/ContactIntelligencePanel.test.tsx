@@ -204,7 +204,17 @@ vi.mock('../../../../src/renderer/src/components/ContactModal', () => ({
   ContactModal: ({ open, onSubmit, initialData }: any) =>
     open ? (
       <div data-testid="contact-modal">
-        <button onClick={() => onSubmit(initialData)}>Submit Contact</button>
+        <button
+          onClick={() => {
+            // Catch rejected promises to prevent unhandled rejection errors
+            // The component re-throws after trackError, so we need to catch here
+            Promise.resolve(onSubmit(initialData)).catch(() => {
+              // Error already tracked by component, ignore here
+            });
+          }}
+        >
+          Submit Contact
+        </button>
       </div>
     ) : null,
 }));
@@ -274,9 +284,8 @@ describe('ContactIntelligencePanel', () => {
     };
 
     // Apply mocks to the hook modules
-    const hooks = await import(
-      '../../../../src/renderer/src/components/ContactIntelligence/hooks'
-    );
+    const hooks =
+      await import('../../../../src/renderer/src/components/ContactIntelligence/hooks');
     Object.keys(mockHooks).forEach((hookName) => {
       vi.mocked(hooks[hookName]).mockReturnValue(mockHooks[hookName]);
     });
@@ -461,7 +470,7 @@ describe('ContactIntelligencePanel', () => {
               phone: '+1-555-1234',
               company: 'Test Corp',
               job_title: 'Developer',
-            })
+            }),
           })
         );
       });
@@ -549,7 +558,9 @@ describe('ContactIntelligencePanel', () => {
 
   describe('Error Handling', () => {
     it('should handle contact creation errors gracefully', async () => {
-      mockKg.workflow.createContact.mockRejectedValue(new Error('Creation failed'));
+      mockKg.workflow.createContact.mockRejectedValue(
+        new Error('Creation failed')
+      );
 
       render(<ContactIntelligencePanel />);
 

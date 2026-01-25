@@ -56,6 +56,7 @@ i18n.use(initReactI18next).init({
           loading: 'Loading...',
           error: 'Error',
           success: 'Success',
+          progress: 'progress',
         },
         contacts: {
           title: 'Contacts',
@@ -71,6 +72,41 @@ i18n.use(initReactI18next).init({
           editContact: 'Edit Contact',
           deleteContact: 'Delete Contact',
           newContact: 'New Contact',
+          // DeduplicationStep translations
+          checkingDuplicates: 'Checking for duplicates...',
+          searchingContacts: 'Searching contacts...',
+          duplicateCheckProgress: 'Checking for duplicates...',
+          duplicateCheckingProgress: 'Checking for duplicates...',
+          noDuplicatesFound: 'No duplicates found',
+          contactIsUnique: 'This contact is unique',
+          aiVerified: 'AI verified',
+          potentialDuplicatesFound: 'Potential duplicates found',
+          advanced: 'Advanced',
+          aiPoweredDetection: 'AI-powered detection',
+          aiReasoning: 'AI Reasoning',
+          emailMatches: 'Email matches',
+          nameMatches: 'Name matches',
+          phoneMatches: 'Phone matches',
+          overallScore: 'Overall score',
+          modifyDeduplicationPrompt: 'Modify Deduplication Prompt',
+          customizeAiAnalysis: 'Customize AI analysis behavior',
+          enterDeduplicationPrompt: 'Enter deduplication prompt...',
+          updateAndReanalyze: 'Update and Reanalyze',
+          resetToDefault: 'Reset to Default',
+          mergeContacts: 'Merge Contacts',
+          createAsNewContact: 'Create as New Contact',
+          chooseDataToKeep: 'Choose which data to keep',
+          selectFieldValues: 'Select the field values you want to keep',
+          currentContact: 'Current Contact',
+          newData: 'New Data',
+          unableToCheckDuplicates: 'Unable to check for duplicates',
+          retry: 'Retry',
+          skipDuplicateCheck: 'Skip Duplicate Check',
+          confirmMerge: 'Confirm Merge',
+        },
+        intelligence: {
+          confidence: 'confidence',
+          analysisDetails: 'Analysis Details',
         },
         companies: {
           title: 'Companies',
@@ -84,6 +120,11 @@ i18n.use(initReactI18next).init({
           general: 'General',
           privacy: 'Privacy',
           integrations: 'Integrations',
+          applicationSettings: 'Application Settings',
+          customizePreferences: 'Customize your application preferences',
+          language: 'Language',
+          tablePagination: 'Table Pagination',
+          tablePaginationDescription: 'Number of items to display per page',
         },
       },
     },
@@ -114,19 +155,35 @@ if (typeof Element !== 'undefined' && Element.prototype) {
   });
 }
 
-// Mock ResizeObserver
-global.ResizeObserver = vi.fn().mockImplementation(() => ({
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  disconnect: vi.fn(),
-}));
+// Mock ResizeObserver as a proper class constructor
+class MockResizeObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  constructor(callback?: ResizeObserverCallback) {
+    // Store callback if needed for testing
+  }
+}
+global.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
 
-// Mock IntersectionObserver
-global.IntersectionObserver = vi.fn().mockImplementation(() => ({
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  disconnect: vi.fn(),
-}));
+// Mock IntersectionObserver as a proper class constructor
+class MockIntersectionObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  root = null;
+  rootMargin = '';
+  thresholds = [];
+  takeRecords = vi.fn().mockReturnValue([]);
+  constructor(
+    callback?: IntersectionObserverCallback,
+    options?: IntersectionObserverInit
+  ) {
+    // Store callback if needed for testing
+  }
+}
+global.IntersectionObserver =
+  MockIntersectionObserver as unknown as typeof IntersectionObserver;
 
 // Mock getComputedStyle (only in DOM environment)
 // Check for window AND ensure getComputedStyle is defined/overridden for happy-dom
@@ -652,26 +709,29 @@ vi.hoisted(() => {
 vi.mock('electron', () => electronMock);
 
 // Mock electron-updater for auto-update functionality
-vi.mock('electron-updater', () => ({
-  autoUpdater: {
-    checkForUpdates: vi
-      .fn()
-      .mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
-    checkForUpdatesAndNotify: vi
-      .fn()
-      .mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
-    downloadUpdate: vi.fn().mockResolvedValue([]),
-    quitAndInstall: vi.fn(),
-    on: vi.fn(),
-    once: vi.fn(),
-    removeListener: vi.fn(),
-    removeAllListeners: vi.fn(),
-    setFeedURL: vi.fn(),
-    getFeedURL: vi.fn().mockReturnValue('https://example.com/updates'),
-    currentVersion: {
-      version: '1.0.0',
-    },
+const mockAutoUpdater = {
+  checkForUpdates: vi
+    .fn()
+    .mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
+  checkForUpdatesAndNotify: vi
+    .fn()
+    .mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
+  downloadUpdate: vi.fn().mockResolvedValue([]),
+  quitAndInstall: vi.fn(),
+  on: vi.fn(),
+  once: vi.fn(),
+  removeListener: vi.fn(),
+  removeAllListeners: vi.fn(),
+  setFeedURL: vi.fn(),
+  getFeedURL: vi.fn().mockReturnValue('https://example.com/updates'),
+  currentVersion: {
+    version: '1.0.0',
   },
+};
+
+vi.mock('electron-updater', () => ({
+  default: { autoUpdater: mockAutoUpdater },
+  autoUpdater: mockAutoUpdater,
 }));
 
 // Mock simpleUpdateHandlers to prevent import errors in tests

@@ -139,9 +139,9 @@ describe('DuplicateListView Integration Tests', () => {
         ).toBeInTheDocument();
       });
 
-      // Scan button should be present
+      // Refresh button should be present (renamed from "scan" to "refresh")
       expect(
-        screen.getByTestId('duplicates-list-scan-button')
+        screen.getByTestId('duplicates-list-refresh-button')
       ).toBeInTheDocument();
     });
 
@@ -154,8 +154,8 @@ describe('DuplicateListView Integration Tests', () => {
     });
   });
 
-  describe('Scan for Duplicates Flow', () => {
-    it('should call findAll IPC when scan button is clicked', async () => {
+  describe('Refresh Duplicates Flow', () => {
+    it('should call findAll IPC when refresh button is clicked', async () => {
       renderComponent();
 
       // Wait for initial load
@@ -163,9 +163,11 @@ describe('DuplicateListView Integration Tests', () => {
         expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
       });
 
-      // Click the scan button
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      // Click the refresh button (renamed from "scan")
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Verify findAll IPC was called
       await waitFor(() => {
@@ -181,12 +183,14 @@ describe('DuplicateListView Integration Tests', () => {
         expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
       });
 
-      // Click the scan button
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      // Click the refresh button
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Verify findAll was called with expected parameters
-      // The hook uses 'similarityThreshold' for the threshold parameter
+      // The hook maps 'threshold' to 'similarityThreshold' when calling IPC
       await waitFor(() => {
         expect(mockDuplicateApi.findAll).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -196,7 +200,7 @@ describe('DuplicateListView Integration Tests', () => {
       });
     });
 
-    it('should filter by entity type when changed before scan', async () => {
+    it('should filter by entity type when changed before refresh', async () => {
       renderComponent();
 
       // Wait for initial load
@@ -213,9 +217,11 @@ describe('DuplicateListView Integration Tests', () => {
       // Wait for debounce
       await new Promise((resolve) => setTimeout(resolve, 350));
 
-      // Click the scan button
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      // Click the refresh button
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Verify findAll was called with Company entity type
       await waitFor(() => {
@@ -227,7 +233,7 @@ describe('DuplicateListView Integration Tests', () => {
       });
     });
 
-    it('should update UI with scan results', async () => {
+    it('should update UI with refresh results', async () => {
       const mockGroups = [
         createMockGroup('group-1', { confidence_score: 0.92 }),
         createMockGroup('group-2', { confidence_score: 0.88 }),
@@ -243,7 +249,7 @@ describe('DuplicateListView Integration Tests', () => {
         },
       });
 
-      // Also return groups for the getGroups call after scan
+      // Also return groups for the getGroups call after refresh
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
         data: {
@@ -260,9 +266,11 @@ describe('DuplicateListView Integration Tests', () => {
         expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
       });
 
-      // Click the scan button
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      // Click the refresh button
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Wait for results to be displayed
       await waitFor(() => {
@@ -270,7 +278,7 @@ describe('DuplicateListView Integration Tests', () => {
       });
     });
 
-    it('should show loading state during scan', async () => {
+    it('should show loading state during refresh', async () => {
       // Make findAll take some time
       let resolvePromise: (value: any) => void;
       mockDuplicateApi.findAll.mockImplementation(
@@ -287,13 +295,15 @@ describe('DuplicateListView Integration Tests', () => {
         expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
       });
 
-      // Click the scan button
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      // Click the refresh button
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Button should show loading state
       await waitFor(() => {
-        expect(scanButton).toHaveAttribute('aria-busy', 'true');
+        expect(refreshButton).toHaveAttribute('aria-busy', 'true');
       });
 
       // Resolve the promise
@@ -309,11 +319,11 @@ describe('DuplicateListView Integration Tests', () => {
 
       // Loading state should be cleared
       await waitFor(() => {
-        expect(scanButton).toHaveAttribute('aria-busy', 'false');
+        expect(refreshButton).toHaveAttribute('aria-busy', 'false');
       });
     });
 
-    it('should handle scan errors gracefully', async () => {
+    it('should handle refresh errors gracefully', async () => {
       mockDuplicateApi.findAll.mockResolvedValue({
         success: false,
         error: 'Database connection failed',
@@ -326,9 +336,11 @@ describe('DuplicateListView Integration Tests', () => {
         expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
       });
 
-      // Click the scan button
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      // Click the refresh button
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Error should be displayed
       await waitFor(() => {
@@ -368,7 +380,7 @@ describe('DuplicateListView Integration Tests', () => {
       });
     });
 
-    it('should pass confidence threshold to scan', async () => {
+    it('should pass confidence threshold to refresh', async () => {
       renderComponent();
 
       // Wait for initial load
@@ -385,9 +397,11 @@ describe('DuplicateListView Integration Tests', () => {
       // Wait for debounce
       await new Promise((resolve) => setTimeout(resolve, 350));
 
-      // Click the scan button
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      // Click the refresh button (renamed from "scan")
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Verify findAll was called with updated threshold
       // The hook maps 'threshold' to 'similarityThreshold' when calling IPC
@@ -401,83 +415,8 @@ describe('DuplicateListView Integration Tests', () => {
     });
   });
 
-  describe('Batch Review Flow', () => {
-    it('should navigate to batch review when batch is created', async () => {
-      const mockGroups = [
-        createMockGroup('group-1', { status: 'pending' }),
-        createMockGroup('group-2', { status: 'pending' }),
-      ];
-
-      mockDuplicateApi.getGroups.mockResolvedValue({
-        success: true,
-        data: {
-          groups: mockGroups,
-          total_count: 2,
-          has_more: false,
-        },
-      });
-
-      mockDuplicateApi.createBatch.mockResolvedValue({
-        success: true,
-        data: { batch_id: 'batch-123', group_count: 2 },
-      });
-
-      mockDuplicateApi.getBatchQueue.mockResolvedValue({
-        success: true,
-        data: {
-          groups: mockGroups,
-          current_index: 0,
-          total_count: 2,
-        },
-      });
-
-      renderComponent();
-
-      // Wait for groups to load
-      await waitFor(() => {
-        expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
-      });
-
-      // Click batch review button
-      const batchButton = screen.getByTestId(
-        'duplicates-list-batch-review-button'
-      );
-      fireEvent.click(batchButton);
-
-      // Verify batch was created and navigation happened
-      await waitFor(() => {
-        expect(mockDuplicateApi.createBatch).toHaveBeenCalled();
-      });
-
-      await waitFor(() => {
-        expect(mockNavigate).toHaveBeenCalledWith('/batch-review/batch-123');
-      });
-    });
-
-    it('should disable batch review button when no pending groups', async () => {
-      mockDuplicateApi.getGroups.mockResolvedValue({
-        success: true,
-        data: {
-          groups: [createMockGroup('group-1', { status: 'merged' })],
-          total_count: 1,
-          has_more: false,
-        },
-      });
-
-      renderComponent();
-
-      // Wait for groups to load
-      await waitFor(() => {
-        expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
-      });
-
-      // Batch button should be disabled
-      const batchButton = screen.getByTestId(
-        'duplicates-list-batch-review-button'
-      );
-      expect(batchButton).toBeDisabled();
-    });
-  });
+  // Note: Batch Review functionality was removed per US3 (005-merge-ui-cleanup)
+  // The batch review button and related tests have been removed
 
   describe('Virtualization', () => {
     it('should render virtualized list for 50+ groups', async () => {
@@ -512,13 +451,15 @@ describe('DuplicateListView Integration Tests', () => {
   });
 
   describe('Accessibility', () => {
-    it('should have accessible scan button with proper ARIA attributes', async () => {
+    it('should have accessible refresh button with proper ARIA attributes', async () => {
       renderComponent();
 
       await waitFor(() => {
-        const scanButton = screen.getByTestId('duplicates-list-scan-button');
-        expect(scanButton).toHaveAttribute('aria-label');
-        expect(scanButton).toHaveAttribute('aria-busy', 'false');
+        const refreshButton = screen.getByTestId(
+          'duplicates-list-refresh-button'
+        );
+        expect(refreshButton).toHaveAttribute('aria-label');
+        expect(refreshButton).toHaveAttribute('aria-busy', 'false');
       });
     });
 
@@ -537,15 +478,17 @@ describe('DuplicateListView Integration Tests', () => {
         expect(mockDuplicateApi.getGroups).toHaveBeenCalled();
       });
 
-      const scanButton = screen.getByTestId('duplicates-list-scan-button');
-      fireEvent.click(scanButton);
+      const refreshButton = screen.getByTestId(
+        'duplicates-list-refresh-button'
+      );
+      fireEvent.click(refreshButton);
 
       // Verify aria-busy is true during loading
       await waitFor(() => {
-        expect(scanButton).toHaveAttribute('aria-busy', 'true');
-        expect(scanButton).toHaveAttribute(
+        expect(refreshButton).toHaveAttribute('aria-busy', 'true');
+        expect(refreshButton).toHaveAttribute(
           'aria-label',
-          'Scanning for duplicates...'
+          'Refreshing duplicate groups...'
         );
       });
 

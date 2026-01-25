@@ -44,7 +44,10 @@ afterEach(() => {
 });
 
 // Sample test data
-const createMockGroup = (id: string, overrides: Partial<DuplicateGroup> = {}): DuplicateGroup => ({
+const createMockGroup = (
+  id: string,
+  overrides: Partial<DuplicateGroup> = {}
+): DuplicateGroup => ({
   id,
   entity_type: 'Contact',
   confidence_score: 0.85,
@@ -54,8 +57,16 @@ const createMockGroup = (id: string, overrides: Partial<DuplicateGroup> = {}): D
   updated_at: new Date().toISOString(),
   member_count: 2,
   members: [
-    { entity_id: `entity-${id}-1`, role: 'primary', added_at: new Date().toISOString() },
-    { entity_id: `entity-${id}-2`, role: 'duplicate', added_at: new Date().toISOString() },
+    {
+      entity_id: `entity-${id}-1`,
+      role: 'primary',
+      added_at: new Date().toISOString(),
+    },
+    {
+      entity_id: `entity-${id}-2`,
+      role: 'duplicate',
+      added_at: new Date().toISOString(),
+    },
   ],
   ...overrides,
 });
@@ -91,20 +102,31 @@ describe('useDuplicateDetection', () => {
 
       rerender();
 
-      expect(result.current.findAllDuplicates).toBe(initialRefs.findAllDuplicates);
+      expect(result.current.findAllDuplicates).toBe(
+        initialRefs.findAllDuplicates
+      );
       expect(result.current.getGroups).toBe(initialRefs.getGroups);
       expect(result.current.createBatch).toBe(initialRefs.createBatch);
-      expect(result.current.navigateToBatchGroup).toBe(initialRefs.navigateToBatchGroup);
+      expect(result.current.navigateToBatchGroup).toBe(
+        initialRefs.navigateToBatchGroup
+      );
       expect(result.current.nextBatchGroup).toBe(initialRefs.nextBatchGroup);
-      expect(result.current.previousBatchGroup).toBe(initialRefs.previousBatchGroup);
-      expect(result.current.recordBatchDecision).toBe(initialRefs.recordBatchDecision);
+      expect(result.current.previousBatchGroup).toBe(
+        initialRefs.previousBatchGroup
+      );
+      expect(result.current.recordBatchDecision).toBe(
+        initialRefs.recordBatchDecision
+      );
       expect(result.current.endBatchSession).toBe(initialRefs.endBatchSession);
     });
   });
 
   describe('findAllDuplicates', () => {
     it('should fetch duplicates and update state', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.findAll.mockResolvedValue({
         success: true,
         data: {
@@ -112,6 +134,15 @@ describe('useDuplicateDetection', () => {
           total_groups: 2,
           total_entities_affected: 4,
           detection_time_ms: 100,
+        },
+      });
+      // findAllDuplicates also calls getGroups to refresh after detection
+      mockDuplicateApi.getGroups.mockResolvedValue({
+        success: true,
+        data: {
+          groups: mockGroups,
+          total_count: 2,
+          has_more: false,
         },
       });
 
@@ -144,7 +175,10 @@ describe('useDuplicateDetection', () => {
       expect(result.current.isLoading).toBe(true);
 
       await act(async () => {
-        resolvePromise!({ success: true, data: { duplicate_groups: [], total_groups: 0 } });
+        resolvePromise!({
+          success: true,
+          data: { duplicate_groups: [], total_groups: 0 },
+        });
       });
 
       expect(result.current.isLoading).toBe(false);
@@ -306,7 +340,10 @@ describe('useDuplicateDetection', () => {
 
   describe('createBatch', () => {
     it('should create a batch from group IDs', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
         data: { batch_id: 'batch-123', group_count: 2 },
@@ -324,7 +361,10 @@ describe('useDuplicateDetection', () => {
 
       let batchId: string | null = null;
       await act(async () => {
-        batchId = await result.current.createBatch(['group-1', 'group-2'], 'Test Batch');
+        batchId = await result.current.createBatch(
+          ['group-1', 'group-2'],
+          'Test Batch'
+        );
       });
 
       expect(batchId).toBe('batch-123');
@@ -335,7 +375,10 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should initialize batch session after creation', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
         data: { batch_id: 'batch-123', group_count: 2 },
@@ -400,7 +443,10 @@ describe('useDuplicateDetection', () => {
 
   describe('getBatchQueue', () => {
     it('should fetch batch queue groups', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
         data: {
@@ -441,7 +487,10 @@ describe('useDuplicateDetection', () => {
 
   describe('markReviewed', () => {
     it('should mark group as reviewed and remove from list', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
         data: { groups: mockGroups, total_count: 2, has_more: false },
@@ -473,13 +522,19 @@ describe('useDuplicateDetection', () => {
         await result.current.markReviewed('group-1', 'skip');
       });
 
-      expect(mockDuplicateApi.markReviewed).toHaveBeenCalledWith('group-1', 'keep-separate');
+      expect(mockDuplicateApi.markReviewed).toHaveBeenCalledWith(
+        'group-1',
+        'keep-separate'
+      );
     });
   });
 
   describe('dismiss', () => {
     it('should dismiss group and remove from list', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
         data: { groups: mockGroups, total_count: 2, has_more: false },
@@ -532,7 +587,10 @@ describe('useDuplicateDetection', () => {
     });
 
     it('should return current group from batch session', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
         data: { batch_id: 'batch-123', group_count: 2 },
@@ -643,7 +701,10 @@ describe('useDuplicateDetection', () => {
 
   describe('batch navigation - nextBatchGroup', () => {
     it('should advance to next group', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
         data: { batch_id: 'batch-123', group_count: 2 },
@@ -696,7 +757,10 @@ describe('useDuplicateDetection', () => {
 
   describe('batch navigation - previousBatchGroup', () => {
     it('should go to previous group', async () => {
-      const mockGroups = [createMockGroup('group-1'), createMockGroup('group-2')];
+      const mockGroups = [
+        createMockGroup('group-1'),
+        createMockGroup('group-2'),
+      ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
         data: { batch_id: 'batch-123', group_count: 2 },

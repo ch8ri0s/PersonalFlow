@@ -10,6 +10,13 @@ import type {
 import type { DatabaseService } from '../../types/services';
 
 /**
+ * Get the raw SQLite database from a DatabaseService wrapper
+ */
+function getRawDb(db: DatabaseService): any {
+  return (db as any).db;
+}
+
+/**
  * Search execution options
  */
 export interface SearchExecutionOptions {
@@ -87,7 +94,8 @@ export function executeSearch(
   `.trim();
 
   const allParams = [...params, ...limitClause.params];
-  const rows = db.prepare(sql).all(...allParams) as any[];
+  const rawDb = getRawDb(db);
+  const rows = rawDb.prepare(sql).all(...allParams) as any[];
 
   return rows.map((row) => mapRowToRelation(row));
 }
@@ -121,7 +129,8 @@ export function findBetweenEntities(
     ORDER BY created_at DESC
   `;
 
-  const rows = db.prepare(sql).all(...params) as any[];
+  const rawDb = getRawDb(db);
+  const rows = rawDb.prepare(sql).all(...params) as any[];
   return rows.map((row) => mapRowToRelation(row));
 }
 
@@ -152,7 +161,8 @@ export function existsBetween(
     LIMIT 1
   `;
 
-  const result = db.prepare(sql).get(...params);
+  const rawDb = getRawDb(db);
+  const result = rawDb.prepare(sql).get(...params);
   return result !== undefined;
 }
 
@@ -166,7 +176,8 @@ export function getRelationTypes(db: DatabaseService): string[] {
     ORDER BY relation_type
   `;
 
-  const rows = db.prepare(sql).all() as Array<{ relation_type: string }>;
+  const rawDb = getRawDb(db);
+  const rows = rawDb.prepare(sql).all() as Array<{ relation_type: string }>;
   return rows.map((row) => row.relation_type);
 }
 
@@ -179,7 +190,8 @@ export function countByEntity(db: DatabaseService, entityId: string): number {
     WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
   `;
 
-  const result = db.prepare(sql).get(entityId, entityId) as
+  const rawDb = getRawDb(db);
+  const result = rawDb.prepare(sql).get(entityId, entityId) as
     | { count: number }
     | undefined;
   return result?.count || 0;
@@ -198,7 +210,8 @@ export function deleteAllForEntity(
     WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
   `;
 
-  const result = db
+  const rawDb = getRawDb(db);
+  const result = rawDb
     .prepare(sql)
     .run(new Date().toISOString(), entityId, entityId);
   return result.changes;
@@ -226,6 +239,7 @@ export function findDeleted(
     ORDER BY updated_at DESC
   `;
 
-  const rows = db.prepare(sql).all(...params) as any[];
+  const rawDb = getRawDb(db);
+  const rows = rawDb.prepare(sql).all(...params) as any[];
   return rows.map((row) => mapRowToRelation(row));
 }

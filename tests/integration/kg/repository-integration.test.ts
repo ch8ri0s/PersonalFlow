@@ -691,6 +691,9 @@ describe('Repository Layer Integration', () => {
         .get() as any;
       const initialCount = initialCountResult?.count ?? 0;
 
+      // Use a fixed ID to ensure duplicate ID error
+      const fixedId = `txn-rollback-test-${Date.now()}`;
+
       try {
         const insertWithError = db.transaction(() => {
           db.prepare(
@@ -698,26 +701,20 @@ describe('Repository Layer Integration', () => {
             INSERT INTO entities (id, type, name, properties, is_current)
             VALUES (?, ?, ?, ?, ?)
           `
-          ).run(
-            `txn-rollback-${Date.now()}`,
-            'Contact',
-            'Rollback Test',
-            '{}',
-            1
-          );
+          ).run(fixedId, 'Contact', 'Rollback Test', '{}', 1);
 
-          // This should fail (duplicate ID if we insert again)
+          // This should fail (duplicate ID - same ID as first insert)
           db.prepare(
             `
             INSERT INTO entities (id, type, name, properties, is_current)
             VALUES (?, ?, ?, ?, ?)
           `
-          ).run(`txn-rollback-${Date.now()}`, 'Contact', 'Duplicate', '{}', 1);
+          ).run(fixedId, 'Contact', 'Duplicate', '{}', 1);
         });
 
         insertWithError();
       } catch (error) {
-        // Expected to fail
+        // Expected to fail due to UNIQUE constraint violation
       }
 
       const finalCountResult = db
@@ -725,9 +722,8 @@ describe('Repository Layer Integration', () => {
         .get() as any;
       const finalCount = finalCountResult?.count ?? 0;
 
-      // Either same count (rollback worked) or count increased by 1 (no rollback, first insert went through)
-      expect(finalCount).toBeGreaterThanOrEqual(initialCount);
-      expect(finalCount).toBeLessThanOrEqual(initialCount + 1);
+      // Transaction should have rolled back, so count should be unchanged
+      expect(finalCount).toBe(initialCount);
     });
   });
 

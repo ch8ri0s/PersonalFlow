@@ -87,11 +87,12 @@ export class EntityQueryBuilder extends BaseServiceDB {
         const rawRows = this.executeQuery<Entity>(query, whereParams);
 
         // Parse JSON properties - executeQuery returns raw rows with properties as JSON string
-        const entities = rawRows.map(row => ({
+        const entities = rawRows.map((row) => ({
           ...row,
-          properties: typeof row.properties === 'string'
-            ? JSON.parse(row.properties || '{}')
-            : (row.properties || {}),
+          properties:
+            typeof row.properties === 'string'
+              ? JSON.parse(row.properties || '{}')
+              : row.properties || {},
         }));
 
         const countResult = await this.countEntities(filters);
@@ -246,7 +247,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
         // Get current entity to determine its type if not provided
         let type = entityType;
         if (!type) {
-          const stmt = this.db.prepare(
+          const stmt = this.db.db.prepare(
             'SELECT type FROM entities WHERE id = ?'
           );
           const currentRow = stmt.get(currentId) as any;
@@ -257,7 +258,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
         }
 
         // Get previous entity ID (ordered by created_at DESC, then by id for consistency)
-        const prevStmt = this.db.prepare(`
+        const prevStmt = this.db.db.prepare(`
           SELECT id FROM entities
           WHERE type = ?
             AND is_current = 1
@@ -276,7 +277,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
         const previousId = prevRow?.id;
 
         // Get next entity ID (ordered by created_at ASC, then by id for consistency)
-        const nextStmt = this.db.prepare(`
+        const nextStmt = this.db.db.prepare(`
           SELECT id FROM entities
           WHERE type = ?
             AND is_current = 1

@@ -130,9 +130,18 @@ describe('AIAssistantPanel - Issue #3: API Usage', () => {
 
       const { container } = renderPanel();
 
+      // First wait for settings.get to be called
+      await waitFor(() => {
+        expect(mockSettingsGet).toHaveBeenCalledWith('aiAssistantPanelWidth');
+      });
+
+      // Then wait for the state to update and re-render
       await waitFor(() => {
         const panel = container.querySelector('[class*="fixed"]');
-        expect(panel).toHaveStyle({ width: '500px' });
+        expect(panel).toHaveAttribute(
+          'style',
+          expect.stringContaining('width: 500px')
+        );
       });
     });
 
@@ -145,10 +154,15 @@ describe('AIAssistantPanel - Issue #3: API Usage', () => {
       const { container } = renderPanel();
 
       await waitFor(() => {
-        // Should use default width (384px)
-        const panel = container.querySelector('[class*="fixed"]');
-        expect(panel).toHaveStyle({ width: '384px' });
+        expect(mockSettingsGet).toHaveBeenCalled();
       });
+
+      // Should use default width (384px) - check immediately since no async update expected
+      const panel = container.querySelector('[class*="fixed"]');
+      expect(panel).toHaveAttribute(
+        'style',
+        expect.stringContaining('width: 384px')
+      );
     });
 
     it('should handle settings.get error gracefully', async () => {
@@ -159,10 +173,15 @@ describe('AIAssistantPanel - Issue #3: API Usage', () => {
       const { container } = renderPanel();
 
       await waitFor(() => {
-        // Should use default width and not crash
-        const panel = container.querySelector('[class*="fixed"]');
-        expect(panel).toHaveStyle({ width: '384px' });
+        expect(mockSettingsGet).toHaveBeenCalled();
       });
+
+      // Should use default width and not crash
+      const panel = container.querySelector('[class*="fixed"]');
+      expect(panel).toHaveAttribute(
+        'style',
+        expect.stringContaining('width: 384px')
+      );
     });
   });
 

@@ -116,7 +116,17 @@ export function validateRelationData(
   data: RelationCreateData | RelationUpdateData
 ): ValidationResult {
   const errors: string[] = [];
-  const isCreateData = 'from_entity_id' in data && 'to_entity_id' in data;
+  // Determine if this is create vs update data:
+  // - Create data: at least one of the required fields (from_entity_id, to_entity_id, relation_type) is present
+  //   but not necessarily an 'id' field (which would indicate update)
+  // - Update data: would typically have just the fields being updated
+  // For validation purposes, if ANY of the required fields are provided, we treat it as create-like
+  // and require all three
+  const hasAnyRequiredField =
+    'from_entity_id' in data ||
+    'to_entity_id' in data ||
+    'relation_type' in data;
+  const isCreateData = hasAnyRequiredField;
 
   validateFromEntityId(data, isCreateData, errors);
   validateToEntityId(data, isCreateData, errors);

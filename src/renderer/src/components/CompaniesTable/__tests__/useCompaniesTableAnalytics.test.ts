@@ -11,16 +11,22 @@ vi.mock('../../../utils/logger', () => ({
   },
 }));
 
-// Mock usePostHogAnalytics
-const mockTrackEvent = vi.fn();
-const mockTrackPageView = vi.fn();
-
-vi.mock('../../../hooks/usePostHogAnalytics', () => ({
-  usePostHogAnalytics: () => ({
-    trackEvent: mockTrackEvent,
-    trackPageView: mockTrackPageView,
-  }),
+// Mock usePostHogAnalytics - must use hoisted mocks for proper initialization
+const { mockTrackEvent, mockTrackPageView } = vi.hoisted(() => ({
+  mockTrackEvent: vi.fn(),
+  mockTrackPageView: vi.fn(),
 }));
+
+vi.mock('../../../hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../hooks')>();
+  return {
+    ...actual,
+    usePostHogAnalytics: () => ({
+      trackEvent: mockTrackEvent,
+      trackPageView: mockTrackPageView,
+    }),
+  };
+});
 
 describe('useCompaniesTableAnalytics', () => {
   const defaultProps = {

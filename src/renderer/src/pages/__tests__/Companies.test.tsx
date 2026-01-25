@@ -20,21 +20,24 @@ vi.mock('../../pages/companies/useCompaniesLogic', () => ({
   useCompaniesLogic: () => mockUseCompaniesLogic(),
 }));
 
-// Mock useTranslation hook
-const mockTCompanies = vi.fn();
-vi.mock('../../hooks/useTranslation', () => ({
-  useTranslation: () => ({
-    tCompanies: mockTCompanies,
-  }),
+// Mock hooks - use hoisted to ensure proper initialization order
+const { mockTCompanies, mockTrackPageView } = vi.hoisted(() => ({
+  mockTCompanies: vi.fn(),
+  mockTrackPageView: vi.fn(),
 }));
 
-// Mock usePostHogAnalytics hook
-const mockTrackPageView = vi.fn();
-vi.mock('../../hooks/usePostHogAnalytics', () => ({
-  usePostHogAnalytics: () => ({
-    trackPageView: mockTrackPageView,
-  }),
-}));
+vi.mock('../../hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../hooks')>();
+  return {
+    ...actual,
+    useTranslation: () => ({
+      tCompanies: mockTCompanies,
+    }),
+    usePostHogAnalytics: () => ({
+      trackPageView: mockTrackPageView,
+    }),
+  };
+});
 
 // Mock logger
 vi.mock('../../utils/logger', () => ({
@@ -94,19 +97,23 @@ vi.mock('../../components/organisms/TableCard', () => ({
   ),
 }));
 
-// Mock lucide-react icons
-vi.mock('lucide-react', () => ({
-  Brain: ({ className }: any) => (
-    <span data-testid="brain-icon" className={className}>
-      Brain
-    </span>
-  ),
-  Loader2: ({ className }: any) => (
-    <span data-testid="loader-icon" className={className}>
-      Loader
-    </span>
-  ),
-}));
+// Mock lucide-react icons - use importOriginal to get all icons
+vi.mock('lucide-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('lucide-react')>();
+  return {
+    ...actual,
+    Brain: ({ className }: any) => (
+      <span data-testid="brain-icon" className={className}>
+        Brain
+      </span>
+    ),
+    Loader2: ({ className }: any) => (
+      <span data-testid="loader-icon" className={className}>
+        Loader
+      </span>
+    ),
+  };
+});
 
 // Mock UI Button component
 vi.mock('../../ui', () => ({

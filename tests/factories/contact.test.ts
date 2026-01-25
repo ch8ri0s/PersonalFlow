@@ -169,9 +169,10 @@ describe('Contact Factory', () => {
     });
 
     it('should create duplicate contact', () => {
-      const duplicate = createDuplicateContact(0.95);
+      // Factory expects confidence as percentage (0-100 scale)
+      const duplicate = createDuplicateContact(95);
 
-      expect(duplicate.confidence).toBe(0.95);
+      expect(duplicate.confidence).toBe(95);
       expect(duplicate.matchReason).toBe('exact_match');
       expect(duplicate.analysisMethod).toBe('exact');
     });

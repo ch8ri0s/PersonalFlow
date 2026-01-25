@@ -1,14 +1,19 @@
-import { vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import {
-  beforeEach,
-  afterEach,
-  describe,
-  it,
-  expect,
-  vi,
-} from 'vitest';
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { useColumnPersistence } from '../../../src/renderer/src/hooks/ui/useColumnPersistence';
+
+// Mock the logger module
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
+// Import logger to access mock
+import { logger } from '../../../src/renderer/src/utils/logger';
 
 // Mock localStorage
 const localStorageMock = {
@@ -28,8 +33,6 @@ describe('useColumnPersistence', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // Mock console.warn to avoid noise in tests
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -196,9 +199,10 @@ describe('useColumnPersistence', () => {
     expect(result.current.columnSizing).toEqual({});
     expect(result.current.columnOrder).toEqual([]);
 
-    expect(console.warn).toHaveBeenCalledWith(
+    // The hook uses logger.warn, not console.warn
+    expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('Failed to load table settings'),
-      expect.any(Error)
+      expect.any(Object)
     );
   });
 
@@ -215,9 +219,10 @@ describe('useColumnPersistence', () => {
     expect(result.current.columnSizing).toEqual({});
     expect(result.current.columnOrder).toEqual([]);
 
-    expect(console.warn).toHaveBeenCalledWith(
+    // The hook uses logger.warn, not console.warn
+    expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('Failed to load table settings'),
-      expect.any(Error)
+      expect.any(Object)
     );
   });
 
@@ -240,10 +245,10 @@ describe('useColumnPersistence', () => {
     // State should still be updated
     expect(result.current.columnVisibility).toEqual(newVisibility);
 
-    // But console.warn should be called
-    expect(console.warn).toHaveBeenCalledWith(
+    // The hook uses logger.warn, not console.warn
+    expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('Failed to save table settings'),
-      expect.any(Error)
+      expect.any(Object)
     );
   });
 

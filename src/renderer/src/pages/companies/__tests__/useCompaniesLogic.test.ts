@@ -11,19 +11,7 @@ import { renderHook, act } from '@testing-library/react';
 import { useCompaniesLogic } from '../useCompaniesLogic';
 import type { Company } from '../../../types/entities';
 
-// Mock dependencies
-vi.mock('../../../hooks/useUnifiedData', () => ({
-  useCompanies: vi.fn(),
-}));
-
-vi.mock('../../../hooks/useAnalytics', () => ({
-  useAnalytics: vi.fn(),
-}));
-
-vi.mock('../../../hooks/usePostHogAnalytics', () => ({
-  usePostHogAnalytics: vi.fn(),
-}));
-
+// Mock logger first (separate file)
 vi.mock('../../../utils/logger', () => ({
   logger: {
     debug: vi.fn(),
@@ -33,10 +21,31 @@ vi.mock('../../../utils/logger', () => ({
   },
 }));
 
+// Hoisted mock functions for use in vi.mock
+const { mockUseCompanies, mockUseAnalytics, mockUsePostHogAnalytics } =
+  vi.hoisted(() => ({
+    mockUseCompanies: vi.fn(),
+    mockUseAnalytics: vi.fn(),
+    mockUsePostHogAnalytics: vi.fn(),
+  }));
+
+// Mock the barrel export (../../hooks in useCompaniesLogic.ts)
+vi.mock('../../../hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../hooks')>();
+  return {
+    ...actual,
+    useCompanies: mockUseCompanies,
+    useAnalytics: mockUseAnalytics,
+    usePostHogAnalytics: mockUsePostHogAnalytics,
+  };
+});
+
 // Import mocked modules
-import { useCompanies } from '../../../hooks/useUnifiedData';
-import { useAnalytics } from '../../../hooks/useAnalytics';
-import { usePostHogAnalytics } from '../../../hooks/usePostHogAnalytics';
+import {
+  useCompanies,
+  useAnalytics,
+  usePostHogAnalytics,
+} from '../../../hooks';
 import { logger } from '../../../utils/logger';
 
 describe('useCompaniesLogic', () => {
@@ -73,28 +82,35 @@ describe('useCompaniesLogic', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Setup default mock implementations
-    (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+    // Setup default mock implementations using hoisted mocks
+    mockUseCompanies.mockReturnValue({
       data: mockCompanies,
       loading: false,
       error: null,
       refetch: mockRefetch,
     });
 
-    (useAnalytics as ReturnType<typeof vi.fn>).mockReturnValue({
+    mockUseAnalytics.mockReturnValue({
       trackFeatureUsage: mockTrackFeatureUsage,
     });
 
-    (usePostHogAnalytics as ReturnType<typeof vi.fn>).mockReturnValue({
+    mockUsePostHogAnalytics.mockReturnValue({
       trackEvent: mockTrackEvent,
     });
 
-    // Setup window.kg mock
-    global.window = {
-      kg: {
-        invoke: mockInvoke,
-      },
-    } as any;
+    // Setup window.kg mock - extend existing window.kg with our mock
+    if (typeof window !== 'undefined') {
+      Object.defineProperty(window, 'kg', {
+        value: {
+          invoke: mockInvoke,
+          on: vi.fn().mockReturnValue(() => {}), // Return unsubscribe function
+          off: vi.fn(),
+          isServicesReady: vi.fn().mockResolvedValue(true),
+        },
+        writable: true,
+        configurable: true,
+      });
+    }
   });
 
   afterEach(() => {
@@ -112,7 +128,7 @@ describe('useCompaniesLogic', () => {
     });
 
     it('should return empty array when no companies exist', () => {
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: [],
         loading: false,
         error: null,
@@ -126,7 +142,7 @@ describe('useCompaniesLogic', () => {
     });
 
     it('should default to empty array when data is undefined', () => {
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: undefined,
         loading: false,
         error: null,
@@ -161,7 +177,7 @@ describe('useCompaniesLogic', () => {
 
   describe('Loading state handling', () => {
     it('should reflect loading state from useCompanies', () => {
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: [],
         loading: true,
         error: null,
@@ -180,7 +196,7 @@ describe('useCompaniesLogic', () => {
       expect(result.current.loading).toBe(false);
 
       // Simulate loading state
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: [],
         loading: true,
         error: null,
@@ -192,7 +208,7 @@ describe('useCompaniesLogic', () => {
       expect(result.current.loading).toBe(true);
 
       // Simulate loaded state
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: mockCompanies,
         loading: false,
         error: null,
@@ -209,7 +225,7 @@ describe('useCompaniesLogic', () => {
   describe('Error state handling', () => {
     it('should reflect error state from useCompanies', () => {
       const errorMessage = 'Failed to fetch companies';
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: [],
         loading: false,
         error: errorMessage,
@@ -234,7 +250,7 @@ describe('useCompaniesLogic', () => {
       expect(result.current.error).toBeNull();
 
       // Simulate error
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: [],
         loading: false,
         error: 'Network error',
@@ -246,7 +262,7 @@ describe('useCompaniesLogic', () => {
       expect(result.current.error).toBe('Network error');
 
       // Error cleared
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: mockCompanies,
         loading: false,
         error: null,
@@ -716,7 +732,7 @@ describe('useCompaniesLogic', () => {
 
       // Change a dependency (refetch function)
       const newMockRefetch = vi.fn();
-      (useCompanies as ReturnType<typeof vi.fn>).mockReturnValue({
+      mockUseCompanies.mockReturnValue({
         data: mockCompanies,
         loading: false,
         error: null,

@@ -126,7 +126,8 @@ export class HandlerCacheManager {
    * @param pattern - Optional pattern to match cache keys
    */
   static clearCache(pattern?: string): void {
-    if (!pattern) {
+    // Handle undefined/null (clear all) vs empty string (no-op)
+    if (pattern === undefined || pattern === null) {
       // Clear all entries
       this.cache.clear();
       this.hits = 0;
@@ -135,9 +136,8 @@ export class HandlerCacheManager {
       return;
     }
 
-    // Clear entries matching pattern
+    // Empty pattern - don't clear anything
     if (pattern.length === 0) {
-      // Empty pattern - don't clear anything
       return;
     }
 

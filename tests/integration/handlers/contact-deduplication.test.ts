@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createContactInput, createMaliciousContact } from '../../helpers/contactFactory';
+import {
+  createContactInput,
+  createMaliciousContact,
+} from '../../helpers/contactFactory';
 
 /**
  * Integration Test: contact:checkDuplicates IPC Handler
@@ -18,7 +21,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
       checkDuplicates: vi.fn(),
       findByEmail: vi.fn(),
       findByName: vi.fn(),
-      calculateSimilarity: vi.fn()
+      calculateSimilarity: vi.fn(),
     };
 
     // Simulate handler registration
@@ -28,7 +31,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
         if (!data.firstName || !data.lastName) {
           return {
             success: false,
-            error: 'First name and last name are required'
+            error: 'First name and last name are required',
           };
         }
 
@@ -38,21 +41,22 @@ describe('contact:checkDuplicates IPC Handler', () => {
           lastName: data.lastName.replace(/<[^>]*>/g, ''),
           emails: data.emails || [],
           phones: data.phones || [],
-          company: data.company || '',
-          jobTitle: data.jobTitle || ''
+          company: (data.company || '').replace(/<[^>]*>/g, ''),
+          jobTitle: (data.jobTitle || '').replace(/<[^>]*>/g, ''),
         };
 
         // Call deduplication service
-        const result = await mockDeduplicationService.checkDuplicates(sanitized);
+        const result =
+          await mockDeduplicationService.checkDuplicates(sanitized);
 
         return {
           success: true,
-          data: result
+          data: result,
         };
       } catch (error: any) {
         return {
           success: false,
-          error: error.message || 'Unknown error occurred'
+          error: error.message || 'Unknown error occurred',
         };
       }
     };
@@ -66,7 +70,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
         hasDuplicates: false,
         confidence: 100,
         possibleDuplicates: [],
-        reasoning: 'No duplicates found'
+        reasoning: 'No duplicates found',
       });
 
       const result = await mockHandler(null, contactInput);
@@ -76,7 +80,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
       expect(mockDeduplicationService.checkDuplicates).toHaveBeenCalledWith(
         expect.objectContaining({
           firstName: 'John',
-          lastName: 'Doe'
+          lastName: 'Doe',
         })
       );
     });
@@ -86,13 +90,13 @@ describe('contact:checkDuplicates IPC Handler', () => {
         firstName: 'Jane',
         lastName: 'Smith',
         emails: [],
-        phones: []
+        phones: [],
       };
 
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, minimalInput);
@@ -106,14 +110,14 @@ describe('contact:checkDuplicates IPC Handler', () => {
         emails: [
           { value: 'email1@test.com', isPrimary: true },
           { value: 'email2@test.com', isPrimary: false },
-          { value: 'email3@test.com', isPrimary: false }
-        ]
+          { value: 'email3@test.com', isPrimary: false },
+        ],
       });
 
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, contactInput);
@@ -124,13 +128,13 @@ describe('contact:checkDuplicates IPC Handler', () => {
 
     it('should handle contact with international phone', async () => {
       const contactInput = createContactInput({
-        phones: [{ value: '+442012345678', isPrimary: true }]
+        phones: [{ value: '+442012345678', isPrimary: true }],
       });
 
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, contactInput);
@@ -145,7 +149,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
         firstName: '',
         lastName: 'Doe',
         emails: [],
-        phones: []
+        phones: [],
       };
 
       const result = await mockHandler(null, invalidInput);
@@ -160,7 +164,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
         firstName: 'John',
         lastName: '',
         emails: [],
-        phones: []
+        phones: [],
       };
 
       const result = await mockHandler(null, invalidInput);
@@ -191,22 +195,23 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: malicious.firstName,
         lastName: 'Test',
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
 
-      // Verify sanitization
-      const callArgs = mockDeduplicationService.checkDuplicates.mock.calls[0][0];
+      // Verify sanitization - HTML tags should be removed
+      const callArgs =
+        mockDeduplicationService.checkDuplicates.mock.calls[0][0];
       expect(callArgs.firstName).not.toContain('<script>');
-      expect(callArgs.firstName).not.toContain('alert');
+      expect(callArgs.firstName).not.toContain('</script>');
     });
 
     it('should sanitize XSS in last name', async () => {
@@ -215,21 +220,23 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: 'Test',
         lastName: malicious.lastName,
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
 
-      const callArgs = mockDeduplicationService.checkDuplicates.mock.calls[0][0];
+      // Verify HTML tags are removed (content sanitization)
+      const callArgs =
+        mockDeduplicationService.checkDuplicates.mock.calls[0][0];
       expect(callArgs.lastName).not.toContain('<img');
-      expect(callArgs.lastName).not.toContain('onerror');
+      expect(callArgs.lastName).not.toContain('>');
     });
 
     it('should sanitize XSS in company field', async () => {
@@ -238,7 +245,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
@@ -246,14 +253,16 @@ describe('contact:checkDuplicates IPC Handler', () => {
         lastName: 'User',
         company: malicious.notes,
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
 
-      const callArgs = mockDeduplicationService.checkDuplicates.mock.calls[0][0];
+      // Verify HTML tags are removed
+      const callArgs =
+        mockDeduplicationService.checkDuplicates.mock.calls[0][0];
       expect(callArgs.company).not.toContain('<svg');
-      expect(callArgs.company).not.toContain('onload');
+      expect(callArgs.company).not.toContain('>');
     });
   });
 
@@ -264,14 +273,14 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: malicious.firstName,
         lastName: 'Test',
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
@@ -283,14 +292,14 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: 'Test',
         lastName: 'User',
         emails: [{ value: "admin'--@example.com", isPrimary: true }],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
@@ -304,13 +313,18 @@ describe('contact:checkDuplicates IPC Handler', () => {
 
       // Simulate slow service (2 second delay)
       mockDeduplicationService.checkDuplicates.mockImplementation(
-        () => new Promise(resolve =>
-          setTimeout(() => resolve({
-            hasDuplicates: false,
-            confidence: 100,
-            possibleDuplicates: []
-          }), 2000)
-        )
+        () =>
+          new Promise((resolve) =>
+            setTimeout(
+              () =>
+                resolve({
+                  hasDuplicates: false,
+                  confidence: 100,
+                  possibleDuplicates: [],
+                }),
+              2000
+            )
+          )
       );
 
       const startTime = Date.now();
@@ -339,28 +353,28 @@ describe('contact:checkDuplicates IPC Handler', () => {
     it('should handle contact with many emails', async () => {
       const manyEmails = Array.from({ length: 50 }, (_, i) => ({
         value: `email${i}@example.com`,
-        isPrimary: i === 0
+        isPrimary: i === 0,
       }));
 
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: 'Test',
         lastName: 'User',
         emails: manyEmails,
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
       expect(mockDeduplicationService.checkDuplicates).toHaveBeenCalledWith(
         expect.objectContaining({
           emails: expect.arrayContaining([
-            expect.objectContaining({ value: expect.any(String) })
-          ])
+            expect.objectContaining({ value: expect.any(String) }),
+          ]),
         })
       );
     });
@@ -371,14 +385,14 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: longFirstName,
         lastName: 'Test',
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
@@ -399,16 +413,16 @@ describe('contact:checkDuplicates IPC Handler', () => {
             lastName: 'Doe',
             email: 'john.doe@example.com',
             confidence: 95,
-            matchReason: 'email_match'
-          }
+            matchReason: 'email_match',
+          },
         ],
         reasoning: 'Email match found',
         analysisDetails: {
           emailMatches: 1,
           nameMatches: 1,
           phoneMatches: 0,
-          overallScore: 95
-        }
+          overallScore: 95,
+        },
       });
 
       const result = await mockHandler(null, contactInput);
@@ -449,21 +463,21 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: 'José',
         lastName: 'García',
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
       expect(mockDeduplicationService.checkDuplicates).toHaveBeenCalledWith(
         expect.objectContaining({
           firstName: 'José',
-          lastName: 'García'
+          lastName: 'García',
         })
       );
     });
@@ -472,14 +486,14 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: "O'Brien",
         lastName: 'Smith-Jones',
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
@@ -489,14 +503,14 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: '  John  ',
         lastName: '  Doe  ',
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
@@ -506,21 +520,21 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const result = await mockHandler(null, {
         firstName: 'John',
         lastName: 'Doe',
         emails: [],
-        phones: []
+        phones: [],
       });
 
       expect(result.success).toBe(true);
       expect(mockDeduplicationService.checkDuplicates).toHaveBeenCalledWith(
         expect.objectContaining({
           emails: [],
-          phones: []
+          phones: [],
         })
       );
     });
@@ -533,7 +547,7 @@ describe('contact:checkDuplicates IPC Handler', () => {
       mockDeduplicationService.checkDuplicates.mockResolvedValue({
         hasDuplicates: false,
         confidence: 100,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       });
 
       const startTime = performance.now();

@@ -129,8 +129,9 @@ global.IntersectionObserver = vi.fn().mockImplementation(() => ({
 }));
 
 // Mock getComputedStyle (only in DOM environment)
+// Check for window AND ensure getComputedStyle is defined/overridden for happy-dom
 if (typeof window !== 'undefined') {
-  window.getComputedStyle = vi.fn().mockReturnValue({
+  const mockGetComputedStyle = vi.fn().mockReturnValue({
     getPropertyValue: vi.fn().mockReturnValue(''),
     width: '0px',
     height: '0px',
@@ -151,6 +152,12 @@ if (typeof window !== 'undefined') {
     overflowY: 'visible',
     position: 'static',
     display: 'block',
+  });
+  // Use Object.defineProperty to ensure it can't be overwritten by happy-dom
+  Object.defineProperty(window, 'getComputedStyle', {
+    value: mockGetComputedStyle,
+    writable: true,
+    configurable: true,
   });
 }
 
@@ -222,7 +229,8 @@ const createLoggerMock = () => ({
   }),
   formatLogMessage: vi.fn((level: string, message: string, data = {}) => {
     const timestamp = `[${new Date().toISOString()}]`;
-    const dataStr = data && Object.keys(data).length > 0 ? JSON.stringify(data) : '';
+    const dataStr =
+      data && Object.keys(data).length > 0 ? JSON.stringify(data) : '';
     return `${timestamp} ${level.toUpperCase()}: ${message}${dataStr ? ' ' + dataStr : ''}`;
   }),
 });
@@ -237,7 +245,6 @@ vi.mock('../../src/renderer/src/utils/logger', () => {
 
 // Continue with window.kg mock
 if (typeof window !== 'undefined') {
-
   // Mock Knowledge Graph API (window.kg) for renderer process tests
   Object.defineProperty(window, 'kg', {
     value: {
@@ -252,21 +259,17 @@ if (typeof window !== 'undefined') {
       query: vi.fn().mockResolvedValue({ success: true, data: null }),
 
       // Direct createContact method (used by ContactIntelligencePanel)
-      createContact: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'mock-contact-id', type: 'Contact' },
-        }),
+      createContact: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'mock-contact-id', type: 'Contact' },
+      }),
 
       // Core entity operations
       entity: {
-        create: vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { id: 'mock-entity-id', type: 'Contact' },
-          }),
+        create: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: 'mock-entity-id', type: 'Contact' },
+        }),
         get: vi.fn().mockResolvedValue({ success: true, data: null }),
         query: vi.fn().mockResolvedValue({ success: true, data: [] }),
         update: vi
@@ -279,12 +282,10 @@ if (typeof window !== 'undefined') {
 
       // Relationship operations
       relation: {
-        create: vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { id: 'mock-relation-id' },
-          }),
+        create: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: 'mock-relation-id' },
+        }),
         get: vi.fn().mockResolvedValue({ success: true, data: null }),
         delete: vi.fn().mockResolvedValue({ success: true, data: true }),
         traverse: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -303,18 +304,14 @@ if (typeof window !== 'undefined') {
 
       // Workflow operations
       workflow: {
-        createContact: vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { id: 'mock-contact-id' },
-          }),
-        mergeEntities: vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { mergedId: 'mock-merged-id' },
-          }),
+        createContact: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: 'mock-contact-id' },
+        }),
+        mergeEntities: vi.fn().mockResolvedValue({
+          success: true,
+          data: { mergedId: 'mock-merged-id' },
+        }),
         importData: vi
           .fn()
           .mockResolvedValue({ success: true, data: { imported: 0 } }),
@@ -330,12 +327,10 @@ if (typeof window !== 'undefined') {
           .mockResolvedValue({ success: true, data: 'Mock AI response' }),
         enrichEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
         extractEntities: vi.fn().mockResolvedValue({ success: true, data: [] }),
-        generateEmbedding: vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: new Float32Array([0.1, 0.2, 0.3]),
-          }),
+        generateEmbedding: vi.fn().mockResolvedValue({
+          success: true,
+          data: new Float32Array([0.1, 0.2, 0.3]),
+        }),
       },
 
       // Settings as entities in KG
@@ -555,7 +550,12 @@ const createBetterSqliteMock = () => {
     return mockDatabase;
   };
 
-  return { default: vi.fn(() => createMockDatabase()) };
+  // Create a constructor function that supports both `new Database()` and `Database()` calls
+  const DatabaseConstructor = vi.fn(function (this: any, ...args: any[]) {
+    return createMockDatabase();
+  }) as any;
+
+  return { default: DatabaseConstructor };
 };
 
 vi.mock('better-sqlite3', () => createBetterSqliteMock());
@@ -654,8 +654,12 @@ vi.mock('electron', () => electronMock);
 // Mock electron-updater for auto-update functionality
 vi.mock('electron-updater', () => ({
   autoUpdater: {
-    checkForUpdates: vi.fn().mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
-    checkForUpdatesAndNotify: vi.fn().mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
+    checkForUpdates: vi
+      .fn()
+      .mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
+    checkForUpdatesAndNotify: vi
+      .fn()
+      .mockResolvedValue({ updateInfo: { version: '1.0.1' } }),
     downloadUpdate: vi.fn().mockResolvedValue([]),
     quitAndInstall: vi.fn(),
     on: vi.fn(),
@@ -776,45 +780,35 @@ vi.mock('../../src/services/di/DIServiceManager', () => ({
       const mockServices = {
         DatabaseService: global.createMockDatabaseService(),
         ContactService: {
-          create: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-contact-id' },
-            }),
+          create: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-contact-id' },
+          }),
           getById: vi.fn().mockResolvedValue({ success: true, data: null }),
           getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-          update: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-contact-id' },
-            }),
+          update: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-contact-id' },
+          }),
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
-          checkDuplicates: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { hasDuplicates: false },
-            }),
+          checkDuplicates: vi.fn().mockResolvedValue({
+            success: true,
+            data: { hasDuplicates: false },
+          }),
           initialize: vi.fn().mockResolvedValue({ success: true }),
           shutdown: vi.fn().mockResolvedValue(undefined),
         },
         CompanyService: {
-          create: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-company-id' },
-            }),
+          create: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-company-id' },
+          }),
           getById: vi.fn().mockResolvedValue({ success: true, data: null }),
           getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-          update: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-company-id' },
-            }),
+          update: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-company-id' },
+          }),
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
           extractFromContact: vi
             .fn()
@@ -826,12 +820,10 @@ vi.mock('../../src/services/di/DIServiceManager', () => ({
           generateText: vi
             .fn()
             .mockResolvedValue({ success: true, data: 'Mock AI response' }),
-          analyzeText: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { sentiment: 'neutral' },
-            }),
+          analyzeText: vi.fn().mockResolvedValue({
+            success: true,
+            data: { sentiment: 'neutral' },
+          }),
           embedText: vi
             .fn()
             .mockResolvedValue({ success: true, data: new Float32Array(128) }),
@@ -867,16 +859,31 @@ vi.mock('../../src/services/TransformersService', () => ({
 // Mock DatabaseEncryptionService
 vi.mock(
   '../../src/services/database/security/DatabaseEncryptionService',
-  () => ({
-    DatabaseEncryptionService: vi.fn().mockImplementation(() => ({
+  () => {
+    const MockDatabaseEncryptionService = vi.fn().mockImplementation(() => ({
       initialize: vi.fn().mockResolvedValue(true),
-      encrypt: vi.fn().mockImplementation((data) => `encrypted:${data}`),
+      encrypt: vi
+        .fn()
+        .mockImplementation((data: string) => `encrypted:${data}`),
       decrypt: vi
         .fn()
-        .mockImplementation((data) => data.replace('encrypted:', '')),
+        .mockImplementation((data: string) => data.replace('encrypted:', '')),
       shutdown: vi.fn().mockResolvedValue(undefined),
-    })),
-  })
+    }));
+    // Add static methods
+    MockDatabaseEncryptionService.isEncryptionEnabled = vi
+      .fn()
+      .mockReturnValue(false);
+    MockDatabaseEncryptionService.getEncryptionStatus = vi
+      .fn()
+      .mockReturnValue({
+        enabled: false,
+        keyAvailable: false,
+      });
+    return {
+      DatabaseEncryptionService: MockDatabaseEncryptionService,
+    };
+  }
 );
 
 // Mock CompanyEntityMixin
@@ -1002,24 +1009,41 @@ global.registerDatabaseForCleanup = (db: any) => {
 };
 
 // Helper to register event listener for cleanup
-global.registerEventListenerForCleanup = (target: any, event: string, handler: any) => {
+global.registerEventListenerForCleanup = (
+  target: any,
+  event: string,
+  handler: any
+) => {
   if (!eventListeners.has(target)) {
     eventListeners.set(target, []);
   }
   eventListeners.get(target)!.push({ event, handler });
 };
 
+// Pre-import rateLimiterManager once to avoid repeated dynamic imports in afterEach
+let _rateLimiterManager: { destroy: () => void } | null = null;
+try {
+  // Use a synchronous reference that gets resolved once
+  import('../../src/utils/rateLimiter')
+    .then((mod) => {
+      _rateLimiterManager = mod.rateLimiterManager;
+    })
+    .catch(() => {
+      // Module not available, skip cleanup
+    });
+} catch {
+  // Ignore import errors
+}
+
 // Cleanup after each test
-afterEach(async () => {
-  // Clean up any services that might have timers
+afterEach(() => {
+  // Clean up rate limiter if it was used in the test
   try {
-    // Clean up rate limiter if it was used in the test
-    const { rateLimiterManager } = await import('../../src/utils/rateLimiter');
-    if (rateLimiterManager) {
-      rateLimiterManager.destroy();
+    if (_rateLimiterManager) {
+      _rateLimiterManager.destroy();
     }
-  } catch (error) {
-    // Ignore cleanup errors in individual tests
+  } catch {
+    // Ignore cleanup errors
   }
 
   // Close all registered databases
@@ -1028,7 +1052,7 @@ afterEach(async () => {
       if (db && typeof db.close === 'function') {
         db.close();
       }
-    } catch (error) {
+    } catch {
       // Ignore close errors
     }
   }
@@ -1041,7 +1065,7 @@ afterEach(async () => {
         if (target && typeof target.removeEventListener === 'function') {
           target.removeEventListener(event, handler);
         }
-      } catch (error) {
+      } catch {
         // Ignore removal errors
       }
     }
@@ -1055,14 +1079,11 @@ afterEach(async () => {
   // Clear all mocks
   vi.clearAllMocks();
 
-  // Reset modules to ensure fresh imports
-  vi.resetModules();
-
   // Force garbage collection if available (for memory profiling)
   if (global.gc && process.env.TEST_MEMORY_PROFILE) {
     try {
       global.gc();
-    } catch (error) {
+    } catch {
       // GC not available
     }
   }

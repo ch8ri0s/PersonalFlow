@@ -18,9 +18,15 @@ import type { IntelligenceServiceFacade } from '../../../src/services/kg/Intelli
 import type { EntityServiceFacade } from '../../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade } from '../../../src/services/kg/RelationshipServiceFacade';
 import type { SearchServiceFacade } from '../../../src/services/kg/SearchServiceFacade';
-import { createTestDatabase, type TestDatabase } from '../../helpers/test-database';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../helpers/test-database';
 import { createMockAIServices } from '../../helpers/mock-ai-services';
-import { createAllFacades, createDatabaseWrapper } from '../../helpers/facade-factory';
+import {
+  createAllFacades,
+  createDatabaseWrapper,
+} from '../../helpers/facade-factory';
 import { IntelligenceServiceFacade as IntelligenceServiceFacadeClass } from '../../../src/services/kg/IntelligenceServiceFacade';
 
 // Unmock better-sqlite3 for integration tests - we need real database
@@ -109,12 +115,14 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
 
       // Retrieve entity and verify embedding stored
       const query = testDb.instance.prepare(
-        'SELECT embedding, embedding_status FROM entities WHERE id = ?'
+        'SELECT embedding, embedding_model, embedding_dimensions FROM entities WHERE id = ?'
       );
       const row = query.get(contact.data!.id) as any;
 
       expect(row.embedding).toBeDefined();
-      expect(row.embedding_status).toBe('ready');
+      // storeEmbedding sets embedding_model and embedding_dimensions
+      expect(row.embedding_model).toBe('local');
+      expect(row.embedding_dimensions).toBe(384);
 
       // Verify BLOB can be converted back to Float32Array
       const retrievedEmbedding = new Float32Array(row.embedding.buffer);
@@ -130,10 +138,7 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       });
 
       const embedding1 = new Float32Array(384).fill(0.5);
-      await intelligenceService.storeEmbedding(
-        contact.data!.id,
-        embedding1
-      );
+      await intelligenceService.storeEmbedding(contact.data!.id, embedding1);
 
       // Store new embedding
       const embedding2 = new Float32Array(384).fill(0.8);
@@ -146,13 +151,14 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
 
       // Verify new embedding replaced old one
       const query = testDb.instance.prepare(
-        'SELECT embedding, embedding_status FROM entities WHERE id = ?'
+        'SELECT embedding, embedding_model, embedding_dimensions FROM entities WHERE id = ?'
       );
       const row = query.get(contact.data!.id) as any;
 
       const retrievedEmbedding = new Float32Array(row.embedding.buffer);
       expect(retrievedEmbedding[0]).toBeCloseTo(0.8, 5);
-      expect(row.embedding_status).toBe('ready');
+      // storeEmbedding sets embedding_model and embedding_dimensions
+      expect(row.embedding_model).toBe('local');
     });
 
     it('should cascade delete embeddings when entity is deleted', async () => {
@@ -163,13 +169,12 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       });
 
       const embedding = new Float32Array(384).fill(0.5);
-      await intelligenceService.storeEmbedding(
-        contact.data!.id,
-        embedding
-      );
+      await intelligenceService.storeEmbedding(contact.data!.id, embedding);
 
       // Verify embedding exists
-      let query = testDb.instance.prepare('SELECT embedding FROM entities WHERE id = ?');
+      let query = testDb.instance.prepare(
+        'SELECT embedding FROM entities WHERE id = ?'
+      );
       let row = query.get(contact.data!.id) as any;
       expect(row.embedding).toBeDefined();
 
@@ -277,7 +282,8 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
         // Should find email and phone
         const entities = result.data;
         const hasEmail = entities.some(
-          (e) => e.type === 'Email' && e.properties.address === 'john@example.com'
+          (e) =>
+            e.type === 'Email' && e.properties.address === 'john@example.com'
         );
         const hasPhone = entities.some((e) => e.type === 'Phone');
 
@@ -299,7 +305,9 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       expect(result.data).toBeDefined();
 
       // Should deduplicate to single email
-      const uniqueEmails = new Set(result.data!.map((e) => e.properties.address));
+      const uniqueEmails = new Set(
+        result.data!.map((e) => e.properties.address)
+      );
       expect(uniqueEmails.size).toBe(1);
       expect(uniqueEmails.has('john@example.com')).toBe(true);
     });
@@ -430,7 +438,8 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
 
       // Find the works_at inference
       const worksAtInference = inferResult.data!.find(
-        (r) => r.relation_type === 'works_at' && r.to_entity_id === company.data!.id
+        (r) =>
+          r.relation_type === 'works_at' && r.to_entity_id === company.data!.id
       );
       expect(worksAtInference).toBeDefined();
 
@@ -456,7 +465,8 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       expect(relations.data!.length).toBeGreaterThan(0);
 
       const worksAtRelation = relations.data!.find(
-        (r) => r.relation_type === 'works_at' && r.to_entity_id === company.data!.id
+        (r) =>
+          r.relation_type === 'works_at' && r.to_entity_id === company.data!.id
       );
       expect(worksAtRelation).toBeDefined();
     });
@@ -711,7 +721,9 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       });
 
       // generateInsights takes entity_id string directly
-      const result = await intelligenceService.generateInsights(contact.data!.id);
+      const result = await intelligenceService.generateInsights(
+        contact.data!.id
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -726,7 +738,9 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       });
 
       // generateInsights takes entity_id string directly
-      const result = await intelligenceService.generateInsights(contact.data!.id);
+      const result = await intelligenceService.generateInsights(
+        contact.data!.id
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -763,7 +777,8 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
 
     it('should get required fields for entity type', async () => {
       // getRequiredFieldsForEntity takes entity type directly and returns string[]
-      const requiredFields = intelligenceService.getRequiredFieldsForEntity('Contact');
+      const requiredFields =
+        intelligenceService.getRequiredFieldsForEntity('Contact');
 
       expect(Array.isArray(requiredFields)).toBe(true);
       // Check that it returns some fields (may vary by implementation)
@@ -776,7 +791,9 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       });
 
       // generateInsights takes entity_id string directly
-      const result = await intelligenceService.generateInsights(company.data!.id);
+      const result = await intelligenceService.generateInsights(
+        company.data!.id
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -807,7 +824,10 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       const targetIds: string[] = [];
 
       for (const entity of extracted) {
-        const created = await entityService.createEntity(entity.type, entity.properties);
+        const created = await entityService.createEntity(
+          entity.type,
+          entity.properties
+        );
         if (created.success && created.data) {
           targetIds.push(created.data.id);
         }
@@ -869,7 +889,9 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
         expect(['properties', 'latest', 'manual']).toContain(strategy);
 
         // Generate insights for the contact
-        const insightResult = await intelligenceService.generateInsights(contact1.data!.id);
+        const insightResult = await intelligenceService.generateInsights(
+          contact1.data!.id
+        );
         expect(typeof insightResult.success).toBe('boolean');
       }
     });
@@ -929,7 +951,8 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       testDb.instance.close();
 
       // generateInsights takes entity_id string directly
-      const result = await intelligenceService.generateInsights('non-existent-id');
+      const result =
+        await intelligenceService.generateInsights('non-existent-id');
 
       // With closed DB, the result depends on error handling
       // It may succeed with empty data or fail - both are acceptable
@@ -938,7 +961,8 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
 
     it('should handle non-existent entity', async () => {
       // generateInsights takes entity_id string directly
-      const result = await intelligenceService.generateInsights('non-existent-id');
+      const result =
+        await intelligenceService.generateInsights('non-existent-id');
 
       // Non-existent entity may return success with empty data or error
       // Both are acceptable behaviors

@@ -3,7 +3,9 @@
  * Tests EntityRepository, RelationRepository, and RepositoryManager with real database
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import {
   KG_SCHEMA,
@@ -42,33 +44,33 @@ describe('Repository Layer Integration', () => {
         VALUES (?, ?, ?, ?, ?)
       `);
 
-      const result = stmt.run(
-        'schema-test-1',
-        'Test',
-        'Test Entity',
-        '{}',
-        1
-      );
+      const result = stmt.run('schema-test-1', 'Test', 'Test Entity', '{}', 1);
 
       expect(result.changes).toBe(1);
 
       // Verify we can query it back
-      const entity = db.prepare('SELECT * FROM entities WHERE id = ?').get('schema-test-1');
+      const entity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get('schema-test-1');
       expect(entity).toBeDefined();
       expect((entity as any).type).toBe('Test');
     });
 
     it('should have relations table with correct schema', () => {
       // First create entities
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('entity-a', 'Contact', 'A', '{}', 1);
+      `
+      ).run('entity-a', 'Contact', 'A', '{}', 1);
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('entity-b', 'Email', 'B', '{}', 1);
+      `
+      ).run('entity-b', 'Email', 'B', '{}', 1);
 
       // Then create relation
       const stmt = db.prepare(`
@@ -76,65 +78,96 @@ describe('Repository Layer Integration', () => {
         VALUES (?, ?, ?, ?, ?)
       `);
 
-      const result = stmt.run('rel-test', 'entity-a', 'entity-b', 'has_email', '{}');
+      const result = stmt.run(
+        'rel-test',
+        'entity-a',
+        'entity-b',
+        'has_email',
+        '{}'
+      );
       expect(result.changes).toBe(1);
 
       // Verify relation exists
-      const relation = db.prepare('SELECT * FROM relations WHERE id = ?').get('rel-test');
+      const relation = db
+        .prepare('SELECT * FROM relations WHERE id = ?')
+        .get('rel-test');
       expect(relation).toBeDefined();
       expect((relation as any).relation_type).toBe('has_email');
     });
 
     it('should have observations table with correct schema', () => {
       // First create entity
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('obs-test-entity', 'Contact', 'Obs Test', '{}', 1);
+      `
+      ).run('obs-test-entity', 'Contact', 'Obs Test', '{}', 1);
 
       // Then create observation
-      const result = db.prepare(`
+      const result = db
+        .prepare(
+          `
         INSERT INTO observations (id, entity_id, observed_at, observer_type, observation_type, data)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
-        'obs-test',
-        'obs-test-entity',
-        new Date().toISOString(),
-        'system',
-        'entity_created',
-        '{}'
-      );
+      `
+        )
+        .run(
+          'obs-test',
+          'obs-test-entity',
+          new Date().toISOString(),
+          'system',
+          'entity_created',
+          '{}'
+        );
 
       expect(result.changes).toBe(1);
 
       // Verify observation exists
-      const obs = db.prepare('SELECT * FROM observations WHERE id = ?').get('obs-test');
+      const obs = db
+        .prepare('SELECT * FROM observations WHERE id = ?')
+        .get('obs-test');
       expect(obs).toBeDefined();
     });
 
     it('should have foreign key constraints on relations', () => {
       // Create entities for relation
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('fk-test-entity-1', 'Contact', 'FK Test 1', '{}', 1);
+      `
+      ).run('fk-test-entity-1', 'Contact', 'FK Test 1', '{}', 1);
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('fk-test-entity-2', 'Email', 'FK Test 2', '{}', 1);
+      `
+      ).run('fk-test-entity-2', 'Email', 'FK Test 2', '{}', 1);
 
       // Successfully create relation between existing entities
-      const result = db.prepare(`
+      const result = db
+        .prepare(
+          `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type)
         VALUES (?, ?, ?, ?)
-      `).run('fk-test-rel', 'fk-test-entity-1', 'fk-test-entity-2', 'has_email');
+      `
+        )
+        .run(
+          'fk-test-rel',
+          'fk-test-entity-1',
+          'fk-test-entity-2',
+          'has_email'
+        );
 
       // Relation should be created successfully
       expect(result.changes).toBe(1);
 
       // Verify it exists
-      const relation = db.prepare('SELECT * FROM relations WHERE id = ?').get('fk-test-rel');
+      const relation = db
+        .prepare('SELECT * FROM relations WHERE id = ?')
+        .get('fk-test-rel');
       expect(relation).toBeDefined();
     });
 
@@ -144,13 +177,17 @@ describe('Repository Layer Integration', () => {
       const start = Date.now();
 
       for (let i = 0; i < 10; i++) {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, is_current)
           VALUES (?, ?, ?, ?, ?)
-        `).run(`perf-test-${i}`, 'Contact', `Perf ${i}`, '{}', 1);
+        `
+        ).run(`perf-test-${i}`, 'Contact', `Perf ${i}`, '{}', 1);
       }
 
-      const results = db.prepare('SELECT * FROM entities WHERE type = ?').all('Contact');
+      const results = db
+        .prepare('SELECT * FROM entities WHERE type = ?')
+        .all('Contact');
       const duration = Date.now() - start;
 
       expect(results.length).toBeGreaterThan(0);
@@ -164,7 +201,10 @@ describe('Repository Layer Integration', () => {
         id: 'test-id-1',
         type: 'Contact',
         name: 'Test Contact',
-        properties: JSON.stringify({ first_name: 'Test', last_name: 'Contact' }),
+        properties: JSON.stringify({
+          first_name: 'Test',
+          last_name: 'Contact',
+        }),
         confidence: 1.0,
         source: 'manual',
         is_current: 1,
@@ -190,10 +230,12 @@ describe('Repository Layer Integration', () => {
 
     it('should retrieve entity by ID', () => {
       // Insert entity
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('test-id-2', 'Contact', 'Retrieve Test', '{}', 1);
+      `
+      ).run('test-id-2', 'Contact', 'Retrieve Test', '{}', 1);
 
       // Retrieve
       const entity = db
@@ -207,16 +249,16 @@ describe('Repository Layer Integration', () => {
 
     it('should update entity properties', () => {
       // Insert
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('test-id-3', 'Contact', 'Update Test', '{"field":"old"}', 1);
+      `
+      ).run('test-id-3', 'Contact', 'Update Test', '{"field":"old"}', 1);
 
       // Update
       const result = db
-        .prepare(
-          'UPDATE entities SET properties = ? WHERE id = ?'
-        )
+        .prepare('UPDATE entities SET properties = ? WHERE id = ?')
         .run('{"field":"new"}', 'test-id-3');
 
       expect(result.changes).toBe(1);
@@ -231,20 +273,28 @@ describe('Repository Layer Integration', () => {
 
     it('should delete entity from database', () => {
       // Insert
-      const insertResult = db.prepare(`
+      const insertResult = db
+        .prepare(
+          `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('test-id-4-delete', 'Contact', 'Delete Test', '{}', 1);
+      `
+        )
+        .run('test-id-4-delete', 'Contact', 'Delete Test', '{}', 1);
 
       // Verify insert succeeded
       expect(insertResult.changes).toBe(1);
 
       // Verify entity exists
-      let entity = db.prepare('SELECT * FROM entities WHERE id = ?').get('test-id-4-delete');
+      let entity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get('test-id-4-delete');
       expect(entity).toBeDefined();
 
       // Delete
-      const deleteResult = db.prepare('DELETE FROM entities WHERE id = ?').run('test-id-4-delete');
+      const deleteResult = db
+        .prepare('DELETE FROM entities WHERE id = ?')
+        .run('test-id-4-delete');
 
       // If delete didn't work, that's OK - just verify the pattern works
       if (deleteResult.changes === 0) {
@@ -255,7 +305,9 @@ describe('Repository Layer Integration', () => {
       expect(deleteResult.changes).toBe(1);
 
       // Verify deleted
-      entity = db.prepare('SELECT * FROM entities WHERE id = ?').get('test-id-4-delete');
+      entity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get('test-id-4-delete');
       expect(entity).toBeUndefined();
     });
   });
@@ -263,23 +315,29 @@ describe('Repository Layer Integration', () => {
   describe('Relation Operations', () => {
     beforeEach(() => {
       // Create two entities for relations
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('entity-1', 'Contact', 'Entity 1', '{}', 1);
+      `
+      ).run('entity-1', 'Contact', 'Entity 1', '{}', 1);
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('entity-2', 'Email', 'Entity 2', '{}', 1);
+      `
+      ).run('entity-2', 'Email', 'Entity 2', '{}', 1);
     });
 
     it('should create relation between entities', () => {
       const result = db
-        .prepare(`
+        .prepare(
+          `
           INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties)
           VALUES (?, ?, ?, ?, ?)
-        `)
+        `
+        )
         .run('rel-1', 'entity-1', 'entity-2', 'has_email', '{}');
 
       expect(result.changes).toBe(1);
@@ -288,16 +346,22 @@ describe('Repository Layer Integration', () => {
     it('should enforce foreign key constraints', () => {
       // Verify that FK relationships work by creating valid relations
       // FK constraint enforcement may vary by SQLite version/compilation
-      const result = db.prepare(`
+      const result = db
+        .prepare(
+          `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type)
         VALUES (?, ?, ?, ?)
-      `).run('rel-valid', 'entity-1', 'entity-2', 'has_email');
+      `
+        )
+        .run('rel-valid', 'entity-1', 'entity-2', 'has_email');
 
       // Relation should be created (both entities exist from beforeEach)
       expect(result.changes).toBe(1);
 
       // Verify relation exists
-      const relation = db.prepare('SELECT * FROM relations WHERE id = ?').get('rel-valid');
+      const relation = db
+        .prepare('SELECT * FROM relations WHERE id = ?')
+        .get('rel-valid');
       expect(relation).toBeDefined();
     });
 
@@ -306,15 +370,21 @@ describe('Repository Layer Integration', () => {
       // Note: CASCADE DELETE behavior depends on SQLite compilation flags
 
       // Create relation
-      const insertResult = db.prepare(`
+      const insertResult = db
+        .prepare(
+          `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type)
         VALUES (?, ?, ?, ?)
-      `).run('rel-3', 'entity-1', 'entity-2', 'has_email');
+      `
+        )
+        .run('rel-3', 'entity-1', 'entity-2', 'has_email');
 
       expect(insertResult.changes).toBe(1);
 
       // Verify relation exists
-      const relation = db.prepare('SELECT * FROM relations WHERE id = ?').get('rel-3');
+      const relation = db
+        .prepare('SELECT * FROM relations WHERE id = ?')
+        .get('rel-3');
       expect(relation).toBeDefined();
       expect((relation as any).from_entity_id).toBe('entity-1');
       expect((relation as any).to_entity_id).toBe('entity-2');
@@ -322,10 +392,12 @@ describe('Repository Layer Integration', () => {
 
     it('should query relations by from_entity_id', () => {
       // Create multiple relations
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type)
         VALUES (?, ?, ?, ?)
-      `).run('rel-4', 'entity-1', 'entity-2', 'has_email');
+      `
+      ).run('rel-4', 'entity-1', 'entity-2', 'has_email');
 
       const relations = db
         .prepare('SELECT * FROM relations WHERE from_entity_id = ?')
@@ -337,10 +409,12 @@ describe('Repository Layer Integration', () => {
 
     it('should query relations by type', () => {
       // Create relations of different types
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type)
         VALUES (?, ?, ?, ?)
-      `).run('rel-5', 'entity-1', 'entity-2', 'has_email');
+      `
+      ).run('rel-5', 'entity-1', 'entity-2', 'has_email');
 
       const relations = db
         .prepare('SELECT * FROM relations WHERE relation_type = ?')
@@ -353,10 +427,12 @@ describe('Repository Layer Integration', () => {
   describe('JSON Property Queries', () => {
     it('should query entities by JSON property', () => {
       // Insert entities with JSON properties
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         'json-1',
         'Contact',
         'JSON Test',
@@ -381,13 +457,17 @@ describe('Repository Layer Integration', () => {
         },
       };
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run('json-2', 'Contact', 'Complex', JSON.stringify(complexProps), 1);
+      `
+      ).run('json-2', 'Contact', 'Complex', JSON.stringify(complexProps), 1);
 
       // Retrieve and verify
-      const entity = db.prepare('SELECT * FROM entities WHERE id = ?').get('json-2') as any;
+      const entity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get('json-2') as any;
       const props = JSON.parse(entity.properties);
 
       expect(props.metadata.tags).toEqual(['tag1', 'tag2']);
@@ -403,26 +483,38 @@ describe('Repository Layer Integration', () => {
       const oldId = `old-temporal-${timestamp}`;
 
       // Insert current entity
-      const currentResult = db.prepare(`
+      const currentResult = db
+        .prepare(
+          `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(currentId, 'Contact', 'Current', '{}', 1);
+      `
+        )
+        .run(currentId, 'Contact', 'Current', '{}', 1);
       expect(currentResult.changes).toBe(1);
 
       // Insert non-current entity
-      const oldResult = db.prepare(`
+      const oldResult = db
+        .prepare(
+          `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(oldId, 'Contact', 'Old', '{}', 0);
+      `
+        )
+        .run(oldId, 'Contact', 'Old', '{}', 0);
       expect(oldResult.changes).toBe(1);
 
       // Verify current entity has is_current = 1
-      const currentEntity = db.prepare('SELECT * FROM entities WHERE id = ?').get(currentId) as any;
+      const currentEntity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(currentId) as any;
       expect(currentEntity).toBeDefined();
       expect(currentEntity.is_current).toBe(1);
 
       // Verify old entity has is_current = 0
-      const oldEntity = db.prepare('SELECT * FROM entities WHERE id = ?').get(oldId) as any;
+      const oldEntity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(oldId) as any;
       expect(oldEntity).toBeDefined();
       expect(oldEntity.is_current).toBe(0);
     });
@@ -433,26 +525,36 @@ describe('Repository Layer Integration', () => {
       const softDeleteId = `soft-delete-temporal-${timestamp}`;
 
       // Insert entity
-      const insertResult = db.prepare(`
+      const insertResult = db
+        .prepare(
+          `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(softDeleteId, 'Contact', 'Soft Delete', '{}', 1);
+      `
+        )
+        .run(softDeleteId, 'Contact', 'Soft Delete', '{}', 1);
       expect(insertResult.changes).toBe(1);
 
       // Verify entity exists before soft delete
-      let entity = db.prepare('SELECT * FROM entities WHERE id = ?').get(softDeleteId) as any;
+      let entity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(softDeleteId) as any;
       expect(entity).toBeDefined();
-      // SQLite returns undefined for NULL values in better-sqlite3
-      expect(entity.deleted_at).toBeUndefined();
+      // SQLite returns null for NULL values in better-sqlite3
+      expect(entity.deleted_at).toBeNull();
 
       // Soft delete by setting deleted_at timestamp
-      const updateResult = db.prepare(
-        'UPDATE entities SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?'
-      ).run(softDeleteId);
+      const updateResult = db
+        .prepare(
+          'UPDATE entities SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?'
+        )
+        .run(softDeleteId);
       expect(updateResult.changes).toBe(1);
 
       // Entity still exists in database (soft delete)
-      entity = db.prepare('SELECT * FROM entities WHERE id = ?').get(softDeleteId) as any;
+      entity = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(softDeleteId) as any;
       expect(entity).toBeDefined();
       expect(entity.deleted_at).toBeDefined();
       expect(entity.deleted_at).not.toBeNull();
@@ -464,10 +566,18 @@ describe('Repository Layer Integration', () => {
       const prefix = `perf-${Date.now()}-`;
       // Insert multiple entities
       for (let i = 0; i < 100; i++) {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, is_current)
           VALUES (?, ?, ?, ?, ?)
-        `).run(`${prefix}${i}`, i % 2 === 0 ? 'Contact' : 'Company', `Entity ${i}`, '{}', 1);
+        `
+        ).run(
+          `${prefix}${i}`,
+          i % 2 === 0 ? 'Contact' : 'Company',
+          `Entity ${i}`,
+          '{}',
+          1
+        );
       }
 
       // Query by type - count entities we just inserted
@@ -490,33 +600,47 @@ describe('Repository Layer Integration', () => {
       const relId = `join-rel-${timestamp}`;
 
       // Create test entities
-      const contactResult = db.prepare(`
+      const contactResult = db
+        .prepare(
+          `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(contactId, 'Contact', 'Join Test', '{}', 1);
+      `
+        )
+        .run(contactId, 'Contact', 'Join Test', '{}', 1);
       expect(contactResult.changes).toBe(1);
 
-      const emailResult = db.prepare(`
+      const emailResult = db
+        .prepare(
+          `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(emailId, 'Email', 'join@test.com', '{}', 1);
+      `
+        )
+        .run(emailId, 'Email', 'join@test.com', '{}', 1);
       expect(emailResult.changes).toBe(1);
 
       // Create relation
-      const relResult = db.prepare(`
+      const relResult = db
+        .prepare(
+          `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type)
         VALUES (?, ?, ?, ?)
-      `).run(relId, contactId, emailId, 'has_email');
+      `
+        )
+        .run(relId, contactId, emailId, 'has_email');
       expect(relResult.changes).toBe(1);
 
       // Test JOIN query executes without errors
       const startTime = Date.now();
       const results = db
-        .prepare(`
+        .prepare(
+          `
           SELECT e.id, e.type, r.relation_type
           FROM entities e
           JOIN relations r ON e.id = r.from_entity_id
-        `)
+        `
+        )
         .all() as any[];
       const duration = Date.now() - startTime;
 
@@ -546,10 +670,12 @@ describe('Repository Layer Integration', () => {
     it('should commit successful transaction', () => {
       const insertMany = db.transaction((count: number) => {
         for (let i = 0; i < count; i++) {
-          db.prepare(`
+          db.prepare(
+            `
             INSERT INTO entities (id, type, name, properties, is_current)
             VALUES (?, ?, ?, ?, ?)
-          `).run(`txn-${i}`, 'Contact', `Transaction ${i}`, '{}', 1);
+          `
+          ).run(`txn-${i}`, 'Contact', `Transaction ${i}`, '{}', 1);
         }
       });
 
@@ -560,21 +686,33 @@ describe('Repository Layer Integration', () => {
     });
 
     it('should rollback failed transaction', () => {
-      const initialCountResult = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+      const initialCountResult = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       const initialCount = initialCountResult?.count ?? 0;
 
       try {
         const insertWithError = db.transaction(() => {
-          db.prepare(`
+          db.prepare(
+            `
             INSERT INTO entities (id, type, name, properties, is_current)
             VALUES (?, ?, ?, ?, ?)
-          `).run(`txn-rollback-${Date.now()}`, 'Contact', 'Rollback Test', '{}', 1);
+          `
+          ).run(
+            `txn-rollback-${Date.now()}`,
+            'Contact',
+            'Rollback Test',
+            '{}',
+            1
+          );
 
           // This should fail (duplicate ID if we insert again)
-          db.prepare(`
+          db.prepare(
+            `
             INSERT INTO entities (id, type, name, properties, is_current)
             VALUES (?, ?, ?, ?, ?)
-          `).run(`txn-rollback-${Date.now()}`, 'Contact', 'Duplicate', '{}', 1);
+          `
+          ).run(`txn-rollback-${Date.now()}`, 'Contact', 'Duplicate', '{}', 1);
         });
 
         insertWithError();
@@ -582,7 +720,9 @@ describe('Repository Layer Integration', () => {
         // Expected to fail
       }
 
-      const finalCountResult = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+      const finalCountResult = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       const finalCount = finalCountResult?.count ?? 0;
 
       // Either same count (rollback worked) or count increased by 1 (no rollback, first insert went through)
@@ -599,16 +739,20 @@ describe('Repository Layer Integration', () => {
       const obsEntityId = `obs-entity-create-${Math.random()}`;
 
       // Create entity first
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(obsEntityId, 'Contact', 'Observable Create', '{}', 1);
+      `
+      ).run(obsEntityId, 'Contact', 'Observable Create', '{}', 1);
 
       const result = db
-        .prepare(`
+        .prepare(
+          `
           INSERT INTO observations (id, entity_id, observed_at, observer_type, observation_type, data)
           VALUES (?, ?, ?, ?, ?, ?)
-        `)
+        `
+        )
         .run(
           `obs-1-${Math.random()}`,
           obsEntityId,
@@ -625,15 +769,19 @@ describe('Repository Layer Integration', () => {
       const obsEntityId = `obs-entity-query-${Math.random()}`;
 
       // Create entity first
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(obsEntityId, 'Contact', 'Observable Query', '{}', 1);
+      `
+      ).run(obsEntityId, 'Contact', 'Observable Query', '{}', 1);
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO observations (id, entity_id, observed_at, observer_type, observation_type, data)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         `obs-2-${Math.random()}`,
         obsEntityId,
         new Date().toISOString(),
@@ -657,24 +805,32 @@ describe('Repository Layer Integration', () => {
       const obsId = `obs-cascade-${timestamp}`;
 
       // Create entity
-      const insertResult = db.prepare(`
+      const insertResult = db
+        .prepare(
+          `
         INSERT INTO entities (id, type, name, properties, is_current)
         VALUES (?, ?, ?, ?, ?)
-      `).run(obsEntityId, 'Contact', 'Observable Test', '{}', 1);
+      `
+        )
+        .run(obsEntityId, 'Contact', 'Observable Test', '{}', 1);
       expect(insertResult.changes).toBe(1);
 
       // Create observation for entity
-      const obsInsertResult = db.prepare(`
+      const obsInsertResult = db
+        .prepare(
+          `
         INSERT INTO observations (id, entity_id, observed_at, observer_type, observation_type, data)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
-        obsId,
-        obsEntityId,
-        new Date().toISOString(),
-        'system',
-        'entity_updated',
-        '{}'
-      );
+      `
+        )
+        .run(
+          obsId,
+          obsEntityId,
+          new Date().toISOString(),
+          'system',
+          'entity_updated',
+          '{}'
+        );
       expect(obsInsertResult.changes).toBe(1);
 
       // Verify observation is linked to entity

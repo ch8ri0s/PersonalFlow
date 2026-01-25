@@ -39,16 +39,10 @@ export function createDatabaseWrapper(db: Database): any {
     beginTransaction: () => db.exec('BEGIN TRANSACTION'),
     commit: () => db.exec('COMMIT'),
     rollback: () => db.exec('ROLLBACK'),
-    withTransaction: async (fn: () => Promise<any>) => {
-      db.exec('BEGIN TRANSACTION');
-      try {
-        const result = await fn();
-        db.exec('COMMIT');
-        return result;
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+    withTransaction: <T>(fn: () => T): T => {
+      // Use better-sqlite3's transaction helper for synchronous transactions
+      // This properly handles nested transactions and rollback on error
+      return db.transaction(fn)();
     },
   };
 }
@@ -62,7 +56,11 @@ export function createEntityServiceFacade(db: Database): EntityServiceFacade {
   // Create specialized services (order matters - dependencies first)
   const entityValidation = new EntityValidationService(dbWrapper);
   const entityCache = new EntityCacheService(dbWrapper);
-  const entityCRUD = new EntityCRUDService(dbWrapper, entityValidation, entityCache);
+  const entityCRUD = new EntityCRUDService(
+    dbWrapper,
+    entityValidation,
+    entityCache
+  );
   const entityBatch = new EntityBatchService(dbWrapper);
   const entityQuery = new EntityQueryBuilder(dbWrapper);
   const contactList = new ContactListService(dbWrapper);
@@ -94,9 +92,7 @@ export function createRelationshipServiceFacade(
 /**
  * Create SearchServiceFacade with all specialized services
  */
-export function createSearchServiceFacade(
-  db: Database
-): SearchServiceFacade {
+export function createSearchServiceFacade(db: Database): SearchServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
   // Create facade (it creates its own specialized services internally)

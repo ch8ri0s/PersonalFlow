@@ -50,15 +50,12 @@ export class RelationshipFactory {
     options: RelationFactoryOptions = {}
   ): Partial<Relation> {
     return {
-      source_entity_id: sourceId,
-      target_entity_id: targetId,
+      from_entity_id: sourceId,
+      to_entity_id: targetId,
       relation_type: relationType,
       properties: options.properties || {},
-      metadata: {
-        created_by: 'test',
-        confidence_score: 1.0,
-        ...options.metadata,
-      },
+      confidence: 1.0,
+      source: 'test',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
@@ -154,8 +151,16 @@ export class RelationshipFactory {
   ): Partial<Relation> {
     return this.createRelation(contactId, meetingId, 'attended', {
       properties: {
-        role: faker.helpers.arrayElement(['organizer', 'participant', 'optional']),
-        rsvp_status: faker.helpers.arrayElement(['accepted', 'declined', 'tentative']),
+        role: faker.helpers.arrayElement([
+          'organizer',
+          'participant',
+          'optional',
+        ]),
+        rsvp_status: faker.helpers.arrayElement([
+          'accepted',
+          'declined',
+          'tentative',
+        ]),
         attended: faker.datatype.boolean(),
         ...options.properties,
       },
@@ -207,7 +212,11 @@ export class RelationshipFactory {
   ): Partial<Relation> {
     return this.createRelation(entityId1, entityId2, 'duplicate_of', {
       properties: {
-        similarity_score: faker.number.float({ min: 0.8, max: 1.0, fractionDigits: 2 }),
+        similarity_score: faker.number.float({
+          min: 0.8,
+          max: 1.0,
+          fractionDigits: 2,
+        }),
         detection_method: faker.helpers.arrayElement([
           'semantic',
           'fuzzy',
@@ -330,8 +339,13 @@ export async function createStarGraph(
   relationType: string = 'related_to',
   options: RelationFactoryOptions = {}
 ): Promise<Array<Partial<Relation>>> {
-  return spokeEntities.map(spoke =>
-    RelationshipFactory.createRelation(hubEntity.id, spoke.id, relationType, options)
+  return spokeEntities.map((spoke) =>
+    RelationshipFactory.createRelation(
+      hubEntity.id,
+      spoke.id,
+      relationType,
+      options
+    )
   );
 }
 
@@ -390,7 +404,7 @@ export async function createTreeStructure(
 ): Promise<Array<Partial<Relation>>> {
   const relations: Array<Partial<Relation>> = [];
 
-  childEntities.forEach(child => {
+  childEntities.forEach((child) => {
     relations.push(
       RelationshipFactory.createRelation(
         rootEntity.id,
@@ -464,7 +478,7 @@ export async function createContactRelationshipContext(
   }
 
   // Meeting relationships
-  meetings.forEach(meeting => {
+  meetings.forEach((meeting) => {
     relations.push(
       RelationshipFactory.createAttended(contact.id, meeting.id, {
         properties: { role: 'participant' },
@@ -473,17 +487,13 @@ export async function createContactRelationshipContext(
   });
 
   // Note relationships
-  notes.forEach(note => {
-    relations.push(
-      RelationshipFactory.createRelatedTo(contact.id, note.id)
-    );
+  notes.forEach((note) => {
+    relations.push(RelationshipFactory.createRelatedTo(contact.id, note.id));
   });
 
   // Tag relationships
-  tags.forEach(tag => {
-    relations.push(
-      RelationshipFactory.createTaggedWith(contact.id, tag.id)
-    );
+  tags.forEach((tag) => {
+    relations.push(RelationshipFactory.createTaggedWith(contact.id, tag.id));
   });
 
   return relations;

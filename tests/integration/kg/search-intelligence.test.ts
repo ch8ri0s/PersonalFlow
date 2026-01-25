@@ -3,7 +3,9 @@
  * Tests full-text search, semantic search, and duplicate detection
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import {
   setupKGTestEnvironment,
   teardownKGTestEnvironment,
@@ -70,7 +72,11 @@ describe('Search & Intelligence Integration', () => {
       const company = await env.entityService.createEntity({
         type: 'Company',
         name: 'Tech Corp',
-        data: { company_name: 'Tech Corp', domain: 'techcorp.com' },
+        data: {
+          name: 'Tech Corp',
+          company_name: 'Tech Corp',
+          domain: 'techcorp.com',
+        },
       });
       assertServiceSuccess(contact);
       assertServiceSuccess(company);
@@ -99,7 +105,11 @@ describe('Search & Intelligence Integration', () => {
       await env.entityService.createEntity({
         type: 'Company',
         name: 'Engineering Corp',
-        data: { company_name: 'Engineering Corp', domain: 'engineering.com' },
+        data: {
+          name: 'Engineering Corp',
+          company_name: 'Engineering Corp',
+          domain: 'engineering.com',
+        },
       });
 
       // Search only contacts
@@ -200,15 +210,21 @@ describe('Search & Intelligence Integration', () => {
       });
 
       // Search for part of the name
-      const partialResults = await env.searchService.searchByName(uniqueQuery.substring(0, 5));
+      const partialResults = await env.searchService.searchByName(
+        uniqueQuery.substring(0, 5)
+      );
       assertServiceSuccess(partialResults);
 
       // Search for something very different
-      const differentResults = await env.searchService.searchByName('zzzzzzzzzzzzzzzzzzzzzzzzz');
+      const differentResults = await env.searchService.searchByName(
+        'zzzzzzzzzzzzzzzzzzzzzzzzz'
+      );
       assertServiceSuccess(differentResults);
 
       // The more specific search should find fewer or equal results
-      expect(differentResults.data!.length).toBeLessThanOrEqual(partialResults.data!.length);
+      expect(differentResults.data!.length).toBeLessThanOrEqual(
+        partialResults.data!.length
+      );
     });
 
     it('should paginate search results', async () => {
@@ -309,7 +325,9 @@ describe('Search & Intelligence Integration', () => {
       });
 
       // Search by email should find the email entity
-      const result = await env.searchService.findByEmail('pam@dundermifflin.com');
+      const result = await env.searchService.findByEmail(
+        'pam@dundermifflin.com'
+      );
       assertServiceSuccess(result);
 
       // Should find the email entity
@@ -464,17 +482,32 @@ describe('Search & Intelligence Integration', () => {
       const company1 = await env.entityService.createEntity({
         type: 'Company',
         name: `TechDash${uniqueId}A`,
-        data: { company_name: `TechDash${uniqueId}A`, domain: `techcorpa${uniqueId}.com`, industry: 'Technology' },
+        data: {
+          name: `TechDash${uniqueId}A`,
+          company_name: `TechDash${uniqueId}A`,
+          domain: `techcorpa${uniqueId}.com`,
+          industry: 'Technology',
+        },
       });
       const company2 = await env.entityService.createEntity({
         type: 'Company',
         name: `TechDash${uniqueId}B`,
-        data: { company_name: `TechDash${uniqueId}B`, domain: `techcorpb${uniqueId}.com`, industry: 'Technology' },
+        data: {
+          name: `TechDash${uniqueId}B`,
+          company_name: `TechDash${uniqueId}B`,
+          domain: `techcorpb${uniqueId}.com`,
+          industry: 'Technology',
+        },
       });
       await env.entityService.createEntity({
         type: 'Company',
         name: `ConsultDash${uniqueId}Inc`,
-        data: { company_name: `ConsultDash${uniqueId}Inc`, domain: `consulting${uniqueId}.com`, industry: 'Consulting' },
+        data: {
+          name: `ConsultDash${uniqueId}Inc`,
+          company_name: `ConsultDash${uniqueId}Inc`,
+          domain: `consulting${uniqueId}.com`,
+          industry: 'Consulting',
+        },
       });
 
       // Search tech companies using getCompanyDashboard
@@ -497,12 +530,22 @@ describe('Search & Intelligence Integration', () => {
       const techCompany = await env.entityService.createEntity({
         type: 'Company',
         name: `TechFilter${uniqueId}1`,
-        data: { company_name: `TechFilter${uniqueId}1`, domain: `tech1${uniqueId}.com`, industry: uniqueIndustry },
+        data: {
+          name: `TechFilter${uniqueId}1`,
+          company_name: `TechFilter${uniqueId}1`,
+          domain: `tech1${uniqueId}.com`,
+          industry: uniqueIndustry,
+        },
       });
       await env.entityService.createEntity({
         type: 'Company',
         name: `ConsultFilter${uniqueId}1`,
-        data: { company_name: `ConsultFilter${uniqueId}1`, domain: `consult1${uniqueId}.com`, industry: 'DifferentIndustry' },
+        data: {
+          name: `ConsultFilter${uniqueId}1`,
+          company_name: `ConsultFilter${uniqueId}1`,
+          domain: `consult1${uniqueId}.com`,
+          industry: 'DifferentIndustry',
+        },
       });
 
       const results = await env.searchService.getCompanyDashboard({
@@ -522,17 +565,29 @@ describe('Search & Intelligence Integration', () => {
       const zebraCompany = await env.entityService.createEntity({
         type: 'Company',
         name: `Zebra${uniqueId}Corp`,
-        data: { company_name: `Zebra${uniqueId}Corp`, domain: `zebra${uniqueId}.com` },
+        data: {
+          name: `Zebra${uniqueId}Corp`,
+          company_name: `Zebra${uniqueId}Corp`,
+          domain: `zebra${uniqueId}.com`,
+        },
       });
       const appleCompany = await env.entityService.createEntity({
         type: 'Company',
         name: `Apple${uniqueId}Corp`,
-        data: { company_name: `Apple${uniqueId}Corp`, domain: `apple${uniqueId}.com` },
+        data: {
+          name: `Apple${uniqueId}Corp`,
+          company_name: `Apple${uniqueId}Corp`,
+          domain: `apple${uniqueId}.com`,
+        },
       });
       const msCompany = await env.entityService.createEntity({
         type: 'Company',
         name: `Microsoft${uniqueId}Corp`,
-        data: { company_name: `Microsoft${uniqueId}Corp`, domain: `microsoft${uniqueId}.com` },
+        data: {
+          name: `Microsoft${uniqueId}Corp`,
+          company_name: `Microsoft${uniqueId}Corp`,
+          domain: `microsoft${uniqueId}.com`,
+        },
       });
 
       const results = await env.searchService.getCompanyDashboard({
@@ -544,7 +599,11 @@ describe('Search & Intelligence Integration', () => {
       assertServiceSuccess(results);
 
       // Verify we got the right companies
-      const createdIds = [zebraCompany.data!.id, appleCompany.data!.id, msCompany.data!.id];
+      const createdIds = [
+        zebraCompany.data!.id,
+        appleCompany.data!.id,
+        msCompany.data!.id,
+      ];
       const resultIds = results.data!.map((c) => c.id);
 
       // Verify all created companies are in results
@@ -558,7 +617,11 @@ describe('Search & Intelligence Integration', () => {
 
       // Filter to only our companies
       const ourCompanies = results.data!.filter((c) =>
-        [zebraCompany.data!.id, appleCompany.data!.id, msCompany.data!.id].includes(c.id)
+        [
+          zebraCompany.data!.id,
+          appleCompany.data!.id,
+          msCompany.data!.id,
+        ].includes(c.id)
       );
       const ourNames = ourCompanies.map((c) => c.name);
 
@@ -607,7 +670,11 @@ describe('Search & Intelligence Integration', () => {
       const company = await env.entityService.createEntity({
         type: 'Company',
         name: 'Network Corp',
-        data: { company_name: 'Network Corp', domain: 'network.com' },
+        data: {
+          name: 'Network Corp',
+          company_name: 'Network Corp',
+          domain: 'network.com',
+        },
       });
       const emp1 = await env.entityService.createEntity({
         type: 'Contact',

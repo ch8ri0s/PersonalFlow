@@ -3,7 +3,9 @@
  * Tests ContactWorkflowService, EntityMergeService, BulkImportService, and WorkflowExecutionService
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import {
   setupKGTestEnvironment,
   teardownKGTestEnvironment,
@@ -131,7 +133,9 @@ describe('Workflow Services Integration', () => {
 
       // Should detect duplicates
       if (second.data!.duplicates_found.length > 0) {
-        expect(second.data!.duplicates_found[0].id).toBe(first.data!.contact.id);
+        expect(second.data!.duplicates_found[0].id).toBe(
+          first.data!.contact.id
+        );
       }
     });
 
@@ -526,8 +530,12 @@ describe('Workflow Services Integration', () => {
       // Verify different types created
       // Note: Using JavaScript filtering due to better-sqlite3 prepared statement caching bug
       const allEntities = env.db.prepare('SELECT id, type FROM entities').all();
-      const contactCount = allEntities.filter((e: any) => e.type === 'Contact').length;
-      const companyCount = allEntities.filter((e: any) => e.type === 'Company').length;
+      const contactCount = allEntities.filter(
+        (e: any) => e.type === 'Contact'
+      ).length;
+      const companyCount = allEntities.filter(
+        (e: any) => e.type === 'Company'
+      ).length;
       const tagCount = allEntities.filter((e: any) => e.type === 'Tag').length;
 
       expect(contactCount).toBe(1);
@@ -567,7 +575,8 @@ describe('Workflow Services Integration', () => {
         ],
       };
 
-      const result = await env.workflowExecutionService.executeWorkflow(workflow);
+      const result =
+        await env.workflowExecutionService.executeWorkflow(workflow);
 
       assertServiceSuccess(result);
       expect(result.data!.execution_id).toBeDefined();
@@ -576,7 +585,8 @@ describe('Workflow Services Integration', () => {
 
     it('should track running workflows', async () => {
       // This test would require async workflow execution
-      const runningWorkflows = env.workflowExecutionService.getRunningWorkflows();
+      const runningWorkflows =
+        env.workflowExecutionService.getRunningWorkflows();
       expect(Array.isArray(runningWorkflows)).toBe(true);
     });
 
@@ -591,7 +601,8 @@ describe('Workflow Services Integration', () => {
         ],
       };
 
-      const result = await env.workflowExecutionService.executeWorkflow(workflow);
+      const result =
+        await env.workflowExecutionService.executeWorkflow(workflow);
 
       // Should handle error without crashing
       expect(result).toBeDefined();
@@ -612,7 +623,8 @@ describe('Workflow Services Integration', () => {
       assertServiceSuccess(contact);
 
       // Immediately search
-      const searchResult = await env.searchService.searchByName('Search Integration');
+      const searchResult =
+        await env.searchService.searchByName('Search Integration');
       assertServiceSuccess(searchResult);
 
       expect(searchResult.data!.length).toBeGreaterThan(0);
@@ -674,9 +686,9 @@ describe('Workflow Services Integration', () => {
 
       expect(relationTypes.has('has_email')).toBe(true);
       expect(relationTypes.has('has_phone')).toBe(true);
-      expect(relationTypes.has('works_at') || relationTypes.has('tagged_with')).toBe(
-        true
-      );
+      expect(
+        relationTypes.has('works_at') || relationTypes.has('tagged_with')
+      ).toBe(true);
     });
   });
 });

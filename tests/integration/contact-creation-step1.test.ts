@@ -1,4 +1,14 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import { join } from 'path';
 import Database from 'better-sqlite3';
 import {
@@ -6,7 +16,7 @@ import {
   createDuplicateContact,
   createUnicodeContact,
   createSpecialCharContact,
-  createContactBatch
+  createContactBatch,
 } from '../helpers/contactFactory';
 
 /**
@@ -80,13 +90,13 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Validate email format
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      contactInput.emails.forEach(email => {
+      contactInput.emails.forEach((email) => {
         expect(emailRegex.test(email.value)).toBe(true);
       });
 
       // Validate phone format
       const phoneRegex = /^[\+]?[1-9][\d]{0,15}$/;
-      contactInput.phones.forEach(phone => {
+      contactInput.phones.forEach((phone) => {
         const cleaned = phone.value.replace(/[\s\-\(\)\.]/g, '');
         expect(phoneRegex.test(cleaned)).toBe(true);
       });
@@ -98,7 +108,7 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       const arabicContact = createUnicodeContact('arabic');
 
       // All should have valid first and last names
-      [spanishContact, chineseContact, arabicContact].forEach(contact => {
+      [spanishContact, chineseContact, arabicContact].forEach((contact) => {
         expect(contact.firstName).toBeTruthy();
         expect(contact.lastName).toBeTruthy();
         expect(contact.firstName.length).toBeGreaterThan(0);
@@ -133,7 +143,7 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
           first_name: contactInput.firstName,
           last_name: contactInput.lastName,
           job_title: contactInput.jobTitle,
-          company: contactInput.company
+          company: contactInput.company,
         }),
         now,
         now
@@ -142,7 +152,9 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       expect(result.changes).toBe(1);
 
       // Verify insertion
-      const inserted = db.prepare('SELECT * FROM entities WHERE id = ?').get(entityId) as any;
+      const inserted = db
+        .prepare('SELECT * FROM entities WHERE id = ?')
+        .get(entityId) as any;
       expect(inserted).toBeTruthy();
       expect(inserted.type).toBe('Contact');
       expect(inserted.name).toBe('John Doe');
@@ -154,24 +166,31 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Create contact entity
       const contactId = `contact-${crypto.randomUUID()}`;
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         contactId,
         'Contact',
         `${contactInput.firstName} ${contactInput.lastName}`,
-        JSON.stringify({ first_name: contactInput.firstName, last_name: contactInput.lastName }),
+        JSON.stringify({
+          first_name: contactInput.firstName,
+          last_name: contactInput.lastName,
+        }),
         now,
         now
       );
 
       // Create email entity
       const emailId = `email-${crypto.randomUUID()}`;
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         emailId,
         'Email',
         contactInput.emails[0].value,
@@ -182,10 +201,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Create relation
       const relationId = `relation-${crypto.randomUUID()}`;
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, created_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         relationId,
         contactId,
         emailId,
@@ -195,7 +216,9 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       );
 
       // Verify relation
-      const relation = db.prepare('SELECT * FROM relations WHERE id = ?').get(relationId) as any;
+      const relation = db
+        .prepare('SELECT * FROM relations WHERE id = ?')
+        .get(relationId) as any;
       expect(relation).toBeTruthy();
       expect(relation.relation_type).toBe('has_email');
       expect(relation.from_entity_id).toBe(contactId);
@@ -207,10 +230,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Try to create relation with non-existent entities
       expect(() => {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, created_at)
           VALUES (?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           `relation-${crypto.randomUUID()}`,
           'non-existent-from',
           'non-existent-to',
@@ -228,28 +253,34 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Insert existing contact with same email
       const existingId = `contact-${crypto.randomUUID()}`;
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         existingId,
         'Contact',
         'John Doe',
         JSON.stringify({
           first_name: 'John',
           last_name: 'Doe',
-          email: 'john.doe@example.com'
+          email: 'john.doe@example.com',
         }),
         now,
         now
       );
 
       // Search for duplicates by email
-      const duplicates = db.prepare(`
+      const duplicates = db
+        .prepare(
+          `
         SELECT * FROM entities
         WHERE type = 'Contact'
         AND json_extract(properties, '$.email') = ?
-      `).all(contactInput.emails[0].value);
+      `
+        )
+        .all(contactInput.emails[0].value);
 
       expect(duplicates.length).toBe(1);
       expect(duplicates[0]).toBeTruthy();
@@ -259,10 +290,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       const now = new Date().toISOString();
 
       // Insert existing contact with similar name
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         `contact-${crypto.randomUUID()}`,
         'Contact',
         'Jon Doe', // Similar to "John Doe"
@@ -272,9 +305,13 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       );
 
       // Search by name similarity
-      const contacts = db.prepare(`
+      const contacts = db
+        .prepare(
+          `
         SELECT * FROM entities WHERE type = 'Contact' AND name LIKE ?
-      `).all('%Doe%');
+      `
+        )
+        .all('%Doe%');
 
       expect(contacts.length).toBe(1);
     });
@@ -283,11 +320,15 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       const contactInput = createContactInput();
 
       // Search when database is empty
-      const duplicates = db.prepare(`
+      const duplicates = db
+        .prepare(
+          `
         SELECT * FROM entities
         WHERE type = 'Contact'
         AND json_extract(properties, '$.email') = ?
-      `).all(contactInput.emails[0].value);
+      `
+        )
+        .all(contactInput.emails[0].value);
 
       expect(duplicates.length).toBe(0);
     });
@@ -297,17 +338,19 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Insert 3 similar contacts
       for (let i = 1; i <= 3; i++) {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           `contact-${i}`,
           'Contact',
           `John Doe ${i}`,
           JSON.stringify({
             first_name: 'John',
             last_name: 'Doe',
-            email: `john.doe${i}@example.com`
+            email: `john.doe${i}@example.com`,
           }),
           now,
           now
@@ -315,11 +358,15 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       }
 
       // Search for all John Doe contacts
-      const duplicates = db.prepare(`
+      const duplicates = db
+        .prepare(
+          `
         SELECT * FROM entities
         WHERE type = 'Contact'
         AND name LIKE 'John Doe%'
-      `).all();
+      `
+        )
+        .all();
 
       expect(duplicates.length).toBe(3);
     });
@@ -331,10 +378,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       const transaction = db.transaction(() => {
         // Insert contact
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           `contact-test`,
           'Contact',
           'Test User',
@@ -344,10 +393,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
         );
 
         // Force an error by violating constraint
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           `contact-test`, // Duplicate ID
           'Contact',
           'Test User 2',
@@ -361,7 +412,9 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       expect(() => transaction()).toThrow();
 
       // Verify no entities were inserted
-      const count = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+      const count = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       expect(count.count).toBe(0);
     });
 
@@ -372,10 +425,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       const transaction = db.transaction(() => {
         // Insert contact
         const contactId = `contact-${crypto.randomUUID()}`;
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           contactId,
           'Contact',
           `${contactInput.firstName} ${contactInput.lastName}`,
@@ -386,10 +441,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
         // Insert email
         const emailId = `email-${crypto.randomUUID()}`;
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           emailId,
           'Email',
           contactInput.emails[0].value,
@@ -402,8 +459,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       transaction();
 
       // Verify both entities were inserted
-      const contacts = db.prepare(`SELECT * FROM entities WHERE type = 'Contact'`).all();
-      const emails = db.prepare(`SELECT * FROM entities WHERE type = 'Email'`).all();
+      const contacts = db
+        .prepare(`SELECT * FROM entities WHERE type = 'Contact'`)
+        .all();
+      const emails = db
+        .prepare(`SELECT * FROM entities WHERE type = 'Email'`)
+        .all();
 
       expect(contacts.length).toBe(1);
       expect(emails.length).toBe(1);
@@ -419,10 +480,12 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       const insertPromises = batch.map((contact, i) => {
         return new Promise<void>((resolve) => {
           setTimeout(() => {
-            db.prepare(`
+            db.prepare(
+              `
               INSERT INTO entities (id, type, name, properties, created_at, updated_at)
               VALUES (?, ?, ?, ?, ?, ?)
-            `).run(
+            `
+            ).run(
               `contact-${i}`,
               'Contact',
               `${contact.firstName} ${contact.lastName}`,
@@ -437,7 +500,9 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       await Promise.all(insertPromises);
 
-      const count = db.prepare('SELECT COUNT(*) as count FROM entities WHERE type = ?').get('Contact') as any;
+      const count = db
+        .prepare('SELECT COUNT(*) as count FROM entities WHERE type = ?')
+        .get('Contact') as any;
       expect(count.count).toBe(10);
     });
   });
@@ -449,14 +514,19 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Insert 100 contacts
       for (let i = 0; i < 100; i++) {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
+        `
+        ).run(
           `contact-${i}`,
           'Contact',
           `User ${i}`,
-          JSON.stringify({ first_name: `User${i}`, email: `user${i}@example.com` }),
+          JSON.stringify({
+            first_name: `User${i}`,
+            email: `user${i}@example.com`,
+          }),
           now,
           now
         );
@@ -465,14 +535,18 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       // Benchmark duplicate search
       const startTime = performance.now();
 
-      const duplicates = db.prepare(`
+      const duplicates = db
+        .prepare(
+          `
         SELECT * FROM entities
         WHERE type = 'Contact'
         AND (
           json_extract(properties, '$.email') = ?
           OR name LIKE ?
         )
-      `).all(contactInput.emails[0].value, `%${contactInput.firstName}%`);
+      `
+        )
+        .all(contactInput.emails[0].value, `%${contactInput.firstName}%`);
 
       const endTime = performance.now();
       const duration = endTime - startTime;
@@ -513,7 +587,9 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       // Should complete in reasonable time
       expect(duration).toBeLessThan(5000); // 5 seconds for 1000 inserts
 
-      const count = db.prepare('SELECT COUNT(*) as count FROM entities').get() as any;
+      const count = db
+        .prepare('SELECT COUNT(*) as count FROM entities')
+        .get() as any;
       expect(count.count).toBe(batchSize);
     });
   });
@@ -524,30 +600,38 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
 
       // Create contact
       const contactId = `contact-${crypto.randomUUID()}`;
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(contactId, 'Contact', 'Test User', JSON.stringify({}), now, now);
+      `
+      ).run(contactId, 'Contact', 'Test User', JSON.stringify({}), now, now);
 
       // Create email
       const emailId = `email-${crypto.randomUUID()}`;
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(emailId, 'Email', 'test@example.com', JSON.stringify({}), now, now);
+      `
+      ).run(emailId, 'Email', 'test@example.com', JSON.stringify({}), now, now);
 
       // Create relation
       const relationId = `relation-${crypto.randomUUID()}`;
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, created_at)
         VALUES (?, ?, ?, ?, ?)
-      `).run(relationId, contactId, emailId, 'has_email', now);
+      `
+      ).run(relationId, contactId, emailId, 'has_email', now);
 
       // Delete contact (should cascade delete relations)
       db.prepare('DELETE FROM entities WHERE id = ?').run(contactId);
 
       // Verify relation was deleted
-      const relations = db.prepare('SELECT * FROM relations WHERE id = ?').get(relationId);
+      const relations = db
+        .prepare('SELECT * FROM relations WHERE id = ?')
+        .get(relationId);
       expect(relations).toBeUndefined();
     });
 
@@ -556,17 +640,21 @@ describe('Contact Creation Step 1 - Integration Tests', () => {
       const entityId = `contact-${crypto.randomUUID()}`;
 
       // Insert first entity
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(entityId, 'Contact', 'User 1', JSON.stringify({}), now, now);
+      `
+      ).run(entityId, 'Contact', 'User 1', JSON.stringify({}), now, now);
 
       // Try to insert duplicate ID
       expect(() => {
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO entities (id, type, name, properties, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(entityId, 'Contact', 'User 2', JSON.stringify({}), now, now);
+        `
+        ).run(entityId, 'Contact', 'User 2', JSON.stringify({}), now, now);
       }).toThrow();
     });
   });

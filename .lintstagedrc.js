@@ -10,7 +10,7 @@ module.exports = {
     const filePaths = files.join(' ');
 
     return [
-      `eslint --fix --max-warnings 0 ${filePaths}`,
+      `eslint --fix --max-warnings 0 --no-warn-ignored ${filePaths}`,
       `prettier --write ${filePaths}`,
     ];
   },

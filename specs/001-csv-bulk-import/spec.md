@@ -5,7 +5,7 @@
 **Status**: Draft
 **Input**: User description: "add bulk contact import from CSV files"
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - CSV File Upload and Validation (Priority: P1)
 
@@ -109,6 +109,23 @@ As a **CRM User**, I need a comprehensive summary after import completes showing
 
 ---
 
+### User Story 7 - Import History and Batch Tracking (Priority: P3)
+
+As a **CRM Administrator**, I need to view a history of all CSV imports with summary statistics and the ability to filter contacts by import batch, so that I can track data lineage and troubleshoot import issues.
+
+**Why this priority**: Import history provides audit trail and data lineage but isn't required for core import functionality. Users can still use imported contacts without history tracking.
+
+**Independent Test**: Complete multiple imports over several sessions and verify history displays all imports with accurate statistics, timestamps, and batch filtering works.
+
+**Acceptance Scenarios**:
+
+1. **Given** I have completed 5 CSV imports over the past week, **When** I navigate to import history, **Then** I see a list of all imports with: filename, timestamp, contact counts (imported/skipped/errors), and status
+2. **Given** I'm viewing import history, **When** I click on a specific import batch, **Then** I can see detailed statistics and filter the contact list to show only contacts from that batch
+3. **Given** I want to undo a recent import, **When** I select a batch and click "Delete imported contacts", **Then** all contacts from that batch are removed (with confirmation dialog)
+4. **Given** an import failed partway through, **When** I view that import in history, **Then** I see which contacts were successfully imported and can retry the failed portion
+
+---
+
 ### Edge Cases
 
 - What happens when a CSV file has inconsistent column counts per row (e.g., row 1 has 10 columns, row 500 has 12 columns)?
@@ -128,7 +145,7 @@ As a **CRM User**, I need a comprehensive summary after import completes showing
   - Resume capability when application reopens, showing "Import in progress: 1,247 of 5,000 contacts"
   - Option to cancel the resumed import if no longer needed
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -153,6 +170,9 @@ As a **CRM User**, I need a comprehensive summary after import completes showing
 - **FR-019**: System MUST process all import operations locally without sending data to external services
 - **FR-020**: System MUST encrypt imported contact data using AES-256 before storage
 - **FR-021**: System MUST securely delete temporary CSV files from disk after processing completes
+- **FR-022**: System MUST store import history as ImportSession entities with filename, timestamp, status, and contact counts
+- **FR-023**: System MUST support filtering contact list by import batch ID
+- **FR-024**: System MUST support bulk deletion of contacts by import batch with confirmation dialog
 
 ### Key Entities
 
@@ -165,7 +185,7 @@ As a **CRM User**, I need a comprehensive summary after import completes showing
 - **Phone** (Knowledge Graph Entity): Entity created for each phone number with has_phone relationship to Contact
 - **Company** (Knowledge Graph Entity): Entity created or linked when company information present in CSV
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

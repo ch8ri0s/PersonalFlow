@@ -13,36 +13,38 @@ Implement bulk contact import from CSV files with automatic column mapping, vali
 
 **Language/Version**: TypeScript 5.x (Node.js 18 for Electron main process, browser runtime for renderer)
 **Primary Dependencies**:
+
 - CSV Parsing: Papa Parse or csv-parser (for streaming large files)
 - Validation: Zod (schema validation), validator.js (email/phone validation)
 - Fuzzy Matching: fuzzball or string-similarity (for duplicate detection by name)
 - File Handling: Node.js fs/streams (main process), File API (renderer)
 - UI: React 18, Tailwind CSS
-**Storage**: SQLite (Knowledge Graph: entities, relations, observations tables)
-**Testing**: Vitest (unit + integration), React Testing Library (component tests), Playwright (E2E)
-**Target Platform**: Electron desktop application (macOS/Windows)
-**Project Type**: Electron application (main process backend + renderer frontend)
-**Performance Goals**:
+  **Storage**: SQLite (Knowledge Graph: entities, relations, observations tables)
+  **Testing**: Vitest (unit + integration), React Testing Library (component tests), Playwright (E2E)
+  **Target Platform**: Electron desktop application (macOS/Windows)
+  **Project Type**: Electron application (main process backend + renderer frontend)
+  **Performance Goals**:
 - 100 contacts/second throughput (batch processing)
 - <2 minutes for 1000+ contacts
 - <500MB memory usage for 50MB CSV files
 - UI updates within 500ms
-**Constraints**:
+  **Constraints**:
 - Offline-capable (no external API dependencies)
 - Privacy-first (local processing only)
 - <50MB file size limit
 - Batch size: 100 contacts per batch
 - Must handle UTF-8, ISO-8859-1, Windows-1252 encodings
-**Scale/Scope**:
+  **Scale/Scope**:
 - Support up to 50,000 contacts per import (50MB CSV)
 - Handle 6 concurrent user stories (P1-P3 priorities)
 - 5 new services/modules (CSV parser, mapper, validator, import orchestrator, progress tracker)
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
 **Knowledge Graph First**: ✅ Does this feature store all data as entities and relationships?
+
 - FR-015: Creates Contact entities for each imported contact
 - FR-016: Creates Email entities with has_email relationships
 - FR-017: Creates Phone entities with has_phone relationships
@@ -50,18 +52,22 @@ Implement bulk contact import from CSV files with automatic column mapping, vali
 - Import session metadata stored as entities with batch relationships
 
 **Privacy by Design**: ✅ Is data stored locally first with optional cloud sync?
+
 - FR-019: All import operations processed locally without external services
-- FR-020: Imported contact data encrypted with AES-256 before storage
+- FR-020: Imported contact data encrypted with AES-256 before storage (using SecureConfigService patterns for key management via system keychain)
 - FR-021: Temporary CSV files securely deleted after processing
 - No cloud sync for CSV import feature (consistent with local-first principle)
+- Encryption key derivation: Use existing PersonalFlow encryption utilities or create shared utility if not present
 
 **Repository Pattern**: ✅ Will services use EntityRepository/RelationRepository instead of direct SQL?
+
 - BulkImportService will use EntityRepository for entity creation
 - RelationRepository for creating has_email, has_phone relationships
 - No direct SQL queries in import services
 - Repository pattern enables batch optimization
 
 **SOLID Principles**: ✅ Are services focused with single responsibility? Will any exceed 1,000 lines?
+
 - BulkImportService: Orchestrates import workflow (~600 lines estimated)
 - CSVParserService: Handles CSV parsing and encoding detection (~300 lines)
 - ColumnMappingService: Auto-mapping and user overrides (~400 lines)
@@ -70,6 +76,7 @@ Implement bulk contact import from CSV files with automatic column mapping, vali
 - No service exceeds 1,000 lines; each has single responsibility
 
 **Test-First Development**: ✅ Are integration tests planned for KG operations?
+
 - Integration tests for entity creation in batches
 - Integration tests for relationship creation (has_email, has_phone)
 - Integration tests for duplicate detection queries
@@ -77,6 +84,7 @@ Implement bulk contact import from CSV files with automatic column mapping, vali
 - Real SQLite :memory: databases for all integration tests
 
 **Type Safety**: ✅ Will TypeScript strict mode pass? Are Zod schemas defined for IPC?
+
 - Zod schemas for CSV upload IPC requests
 - Zod schemas for column mapping configuration
 - Zod schemas for import start/cancel/status requests
@@ -84,6 +92,7 @@ Implement bulk contact import from CSV files with automatic column mapping, vali
 - Strict TypeScript for all import services
 
 **Security First**: ✅ Are inputs validated? Is PII handling planned?
+
 - CSV file validation: size, type, encoding
 - Email validation using RFC 5322 standard (FR-005)
 - Phone number validation and normalization (FR-006)
@@ -92,6 +101,7 @@ Implement bulk contact import from CSV files with automatic column mapping, vali
 - User consent not required (user explicitly uploads their own data)
 
 **Local-First AI**: ✅ If AI is used, is it local (Transformers.js) by default?
+
 - Fuzzy name matching for duplicate detection uses local algorithms (fuzzball/string-similarity)
 - No external AI API calls
 - Future enhancement: Could use local Transformers.js for advanced column mapping

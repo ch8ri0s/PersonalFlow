@@ -12,11 +12,7 @@ import { devtools } from 'zustand/middleware';
 // Types - Import from canonical source
 // =============================================================================
 
-import type {
-  EmailEntry,
-  PhoneEntry,
-  WorkflowOptions,
-} from '../types/domain';
+import type { EmailEntry, PhoneEntry, WorkflowOptions } from '../types/domain';
 import type { ValidationErrors } from '../types/ui';
 
 // Re-export types for consumers that import from this file
@@ -222,8 +218,9 @@ export const useContactFormStore = create<ContactFormStore>()(
         set(
           (state) => {
             const newFormData = { ...state.formData, [field]: value };
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { [field as string]: _removed, ...restErrors } = state.validationErrors;
+
+            const { [field as string]: _removed, ...restErrors } =
+              state.validationErrors;
             return {
               formData: newFormData,
               validationErrors: restErrors,
@@ -252,7 +249,10 @@ export const useContactFormStore = create<ContactFormStore>()(
           set(
             (state) => ({
               // eslint-disable-next-line security/detect-object-injection
-              validationErrors: { ...state.validationErrors, [field]: errors[field] },
+              validationErrors: {
+                ...state.validationErrors,
+                [field]: errors[field],
+              },
             }),
             false,
             'validateField'
@@ -270,7 +270,6 @@ export const useContactFormStore = create<ContactFormStore>()(
       clearValidationError: (field) =>
         set(
           (state) => {
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
             const { [field]: _removed, ...restErrors } = state.validationErrors;
             return { validationErrors: restErrors };
           },
@@ -320,16 +319,15 @@ export const useContactFormStore = create<ContactFormStore>()(
       removeEmail: (index) =>
         set(
           (state) => {
-            const newEmails = state.formData.emails?.filter((_, i) => i !== index) || [];
+            const newEmails =
+              state.formData.emails?.filter((_, i) => i !== index) || [];
             // If we removed the primary, make the first one primary
-            if (
-              newEmails.length > 0 &&
-              !newEmails.some((e) => e.isPrimary)
-            ) {
+            if (newEmails.length > 0 && !newEmails.some((e) => e.isPrimary)) {
               newEmails[0].isPrimary = true;
             }
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { [`email-${index}`]: _removed, ...restErrors } = state.validationErrors;
+
+            const { [`email-${index}`]: _removed, ...restErrors } =
+              state.validationErrors;
             return {
               formData: { ...state.formData, emails: newEmails },
               validationErrors: restErrors,
@@ -397,16 +395,15 @@ export const useContactFormStore = create<ContactFormStore>()(
       removePhone: (index) =>
         set(
           (state) => {
-            const newPhones = state.formData.phones?.filter((_, i) => i !== index) || [];
+            const newPhones =
+              state.formData.phones?.filter((_, i) => i !== index) || [];
             // If we removed the primary, make the first one primary
-            if (
-              newPhones.length > 0 &&
-              !newPhones.some((p) => p.isPrimary)
-            ) {
+            if (newPhones.length > 0 && !newPhones.some((p) => p.isPrimary)) {
               newPhones[0].isPrimary = true;
             }
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { [`phone-${index}`]: _removed, ...restErrors } = state.validationErrors;
+
+            const { [`phone-${index}`]: _removed, ...restErrors } =
+              state.validationErrors;
             return {
               formData: { ...state.formData, phones: newPhones },
               validationErrors: restErrors,
@@ -472,4 +469,5 @@ export const selectValidationErrors = (state: ContactFormStore) =>
 export const selectIsValid = (state: ContactFormStore) =>
   Object.keys(state.validationErrors).length === 0;
 export const selectIsDirty = (state: ContactFormStore) => state.isDirty;
-export const selectIsSubmitting = (state: ContactFormStore) => state.isSubmitting;
+export const selectIsSubmitting = (state: ContactFormStore) =>
+  state.isSubmitting;

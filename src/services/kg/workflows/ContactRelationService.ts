@@ -416,7 +416,6 @@ export class ContactRelationService extends BaseService {
 
     // Meeting relationships (legacy support for meetingIds array)
     if (props.meetingIds && Array.isArray(props.meetingIds)) {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       for (const _meetingData of props.meetingIds) {
         // Assume meeting entities already exist
         // Create relationship to existing meeting

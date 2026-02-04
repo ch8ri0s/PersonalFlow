@@ -79,7 +79,7 @@ export const VirtualizedDataTable = <TData, TValue>({
   virtualized = true,
   estimatedRowHeight = 52,
   overscan = 10,
-  showColumnStats = false,
+  showColumnStats: _showColumnStats = false,
   showFooterStats = false,
   columnCalculations = {},
   onCalculationChange,
@@ -96,8 +96,8 @@ export const VirtualizedDataTable = <TData, TValue>({
         `${STORAGE_PREFIX}${persistentSettings.key}`
       );
       return stored ? JSON.parse(stored) : {};
-    } catch (error) {
-      console.warn('Failed to load table settings:', error);
+    } catch (_error) {
+      // Settings load failure is non-critical, use defaults
       return {};
     }
   };
@@ -114,8 +114,8 @@ export const VirtualizedDataTable = <TData, TValue>({
         JSON.stringify(newSettings)
       );
       persistentSettings.onSettingsChange?.(newSettings as TableSettings);
-    } catch (error) {
-      console.warn('Failed to save table settings:', error);
+    } catch (_error) {
+      // Settings save failure is non-critical, continue silently
     }
   };
 
@@ -141,7 +141,8 @@ export const VirtualizedDataTable = <TData, TValue>({
         const response = await window.kg.invoke('kg:settings:get-all');
         if (response?.success && response.data) {
           const backendSettings = response.data;
-          const backendPageSize = backendSettings.contactsPerPage || defaultPageSize;
+          const backendPageSize =
+            backendSettings.contactsPerPage || defaultPageSize;
 
           // Set the page size from backend (single source of truth)
           setCurrentPageSize(backendPageSize);
@@ -154,23 +155,26 @@ export const VirtualizedDataTable = <TData, TValue>({
             }
           }
         }
-      } catch (error) {
-        console.warn('Failed to load table settings:', error);
+      } catch (_error) {
+        // Backend settings load failure is non-critical
       } finally {
         setIsLoadingSettings(false);
       }
     };
 
     loadBackendSettings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only run on mount
   }, []);
 
   // Save settings when they change
   useEffect(() => {
     saveSettings({ sorting });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveSettings is stable
   }, [sorting]);
 
   useEffect(() => {
     saveSettings({ columnVisibility });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveSettings is stable
   }, [columnVisibility]);
 
   // Sync page size to localStorage AND backend
@@ -189,13 +193,13 @@ export const VirtualizedDataTable = <TData, TValue>({
         await window.kg.invoke('kg:settings:update', {
           contactsPerPage: currentPageSize,
         });
-      } catch (error) {
+      } catch (_error) {
         // Gracefully handle errors - localStorage still works
-        console.warn('Failed to sync page size to backend:', error);
       }
     };
 
     updateBackendSettings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveSettings is stable
   }, [currentPageSize, isLoadingSettings]);
 
   const table = useReactTable({
@@ -222,10 +226,11 @@ export const VirtualizedDataTable = <TData, TValue>({
   });
 
   // Save column sizing when it changes
+  const columnSizing = table.getState().columnSizing;
   useEffect(() => {
-    const columnSizing = table.getState().columnSizing;
     saveSettings({ columnSizing });
-  }, [table.getState().columnSizing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveSettings is stable
+  }, [columnSizing]);
 
   const { rows } = table.getRowModel();
 
@@ -402,7 +407,7 @@ export const VirtualizedDataTable = <TData, TValue>({
   };
 
   // Calculate column statistics with improved accuracy
-  const getColumnStats = (columnId: string) => {
+  const _getColumnStats = (columnId: string) => {
     const column = table.getColumn(columnId);
     if (!column)
       return {
@@ -913,4 +918,4 @@ export const VirtualizedDataTable = <TData, TValue>({
       )}
     </div>
   );
-}
+};

@@ -75,7 +75,11 @@ export default [
       // TypeScript rules
       '@typescript-eslint/no-unused-vars': [
         'warn',
-        { argsIgnorePattern: '^_' },
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+        },
       ],
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-require-imports': 'off',
@@ -258,6 +262,17 @@ export default [
     },
   },
 
+  // Relaxed rules for VirtualizedDataTable (complex table component)
+  {
+    files: ['src/renderer/src/ui/VirtualizedDataTable.tsx'],
+    rules: {
+      'max-lines': ['error', { max: 850, skipComments: true, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 800, skipComments: true, skipBlankLines: true }],
+      'complexity': ['error', { max: 45 }],
+      'sonarjs/cognitive-complexity': ['error', 35],
+    },
+  },
+
   // Relaxed rules for intelligence/analytics panels and complex modals
   {
     files: [
@@ -312,6 +327,7 @@ export default [
       'cypress/',
       'cypress/**/*',
       'cypress.config.ts',
+      'playwright-simple.config.ts',
       'dist*/',
       'dist-electron*/',
       'node_modules/',

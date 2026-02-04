@@ -1637,7 +1637,6 @@ export class SearchService extends BaseService {
             INSERT INTO entities_fts(rowid, id, name, properties)
             SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
           `);
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
         } catch (_populateError) {
           // If rowid doesn't exist, FTS won't work - that's okay
           logger.warn(

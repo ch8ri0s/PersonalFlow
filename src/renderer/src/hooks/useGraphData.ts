@@ -27,7 +27,11 @@ export interface EntityNodeData extends Record<string, unknown> {
   jobTitle?: string;
   employmentStatus?: 'current' | 'former';
   employees?: string[];
-  employeesWithTitles?: Array<{ name: string; title?: string; isCurrent?: boolean }>;
+  employeesWithTitles?: Array<{
+    name: string;
+    title?: string;
+    isCurrent?: boolean;
+  }>;
   tags?: string[];
   shouldDim?: boolean;
   entityId?: string;
@@ -41,7 +45,10 @@ interface RelationshipMaps {
   jobTitleMap: Map<string, string>;
   employmentStatusMap: Map<string, 'current' | 'former'>;
   employeesMap: Map<string, string[]>;
-  employeesDetailedMap: Map<string, Array<{ name: string; title?: string; isCurrent?: boolean }>>;
+  employeesDetailedMap: Map<
+    string,
+    Array<{ name: string; title?: string; isCurrent?: boolean }>
+  >;
   tagsMap: Map<string, string[]>;
 }
 
@@ -51,25 +58,36 @@ interface RelationshipMaps {
  * PERFORMANCE: Uses O(1) Map lookups instead of O(n) Array.find()
  * Complexity: O(n + m) instead of O(n*m)
  */
-function buildRelationshipMaps(data: GraphData): RelationshipMaps & { relationCountMap: Map<string, number> } {
+function buildRelationshipMaps(
+  data: GraphData
+): RelationshipMaps & { relationCountMap: Map<string, number> } {
   const worksAtMap = new Map<string, string>();
   const jobTitleMap = new Map<string, string>();
   const employmentStatusMap = new Map<string, 'current' | 'former'>();
   const employeesMap = new Map<string, string[]>();
-  const employeesDetailedMap = new Map<string, Array<{ name: string; title?: string; isCurrent?: boolean }>>();
+  const employeesDetailedMap = new Map<
+    string,
+    Array<{ name: string; title?: string; isCurrent?: boolean }>
+  >();
   const tagsMap = new Map<string, string[]>();
   const relationCountMap = new Map<string, number>();
 
   // CRITICAL FIX: Create O(1) node lookup map first
-  const nodeMap = new Map(data.nodes.map(n => [n.id, n]));
+  const nodeMap = new Map(data.nodes.map((n) => [n.id, n]));
 
   // Pre-calculate relation counts (PERFORMANCE FIX)
-  data.edges.forEach(edge => {
-    relationCountMap.set(edge.source, (relationCountMap.get(edge.source) || 0) + 1);
-    relationCountMap.set(edge.target, (relationCountMap.get(edge.target) || 0) + 1);
+  data.edges.forEach((edge) => {
+    relationCountMap.set(
+      edge.source,
+      (relationCountMap.get(edge.source) || 0) + 1
+    );
+    relationCountMap.set(
+      edge.target,
+      (relationCountMap.get(edge.target) || 0) + 1
+    );
   });
 
-  data.edges.forEach(edge => {
+  data.edges.forEach((edge) => {
     // Process employment relationships
     if (edge.type === 'employee_of' || edge.type === 'works_at') {
       const contactNode = nodeMap.get(edge.source); // O(1) lookup instead of O(n)
@@ -85,9 +103,13 @@ function buildRelationshipMaps(data: GraphData): RelationshipMaps & { relationCo
           jobTitleMap.set(contactNode.id, jobTitle);
         }
 
-        employmentStatusMap.set(contactNode.id, isCurrent ? 'current' : 'former');
+        employmentStatusMap.set(
+          contactNode.id,
+          isCurrent ? 'current' : 'former'
+        );
 
-        const employeesDetailed = employeesDetailedMap.get(companyNode.id) || [];
+        const employeesDetailed =
+          employeesDetailedMap.get(companyNode.id) || [];
         employeesDetailed.push({
           name: contactNode.label,
           title: jobTitle,
@@ -157,7 +179,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
   // Memoize relationship maps separately for better performance
   const relationshipMaps = useMemo(
     () => buildRelationshipMaps(data),
-    [data.edges, data.nodes] // Re-build only when edges or nodes change
+    [data] // Re-build only when data changes
   );
 
   // Transform nodes with enriched data
@@ -177,7 +199,11 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
       type: 'entity',
       position: options.useForceLayout
         ? { x: Math.random() * 800, y: Math.random() * 600 }
-        : calculateInitialPosition(index, data.nodes.length, options.centerNodeId === node.id),
+        : calculateInitialPosition(
+            index,
+            data.nodes.length,
+            options.centerNodeId === node.id
+          ),
       data: {
         label: node.label || `${node.type} ${node.id.slice(0, 8)}`,
         entityType: node.type,
@@ -197,28 +223,36 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
         zIndex: options.centerNodeId === node.id ? 10 : 1,
       },
     }));
-  }, [data.nodes, relationshipMaps, options.centerNodeId, options.useForceLayout]); // FIXED: Removed data.edges dependency
+  }, [
+    data.nodes,
+    relationshipMaps,
+    options.centerNodeId,
+    options.useForceLayout,
+  ]); // FIXED: Removed data.edges dependency
 
   // Transform edges with visual styling
   const edges: Edge[] = useMemo(() => {
     return data.edges.map((edge) => {
-      const isEmployment = edge.type === 'employee_of' || edge.type === 'works_at';
+      const isEmployment =
+        edge.type === 'employee_of' || edge.type === 'works_at';
       const isCurrent = edge.data?.isCurrent !== false;
 
-      let edgeOpacity = edge.strength ? 0.3 + (edge.strength * 0.4) : 0.4;
+      let edgeOpacity = edge.strength ? 0.3 + edge.strength * 0.4 : 0.4;
 
       if (isEmployment && !isCurrent) {
         edgeOpacity = edgeOpacity * 0.5;
       }
 
       const strokeDasharray = isEmployment && !isCurrent ? '5,5' : undefined;
-      const strokeWidth = edge.strength ? 1 + (edge.strength * 2) : 1.5;
+      const strokeWidth = edge.strength ? 1 + edge.strength * 2 : 1.5;
 
       return {
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        label: options.showLabels ? (edge.label || edge.type.replace(/_/g, ' ')) : undefined,
+        label: options.showLabels
+          ? edge.label || edge.type.replace(/_/g, ' ')
+          : undefined,
         type: 'straight',
         animated: false,
         style: {
@@ -245,7 +279,7 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
   const relationCounts = useMemo(() => {
     const counts: Record<string, number> = {};
 
-    data.edges.forEach(edge => {
+    data.edges.forEach((edge) => {
       const type = edge.type;
       counts[type] = (counts[type] || 0) + 1;
     });

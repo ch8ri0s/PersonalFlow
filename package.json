@@ -307,7 +307,7 @@
     "uuid": "^13.0.0",
     "validator": "^13.15.20",
     "zod": "^4.0.17",
-    "zustand": "^5.0.8"
+    "zustand": "^5.0.11"
   },
   "devDependencies": {
     "@electron/rebuild": "^3.7.0",

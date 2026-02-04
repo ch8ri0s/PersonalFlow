@@ -262,17 +262,6 @@ export default [
     },
   },
 
-  // Relaxed rules for VirtualizedDataTable (complex table component)
-  {
-    files: ['src/renderer/src/ui/VirtualizedDataTable.tsx'],
-    rules: {
-      'max-lines': ['error', { max: 850, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 800, skipComments: true, skipBlankLines: true }],
-      'complexity': ['error', { max: 45 }],
-      'sonarjs/cognitive-complexity': ['error', 35],
-    },
-  },
-
   // Relaxed rules for intelligence/analytics panels and complex modals
   {
     files: [

@@ -248,9 +248,9 @@ export const useContactFormStore = create<ContactFormStore>()(
         if (hasError) {
           set(
             (state) => ({
-              // eslint-disable-next-line security/detect-object-injection
               validationErrors: {
                 ...state.validationErrors,
+                // eslint-disable-next-line security/detect-object-injection -- field is a validated form field name
                 [field]: errors[field],
               },
             }),

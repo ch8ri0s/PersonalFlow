@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PersonalFlow - Design Directions</title>
+    <style>
+        :root {
+            /* Light mode colors */
+            --primary: hsl(222, 47%, 50%);
+            --primary-hover: hsl(222, 47%, 45%);
+            --primary-muted: hsl(222, 30%, 95%);
+            --background: hsl(0, 0%, 100%);
+            --foreground: hsl(220, 15%, 10%);
+            --muted: hsl(220, 10%, 96%);
+            --muted-foreground: hsl(220, 10%, 45%);
+            --border: hsl(220, 10%, 90%);
+            --ring: hsl(222, 47%, 50%);
+            --success: hsl(142, 70%, 40%);
+            --success-muted: hsl(142, 50%, 95%);
+            --warning: hsl(38, 90%, 50%);
+            --error: hsl(0, 70%, 50%);
+            --accent: hsl(262, 50%, 55%);
+            --accent-muted: hsl(262, 30%, 95%);
+            --graph-contact: hsl(222, 47%, 55%);
+            --graph-company: hsl(142, 50%, 45%);
+        }
+
+        .dark {
+            --primary: hsl(222, 47%, 60%);
+            --primary-hover: hsl(222, 47%, 65%);
+            --primary-muted: hsl(222, 30%, 15%);
+            --background: hsl(220, 15%, 8%);
+            --foreground: hsl(0, 0%, 95%);
+            --muted: hsl(220, 15%, 12%);
+            --muted-foreground: hsl(220, 10%, 55%);
+            --border: hsl(220, 15%, 18%);
+            --accent: hsl(262, 50%, 65%);
+            --accent-muted: hsl(262, 30%, 15%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--background);
+            color: var(--foreground);
+            line-height: 1.5;
+        }
+
+        /* Navigation */
+        .nav {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: var(--background);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 100;
+        }
+
+        .nav h1 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .nav-controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .theme-toggle {
+            padding: 8px 16px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--muted);
+            color: var(--foreground);
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .direction-tabs {
+            display: flex;
+            gap: 4px;
+        }
+
+        .direction-tab {
+            padding: 8px 16px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: transparent;
+            color: var(--muted-foreground);
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.15s ease;
+        }
+
+        .direction-tab:hover {
+            background: var(--muted);
+        }
+
+        .direction-tab.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        /* Main content */
+        .main {
+            padding-top: 60px;
+        }
+
+        .direction {
+            display: none;
+            min-height: calc(100vh - 60px);
+        }
+
+        .direction.active {
+            display: block;
+        }
+
+        /* Direction Header */
+        .direction-header {
+            padding: 32px 24px;
+            border-bottom: 1px solid var(--border);
+            background: var(--muted);
+        }
+
+        .direction-header h2 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .direction-header p {
+            color: var(--muted-foreground);
+            font-size: 15px;
+            max-width: 600px;
+        }
+
+        .direction-tags {
+            display: flex;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .tag {
+            padding: 4px 12px;
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 100px;
+            font-size: 12px;
+            color: var(--muted-foreground);
+        }
+
+        /* Mockup container */
+        .mockup-container {
+            padding: 24px;
+            background: var(--muted);
+            min-height: 600px;
+        }
+
+        .mockup {
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        }
+
+        /* ==================== DIRECTION 1: Classic Sidebar ==================== */
+        .d1-layout {
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            height: 540px;
+        }
+
+        .d1-sidebar {
+            background: var(--muted);
+            border-right: 1px solid var(--border);
+            padding: 16px;
+        }
+
+        .d1-search {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            margin-bottom: 16px;
+        }
+
+        .d1-search input {
+            border: none;
+            background: none;
+            outline: none;
+            font-size: 13px;
+            color: var(--foreground);
+            width: 100%;
+        }
+
+        .d1-search input::placeholder {
+            color: var(--muted-foreground);
+        }
+
+        .d1-nav-section {
+            margin-bottom: 24px;
+        }
+
+        .d1-nav-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted-foreground);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            padding: 0 8px;
+        }
+
+        .d1-nav-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .d1-nav-item:hover {
+            background: var(--background);
+        }
+
+        .d1-nav-item.active {
+            background: var(--primary-muted);
+            color: var(--primary);
+        }
+
+        .d1-nav-icon {
+            width: 16px;
+            height: 16px;
+            opacity: 0.7;
+        }
+
+        .d1-content {
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .d1-content-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .d1-content-title {
+            font-size: 22px;
+            font-weight: 600;
+        }
+
+        .d1-btn {
+            padding: 8px 16px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .d1-contact-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .d1-contact-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            background: var(--muted);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .d1-contact-card:hover {
+            background: var(--primary-muted);
+        }
+
+        .d1-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .d1-contact-info {
+            flex: 1;
+        }
+
+        .d1-contact-name {
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .d1-contact-company {
+            font-size: 12px;
+            color: var(--muted-foreground);
+        }
+
+        .d1-contact-meta {
+            text-align: right;
+        }
+
+        .d1-contact-date {
+            font-size: 11px;
+            color: var(--muted-foreground);
+        }
+
+        .d1-contact-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            background: var(--accent-muted);
+            color: var(--accent);
+            border-radius: 100px;
+            font-size: 10px;
+            margin-top: 4px;
+        }
+
+        /* ==================== DIRECTION 2: Search-First ==================== */
+        .d2-layout {
+            height: 540px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .d2-header {
+            padding: 24px 32px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .d2-search-container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .d2-search {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            background: var(--muted);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            transition: border-color 0.15s ease;
+        }
+
+        .d2-search:focus-within {
+            border-color: var(--primary);
+        }
+
+        .d2-search input {
+            border: none;
+            background: none;
+            outline: none;
+            font-size: 15px;
+            color: var(--foreground);
+            width: 100%;
+        }
+
+        .d2-search-hint {
+            font-size: 12px;
+            color: var(--muted-foreground);
+            white-space: nowrap;
+        }
+
+        .d2-kbd {
+            padding: 2px 6px;
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-family: ui-monospace, monospace;
+            font-size: 11px;
+        }
+
+        .d2-content {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 320px;
+            overflow: hidden;
+        }
+
+        .d2-results {
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .d2-results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .d2-results-title {
+            font-size: 13px;
+            color: var(--muted-foreground);
+        }
+
+        .d2-results-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .d2-result-card {
+            padding: 16px;
+            background: var(--muted);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .d2-result-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        .d2-result-card.selected {
+            background: var(--primary-muted);
+            border: 2px solid var(--primary);
+        }
+
+        .d2-result-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .d2-result-avatar {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+        }
+
+        .d2-result-name {
+            font-weight: 600;
+            font-size: 15px;
+        }
+
+        .d2-result-role {
+            font-size: 13px;
+            color: var(--muted-foreground);
+        }
+
+        .d2-result-stats {
+            display: flex;
+            gap: 16px;
+            font-size: 12px;
+            color: var(--muted-foreground);
+        }
+
+        .d2-panel {
+            border-left: 1px solid var(--border);
+            padding: 24px;
+            background: var(--muted);
+        }
+
+        .d2-panel-header {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .d2-panel-avatar {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 24px;
+        }
+
+        .d2-panel-name {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .d2-panel-section {
+            margin-bottom: 20px;
+        }
+
+        .d2-panel-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted-foreground);
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .d2-panel-value {
+            font-size: 14px;
+        }
+
+        .d2-connections {
+            display: flex;
+            gap: -8px;
+        }
+
+        .d2-connection {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--graph-company);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            font-weight: 600;
+            border: 2px solid var(--background);
+            margin-left: -8px;
+        }
+
+        .d2-connection:first-child {
+            margin-left: 0;
+        }
+
+        /* ==================== DIRECTION 3: Graph-First ==================== */
+        .d3-layout {
+            height: 540px;
+            display: grid;
+            grid-template-columns: 280px 1fr;
+        }
+
+        .d3-sidebar {
+            background: var(--muted);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .d3-sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .d3-sidebar-title {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .d3-filter-tabs {
+            display: flex;
+            gap: 4px;
+        }
+
+        .d3-filter-tab {
+            padding: 6px 12px;
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 100px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .d3-filter-tab.active {
+            background: var(--foreground);
+            color: var(--background);
+            border-color: var(--foreground);
+        }
+
+        .d3-contact-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .d3-contact-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .d3-contact-item:hover {
+            background: var(--background);
+        }
+
+        .d3-contact-item.selected {
+            background: var(--primary-muted);
+        }
+
+        .d3-contact-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--graph-contact);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .d3-contact-avatar.company {
+            background: var(--graph-company);
+            border-radius: 8px;
+        }
+
+        .d3-contact-name {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .d3-contact-type {
+            font-size: 12px;
+            color: var(--muted-foreground);
+        }
+
+        .d3-graph-area {
+            position: relative;
+            background: var(--background);
+            overflow: hidden;
+        }
+
+        .d3-graph-controls {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            display: flex;
+            gap: 8px;
+        }
+
+        .d3-graph-btn {
+            width: 36px;
+            height: 36px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--background);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .d3-graph-canvas {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .d3-node {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        .d3-node:hover {
+            transform: scale(1.1);
+        }
+
+        .d3-node-circle {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: var(--graph-contact);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 18px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        .d3-node-circle.company {
+            background: var(--graph-company);
+            border-radius: 12px;
+        }
+
+        .d3-node-circle.selected {
+            box-shadow: 0 0 0 3px var(--primary), 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        .d3-node-label {
+            margin-top: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .d3-edge {
+            position: absolute;
+            height: 2px;
+            background: var(--border);
+            transform-origin: left center;
+        }
+
+        /* ==================== DIRECTION 4: Dense Table ==================== */
+        .d4-layout {
+            height: 540px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .d4-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            background: var(--muted);
+        }
+
+        .d4-toolbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .d4-view-toggle {
+            display: flex;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .d4-view-btn {
+            padding: 6px 12px;
+            background: var(--background);
+            border: none;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .d4-view-btn.active {
+            background: var(--foreground);
+            color: var(--background);
+        }
+
+        .d4-search {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            width: 280px;
+        }
+
+        .d4-search input {
+            border: none;
+            background: none;
+            outline: none;
+            font-size: 13px;
+            width: 100%;
+        }
+
+        .d4-toolbar-right {
+            display: flex;
+            gap: 8px;
+        }
+
+        .d4-btn {
+            padding: 6px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--background);
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .d4-btn.primary {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .d4-table-container {
+            flex: 1;
+            overflow: auto;
+        }
+
+        .d4-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .d4-table th {
+            text-align: left;
+            padding: 10px 16px;
+            background: var(--muted);
+            border-bottom: 1px solid var(--border);
+            font-weight: 500;
+            font-size: 12px;
+            color: var(--muted-foreground);
+            position: sticky;
+            top: 0;
+        }
+
+        .d4-table td {
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .d4-table tr:hover td {
+            background: var(--muted);
+        }
+
+        .d4-table-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 11px;
+            font-weight: 600;
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+
+        .d4-table-name {
+            font-weight: 500;
+        }
+
+        .d4-table-link {
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        .d4-table-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            background: var(--muted);
+            border-radius: 100px;
+            font-size: 11px;
+            margin-right: 4px;
+        }
+
+        .d4-table-date {
+            color: var(--muted-foreground);
+            font-size: 12px;
+        }
+
+        /* ==================== DIRECTION 5: Card Grid ==================== */
+        .d5-layout {
+            height: 540px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .d5-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .d5-tabs {
+            display: flex;
+            gap: 4px;
+        }
+
+        .d5-tab {
+            padding: 8px 16px;
+            background: transparent;
+            border: none;
+            font-size: 14px;
+            color: var(--muted-foreground);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+        }
+
+        .d5-tab.active {
+            color: var(--foreground);
+            border-bottom-color: var(--primary);
+        }
+
+        .d5-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .d5-content {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .d5-section {
+            margin-bottom: 32px;
+        }
+
+        .d5-section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .d5-section-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--muted-foreground);
+            text-transform: uppercase;
+        }
+
+        .d5-section-link {
+            font-size: 13px;
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        .d5-card-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+        }
+
+        .d5-card {
+            background: var(--muted);
+            border-radius: 12px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .d5-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+        }
+
+        .d5-card-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .d5-card-avatar {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 18px;
+        }
+
+        .d5-card-badge {
+            padding: 4px 8px;
+            background: var(--accent-muted);
+            color: var(--accent);
+            border-radius: 100px;
+            font-size: 11px;
+            height: fit-content;
+        }
+
+        .d5-card-name {
+            font-weight: 600;
+            font-size: 15px;
+            margin-bottom: 4px;
+        }
+
+        .d5-card-role {
+            font-size: 13px;
+            color: var(--muted-foreground);
+            margin-bottom: 16px;
+        }
+
+        .d5-card-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--muted-foreground);
+        }
+
+        /* ==================== DIRECTION 6: Timeline ==================== */
+        .d6-layout {
+            height: 540px;
+            display: grid;
+            grid-template-columns: 320px 1fr;
+        }
+
+        .d6-profile {
+            border-right: 1px solid var(--border);
+            padding: 24px;
+            background: var(--muted);
+        }
+
+        .d6-profile-header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .d6-profile-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 28px;
+            margin: 0 auto 16px;
+        }
+
+        .d6-profile-name {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .d6-profile-role {
+            font-size: 14px;
+            color: var(--muted-foreground);
+        }
+
+        .d6-profile-section {
+            margin-bottom: 20px;
+        }
+
+        .d6-profile-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted-foreground);
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .d6-profile-value {
+            font-size: 14px;
+        }
+
+        .d6-profile-link {
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        .d6-profile-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .d6-profile-tag {
+            padding: 4px 10px;
+            background: var(--background);
+            border-radius: 100px;
+            font-size: 12px;
+        }
+
+        .d6-timeline-area {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .d6-timeline-header {
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            gap: 24px;
+        }
+
+        .d6-timeline-tab {
+            font-size: 14px;
+            color: var(--muted-foreground);
+            cursor: pointer;
+            padding-bottom: 4px;
+            border-bottom: 2px solid transparent;
+        }
+
+        .d6-timeline-tab.active {
+            color: var(--foreground);
+            border-bottom-color: var(--primary);
+        }
+
+        .d6-timeline-content {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .d6-timeline-item {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .d6-timeline-marker {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .d6-timeline-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--primary);
+        }
+
+        .d6-timeline-line {
+            width: 2px;
+            flex: 1;
+            background: var(--border);
+            margin-top: 8px;
+        }
+
+        .d6-timeline-card {
+            flex: 1;
+            background: var(--muted);
+            border-radius: 8px;
+            padding: 16px;
+        }
+
+        .d6-timeline-date {
+            font-size: 12px;
+            color: var(--muted-foreground);
+            margin-bottom: 8px;
+        }
+
+        .d6-timeline-title {
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+
+        .d6-timeline-desc {
+            font-size: 13px;
+            color: var(--muted-foreground);
+        }
+
+        /* Comparison section */
+        .comparison-section {
+            padding: 48px 24px;
+            background: var(--muted);
+            border-top: 1px solid var(--border);
+        }
+
+        .comparison-title {
+            text-align: center;
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .comparison-subtitle {
+            text-align: center;
+            color: var(--muted-foreground);
+            margin-bottom: 32px;
+        }
+
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .comparison-card {
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+        }
+
+        .comparison-card h3 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .comparison-card ul {
+            list-style: none;
+        }
+
+        .comparison-card li {
+            padding: 8px 0;
+            font-size: 14px;
+            color: var(--muted-foreground);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .comparison-card li:last-child {
+            border-bottom: none;
+        }
+
+        .comparison-card li::before {
+            content: "✓ ";
+            color: var(--success);
+        }
+
+        /* SVG Icons */
+        .icon {
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+        }
+
+        .icon-lg {
+            width: 20px;
+            height: 20px;
+        }
+    </style>
+</head>
+<body>
+    <nav class="nav">
+        <h1>PersonalFlow Design Directions</h1>
+        <div class="nav-controls">
+            <div class="direction-tabs">
+                <button class="direction-tab active" data-direction="1">1. Classic</button>
+                <button class="direction-tab" data-direction="2">2. Search-First</button>
+                <button class="direction-tab" data-direction="3">3. Graph-First</button>
+                <button class="direction-tab" data-direction="4">4. Dense Table</button>
+                <button class="direction-tab" data-direction="5">5. Card Grid</button>
+                <button class="direction-tab" data-direction="6">6. Timeline</button>
+            </div>
+            <button class="theme-toggle" onclick="toggleTheme()">Toggle Dark Mode</button>
+        </div>
+    </nav>
+
+    <main class="main">
+        <!-- Direction 1: Classic Sidebar -->
+        <section class="direction active" data-direction="1">
+            <div class="direction-header">
+                <h2>Direction 1: Classic Sidebar</h2>
+                <p>Traditional desktop app layout with persistent sidebar navigation. Familiar pattern from Finder, Mail, and enterprise apps. Prioritizes navigation clarity and browsability.</p>
+                <div class="direction-tags">
+                    <span class="tag">Familiar Pattern</span>
+                    <span class="tag">Browse-First</span>
+                    <span class="tag">Enterprise Feel</span>
+                    <span class="tag">Relationship Manager Persona</span>
+                </div>
+            </div>
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="d1-layout">
+                        <aside class="d1-sidebar">
+                            <div class="d1-search">
+                                <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                <input type="text" placeholder="Search contacts...">
+                            </div>
+                            <div class="d1-nav-section">
+                                <div class="d1-nav-title">Views</div>
+                                <div class="d1-nav-item active">
+                                    <svg class="icon d1-nav-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                    All Contacts
+                                </div>
+                                <div class="d1-nav-item">
+                                    <svg class="icon d1-nav-icon" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>
+                                    Companies
+                                </div>
+                                <div class="d1-nav-item">
+                                    <svg class="icon d1-nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                                    Network Graph
+                                </div>
+                            </div>
+                            <div class="d1-nav-section">
+                                <div class="d1-nav-title">Smart Lists</div>
+                                <div class="d1-nav-item">
+                                    <svg class="icon d1-nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+                                    Recent
+                                </div>
+                                <div class="d1-nav-item">
+                                    <svg class="icon d1-nav-icon" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22,4 12,14.01 9,11.01"/></svg>
+                                    Suggestions
+                                </div>
+                            </div>
+                        </aside>
+                        <div class="d1-content">
+                            <div class="d1-content-header">
+                                <h2 class="d1-content-title">All Contacts</h2>
+                                <button class="d1-btn">+ Add Contact</button>
+                            </div>
+                            <div class="d1-contact-list">
+                                <div class="d1-contact-card">
+                                    <div class="d1-avatar">SJ</div>
+                                    <div class="d1-contact-info">
+                                        <div class="d1-contact-name">Sarah Johnson</div>
+                                        <div class="d1-contact-company">VP Engineering at Acme Corp</div>
+                                    </div>
+                                    <div class="d1-contact-meta">
+                                        <div class="d1-contact-date">2 days ago</div>
+                                        <div class="d1-contact-badge">3 connections</div>
+                                    </div>
+                                </div>
+                                <div class="d1-contact-card">
+                                    <div class="d1-avatar">MK</div>
+                                    <div class="d1-contact-info">
+                                        <div class="d1-contact-name">Michael Kim</div>
+                                        <div class="d1-contact-company">Founder at TechStart</div>
+                                    </div>
+                                    <div class="d1-contact-meta">
+                                        <div class="d1-contact-date">1 week ago</div>
+                                    </div>
+                                </div>
+                                <div class="d1-contact-card">
+                                    <div class="d1-avatar">EP</div>
+                                    <div class="d1-contact-info">
+                                        <div class="d1-contact-name">Emma Peterson</div>
+                                        <div class="d1-contact-company">Product Manager at CloudCo</div>
+                                    </div>
+                                    <div class="d1-contact-meta">
+                                        <div class="d1-contact-date">2 weeks ago</div>
+                                        <div class="d1-contact-badge">2 connections</div>
+                                    </div>
+                                </div>
+                                <div class="d1-contact-card">
+                                    <div class="d1-avatar">DL</div>
+                                    <div class="d1-contact-info">
+                                        <div class="d1-contact-name">David Lee</div>
+                                        <div class="d1-contact-company">CTO at DataFlow</div>
+                                    </div>
+                                    <div class="d1-contact-meta">
+                                        <div class="d1-contact-date">3 weeks ago</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Direction 2: Search-First -->
+        <section class="direction" data-direction="2">
+            <div class="direction-header">
+                <h2>Direction 2: Search-First</h2>
+                <p>Cmd+K as the primary entry point. Search is prominent and always accessible. Results appear as rich cards. Optimized for "I know who I'm looking for" workflows.</p>
+                <div class="direction-tags">
+                    <span class="tag">Keyboard-First</span>
+                    <span class="tag">Power Users</span>
+                    <span class="tag">Fast Retrieval</span>
+                    <span class="tag">Enterprise Professional Persona</span>
+                </div>
+            </div>
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="d2-layout">
+                        <header class="d2-header">
+                            <div class="d2-search-container">
+                                <div class="d2-search">
+                                    <svg class="icon icon-lg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                    <input type="text" placeholder="Search contacts, companies, or run commands..." value="sarah">
+                                    <span class="d2-search-hint"><span class="d2-kbd">⌘</span> <span class="d2-kbd">K</span></span>
+                                </div>
+                            </div>
+                        </header>
+                        <div class="d2-content">
+                            <div class="d2-results">
+                                <div class="d2-results-header">
+                                    <span class="d2-results-title">3 results for "sarah"</span>
+                                </div>
+                                <div class="d2-results-grid">
+                                    <div class="d2-result-card selected">
+                                        <div class="d2-result-header">
+                                            <div class="d2-result-avatar">SJ</div>
+                                            <div>
+                                                <div class="d2-result-name">Sarah Johnson</div>
+                                                <div class="d2-result-role">VP Engineering at Acme Corp</div>
+                                            </div>
+                                        </div>
+                                        <div class="d2-result-stats">
+                                            <span>Last: 2 days ago</span>
+                                            <span>3 connections</span>
+                                        </div>
+                                    </div>
+                                    <div class="d2-result-card">
+                                        <div class="d2-result-header">
+                                            <div class="d2-result-avatar">SM</div>
+                                            <div>
+                                                <div class="d2-result-name">Sarah Martinez</div>
+                                                <div class="d2-result-role">Designer at CreativeCo</div>
+                                            </div>
+                                        </div>
+                                        <div class="d2-result-stats">
+                                            <span>Last: 1 month ago</span>
+                                            <span>1 connection</span>
+                                        </div>
+                                    </div>
+                                    <div class="d2-result-card">
+                                        <div class="d2-result-header">
+                                            <div class="d2-result-avatar">SC</div>
+                                            <div>
+                                                <div class="d2-result-name">Sarah Chen</div>
+                                                <div class="d2-result-role">Investor at VentureX</div>
+                                            </div>
+                                        </div>
+                                        <div class="d2-result-stats">
+                                            <span>Last: 3 months ago</span>
+                                            <span>5 connections</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <aside class="d2-panel">
+                                <div class="d2-panel-header">
+                                    <div class="d2-panel-avatar">SJ</div>
+                                    <div>
+                                        <div class="d2-panel-name">Sarah Johnson</div>
+                                        <div class="d2-result-role">VP Engineering</div>
+                                    </div>
+                                </div>
+                                <div class="d2-panel-section">
+                                    <div class="d2-panel-label">Company</div>
+                                    <div class="d2-panel-value">Acme Corp</div>
+                                </div>
+                                <div class="d2-panel-section">
+                                    <div class="d2-panel-label">Email</div>
+                                    <div class="d2-panel-value">sarah@acme.com</div>
+                                </div>
+                                <div class="d2-panel-section">
+                                    <div class="d2-panel-label">Mutual Connections</div>
+                                    <div class="d2-connections">
+                                        <div class="d2-connection">MK</div>
+                                        <div class="d2-connection">EP</div>
+                                        <div class="d2-connection">DL</div>
+                                    </div>
+                                </div>
+                                <div class="d2-panel-section">
+                                    <div class="d2-panel-label">Last Interaction</div>
+                                    <div class="d2-panel-value">Email thread - "Q4 Planning"<br><span style="color: var(--muted-foreground); font-size: 12px;">2 days ago</span></div>
+                                </div>
+                            </aside>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Direction 3: Graph-First -->
+        <section class="direction" data-direction="3">
+            <div class="direction-header">
+                <h2>Direction 3: Graph-First</h2>
+                <p>Network visualization as the primary view. Contacts and companies shown as connected nodes. Optimized for discovering relationships and exploring your network visually.</p>
+                <div class="direction-tags">
+                    <span class="tag">Visual Discovery</span>
+                    <span class="tag">Relationship Focus</span>
+                    <span class="tag">Exploratory</span>
+                    <span class="tag">Networker Persona</span>
+                </div>
+            </div>
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="d3-layout">
+                        <aside class="d3-sidebar">
+                            <div class="d3-sidebar-header">
+                                <div class="d3-sidebar-title">Network Explorer</div>
+                                <div class="d3-filter-tabs">
+                                    <button class="d3-filter-tab active">All</button>
+                                    <button class="d3-filter-tab">People</button>
+                                    <button class="d3-filter-tab">Companies</button>
+                                </div>
+                            </div>
+                            <div class="d3-contact-list">
+                                <div class="d3-contact-item selected">
+                                    <div class="d3-contact-avatar">SJ</div>
+                                    <div>
+                                        <div class="d3-contact-name">Sarah Johnson</div>
+                                        <div class="d3-contact-type">3 connections</div>
+                                    </div>
+                                </div>
+                                <div class="d3-contact-item">
+                                    <div class="d3-contact-avatar company">AC</div>
+                                    <div>
+                                        <div class="d3-contact-name">Acme Corp</div>
+                                        <div class="d3-contact-type">4 contacts</div>
+                                    </div>
+                                </div>
+                                <div class="d3-contact-item">
+                                    <div class="d3-contact-avatar">MK</div>
+                                    <div>
+                                        <div class="d3-contact-name">Michael Kim</div>
+                                        <div class="d3-contact-type">2 connections</div>
+                                    </div>
+                                </div>
+                                <div class="d3-contact-item">
+                                    <div class="d3-contact-avatar company">TS</div>
+                                    <div>
+                                        <div class="d3-contact-name">TechStart</div>
+                                        <div class="d3-contact-type">1 contact</div>
+                                    </div>
+                                </div>
+                                <div class="d3-contact-item">
+                                    <div class="d3-contact-avatar">EP</div>
+                                    <div>
+                                        <div class="d3-contact-name">Emma Peterson</div>
+                                        <div class="d3-contact-type">2 connections</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </aside>
+                        <div class="d3-graph-area">
+                            <div class="d3-graph-controls">
+                                <button class="d3-graph-btn">+</button>
+                                <button class="d3-graph-btn">-</button>
+                                <button class="d3-graph-btn">⟲</button>
+                            </div>
+                            <div class="d3-graph-canvas" style="position: relative;">
+                                <!-- Edges (simplified) -->
+                                <svg style="position: absolute; width: 100%; height: 100%; pointer-events: none;">
+                                    <line x1="50%" y1="45%" x2="30%" y2="25%" stroke="var(--border)" stroke-width="2"/>
+                                    <line x1="50%" y1="45%" x2="70%" y2="25%" stroke="var(--border)" stroke-width="2"/>
+                                    <line x1="50%" y1="45%" x2="35%" y2="70%" stroke="var(--border)" stroke-width="2"/>
+                                    <line x1="50%" y1="45%" x2="65%" y2="70%" stroke="var(--border)" stroke-width="2"/>
+                                    <line x1="30%" y1="25%" x2="35%" y2="70%" stroke="var(--border)" stroke-width="1" stroke-dasharray="4"/>
+                                </svg>
+                                <!-- Nodes -->
+                                <div class="d3-node" style="left: calc(50% - 28px); top: calc(45% - 40px);">
+                                    <div class="d3-node-circle selected">SJ</div>
+                                    <div class="d3-node-label">Sarah Johnson</div>
+                                </div>
+                                <div class="d3-node" style="left: calc(30% - 28px); top: calc(25% - 40px);">
+                                    <div class="d3-node-circle company">AC</div>
+                                    <div class="d3-node-label">Acme Corp</div>
+                                </div>
+                                <div class="d3-node" style="left: calc(70% - 28px); top: calc(25% - 40px);">
+                                    <div class="d3-node-circle">MK</div>
+                                    <div class="d3-node-label">Michael Kim</div>
+                                </div>
+                                <div class="d3-node" style="left: calc(35% - 28px); top: calc(70% - 40px);">
+                                    <div class="d3-node-circle">EP</div>
+                                    <div class="d3-node-label">Emma Peterson</div>
+                                </div>
+                                <div class="d3-node" style="left: calc(65% - 28px); top: calc(70% - 40px);">
+                                    <div class="d3-node-circle company">CC</div>
+                                    <div class="d3-node-label">CloudCo</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Direction 4: Dense Table -->
+        <section class="direction" data-direction="4">
+            <div class="direction-header">
+                <h2>Direction 4: Dense Table</h2>
+                <p>Spreadsheet-inspired dense data view. Maximum information density with sortable columns. Optimized for users who want to see many contacts at once and bulk operations.</p>
+                <div class="direction-tags">
+                    <span class="tag">High Density</span>
+                    <span class="tag">Bulk Operations</span>
+                    <span class="tag">Spreadsheet Users</span>
+                    <span class="tag">Attio-Inspired</span>
+                </div>
+            </div>
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="d4-layout">
+                        <div class="d4-toolbar">
+                            <div class="d4-toolbar-left">
+                                <div class="d4-view-toggle">
+                                    <button class="d4-view-btn active">Table</button>
+                                    <button class="d4-view-btn">Cards</button>
+                                    <button class="d4-view-btn">Graph</button>
+                                </div>
+                                <div class="d4-search">
+                                    <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                    <input type="text" placeholder="Filter contacts...">
+                                </div>
+                            </div>
+                            <div class="d4-toolbar-right">
+                                <button class="d4-btn">Filter</button>
+                                <button class="d4-btn">Sort</button>
+                                <button class="d4-btn">Export</button>
+                                <button class="d4-btn primary">+ Add</button>
+                            </div>
+                        </div>
+                        <div class="d4-table-container">
+                            <table class="d4-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 40px;"><input type="checkbox"></th>
+                                        <th>Name</th>
+                                        <th>Company</th>
+                                        <th>Role</th>
+                                        <th>Email</th>
+                                        <th>Tags</th>
+                                        <th>Last Contact</th>
+                                        <th>Connections</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><input type="checkbox"></td>
+                                        <td><span class="d4-table-avatar">SJ</span><span class="d4-table-name">Sarah Johnson</span></td>
+                                        <td><a href="#" class="d4-table-link">Acme Corp</a></td>
+                                        <td>VP Engineering</td>
+                                        <td>sarah@acme.com</td>
+                                        <td><span class="d4-table-tag">Engineering</span><span class="d4-table-tag">Leadership</span></td>
+                                        <td class="d4-table-date">2 days ago</td>
+                                        <td>3</td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox"></td>
+                                        <td><span class="d4-table-avatar">MK</span><span class="d4-table-name">Michael Kim</span></td>
+                                        <td><a href="#" class="d4-table-link">TechStart</a></td>
+                                        <td>Founder</td>
+                                        <td>michael@techstart.io</td>
+                                        <td><span class="d4-table-tag">Founder</span><span class="d4-table-tag">Investor</span></td>
+                                        <td class="d4-table-date">1 week ago</td>
+                                        <td>2</td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox"></td>
+                                        <td><span class="d4-table-avatar">EP</span><span class="d4-table-name">Emma Peterson</span></td>
+                                        <td><a href="#" class="d4-table-link">CloudCo</a></td>
+                                        <td>Product Manager</td>
+                                        <td>emma@cloudco.com</td>
+                                        <td><span class="d4-table-tag">Product</span></td>
+                                        <td class="d4-table-date">2 weeks ago</td>
+                                        <td>2</td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox"></td>
+                                        <td><span class="d4-table-avatar">DL</span><span class="d4-table-name">David Lee</span></td>
+                                        <td><a href="#" class="d4-table-link">DataFlow</a></td>
+                                        <td>CTO</td>
+                                        <td>david@dataflow.ai</td>
+                                        <td><span class="d4-table-tag">Engineering</span><span class="d4-table-tag">Leadership</span></td>
+                                        <td class="d4-table-date">3 weeks ago</td>
+                                        <td>1</td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox"></td>
+                                        <td><span class="d4-table-avatar">JW</span><span class="d4-table-name">Jennifer Wong</span></td>
+                                        <td><a href="#" class="d4-table-link">Acme Corp</a></td>
+                                        <td>Senior Engineer</td>
+                                        <td>jwong@acme.com</td>
+                                        <td><span class="d4-table-tag">Engineering</span></td>
+                                        <td class="d4-table-date">1 month ago</td>
+                                        <td>2</td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox"></td>
+                                        <td><span class="d4-table-avatar">RC</span><span class="d4-table-name">Robert Chen</span></td>
+                                        <td><a href="#" class="d4-table-link">VentureX</a></td>
+                                        <td>Partner</td>
+                                        <td>robert@venturex.vc</td>
+                                        <td><span class="d4-table-tag">Investor</span></td>
+                                        <td class="d4-table-date">2 months ago</td>
+                                        <td>4</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Direction 5: Card Grid -->
+        <section class="direction" data-direction="5">
+            <div class="direction-header">
+                <h2>Direction 5: Card Grid</h2>
+                <p>Visual, card-based layout with large touch targets. Each contact is a rich card with key information visible. Optimized for scanning and visual recognition.</p>
+                <div class="direction-tags">
+                    <span class="tag">Visual Scanning</span>
+                    <span class="tag">Touch-Friendly</span>
+                    <span class="tag">Consumer Feel</span>
+                    <span class="tag">Solo Professional Persona</span>
+                </div>
+            </div>
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="d5-layout">
+                        <header class="d5-header">
+                            <div class="d5-tabs">
+                                <button class="d5-tab active">All Contacts</button>
+                                <button class="d5-tab">Companies</button>
+                                <button class="d5-tab">Recent</button>
+                                <button class="d5-tab">Suggestions</button>
+                            </div>
+                            <div class="d5-actions">
+                                <button class="d4-btn">
+                                    <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                </button>
+                                <button class="d4-btn primary">+ Add Contact</button>
+                            </div>
+                        </header>
+                        <div class="d5-content">
+                            <div class="d5-section">
+                                <div class="d5-section-header">
+                                    <span class="d5-section-title">Recent Activity</span>
+                                    <a href="#" class="d5-section-link">View all →</a>
+                                </div>
+                                <div class="d5-card-grid">
+                                    <div class="d5-card">
+                                        <div class="d5-card-header">
+                                            <div class="d5-card-avatar">SJ</div>
+                                            <span class="d5-card-badge">3 connections</span>
+                                        </div>
+                                        <div class="d5-card-name">Sarah Johnson</div>
+                                        <div class="d5-card-role">VP Engineering at Acme Corp</div>
+                                        <div class="d5-card-stats">
+                                            <span>Last: 2 days ago</span>
+                                        </div>
+                                    </div>
+                                    <div class="d5-card">
+                                        <div class="d5-card-header">
+                                            <div class="d5-card-avatar">MK</div>
+                                        </div>
+                                        <div class="d5-card-name">Michael Kim</div>
+                                        <div class="d5-card-role">Founder at TechStart</div>
+                                        <div class="d5-card-stats">
+                                            <span>Last: 1 week ago</span>
+                                        </div>
+                                    </div>
+                                    <div class="d5-card">
+                                        <div class="d5-card-header">
+                                            <div class="d5-card-avatar">EP</div>
+                                            <span class="d5-card-badge">2 connections</span>
+                                        </div>
+                                        <div class="d5-card-name">Emma Peterson</div>
+                                        <div class="d5-card-role">Product Manager at CloudCo</div>
+                                        <div class="d5-card-stats">
+                                            <span>Last: 2 weeks ago</span>
+                                        </div>
+                                    </div>
+                                    <div class="d5-card">
+                                        <div class="d5-card-header">
+                                            <div class="d5-card-avatar">DL</div>
+                                        </div>
+                                        <div class="d5-card-name">David Lee</div>
+                                        <div class="d5-card-role">CTO at DataFlow</div>
+                                        <div class="d5-card-stats">
+                                            <span>Last: 3 weeks ago</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d5-section">
+                                <div class="d5-section-header">
+                                    <span class="d5-section-title">Suggested Contacts</span>
+                                    <a href="#" class="d5-section-link">Review all →</a>
+                                </div>
+                                <div class="d5-card-grid">
+                                    <div class="d5-card" style="border: 2px dashed var(--border);">
+                                        <div class="d5-card-header">
+                                            <div class="d5-card-avatar" style="background: var(--muted-foreground);">JW</div>
+                                        </div>
+                                        <div class="d5-card-name">Jennifer Wong</div>
+                                        <div class="d5-card-role">Found in email</div>
+                                        <div class="d5-card-stats">
+                                            <span style="color: var(--primary);">+ Add to contacts</span>
+                                        </div>
+                                    </div>
+                                    <div class="d5-card" style="border: 2px dashed var(--border);">
+                                        <div class="d5-card-header">
+                                            <div class="d5-card-avatar" style="background: var(--muted-foreground);">RC</div>
+                                        </div>
+                                        <div class="d5-card-name">Robert Chen</div>
+                                        <div class="d5-card-role">Found in calendar</div>
+                                        <div class="d5-card-stats">
+                                            <span style="color: var(--primary);">+ Add to contacts</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Direction 6: Timeline -->
+        <section class="direction" data-direction="6">
+            <div class="direction-header">
+                <h2>Direction 6: Timeline-Focused</h2>
+                <p>Day.ai-inspired interaction timeline as primary view. Relationship history front and center. Optimized for understanding "when did I last talk to them?" and career progression.</p>
+                <div class="direction-tags">
+                    <span class="tag">Day.ai Inspired</span>
+                    <span class="tag">Temporal Focus</span>
+                    <span class="tag">Relationship History</span>
+                    <span class="tag">Privacy-Conscious Persona</span>
+                </div>
+            </div>
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="d6-layout">
+                        <aside class="d6-profile">
+                            <div class="d6-profile-header">
+                                <div class="d6-profile-avatar">SJ</div>
+                                <div class="d6-profile-name">Sarah Johnson</div>
+                                <div class="d6-profile-role">VP Engineering at Acme Corp</div>
+                            </div>
+                            <div class="d6-profile-section">
+                                <div class="d6-profile-label">Email</div>
+                                <div class="d6-profile-value"><a href="#" class="d6-profile-link">sarah@acme.com</a></div>
+                            </div>
+                            <div class="d6-profile-section">
+                                <div class="d6-profile-label">Phone</div>
+                                <div class="d6-profile-value">+1 (555) 123-4567</div>
+                            </div>
+                            <div class="d6-profile-section">
+                                <div class="d6-profile-label">Company</div>
+                                <div class="d6-profile-value"><a href="#" class="d6-profile-link">Acme Corp</a></div>
+                            </div>
+                            <div class="d6-profile-section">
+                                <div class="d6-profile-label">Connections</div>
+                                <div class="d6-profile-tags">
+                                    <span class="d6-profile-tag">Michael Kim</span>
+                                    <span class="d6-profile-tag">Emma Peterson</span>
+                                    <span class="d6-profile-tag">+1 more</span>
+                                </div>
+                            </div>
+                            <div class="d6-profile-section">
+                                <div class="d6-profile-label">Data Source</div>
+                                <div class="d6-profile-value" style="font-size: 12px; color: var(--muted-foreground);">
+                                    ✓ Processed locally<br>
+                                    Last updated: Today
+                                </div>
+                            </div>
+                        </aside>
+                        <div class="d6-timeline-area">
+                            <div class="d6-timeline-header">
+                                <span class="d6-timeline-tab active">Timeline</span>
+                                <span class="d6-timeline-tab">Career History</span>
+                                <span class="d6-timeline-tab">Notes</span>
+                            </div>
+                            <div class="d6-timeline-content">
+                                <div class="d6-timeline-item">
+                                    <div class="d6-timeline-marker">
+                                        <div class="d6-timeline-dot"></div>
+                                        <div class="d6-timeline-line"></div>
+                                    </div>
+                                    <div class="d6-timeline-card">
+                                        <div class="d6-timeline-date">2 days ago</div>
+                                        <div class="d6-timeline-title">Email: "Q4 Planning Discussion"</div>
+                                        <div class="d6-timeline-desc">Discussed roadmap priorities for next quarter. Follow-up scheduled for next week.</div>
+                                    </div>
+                                </div>
+                                <div class="d6-timeline-item">
+                                    <div class="d6-timeline-marker">
+                                        <div class="d6-timeline-dot" style="background: var(--graph-company);"></div>
+                                        <div class="d6-timeline-line"></div>
+                                    </div>
+                                    <div class="d6-timeline-card">
+                                        <div class="d6-timeline-date">2 weeks ago</div>
+                                        <div class="d6-timeline-title">Meeting: Product Review</div>
+                                        <div class="d6-timeline-desc">Attended product review meeting with engineering team.</div>
+                                    </div>
+                                </div>
+                                <div class="d6-timeline-item">
+                                    <div class="d6-timeline-marker">
+                                        <div class="d6-timeline-dot" style="background: var(--accent);"></div>
+                                        <div class="d6-timeline-line"></div>
+                                    </div>
+                                    <div class="d6-timeline-card" style="background: var(--accent-muted);">
+                                        <div class="d6-timeline-date">3 months ago</div>
+                                        <div class="d6-timeline-title">🎉 Career Change Detected</div>
+                                        <div class="d6-timeline-desc">Promoted to VP Engineering at Acme Corp (previously Senior Director).</div>
+                                    </div>
+                                </div>
+                                <div class="d6-timeline-item">
+                                    <div class="d6-timeline-marker">
+                                        <div class="d6-timeline-dot"></div>
+                                    </div>
+                                    <div class="d6-timeline-card">
+                                        <div class="d6-timeline-date">6 months ago</div>
+                                        <div class="d6-timeline-title">Email: "Conference Follow-up"</div>
+                                        <div class="d6-timeline-desc">Connected at TechConf 2025. Discussed potential collaboration.</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Comparison Section -->
+        <section class="comparison-section">
+            <h2 class="comparison-title">Design Direction Comparison</h2>
+            <p class="comparison-subtitle">Key differentiators to help you choose</p>
+            <div class="comparison-grid">
+                <div class="comparison-card">
+                    <h3>Best for Browsing</h3>
+                    <ul>
+                        <li>Direction 1: Classic Sidebar</li>
+                        <li>Direction 5: Card Grid</li>
+                    </ul>
+                </div>
+                <div class="comparison-card">
+                    <h3>Best for Fast Retrieval</h3>
+                    <ul>
+                        <li>Direction 2: Search-First</li>
+                        <li>Direction 4: Dense Table</li>
+                    </ul>
+                </div>
+                <div class="comparison-card">
+                    <h3>Best for Discovery</h3>
+                    <ul>
+                        <li>Direction 3: Graph-First</li>
+                        <li>Direction 6: Timeline</li>
+                    </ul>
+                </div>
+                <div class="comparison-card">
+                    <h3>Highest Information Density</h3>
+                    <ul>
+                        <li>Direction 4: Dense Table</li>
+                        <li>Direction 2: Search-First</li>
+                    </ul>
+                </div>
+                <div class="comparison-card">
+                    <h3>Most Approachable</h3>
+                    <ul>
+                        <li>Direction 5: Card Grid</li>
+                        <li>Direction 1: Classic Sidebar</li>
+                    </ul>
+                </div>
+                <div class="comparison-card">
+                    <h3>Unique Differentiator</h3>
+                    <ul>
+                        <li>Direction 3: Graph visualization</li>
+                        <li>Direction 6: Relationship timeline</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // Tab switching
+        document.querySelectorAll('.direction-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                const direction = tab.dataset.direction;
+
+                // Update tabs
+                document.querySelectorAll('.direction-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+
+                // Update sections
+                document.querySelectorAll('.direction').forEach(d => d.classList.remove('active'));
+                document.querySelector(`.direction[data-direction="${direction}"]`).classList.add('active');
+            });
+        });
+
+        // Theme toggle
+        function toggleTheme() {
+            document.body.classList.toggle('dark');
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,1408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PersonalFlow - Hybrid Design Direction</title>
+    <style>
+        :root {
+            --primary: hsl(222, 47%, 50%);
+            --primary-hover: hsl(222, 47%, 45%);
+            --primary-muted: hsl(222, 30%, 95%);
+            --background: hsl(0, 0%, 100%);
+            --foreground: hsl(220, 15%, 10%);
+            --muted: hsl(220, 10%, 96%);
+            --muted-foreground: hsl(220, 10%, 45%);
+            --border: hsl(220, 10%, 90%);
+            --ring: hsl(222, 47%, 50%);
+            --success: hsl(142, 70%, 40%);
+            --success-muted: hsl(142, 50%, 95%);
+            --warning: hsl(38, 90%, 50%);
+            --error: hsl(0, 70%, 50%);
+            --accent: hsl(262, 50%, 55%);
+            --accent-muted: hsl(262, 30%, 95%);
+            --graph-contact: hsl(222, 47%, 55%);
+            --graph-company: hsl(142, 50%, 45%);
+            --graph-event: hsl(262, 50%, 55%);
+        }
+
+        .dark {
+            --primary: hsl(222, 47%, 60%);
+            --primary-hover: hsl(222, 47%, 65%);
+            --primary-muted: hsl(222, 30%, 15%);
+            --background: hsl(220, 15%, 8%);
+            --foreground: hsl(0, 0%, 95%);
+            --muted: hsl(220, 15%, 12%);
+            --muted-foreground: hsl(220, 10%, 55%);
+            --border: hsl(220, 15%, 18%);
+            --accent: hsl(262, 50%, 65%);
+            --accent-muted: hsl(262, 30%, 15%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--background);
+            color: var(--foreground);
+            line-height: 1.5;
+        }
+
+        /* Header */
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: var(--background);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 24px;
+            z-index: 100;
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .header-subtitle {
+            color: var(--muted-foreground);
+            font-size: 14px;
+            margin-top: 4px;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--muted);
+            color: var(--foreground);
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.15s ease;
+        }
+
+        .btn:hover {
+            background: var(--border);
+        }
+
+        .btn.primary {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        /* Main Layout */
+        .main {
+            padding-top: 80px;
+        }
+
+        .section {
+            padding: 48px 24px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .section:last-child {
+            border-bottom: none;
+        }
+
+        .section-header {
+            max-width: 800px;
+            margin: 0 auto 32px;
+            text-align: center;
+        }
+
+        .section-title {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .section-desc {
+            color: var(--muted-foreground);
+            font-size: 15px;
+            line-height: 1.6;
+        }
+
+        /* Flow Diagram */
+        .flow-diagram {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 24px;
+            margin: 48px auto;
+            max-width: 900px;
+        }
+
+        .flow-step {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .flow-icon {
+            width: 80px;
+            height: 80px;
+            border-radius: 16px;
+            background: var(--primary-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
+
+        .flow-icon svg {
+            width: 36px;
+            height: 36px;
+            stroke: var(--primary);
+            stroke-width: 2;
+            fill: none;
+        }
+
+        .flow-label {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .flow-sublabel {
+            font-size: 12px;
+            color: var(--muted-foreground);
+        }
+
+        .flow-arrow {
+            font-size: 24px;
+            color: var(--border);
+        }
+
+        /* Mockup Container */
+        .mockup-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 24px;
+            background: var(--muted);
+            border-radius: 16px;
+        }
+
+        .mockup {
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        }
+
+        .mockup-label {
+            background: var(--foreground);
+            color: var(--background);
+            padding: 8px 16px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* ==================== STATE 1: Command Palette (Search-First) ==================== */
+        .state1-bg {
+            height: 500px;
+            background: var(--muted);
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding-top: 80px;
+            position: relative;
+        }
+
+        .state1-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.3);
+        }
+
+        .command-palette {
+            width: 580px;
+            background: var(--background);
+            border-radius: 12px;
+            box-shadow: 0 16px 48px rgba(0,0,0,0.2);
+            overflow: hidden;
+            position: relative;
+            z-index: 10;
+        }
+
+        .command-input {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .command-input svg {
+            width: 20px;
+            height: 20px;
+            stroke: var(--muted-foreground);
+            stroke-width: 2;
+            fill: none;
+        }
+
+        .command-input input {
+            flex: 1;
+            border: none;
+            background: none;
+            font-size: 16px;
+            color: var(--foreground);
+            outline: none;
+        }
+
+        .command-input input::placeholder {
+            color: var(--muted-foreground);
+        }
+
+        .command-kbd {
+            padding: 4px 8px;
+            background: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-family: ui-monospace, monospace;
+            font-size: 11px;
+            color: var(--muted-foreground);
+        }
+
+        .command-results {
+            max-height: 320px;
+            overflow-y: auto;
+        }
+
+        .command-section {
+            padding: 8px;
+        }
+
+        .command-section-title {
+            padding: 8px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted-foreground);
+            text-transform: uppercase;
+        }
+
+        .command-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.1s ease;
+        }
+
+        .command-item:hover {
+            background: var(--muted);
+        }
+
+        .command-item.selected {
+            background: var(--primary-muted);
+        }
+
+        .command-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .command-avatar.company {
+            background: var(--graph-company);
+            border-radius: 8px;
+        }
+
+        .command-info {
+            flex: 1;
+        }
+
+        .command-name {
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .command-name mark {
+            background: var(--warning);
+            color: var(--foreground);
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+
+        .command-meta {
+            font-size: 12px;
+            color: var(--muted-foreground);
+        }
+
+        .command-badge {
+            padding: 4px 8px;
+            background: var(--accent-muted);
+            color: var(--accent);
+            border-radius: 100px;
+            font-size: 11px;
+        }
+
+        .command-shortcut {
+            display: flex;
+            gap: 4px;
+        }
+
+        /* ==================== STATE 2: Graph View ==================== */
+        .state2-layout {
+            display: grid;
+            grid-template-columns: 260px 1fr;
+            height: 500px;
+        }
+
+        .state2-sidebar {
+            background: var(--muted);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .state2-sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .state2-search {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        .state2-search svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--muted-foreground);
+            stroke-width: 2;
+            fill: none;
+        }
+
+        .state2-search input {
+            flex: 1;
+            border: none;
+            background: none;
+            font-size: 13px;
+            outline: none;
+        }
+
+        .state2-tabs {
+            display: flex;
+            padding: 8px 16px;
+            gap: 4px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .state2-tab {
+            padding: 6px 12px;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            background: none;
+            font-size: 12px;
+            color: var(--muted-foreground);
+            cursor: pointer;
+        }
+
+        .state2-tab.active {
+            background: var(--background);
+            border-color: var(--border);
+            color: var(--foreground);
+        }
+
+        .state2-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .state2-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.1s ease;
+        }
+
+        .state2-item:hover {
+            background: var(--background);
+        }
+
+        .state2-item.selected {
+            background: var(--primary-muted);
+        }
+
+        .state2-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--graph-contact);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .state2-avatar.company {
+            background: var(--graph-company);
+            border-radius: 6px;
+        }
+
+        .state2-name {
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .state2-type {
+            font-size: 11px;
+            color: var(--muted-foreground);
+        }
+
+        .state2-graph {
+            position: relative;
+            background: var(--background);
+        }
+
+        .state2-graph-header {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .state2-graph-title {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .state2-graph-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .state2-graph-btn {
+            width: 32px;
+            height: 32px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--background);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .state2-canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        .graph-node {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        .graph-node:hover {
+            transform: scale(1.1);
+        }
+
+        .graph-node-circle {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: var(--graph-contact);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 16px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+            transition: box-shadow 0.15s ease;
+        }
+
+        .graph-node-circle.company {
+            background: var(--graph-company);
+            border-radius: 10px;
+        }
+
+        .graph-node-circle.selected {
+            box-shadow: 0 0 0 3px var(--primary), 0 2px 8px rgba(0,0,0,0.12);
+        }
+
+        .graph-node-circle.center {
+            width: 64px;
+            height: 64px;
+            font-size: 20px;
+        }
+
+        .graph-node-label {
+            margin-top: 6px;
+            font-size: 11px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .graph-node-sublabel {
+            font-size: 10px;
+            color: var(--muted-foreground);
+        }
+
+        /* ==================== STATE 3: Contact Detail (Timeline) ==================== */
+        .state3-layout {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            height: 560px;
+        }
+
+        .state3-main {
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--border);
+        }
+
+        .state3-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .state3-back {
+            width: 32px;
+            height: 32px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .state3-back svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--foreground);
+            stroke-width: 2;
+            fill: none;
+        }
+
+        .state3-avatar {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 20px;
+        }
+
+        .state3-info {
+            flex: 1;
+        }
+
+        .state3-name {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .state3-role {
+            font-size: 14px;
+            color: var(--muted-foreground);
+        }
+
+        .state3-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .state3-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+            padding: 0 24px;
+        }
+
+        .state3-tab {
+            padding: 12px 16px;
+            border: none;
+            background: none;
+            font-size: 14px;
+            color: var(--muted-foreground);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+        }
+
+        .state3-tab.active {
+            color: var(--foreground);
+            border-bottom-color: var(--primary);
+        }
+
+        .state3-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+        }
+
+        .timeline-item {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .timeline-marker {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .timeline-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--primary);
+            flex-shrink: 0;
+        }
+
+        .timeline-dot.company {
+            background: var(--graph-company);
+        }
+
+        .timeline-dot.insight {
+            background: var(--accent);
+        }
+
+        .timeline-line {
+            width: 2px;
+            flex: 1;
+            background: var(--border);
+            margin-top: 8px;
+            min-height: 20px;
+        }
+
+        .timeline-card {
+            flex: 1;
+            background: var(--muted);
+            border-radius: 10px;
+            padding: 14px 16px;
+        }
+
+        .timeline-card.insight {
+            background: var(--accent-muted);
+        }
+
+        .timeline-date {
+            font-size: 11px;
+            color: var(--muted-foreground);
+            margin-bottom: 6px;
+        }
+
+        .timeline-title {
+            font-weight: 500;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .timeline-desc {
+            font-size: 13px;
+            color: var(--muted-foreground);
+        }
+
+        /* Right Panel - Contact Info */
+        .state3-panel {
+            background: var(--muted);
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .panel-section {
+            margin-bottom: 24px;
+        }
+
+        .panel-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted-foreground);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            margin-bottom: 8px;
+        }
+
+        .panel-value {
+            font-size: 14px;
+        }
+
+        .panel-value a {
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        .panel-value a:hover {
+            text-decoration: underline;
+        }
+
+        .panel-editable {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: var(--background);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.1s ease;
+        }
+
+        .panel-editable:hover {
+            background: var(--primary-muted);
+        }
+
+        .panel-editable svg {
+            width: 14px;
+            height: 14px;
+            stroke: var(--muted-foreground);
+            stroke-width: 2;
+            fill: none;
+            opacity: 0;
+            transition: opacity 0.1s ease;
+        }
+
+        .panel-editable:hover svg {
+            opacity: 1;
+        }
+
+        .panel-connections {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .panel-connection {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            background: var(--background);
+            border-radius: 100px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: background 0.1s ease;
+        }
+
+        .panel-connection:hover {
+            background: var(--primary-muted);
+        }
+
+        .panel-connection-avatar {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--graph-contact);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 9px;
+            font-weight: 600;
+        }
+
+        .panel-privacy {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px;
+            background: var(--success-muted);
+            border-radius: 8px;
+            font-size: 12px;
+            color: var(--success);
+        }
+
+        .panel-privacy svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--success);
+            stroke-width: 2;
+            fill: none;
+        }
+
+        /* Principles Section */
+        .principles {
+            background: var(--muted);
+        }
+
+        .principles-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        .principle-card {
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+        }
+
+        .principle-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 10px;
+            background: var(--primary-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 16px;
+        }
+
+        .principle-icon svg {
+            width: 24px;
+            height: 24px;
+            stroke: var(--primary);
+            stroke-width: 2;
+            fill: none;
+        }
+
+        .principle-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .principle-desc {
+            font-size: 14px;
+            color: var(--muted-foreground);
+            line-height: 1.5;
+        }
+
+        /* Icon helper */
+        .icon {
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div>
+                <h1>PersonalFlow — Hybrid Design Direction</h1>
+                <div class="header-subtitle">Search-First Entry + Graph Discovery + Timeline Detail</div>
+            </div>
+            <div class="header-controls">
+                <button class="btn" onclick="document.body.classList.toggle('dark')">Toggle Dark Mode</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <!-- Concept Overview -->
+        <section class="section">
+            <div class="section-header">
+                <h2 class="section-title">Three States, One Flow</h2>
+                <p class="section-desc">
+                    The hybrid approach combines the best of each direction: <strong>Cmd+K for fast retrieval</strong>,
+                    <strong>Graph for network discovery</strong>, and <strong>Timeline for deep contact context</strong>.
+                    Users flow naturally between states based on their intent.
+                </p>
+            </div>
+
+            <div class="flow-diagram">
+                <div class="flow-step">
+                    <div class="flow-icon">
+                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    </div>
+                    <div class="flow-label">Search</div>
+                    <div class="flow-sublabel">Cmd+K → Instant access</div>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <div class="flow-icon">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    </div>
+                    <div class="flow-label">Explore</div>
+                    <div class="flow-sublabel">Graph → Network discovery</div>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step">
+                    <div class="flow-icon">
+                        <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </div>
+                    <div class="flow-label">Deep Dive</div>
+                    <div class="flow-sublabel">Timeline → Full context</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- State 1: Command Palette -->
+        <section class="section">
+            <div class="section-header">
+                <h2 class="section-title">State 1: Command Palette</h2>
+                <p class="section-desc">
+                    Cmd+K opens from anywhere. Search contacts, companies, or run commands.
+                    Rich results show context at a glance — no need to open each result to identify the right person.
+                </p>
+            </div>
+
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="mockup-label">Command Palette Overlay</div>
+                    <div class="state1-bg">
+                        <div class="state1-overlay"></div>
+                        <div class="command-palette">
+                            <div class="command-input">
+                                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                <input type="text" placeholder="Search contacts, companies, or type a command..." value="sarah">
+                                <span class="command-kbd">esc</span>
+                            </div>
+                            <div class="command-results">
+                                <div class="command-section">
+                                    <div class="command-section-title">Contacts</div>
+                                    <div class="command-item selected">
+                                        <div class="command-avatar">SJ</div>
+                                        <div class="command-info">
+                                            <div class="command-name"><mark>Sarah</mark> Johnson</div>
+                                            <div class="command-meta">VP Engineering at Acme Corp · Last: 2 days ago</div>
+                                        </div>
+                                        <span class="command-badge">3 connections</span>
+                                    </div>
+                                    <div class="command-item">
+                                        <div class="command-avatar">SM</div>
+                                        <div class="command-info">
+                                            <div class="command-name"><mark>Sarah</mark> Martinez</div>
+                                            <div class="command-meta">Designer at CreativeCo · Last: 1 month ago</div>
+                                        </div>
+                                    </div>
+                                    <div class="command-item">
+                                        <div class="command-avatar">SC</div>
+                                        <div class="command-info">
+                                            <div class="command-name"><mark>Sarah</mark> Chen</div>
+                                            <div class="command-meta">Investor at VentureX · Last: 3 months ago</div>
+                                        </div>
+                                        <span class="command-badge">5 connections</span>
+                                    </div>
+                                </div>
+                                <div class="command-section">
+                                    <div class="command-section-title">Companies</div>
+                                    <div class="command-item">
+                                        <div class="command-avatar company">AC</div>
+                                        <div class="command-info">
+                                            <div class="command-name">Acme Corp</div>
+                                            <div class="command-meta">4 contacts · Technology</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- State 2: Graph View -->
+        <section class="section">
+            <div class="section-header">
+                <h2 class="section-title">State 2: Network Graph</h2>
+                <p class="section-desc">
+                    The default view when opening PersonalFlow. Explore your network visually — see how contacts and companies
+                    connect. Filter by entity type. Click any node to see its neighborhood. This is where "connection revelation" moments happen.
+                </p>
+            </div>
+
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="mockup-label">Main Window — Graph View</div>
+                    <div class="state2-layout">
+                        <aside class="state2-sidebar">
+                            <div class="state2-sidebar-header">
+                                <div class="state2-search">
+                                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                    <input type="text" placeholder="Filter...">
+                                </div>
+                            </div>
+                            <div class="state2-tabs">
+                                <button class="state2-tab active">All</button>
+                                <button class="state2-tab">People</button>
+                                <button class="state2-tab">Companies</button>
+                            </div>
+                            <div class="state2-list">
+                                <div class="state2-item selected">
+                                    <div class="state2-avatar">SJ</div>
+                                    <div>
+                                        <div class="state2-name">Sarah Johnson</div>
+                                        <div class="state2-type">3 connections</div>
+                                    </div>
+                                </div>
+                                <div class="state2-item">
+                                    <div class="state2-avatar company">AC</div>
+                                    <div>
+                                        <div class="state2-name">Acme Corp</div>
+                                        <div class="state2-type">4 contacts</div>
+                                    </div>
+                                </div>
+                                <div class="state2-item">
+                                    <div class="state2-avatar">MK</div>
+                                    <div>
+                                        <div class="state2-name">Michael Kim</div>
+                                        <div class="state2-type">2 connections</div>
+                                    </div>
+                                </div>
+                                <div class="state2-item">
+                                    <div class="state2-avatar">EP</div>
+                                    <div>
+                                        <div class="state2-name">Emma Peterson</div>
+                                        <div class="state2-type">2 connections</div>
+                                    </div>
+                                </div>
+                                <div class="state2-item">
+                                    <div class="state2-avatar company">CC</div>
+                                    <div>
+                                        <div class="state2-name">CloudCo</div>
+                                        <div class="state2-type">2 contacts</div>
+                                    </div>
+                                </div>
+                                <div class="state2-item">
+                                    <div class="state2-avatar">DL</div>
+                                    <div>
+                                        <div class="state2-name">David Lee</div>
+                                        <div class="state2-type">1 connection</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </aside>
+                        <div class="state2-graph">
+                            <div class="state2-graph-header">
+                                <div class="state2-graph-title">Your Network</div>
+                                <div class="state2-graph-controls">
+                                    <button class="state2-graph-btn">+</button>
+                                    <button class="state2-graph-btn">−</button>
+                                    <button class="state2-graph-btn">⟲</button>
+                                </div>
+                            </div>
+                            <div class="state2-canvas">
+                                <!-- SVG Edges -->
+                                <svg style="position: absolute; width: 100%; height: 100%; pointer-events: none;">
+                                    <!-- Sarah to Acme -->
+                                    <line x1="50%" y1="48%" x2="30%" y2="28%" stroke="var(--border)" stroke-width="2"/>
+                                    <!-- Sarah to Michael -->
+                                    <line x1="50%" y1="48%" x2="72%" y2="32%" stroke="var(--border)" stroke-width="2"/>
+                                    <!-- Sarah to Emma -->
+                                    <line x1="50%" y1="48%" x2="35%" y2="72%" stroke="var(--border)" stroke-width="2"/>
+                                    <!-- Emma to CloudCo -->
+                                    <line x1="35%" y1="72%" x2="60%" y2="78%" stroke="var(--border)" stroke-width="2"/>
+                                    <!-- Acme to Jennifer (implied) -->
+                                    <line x1="30%" y1="28%" x2="18%" y2="55%" stroke="var(--border)" stroke-width="1" stroke-dasharray="4"/>
+                                    <!-- Michael to TechStart -->
+                                    <line x1="72%" y1="32%" x2="82%" y2="55%" stroke="var(--border)" stroke-width="2"/>
+                                </svg>
+                                <!-- Nodes -->
+                                <div class="graph-node" style="left: calc(50% - 32px); top: calc(48% - 45px);">
+                                    <div class="graph-node-circle center selected">SJ</div>
+                                    <div class="graph-node-label">Sarah Johnson</div>
+                                    <div class="graph-node-sublabel">VP Engineering</div>
+                                </div>
+                                <div class="graph-node" style="left: calc(30% - 26px); top: calc(28% - 40px);">
+                                    <div class="graph-node-circle company">AC</div>
+                                    <div class="graph-node-label">Acme Corp</div>
+                                </div>
+                                <div class="graph-node" style="left: calc(72% - 26px); top: calc(32% - 40px);">
+                                    <div class="graph-node-circle">MK</div>
+                                    <div class="graph-node-label">Michael Kim</div>
+                                </div>
+                                <div class="graph-node" style="left: calc(35% - 26px); top: calc(72% - 40px);">
+                                    <div class="graph-node-circle">EP</div>
+                                    <div class="graph-node-label">Emma Peterson</div>
+                                </div>
+                                <div class="graph-node" style="left: calc(60% - 26px); top: calc(78% - 40px);">
+                                    <div class="graph-node-circle company">CC</div>
+                                    <div class="graph-node-label">CloudCo</div>
+                                </div>
+                                <div class="graph-node" style="left: calc(18% - 26px); top: calc(55% - 40px);">
+                                    <div class="graph-node-circle" style="opacity: 0.6;">JW</div>
+                                    <div class="graph-node-label" style="opacity: 0.6;">Jennifer Wong</div>
+                                </div>
+                                <div class="graph-node" style="left: calc(82% - 26px); top: calc(55% - 40px);">
+                                    <div class="graph-node-circle company" style="opacity: 0.8;">TS</div>
+                                    <div class="graph-node-label" style="opacity: 0.8;">TechStart</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- State 3: Contact Detail -->
+        <section class="section">
+            <div class="section-header">
+                <h2 class="section-title">State 3: Contact Detail with Timeline</h2>
+                <p class="section-desc">
+                    When you select a contact (from search or graph), you see their full relationship context.
+                    Timeline shows interaction history and career changes. Right panel shows editable fields with inline editing.
+                    This is where you understand the relationship deeply.
+                </p>
+            </div>
+
+            <div class="mockup-container">
+                <div class="mockup">
+                    <div class="mockup-label">Contact Detail View</div>
+                    <div class="state3-layout">
+                        <div class="state3-main">
+                            <div class="state3-header">
+                                <button class="state3-back">
+                                    <svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                                </button>
+                                <div class="state3-avatar">SJ</div>
+                                <div class="state3-info">
+                                    <div class="state3-name">Sarah Johnson</div>
+                                    <div class="state3-role">VP Engineering at Acme Corp</div>
+                                </div>
+                                <div class="state3-actions">
+                                    <button class="btn">Email</button>
+                                    <button class="btn">Call</button>
+                                    <button class="btn primary">View in Graph</button>
+                                </div>
+                            </div>
+                            <div class="state3-tabs">
+                                <button class="state3-tab active">Timeline</button>
+                                <button class="state3-tab">Career History</button>
+                                <button class="state3-tab">Notes</button>
+                                <button class="state3-tab">Files</button>
+                            </div>
+                            <div class="state3-content">
+                                <div class="timeline-item">
+                                    <div class="timeline-marker">
+                                        <div class="timeline-dot"></div>
+                                        <div class="timeline-line"></div>
+                                    </div>
+                                    <div class="timeline-card">
+                                        <div class="timeline-date">2 days ago</div>
+                                        <div class="timeline-title">Email: "Q4 Planning Discussion"</div>
+                                        <div class="timeline-desc">Discussed roadmap priorities for next quarter. Follow-up scheduled for next week.</div>
+                                    </div>
+                                </div>
+                                <div class="timeline-item">
+                                    <div class="timeline-marker">
+                                        <div class="timeline-dot company"></div>
+                                        <div class="timeline-line"></div>
+                                    </div>
+                                    <div class="timeline-card">
+                                        <div class="timeline-date">2 weeks ago</div>
+                                        <div class="timeline-title">Meeting: Product Review</div>
+                                        <div class="timeline-desc">Attended product review with engineering team at Acme Corp.</div>
+                                    </div>
+                                </div>
+                                <div class="timeline-item">
+                                    <div class="timeline-marker">
+                                        <div class="timeline-dot insight"></div>
+                                        <div class="timeline-line"></div>
+                                    </div>
+                                    <div class="timeline-card insight">
+                                        <div class="timeline-date">3 months ago</div>
+                                        <div class="timeline-title">🎉 Career Change Detected</div>
+                                        <div class="timeline-desc">Promoted to VP Engineering at Acme Corp (previously Senior Director).</div>
+                                    </div>
+                                </div>
+                                <div class="timeline-item">
+                                    <div class="timeline-marker">
+                                        <div class="timeline-dot"></div>
+                                        <div class="timeline-line"></div>
+                                    </div>
+                                    <div class="timeline-card">
+                                        <div class="timeline-date">6 months ago</div>
+                                        <div class="timeline-title">Email: "Conference Follow-up"</div>
+                                        <div class="timeline-desc">Connected at TechConf 2025. Discussed potential collaboration opportunities.</div>
+                                    </div>
+                                </div>
+                                <div class="timeline-item">
+                                    <div class="timeline-marker">
+                                        <div class="timeline-dot insight"></div>
+                                    </div>
+                                    <div class="timeline-card insight">
+                                        <div class="timeline-date">1 year ago</div>
+                                        <div class="timeline-title">🔗 Connection Added</div>
+                                        <div class="timeline-desc">Added to your network via Gmail sync. First email thread detected.</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <aside class="state3-panel">
+                            <div class="panel-section">
+                                <div class="panel-label">Email</div>
+                                <div class="panel-editable">
+                                    <a href="mailto:sarah@acme.com">sarah@acme.com</a>
+                                    <svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                                </div>
+                            </div>
+                            <div class="panel-section">
+                                <div class="panel-label">Phone</div>
+                                <div class="panel-editable">
+                                    <span>+1 (555) 123-4567</span>
+                                    <svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                                </div>
+                            </div>
+                            <div class="panel-section">
+                                <div class="panel-label">Company</div>
+                                <div class="panel-editable">
+                                    <a href="#">Acme Corp</a>
+                                    <svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                                </div>
+                            </div>
+                            <div class="panel-section">
+                                <div class="panel-label">Role</div>
+                                <div class="panel-editable">
+                                    <span>VP Engineering</span>
+                                    <svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                                </div>
+                            </div>
+                            <div class="panel-section">
+                                <div class="panel-label">Mutual Connections (3)</div>
+                                <div class="panel-connections">
+                                    <div class="panel-connection">
+                                        <div class="panel-connection-avatar">MK</div>
+                                        Michael Kim
+                                    </div>
+                                    <div class="panel-connection">
+                                        <div class="panel-connection-avatar">EP</div>
+                                        Emma Peterson
+                                    </div>
+                                    <div class="panel-connection">
+                                        <div class="panel-connection-avatar">DL</div>
+                                        David Lee
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="panel-section">
+                                <div class="panel-label">Tags</div>
+                                <div class="panel-connections">
+                                    <div class="panel-connection" style="background: var(--primary-muted);">Engineering</div>
+                                    <div class="panel-connection" style="background: var(--primary-muted);">Leadership</div>
+                                    <div class="panel-connection" style="background: var(--muted); border: 1px dashed var(--border);">+ Add tag</div>
+                                </div>
+                            </div>
+                            <div class="panel-section">
+                                <div class="panel-privacy">
+                                    <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+                                    <div>
+                                        <strong>Processed locally</strong><br>
+                                        <span style="opacity: 0.8;">Data never left this device</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </aside>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Design Principles -->
+        <section class="section principles">
+            <div class="section-header">
+                <h2 class="section-title">Hybrid Design Principles</h2>
+                <p class="section-desc">
+                    The three states work together seamlessly, with clear transitions and consistent visual language.
+                </p>
+            </div>
+
+            <div class="principles-grid">
+                <div class="principle-card">
+                    <div class="principle-icon">
+                        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    </div>
+                    <div class="principle-title">Search is Always Available</div>
+                    <div class="principle-desc">Cmd+K works from any state. Users never need to navigate "home" to find someone. The command palette is the universal entry point.</div>
+                </div>
+                <div class="principle-card">
+                    <div class="principle-icon">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    </div>
+                    <div class="principle-title">Graph as Home Base</div>
+                    <div class="principle-desc">The network visualization is the default view — PersonalFlow's differentiator. Users return here to explore and discover connections.</div>
+                </div>
+                <div class="principle-card">
+                    <div class="principle-icon">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+                    </div>
+                    <div class="principle-title">Timeline for Deep Context</div>
+                    <div class="principle-desc">When viewing a contact, the timeline tells the relationship story. Career changes, interactions, and insights are front and center.</div>
+                </div>
+                <div class="principle-card">
+                    <div class="principle-icon">
+                        <svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                    </div>
+                    <div class="principle-title">Inline Editing Everywhere</div>
+                    <div class="principle-desc">Click any field to edit. No edit mode. Changes persist immediately with undo. The detail panel is always editable.</div>
+                </div>
+                <div class="principle-card">
+                    <div class="principle-icon">
+                        <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+                    </div>
+                    <div class="principle-title">Privacy Visible</div>
+                    <div class="principle-desc">Every contact detail shows data provenance. "Processed locally" indicators build trust. Users always know where their data lives.</div>
+                </div>
+                <div class="principle-card">
+                    <div class="principle-icon">
+                        <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                    </div>
+                    <div class="principle-title">Smooth Transitions</div>
+                    <div class="principle-desc">Moving between states feels fluid. Graph node → contact detail slides in. Back button returns to previous context. Navigation is reversible.</div>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

@@ -105,6 +105,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         value TEXT,
         confidence REAL DEFAULT 1.0,
         source TEXT,
+        is_current INTEGER DEFAULT 1,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (entity_id) REFERENCES entities(id),
         FOREIGN KEY (relation_id) REFERENCES relations(id)

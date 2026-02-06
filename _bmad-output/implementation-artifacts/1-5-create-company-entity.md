@@ -433,10 +433,45 @@ const result = await window.kg.company.search({
 
 ### Agent Model Used
 
-{{agent_model_name_version}}
+Claude Opus 4.5 (claude-opus-4-5-20251101)
 
 ### Debug Log References
 
 ### Completion Notes List
 
+**Code Review (2026-02-07):**
+
+- Fixed H3: entityHandlers test expected 9 handlers, updated to 11
+- Fixed H2: EntityServiceFacade.test.ts observations table missing is_current column
+- Fixed: companyHandlers test expected 3 handlers, updated to 4 (now 5 after Story 1-7)
+- All 22 CompanyModal tests pass
+- All 11 useCompanyDuplicateCheck tests pass
+- TypeScript and ESLint pass
+
+**Medium Severity Issues (Deferred):**
+
+- M2: XSS sanitization missing for company form fields
+- M1: Submit button UX when duplicates shown
+- M3: Industry Select missing blur handler
+
 ### File List
+
+**Created:**
+
+- src/renderer/src/components/CompanyModal/CompanyModal.tsx
+- src/renderer/src/components/CompanyModal/CompanyForm.tsx
+- src/renderer/src/components/CompanyModal/DuplicateWarning.tsx
+- src/renderer/src/components/CompanyModal/companyFormSchema.ts
+- src/renderer/src/components/CompanyModal/useCompanyForm.ts
+- src/renderer/src/components/CompanyModal/index.ts
+- src/renderer/src/hooks/companies/useCompanyDuplicateCheck.ts
+- tests/unit/components/CompanyModal/CompanyModal.test.tsx
+- tests/unit/hooks/useCompanyDuplicateCheck.test.tsx
+
+**Modified:**
+
+- src/renderer/src/pages/Companies.tsx (Create button + modal)
+- src/renderer/src/components/ContactModal/steps/CompanyStep.tsx (onCreateNew callback)
+- tests/unit/handlers/entityHandlers.test.ts (handler count 9 → 11)
+- tests/unit/handlers/companyHandlers.test.ts (handler count 3 → 5)
+- tests/unit/services/kg/EntityServiceFacade.test.ts (observations table is_current)

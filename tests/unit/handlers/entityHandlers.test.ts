@@ -145,8 +145,9 @@ describe('Entity IPC Handlers', () => {
       );
     });
 
-    it('should register all 9 entity handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(9);
+    it('should register all 11 entity handlers', () => {
+      // 9 original + 2 new (entity:restore, entity:getCascadeImpact) from Story 1-4
+      expect(factory.register).toHaveBeenCalledTimes(11);
     });
   });
 

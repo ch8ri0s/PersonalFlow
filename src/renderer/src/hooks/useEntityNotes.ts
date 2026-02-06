@@ -3,7 +3,7 @@ import { useState, useCallback } from 'react';
 interface Note {
   id: string;
   content: string;
-  created_at: string;
+  createdAt: string;
 }
 
 interface UseEntityNotesProps {
@@ -57,12 +57,14 @@ export const useEntityNotes = ({
     setIsAddNoteDialogOpen(false);
   }, []);
 
-  const handleNoteAdded = useCallback((note: Note) => {
-    setNotes((prev) => [note, ...prev]);
-    closeAddNoteDialog();
-  }, [closeAddNoteDialog]);
+  const handleNoteAdded = useCallback(
+    (note: Note) => {
+      setNotes((prev) => [note, ...prev]);
+      closeAddNoteDialog();
+    },
+    [closeAddNoteDialog]
+  );
 
-   
   const handleNoteDeleted = useCallback((noteId: string) => {
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
   }, []);

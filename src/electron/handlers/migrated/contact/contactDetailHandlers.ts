@@ -8,7 +8,7 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
-import type { Entity } from '../../../../types/kg';
+import type { Entity, Relation } from '../../../../types/kg';
 
 /**
  * Company structure (camelCase for frontend) for employment
@@ -102,20 +102,52 @@ interface HydratedContactResponse {
 }
 
 /**
+ * Raw email structure from entity properties (snake_case from backend)
+ */
+interface RawEmail {
+  id?: string;
+  address?: string;
+  email?: string;
+  type?: string;
+  is_primary?: boolean;
+  isPrimary?: boolean;
+  created_at?: string;
+}
+
+/**
+ * Raw phone structure from entity properties (snake_case from backend)
+ */
+interface RawPhone {
+  id?: string;
+  number?: string;
+  phone?: string;
+  type?: string;
+  is_primary?: boolean;
+  isPrimary?: boolean;
+  is_whatsapp?: boolean;
+  isWhatsapp?: boolean;
+  created_at?: string;
+}
+
+/**
  * Transform snake_case entity properties to camelCase contact
  */
-function transformContactToFrontend(entity: Entity): HydratedContactResponse['contact'] {
+function transformContactToFrontend(
+  entity: Entity
+): HydratedContactResponse['contact'] {
   const props = entity.properties || {};
 
   return {
     id: entity.id,
     firstName: props.first_name || '',
     lastName: props.last_name || '',
-    displayName: props.display_name || `${props.first_name || ''} ${props.last_name || ''}`.trim(),
+    displayName:
+      props.display_name ||
+      `${props.first_name || ''} ${props.last_name || ''}`.trim(),
     jobTitle: props.job_title || props.title || undefined,
     bio: props.bio || undefined,
     tags: props.tags || [],
-    emails: (props.emails || []).map((e: any, idx: number) => ({
+    emails: ((props.emails || []) as RawEmail[]).map((e, idx) => ({
       id: e.id || `email-${idx}`,
       contactId: entity.id,
       email: e.address || e.email || '',
@@ -123,7 +155,7 @@ function transformContactToFrontend(entity: Entity): HydratedContactResponse['co
       isPrimary: e.is_primary || e.isPrimary || false,
       createdAt: e.created_at || entity.created_at || new Date().toISOString(),
     })),
-    phones: (props.phones || []).map((p: any, idx: number) => ({
+    phones: ((props.phones || []) as RawPhone[]).map((p, idx) => ({
       id: p.id || `phone-${idx}`,
       contactId: entity.id,
       phone: p.number || p.phone || '',
@@ -142,14 +174,18 @@ function transformContactToFrontend(entity: Entity): HydratedContactResponse['co
     confidence: props.confidence || undefined,
     source: props.source || undefined,
     createdAt: entity.created_at || new Date().toISOString(),
-    updatedAt: entity.updated_at || entity.created_at || new Date().toISOString(),
+    updatedAt:
+      entity.updated_at || entity.created_at || new Date().toISOString(),
   };
 }
 
 /**
  * Transform works_at relation to Employment
  */
-function transformToEmployment(relation: any, companyEntity: Entity | null): Employment {
+function transformToEmployment(
+  relation: Relation,
+  companyEntity: Entity | null
+): Employment {
   const relationProps = relation.properties || {};
   const companyProps = companyEntity?.properties || {};
 
@@ -161,7 +197,8 @@ function transformToEmployment(relation: any, companyEntity: Entity | null): Emp
         industry: companyProps.industry || undefined,
         description: companyProps.description || undefined,
         website: companyProps.website || undefined,
-        location: companyProps.location || companyProps.headquarters || undefined,
+        location:
+          companyProps.location || companyProps.headquarters || undefined,
       }
     : undefined;
 
@@ -171,9 +208,10 @@ function transformToEmployment(relation: any, companyEntity: Entity | null): Emp
     position: relationProps.position || relationProps.job_title || undefined,
     startDate: relationProps.start_date || undefined,
     endDate: relationProps.end_date || undefined,
-    isCurrent: relationProps.is_current === true ||
-               relationProps.is_current === 1 ||
-               relationProps.is_current === 'true',
+    isCurrent:
+      relationProps.is_current === true ||
+      relationProps.is_current === 1 ||
+      relationProps.is_current === 'true',
     company,
   };
 }
@@ -205,7 +243,11 @@ export function registerContactDetailHandlers(
     channel: 'contact:getDetail',
     schema: schemas.contactDetail.get,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async (params: { id: string; includeEmployment?: boolean; includeNotes?: boolean }) => {
+    handler: async (params: {
+      id: string;
+      includeEmployment?: boolean;
+      includeNotes?: boolean;
+    }) => {
       logger.debug('Getting contact detail', {
         contactId: params.id,
         includeEmployment: params.includeEmployment,
@@ -243,10 +285,12 @@ export function registerContactDetailHandlers(
       // 2. Hydrate contact with emails and phones
       let hydratedContact = contactEntity;
       if (services.contactHydrationService) {
-        const hydrationResult = await services.contactHydrationService.hydrateContact(
-          contactEntity,
-          { includeEmails: true, includePhones: true, includeCompany: true }
-        );
+        const hydrationResult =
+          await services.contactHydrationService.hydrateContact(contactEntity, {
+            includeEmails: true,
+            includePhones: true,
+            includeCompany: true,
+          });
         if (hydrationResult.success && hydrationResult.data) {
           hydratedContact = hydrationResult.data;
         }
@@ -258,15 +302,21 @@ export function registerContactDetailHandlers(
       // 3. Fetch employment relations if requested
       let employment: Employment[] = [];
       if (params.includeEmployment !== false) {
-        const relationsResult = await services.kgRelationshipService.queryRelations({
-          from_entity_id: params.id,
-          relation_type: 'works_at',
-        });
+        const relationsResult =
+          await services.kgRelationshipService.queryRelations({
+            from_entity_id: params.id,
+            relation_type: 'works_at',
+          });
 
-        if (relationsResult.success && relationsResult.data && relationsResult.data.length > 0) {
+        if (
+          relationsResult.success &&
+          relationsResult.data &&
+          relationsResult.data.length > 0
+        ) {
           // Batch fetch company entities
           const companyIds = relationsResult.data.map((r) => r.to_entity_id);
-          const companiesResult = await services.kgEntityService.getEntitiesByIds(companyIds);
+          const companiesResult =
+            await services.kgEntityService.getEntitiesByIds(companyIds);
 
           const companyMap = new Map<string, Entity>();
           if (companiesResult.success && companiesResult.data) {
@@ -296,24 +346,28 @@ export function registerContactDetailHandlers(
       // 4. Fetch notes if requested
       let notes: ContactNote[] | undefined;
       if (params.includeNotes) {
-        const notesRelations = await services.kgRelationshipService.queryRelations({
-          from_entity_id: params.id,
-          relation_type: 'has_note',
-        });
+        const notesRelations =
+          await services.kgRelationshipService.queryRelations({
+            from_entity_id: params.id,
+            relation_type: 'has_note',
+          });
 
-        if (notesRelations.success && notesRelations.data && notesRelations.data.length > 0) {
+        if (
+          notesRelations.success &&
+          notesRelations.data &&
+          notesRelations.data.length > 0
+        ) {
           const noteIds = notesRelations.data.map((r) => r.to_entity_id);
-          const notesResult = await services.kgEntityService.getEntitiesByIds(noteIds);
+          const notesResult =
+            await services.kgEntityService.getEntitiesByIds(noteIds);
 
           if (notesResult.success && notesResult.data) {
-            notes = notesResult.data
-              .map(transformToNote)
-              .sort((a, b) => {
-                // Reverse chronological order
-                const dateA = new Date(a.createdAt).getTime();
-                const dateB = new Date(b.createdAt).getTime();
-                return dateB - dateA;
-              });
+            notes = notesResult.data.map(transformToNote).sort((a, b) => {
+              // Reverse chronological order
+              const dateA = new Date(a.createdAt).getTime();
+              const dateB = new Date(b.createdAt).getTime();
+              return dateB - dateA;
+            });
           }
         }
       }

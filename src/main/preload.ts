@@ -7,23 +7,72 @@ import type { FindAllDuplicatesRequest } from '../contracts/dedup/duplicate-dete
 
 // IPC Channel Security - Inlined for Electron sandbox compatibility
 const ALLOWED_CHANNEL_PREFIXES = [
-  'kg:', 'entity:', 'relation:', 'search:', 'contact:', 'contactsNative:',
-  'company:', 'organization:', 'workflow:', 'contact-workflow:', 'merge-workflow:',
-  'import-workflow:', 'bulk-import:', 'duplicate:', 'merge:', 'gmail:', 'linkedin:',
-  'public-linkedin:', 'mac-contacts:', 'macContacts:', 'analytics:', 'opik:', 'posthog:',
-  'settings:', 'user:', 'intelligence:', 'ai:', 'update:', 'version:', 'system:', 'app:',
-  'sync:', 'migration:', 'tag:', 'relationship:', 'data:', 'database:', 'connector:',
-  'note:', 'reminder:', 'enrichment:', 'keychain:',
+  'kg:',
+  'entity:',
+  'relation:',
+  'search:',
+  'contact:',
+  'contactsNative:',
+  'company:',
+  'organization:',
+  'workflow:',
+  'contact-workflow:',
+  'merge-workflow:',
+  'import-workflow:',
+  'bulk-import:',
+  'duplicate:',
+  'merge:',
+  'gmail:',
+  'linkedin:',
+  'public-linkedin:',
+  'mac-contacts:',
+  'macContacts:',
+  'analytics:',
+  'opik:',
+  'posthog:',
+  'settings:',
+  'user:',
+  'intelligence:',
+  'ai:',
+  'update:',
+  'version:',
+  'system:',
+  'app:',
+  'sync:',
+  'migration:',
+  'tag:',
+  'relationship:',
+  'data:',
+  'database:',
+  'connector:',
+  'note:',
+  'reminder:',
+  'enrichment:',
+  'keychain:',
 ] as const;
 
 const ALLOWED_EXACT_CHANNELS = new Set<string>([
-  'enhance-contact', 'clear-model-cache', 'preload-log', 'start-sync',
-  'stop-sync', 'get-sync-status', 'services-ready', 'log', 'getAvailablePrompts',
+  'enhance-contact',
+  'clear-model-cache',
+  'preload-log',
+  'start-sync',
+  'stop-sync',
+  'get-sync-status',
+  'services-ready',
+  'log',
+  'getAvailablePrompts',
 ]);
 
 const VALID_EVENT_CHANNELS = new Set<string>([
-  'sync-progress', 'import-progress', 'services-ready', 'update-available',
-  'update-downloaded', 'download-progress', 'data-changed', 'linkedin:profileCandidates', 'kg:change',
+  'sync-progress',
+  'import-progress',
+  'services-ready',
+  'update-available',
+  'update-downloaded',
+  'download-progress',
+  'data-changed',
+  'linkedin:profileCandidates',
+  'kg:change',
 ]);
 
 function isAllowedChannel(channel: string): boolean {
@@ -42,9 +91,18 @@ function isValidEventChannel(channel: string): boolean {
 
 /* eslint-disable no-console */
 const log = {
-  error: (msg: string, args?: any) => args ? console.error(`[PRELOAD-ERROR] ${msg}`, args) : console.error(`[PRELOAD-ERROR] ${msg}`),
-  warn: (msg: string, args?: any) => args ? console.warn(`[PRELOAD-WARN] ${msg}`, args) : console.warn(`[PRELOAD-WARN] ${msg}`),
-  info: (msg: string, args?: any) => args ? console.info(`[PRELOAD-INFO] ${msg}`, args) : console.info(`[PRELOAD-INFO] ${msg}`),
+  error: (msg: string, args?: any) =>
+    args
+      ? console.error(`[PRELOAD-ERROR] ${msg}`, args)
+      : console.error(`[PRELOAD-ERROR] ${msg}`),
+  warn: (msg: string, args?: any) =>
+    args
+      ? console.warn(`[PRELOAD-WARN] ${msg}`, args)
+      : console.warn(`[PRELOAD-WARN] ${msg}`),
+  info: (msg: string, args?: any) =>
+    args
+      ? console.info(`[PRELOAD-INFO] ${msg}`, args)
+      : console.info(`[PRELOAD-INFO] ${msg}`),
 };
 /* eslint-enable no-console */
 
@@ -89,6 +147,8 @@ const entityAPI = {
   }) => ipcRenderer.invoke('kg:entity:query', params),
   navigation: (params: { currentId: string; type?: string }) =>
     ipcRenderer.invoke('kg:entity:navigation', params),
+  getBatch: (params: { ids: string[] }) =>
+    ipcRenderer.invoke('kg:entity:getBatch', params),
 };
 
 const relationAPI = {
@@ -341,7 +401,10 @@ const mergeAPI = {
     selected_email_ids: string[];
     selected_phone_ids: string[];
     selected_meeting_ids: string[];
-  }) => ipcRenderer.invoke('merge:validate-selections', { field_selections: selections }),
+  }) =>
+    ipcRenderer.invoke('merge:validate-selections', {
+      field_selections: selections,
+    }),
 };
 
 // Contact detail API (Feature: 006-contact-details-page)

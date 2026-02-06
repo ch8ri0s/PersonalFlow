@@ -68,6 +68,7 @@ interface EntityOperations {
     currentId: string;
     type?: string;
   }) => Promise<ServiceResult<{ previousId?: string; nextId?: string }>>;
+  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
 }
 
 // Relationship operations

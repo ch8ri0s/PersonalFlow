@@ -172,6 +172,8 @@ const ContactDetail: React.FC = () => {
     if (activeTab === 'notes') {
       refreshNotes();
     }
+    // Intentionally omitting refreshNotes from deps to prevent infinite loop.
+    // We only want to trigger refresh when activeTab changes to 'notes' or id changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, id]);
 
@@ -638,4 +640,4 @@ const ContactDetail: React.FC = () => {
   );
 };
 
-export default ContactDetail;
+export { ContactDetail };

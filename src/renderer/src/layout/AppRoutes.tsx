@@ -13,7 +13,9 @@ const Companies = lazy(() => import('../pages/Companies'));
 const Duplicates = lazy(() => import('../pages/Duplicates'));
 const Settings = lazy(() => import('../pages/Settings'));
 const NotFound = lazy(() => import('../pages/NotFound'));
-const ContactDetail = lazy(() => import('../pages/ContactDetail'));
+const ContactDetail = lazy(() =>
+  import('../pages/ContactDetail').then((m) => ({ default: m.ContactDetail }))
+);
 const CompanyDetail = lazy(() => import('../pages/CompanyDetail'));
 const Network = lazy(() => import('../pages/Network'));
 const OAuthCallback = lazy(() => import('../pages/OAuthCallback'));

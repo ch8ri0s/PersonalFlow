@@ -17,7 +17,7 @@ import { FileText, Plus, Trash2 } from 'lucide-react';
 interface Note {
   id: string;
   content: string;
-  created_at: string;
+  createdAt: string;
 }
 
 interface EntityNotesTabProps {
@@ -107,7 +107,7 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
               <div className="flex-1 min-w-0">
                 <p className="text-sm whitespace-pre-wrap">{note.content}</p>
                 <p className="text-xs text-muted-foreground mt-2">
-                  {new Date(note.created_at).toLocaleDateString()}
+                  {new Date(note.createdAt).toLocaleDateString()}
                 </p>
               </div>
               <Button
@@ -135,7 +135,10 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={handleDeleteCancel} data-testid="note-delete-cancel">
+            <AlertDialogCancel
+              onClick={handleDeleteCancel}
+              data-testid="note-delete-cancel"
+            >
               {t('common.cancel')}
             </AlertDialogCancel>
             <AlertDialogAction

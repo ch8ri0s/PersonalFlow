@@ -9,30 +9,28 @@ import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
   createSearchServiceFacade,
+  createContactWorkflowService,
 } from '../../helpers/facade-factory';
 import type { EntityServiceFacade } from '../../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade } from '../../../src/services/kg/RelationshipServiceFacade';
 import type { SearchServiceFacade } from '../../../src/services/kg/SearchServiceFacade';
-import { ValidationService } from '../../../src/services/kg/ValidationService';
-import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
 import { logger } from '../../../src/utils/logger';
 
 // Mock external dependencies
 vi.mock('../../../src/utils/logger');
 
-// TODO: Test infrastructure needs updating - service API signatures may differ from facade pattern
+// FIXME: Test infrastructure issue - ES Module loading conflict with migrations
+// The MainDatabaseService.initialize() calls runMigrations() which fails with:
+// "Must use import to load ES Module" due to package.json "type": "module"
+// These tests should be enabled once the migration loading is fixed to use dynamic import()
 describe.skip('Complete Contact Workflow Integration', () => {
   let workflow: ContactWorkflowService;
   let entityService: EntityServiceFacade;
   let relationshipService: RelationshipServiceFacade;
   let searchService: SearchServiceFacade;
-  let validationService: ValidationService;
-  let transactionManager: TransactionManager;
   let db: MainDatabaseService;
   let rawDb: any;
-
-  const mockLogger = vi.mocked(logger);
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -52,19 +50,12 @@ describe.skip('Complete Contact Workflow Integration', () => {
     searchService = createSearchServiceFacade(rawDb);
     await searchService.initialize();
 
-    validationService = new ValidationService();
-    validationService.setRegion('US'); // Set default region
-
-    transactionManager = new TransactionManager(db as any);
-
-    // Initialize workflow service
-    workflow = new ContactWorkflowService(
-      db as any,
+    // Initialize workflow service using factory
+    workflow = createContactWorkflowService(
+      rawDb,
       entityService,
       relationshipService,
-      searchService,
-      validationService,
-      transactionManager
+      searchService
     );
     await workflow.initialize();
   });

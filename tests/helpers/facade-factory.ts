@@ -21,6 +21,12 @@ import { EntityCacheService } from '../../src/services/kg/cache/EntityCacheServi
 import { ContactListService } from '../../src/services/kg/contacts/ContactListService';
 import { EntityValidationService } from '../../src/services/kg/validation/EntityValidationService';
 
+// Import workflow services
+import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
+import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
+import { ValidationService } from '../../src/services/kg/ValidationService';
+import { TransactionManager } from '../../src/services/kg/TransactionManager';
+
 // Types
 import type { AIProviderManager } from '../../src/services/ai/AIProviderManager';
 import type { HTMLParserService } from '../../src/services/kg/HTMLParserService';
@@ -122,6 +128,42 @@ export function createIntelligenceServiceFacade(
     aiProvider,
     htmlParserService,
     validatorService
+  );
+}
+
+/**
+ * Create ContactWorkflowService with all required dependencies
+ */
+export function createContactWorkflowService(
+  db: Database,
+  entityService: EntityServiceFacade,
+  relationshipService: RelationshipServiceFacade,
+  searchService: SearchServiceFacade
+): ContactWorkflowService {
+  const dbWrapper = createDatabaseWrapper(db);
+
+  // Create validation and transaction services
+  const validationService = new ValidationService();
+  validationService.setRegion('US'); // Default region for tests
+  const transactionManager = new TransactionManager(dbWrapper);
+
+  // Create ContactRelationService
+  const contactRelationService = new ContactRelationService(
+    dbWrapper,
+    entityService,
+    relationshipService,
+    searchService
+  );
+
+  // Create ContactWorkflowService
+  return new ContactWorkflowService(
+    dbWrapper,
+    entityService,
+    relationshipService,
+    searchService,
+    validationService,
+    transactionManager,
+    contactRelationService
   );
 }
 

@@ -4,8 +4,20 @@
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
-import { schemas } from '../../../validation/schemas';
+import {
+  schemas,
+  workflowCreateContactSchema,
+  workflowUpdateContactSchema,
+  workflowStreamlinedCreateSchema,
+} from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
+import type { z } from 'zod';
+
+// Infer types from Zod schemas for type safety
+type CreateContactParams = z.infer<typeof workflowCreateContactSchema>;
+type UpdateContactParams = z.infer<typeof workflowUpdateContactSchema>;
+type StreamlinedCreateParams = z.infer<typeof workflowStreamlinedCreateSchema>;
 
 /**
  * Register all contact CRUD operation handlers
@@ -21,7 +33,7 @@ export function registerContactCRUDHandlers(
     schema: schemas.workflow.createContact,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
 
-    handler: async (params: any) => {
+    handler: async (params: CreateContactParams) => {
       logger.debug('Workflow: Creating contact', {
         hasData: !!params.contact_data,
       });
@@ -33,8 +45,12 @@ export function registerContactCRUDHandlers(
         };
       }
 
+      // Sanitize input to prevent XSS
+      const sanitizedData = { ...params.contact_data };
+      sanitizeStrings(sanitizedData);
+
       return await services.kgContactWorkflowService.createContact({
-        contact_data: params.contact_data,
+        contact_data: sanitizedData,
         create_relations: params.create_relations ?? true,
       });
     },
@@ -46,7 +62,7 @@ export function registerContactCRUDHandlers(
     schema: schemas.workflow.updateContact,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
 
-    handler: async (params: any) => {
+    handler: async (params: UpdateContactParams) => {
       logger.debug('Workflow: Updating contact', {
         contactId: params.contactId,
         hasContactData: !!params.contact_data,
@@ -65,10 +81,18 @@ export function registerContactCRUDHandlers(
         };
       }
 
+      // Sanitize input to prevent XSS
+      const sanitizedContactData = params.contact_data
+        ? { ...params.contact_data }
+        : undefined;
+      if (sanitizedContactData) {
+        sanitizeStrings(sanitizedContactData);
+      }
+
       return await services.kgContactWorkflowService.updateContact(
         params.contactId,
         {
-          contact_data: params.contact_data,
+          contact_data: sanitizedContactData,
           add_emails: params.add_emails,
           remove_emails: params.remove_emails,
           update_emails: params.update_emails,
@@ -90,7 +114,7 @@ export function registerContactCRUDHandlers(
     schema: schemas.workflow.streamlinedCreate,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
 
-    handler: async (params: any) => {
+    handler: async (params: StreamlinedCreateParams) => {
       logger.debug('Streamlined contact creation', {
         hasData: !!params.streamlinedData,
       });
@@ -136,7 +160,10 @@ export function registerContactCRUDHandlers(
         phones: streamlined.phones || [],
       };
 
-      const workflowOptions: any = {
+      // Sanitize input to prevent XSS
+      sanitizeStrings(contactData);
+
+      const workflowOptions = {
         contact_data: contactData,
         auto_deduplicate: !params.workflowOptions.skipDuplicateCheck,
         skip_deduplication: params.workflowOptions.skipDuplicateCheck,

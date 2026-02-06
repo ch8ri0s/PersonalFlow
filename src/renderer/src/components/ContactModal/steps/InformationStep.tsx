@@ -14,18 +14,34 @@ import { ContactMethodsManager } from './components/ContactMethodsManager';
 import { logger } from '../../../utils/logger';
 import { useTranslation } from '../../../hooks';
 
-export interface InformationStepProps {
-  contactData: any;
-  mode: 'create' | 'update';
-  onNext?: (data: any) => void;
-  onBack?: () => void;
-  onSubmit?: (data: any) => void;
-  isSubmitting?: boolean;
-  hideButtons?: boolean;
-  onChange?: (data: any) => void;
+import type { ContactFormData } from '../types';
+import type { ContactMethod } from './components/ContactMethodsManager';
+
+/**
+ * Form data structure used internally by InformationStep
+ * All fields are required with defaults for form state management
+ */
+interface InformationFormData {
+  firstName: string;
+  lastName: string;
+  jobTitle: string;
+  companyName: string;
+  notes: string;
+  emails: ContactMethod[];
+  phones: ContactMethod[];
 }
 
- 
+export interface InformationStepProps {
+  contactData: ContactFormData;
+  mode: 'create' | 'update';
+  onNext?: (data: InformationFormData) => void;
+  onBack?: () => void;
+  onSubmit?: (data: InformationFormData) => void;
+  isSubmitting?: boolean;
+  hideButtons?: boolean;
+  onChange?: (data: Partial<ContactFormData>) => void;
+}
+
 export const InformationStep: React.FC<InformationStepProps> = ({
   contactData,
   mode,
@@ -37,15 +53,29 @@ export const InformationStep: React.FC<InformationStepProps> = ({
   onChange,
 }) => {
   const { tContacts, tForms, tCommon } = useTranslation();
-  const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
-    jobTitle: '',
-    companyName: '',
-    notes: '',
-    emails: [{ value: '', isPrimary: true }],
-    phones: [{ value: '', isPrimary: true }],
-    ...contactData,
+
+  // Initialize form data with defaults, then merge contact data
+  // Explicit typing ensures compatibility with ContactMethodsManager
+  const [formData, setFormData] = useState<InformationFormData>(() => {
+    const emails: ContactMethod[] = contactData.emails?.map((e) => ({
+      value: e.value || '',
+      isPrimary: e.isPrimary ?? false,
+    })) || [{ value: '', isPrimary: true }];
+
+    const phones: ContactMethod[] = contactData.phones?.map((p) => ({
+      value: p.value || '',
+      isPrimary: p.isPrimary ?? false,
+    })) || [{ value: '', isPrimary: true }];
+
+    return {
+      firstName: contactData.firstName || contactData.first_name || '',
+      lastName: contactData.lastName || contactData.last_name || '',
+      jobTitle: contactData.jobTitle || contactData.job_title || '',
+      companyName: contactData.companyName || '',
+      notes: contactData.notes || '',
+      emails,
+      phones,
+    };
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -53,23 +83,41 @@ export const InformationStep: React.FC<InformationStepProps> = ({
 
   // Update form data when contactData changes
   useEffect(() => {
-    setFormData((prev: any) => {
-      const updatedData = {
-        ...prev,
-        ...contactData,
-      };
+    setFormData((prev) => {
+      // Convert emails/phones to ContactMethod format
+      const emails: ContactMethod[] =
+        contactData.emails?.map((e) => ({
+          value: e.value || '',
+          isPrimary: e.isPrimary ?? false,
+        })) || prev.emails;
+
+      const phones: ContactMethod[] =
+        contactData.phones?.map((p) => ({
+          value: p.value || '',
+          isPrimary: p.isPrimary ?? false,
+        })) || prev.phones;
 
       // Ensure default phone entry exists if no phones provided
-      if (!updatedData.phones || updatedData.phones.length === 0) {
-        updatedData.phones = [{ value: '', isPrimary: true }];
-      }
+      const validPhones =
+        phones.length === 0 ? [{ value: '', isPrimary: true }] : phones;
 
-      return updatedData;
+      return {
+        firstName:
+          contactData.firstName || contactData.first_name || prev.firstName,
+        lastName:
+          contactData.lastName || contactData.last_name || prev.lastName,
+        jobTitle:
+          contactData.jobTitle || contactData.job_title || prev.jobTitle,
+        companyName: contactData.companyName || prev.companyName,
+        notes: contactData.notes || prev.notes,
+        emails,
+        phones: validPhones,
+      };
     });
   }, [contactData]);
 
   const updateField = useCallback(
-    (field: string, value: any) => {
+    (field: string, value: unknown) => {
       const newFormData = {
         ...formData,
         [field]: value,
@@ -82,7 +130,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
 
       // Clear error when user starts typing
       if (errors[field]) {
-        setErrors((prev: any) => ({
+        setErrors((prev) => ({
           ...prev,
           [field]: '',
         }));
@@ -152,7 +200,7 @@ export const InformationStep: React.FC<InformationStepProps> = ({
     }
 
     setIsValidating(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- errors is intentionally excluded to prevent infinite re-renders when validation fails
   }, [formData, validateForm, mode, onNext, onSubmit]);
 
   const getNextButtonText = () => {

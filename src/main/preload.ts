@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Preload script consolidates all IPC APIs in single file for Electron sandbox security; splitting would require complex bundling */
 /**
  * Simplified Preload Script for PersonalFlow CRM
  * Single-user desktop app - no complex security abstractions needed

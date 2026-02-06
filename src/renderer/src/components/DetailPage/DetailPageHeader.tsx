@@ -6,6 +6,7 @@
 import React from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Badge } from '../ui';
+import { InlineEditField } from '../shared/InlineEditField';
 
 interface DetailPageHeaderAction {
   label: string;
@@ -164,6 +165,12 @@ interface EntityCardProps {
   subtitle?: React.ReactNode;
   tags?: string[];
   'data-testid'?: string;
+  /** Optional callback for inline name editing - if provided, name becomes editable */
+  onNameSave?: (value: string) => Promise<void>;
+  /** Optional callback for inline subtitle editing - if provided, subtitle becomes editable */
+  onSubtitleSave?: (value: string) => Promise<void>;
+  /** Subtitle as string for editing (used when onSubtitleSave is provided) */
+  subtitleText?: string;
 }
 
 export const EntityCard: React.FC<EntityCardProps> = ({
@@ -173,6 +180,9 @@ export const EntityCard: React.FC<EntityCardProps> = ({
   subtitle,
   tags,
   'data-testid': dataTestId,
+  onNameSave,
+  onSubtitleSave,
+  subtitleText,
 }) => {
   return (
     <div className="flex items-start gap-4" data-testid={dataTestId}>
@@ -183,7 +193,21 @@ export const EntityCard: React.FC<EntityCardProps> = ({
       <div className="flex-1 min-w-0">
         {/* Name and status */}
         <div className="flex items-center gap-2 mb-1">
-          <h1 className="text-2xl font-semibold">{name}</h1>
+          {onNameSave ? (
+            <InlineEditField
+              value={name}
+              onSave={onNameSave}
+              placeholder="Enter name"
+              allowEmpty={false}
+              className="text-2xl font-semibold"
+              displayClassName="text-2xl font-semibold p-0"
+              inputClassName="text-2xl font-semibold"
+              aria-label="Entity name"
+              data-testid="entity-name-field"
+            />
+          ) : (
+            <h1 className="text-2xl font-semibold">{name}</h1>
+          )}
           {status && (
             <Badge variant="default" className="bg-black text-white">
               {status}
@@ -192,11 +216,25 @@ export const EntityCard: React.FC<EntityCardProps> = ({
         </div>
 
         {/* Subtitle (job title, company info, etc) */}
-        {subtitle && (
+        {onSubtitleSave && subtitleText !== undefined ? (
+          <div className="mb-2">
+            <InlineEditField
+              value={subtitleText}
+              onSave={onSubtitleSave}
+              placeholder="Add job title"
+              allowEmpty={true}
+              className="text-sm text-muted-foreground"
+              displayClassName="text-sm text-muted-foreground p-0"
+              inputClassName="text-sm"
+              aria-label="Job title"
+              data-testid="entity-subtitle-field"
+            />
+          </div>
+        ) : subtitle ? (
           <p className="text-sm text-muted-foreground mb-2 flex items-center gap-1">
             {subtitle}
           </p>
-        )}
+        ) : null}
 
         {/* Tags */}
         {tags && tags.length > 0 && (

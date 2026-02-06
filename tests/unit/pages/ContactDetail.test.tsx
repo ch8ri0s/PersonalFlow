@@ -105,6 +105,14 @@ vi.mock('../../../src/renderer/src/hooks', () => ({
     handleNoteAdded: vi.fn(),
     handleNoteDeleted: vi.fn(),
   }),
+  useContactInlineEdit: () => ({
+    updateField: vi.fn().mockResolvedValue(undefined),
+    undo: vi.fn().mockResolvedValue(true),
+    canUndo: vi.fn().mockReturnValue(false),
+    getLastChange: vi.fn().mockReturnValue(null),
+    clearUndoStack: vi.fn(),
+  }),
+  useContactUndoKeyboard: vi.fn(),
 }));
 
 // Mock ErrorBoundary

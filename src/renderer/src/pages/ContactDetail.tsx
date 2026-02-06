@@ -7,10 +7,15 @@
 
 /* Complex detail view component with necessary depth for comprehensive contact information display */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useEntityNavigation, useEntityNotes } from '../hooks';
+import {
+  useEntityNavigation,
+  useEntityNotes,
+  useContactInlineEdit,
+  useContactUndoKeyboard,
+} from '../hooks';
 import {
   ContactModal,
   type ContactSubmissionData,
@@ -116,6 +121,56 @@ const ContactDetail: React.FC = () => {
     entityType: 'Contact',
     autoLoad: false, // We'll manually trigger when notes tab is active
   });
+
+  // Inline editing hook for contact fields
+  const { updateField, canUndo, undo, clearUndoStack } = useContactInlineEdit({
+    contact,
+    setContact,
+  });
+
+  // Enable Cmd+Z / Ctrl+Z keyboard shortcut for undo
+  useContactUndoKeyboard({ canUndo, undo });
+
+  // Clear undo stack when navigating to a different contact
+  useEffect(() => {
+    clearUndoStack();
+  }, [id, clearUndoStack]);
+
+  // Handler for inline name editing
+  // Parses "FirstName LastName" format and updates both fields
+  const handleNameSave = useCallback(
+    async (value: string) => {
+      const trimmedValue = value.trim();
+      if (!trimmedValue) {
+        throw new Error('Name cannot be empty');
+      }
+
+      // Split on first space to handle "John" vs "John Doe" vs "John van Doe"
+      const spaceIndex = trimmedValue.indexOf(' ');
+      if (spaceIndex === -1) {
+        // Single name - update firstName only, clear lastName
+        await updateField('firstName', trimmedValue);
+        if (contact?.lastName) {
+          await updateField('lastName', '');
+        }
+      } else {
+        // Multiple parts - first part is firstName, rest is lastName
+        const firstName = trimmedValue.substring(0, spaceIndex);
+        const lastName = trimmedValue.substring(spaceIndex + 1).trim();
+        await updateField('firstName', firstName);
+        await updateField('lastName', lastName);
+      }
+    },
+    [updateField, contact?.lastName]
+  );
+
+  // Handler for inline job title editing
+  const handleJobTitleSave = useCallback(
+    async (value: string) => {
+      await updateField('jobTitle', value);
+    },
+    [updateField]
+  );
 
   // Fetch contact details using contact:getDetail which includes employment data
   useEffect(() => {
@@ -346,8 +401,11 @@ const ContactDetail: React.FC = () => {
               </Avatar>
             }
             name={fullName}
+            onNameSave={handleNameSave}
             status="active"
             subtitle={subtitle}
+            subtitleText={jobTitle || ''}
+            onSubtitleSave={handleJobTitleSave}
             tags={contact.tags || []}
             data-testid="contact-entity-card"
           />
@@ -385,6 +443,7 @@ const ContactDetail: React.FC = () => {
             <TabsContent value="information">
               <ContactInfoTab
                 contact={contact}
+                setContact={setContact}
                 contactId={id || ''}
                 onEdit={handleEdit}
               />

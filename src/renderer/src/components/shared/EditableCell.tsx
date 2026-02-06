@@ -1,14 +1,7 @@
-import React, { useState, useEffect, type ReactElement } from 'react';
+import React, { type ReactElement, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Input } from '../../ui';
-
-interface SaveErrorHandlerParams {
-  error: unknown;
-  initialValue: string;
-  setSaveError: (error: string | null) => void;
-  setValue: (value: string) => void;
-  setIsEditing: (isEditing: boolean) => void;
-}
+import { useEditableField } from '../../hooks/shared/useEditableField';
 
 /**
  * Generic props for EditableCell component
@@ -35,31 +28,6 @@ export interface EditableCellProps<T extends { id: string }> {
   inputClassName?: string;
   /** Optional custom class name for the display text */
   displayClassName?: string;
-}
-
-// Validate value before saving
-function validateValue(
-  value: string,
-  allowEmpty: boolean,
-  validate?: (value: string) => string | null
-): string | null {
-  if (!allowEmpty && value.trim() === '') {
-    return 'Value cannot be empty';
-  }
-
-  if (validate) {
-    return validate(value);
-  }
-
-  return null;
-}
-
-// Handle save error by setting error state and reverting value
-function handleSaveError(params: SaveErrorHandlerParams): void {
-  const { error, initialValue, setSaveError, setValue, setIsEditing } = params;
-  setSaveError(error instanceof Error ? error.message : 'Failed to save');
-  setValue(initialValue || '');
-  setIsEditing(true);
 }
 
 // Generate input className based on error state
@@ -104,97 +72,6 @@ function renderLoadingSpinner(isSubmitting: boolean): ReactElement | null {
   );
 }
 
-interface UseEditableCellConfig<T extends { id: string }> {
-  initialValue: string;
-  original: T;
-  fieldId: string;
-  updateData: (id: string, field: string, value: string) => Promise<void>;
-  validate?: (value: string) => string | null;
-  allowEmpty?: boolean;
-}
-
-// Custom hook to handle editable cell state and logic
-function useEditableCell<T extends { id: string }>(
-  config: UseEditableCellConfig<T>
-) {
-  const {
-    initialValue,
-    original,
-    fieldId,
-    updateData,
-    validate,
-    allowEmpty = false,
-  } = config;
-  const [value, setValue] = useState(initialValue || '');
-  const [isEditing, setIsEditing] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setValue(initialValue || '');
-  }, [initialValue]);
-
-  const onChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    setValue(e.target.value);
-    setSaveError(null);
-  };
-
-  const handleUpdate = async (): Promise<void> => {
-    const validationError = validateValue(value, allowEmpty, validate);
-    if (validationError) {
-      setSaveError(validationError);
-      return;
-    }
-
-    setIsSubmitting(true);
-    setSaveError(null);
-
-    try {
-      await updateData(original.id, fieldId, value);
-      setIsEditing(false);
-    } catch (error) {
-      handleSaveError({
-        error,
-        initialValue,
-        setSaveError,
-        setValue,
-        setIsEditing,
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const onBlur = (): void => {
-    if (isSubmitting || !isEditing) return;
-    setIsEditing(false);
-    if (value !== initialValue) {
-      handleUpdate();
-    }
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Enter') {
-      value !== initialValue ? handleUpdate() : setIsEditing(false);
-    } else if (e.key === 'Escape') {
-      setIsEditing(false);
-      setValue(initialValue);
-      setSaveError(null);
-    }
-  };
-
-  return {
-    value,
-    isEditing,
-    isSubmitting,
-    saveError,
-    setIsEditing,
-    onChange,
-    onBlur,
-    onKeyDown,
-  };
-}
-
 /**
  * A generic editable cell component for inline editing in tables.
  * Supports any entity type with an id field.
@@ -231,20 +108,26 @@ export const EditableCell = <T extends { id: string }>({
   inputClassName = '',
   displayClassName = '',
 }: EditableCellProps<T>): React.ReactElement => {
+  // Create the onSave callback that matches the expected signature
+  const handleSave = useCallback(
+    async (value: string) => {
+      await updateData(original.id, id, value);
+    },
+    [updateData, original.id, id]
+  );
+
   const {
     value,
     isEditing,
     isSubmitting,
-    saveError,
-    setIsEditing,
-    onChange,
-    onBlur,
-    onKeyDown,
-  } = useEditableCell({
-    initialValue,
-    original,
-    fieldId: id,
-    updateData,
+    error: saveError,
+    startEditing,
+    handleChange,
+    handleBlur,
+    handleKeyDown,
+  } = useEditableField({
+    initialValue: initialValue || '',
+    onSave: handleSave,
     validate,
     allowEmpty,
   });
@@ -255,7 +138,7 @@ export const EditableCell = <T extends { id: string }>({
         <div
           data-testid={dataTestId}
           className={getDisplayClassName(displayClassName)}
-          onDoubleClick={() => setIsEditing(true)}
+          onDoubleClick={startEditing}
         >
           <span className="text-sm">{value || placeholder}</span>
         </div>
@@ -269,9 +152,9 @@ export const EditableCell = <T extends { id: string }>({
         <Input
           data-testid={dataTestId}
           value={value}
-          onChange={onChange}
-          onBlur={onBlur}
-          onKeyDown={onKeyDown}
+          onChange={handleChange}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
           className={getInputClassName(saveError, inputClassName)}
           autoFocus
           disabled={isSubmitting}

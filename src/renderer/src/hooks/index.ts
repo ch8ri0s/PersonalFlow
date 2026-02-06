@@ -83,6 +83,13 @@ export {
   useCompany,
 } from './domain';
 
+// Contact Inline Edit (Story 1.3)
+export { useContactInlineEdit, useContactUndoKeyboard } from './contacts';
+export type {
+  UseContactInlineEditOptions,
+  UseContactInlineEditReturn,
+} from './contacts';
+
 export type {
   // Contact types
   UseContactOperationsReturn,

@@ -131,6 +131,10 @@ const entityAPI = {
     }),
   delete: (params: { id: string }) =>
     ipcRenderer.invoke('kg:entity:delete', params),
+  getCascadeImpact: (params: { id: string }) =>
+    ipcRenderer.invoke('kg:entity:getCascadeImpact', params),
+  restore: (params: { id: string; deletedAt: string }) =>
+    ipcRenderer.invoke('kg:entity:restore', params),
   search: (params: { query: any }) =>
     ipcRenderer.invoke('kg:entity:search', params.query),
   getByType: (params: {

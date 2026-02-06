@@ -39,6 +39,7 @@ import { useCompanyDetail } from '../../../src/renderer/src/hooks/domain/useComp
 describe('useCompanyDetail', () => {
   let mockEntityGet: ReturnType<typeof vi.fn>;
   let mockRelationTraverse: ReturnType<typeof vi.fn>;
+  let mockInvoke: ReturnType<typeof vi.fn>;
 
   // Test data factories
   const createMockCompany = (overrides = {}) => ({
@@ -54,10 +55,14 @@ describe('useCompanyDetail', () => {
 
   const createMockContact = (overrides = {}) => ({
     id: 'contact-1',
-    type: 'Contact',
-    first_name: 'John',
-    last_name: 'Doe',
+    firstName: 'John',
+    lastName: 'Doe',
+    displayName: 'John Doe',
     email: 'john@acme.com',
+    employment: {
+      isCurrent: true,
+      title: 'Engineer',
+    },
     ...overrides,
   });
 
@@ -75,6 +80,7 @@ describe('useCompanyDetail', () => {
     // Setup window.kg mocks
     mockEntityGet = vi.fn();
     mockRelationTraverse = vi.fn();
+    mockInvoke = vi.fn();
 
     if (!window.kg) {
       (window as any).kg = {};
@@ -85,11 +91,27 @@ describe('useCompanyDetail', () => {
     (window as any).kg.relation = {
       traverse: mockRelationTraverse,
     };
+    (window as any).kg.invoke = mockInvoke;
 
     // Default mock implementations
     mockEntityGet.mockResolvedValue({
       success: true,
       data: createMockCompany(),
+    });
+
+    // Mock company:getContacts IPC call
+    mockInvoke.mockImplementation((channel: string, params: any) => {
+      if (channel === 'company:getContacts') {
+        return Promise.resolve({
+          success: true,
+          data: {
+            contacts: [],
+            totalCurrent: 0,
+            totalFormer: 0,
+          },
+        });
+      }
+      return Promise.resolve({ success: true, data: null });
     });
 
     mockRelationTraverse.mockResolvedValue({
@@ -242,10 +264,9 @@ describe('useCompanyDetail', () => {
       renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
-        expect(mockRelationTraverse).toHaveBeenCalledWith('company-1', {
-          depth: 1,
-          relation_type: 'works_at',
-          direction: 'incoming',
+        expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
+          companyId: 'company-1',
+          includeFormer: true,
         });
       });
     });
@@ -253,31 +274,46 @@ describe('useCompanyDetail', () => {
     it('should set contacts on successful fetch', async () => {
       const mockContacts = [
         createMockContact({ id: 'contact-1' }),
-        createMockContact({ id: 'contact-2', first_name: 'Jane' }),
+        createMockContact({
+          id: 'contact-2',
+          firstName: 'Jane',
+          displayName: 'Jane Doe',
+        }),
       ];
 
-      // Use mockImplementation to return correct data based on relation_type
-      // since useEffect order is not guaranteed
-      mockRelationTraverse.mockImplementation(
-        (_companyId: string, options: { relation_type: string }) => {
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: mockContacts });
-          }
-          return Promise.resolve({ success: true, data: [] });
+      // Mock company:getContacts to return contacts
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: true,
+            data: {
+              contacts: mockContacts,
+              totalCurrent: 2,
+              totalFormer: 0,
+            },
+          });
         }
-      );
+        return Promise.resolve({ success: true, data: null });
+      });
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
         expect(result.current.contacts).toEqual(mockContacts);
+        expect(result.current.totalCurrent).toBe(2);
+        expect(result.current.totalFormer).toBe(0);
       });
     });
 
-    it('should set empty contacts on relation traverse failure', async () => {
-      mockRelationTraverse.mockResolvedValue({
-        success: false,
-        error: 'Traversal failed',
+    it('should set empty contacts on getContacts failure', async () => {
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: false,
+            error: 'Fetch failed',
+          });
+        }
+        return Promise.resolve({ success: true, data: null });
       });
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
@@ -288,9 +324,14 @@ describe('useCompanyDetail', () => {
     });
 
     it('should log warning on contacts fetch failure', async () => {
-      mockRelationTraverse.mockResolvedValue({
-        success: false,
-        error: 'Traversal failed',
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: false,
+            error: 'Fetch failed',
+          });
+        }
+        return Promise.resolve({ success: true, data: null });
       });
 
       renderHook(() => useCompanyDetail('company-1'));
@@ -302,6 +343,43 @@ describe('useCompanyDetail', () => {
             companyId: 'company-1',
           })
         );
+      });
+    });
+
+    it('should separate current and former contacts', async () => {
+      const mockContacts = [
+        createMockContact({
+          id: 'contact-1',
+          employment: { isCurrent: true, title: 'Engineer' },
+        }),
+        createMockContact({
+          id: 'contact-2',
+          firstName: 'Jane',
+          employment: { isCurrent: false, title: 'Manager' },
+        }),
+      ];
+
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: true,
+            data: {
+              contacts: mockContacts,
+              totalCurrent: 1,
+              totalFormer: 1,
+            },
+          });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
+
+      const { result } = renderHook(() => useCompanyDetail('company-1'));
+
+      await waitFor(() => {
+        expect(result.current.currentContacts).toHaveLength(1);
+        expect(result.current.formerContacts).toHaveLength(1);
+        expect(result.current.currentContacts[0].id).toBe('contact-1');
+        expect(result.current.formerContacts[0].id).toBe('contact-2');
       });
     });
   });
@@ -427,10 +505,9 @@ describe('useCompanyDetail', () => {
       });
 
       await waitFor(() => {
-        expect(mockRelationTraverse).toHaveBeenCalledWith('company-1', {
-          depth: 1,
-          relation_type: 'works_at',
-          direction: 'incoming',
+        expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
+          companyId: 'company-1',
+          includeFormer: true,
         });
       });
     });

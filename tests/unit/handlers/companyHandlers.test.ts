@@ -35,6 +35,7 @@ describe('Company IPC Handlers', () => {
       },
       kgEntityService: {
         getEntity: vi.fn(),
+        getEntitiesByIds: vi.fn(),
         createEntity: vi.fn(),
         updateEntity: vi.fn(),
       },
@@ -98,8 +99,23 @@ describe('Company IPC Handlers', () => {
       );
     });
 
-    it('should register all 3 company handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(3);
+    it('should register company:getContacts handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'company:getContacts',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 100,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register all 4 company handlers', () => {
+      // 3 original + 1 (company:getContacts) from Story 1-7
+      expect(factory.register).toHaveBeenCalledTimes(4);
     });
   });
 
@@ -158,10 +174,13 @@ describe('Company IPC Handlers', () => {
         description: 'Technology company',
       });
 
-      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith('Tech', {
-        entity_type: 'Company',
-        limit: 11, // limit + 1 to check for more
-      });
+      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
+        'Tech',
+        {
+          entity_type: 'Company',
+          limit: 11, // limit + 1 to check for more
+        }
+      );
     });
 
     it('should return empty results for short query', async () => {
@@ -204,10 +223,13 @@ describe('Company IPC Handlers', () => {
         limit: 10,
       });
 
-      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith('TechCorp', {
-        entity_type: 'Company',
-        limit: 11,
-      });
+      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
+        'TechCorp',
+        {
+          entity_type: 'Company',
+          limit: 11,
+        }
+      );
     });
 
     it('should indicate hasMore when results exceed limit', async () => {
@@ -257,9 +279,9 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:search');
 
-      await expect(handlerConfig.handler({ query: 'Tech', limit: 10 })).rejects.toThrow(
-        'Search service is not available'
-      );
+      await expect(
+        handlerConfig.handler({ query: 'Tech', limit: 10 })
+      ).rejects.toThrow('Search service is not available');
     });
 
     it('should use default limit if not provided', async () => {
@@ -273,10 +295,13 @@ describe('Company IPC Handlers', () => {
         query: 'Tech',
       });
 
-      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith('Tech', {
-        entity_type: 'Company',
-        limit: 11, // default 10 + 1
-      });
+      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
+        'Tech',
+        {
+          entity_type: 'Company',
+          limit: 11, // default 10 + 1
+        }
+      );
     });
 
     it('should handle company with minimal properties', async () => {
@@ -361,10 +386,12 @@ describe('Company IPC Handlers', () => {
         });
 
       // Mock tag relation creation
-      mockServices.kgRelationshipService!.createRelation = vi.fn().mockResolvedValue({
-        success: true,
-        data: { id: 'relation-123' },
-      });
+      mockServices.kgRelationshipService!.createRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'relation-123' },
+        });
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
@@ -389,7 +416,9 @@ describe('Company IPC Handlers', () => {
       });
 
       // Verify tag relations created for all contacts
-      expect(mockServices.kgRelationshipService!.createRelation).toHaveBeenCalledTimes(3);
+      expect(
+        mockServices.kgRelationshipService!.createRelation
+      ).toHaveBeenCalledTimes(3);
     });
 
     it('should reuse existing tag if found', async () => {
@@ -425,10 +454,12 @@ describe('Company IPC Handlers', () => {
           data: [],
         });
 
-      mockServices.kgRelationshipService!.createRelation = vi.fn().mockResolvedValue({
-        success: true,
-        data: { id: 'relation-123' },
-      });
+      mockServices.kgRelationshipService!.createRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'relation-123' },
+        });
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
@@ -476,10 +507,12 @@ describe('Company IPC Handlers', () => {
           data: [], // contact-2 not tagged
         });
 
-      mockServices.kgRelationshipService!.createRelation = vi.fn().mockResolvedValue({
-        success: true,
-        data: { id: 'relation-123' },
-      });
+      mockServices.kgRelationshipService!.createRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'relation-123' },
+        });
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
@@ -492,7 +525,9 @@ describe('Company IPC Handlers', () => {
       expect(result.data.totalContacts).toBe(2);
 
       // Should only create one tag relation (for contact-2)
-      expect(mockServices.kgRelationshipService!.createRelation).toHaveBeenCalledTimes(1);
+      expect(
+        mockServices.kgRelationshipService!.createRelation
+      ).toHaveBeenCalledTimes(1);
     });
 
     it('should handle company with no contacts', async () => {
@@ -509,10 +544,12 @@ describe('Company IPC Handlers', () => {
         data: [{ id: 'tag-123', type: 'Tag', name: tagName, properties: {} }],
       });
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       const result = await handlerConfig.handler({
@@ -583,10 +620,12 @@ describe('Company IPC Handlers', () => {
         data: { id: 'tag-123', type: 'Tag', name: 'Test', properties: {} },
       });
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
       await handlerConfig.handler({
@@ -687,18 +726,25 @@ describe('Company IPC Handlers', () => {
       expect(result.data.companies).toHaveLength(2);
 
       // Verify enrichment was called
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledTimes(2);
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledTimes(2);
 
       // Verify update was called with enriched data
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledTimes(2);
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith('company-1', {
-        properties: expect.objectContaining({
-          domain: 'techcorp.com',
-          industry: 'Technology',
-          employee_count: '51-200',
-          enriched_at: expect.any(String),
-        }),
-      });
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledTimes(
+        2
+      );
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        'company-1',
+        {
+          properties: expect.objectContaining({
+            domain: 'techcorp.com',
+            industry: 'Technology',
+            employee_count: '51-200',
+            enriched_at: expect.any(String),
+          }),
+        }
+      );
     });
 
     it('should accept selectedCompanyIds parameter', async () => {
@@ -709,10 +755,12 @@ describe('Company IPC Handlers', () => {
         data: { id: 'company-1', name: 'TechCorp', properties: {} },
       });
 
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
         success: true,
@@ -760,10 +808,12 @@ describe('Company IPC Handlers', () => {
           error: 'Company not found',
         });
 
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
         success: true,
@@ -785,13 +835,19 @@ describe('Company IPC Handlers', () => {
 
       mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'company-1', name: 'TechCorp', properties: { domain: 'tech.com' } },
+        data: {
+          id: 'company-1',
+          name: 'TechCorp',
+          properties: { domain: 'tech.com' },
+        },
       });
 
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
         success: false,
@@ -822,17 +878,25 @@ describe('Company IPC Handlers', () => {
         },
       };
 
-      vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([mockWindow as any]);
+      vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([
+        mockWindow as any,
+      ]);
 
       mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'company-1', name: 'TechCorp', properties: { domain: 'tech.com' } },
+        data: {
+          id: 'company-1',
+          name: 'TechCorp',
+          properties: { domain: 'tech.com' },
+        },
       });
 
-      mockServices.kgIntelligenceService!.extractEntities = vi.fn().mockResolvedValue({
-        success: true,
-        data: {},
-      });
+      mockServices.kgIntelligenceService!.extractEntities = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {},
+        });
 
       mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
         success: true,
@@ -846,7 +910,9 @@ describe('Company IPC Handlers', () => {
       expect(mockWindow.webContents.send).toHaveBeenCalled();
 
       // Check for progress updates
-      const progressCalls = (mockWindow.webContents.send as any).mock.calls.filter(
+      const progressCalls = (
+        mockWindow.webContents.send as any
+      ).mock.calls.filter(
         (call: any) => call[0] === 'company:bulkEnrichmentProgress'
       );
 
@@ -882,14 +948,19 @@ describe('Company IPC Handlers', () => {
       expect(result.success).toBe(true);
 
       // Should not call intelligence service if no domain/website
-      expect(mockServices.kgIntelligenceService!.extractEntities).not.toHaveBeenCalled();
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).not.toHaveBeenCalled();
 
       // Should still update with enriched_at timestamp
-      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith('company-1', {
-        properties: expect.objectContaining({
-          enriched_at: expect.any(String),
-        }),
-      });
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        'company-1',
+        {
+          properties: expect.objectContaining({
+            enriched_at: expect.any(String),
+          }),
+        }
+      );
     });
 
     it('should handle enrichment extraction failures gracefully', async () => {
@@ -897,7 +968,11 @@ describe('Company IPC Handlers', () => {
 
       mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'company-1', name: 'TechCorp', properties: { domain: 'tech.com' } },
+        data: {
+          id: 'company-1',
+          name: 'TechCorp',
+          properties: { domain: 'tech.com' },
+        },
       });
 
       mockServices.kgIntelligenceService!.extractEntities = vi
@@ -925,9 +1000,9 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
 
-      await expect(handlerConfig.handler({ companyIds: ['company-1'] })).rejects.toThrow(
-        'Required services not available'
-      );
+      await expect(
+        handlerConfig.handler({ companyIds: ['company-1'] })
+      ).rejects.toThrow('Required services not available');
     });
 
     it('should handle exception during enrichment', async () => {
@@ -946,6 +1021,258 @@ describe('Company IPC Handlers', () => {
     });
   });
 
+  describe('company:getContacts Handler', () => {
+    it('should return contacts with employment data for a company', async () => {
+      const companyId = 'company-123';
+
+      // Mock company exists
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: companyId, type: 'Company', name: 'TechCorp' },
+      });
+
+      // Mock works_at relations
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              from_entity_id: 'contact-1',
+              to_entity_id: companyId,
+              properties: {
+                is_current: true,
+                title: 'Engineer',
+                start_date: '2024-01-01',
+              },
+            },
+            {
+              from_entity_id: 'contact-2',
+              to_entity_id: companyId,
+              properties: {
+                is_current: false,
+                title: 'Manager',
+                end_date: '2023-12-01',
+              },
+            },
+          ],
+        });
+
+      // Mock contact entities
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              id: 'contact-1',
+              type: 'Contact',
+              properties: {
+                first_name: 'John',
+                last_name: 'Doe',
+                emails: [{ address: 'john@example.com', is_primary: true }],
+              },
+            },
+            {
+              id: 'contact-2',
+              type: 'Contact',
+              properties: { first_name: 'Jane', last_name: 'Smith' },
+            },
+          ],
+        });
+
+      const handlerConfig = registeredHandlers.get('company:getContacts');
+      const result = await handlerConfig.handler({
+        companyId,
+        includeFormer: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.contacts).toHaveLength(2);
+      expect(result.data.totalCurrent).toBe(1);
+      expect(result.data.totalFormer).toBe(1);
+
+      // Verify transformation
+      const currentContact = result.data.contacts.find(
+        (c: any) => c.employment.isCurrent === true
+      );
+      expect(currentContact).toMatchObject({
+        id: 'contact-1',
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john@example.com',
+        employment: {
+          isCurrent: true,
+          title: 'Engineer',
+          startDate: '2024-01-01',
+        },
+      });
+    });
+
+    it('should filter to current employees only when includeFormer is false', async () => {
+      const companyId = 'company-123';
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: companyId, type: 'Company', name: 'TechCorp' },
+      });
+
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              from_entity_id: 'contact-1',
+              to_entity_id: companyId,
+              properties: { is_current: true, title: 'Engineer' },
+            },
+            {
+              from_entity_id: 'contact-2',
+              to_entity_id: companyId,
+              properties: { is_current: false, title: 'Manager' },
+            },
+          ],
+        });
+
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              id: 'contact-1',
+              type: 'Contact',
+              properties: { first_name: 'John', last_name: 'Doe' },
+            },
+          ],
+        });
+
+      const handlerConfig = registeredHandlers.get('company:getContacts');
+      const result = await handlerConfig.handler({
+        companyId,
+        includeFormer: false,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.contacts).toHaveLength(1);
+      expect(result.data.totalCurrent).toBe(1);
+      expect(result.data.totalFormer).toBe(0);
+    });
+
+    it('should return empty result for company with no contacts', async () => {
+      const companyId = 'company-123';
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: companyId, type: 'Company', name: 'EmptyCorp' },
+      });
+
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
+
+      const handlerConfig = registeredHandlers.get('company:getContacts');
+      const result = await handlerConfig.handler({ companyId });
+
+      expect(result.success).toBe(true);
+      expect(result.data.contacts).toHaveLength(0);
+      expect(result.data.totalCurrent).toBe(0);
+      expect(result.data.totalFormer).toBe(0);
+    });
+
+    it('should return error if company not found', async () => {
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Company not found',
+      });
+
+      const handlerConfig = registeredHandlers.get('company:getContacts');
+      const result = await handlerConfig.handler({ companyId: 'non-existent' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Company not found');
+    });
+
+    it('should sort contacts with current first', async () => {
+      const companyId = 'company-123';
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: companyId, type: 'Company', name: 'TechCorp' },
+      });
+
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              from_entity_id: 'contact-1',
+              to_entity_id: companyId,
+              properties: { is_current: false },
+            },
+            {
+              from_entity_id: 'contact-2',
+              to_entity_id: companyId,
+              properties: { is_current: true },
+            },
+            {
+              from_entity_id: 'contact-3',
+              to_entity_id: companyId,
+              properties: { is_current: false },
+            },
+          ],
+        });
+
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              id: 'contact-1',
+              type: 'Contact',
+              properties: { first_name: 'Alice', last_name: 'Z' },
+            },
+            {
+              id: 'contact-2',
+              type: 'Contact',
+              properties: { first_name: 'Bob', last_name: 'A' },
+            },
+            {
+              id: 'contact-3',
+              type: 'Contact',
+              properties: { first_name: 'Charlie', last_name: 'M' },
+            },
+          ],
+        });
+
+      const handlerConfig = registeredHandlers.get('company:getContacts');
+      const result = await handlerConfig.handler({ companyId });
+
+      expect(result.success).toBe(true);
+      // Current employee should be first
+      expect(result.data.contacts[0].employment.isCurrent).toBe(true);
+      // Former employees should be after
+      expect(result.data.contacts[1].employment.isCurrent).toBe(false);
+      expect(result.data.contacts[2].employment.isCurrent).toBe(false);
+    });
+
+    it('should handle missing required services', async () => {
+      mockServices.kgEntityService = undefined;
+
+      const handlerConfig = registeredHandlers.get('company:getContacts');
+
+      await expect(
+        handlerConfig.handler({ companyId: 'company-123' })
+      ).rejects.toThrow('Required services not available');
+    });
+  });
+
   describe('Rate Limiting Configuration', () => {
     it('should have strictest limits for bulk enrichment', () => {
       const bulkConfig = registeredHandlers.get('company:bulkEnrichment');
@@ -953,8 +1280,12 @@ describe('Company IPC Handlers', () => {
       const tagConfig = registeredHandlers.get('company:autoTagContacts');
 
       expect(bulkConfig.rateLimit.maxRequests).toBe(5);
-      expect(bulkConfig.rateLimit.maxRequests).toBeLessThan(tagConfig.rateLimit.maxRequests);
-      expect(bulkConfig.rateLimit.maxRequests).toBeLessThan(searchConfig.rateLimit.maxRequests);
+      expect(bulkConfig.rateLimit.maxRequests).toBeLessThan(
+        tagConfig.rateLimit.maxRequests
+      );
+      expect(bulkConfig.rateLimit.maxRequests).toBeLessThan(
+        searchConfig.rateLimit.maxRequests
+      );
     });
 
     it('should have moderate limits for auto-tagging', () => {
@@ -1007,9 +1338,9 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:search');
 
-      await expect(handlerConfig.handler({ query: 'Tech', limit: 10 })).rejects.toThrow(
-        'Database connection failed'
-      );
+      await expect(
+        handlerConfig.handler({ query: 'Tech', limit: 10 })
+      ).rejects.toThrow('Database connection failed');
     });
 
     it('should handle null data in service response', async () => {

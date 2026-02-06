@@ -52,15 +52,21 @@ import { CompanyDetailSkeleton } from '../ui/CompanyDetailSkeleton';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { AddNoteDialog } from './AddNoteDialog';
 import { NotesList } from './NotesList';
-import { Company, Contact, Note } from '../../types/entities';
+import { Company, Note } from '../../types/entities';
 import {
   getContactDisplayName,
   getContactInitials,
 } from '../../utils/contactUtils';
+import type { ContactWithEmployment } from '../../hooks/domain/useCompanyDetail';
+import { cn } from '../../utils/cn';
 
 interface CompanyDetailViewProps {
   company: Company | null;
-  contacts: Contact[];
+  contacts: ContactWithEmployment[];
+  currentContacts: ContactWithEmployment[];
+  formerContacts: ContactWithEmployment[];
+  totalCurrent: number;
+  totalFormer: number;
   notes: Note[];
   isLoading: boolean;
   isLoadingNotes: boolean;
@@ -74,6 +80,10 @@ interface CompanyDetailViewProps {
 export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
   company,
   contacts,
+  currentContacts,
+  formerContacts,
+  totalCurrent,
+  totalFormer,
   notes,
   isLoading,
   isLoadingNotes,
@@ -167,7 +177,6 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
       .toUpperCase()
       .substring(0, 2);
   };
-
 
   if (isLoading) {
     return <CompanyDetailSkeleton />;
@@ -490,67 +499,187 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
               <CardContent>
                 {contacts.length > 0 ? (
                   <div
-                    className="space-y-3"
+                    className="space-y-4"
                     role="list"
                     aria-labelledby="contacts-heading"
                     data-testid="company-contacts-list"
                   >
-                    {contacts.map((contact, index) => {
-                      // Use utility function that handles both camelCase and snake_case
-                      const contactName = getContactDisplayName(contact);
-                      const contactTitle =
-                        contact.position || t('contacts.noTitle');
-                      const hasEmail = contact.email ? 'has email' : '';
-                      const hasPhone = contact.phone ? 'has phone' : '';
-                      const contactInfo = [hasEmail, hasPhone]
-                        .filter(Boolean)
-                        .join(', ');
-
-                      return (
-                        <div
-                          key={contact.id}
-                          role="listitem"
-                          tabIndex={0}
-                          aria-label={`${contactName}, ${contactTitle}${contactInfo ? `, ${contactInfo}` : ''}`}
-                          className="flex items-center justify-between p-3 rounded-lg border hover:bg-accent cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                          onClick={() => handleContactClick(contact.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              handleContactClick(contact.id);
-                            }
-                          }}
-                          data-testid={`company-contact-item-${index}`}
+                    {/* Current Employees Section */}
+                    {currentContacts.length > 0 && (
+                      <div>
+                        <h3
+                          className="text-sm font-medium text-muted-foreground mb-2"
+                          data-testid="current-employees-heading"
                         >
-                          <div className="flex items-center space-x-3">
-                            <div
-                              className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center"
-                              aria-hidden="true"
-                              data-testid={`company-contact-avatar-${index}`}
-                            >
-                              <span className="text-sm font-semibold">
-                                {getContactInitials(contact)}
-                              </span>
-                            </div>
-                            <div>
-                              <p className="font-medium">{contactName}</p>
-                              {contact.position && (
-                                <p className="text-sm text-muted-foreground">
-                                  {contact.position}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                          <div
-                            className="flex items-center space-x-2 text-muted-foreground"
-                            aria-hidden="true"
-                          >
-                            {contact.email && <Mail className="h-4 w-4" />}
-                            {contact.phone && <Phone className="h-4 w-4" />}
-                          </div>
+                          {t('companies.currentEmployees', 'Current Employees')}{' '}
+                          ({totalCurrent})
+                        </h3>
+                        <div className="space-y-2">
+                          {currentContacts.map((contact, index) => {
+                            const contactName = getContactDisplayName(contact);
+                            const contactTitle =
+                              contact.position ||
+                              contact.employment?.title ||
+                              t('contacts.noTitle');
+                            const hasEmail = contact.email ? 'has email' : '';
+                            const hasPhone = contact.phone ? 'has phone' : '';
+                            const contactInfo = [hasEmail, hasPhone]
+                              .filter(Boolean)
+                              .join(', ');
+
+                            return (
+                              <div
+                                key={contact.id}
+                                role="listitem"
+                                tabIndex={0}
+                                aria-label={`${contactName}, ${contactTitle}, current employee${contactInfo ? `, ${contactInfo}` : ''}`}
+                                className="flex items-center justify-between p-3 rounded-lg border hover:bg-accent cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                                onClick={() => handleContactClick(contact.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleContactClick(contact.id);
+                                  }
+                                }}
+                                data-testid={`company-contact-current-${index}`}
+                              >
+                                <div className="flex items-center space-x-3">
+                                  <div
+                                    className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center"
+                                    aria-hidden="true"
+                                  >
+                                    <span className="text-sm font-semibold">
+                                      {getContactInitials(contact)}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <p className="font-medium">
+                                        {contactName}
+                                      </p>
+                                      <Badge
+                                        variant="default"
+                                        className="text-xs"
+                                      >
+                                        {t('companies.current', 'Current')}
+                                      </Badge>
+                                    </div>
+                                    {(contact.position ||
+                                      contact.employment?.title) && (
+                                      <p className="text-sm text-muted-foreground">
+                                        {contact.position ||
+                                          contact.employment?.title}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                                <div
+                                  className="flex items-center space-x-2 text-muted-foreground"
+                                  aria-hidden="true"
+                                >
+                                  {contact.email && (
+                                    <Mail className="h-4 w-4" />
+                                  )}
+                                  {contact.phone && (
+                                    <Phone className="h-4 w-4" />
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      );
-                    })}
+                      </div>
+                    )}
+
+                    {/* Former Employees Section */}
+                    {formerContacts.length > 0 && (
+                      <div className={currentContacts.length > 0 ? 'mt-4' : ''}>
+                        <h3
+                          className="text-sm font-medium text-muted-foreground mb-2"
+                          data-testid="former-employees-heading"
+                        >
+                          {t('companies.formerEmployees', 'Former Employees')} (
+                          {totalFormer})
+                        </h3>
+                        <div className="space-y-2">
+                          {formerContacts.map((contact, index) => {
+                            const contactName = getContactDisplayName(contact);
+                            const contactTitle =
+                              contact.position ||
+                              contact.employment?.title ||
+                              t('contacts.noTitle');
+                            const hasEmail = contact.email ? 'has email' : '';
+                            const hasPhone = contact.phone ? 'has phone' : '';
+                            const contactInfo = [hasEmail, hasPhone]
+                              .filter(Boolean)
+                              .join(', ');
+
+                            return (
+                              <div
+                                key={contact.id}
+                                role="listitem"
+                                tabIndex={0}
+                                aria-label={`${contactName}, ${contactTitle}, former employee${contactInfo ? `, ${contactInfo}` : ''}`}
+                                className={cn(
+                                  'flex items-center justify-between p-3 rounded-lg border hover:bg-accent cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+                                  'opacity-70'
+                                )}
+                                onClick={() => handleContactClick(contact.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleContactClick(contact.id);
+                                  }
+                                }}
+                                data-testid={`company-contact-former-${index}`}
+                              >
+                                <div className="flex items-center space-x-3">
+                                  <div
+                                    className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center"
+                                    aria-hidden="true"
+                                  >
+                                    <span className="text-sm font-semibold">
+                                      {getContactInitials(contact)}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <p className="font-medium">
+                                        {contactName}
+                                      </p>
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-xs"
+                                      >
+                                        {t('companies.former', 'Former')}
+                                      </Badge>
+                                    </div>
+                                    {(contact.position ||
+                                      contact.employment?.title) && (
+                                      <p className="text-sm text-muted-foreground">
+                                        {contact.position ||
+                                          contact.employment?.title}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                                <div
+                                  className="flex items-center space-x-2 text-muted-foreground"
+                                  aria-hidden="true"
+                                >
+                                  {contact.email && (
+                                    <Mail className="h-4 w-4" />
+                                  )}
+                                  {contact.phone && (
+                                    <Phone className="h-4 w-4" />
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <EmptyState

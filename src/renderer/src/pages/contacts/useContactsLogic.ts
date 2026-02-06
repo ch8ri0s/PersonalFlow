@@ -3,11 +3,13 @@
  * Manages contact state, CRUD operations, and modal handling
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Contact } from '../../types';
-import { useContacts, useAnalytics } from '../../hooks';
+import { useContacts, useAnalytics, useCompanies } from '../../hooks';
 import { useContactsCRUD } from './useContactsCRUD';
 import { logger } from '../../utils/logger';
+import { Company } from '../../types/entities';
 
 export interface UseContactsLogicReturn {
   // Data
@@ -16,6 +18,14 @@ export interface UseContactsLogicReturn {
   error: any;
   submitting: boolean;
   localError: string | null;
+
+  // Company filter
+  companyFilter: string | null;
+  companyFilterName: string | null;
+  handleCompanyFilterChange: (
+    companyId: string | null,
+    companyName?: string
+  ) => void;
 
   // Modal state
   showAddModal: boolean;
@@ -67,8 +77,64 @@ async function importContacts(file: File): Promise<number> {
 }
 
 export function useContactsLogic(): UseContactsLogicReturn {
-  const { data: contacts = [], loading, error, refetch } = useContacts();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const companyFilter = searchParams.get('company');
+  const [companyFilterName, setCompanyFilterName] = useState<string | null>(
+    null
+  );
+
+  // Fetch all contacts (we filter client-side for now)
+  const { data: allContacts = [], loading, error, refetch } = useContacts();
+  const { data: companies = [] } = useCompanies();
   const { trackFeatureUsage } = useAnalytics();
+
+  // Look up company name when filter is set but name is not known
+  useEffect(() => {
+    if (companyFilter && !companyFilterName && companies.length > 0) {
+      const company = companies.find((c: Company) => c.id === companyFilter);
+      if (company) {
+        setCompanyFilterName(company.name);
+      }
+    }
+  }, [companyFilter, companyFilterName, companies]);
+
+  // Handle company filter changes
+  const handleCompanyFilterChange = useCallback(
+    (companyId: string | null, companyName?: string) => {
+      if (companyId) {
+        setSearchParams({ company: companyId });
+        setCompanyFilterName(companyName || null);
+        trackFeatureUsage('contacts_filtered_by_company');
+      } else {
+        searchParams.delete('company');
+        setSearchParams(searchParams);
+        setCompanyFilterName(null);
+      }
+    },
+    [searchParams, setSearchParams, trackFeatureUsage]
+  );
+
+  // Filter contacts by company if filter is active
+  // For now, we filter client-side. Future: backend filtering
+  const contacts = useMemo(() => {
+    if (!companyFilter) {
+      return allContacts;
+    }
+
+    // Filter contacts that have company matching the filter
+    return allContacts.filter((contact: Contact) => {
+      // Check if contact's company matches
+      // Contact may have company as string (name) or companyId
+      if (contact.companyId === companyFilter) {
+        return true;
+      }
+      // Also check company name match if we have the name
+      if (companyFilterName && contact.company === companyFilterName) {
+        return true;
+      }
+      return false;
+    });
+  }, [allContacts, companyFilter, companyFilterName]);
 
   // Modal state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -139,6 +205,9 @@ export function useContactsLogic(): UseContactsLogicReturn {
     error,
     submitting,
     localError,
+    companyFilter,
+    companyFilterName,
+    handleCompanyFilterChange,
     showAddModal,
     showEditModal,
     editingContact,

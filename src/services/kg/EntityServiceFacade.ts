@@ -21,6 +21,7 @@ import type {
   ContactListResult,
   ContactListStats,
   CacheStats,
+  DeleteEntityResult,
 } from '../../types/kg';
 
 import {
@@ -156,8 +157,24 @@ export class EntityServiceFacade extends BaseService {
   async deleteEntity(
     id: string,
     userId?: string
-  ): Promise<ServiceResult<boolean>> {
+  ): Promise<ServiceResult<DeleteEntityResult>> {
     return this.entityCRUD.delete(id, { userId });
+  }
+
+  async getCascadeImpact(
+    id: string
+  ): Promise<
+    ServiceResult<{ relationCount: number; observationCount: number }>
+  > {
+    return this.entityCRUD.getCascadeImpact(id);
+  }
+
+  async restoreEntity(
+    id: string,
+    deletedAt: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>> {
+    return this.entityCRUD.restore(id, deletedAt, { userId });
   }
 
   async entityExists(id: string): Promise<ServiceResult<boolean>> {

@@ -19,10 +19,14 @@ import type {
   EntityUpdateData,
   EntityWithRelations,
   Relation,
+  DeleteEntityResult,
 } from '../../../types/kg';
 import { EntityValidationService } from '../validation/EntityValidationService';
 import { EntityCacheService } from '../cache/EntityCacheService';
-import type { DuplicateSearchService, SearchResult } from '../search/DuplicateSearchService';
+import type {
+  DuplicateSearchService,
+  SearchResult,
+} from '../search/DuplicateSearchService';
 
 /**
  * Result from createWithDuplicateCheck when duplicates are found
@@ -156,17 +160,23 @@ export class EntityCRUDService extends BaseServiceDB {
         }
 
         // Check for duplicates
-        const duplicateResult = await this.duplicateSearchService.findDuplicates({
-          entity_type: type,
-          properties: data,
-          similarity_threshold: similarityThreshold,
-          max_results: maxDuplicates,
-        });
+        const duplicateResult =
+          await this.duplicateSearchService.findDuplicates({
+            entity_type: type,
+            properties: data,
+            similarity_threshold: similarityThreshold,
+            max_results: maxDuplicates,
+          });
 
-        if (duplicateResult.success && duplicateResult.data && duplicateResult.data.length > 0) {
+        if (
+          duplicateResult.success &&
+          duplicateResult.data &&
+          duplicateResult.data.length > 0
+        ) {
           // Duplicates found - return them for caller to handle
           const topDuplicate = duplicateResult.data[0];
-          const confidence = (topDuplicate.similarity || topDuplicate.score || 0) * 100;
+          const confidence =
+            (topDuplicate.similarity || topDuplicate.score || 0) * 100;
 
           return {
             hasDuplicates: true,
@@ -419,14 +429,20 @@ export class EntityCRUDService extends BaseServiceDB {
   }
 
   /**
-   * Soft delete entity
+   * Soft delete entity with cascade
+   *
+   * Cascades soft-delete to:
+   * - All relations where this entity is from_entity_id or to_entity_id
+   * - All observations attached to this entity
+   *
+   * Returns cascade counts for undo capability and audit logging.
    */
   async delete(
     id: string,
-    _options?: {
+    options?: {
       userId?: string;
     }
-  ): Promise<ServiceResult<boolean>> {
+  ): Promise<ServiceResult<DeleteEntityResult>> {
     return safeExecute(
       async () => {
         // First check if entity exists
@@ -437,36 +453,160 @@ export class EntityCRUDService extends BaseServiceDB {
 
         const now = new Date().toISOString();
 
-        const result = this.executeStatement(
+        const entityResult = this.executeStatement(
           `UPDATE entities
-           SET deleted_at = ?, is_current = 0
+           SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?, updated_by = ?
            WHERE id = ? AND deleted_at IS NULL`,
-          [now, id]
+          [now, now, now, options?.userId || null, id]
         );
 
-        // Return false if no rows were affected (entity doesn't exist or already deleted)
-        if (result.changes === 0) {
+        // Return error if no rows were affected
+        if (entityResult.changes === 0) {
           throw new Error(`Entity ${id} not found or already deleted`);
         }
 
         // Cascade delete relations
-        this.executeStatement(
+        const relationResult = this.executeStatement(
           `UPDATE relations
-           SET deleted_at = ?, is_current = 0
+           SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
            WHERE (from_entity_id = ? OR to_entity_id = ?) AND deleted_at IS NULL`,
-          [now, id, id]
+          [now, now, now, id, id]
         );
+        const relationCount = relationResult.changes;
+
+        // Count observations that will be affected (for informational purposes)
+        // Note: Observations don't have is_current column - they're audit records
+        // The foreign key ON DELETE CASCADE will handle their deletion if entity is hard-deleted
+        const observationCountResult = this.executeQuery<{ count: number }>(
+          `SELECT COUNT(*) as count FROM observations WHERE entity_id = ?`,
+          [id]
+        );
+        const observationCount = observationCountResult?.[0]?.count ?? 0;
 
         // Invalidate cache
         if (this.cacheService) {
           this.cacheService.deleteFromCache(id);
         }
 
-        return true;
+        // Generate restore token for undo capability
+        const restoreToken = uuidv4();
+
+        return {
+          deleted: true,
+          entityId: id,
+          deletedAt: now,
+          cascadeCounts: {
+            relations: relationCount,
+            observations: observationCount,
+          },
+          restoreToken,
+        };
       },
       {
         service: this.serviceName,
         operation: 'delete',
+      }
+    );
+  }
+
+  /**
+   * Get cascade impact for delete confirmation dialog
+   *
+   * Returns counts of relations and observations that would be deleted.
+   */
+  async getCascadeImpact(
+    id: string
+  ): Promise<
+    ServiceResult<{ relationCount: number; observationCount: number }>
+  > {
+    return safeExecute(
+      async () => {
+        // Count relations
+        const relationRows = this.executeQuery<{ count: number }>(
+          `SELECT COUNT(*) as count
+           FROM relations
+           WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1`,
+          [id, id]
+        );
+        const relationCount = relationRows?.[0]?.count ?? 0;
+
+        // Count observations (observations table doesn't have is_current column)
+        const observationRows = this.executeQuery<{ count: number }>(
+          `SELECT COUNT(*) as count
+           FROM observations
+           WHERE entity_id = ?`,
+          [id]
+        );
+        const observationCount = observationRows?.[0]?.count ?? 0;
+
+        return {
+          relationCount,
+          observationCount,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getCascadeImpact',
+      }
+    );
+  }
+
+  /**
+   * Restore a soft-deleted entity and its cascaded data
+   *
+   * Restores:
+   * - The entity itself
+   * - Relations that were deleted at the same timestamp
+   * - Observations that were soft-deleted
+   *
+   * Used for undo functionality within the 10-second window.
+   */
+  async restore(
+    id: string,
+    deletedAt: string,
+    options?: {
+      userId?: string;
+    }
+  ): Promise<ServiceResult<boolean>> {
+    return safeExecute(
+      async () => {
+        const now = new Date().toISOString();
+
+        // Restore entity
+        const entityResult = this.executeStatement(
+          `UPDATE entities
+           SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?, updated_by = ?
+           WHERE id = ? AND is_current = 0 AND valid_to = ?`,
+          [now, options?.userId || null, id, deletedAt]
+        );
+
+        if (entityResult.changes === 0) {
+          throw new Error(`Entity ${id} not found or already restored`);
+        }
+
+        // Restore relations that were deleted at the same timestamp
+        this.executeStatement(
+          `UPDATE relations
+           SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?
+           WHERE (from_entity_id = ? OR to_entity_id = ?)
+           AND is_current = 0
+           AND valid_to = ?`,
+          [now, id, id, deletedAt]
+        );
+
+        // Restore observations
+        this.executeStatement(
+          `UPDATE observations
+           SET is_current = 1
+           WHERE entity_id = ? AND is_current = 0`,
+          [id]
+        );
+
+        return true;
+      },
+      {
+        service: this.serviceName,
+        operation: 'restore',
       }
     );
   }

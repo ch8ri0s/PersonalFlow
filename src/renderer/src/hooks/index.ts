@@ -50,6 +50,7 @@ export {
   contactNotesKeys,
   useContactTags,
   contactTagsKeys,
+  useContactDelete,
 
   // Company Domain
   useCompanyOperations,
@@ -95,6 +96,9 @@ export type {
   UseContactOperationsReturn,
   UseContactFormArgs,
   UseContactFormResult,
+  UseContactDeleteOptions,
+  UseContactDeleteReturn,
+  CascadeImpact,
 
   // Company types
   UseCompanyOperationsReturn,

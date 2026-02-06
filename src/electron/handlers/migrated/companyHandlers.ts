@@ -7,6 +7,84 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import type { Entity, Relation } from '../../../types/kg';
+
+/**
+ * Contact with employment data for company view (camelCase for frontend)
+ */
+interface ContactWithEmployment {
+  id: string;
+  firstName: string;
+  lastName: string;
+  displayName: string;
+  email?: string;
+  phone?: string;
+  position?: string;
+  employment: {
+    isCurrent: boolean;
+    title?: string;
+    startDate?: string;
+    endDate?: string;
+  };
+}
+
+/**
+ * Transform contact entity with works_at relation to frontend format
+ */
+function transformContactWithEmployment(
+  contactEntity: Entity,
+  relation: Relation
+): ContactWithEmployment {
+  const props = contactEntity.properties || {};
+  const relProps = relation.properties || {};
+
+  const firstName = props.first_name || '';
+  const lastName = props.last_name || '';
+
+  // Get primary email from embedded emails array
+  let email: string | undefined;
+  if (Array.isArray(props.emails) && props.emails.length > 0) {
+    const primaryEmail = props.emails.find(
+      (e: { is_primary?: boolean }) => e.is_primary
+    );
+    email =
+      (primaryEmail?.address as string) ||
+      (props.emails[0]?.address as string) ||
+      undefined;
+  }
+
+  // Get primary phone from embedded phones array
+  let phone: string | undefined;
+  if (Array.isArray(props.phones) && props.phones.length > 0) {
+    const primaryPhone = props.phones.find(
+      (p: { is_primary?: boolean }) => p.is_primary
+    );
+    phone =
+      (primaryPhone?.number as string) ||
+      (props.phones[0]?.number as string) ||
+      undefined;
+  }
+
+  return {
+    id: contactEntity.id,
+    firstName,
+    lastName,
+    displayName:
+      props.display_name || `${firstName} ${lastName}`.trim() || 'Unknown',
+    email,
+    phone,
+    position: relProps.title || props.job_title || undefined,
+    employment: {
+      isCurrent:
+        relProps.is_current === true ||
+        relProps.is_current === 1 ||
+        relProps.is_current === 'true',
+      title: relProps.title || undefined,
+      startDate: relProps.start_date || undefined,
+      endDate: relProps.end_date || undefined,
+    },
+  };
+}
 
 /**
  * Send update to all renderer windows
@@ -359,6 +437,140 @@ export function registerCompanyHandlers(
       });
 
       return { success: true, data: results };
+    },
+  });
+
+  // ===== GET COMPANY CONTACTS =====
+  factory.register({
+    channel: 'company:getContacts',
+    schema: schemas.company.getContacts,
+    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
+    handler: async (params: { companyId: string; includeFormer?: boolean }) => {
+      logger.debug('Getting contacts for company', {
+        companyId: params.companyId,
+        includeFormer: params.includeFormer,
+      });
+
+      if (!services.kgEntityService || !services.kgRelationshipService) {
+        throw new Error('Required services not available');
+      }
+
+      const { companyId, includeFormer = true } = params;
+
+      // Validate company exists
+      const companyResult = await services.kgEntityService.getEntity(companyId);
+      if (!companyResult.success || !companyResult.data) {
+        return {
+          success: false,
+          error: 'Company not found',
+        };
+      }
+
+      // Query works_at relations pointing to this company
+      const relationsResult =
+        await services.kgRelationshipService.queryRelations({
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+        });
+
+      if (!relationsResult.success || !relationsResult.data) {
+        return {
+          success: true,
+          data: {
+            contacts: [],
+            totalCurrent: 0,
+            totalFormer: 0,
+          },
+        };
+      }
+
+      // Filter by is_current if needed
+      let relations = relationsResult.data;
+      if (!includeFormer) {
+        relations = relations.filter(
+          (r) =>
+            r.properties?.is_current === true ||
+            r.properties?.is_current === 1 ||
+            r.properties?.is_current === 'true'
+        );
+      }
+
+      if (relations.length === 0) {
+        return {
+          success: true,
+          data: {
+            contacts: [],
+            totalCurrent: 0,
+            totalFormer: 0,
+          },
+        };
+      }
+
+      // Batch fetch contact entities
+      const contactIds = relations.map((r) => r.from_entity_id);
+      const contactsResult =
+        await services.kgEntityService.getEntitiesByIds(contactIds);
+
+      if (!contactsResult.success || !contactsResult.data) {
+        return {
+          success: true,
+          data: {
+            contacts: [],
+            totalCurrent: 0,
+            totalFormer: 0,
+          },
+        };
+      }
+
+      // Create map of contacts by ID
+      const contactMap = new Map<string, Entity>();
+      for (const contact of contactsResult.data) {
+        contactMap.set(contact.id, contact);
+      }
+
+      // Transform to frontend format with employment data
+      const contacts: ContactWithEmployment[] = [];
+      let totalCurrent = 0;
+      let totalFormer = 0;
+
+      for (const relation of relations) {
+        const contact = contactMap.get(relation.from_entity_id);
+        if (!contact) continue;
+
+        const transformed = transformContactWithEmployment(contact, relation);
+        contacts.push(transformed);
+
+        if (transformed.employment.isCurrent) {
+          totalCurrent++;
+        } else {
+          totalFormer++;
+        }
+      }
+
+      // Sort: current first, then by name
+      contacts.sort((a, b) => {
+        // Current employees first
+        if (a.employment.isCurrent && !b.employment.isCurrent) return -1;
+        if (!a.employment.isCurrent && b.employment.isCurrent) return 1;
+        // Then alphabetically by display name
+        return a.displayName.localeCompare(b.displayName);
+      });
+
+      logger.debug('Company contacts fetched', {
+        companyId,
+        totalContacts: contacts.length,
+        totalCurrent,
+        totalFormer,
+      });
+
+      return {
+        success: true,
+        data: {
+          contacts,
+          totalCurrent,
+          totalFormer,
+        },
+      };
     },
   });
 

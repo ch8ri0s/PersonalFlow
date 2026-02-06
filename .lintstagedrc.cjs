@@ -30,7 +30,7 @@ module.exports = {
   // i18n locale files - validate structure
   'src/renderer/src/i18n/locales/*.json': async (files) => {
     const filePaths = files.join(' ');
-    return `node scripts/validate-i18n.js ${filePaths}`;
+    return `node scripts/validate-i18n.cjs ${filePaths}`;
   },
 
   // Package.json - just format it

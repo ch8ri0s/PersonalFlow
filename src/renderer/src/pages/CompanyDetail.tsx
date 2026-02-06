@@ -16,6 +16,10 @@ const CompanyDetail: React.FC = () => {
   const {
     company,
     contacts,
+    currentContacts,
+    formerContacts,
+    totalCurrent,
+    totalFormer,
     notes,
     isLoading,
     isLoadingNotes,
@@ -56,6 +60,10 @@ const CompanyDetail: React.FC = () => {
         <CompanyDetailView
           company={company}
           contacts={contacts}
+          currentContacts={currentContacts}
+          formerContacts={formerContacts}
+          totalCurrent={totalCurrent}
+          totalFormer={totalFormer}
           notes={notes}
           isLoading={isLoading}
           isLoadingNotes={isLoadingNotes}

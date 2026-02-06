@@ -15,6 +15,7 @@ import {
   useEntityNotes,
   useContactInlineEdit,
   useContactUndoKeyboard,
+  useContactDelete,
 } from '../hooks';
 import {
   ContactModal,
@@ -28,6 +29,7 @@ import {
   Building2,
   Briefcase,
   Tag as TagIcon,
+  Loader2,
 } from 'lucide-react';
 import {
   Button,
@@ -89,8 +91,43 @@ const ContactDetail: React.FC = () => {
   );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  // Helper function to get display name (needed before delete hook)
+  const getDisplayName = (c: Contact): string => {
+    // Prefer displayName (from entity.name) over firstName/lastName
+    if (c.displayName && c.displayName !== t('contacts.unnamedContact')) {
+      return c.displayName;
+    }
+
+    // Fallback to firstName/lastName
+    const firstName = c.firstName || '';
+    const lastName = c.lastName || '';
+    const fullName = `${firstName} ${lastName}`.trim();
+    if (fullName) return fullName;
+
+    // Fallback to primary email
+    const primaryEmail =
+      c.emails?.find((e) => e.isPrimary)?.email ||
+      c.emails?.[0]?.email ||
+      c.email;
+    if (primaryEmail) return primaryEmail;
+
+    return t('contacts.unnamedContact');
+  };
+
+  // Delete functionality using custom hook
+  const {
+    deleteDialogOpen,
+    handleDeleteDialogOpenChange,
+    handleDeleteConfirm,
+    isDeleting,
+    isLoadingCascadeImpact,
+    cascadeImpact,
+  } = useContactDelete({
+    contactId: id,
+    contactName: contact ? getDisplayName(contact) : '',
+  });
 
   // Navigation using custom hook
   const {
@@ -241,47 +278,9 @@ const ContactDetail: React.FC = () => {
     logger.info('Opening edit modal for contact:', { contactId: id });
   };
 
-  const handleDeleteConfirm = async () => {
-    if (!id) return;
-
-    try {
-      await window.kg.entity.delete({ id });
-      navigate('/contacts');
-    } catch (err) {
-      logger.error('Failed to delete contact:', { error: err });
-    } finally {
-      setDeleteDialogOpen(false);
-    }
-  };
-
   const handleAddTag = () => {
     // TODO: Implement tag addition
     logger.info('Add tag to contact:', { id });
-  };
-
-  const getDisplayName = (contact: Contact): string => {
-    // Prefer displayName (from entity.name) over firstName/lastName
-    if (
-      contact.displayName &&
-      contact.displayName !== t('contacts.unnamedContact')
-    ) {
-      return contact.displayName;
-    }
-
-    // Fallback to firstName/lastName
-    const firstName = contact.firstName || '';
-    const lastName = contact.lastName || '';
-    const fullName = `${firstName} ${lastName}`.trim();
-    if (fullName) return fullName;
-
-    // Fallback to primary email
-    const primaryEmail =
-      contact.emails?.find((e) => e.isPrimary)?.email ||
-      contact.emails?.[0]?.email ||
-      contact.email;
-    if (primaryEmail) return primaryEmail;
-
-    return t('contacts.unnamedContact');
   };
 
   const getInitials = (contact: Contact): string => {
@@ -365,7 +364,7 @@ const ContactDetail: React.FC = () => {
             {
               label: t('common.delete'),
               icon: <Trash2 className="mr-2 h-4 w-4" />,
-              onClick: () => setDeleteDialogOpen(true),
+              onClick: () => handleDeleteDialogOpenChange(true),
               variant: 'outline',
               className: 'text-destructive hover:text-destructive',
               'data-testid': 'contact-delete-button',
@@ -582,26 +581,80 @@ const ContactDetail: React.FC = () => {
         </div>
 
         {/* Delete Confirmation Dialog */}
-        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialog
+          open={deleteDialogOpen}
+          onOpenChange={handleDeleteDialogOpenChange}
+        >
           <AlertDialogContent data-testid="contact-delete-dialog">
             <AlertDialogHeader>
               <AlertDialogTitle>{t('contacts.deleteContact')}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {t('contacts.deleteConfirmation', {
-                  name: getDisplayName(contact),
-                })}
+              <AlertDialogDescription asChild>
+                <div className="space-y-3">
+                  <p>
+                    {t('contacts.deleteModalMessage', {
+                      name: getDisplayName(contact),
+                    })}
+                  </p>
+
+                  {/* Cascade Impact Section */}
+                  {isLoadingCascadeImpact ? (
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>{t('contacts.loadingDeleteImpact')}</span>
+                    </div>
+                  ) : cascadeImpact &&
+                    (cascadeImpact.relationCount > 0 ||
+                      cascadeImpact.observationCount > 0) ? (
+                    <div className="rounded-md bg-muted p-3 text-sm">
+                      <p className="font-medium text-foreground">
+                        {t('contacts.deleteImpact')}
+                      </p>
+                      <ul className="mt-2 list-inside list-disc text-muted-foreground">
+                        {cascadeImpact.relationCount > 0 && (
+                          <li>
+                            {t('contacts.relationCount', {
+                              count: cascadeImpact.relationCount,
+                            })}
+                          </li>
+                        )}
+                        {cascadeImpact.observationCount > 0 && (
+                          <li>
+                            {t('contacts.observationCount', {
+                              count: cascadeImpact.observationCount,
+                            })}
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  <p className="text-sm text-muted-foreground">
+                    {t('contacts.undoAvailable')}
+                  </p>
+                </div>
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel data-testid="contact-delete-cancel">
+              <AlertDialogCancel
+                data-testid="contact-delete-cancel"
+                disabled={isDeleting}
+              >
                 {t('common.cancel')}
               </AlertDialogCancel>
               <AlertDialogAction
                 onClick={handleDeleteConfirm}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 data-testid="contact-delete-confirm"
+                disabled={isDeleting || isLoadingCascadeImpact}
               >
-                {t('common.delete')}
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t('common.deleting')}
+                  </>
+                ) : (
+                  t('common.delete')
+                )}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

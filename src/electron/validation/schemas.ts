@@ -165,6 +165,15 @@ export const entityDeleteSchema = z.object({
   id: z.string().min(1), // Accept any non-empty string ID
 });
 
+export const entityGetCascadeImpactSchema = z.object({
+  id: z.string().min(1), // Entity ID to check cascade impact for
+});
+
+export const entityRestoreSchema = z.object({
+  id: z.string().min(1), // Entity ID to restore
+  deletedAt: z.string(), // ISO timestamp of deletion (for matching cascaded items)
+});
+
 export const entitySearchSchema = z.object({
   type: entityTypeSchema.optional(),
   query: z.string().optional(),
@@ -1257,6 +1266,11 @@ export const companyBulkEnrichmentSchema = z
     }
   );
 
+export const companyGetContactsSchema = z.object({
+  companyId: uuidSchema,
+  includeFormer: z.boolean().optional().default(true),
+});
+
 // ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
 export const contactAutoTagSchema = z.object({
   contactId: z.string().min(1),
@@ -1320,6 +1334,8 @@ export const schemas = {
     get: entityGetSchema,
     update: entityUpdateSchema,
     delete: entityDeleteSchema,
+    getCascadeImpact: entityGetCascadeImpactSchema,
+    restore: entityRestoreSchema,
     search: entitySearchSchema,
     batchGet: entityBatchGetSchema,
     query: entityQuerySchema,
@@ -1446,6 +1462,7 @@ export const schemas = {
     search: companySearchSchema,
     autoTagContacts: companyAutoTagContactsSchema,
     bulkEnrichment: companyBulkEnrichmentSchema,
+    getContacts: companyGetContactsSchema,
   },
   contactIntelligence: {
     autoTag: contactAutoTagSchema,

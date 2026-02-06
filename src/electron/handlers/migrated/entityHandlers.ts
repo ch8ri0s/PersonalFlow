@@ -98,9 +98,8 @@ export function registerEntityHandlers(
           }
         }
 
-        const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact.js'
-        );
+        const { transformEntityToContact } =
+          await import('../../../services/transformers/entityToContact.js');
         const transformedContact = await transformEntityToContact(
           entityToTransform,
           services.db as any
@@ -118,9 +117,8 @@ export function registerEntityHandlers(
         result.data.type === 'Company' &&
         services.db
       ) {
-        const { transformEntityToCompany } = await import(
-          '../../../services/transformers/entityToCompany.js'
-        );
+        const { transformEntityToCompany } =
+          await import('../../../services/transformers/entityToCompany.js');
         const transformedCompany = await transformEntityToCompany(
           result.data,
           services.db as any
@@ -178,6 +176,52 @@ export function registerEntityHandlers(
     },
   });
 
+  // Entity Get Cascade Impact - For delete confirmation dialog
+  factory.register({
+    channel: 'kg:entity:getCascadeImpact',
+    schema: schemas.entity.getCascadeImpact,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting cascade impact for entity', { id: params.id });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgEntityService.getCascadeImpact(params.id);
+    },
+  });
+
+  // Entity Restore - For undo delete functionality
+  factory.register({
+    channel: 'kg:entity:restore',
+    schema: schemas.entity.restore,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Restoring entity', {
+        id: params.id,
+        deletedAt: params.deletedAt,
+      });
+
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgEntityService.restoreEntity(
+        params.id,
+        params.deletedAt
+      );
+    },
+  });
+
   // Entity Search
   factory.register({
     channel: 'kg:entity:search',
@@ -216,12 +260,10 @@ export function registerEntityHandlers(
           }
         }
 
-        const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact.js'
-        );
-        const { transformEntityToCompany } = await import(
-          '../../../services/transformers/entityToCompany.js'
-        );
+        const { transformEntityToContact } =
+          await import('../../../services/transformers/entityToContact.js');
+        const { transformEntityToCompany } =
+          await import('../../../services/transformers/entityToCompany.js');
 
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {
@@ -297,12 +339,10 @@ export function registerEntityHandlers(
           }
         }
 
-        const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact.js'
-        );
-        const { transformEntityToCompany } = await import(
-          '../../../services/transformers/entityToCompany.js'
-        );
+        const { transformEntityToContact } =
+          await import('../../../services/transformers/entityToContact.js');
+        const { transformEntityToCompany } =
+          await import('../../../services/transformers/entityToCompany.js');
 
         const transformedEntities = await Promise.all(
           result.data.map(async (entity: any) => {
@@ -371,12 +411,10 @@ export function registerEntityHandlers(
           }
         }
 
-        const { transformEntityToContact } = await import(
-          '../../../services/transformers/entityToContact.js'
-        );
-        const { transformEntityToCompany } = await import(
-          '../../../services/transformers/entityToCompany.js'
-        );
+        const { transformEntityToContact } =
+          await import('../../../services/transformers/entityToContact.js');
+        const { transformEntityToCompany } =
+          await import('../../../services/transformers/entityToCompany.js');
 
         const transformedEntities = await Promise.all(
           result.data.entities.map(async (entity: any) => {

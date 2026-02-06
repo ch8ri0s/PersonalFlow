@@ -45,11 +45,34 @@ type EntityType =
 // NOTE: Contact entities are automatically transformed to camelCase format
 // (firstName, lastName, jobTitle, etc.) by backend handlers.
 // Backend stores data in snake_case, frontend receives camelCase.
+/** Result from delete operation with cascade counts */
+interface DeleteEntityResult {
+  deleted: boolean;
+  entityId: string;
+  deletedAt: string;
+  cascadeCounts: {
+    relations: number;
+    observations: number;
+  };
+  restoreToken?: string;
+}
+
 interface EntityOperations {
   create: (params: { type: string; data: any }) => Promise<ServiceResult>;
   get: (params: { id: string }) => Promise<ServiceResult>;
   update: (params: { id: string; updates: any }) => Promise<ServiceResult>;
-  delete: (params: { id: string }) => Promise<ServiceResult>;
+  delete: (params: {
+    id: string;
+  }) => Promise<ServiceResult<DeleteEntityResult>>;
+  getCascadeImpact: (params: {
+    id: string;
+  }) => Promise<
+    ServiceResult<{ relationCount: number; observationCount: number }>
+  >;
+  restore: (params: {
+    id: string;
+    deletedAt: string;
+  }) => Promise<ServiceResult<boolean>>;
   search: (params: { query: any }) => Promise<ServiceResult>;
   getByType: (params: {
     type: string;

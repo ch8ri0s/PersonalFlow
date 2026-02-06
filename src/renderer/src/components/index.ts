@@ -15,6 +15,7 @@ export {
   default as CompaniesTable,
   VirtualizedCompaniesTable,
 } from './CompaniesTable';
+export { CompanyFilterDropdown } from './CompanyFilterDropdown';
 
 // Export system components
 export { AboutModal } from './AboutModal';

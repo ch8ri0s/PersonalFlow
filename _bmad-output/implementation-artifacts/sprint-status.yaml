@@ -47,7 +47,7 @@ development_status:
   1-3-edit-contact-fields-inline: review
   1-4-delete-contact-with-cascade: in-progress
   1-5-create-company-entity: done
-  1-6-link-contact-to-company: ready-for-dev
+  1-6-link-contact-to-company: done
   1-7-view-contacts-by-company: ready-for-dev
   1-8-record-employment-history-with-dates: backlog
   1-9-view-career-history-timeline: backlog

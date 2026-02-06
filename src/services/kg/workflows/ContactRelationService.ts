@@ -697,6 +697,8 @@ export class ContactRelationService extends BaseService {
 
   /**
    * Create works_at relationship between contact and company
+   * Story 1.6: Sets is_current: true by default and updates previous company
+   * relationships to is_current: false with end_date
    */
   async createWorksAtRelation(
     contact: Entity,
@@ -705,6 +707,11 @@ export class ContactRelationService extends BaseService {
     startDate?: string,
     userId?: string
   ): Promise<Relation | null> {
+    // Step 1: Find and update existing current employment relationships
+    // Set is_current: false and end_date on previous works_at relations
+    await this.closePreviousEmployment(contact.id, userId);
+
+    // Step 2: Create new relationship with is_current: true
     const result = await this.relationshipService.createRelation({
       from: contact.id,
       to: company.id,
@@ -712,6 +719,7 @@ export class ContactRelationService extends BaseService {
       properties: {
         title: jobTitle || '',
         start_date: startDate || new Date().toISOString(),
+        is_current: true,
       },
       userId,
     });
@@ -722,6 +730,7 @@ export class ContactRelationService extends BaseService {
         companyId: company.id,
         relationId: result.data.id,
         jobTitle: jobTitle || 'N/A',
+        is_current: true,
       });
       return result.data;
     }
@@ -732,6 +741,58 @@ export class ContactRelationService extends BaseService {
       error: result.error,
     });
     return null;
+  }
+
+  /**
+   * Close previous employment relationships for a contact
+   * Sets is_current: false and end_date on all current works_at relations
+   * Story 1.6: Company transition logic (AC #3)
+   */
+  private async closePreviousEmployment(
+    contactId: string,
+    _userId?: string
+  ): Promise<void> {
+    const existingRelations = await this.relationshipService.queryRelations({
+      from_entity_id: contactId,
+      relation_type: 'works_at',
+    });
+
+    if (!existingRelations.data || existingRelations.data.length === 0) {
+      return;
+    }
+
+    const now = new Date().toISOString();
+
+    for (const rel of existingRelations.data) {
+      // Only update relations that are currently marked as current
+      if (rel.properties?.is_current === true) {
+        const updateResult = await this.relationshipService.updateRelation(
+          rel.id,
+          {
+            properties: {
+              ...rel.properties,
+              is_current: false,
+              end_date: now,
+            },
+          }
+        );
+
+        if (updateResult.success) {
+          logger.info('Closed previous employment relationship', {
+            relationId: rel.id,
+            contactId,
+            companyId: rel.to_entity_id,
+            end_date: now,
+          });
+        } else {
+          logger.error('Failed to close previous employment relationship', {
+            relationId: rel.id,
+            contactId,
+            error: updateResult.error,
+          });
+        }
+      }
+    }
   }
 
   /**

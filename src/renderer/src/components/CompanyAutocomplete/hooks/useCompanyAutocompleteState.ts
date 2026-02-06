@@ -7,12 +7,14 @@ interface UseCompanyAutocompleteStateParams {
   value: string;
   onChange: (value: string) => void;
   emails: string[];
+  onCreateNew?: (name: string) => void;
 }
 
 export const useCompanyAutocompleteState = ({
   value,
   onChange,
   emails,
+  onCreateNew,
 }: UseCompanyAutocompleteStateParams) => {
   const searchProps = useCompanySearch({ emails });
   const visibilityProps = useDropdownVisibility();
@@ -21,6 +23,7 @@ export const useCompanyAutocompleteState = ({
     handleSearch: searchProps.handleSearch,
     setShowDropdown: visibilityProps.setShowDropdown,
     clearSearch: searchProps.clearSearch,
+    onCreateNew,
   });
 
   useAutoSuggest({ value, emails, onChange });

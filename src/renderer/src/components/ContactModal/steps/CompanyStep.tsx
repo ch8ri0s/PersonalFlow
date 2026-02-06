@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Building, Briefcase, ChevronDown, ChevronUp } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
   Checkbox,
 } from '../../ui';
 import { CompanyAutocomplete } from '../../CompanyAutocomplete';
+import { CompanyModal, type CreatedCompany } from '../../CompanyModal';
 import { logger } from '../../../utils/logger';
 import { useTranslation } from 'react-i18next';
 
@@ -40,8 +41,32 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
   const [endDate, setEndDate] = useState('');
   const [isCurrent, setIsCurrent] = useState(true);
 
+  // Company creation modal state
+  const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
+  const [initialCompanyName, setInitialCompanyName] = useState('');
+
   // Extract emails for autocomplete suggestions
   const emails = contactData.emails?.map((email: any) => email.value) || [];
+
+  // Handle opening company modal for creating new company
+  const handleCreateNewCompany = useCallback((name: string) => {
+    setInitialCompanyName(name);
+    setIsCompanyModalOpen(true);
+    logger.debug('CompanyStep: Opening company creation modal', { name });
+  }, []);
+
+  // Handle company created successfully
+  const handleCompanyCreated = useCallback(
+    (company: CreatedCompany) => {
+      setCompanyName(company.name);
+      onChange?.({ companyName: company.name });
+      logger.debug('CompanyStep: Company created, auto-selected', {
+        companyId: company.id,
+        name: company.name,
+      });
+    },
+    [onChange]
+  );
 
   const handleNext = () => {
     const employmentDetails = showEmploymentDetails
@@ -97,6 +122,7 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
               emails={emails}
               placeholder={t('contacts.searchOrEnterCompany')}
               className="mt-1"
+              onCreateNew={handleCreateNewCompany}
             />
             <p className="text-xs text-muted-foreground mt-1">
               {t('companies.companiesAutomaticallyExtracted')}
@@ -207,6 +233,14 @@ export const CompanyStep: React.FC<CompanyStepProps> = ({
           </div>
         </div>
       )}
+
+      {/* Company Creation Modal */}
+      <CompanyModal
+        open={isCompanyModalOpen}
+        onOpenChange={setIsCompanyModalOpen}
+        onSuccess={handleCompanyCreated}
+        initialData={{ name: initialCompanyName }}
+      />
     </motion.div>
   );
 };

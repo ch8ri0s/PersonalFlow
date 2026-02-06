@@ -11,6 +11,8 @@ interface CompanyAutocompleteProps {
   className?: string;
   placeholder?: string;
   'data-testid'?: string;
+  /** Callback when user wants to create a new company. If provided, opens company creation flow instead of just setting name. */
+  onCreateNew?: (name: string) => void;
 }
 
 export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = (
@@ -22,10 +24,16 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = (
     emails = [],
     className = '',
     placeholder = 'Company name',
+    onCreateNew,
   } = props;
   const dataTestId = props['data-testid'];
 
-  const state = useCompanyAutocompleteState({ value, onChange, emails });
+  const state = useCompanyAutocompleteState({
+    value,
+    onChange,
+    emails,
+    onCreateNew,
+  });
   const testIds = getTestIds(dataTestId);
   const shouldShow =
     state.visibilityProps.showDropdown &&

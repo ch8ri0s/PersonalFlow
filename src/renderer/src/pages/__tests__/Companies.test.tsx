@@ -21,8 +21,9 @@ vi.mock('../../pages/companies/useCompaniesLogic', () => ({
 }));
 
 // Mock hooks - use hoisted to ensure proper initialization order
-const { mockTCompanies, mockTrackPageView } = vi.hoisted(() => ({
+const { mockTCompanies, mockTCommon, mockTrackPageView } = vi.hoisted(() => ({
   mockTCompanies: vi.fn(),
+  mockTCommon: vi.fn(),
   mockTrackPageView: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ vi.mock('../../hooks', async (importOriginal) => {
     ...actual,
     useTranslation: () => ({
       tCompanies: mockTCompanies,
+      tCommon: mockTCommon,
     }),
     usePostHogAnalytics: () => ({
       trackPageView: mockTrackPageView,
@@ -129,6 +131,30 @@ vi.mock('../../ui', () => ({
   ),
 }));
 
+// Mock CompanyModal component
+vi.mock('../../components/CompanyModal', () => ({
+  CompanyModal: ({ open, onOpenChange, onSuccess }: any) =>
+    open ? (
+      <div data-testid="company-modal">
+        <button
+          data-testid="company-modal-close"
+          onClick={() => onOpenChange(false)}
+        >
+          Close
+        </button>
+        <button
+          data-testid="company-modal-submit"
+          onClick={() => {
+            onSuccess?.();
+            onOpenChange(false);
+          }}
+        >
+          Create
+        </button>
+      </div>
+    ) : null,
+}));
+
 describe('Companies Page', () => {
   // Mock data
   const mockCompanies: Company[] = [
@@ -176,12 +202,25 @@ describe('Companies Page', () => {
     processing: 'Processing...',
   };
 
+  // Common translations map
+  const defaultCommonTranslations: Record<string, string> = {
+    create: 'Create',
+    cancel: 'Cancel',
+    save: 'Save',
+    delete: 'Delete',
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
 
     // Setup default translation mock
     mockTCompanies.mockImplementation(
       (key: string) => defaultTranslations[key] || key
+    );
+
+    // Setup common translation mock
+    mockTCommon.mockImplementation(
+      (key: string) => defaultCommonTranslations[key] || key
     );
 
     // Setup default useCompaniesLogic mock
@@ -506,13 +545,8 @@ describe('Companies Page', () => {
       render(<Companies />);
 
       const button = screen.getByTestId('page-companies-ai-process-button');
-      expect(button).toHaveClass(
-        'h-9',
-        'px-4',
-        'bg-blue-primary',
-        'hover:bg-blue-primary/90',
-        'text-blue-primary-foreground'
-      );
+      // Button uses variant="outline" with custom h-9 px-4 sizing
+      expect(button).toHaveClass('h-9', 'px-4');
     });
   });
 

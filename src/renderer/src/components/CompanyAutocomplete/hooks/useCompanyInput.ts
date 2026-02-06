@@ -7,6 +7,7 @@ interface UseCompanyInputParams {
   handleSearch: (query: string) => Promise<{ shouldShowDropdown: boolean }>;
   setShowDropdown: (show: boolean) => void;
   clearSearch: () => void;
+  onCreateNew?: (name: string) => void;
 }
 
 export const useCompanyInput = ({
@@ -14,6 +15,7 @@ export const useCompanyInput = ({
   handleSearch,
   setShowDropdown,
   clearSearch,
+  onCreateNew,
 }: UseCompanyInputParams) => {
   const handleInputChange = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -27,12 +29,22 @@ export const useCompanyInput = ({
 
   const handleOptionSelect = useCallback(
     (option: CompanyOption) => {
+      // If creating a new company and onCreateNew callback is provided,
+      // open the company creation flow instead of just setting the name
+      if (option.isNew && onCreateNew) {
+        setShowDropdown(false);
+        clearSearch();
+        onCreateNew(option.name);
+        logger.debug('Opening company creation modal', { name: option.name });
+        return;
+      }
+
       onChange(option.name);
       setShowDropdown(false);
       clearSearch();
       logger.debug('Company option selected', { option, isNew: option.isNew });
     },
-    [onChange, setShowDropdown, clearSearch]
+    [onChange, setShowDropdown, clearSearch, onCreateNew]
   );
 
   const handleFocus = useCallback(

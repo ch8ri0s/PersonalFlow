@@ -68,16 +68,16 @@ development_status:
   epic-2-retrospective: optional
 
   # Epic 3: Search & Discovery (9 stories)
-  epic-3: backlog
-  3-1-text-search-for-contacts: backlog
-  3-2-semantic-search-across-knowledge-graph: backlog
-  3-3-cmd-k-command-palette: backlog
-  3-4-view-last-interaction-date: backlog
-  3-5-traverse-knowledge-graph-for-connections: backlog
-  3-6-explore-2nd-and-3rd-degree-connections: backlog
-  3-7-view-relationship-chain-between-entities: backlog
-  3-8-recent-and-frequent-navigation: backlog
-  3-9-save-relationship-paths: backlog
+  epic-3: in-progress
+  3-1-text-search-for-contacts: ready-for-dev
+  3-2-semantic-search-across-knowledge-graph: ready-for-dev
+  3-3-cmd-k-command-palette: ready-for-dev
+  3-4-view-last-interaction-date: ready-for-dev
+  3-5-traverse-knowledge-graph-for-connections: ready-for-dev
+  3-6-explore-2nd-and-3rd-degree-connections: ready-for-dev
+  3-7-view-relationship-chain-between-entities: ready-for-dev
+  3-8-recent-and-frequent-navigation: ready-for-dev
+  3-9-save-relationship-paths: ready-for-dev
   epic-3-retrospective: optional
 
   # Epic 4: Duplicate Detection & Merge (4 stories)

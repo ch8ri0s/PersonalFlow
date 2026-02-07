@@ -17,6 +17,8 @@ interface ContactModalsProps {
   onCreateContact: (data: Partial<Contact>) => Promise<void>;
   onUpdateContact: (id: string, data: Partial<Contact>) => Promise<void>;
   refetch?: () => void;
+  /** Initial data for contact creation (from search-to-create flow) */
+  initialContactData?: Partial<Contact>;
 }
 
 export const ContactModals: React.FC<ContactModalsProps> = ({
@@ -28,6 +30,7 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
   onCreateContact: _onCreateContact,
   onUpdateContact: _onUpdateContact,
   refetch,
+  initialContactData,
 }) => {
   const handleEditSubmit = useCallback(
     async (_submissionData: ContactSubmissionData) => {
@@ -81,7 +84,7 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
           open={showAddModal}
           onOpenChange={(open) => !open && onCloseModals()}
           onSubmit={handleCreateSubmit}
-          initialData={{}}
+          initialData={initialContactData ?? {}}
           initialStep={1}
         />
       )}

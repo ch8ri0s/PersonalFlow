@@ -40,6 +40,10 @@ export interface VirtualizedDataTableProps<TData, TValue> {
     key: string;
     onSettingsChange?: (settings: TableSettings) => void;
   };
+  /** Callback when user wants to create entity from search term (empty state) */
+  onCreateFromSearch?: (searchTerm: string) => void;
+  /** Label for the create-from-search button */
+  createFromSearchLabel?: string;
 }
 
 export const VirtualizedDataTable = <TData, TValue>({
@@ -58,6 +62,8 @@ export const VirtualizedDataTable = <TData, TValue>({
   columnCalculations: _columnCalculations = {},
   onCalculationChange: _onCalculationChange,
   persistentSettings,
+  onCreateFromSearch,
+  createFromSearchLabel,
 }: VirtualizedDataTableProps<TData, TValue>) => {
   // Table settings persistence (localStorage + backend sync)
   const {
@@ -75,7 +81,7 @@ export const VirtualizedDataTable = <TData, TValue>({
   });
 
   // TanStack Table instance
-  const { table, hasSearchFilter } = useTableInstance({
+  const { table, hasSearchFilter, columnFilters } = useTableInstance({
     columns,
     data,
     sorting,
@@ -84,6 +90,11 @@ export const VirtualizedDataTable = <TData, TValue>({
     setColumnVisibility,
     columnSizing: savedSettings.columnSizing || {},
   });
+
+  // Get current search term from column filters
+  const currentSearchTerm = searchColumn
+    ? (columnFilters.find((f) => f.id === searchColumn)?.value as string) || ''
+    : '';
 
   // Save column sizing when it changes
   const columnSizing = table.getState().columnSizing;
@@ -142,6 +153,9 @@ export const VirtualizedDataTable = <TData, TValue>({
       goToPreviousPage={goToPreviousPage}
       goToNextPage={goToNextPage}
       goToLastPage={goToLastPage}
+      searchTerm={currentSearchTerm}
+      onCreateFromSearch={onCreateFromSearch}
+      createFromSearchLabel={createFromSearchLabel}
     />
   );
 };

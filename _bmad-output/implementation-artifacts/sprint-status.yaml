@@ -53,18 +53,18 @@ development_status:
   1-9-view-career-history-timeline: done
   1-10-add-observations-to-entities: done
   1-11-view-recently-modified-entities: done
-  1-12-create-entity-from-search-context: ready-for-dev
-  1-13-bulk-operations-on-contacts: backlog
+  1-12-create-entity-from-search-context: review
+  1-13-bulk-operations-on-contacts: in-progress
   epic-1-retrospective: optional
 
   # Epic 2: Local AI Infrastructure (6 stories)
-  epic-2: backlog
-  2-1-initialize-ai-utilityprocess: backlog
-  2-2-entity-extraction-from-text: backlog
-  2-3-compute-entity-similarity-embeddings: backlog
-  2-4-ai-provider-fallback-chain: backlog
-  2-5-display-ai-confidence-indicators: backlog
-  2-6-require-human-confirmation-for-ai-actions: backlog
+  epic-2: in-progress
+  2-1-initialize-ai-utilityprocess: ready-for-dev
+  2-2-entity-extraction-from-text: ready-for-dev
+  2-3-compute-entity-similarity-embeddings: ready-for-dev
+  2-4-ai-provider-fallback-chain: ready-for-dev
+  2-5-display-ai-confidence-indicators: ready-for-dev
+  2-6-require-human-confirmation-for-ai-actions: ready-for-dev
   epic-2-retrospective: optional
 
   # Epic 3: Search & Discovery (9 stories)

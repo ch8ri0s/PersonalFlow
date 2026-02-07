@@ -10,6 +10,7 @@ import { useContacts, useAnalytics, useCompanies } from '../../hooks';
 import { useContactsCRUD } from './useContactsCRUD';
 import { logger } from '../../utils/logger';
 import { Company } from '../../types/entities';
+import { parseNameFromSearch } from '../../utils/nameParser';
 
 export interface UseContactsLogicReturn {
   // Data
@@ -31,6 +32,8 @@ export interface UseContactsLogicReturn {
   showAddModal: boolean;
   showEditModal: boolean;
   editingContact: Contact | null;
+  /** Initial data for contact creation (from search-to-create flow) */
+  initialContactData: Partial<Contact> | undefined;
 
   // Handlers
   handleAddContact: () => void;
@@ -48,6 +51,8 @@ export interface UseContactsLogicReturn {
   onCloseModals: () => void;
   onCreateContact: (data: Partial<Contact>) => Promise<void>;
   onUpdateContact: (id: string, data: Partial<Contact>) => Promise<void>;
+  /** Handler for creating contact from search term (empty state) */
+  handleCreateFromSearch: (searchTerm: string) => void;
 }
 
 // Helper function for export
@@ -140,6 +145,9 @@ export function useContactsLogic(): UseContactsLogicReturn {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
+  const [initialContactData, setInitialContactData] = useState<
+    Partial<Contact> | undefined
+  >(undefined);
 
   // CRUD operations
   const {
@@ -157,6 +165,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
   });
 
   const handleAddContact = useCallback(() => {
+    setInitialContactData(undefined); // Clear any previous search-to-create data
     setShowAddModal(true);
     trackFeatureUsage('contact_add_modal_opened');
   }, [trackFeatureUsage]);
@@ -174,7 +183,22 @@ export function useContactsLogic(): UseContactsLogicReturn {
     setShowAddModal(false);
     setShowEditModal(false);
     setEditingContact(null);
+    setInitialContactData(undefined);
   }, []);
+
+  /**
+   * Handle creating a contact from search term (empty state "Create as new contact" button).
+   * Parses the search term into first/last name and opens the add modal with pre-filled data.
+   */
+  const handleCreateFromSearch = useCallback(
+    (searchTerm: string) => {
+      const { firstName, lastName } = parseNameFromSearch(searchTerm);
+      setInitialContactData({ firstName, lastName });
+      setShowAddModal(true);
+      trackFeatureUsage('contact_created_from_search');
+    },
+    [trackFeatureUsage]
+  );
 
   const handleExport = useCallback(async () => {
     try {
@@ -211,6 +235,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     showAddModal,
     showEditModal,
     editingContact,
+    initialContactData,
     handleAddContact,
     handleEditContact,
     handleDeleteContact,
@@ -223,5 +248,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
     onCloseModals: handleCloseModals,
     onCreateContact: handleCreateContact,
     onUpdateContact: handleUpdateContact,
+    handleCreateFromSearch,
   };
 }

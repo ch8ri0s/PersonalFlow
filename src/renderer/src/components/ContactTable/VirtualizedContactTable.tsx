@@ -38,6 +38,8 @@ interface VirtualizedContactTableProps {
   onDeleteContact?: (contactId: string) => Promise<void>;
   onEnhanceContact?: (contactId: string) => void;
   onEditContact?: (contact: Contact) => void;
+  /** Callback when user wants to create contact from search term (empty state) */
+  onCreateFromSearch?: (searchTerm: string) => void;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -50,6 +52,7 @@ export const VirtualizedContactTable: React.FC<
   onDeleteContact,
   onEnhanceContact,
   onEditContact,
+  onCreateFromSearch,
 }) => {
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(20);
@@ -532,6 +535,8 @@ export const VirtualizedContactTable: React.FC<
             }
           },
         }}
+        onCreateFromSearch={onCreateFromSearch}
+        createFromSearchLabel="Create as new contact"
       />
 
       {/* Delete Confirmation Modal */}

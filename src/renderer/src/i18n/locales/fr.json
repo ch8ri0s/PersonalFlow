@@ -66,6 +66,8 @@
     "closePanel": "Fermer le panneau",
     "closeDialog": "Fermer le dialogue",
     "clearSearch": "Effacer la recherche",
+    "noResultsMatchSearch": "Aucun résultat ne correspond à votre recherche",
+    "createAsNewContact": "Créer comme nouveau contact",
     "toggleTheme": "Basculer le thème",
     "toggleAiAssistant": "Basculer l'assistant IA",
     "aiAssistant": "Assistant IA",
@@ -309,7 +311,14 @@
     "enterEmailAddress": "Entrer l'adresse email",
     "enterPhoneNumber": "Entrer le numéro de téléphone",
     "match": "correspondance",
-    "confirmMerge": "Confirmer la Fusion"
+    "confirmMerge": "Confirmer la Fusion",
+    "errors": {
+      "noContactId": "Aucun identifiant de contact fourni",
+      "deleteFailed": "Échec de la suppression du contact",
+      "undoExpired": "La fenêtre d'annulation a expiré",
+      "restoreFailed": "Échec de la restauration du contact",
+      "unknown": "Une erreur inattendue s'est produite"
+    }
   },
   "settings": {
     "title": "Paramètres",

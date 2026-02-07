@@ -36,6 +36,7 @@ export const ContactsPage: React.FC = () => {
     handleEditContact,
     handleDeleteContact,
     handleExport,
+    handleCreateFromSearch,
   } = contactsLogic;
 
   if (loading && (!contacts || !contacts.length)) {
@@ -100,6 +101,7 @@ export const ContactsPage: React.FC = () => {
             contacts={contacts ?? []}
             onEditContact={handleEditContact}
             onDeleteContact={handleDeleteContact}
+            onCreateFromSearch={handleCreateFromSearch}
             isLoading={loading}
             error={localError}
             data-testid="page-contacts-table"

@@ -66,6 +66,8 @@
     "closePanel": "Close panel",
     "closeDialog": "Close dialog",
     "clearSearch": "Clear search",
+    "noResultsMatchSearch": "No results match your search",
+    "createAsNewContact": "Create as new contact",
     "toggleTheme": "Toggle theme",
     "toggleAiAssistant": "Toggle AI assistant",
     "aiAssistant": "AI Assistant",
@@ -309,7 +311,14 @@
     "enterEmailAddress": "Enter email address",
     "enterPhoneNumber": "Enter phone number",
     "match": "match",
-    "confirmMerge": "Confirm Merge"
+    "confirmMerge": "Confirm Merge",
+    "errors": {
+      "noContactId": "No contact ID provided",
+      "deleteFailed": "Failed to delete contact",
+      "undoExpired": "Undo window expired",
+      "restoreFailed": "Failed to restore contact",
+      "unknown": "An unexpected error occurred"
+    }
   },
   "companies": {
     "title": "Company Tracking AI Agent",

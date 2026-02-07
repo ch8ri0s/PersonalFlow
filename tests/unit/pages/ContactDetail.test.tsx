@@ -142,6 +142,17 @@ vi.mock('../../../src/renderer/src/hooks', () => ({
   }),
   useContactUndoKeyboard: vi.fn(),
   useContactDelete: mockUseContactDelete,
+  useToast: () => ({
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    loading: vi.fn(),
+    promise: vi.fn(),
+    successWithUndo: vi.fn(),
+    dismiss: vi.fn(),
+    dismissAll: vi.fn(),
+  }),
 }));
 
 // Mock ErrorBoundary
@@ -695,15 +706,23 @@ describe('ContactDetail Page', () => {
     });
 
     it('should display delete dialog and call handleDeleteConfirm when confirmed', async () => {
-      // Track calls to handleDeleteConfirm
-      const mockHandleDeleteConfirm = vi.fn();
+      // Track calls to handleDeleteConfirm - must return a proper result to avoid unhandled rejection
+      const mockHandleDeleteConfirm = vi.fn().mockResolvedValue({
+        success: true,
+        deletedAt: new Date().toISOString(),
+        cascadeCounts: { relations: 0, observations: 0 },
+      });
       mockUseContactDelete.mockReturnValue({
         deleteDialogOpen: true, // Dialog is open
         handleDeleteDialogOpenChange: vi.fn(),
         handleDeleteConfirm: mockHandleDeleteConfirm,
+        handleRestore: vi.fn().mockResolvedValue({ success: true }),
         isDeleting: false,
         isLoadingCascadeImpact: false,
         cascadeImpact: null,
+        cascadeImpactError: false,
+        canUndo: false,
+        undoTimeRemaining: 0,
       });
 
       renderContactDetail();

@@ -69,8 +69,8 @@ describe('Contact Workflow IPC Handlers', () => {
   describe('Handler Registration (Orchestrator)', () => {
     it('should register all contact workflow handlers via orchestrator', () => {
       // The orchestrator delegates to 4 sub-modules
-      // CRUD: 3 handlers, Notes: 3 handlers, Query: 4 handlers, Batch: 4 handlers
-      expect(factory.register).toHaveBeenCalledTimes(14);
+      // CRUD: 3 handlers, Notes: 4 handlers (getNotes, addNote, deleteNote, updateNote), Query: 4 handlers, Batch: 4 handlers
+      expect(factory.register).toHaveBeenCalledTimes(15);
     });
 
     it('should register CRUD handlers', () => {

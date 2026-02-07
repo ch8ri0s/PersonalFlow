@@ -92,6 +92,9 @@ export default [eslintJs.configs.recommended, {
     'no-control-regex': 'warn',
     // Relax private class member rules
     'no-unused-private-class-members': 'warn',
+    // File and function size limits
+    'max-lines': ['error', { max: 700, skipBlankLines: true, skipComments: true }],
+    'max-lines-per-function': ['error', { max: 650, skipBlankLines: true, skipComments: true }],
     // Naming Convention: Prevent snake_case in frontend code
     // Frontend must use camelCase (firstName, lastName, jobTitle, etc.)
     // Backend uses snake_case (first_name, last_name, job_title, etc.)

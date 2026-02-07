@@ -323,6 +323,8 @@ export class EntityCRUDService extends BaseServiceDB {
 
   /**
    * Update entity
+   *
+   * Read and update are wrapped in a transaction to prevent TOCTOU race conditions.
    */
   async update(
     id: string,
@@ -333,24 +335,39 @@ export class EntityCRUDService extends BaseServiceDB {
   ): Promise<ServiceResult<Entity>> {
     return safeExecute(
       async () => {
-        const existingResult = await this.getById(id);
-        if (!existingResult.success || !existingResult.data) {
-          throw new Error(`Entity ${id} not found`);
-        }
+        // Wrap read + update in transaction to prevent TOCTOU race condition
+        const updatedEntity = this.transactionManager.withTransactionSync(
+          () => {
+            // Read entity inside transaction
+            const rows = this.executeQuery<Entity>(
+              `SELECT * FROM entities WHERE id = ? AND deleted_at IS NULL`,
+              [id]
+            );
 
-        const existing = existingResult.data;
-        const mergedProperties = this.mergeProperties(existing, updates);
-        const updatedName = this.getUpdatedName(
-          existing,
-          updates,
-          mergedProperties
+            if (!rows || rows.length === 0) {
+              throw new Error(`Entity ${id} not found`);
+            }
+
+            const existing = rows[0];
+            if (typeof existing.properties === 'string') {
+              existing.properties = JSON.parse(existing.properties as string);
+            }
+
+            const mergedProperties = this.mergeProperties(existing, updates);
+            const updatedName = this.getUpdatedName(
+              existing,
+              updates,
+              mergedProperties
+            );
+
+            return this.performUpdate(id, existing, {
+              updates,
+              mergedProperties,
+              updatedName,
+              options: _options,
+            });
+          }
         );
-        const updatedEntity = this.performUpdate(id, existing, {
-          updates,
-          mergedProperties,
-          updatedName,
-          options: _options,
-        });
 
         this.invalidateCache(id);
 
@@ -465,14 +482,9 @@ export class EntityCRUDService extends BaseServiceDB {
           throw new Error(`Invalid entity id: ${id}`);
         }
 
-        // First check if entity exists
-        const existsResult = await this.exists(id);
-        if (!existsResult.success || !existsResult.data) {
-          throw new Error(`Entity ${id} not found or already deleted`);
-        }
-
         const now = new Date().toISOString();
 
+        // All operations inside transaction to prevent TOCTOU race condition
         const { relationCount, observationCount } =
           this.transactionManager.withTransactionSync(() => {
             const entityResult = this.executeStatement(
@@ -482,7 +494,7 @@ export class EntityCRUDService extends BaseServiceDB {
               [now, now, now, options?.userId || null, id]
             );
 
-            // Return error if no rows were affected
+            // Entity not found or already deleted - checked atomically inside transaction
             if (entityResult.changes === 0) {
               throw new Error(`Entity ${id} not found or already deleted`);
             }

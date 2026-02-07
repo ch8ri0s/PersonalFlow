@@ -665,8 +665,9 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     });
 
     it('should reject deleting non-existent entity', async () => {
+      // Use a valid v4 UUID format that doesn't exist in the database
       const result = await facade.deleteEntity(
-        '00000000-0000-0000-0000-000000000001'
+        'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'
       );
 
       expect(result.success).toBe(false);

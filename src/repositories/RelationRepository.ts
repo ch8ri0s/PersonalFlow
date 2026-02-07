@@ -261,7 +261,7 @@ export class RelationRepository
   async findById(id: string): Promise<Relation | null> {
     try {
       if (!id || typeof id !== 'string') {
-        throw new Error('Invalid relation ID: must be a non-empty string');
+        throw new Error(`Invalid relation ID: ${id || '(empty)'}`);
       }
 
       const sql = `
@@ -294,7 +294,7 @@ export class RelationRepository
   async update(id: string, data: RelationUpdateData): Promise<Relation | null> {
     try {
       if (!id || typeof id !== 'string') {
-        throw new Error('Invalid relation ID: must be a non-empty string');
+        throw new Error(`Invalid relation ID: ${id || '(empty)'}`);
       }
 
       const existing = await this.findById(id);
@@ -503,7 +503,7 @@ export class RelationRepository
   ): Promise<EntityWithRelations[]> {
     try {
       if (!entityId || typeof entityId !== 'string') {
-        throw new Error('Invalid entity ID: must be a non-empty string');
+        throw new Error(`Invalid entity ID: ${entityId || '(empty)'}`);
       }
 
       if (depth < 1 || depth > 10) {

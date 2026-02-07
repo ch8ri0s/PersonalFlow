@@ -479,7 +479,7 @@ export class EntityCRUDService extends BaseServiceDB {
     return safeExecute(
       async () => {
         if (!uuidValidate(id)) {
-          throw new Error(`Invalid entity id: ${id}`);
+          throw new Error(`Invalid entity ID: ${id}`);
         }
 
         const now = new Date().toISOString();
@@ -562,7 +562,7 @@ export class EntityCRUDService extends BaseServiceDB {
     return safeExecute(
       async () => {
         if (!uuidValidate(id)) {
-          throw new Error(`Invalid entity id: ${id}`);
+          throw new Error(`Invalid entity ID: ${id}`);
         }
 
         // Count relations
@@ -622,7 +622,7 @@ export class EntityCRUDService extends BaseServiceDB {
     return safeExecute(
       async () => {
         if (!uuidValidate(id)) {
-          throw new Error(`Invalid entity id: ${id}`);
+          throw new Error(`Invalid entity ID: ${id}`);
         }
 
         const now = new Date().toISOString();
@@ -651,6 +651,9 @@ export class EntityCRUDService extends BaseServiceDB {
             [now, id, id, deletedAt, deletedAt]
           );
         });
+
+        // Invalidate cache to ensure fresh data is fetched after restore
+        this.invalidateCache(id);
 
         // Observations are immutable audit records - they remain intact during soft-delete
         // No restoration needed since they were never modified

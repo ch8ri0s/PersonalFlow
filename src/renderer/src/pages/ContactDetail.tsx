@@ -16,6 +16,7 @@ import {
   useContactInlineEdit,
   useContactUndoKeyboard,
   useContactDelete,
+  useToast,
 } from '../hooks';
 import { ContactModal } from '../components/ContactModal';
 import {
@@ -67,6 +68,7 @@ import { logger } from '../utils/logger';
 import type { Contact } from '../types/contacts';
 import type { Company } from '../types/entities';
 import type { CascadeImpact } from '../hooks/domain/useContactDelete';
+import { UNDO_WINDOW_MS } from '../hooks/domain/useContactDelete';
 
 /** Extracted component for cascade impact display in delete dialog */
 interface CascadeImpactSectionProps {
@@ -174,11 +176,15 @@ const ContactDetail: React.FC = () => {
     return t('contacts.unnamedContact');
   };
 
+  // Toast notifications
+  const toast = useToast();
+
   // Delete functionality using custom hook
   const {
     deleteDialogOpen,
     handleDeleteDialogOpenChange,
-    handleDeleteConfirm,
+    handleDeleteConfirm: confirmDelete,
+    handleRestore,
     isDeleting,
     isLoadingCascadeImpact,
     cascadeImpact,
@@ -187,6 +193,35 @@ const ContactDetail: React.FC = () => {
     contactId: id,
     contactName: contact ? getDisplayName(contact) : '',
   });
+
+  // Handle delete with UX feedback (navigation + toasts)
+  const handleDeleteConfirm = useCallback(async () => {
+    const result = await confirmDelete();
+
+    if (result.success) {
+      // Navigate to contacts list
+      navigate('/contacts');
+
+      // Show success toast with undo action
+      toast.successWithUndo(
+        t('contacts.contactDeleted'),
+        async () => {
+          const restoreResult = await handleRestore();
+          if (restoreResult.success) {
+            toast.success(t('contacts.contactRestored'));
+            navigate(`/contacts/${id}`);
+          } else {
+            // Translate the error key
+            toast.error(t(restoreResult.errorKey));
+          }
+        },
+        { duration: UNDO_WINDOW_MS, undoLabel: t('common.undo') }
+      );
+    } else {
+      // Translate the error key
+      toast.error(t(result.errorKey));
+    }
+  }, [confirmDelete, handleRestore, navigate, id, t, toast]);
 
   // Navigation using custom hook
   const {
@@ -214,8 +249,6 @@ const ContactDetail: React.FC = () => {
     handleNoteDeleted,
   } = useEntityNotes({
     entityId: id,
-    entityType: 'Contact',
-    autoLoad: false, // We'll manually trigger when notes tab is active
   });
 
   // Inline editing hook for contact fields

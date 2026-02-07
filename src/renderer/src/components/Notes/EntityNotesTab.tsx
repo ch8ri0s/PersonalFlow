@@ -12,12 +12,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../ui';
-import { FileText, Plus, Trash2 } from 'lucide-react';
+import { FileText, Plus } from 'lucide-react';
+import { NoteCard } from './NoteCard';
 
 interface Note {
   id: string;
   content: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 interface EntityNotesTabProps {
@@ -31,6 +33,8 @@ interface EntityNotesTabProps {
   onCloseAddNoteDialog: () => void;
   onNoteAdded: (note: Note) => void;
   onNoteDeleted: (noteId: string) => void;
+  onNoteUpdated?: (noteId: string, content: string) => void;
+  onNoteUpdateError?: (error: string) => void;
   t: (key: string) => string;
 }
 
@@ -39,11 +43,16 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
   isLoadingNotes,
   onOpenAddNoteDialog,
   onNoteDeleted,
+  onNoteUpdated,
+  onNoteUpdateError,
   t,
 }) => {
   // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
+
+  // Edit state - track which note is being edited
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
 
   const handleDeleteClick = (note: Note) => {
     setNoteToDelete(note);
@@ -61,6 +70,24 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
   const handleDeleteCancel = () => {
     setDeleteDialogOpen(false);
     setNoteToDelete(null);
+  };
+
+  const handleEditSave = async (noteId: string, content: string) => {
+    const result = await window.kg.invoke('entity:updateNote', {
+      noteId,
+      content,
+    });
+    if (result.success) {
+      if (onNoteUpdated) {
+        onNoteUpdated(noteId, content);
+      }
+    } else {
+      // Notify parent of error so it can show a toast
+      if (onNoteUpdateError) {
+        onNoteUpdateError(result.error || t('notes.editError'));
+      }
+    }
+    setEditingNoteId(null);
   };
 
   if (isLoadingNotes) {
@@ -101,28 +128,17 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
       </div>
 
       {notes.map((note) => (
-        <Card key={note.id} data-testid={`note-card-${note.id}`}>
-          <CardContent className="p-4">
-            <div className="flex justify-between items-start gap-2">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm whitespace-pre-wrap">{note.content}</p>
-                <p className="text-xs text-muted-foreground mt-2">
-                  {new Date(note.createdAt).toLocaleDateString()}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive flex-shrink-0"
-                onClick={() => handleDeleteClick(note)}
-                aria-label={t('contacts.deleteNote')}
-                data-testid={`note-delete-button-${note.id}`}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <NoteCard
+          key={note.id}
+          note={note}
+          isEditing={editingNoteId === note.id}
+          onEditStart={() => setEditingNoteId(note.id)}
+          onEditCancel={() => setEditingNoteId(null)}
+          onEditSave={(content) => handleEditSave(note.id, content)}
+          onDeleteClick={() => handleDeleteClick(note)}
+          editDisabled={editingNoteId !== null}
+          t={t}
+        />
       ))}
 
       {/* Delete Confirmation Dialog */}

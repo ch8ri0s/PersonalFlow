@@ -72,8 +72,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -110,8 +108,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -129,8 +125,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -146,8 +140,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: undefined,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -164,8 +156,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -214,8 +204,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -261,8 +249,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 

@@ -4,12 +4,11 @@ interface Note {
   id: string;
   content: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 interface UseEntityNotesProps {
   entityId?: string;
-  entityType: string;
-  autoLoad?: boolean;
 }
 
 interface UseEntityNotesReturn {
@@ -21,16 +20,17 @@ interface UseEntityNotesReturn {
   closeAddNoteDialog: () => void;
   handleNoteAdded: (note: Note) => void;
   handleNoteDeleted: (noteId: string) => void;
+  handleNoteUpdated: (noteId: string, content: string) => void;
+  isUpdatingNote: boolean;
 }
 
 export const useEntityNotes = ({
   entityId,
-  entityType: _entityType,
-  autoLoad: _autoLoad = true,
 }: UseEntityNotesProps): UseEntityNotesReturn => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
   const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
+  const [isUpdatingNote, setIsUpdatingNote] = useState(false);
 
   const refreshNotes = useCallback(async () => {
     if (!entityId) return;
@@ -73,6 +73,7 @@ export const useEntityNotes = ({
         content: entity.data?.content || '',
         createdAt:
           entity.created_at || entity.createdAt || new Date().toISOString(),
+        updatedAt: entity.updated_at || entity.updatedAt,
       }));
 
       setNotes(fetchedNotes);
@@ -112,6 +113,27 @@ export const useEntityNotes = ({
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
   }, []);
 
+  const handleNoteUpdated = useCallback(
+    async (noteId: string, content: string) => {
+      setIsUpdatingNote(true);
+      try {
+        // Optimistically update note in UI
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === noteId
+              ? { ...n, content, updatedAt: new Date().toISOString() }
+              : n
+          )
+        );
+        // Refresh to ensure consistency with backend
+        await refreshNotes();
+      } finally {
+        setIsUpdatingNote(false);
+      }
+    },
+    [refreshNotes]
+  );
+
   return {
     notes,
     isLoadingNotes,
@@ -121,5 +143,7 @@ export const useEntityNotes = ({
     closeAddNoteDialog,
     handleNoteAdded,
     handleNoteDeleted,
+    handleNoteUpdated,
+    isUpdatingNote,
   };
 };

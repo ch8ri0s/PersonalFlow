@@ -72,6 +72,7 @@ describe('useContactDelete', () => {
       expect(result.current.isDeleting).toBe(false);
       expect(result.current.isLoadingCascadeImpact).toBe(false);
       expect(result.current.cascadeImpact).toBeNull();
+      expect(result.current.cascadeImpactError).toBe(false);
     });
   });
 
@@ -136,6 +137,103 @@ describe('useContactDelete', () => {
       });
 
       expect(mockKg.entity.getCascadeImpact).not.toHaveBeenCalled();
+    });
+
+    it('should set cascadeImpactError when fetch fails', async () => {
+      mockKg.entity.getCascadeImpact.mockRejectedValue(
+        new Error('Network error')
+      );
+
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      await act(async () => {
+        await result.current.handleDeleteDialogOpenChange(true);
+      });
+
+      expect(result.current.cascadeImpactError).toBe(true);
+      expect(result.current.cascadeImpact).toBeNull();
+      expect(result.current.isLoadingCascadeImpact).toBe(false);
+    });
+
+    it('should set cascadeImpactError when API returns unsuccessful response', async () => {
+      mockKg.entity.getCascadeImpact.mockResolvedValue({
+        success: false,
+        error: 'Entity not found',
+      });
+
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      await act(async () => {
+        await result.current.handleDeleteDialogOpenChange(true);
+      });
+
+      expect(result.current.cascadeImpactError).toBe(true);
+      expect(result.current.cascadeImpact).toBeNull();
+    });
+
+    it('should clear cascadeImpactError when dialog is closed', async () => {
+      mockKg.entity.getCascadeImpact.mockRejectedValue(
+        new Error('Network error')
+      );
+
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      // Open dialog and trigger error
+      await act(async () => {
+        await result.current.handleDeleteDialogOpenChange(true);
+      });
+
+      expect(result.current.cascadeImpactError).toBe(true);
+
+      // Close dialog
+      await act(async () => {
+        await result.current.handleDeleteDialogOpenChange(false);
+      });
+
+      expect(result.current.cascadeImpactError).toBe(false);
+    });
+
+    it('should clear cascadeImpactError when dialog is reopened', async () => {
+      // First attempt fails
+      mockKg.entity.getCascadeImpact.mockRejectedValueOnce(
+        new Error('Network error')
+      );
+
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      await act(async () => {
+        await result.current.handleDeleteDialogOpenChange(true);
+      });
+
+      expect(result.current.cascadeImpactError).toBe(true);
+
+      // Second attempt succeeds
+      mockKg.entity.getCascadeImpact.mockResolvedValueOnce({
+        success: true,
+        data: { relationCount: 5, observationCount: 10 },
+      });
+
+      // Close and reopen dialog
+      await act(async () => {
+        await result.current.handleDeleteDialogOpenChange(false);
+      });
+      await act(async () => {
+        await result.current.handleDeleteDialogOpenChange(true);
+      });
+
+      expect(result.current.cascadeImpactError).toBe(false);
+      expect(result.current.cascadeImpact).toEqual({
+        relationCount: 5,
+        observationCount: 10,
+      });
     });
   });
 

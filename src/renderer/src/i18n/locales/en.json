@@ -49,7 +49,14 @@
     "name": "Name",
     "phone": "Phone",
     "primary": "Primary",
-    "primaryContact": "Primary contact"
+    "primaryContact": "Primary contact",
+    "saving": "Saving..."
+  },
+  "notes": {
+    "editNote": "Edit note",
+    "editSuccess": "Note updated successfully",
+    "editError": "Failed to update note",
+    "edited": "Edited"
   },
   "accessibility": {
     "collapseSidebar": "Collapse sidebar",
@@ -216,6 +223,7 @@
     "undoFailed": "Could not undo - data has changed",
     "undo": "Undo",
     "loadingDeleteImpact": "Calculating impact...",
+    "cascadeImpactUnavailable": "Impact information unavailable",
     "companyDetails": "Company Details",
     "viewFullProfile": "View Full Profile",
     "companyName": "Company Name",

@@ -49,7 +49,14 @@
     "phone": "Téléphone",
     "notes": "Notes",
     "primary": "Principal",
-    "primaryContact": "Contact principal"
+    "primaryContact": "Contact principal",
+    "saving": "Enregistrement..."
+  },
+  "notes": {
+    "editNote": "Modifier la note",
+    "editSuccess": "Note mise à jour avec succès",
+    "editError": "Échec de la mise à jour de la note",
+    "edited": "Modifié"
   },
   "accessibility": {
     "collapseSidebar": "Réduire la barre latérale",
@@ -178,6 +185,7 @@
     "undoFailed": "Impossible d'annuler - les données ont changé",
     "undo": "Annuler",
     "loadingDeleteImpact": "Calcul de l'impact...",
+    "cascadeImpactUnavailable": "Information d'impact non disponible",
     "companyDetails": "Détails de l'entreprise",
     "viewFullProfile": "Voir le profil complet",
     "companyName": "Nom de l'entreprise",

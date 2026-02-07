@@ -66,6 +66,67 @@ import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/contacts';
 import type { Company } from '../types/entities';
+import type { CascadeImpact } from '../hooks/domain/useContactDelete';
+
+/** Extracted component for cascade impact display in delete dialog */
+interface CascadeImpactSectionProps {
+  isLoading: boolean;
+  hasError: boolean;
+  impact: CascadeImpact | null;
+  t: (key: string, options?: Record<string, unknown>) => string;
+}
+
+const CascadeImpactSection: React.FC<CascadeImpactSectionProps> = ({
+  isLoading,
+  hasError,
+  impact,
+  t,
+}) => {
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>{t('contacts.loadingDeleteImpact')}</span>
+      </div>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <div className="text-sm text-muted-foreground italic">
+        {t('contacts.cascadeImpactUnavailable')}
+      </div>
+    );
+  }
+
+  if (impact && (impact.relationCount > 0 || impact.observationCount > 0)) {
+    return (
+      <div className="rounded-md bg-muted p-3 text-sm">
+        <p className="font-medium text-foreground">
+          {t('contacts.deleteImpact')}
+        </p>
+        <ul className="mt-2 list-inside list-disc text-muted-foreground">
+          {impact.relationCount > 0 && (
+            <li>
+              {t('contacts.relationCount', {
+                count: impact.relationCount,
+              })}
+            </li>
+          )}
+          {impact.observationCount > 0 && (
+            <li>
+              {t('contacts.observationCount', {
+                count: impact.observationCount,
+              })}
+            </li>
+          )}
+        </ul>
+      </div>
+    );
+  }
+
+  return null;
+};
 
 const ContactDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -121,6 +182,7 @@ const ContactDetail: React.FC = () => {
     isDeleting,
     isLoadingCascadeImpact,
     cascadeImpact,
+    cascadeImpactError,
   } = useContactDelete({
     contactId: id,
     contactName: contact ? getDisplayName(contact) : '',
@@ -573,36 +635,12 @@ const ContactDetail: React.FC = () => {
                   </p>
 
                   {/* Cascade Impact Section */}
-                  {isLoadingCascadeImpact ? (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>{t('contacts.loadingDeleteImpact')}</span>
-                    </div>
-                  ) : cascadeImpact &&
-                    (cascadeImpact.relationCount > 0 ||
-                      cascadeImpact.observationCount > 0) ? (
-                    <div className="rounded-md bg-muted p-3 text-sm">
-                      <p className="font-medium text-foreground">
-                        {t('contacts.deleteImpact')}
-                      </p>
-                      <ul className="mt-2 list-inside list-disc text-muted-foreground">
-                        {cascadeImpact.relationCount > 0 && (
-                          <li>
-                            {t('contacts.relationCount', {
-                              count: cascadeImpact.relationCount,
-                            })}
-                          </li>
-                        )}
-                        {cascadeImpact.observationCount > 0 && (
-                          <li>
-                            {t('contacts.observationCount', {
-                              count: cascadeImpact.observationCount,
-                            })}
-                          </li>
-                        )}
-                      </ul>
-                    </div>
-                  ) : null}
+                  <CascadeImpactSection
+                    isLoading={isLoadingCascadeImpact}
+                    hasError={cascadeImpactError}
+                    impact={cascadeImpact}
+                    t={t}
+                  />
 
                   <p className="text-sm text-muted-foreground">
                     {t('contacts.undoAvailable')}

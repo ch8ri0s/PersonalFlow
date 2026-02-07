@@ -34,6 +34,8 @@ export interface UseContactDeleteReturn {
   isLoadingCascadeImpact: boolean;
   /** Cascade impact data (relations and observations to be deleted) */
   cascadeImpact: CascadeImpact | null;
+  /** Whether cascade impact fetch failed */
+  cascadeImpactError: boolean;
 }
 
 const UNDO_WINDOW_MS = 10000;
@@ -52,6 +54,7 @@ export function useContactDelete({
     null
   );
   const [isLoadingCascadeImpact, setIsLoadingCascadeImpact] = useState(false);
+  const [cascadeImpactError, setCascadeImpactError] = useState(false);
 
   // Fetch cascade impact when dialog opens
   const fetchCascadeImpact = useCallback(async () => {
@@ -59,14 +62,18 @@ export function useContactDelete({
 
     setIsLoadingCascadeImpact(true);
     setCascadeImpact(null);
+    setCascadeImpactError(false);
 
     try {
       const result = await window.kg.entity.getCascadeImpact({ id: contactId });
       if (result?.success && result.data) {
         setCascadeImpact(result.data);
+      } else {
+        setCascadeImpactError(true);
       }
     } catch (err) {
       logger.error('Failed to fetch cascade impact:', { error: err });
+      setCascadeImpactError(true);
     } finally {
       setIsLoadingCascadeImpact(false);
     }
@@ -80,6 +87,7 @@ export function useContactDelete({
         await fetchCascadeImpact();
       } else if (!open) {
         setCascadeImpact(null);
+        setCascadeImpactError(false);
       }
     },
     [contactId, fetchCascadeImpact]
@@ -176,5 +184,6 @@ export function useContactDelete({
     isDeleting,
     isLoadingCascadeImpact,
     cascadeImpact,
+    cascadeImpactError,
   };
 }

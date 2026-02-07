@@ -11,7 +11,8 @@
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { DatabaseService, ServiceResult } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
+import { TransactionManager } from '../TransactionManager';
 import type {
   Entity,
   EntityType,
@@ -44,13 +45,28 @@ export interface DuplicateCheckCreateResult {
 
 export class EntityCRUDService extends BaseServiceDB {
   private duplicateSearchService?: DuplicateSearchService;
+  private transactionManager: TransactionManager;
 
+  /**
+   * Create EntityCRUDService with required dependencies.
+   *
+   * @param db - Database service for database operations
+   * @param validationService - Entity validation service for data validation
+   * @param transactionManager - TransactionManager for atomic operations (REQUIRED)
+   *        IMPORTANT: Pass the same TransactionManager instance used by other services
+   *        (e.g., ContactWorkflowService) to ensure multi-service operations share
+   *        the same transaction context. Creating separate instances will break
+   *        transaction atomicity across services.
+   * @param cacheService - Optional entity cache service
+   */
   constructor(
     db: DatabaseService,
     private validationService: EntityValidationService,
+    transactionManager: TransactionManager,
     private cacheService?: EntityCacheService
   ) {
     super('EntityCRUDService', db);
+    this.transactionManager = transactionManager;
   }
 
   /**
@@ -445,6 +461,10 @@ export class EntityCRUDService extends BaseServiceDB {
   ): Promise<ServiceResult<DeleteEntityResult>> {
     return safeExecute(
       async () => {
+        if (!uuidValidate(id)) {
+          throw new Error(`Invalid entity id: ${id}`);
+        }
+
         // First check if entity exists
         const existsResult = await this.exists(id);
         if (!existsResult.success || !existsResult.data) {
@@ -453,37 +473,43 @@ export class EntityCRUDService extends BaseServiceDB {
 
         const now = new Date().toISOString();
 
-        const entityResult = this.executeStatement(
-          `UPDATE entities
-           SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?, updated_by = ?
-           WHERE id = ? AND deleted_at IS NULL`,
-          [now, now, now, options?.userId || null, id]
-        );
+        const { relationCount, observationCount } =
+          this.transactionManager.withTransactionSync(() => {
+            const entityResult = this.executeStatement(
+              `UPDATE entities
+               SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?, updated_by = ?
+               WHERE id = ? AND deleted_at IS NULL`,
+              [now, now, now, options?.userId || null, id]
+            );
 
-        // Return error if no rows were affected
-        if (entityResult.changes === 0) {
-          throw new Error(`Entity ${id} not found or already deleted`);
-        }
+            // Return error if no rows were affected
+            if (entityResult.changes === 0) {
+              throw new Error(`Entity ${id} not found or already deleted`);
+            }
 
-        // Cascade delete relations
-        const relationResult = this.executeStatement(
-          `UPDATE relations
-           SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
-           WHERE (from_entity_id = ? OR to_entity_id = ?) AND deleted_at IS NULL`,
-          [now, now, now, id, id]
-        );
-        const relationCount = relationResult.changes;
+            // Cascade delete relations
+            const relationResult = this.executeStatement(
+              `UPDATE relations
+               SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
+               WHERE (from_entity_id = ? OR to_entity_id = ?) AND deleted_at IS NULL`,
+              [now, now, now, id, id]
+            );
 
-        // Count observations that will be affected (for informational purposes)
-        // Note: Observations table uses ON DELETE CASCADE - they are NOT soft-deleted.
-        // They are immutable audit records that only get deleted when entity is hard-deleted.
-        // For soft-delete, we just count them but don't modify them.
-        // When entity is restored via undo, observations remain intact.
-        const observationCountResult = this.executeQuery<{ count: number }>(
-          `SELECT COUNT(*) as count FROM observations WHERE entity_id = ?`,
-          [id]
-        );
-        const observationCount = observationCountResult?.[0]?.count ?? 0;
+            // Count observations that will be affected (for informational purposes)
+            // Note: Observations table uses ON DELETE CASCADE - they are NOT soft-deleted.
+            // They are immutable audit records that only get deleted when entity is hard-deleted.
+            // For soft-delete, we just count them but don't modify them.
+            // When entity is restored via undo, observations remain intact.
+            const observationCountResult = this.executeQuery<{ count: number }>(
+              `SELECT COUNT(*) as count FROM observations WHERE entity_id = ?`,
+              [id]
+            );
+
+            return {
+              relationCount: relationResult.changes,
+              observationCount: observationCountResult?.[0]?.count ?? 0,
+            };
+          });
 
         // Invalidate cache
         if (this.cacheService) {
@@ -523,11 +549,17 @@ export class EntityCRUDService extends BaseServiceDB {
   > {
     return safeExecute(
       async () => {
+        if (!uuidValidate(id)) {
+          throw new Error(`Invalid entity id: ${id}`);
+        }
+
         // Count relations
         const relationRows = this.executeQuery<{ count: number }>(
           `SELECT COUNT(*) as count
            FROM relations
-           WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1`,
+           WHERE (from_entity_id = ? OR to_entity_id = ?)
+             AND is_current = 1
+             AND deleted_at IS NULL`,
           [id, id]
         );
         const relationCount = relationRows?.[0]?.count ?? 0;
@@ -577,29 +609,36 @@ export class EntityCRUDService extends BaseServiceDB {
   ): Promise<ServiceResult<boolean>> {
     return safeExecute(
       async () => {
-        const now = new Date().toISOString();
-
-        // Restore entity
-        const entityResult = this.executeStatement(
-          `UPDATE entities
-           SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?, updated_by = ?
-           WHERE id = ? AND is_current = 0 AND valid_to = ?`,
-          [now, options?.userId || null, id, deletedAt]
-        );
-
-        if (entityResult.changes === 0) {
-          throw new Error(`Entity ${id} not found or already restored`);
+        if (!uuidValidate(id)) {
+          throw new Error(`Invalid entity id: ${id}`);
         }
 
-        // Restore relations that were deleted at the same timestamp
-        this.executeStatement(
-          `UPDATE relations
-           SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?
-           WHERE (from_entity_id = ? OR to_entity_id = ?)
-           AND is_current = 0
-           AND valid_to = ?`,
-          [now, id, id, deletedAt]
-        );
+        const now = new Date().toISOString();
+
+        this.transactionManager.withTransactionSync(() => {
+          // Restore entity
+          const entityResult = this.executeStatement(
+            `UPDATE entities
+             SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?, updated_by = ?
+             WHERE id = ? AND is_current = 0 AND valid_to = ?`,
+            [now, options?.userId || null, id, deletedAt]
+          );
+
+          if (entityResult.changes === 0) {
+            throw new Error(`Entity ${id} not found or already restored`);
+          }
+
+          // Restore relations that were deleted at the same timestamp
+          this.executeStatement(
+            `UPDATE relations
+             SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?
+             WHERE (from_entity_id = ? OR to_entity_id = ?)
+             AND is_current = 0
+             AND valid_to = ?
+             AND deleted_at = ?`,
+            [now, id, id, deletedAt, deletedAt]
+          );
+        });
 
         // Observations are immutable audit records - they remain intact during soft-delete
         // No restoration needed since they were never modified

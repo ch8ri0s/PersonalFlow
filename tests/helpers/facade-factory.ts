@@ -54,10 +54,95 @@ export function createDatabaseWrapper(db: Database): any {
 }
 
 /**
+ * Create a transaction-enabled DatabaseService wrapper with nested transaction support.
+ *
+ * This wrapper supports proper savepoint-based nested transactions, which is required
+ * for multi-service operations that use TransactionManager. The simple wrapper above
+ * uses better-sqlite3's transaction() helper which doesn't support nesting.
+ *
+ * Use this when testing services that use TransactionManager (e.g., ContactWorkflowService,
+ * EntityCRUDService delete/restore operations).
+ *
+ * @param db - The better-sqlite3 Database instance
+ * @returns A DatabaseService-compatible wrapper with nested transaction support
+ */
+export function createTransactionEnabledDatabaseWrapper(db: Database): any {
+  let transactionDepth = 0;
+  const savepoints: string[] = [];
+
+  return {
+    db,
+    get: (sql: string, params?: any[]) => db.prepare(sql).get(params),
+    all: (sql: string, params?: any[]) => db.prepare(sql).all(params),
+    run: (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      const info = stmt.run(params);
+      return Promise.resolve({
+        changes: info.changes,
+        lastID: info.lastInsertRowid,
+      });
+    },
+    prepare: (sql: string) => db.prepare(sql),
+    isConnected: () => true,
+    initialize: async () => {},
+    shutdown: async () => {},
+    beginTransaction: () => {
+      if (transactionDepth === 0) {
+        db.prepare('BEGIN IMMEDIATE').run();
+      } else {
+        const savepoint = `sp_${Date.now()}_${transactionDepth}`;
+        db.prepare(`SAVEPOINT ${savepoint}`).run();
+        savepoints.push(savepoint);
+      }
+      transactionDepth++;
+    },
+    commit: () => {
+      if (transactionDepth === 0) return;
+      transactionDepth--;
+      if (transactionDepth === 0) {
+        db.prepare('COMMIT').run();
+        savepoints.length = 0;
+      } else {
+        const savepoint = savepoints.pop();
+        if (savepoint) {
+          db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+        }
+      }
+    },
+    rollback: () => {
+      if (transactionDepth === 0) return;
+      transactionDepth--;
+      if (transactionDepth === 0) {
+        db.prepare('ROLLBACK').run();
+        savepoints.length = 0;
+      } else {
+        const savepoint = savepoints.pop();
+        if (savepoint) {
+          db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
+          db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
+        }
+      }
+    },
+    withTransaction: function (fn: () => any) {
+      this.beginTransaction();
+      try {
+        const result = fn();
+        this.commit();
+        return result;
+      } catch (error) {
+        this.rollback();
+        throw error;
+      }
+    },
+  };
+}
+
+/**
  * Create EntityServiceFacade with all specialized services
  */
 export function createEntityServiceFacade(db: Database): EntityServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
+  const transactionManager = new TransactionManager(dbWrapper);
 
   // Create specialized services (order matters - dependencies first)
   const entityValidation = new EntityValidationService(dbWrapper);
@@ -65,6 +150,7 @@ export function createEntityServiceFacade(db: Database): EntityServiceFacade {
   const entityCRUD = new EntityCRUDService(
     dbWrapper,
     entityValidation,
+    transactionManager,
     entityCache
   );
   const entityBatch = new EntityBatchService(dbWrapper);

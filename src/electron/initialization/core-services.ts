@@ -18,12 +18,14 @@ import { EntityBatchService } from '../../services/kg/batch/EntityBatchService';
 import { ContactListService } from '../../services/kg/contacts/ContactListService';
 import { RelationshipServiceFacade } from '../../services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade } from '../../services/kg/SearchServiceFacade';
+import { TransactionManager } from '../../services/kg/TransactionManager';
 
 /**
  * Initialize core KG services (Entity, Relationship, Search)
  */
 export async function initializeCoreKgServices(
-  db: MainDatabaseService
+  db: MainDatabaseService,
+  transactionManager: TransactionManager
 ): Promise<{
   kgEntityService: EntityService;
   kgRelationshipService: RelationshipService;
@@ -49,6 +51,7 @@ export async function initializeCoreKgServices(
   const entityCRUDService = new EntityCRUDService(
     db as any,
     entityValidationService,
+    transactionManager,
     entityCacheService
   );
   await entityCRUDService.initialize();

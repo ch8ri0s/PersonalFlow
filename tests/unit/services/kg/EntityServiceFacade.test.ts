@@ -26,6 +26,7 @@ import { EntityQueryBuilder } from '../../../../src/services/kg/query/EntityQuer
 import { EntityCacheService } from '../../../../src/services/kg/cache/EntityCacheService';
 import { ContactListService } from '../../../../src/services/kg/contacts/ContactListService';
 import { EntityValidationService } from '../../../../src/services/kg/validation/EntityValidationService';
+import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../../../src/types/services';
 import type { EntityType } from '../../../../src/types/kg/entity.types';
 
@@ -123,6 +124,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         db.prepare(sql).run(...(params || [])),
       dbGet: (sql: string, params?: any[]) =>
         db.prepare(sql).get(...(params || [])),
+      withTransaction: (fn: () => any) => db.transaction(fn)(),
       isConnected: () => true,
       initialize: async () => {},
     } as DatabaseService;
@@ -134,9 +136,11 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     cacheService = new EntityCacheService(dbService);
     await cacheService.initialize();
 
+    const transactionManager = new TransactionManager(dbService as any);
     crudService = new EntityCRUDService(
       dbService,
       validationService,
+      transactionManager,
       cacheService
     );
     await crudService.initialize();
@@ -661,7 +665,9 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     });
 
     it('should reject deleting non-existent entity', async () => {
-      const result = await facade.deleteEntity('non-existent-id');
+      const result = await facade.deleteEntity(
+        '00000000-0000-0000-0000-000000000001'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not found');

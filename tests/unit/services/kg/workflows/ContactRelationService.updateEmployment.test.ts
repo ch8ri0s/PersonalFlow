@@ -28,6 +28,7 @@ import { EntityValidationService } from '../../../../../src/services/kg/validati
 import { RelationshipServiceFacade as RelationshipService } from '../../../../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade as SearchService } from '../../../../../src/services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
+import { createTransactionEnabledDatabaseWrapper } from '../../../../helpers/facade-factory';
 import { KG_SCHEMA } from '../../../../setup/testSchema';
 import type { DatabaseService } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/services/kg/EntityService.types';
@@ -48,74 +49,9 @@ describe.sequential('ContactRelationService - updateWorksAtRelation', () => {
     db.pragma('journal_mode = DELETE');
     db.pragma('synchronous = OFF');
 
-    let transactionDepth = 0;
-    const savepoints: string[] = [];
-
-    dbService = {
-      db,
-      get: (sql: string, params?: any[]) => db.prepare(sql).get(params),
-      all: (sql: string, params?: any[]) => db.prepare(sql).all(params),
-      run: (sql: string, params?: any[]) => {
-        const stmt = db.prepare(sql);
-        const info = stmt.run(params);
-        return Promise.resolve({
-          changes: info.changes,
-          lastID: info.lastInsertRowid,
-        });
-      },
-      prepare: (sql: string) => db.prepare(sql),
-      isConnected: () => true,
-      initialize: async () => {},
-      shutdown: async () => {},
-      beginTransaction: () => {
-        if (transactionDepth === 0) {
-          db.prepare('BEGIN IMMEDIATE').run();
-        } else {
-          const savepoint = `sp_${Date.now()}_${transactionDepth}`;
-          db.prepare(`SAVEPOINT ${savepoint}`).run();
-          savepoints.push(savepoint);
-        }
-        transactionDepth++;
-      },
-      commit: () => {
-        if (transactionDepth === 0) return;
-        transactionDepth--;
-        if (transactionDepth === 0) {
-          db.prepare('COMMIT').run();
-          savepoints.length = 0;
-        } else {
-          const savepoint = savepoints.pop();
-          if (savepoint) {
-            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-          }
-        }
-      },
-      rollback: () => {
-        if (transactionDepth === 0) return;
-        transactionDepth--;
-        if (transactionDepth === 0) {
-          db.prepare('ROLLBACK').run();
-          savepoints.length = 0;
-        } else {
-          const savepoint = savepoints.pop();
-          if (savepoint) {
-            db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
-            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-          }
-        }
-      },
-      withTransaction: (fn: () => any) => {
-        dbService.beginTransaction();
-        try {
-          const result = fn();
-          dbService.commit();
-          return result;
-        } catch (error) {
-          dbService.rollback();
-          throw error;
-        }
-      },
-    } as any;
+    // Create DatabaseService wrapper with nested transaction support
+    // Uses shared helper from facade-factory to avoid code duplication
+    dbService = createTransactionEnabledDatabaseWrapper(db) as DatabaseService;
   }
 
   // Helper to initialize services

@@ -17,10 +17,7 @@ import {
   useContactUndoKeyboard,
   useContactDelete,
 } from '../hooks';
-import {
-  ContactModal,
-  type ContactSubmissionData,
-} from '../components/ContactModal';
+import { ContactModal } from '../components/ContactModal';
 import {
   UserPlus,
   Edit,
@@ -203,52 +200,42 @@ const ContactDetail: React.FC = () => {
 
   // Handler for inline job title editing
   const handleJobTitleSave = useCallback(
-    async (value: string) => {
-      await updateField('jobTitle', value);
-    },
+    async (value: string) => updateField('jobTitle', value),
     [updateField]
   );
 
-  // Fetch contact details using contact:getDetail which includes employment data
+  // Refetch contact details helper (used after edits)
+  const refetchContactDetails = useCallback(async () => {
+    if (!id) return;
+    const response = await window.kg.contact.getDetail({
+      id,
+      includeEmployment: true,
+    });
+    if (!response.success || !response.data) {
+      throw new Error('Contact not found');
+    }
+    const { contact: c, employment: emp } = response.data;
+    setContact(c as Contact);
+    if (emp?.length) {
+      setEmploymentHistory(emp as EmploymentData[]);
+      const primary = emp[0] as EmploymentDataWithCompany;
+      setEmployment(primary);
+      if (primary.company) setCompany(primary.company as Company);
+    } else {
+      setEmploymentHistory([]);
+      setEmployment(null);
+      setCompany(null);
+    }
+  }, [id]);
+
+  // Fetch contact details on mount
   useEffect(() => {
     const fetchContactDetails = async () => {
       if (!id) return;
-
       try {
         setIsLoading(true);
         setError(null);
-
-        // Fetch contact with employment data using the dedicated endpoint
-        const contactResponse = await window.kg.contact.getDetail({
-          id,
-          includeEmployment: true,
-        });
-
-        if (!contactResponse.success || !contactResponse.data) {
-          throw new Error('Contact not found');
-        }
-
-        const { contact: contactData, employment: employmentData } =
-          contactResponse.data;
-        setContact(contactData as Contact);
-
-        // Store all employment records for history display
-        if (employmentData && employmentData.length > 0) {
-          // Set all employment records for history card
-          setEmploymentHistory(employmentData as EmploymentData[]);
-
-          // Use the first (current) employment for primary display
-          const primaryEmployment =
-            employmentData[0] as EmploymentDataWithCompany;
-          setEmployment(primaryEmployment);
-          if (primaryEmployment.company) {
-            setCompany(primaryEmployment.company as Company);
-          }
-        } else {
-          setEmploymentHistory([]);
-          setEmployment(null);
-          setCompany(null);
-        }
+        await refetchContactDetails();
       } catch (err) {
         logger.error('Failed to fetch contact details:', { error: err });
         setError(err instanceof Error ? err : new Error('Unknown error'));
@@ -256,9 +243,8 @@ const ContactDetail: React.FC = () => {
         setIsLoading(false);
       }
     };
-
     fetchContactDetails();
-  }, [id]);
+  }, [id, refetchContactDetails]);
 
   useEffect(() => {
     if (activeTab === 'notes') {
@@ -269,25 +255,14 @@ const ContactDetail: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, id]);
 
-  const handleBack = () => {
-    navigate('/contacts');
-  };
-
+  const handleBack = () => navigate('/contacts');
   const handleEdit = () => {
     setIsEditModalOpen(true);
     logger.info('Opening edit modal for contact:', { contactId: id });
   };
-
-  const handleAddTag = () => {
-    // TODO: Implement tag addition
-    logger.info('Add tag to contact:', { id });
-  };
-
-  const getInitials = (contact: Contact): string => {
-    const first = contact.firstName?.[0] || '';
-    const last = contact.lastName?.[0] || '';
-    return `${first}${last}`.toUpperCase() || '?';
-  };
+  const handleAddTag = () => logger.info('Add tag to contact:', { id });
+  const getInitials = (c: Contact): string =>
+    `${c.firstName?.[0] || ''}${c.lastName?.[0] || ''}`.toUpperCase() || '?';
 
   if (error && !isLoading) {
     return (
@@ -556,43 +531,7 @@ const ContactDetail: React.FC = () => {
                   contactId={id || ''}
                   employment={employmentHistory}
                   t={t}
-                  onRefresh={() => {
-                    // Refetch contact details after employment edit
-                    if (id) {
-                      window.kg.contact
-                        .getDetail({ id, includeEmployment: true })
-                        .then(
-                          (response: {
-                            success: boolean;
-                            data?: {
-                              contact: unknown;
-                              employment?: Array<{ company?: unknown }>;
-                            };
-                          }) => {
-                            if (response.success && response.data) {
-                              const {
-                                contact: contactData,
-                                employment: employmentData,
-                              } = response.data;
-                              setContact(contactData as Contact);
-                              if (employmentData && employmentData.length > 0) {
-                                setEmploymentHistory(
-                                  employmentData as EmploymentData[]
-                                );
-                                const primaryEmployment =
-                                  employmentData[0] as EmploymentDataWithCompany;
-                                setEmployment(primaryEmployment);
-                                if (primaryEmployment.company) {
-                                  setCompany(
-                                    primaryEmployment.company as Company
-                                  );
-                                }
-                              }
-                            }
-                          }
-                        );
-                    }
-                  }}
+                  onRefresh={refetchContactDetails}
                 />
               </div>
             </TabsContent>
@@ -710,45 +649,10 @@ const ContactDetail: React.FC = () => {
                 setIsEditModalOpen(false);
               }
             }}
-            onSubmit={async (_submissionData: ContactSubmissionData) => {
+            onSubmit={async () => {
               logger.info('Contact updated successfully');
               setIsEditModalOpen(false);
-              // Refetch contact details using the dedicated endpoint
-              window.kg.contact
-                .getDetail({ id: id!, includeEmployment: true })
-                .then(
-                  (response: {
-                    success: boolean;
-                    data?: {
-                      contact: unknown;
-                      employment?: Array<{ company?: unknown }>;
-                    };
-                  }) => {
-                    if (response.success && response.data) {
-                      const {
-                        contact: contactData,
-                        employment: employmentData,
-                      } = response.data;
-                      setContact(contactData as Contact);
-                      // Update employment history and company if data changed
-                      if (employmentData && employmentData.length > 0) {
-                        setEmploymentHistory(
-                          employmentData as EmploymentData[]
-                        );
-                        const primaryEmployment =
-                          employmentData[0] as EmploymentDataWithCompany;
-                        setEmployment(primaryEmployment);
-                        if (primaryEmployment.company) {
-                          setCompany(primaryEmployment.company as Company);
-                        }
-                      } else {
-                        setEmploymentHistory([]);
-                        setEmployment(null);
-                        setCompany(null);
-                      }
-                    }
-                  }
-                );
+              refetchContactDetails();
             }}
             initialData={{
               firstName: contact.firstName,

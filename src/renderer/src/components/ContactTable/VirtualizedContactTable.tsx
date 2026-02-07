@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import { ColumnDef, RowSelectionState } from '@tanstack/react-table';
 import {
   MoreHorizontal,
   Mail,
@@ -26,6 +26,12 @@ import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
 import { ConfirmationModal } from '../ui';
 import { useColumnPersistence } from '../../hooks';
+import { BulkActionsToolbar } from './BulkActionsToolbar';
+import { BulkDeleteDialog } from './BulkDeleteDialog';
+import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
+import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
+import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
+import { useTranslation, useToast } from '../../hooks';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -40,6 +46,8 @@ interface VirtualizedContactTableProps {
   onEditContact?: (contact: Contact) => void;
   /** Callback when user wants to create contact from search term (empty state) */
   onCreateFromSearch?: (searchTerm: string) => void;
+  /** Callback when bulk operation completes (for refresh) */
+  onBulkOperationComplete?: () => void;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -53,12 +61,189 @@ export const VirtualizedContactTable: React.FC<
   onEnhanceContact,
   onEditContact,
   onCreateFromSearch,
+  onBulkOperationComplete,
 }) => {
   const navigate = useNavigate();
+  const { t, tContacts } = useTranslation();
+  const toast = useToast();
   const [pageSize, setPageSize] = useState(20);
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
   }>({});
+
+  // Row selection state
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+
+  // Bulk operations state
+  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
+  const [bulkTagsDialogOpen, setBulkTagsDialogOpen] = useState(false);
+  const [bulkExportDialogOpen, setBulkExportDialogOpen] = useState(false);
+  const [availableTags, setAvailableTags] = useState<string[]>([]);
+
+  // Bulk operations hook
+  const bulkOps = useContactBulkOperations();
+
+  // Get selected contact IDs
+  const selectedContactIds = useMemo(() => {
+    return Object.keys(rowSelection)
+      .filter((key) => rowSelection[key])
+      .map((index) => contacts[parseInt(index)]?.id)
+      .filter(Boolean) as string[];
+  }, [rowSelection, contacts]);
+
+  const selectedCount = selectedContactIds.length;
+
+  // Clear selection
+  const handleClearSelection = useCallback(() => {
+    setRowSelection({});
+  }, []);
+
+  // Fetch available tags when tags dialog opens
+  useEffect(() => {
+    if (bulkTagsDialogOpen) {
+      window.kg.contact
+        .getAvailableTags({ limit: 50 })
+        .then((result: { success: boolean; data?: { tags: string[] } }) => {
+          if (result?.success && result.data?.tags) {
+            setAvailableTags(result.data.tags);
+          }
+        })
+        .catch(() => {
+          // Ignore errors, just won't show suggestions
+        });
+    }
+  }, [bulkTagsDialogOpen]);
+
+  // Bulk delete handler
+  const handleBulkDelete = useCallback(async () => {
+    const result = await bulkOps.bulkDelete(selectedContactIds);
+    setBulkDeleteDialogOpen(false);
+
+    if (result) {
+      if (result.failed === 0) {
+        toast.success(
+          tContacts('bulkActions.deleteSuccess', {
+            count: result.successful,
+          }) || `Successfully deleted ${result.successful} contacts`
+        );
+      } else {
+        toast.warning(
+          tContacts('bulkActions.deletePartial', {
+            successful: result.successful,
+            total: result.total,
+            failed: result.failed,
+          }) ||
+            `Deleted ${result.successful} of ${result.total} contacts. ${result.failed} failed.`
+        );
+      }
+      handleClearSelection();
+      onBulkOperationComplete?.();
+    }
+  }, [
+    selectedContactIds,
+    bulkOps,
+    tContacts,
+    handleClearSelection,
+    onBulkOperationComplete,
+    toast,
+  ]);
+
+  // Bulk tag update handler
+  const handleBulkUpdateTags = useCallback(
+    async (tags: string[], operation: TagOperation) => {
+      const result = await bulkOps.bulkUpdateTags(
+        selectedContactIds,
+        tags,
+        operation
+      );
+      setBulkTagsDialogOpen(false);
+
+      if (result) {
+        if (result.failed === 0) {
+          toast.success(
+            tContacts('bulkActions.tagsSuccess', {
+              count: result.successful,
+            }) || `Successfully updated tags for ${result.successful} contacts`
+          );
+        } else {
+          toast.warning(
+            tContacts('bulkActions.tagsPartial', {
+              successful: result.successful,
+              total: result.total,
+              failed: result.failed,
+            }) ||
+              `Updated tags for ${result.successful} of ${result.total} contacts. ${result.failed} failed.`
+          );
+        }
+        handleClearSelection();
+        onBulkOperationComplete?.();
+      }
+    },
+    [
+      selectedContactIds,
+      bulkOps,
+      tContacts,
+      handleClearSelection,
+      onBulkOperationComplete,
+      toast,
+    ]
+  );
+
+  // Bulk export handler
+  const handleBulkExport = useCallback(
+    async (format: ExportFormat) => {
+      const result = await bulkOps.bulkExport(selectedContactIds, format);
+      setBulkExportDialogOpen(false);
+
+      if (result) {
+        // Handle the export data based on format
+        let blob: Blob;
+        let filename: string;
+
+        if (format === 'csv' && result.headers && result.rows) {
+          const csvContent = [
+            result.headers.join(','),
+            ...result.rows.map((row: string[]) =>
+              row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')
+            ),
+          ].join('\n');
+          blob = new Blob([csvContent], { type: 'text/csv' });
+          filename = `contacts-export-${Date.now()}.csv`;
+        } else if (format === 'vcard' && result.content) {
+          blob = new Blob([result.content], { type: 'text/vcard' });
+          filename = `contacts-export-${Date.now()}.vcf`;
+        } else if (format === 'json') {
+          blob = new Blob(
+            [JSON.stringify(result.contacts || result, null, 2)],
+            {
+              type: 'application/json',
+            }
+          );
+          filename = `contacts-export-${Date.now()}.json`;
+        } else {
+          return;
+        }
+
+        // Download the file
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        toast.success(
+          tContacts('bulkActions.exportSuccess', {
+            count: result.exportedCount,
+          }) || `Successfully exported ${result.exportedCount} contacts`
+        );
+        handleClearSelection();
+      }
+    },
+    [selectedContactIds, bulkOps, tContacts, handleClearSelection, toast]
+  );
 
   // Load page size from settings using IPC
   useEffect(() => {
@@ -500,6 +685,16 @@ export const VirtualizedContactTable: React.FC<
       className="space-y-4"
       data-testid="virtualized-contact-table-container"
     >
+      {/* Bulk Actions Toolbar */}
+      <BulkActionsToolbar
+        selectedCount={selectedCount}
+        onClearSelection={handleClearSelection}
+        onBulkDelete={() => setBulkDeleteDialogOpen(true)}
+        onBulkAddTags={() => setBulkTagsDialogOpen(true)}
+        onBulkExport={() => setBulkExportDialogOpen(true)}
+        isLoading={bulkOps.isLoading}
+      />
+
       <VirtualizedDataTable
         data-testid="virtualized-contact-table"
         columns={columns}
@@ -536,7 +731,11 @@ export const VirtualizedContactTable: React.FC<
           },
         }}
         onCreateFromSearch={onCreateFromSearch}
-        createFromSearchLabel="Create as new contact"
+        createFromSearchLabel={t('accessibility.createAsNewContact')}
+        noResultsMessage={t('accessibility.noResultsMatchSearch')}
+        clearSearchLabel={t('accessibility.clearSearch')}
+        rowSelection={rowSelection}
+        onRowSelectionChange={setRowSelection}
       />
 
       {/* Delete Confirmation Modal */}
@@ -556,6 +755,34 @@ export const VirtualizedContactTable: React.FC<
           variant="danger"
         />
       )}
+
+      {/* Bulk Delete Dialog */}
+      <BulkDeleteDialog
+        open={bulkDeleteDialogOpen}
+        onOpenChange={setBulkDeleteDialogOpen}
+        count={selectedCount}
+        onConfirm={handleBulkDelete}
+        isDeleting={bulkOps.isLoading}
+      />
+
+      {/* Bulk Add Tags Dialog */}
+      <BulkAddTagsDialog
+        open={bulkTagsDialogOpen}
+        onOpenChange={setBulkTagsDialogOpen}
+        count={selectedCount}
+        onConfirm={handleBulkUpdateTags}
+        isUpdating={bulkOps.isLoading}
+        availableTags={availableTags}
+      />
+
+      {/* Bulk Export Dialog */}
+      <BulkExportDialog
+        open={bulkExportDialogOpen}
+        onOpenChange={setBulkExportDialogOpen}
+        count={selectedCount}
+        onConfirm={handleBulkExport}
+        isExporting={bulkOps.isLoading}
+      />
     </div>
   );
 };

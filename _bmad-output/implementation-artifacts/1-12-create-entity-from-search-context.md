@@ -1,6 +1,6 @@
 # Story 1.12: Create Entity from Search Context
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -454,17 +454,22 @@ Claude Opus 4.5
 
 ### Reviewer: Claude Opus 4.5 (Adversarial Mode)
 
-**Findings Fixed:**
+**Round 1 Findings Fixed:**
 
 - M3: Removed dead React/testing-library imports from integration test file
 - L3: Added `setInitialContactData(undefined)` in `handleAddContact` to clear stale data
 
+**Round 2 Findings Fixed:**
+
+- M1: Added i18n support to EmptyState component with `noResultsMessage` and `clearSearchLabel` props
+- M1: Updated prop threading through VirtualizedDataTable → TableLayout → VirtualizedTable → EmptyState
+- M1: VirtualizedContactTable now passes translated strings from `accessibility` namespace
+
 **Deferred (Nice to Have):**
 
-- M1: Translation keys in EmptyState (hardcoded English acceptable for now)
-- M2: Integration test is unit test (rename or expand later)
-- L1: Duplicate translation keys (cosmetic)
-- L4: Long search term truncation (edge case)
+- L1: Task 4.4 focus behavior not explicitly tested (UX enhancement)
+- L2: Long search term truncation (edge case)
+- L3: Test file naming (cosmetic)
 
 **Verdict:** ✅ APPROVED FOR MERGE
 
@@ -474,3 +479,4 @@ Claude Opus 4.5
 | ---------- | --------------------------------------------------- | --------------- |
 | 2026-02-07 | Implemented create-from-search feature (Story 1.12) | Claude Opus 4.5 |
 | 2026-02-07 | Fixed code review issues (M3, L3)                   | Claude Opus 4.5 |
+| 2026-02-07 | Added i18n support to EmptyState (M1)               | Claude Opus 4.5 |

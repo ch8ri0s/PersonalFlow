@@ -14,6 +14,10 @@ interface EmptyStateProps {
   onCreateFromSearch?: (searchTerm: string) => void;
   /** Label for the create button (e.g., "Create as new contact") */
   createFromSearchLabel?: string;
+  /** Translated "No results match your search" message */
+  noResultsMessage?: string;
+  /** Translated "Clear search" button label */
+  clearSearchLabel?: string;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -24,6 +28,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   searchTerm,
   onCreateFromSearch,
   createFromSearchLabel = 'Create as new',
+  noResultsMessage = 'No results match your search.',
+  clearSearchLabel = 'Clear search',
 }) => (
   <TableRow>
     <TableCell colSpan={columnsLength} className="h-24 text-center py-8">
@@ -34,11 +40,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             aria-hidden="true"
           />
           <p className="text-sm text-[var(--color-gray-500)]">
-            No results match your search.
+            {noResultsMessage}
           </p>
           <div className="flex items-center gap-2 mt-2">
             <Button variant="outline" size="sm" onClick={onClearSearch}>
-              Clear search
+              {clearSearchLabel}
             </Button>
             {onCreateFromSearch && searchTerm && (
               <Button

@@ -13,7 +13,11 @@
  */
 
 import React, { useEffect } from 'react';
-import type { ColumnDef } from '@tanstack/react-table';
+import type {
+  ColumnDef,
+  RowSelectionState,
+  OnChangeFn,
+} from '@tanstack/react-table';
 
 import { useTableSettings } from './hooks/useTableSettings';
 import { useTableInstance } from './hooks/useTableInstance';
@@ -44,6 +48,14 @@ export interface VirtualizedDataTableProps<TData, TValue> {
   onCreateFromSearch?: (searchTerm: string) => void;
   /** Label for the create-from-search button */
   createFromSearchLabel?: string;
+  /** Translated "No results match your search" message */
+  noResultsMessage?: string;
+  /** Translated "Clear search" button label */
+  clearSearchLabel?: string;
+  /** External row selection state (for bulk operations) */
+  rowSelection?: RowSelectionState;
+  /** Callback when row selection changes */
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>;
 }
 
 export const VirtualizedDataTable = <TData, TValue>({
@@ -64,6 +76,10 @@ export const VirtualizedDataTable = <TData, TValue>({
   persistentSettings,
   onCreateFromSearch,
   createFromSearchLabel,
+  noResultsMessage,
+  clearSearchLabel,
+  rowSelection: externalRowSelection,
+  onRowSelectionChange: externalOnRowSelectionChange,
 }: VirtualizedDataTableProps<TData, TValue>) => {
   // Table settings persistence (localStorage + backend sync)
   const {
@@ -89,6 +105,8 @@ export const VirtualizedDataTable = <TData, TValue>({
     columnVisibility,
     setColumnVisibility,
     columnSizing: savedSettings.columnSizing || {},
+    rowSelection: externalRowSelection,
+    onRowSelectionChange: externalOnRowSelectionChange,
   });
 
   // Get current search term from column filters
@@ -156,6 +174,8 @@ export const VirtualizedDataTable = <TData, TValue>({
       searchTerm={currentSearchTerm}
       onCreateFromSearch={onCreateFromSearch}
       createFromSearchLabel={createFromSearchLabel}
+      noResultsMessage={noResultsMessage}
+      clearSearchLabel={clearSearchLabel}
     />
   );
 };

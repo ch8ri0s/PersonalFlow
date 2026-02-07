@@ -24,6 +24,10 @@ interface VirtualizedTableProps<TData> {
   onCreateFromSearch?: (searchTerm: string) => void;
   /** Label for the create-from-search button */
   createFromSearchLabel?: string;
+  /** Translated "No results match your search" message */
+  noResultsMessage?: string;
+  /** Translated "Clear search" button label */
+  clearSearchLabel?: string;
 }
 
 export const VirtualizedTable = <TData,>({
@@ -40,6 +44,8 @@ export const VirtualizedTable = <TData,>({
   searchTerm,
   onCreateFromSearch,
   createFromSearchLabel,
+  noResultsMessage,
+  clearSearchLabel,
 }: VirtualizedTableProps<TData>) => {
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
@@ -101,6 +107,8 @@ export const VirtualizedTable = <TData,>({
                 searchTerm={searchTerm}
                 onCreateFromSearch={onCreateFromSearch}
                 createFromSearchLabel={createFromSearchLabel}
+                noResultsMessage={noResultsMessage}
+                clearSearchLabel={clearSearchLabel}
               />
             )}
           </TableBody>

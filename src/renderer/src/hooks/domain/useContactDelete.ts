@@ -5,7 +5,7 @@
  * Story 1.4: Delete Contact with Cascade
  */
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
@@ -98,6 +98,16 @@ export function useContactDelete({
     deletedAt: string;
     startTime: number;
   } | null>(null);
+  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (undoTimeoutRef.current) {
+        clearTimeout(undoTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!contactId) return;
@@ -122,6 +132,15 @@ export function useContactDelete({
       // Store deletion state for undo
       deleteStateRef.current = { deletedAt, startTime: Date.now() };
 
+      // Clear undo state after window expires
+      if (undoTimeoutRef.current) {
+        clearTimeout(undoTimeoutRef.current);
+      }
+      undoTimeoutRef.current = setTimeout(() => {
+        deleteStateRef.current = null;
+        undoTimeoutRef.current = null;
+      }, UNDO_WINDOW_MS);
+
       // Close dialog and navigate
       setDeleteDialogOpen(false);
       navigate('/contacts');
@@ -131,9 +150,13 @@ export function useContactDelete({
         t('contacts.contactDeleted'),
         async () => {
           const state = deleteStateRef.current;
-          if (!state) return;
+          // State is null if undo window expired or already restored
+          if (!state) {
+            toast.error(t('contacts.undoFailed'));
+            return;
+          }
 
-          // Check if still within undo window
+          // Check if still within undo window (defensive check)
           if (Date.now() - state.startTime > UNDO_WINDOW_MS) {
             toast.error(t('contacts.undoFailed'));
             return;
@@ -146,6 +169,12 @@ export function useContactDelete({
             });
 
             if (restoreResult?.success) {
+              // Clear undo state after successful restore
+              deleteStateRef.current = null;
+              if (undoTimeoutRef.current) {
+                clearTimeout(undoTimeoutRef.current);
+                undoTimeoutRef.current = null;
+              }
               toast.dismiss(undoToastId);
               toast.success(t('contacts.contactRestored'));
               navigate(`/contacts/${contactId}`);

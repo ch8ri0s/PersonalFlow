@@ -5,12 +5,11 @@
  * Story 1.4: Delete Contact with Cascade
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useToast, rawToast } from '../app/useToast';
+import { useToast } from '../app/useToast';
 import { logger } from '../../utils/logger';
-import { createElement } from 'react';
 
 export interface CascadeImpact {
   relationCount: number;
@@ -86,6 +85,12 @@ export function useContactDelete({
     [contactId, fetchCascadeImpact]
   );
 
+  // Track deletion state for undo functionality
+  const deleteStateRef = useRef<{
+    deletedAt: string;
+    startTime: number;
+  } | null>(null);
+
   const handleDeleteConfirm = useCallback(async () => {
     if (!contactId) return;
 
@@ -94,20 +99,34 @@ export function useContactDelete({
     try {
       const result = await window.kg.entity.delete({ id: contactId });
 
-      if (result?.success && result.data) {
-        const { deletedAt, cascadeCounts } = result.data;
+      if (!result?.success || !result.data) {
+        // Show error toast and keep dialog open for retry
+        logger.error('Delete operation failed:', {
+          error: result?.error,
+          contactId,
+        });
+        toast.error(result?.error || t('contacts.deleteFailed'));
+        return;
+      }
 
-        // Close dialog and navigate
-        setDeleteDialogOpen(false);
-        navigate('/contacts');
+      const { deletedAt, cascadeCounts } = result.data;
 
-        // Track undo window start time
-        const startTime = Date.now();
+      // Store deletion state for undo
+      deleteStateRef.current = { deletedAt, startTime: Date.now() };
 
-        // Create undo handler
-        const handleUndo = async () => {
+      // Close dialog and navigate
+      setDeleteDialogOpen(false);
+      navigate('/contacts');
+
+      // Show success toast with undo action
+      const undoToastId = toast.successWithUndo(
+        t('contacts.contactDeleted'),
+        async () => {
+          const state = deleteStateRef.current;
+          if (!state) return;
+
           // Check if still within undo window
-          if (Date.now() - startTime > UNDO_WINDOW_MS) {
+          if (Date.now() - state.startTime > UNDO_WINDOW_MS) {
             toast.error(t('contacts.undoFailed'));
             return;
           }
@@ -115,13 +134,12 @@ export function useContactDelete({
           try {
             const restoreResult = await window.kg.entity.restore({
               id: contactId,
-              deletedAt,
+              deletedAt: state.deletedAt,
             });
 
             if (restoreResult?.success) {
-              rawToast.dismiss();
+              toast.dismiss(undoToastId);
               toast.success(t('contacts.contactRestored'));
-              // Navigate back to the restored contact
               navigate(`/contacts/${contactId}`);
             } else {
               toast.error(t('contacts.undoFailed'));
@@ -130,58 +148,19 @@ export function useContactDelete({
             logger.error('Failed to undo delete:', { error: undoErr });
             toast.error(t('contacts.undoFailed'));
           }
-        };
+        },
+        { duration: UNDO_WINDOW_MS, undoLabel: t('common.undo') }
+      );
 
-        // Show custom toast with undo action button (10 second window)
-        rawToast.custom(
-          createElement(
-            'div',
-            {
-              style: {
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '12px 16px',
-                background: 'var(--toast-success-bg, #10b981)',
-                color: 'white',
-                borderRadius: '8px',
-                fontSize: '14px',
-                fontWeight: 500,
-              },
-            },
-            createElement('span', null, t('contacts.contactDeleted')),
-            createElement(
-              'button',
-              {
-                onClick: handleUndo,
-                style: {
-                  marginLeft: 'auto',
-                  padding: '4px 12px',
-                  background: 'rgba(255, 255, 255, 0.2)',
-                  border: '1px solid rgba(255, 255, 255, 0.3)',
-                  borderRadius: '4px',
-                  color: 'white',
-                  cursor: 'pointer',
-                  fontSize: '13px',
-                  fontWeight: 500,
-                },
-              },
-              t('common.undo')
-            )
-          ),
-          { duration: UNDO_WINDOW_MS }
-        );
-
-        // Log the delete operation
-        logger.info('Contact deleted with cascade', {
-          metadata: {
-            contactId,
-            contactName,
-            cascadeCounts,
-            deletedAt,
-          },
-        });
-      }
+      // Log the delete operation
+      logger.info('Contact deleted with cascade', {
+        metadata: {
+          contactId,
+          contactName,
+          cascadeCounts,
+          deletedAt,
+        },
+      });
     } catch (err) {
       logger.error('Failed to delete contact:', { error: err });
       toast.error(t('common.error'));

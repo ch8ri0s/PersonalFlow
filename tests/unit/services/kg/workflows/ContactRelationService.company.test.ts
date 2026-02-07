@@ -23,7 +23,13 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { ContactRelationService } from '../../../../../src/services/kg/workflows/ContactRelationService';
 import { EntityServiceFacade as EntityService } from '../../../../../src/services/kg/EntityServiceFacade';
-import { EntityCRUDService } from '../../../../../src/services/kg/crud/EntityCRUDService';
+import {
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+} from '../../../../../src/services/kg/crud';
 import { EntityBatchService } from '../../../../../src/services/kg/batch/EntityBatchService';
 import { EntityQueryBuilder } from '../../../../../src/services/kg/query/EntityQueryBuilder';
 import { EntityCacheService } from '../../../../../src/services/kg/cache/EntityCacheService';
@@ -64,18 +70,45 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
     const entityValidation = new EntityValidationService(dbService);
     const entityCache = new EntityCacheService(dbService);
     const transactionManager = new TransactionManager(dbService);
-    const entityCRUD = new EntityCRUDService(
+
+    // Create specialized CRUD services
+    const entityCreate = new EntityCreateService(
+      dbService,
+      entityValidation,
+      entityCache
+    );
+    const entityRead = new EntityReadService(dbService, entityCache);
+    const entityUpdate = new EntityUpdateService(
       dbService,
       entityValidation,
       transactionManager,
       entityCache
     );
+    const entityLifecycle = new EntityLifecycleService(
+      dbService,
+      transactionManager,
+      entityCache
+    );
+
+    // Create CRUD facade with all specialized services
+    const entityCRUD = new EntityCRUDFacade(
+      dbService,
+      entityCreate,
+      entityRead,
+      entityUpdate,
+      entityLifecycle
+    );
+
     const entityBatch = new EntityBatchService(dbService);
     const entityQuery = new EntityQueryBuilder(dbService);
     const contactList = new ContactListService(dbService);
 
     await entityValidation.initialize();
     await entityCache.initialize();
+    await entityCreate.initialize();
+    await entityRead.initialize();
+    await entityUpdate.initialize();
+    await entityLifecycle.initialize();
     await entityCRUD.initialize();
     await entityBatch.initialize();
     await entityQuery.initialize();

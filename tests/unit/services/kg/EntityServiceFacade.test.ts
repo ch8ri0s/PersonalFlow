@@ -20,7 +20,13 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { EntityServiceFacade } from '../../../../src/services/kg/EntityServiceFacade';
-import { EntityCRUDService } from '../../../../src/services/kg/crud/EntityCRUDService';
+import {
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+} from '../../../../src/services/kg/crud';
 import { EntityBatchService } from '../../../../src/services/kg/batch/EntityBatchService';
 import { EntityQueryBuilder } from '../../../../src/services/kg/query/EntityQueryBuilder';
 import { EntityCacheService } from '../../../../src/services/kg/cache/EntityCacheService';
@@ -36,7 +42,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
   let facade: EntityServiceFacade;
 
   // Specialized services for direct testing
-  let crudService: EntityCRUDService;
+  let crudService: EntityCRUDFacade;
   let batchService: EntityBatchService;
   let queryBuilder: EntityQueryBuilder;
   let cacheService: EntityCacheService;
@@ -137,11 +143,40 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     await cacheService.initialize();
 
     const transactionManager = new TransactionManager(dbService as any);
-    crudService = new EntityCRUDService(
+
+    // Create specialized CRUD services
+    const entityCreate = new EntityCreateService(
+      dbService,
+      validationService,
+      cacheService
+    );
+    await entityCreate.initialize();
+
+    const entityRead = new EntityReadService(dbService, cacheService);
+    await entityRead.initialize();
+
+    const entityUpdate = new EntityUpdateService(
       dbService,
       validationService,
       transactionManager,
       cacheService
+    );
+    await entityUpdate.initialize();
+
+    const entityLifecycle = new EntityLifecycleService(
+      dbService,
+      transactionManager,
+      cacheService
+    );
+    await entityLifecycle.initialize();
+
+    // Create CRUD facade with all specialized services
+    crudService = new EntityCRUDFacade(
+      dbService,
+      entityCreate,
+      entityRead,
+      entityUpdate,
+      entityLifecycle
     );
     await crudService.initialize();
 

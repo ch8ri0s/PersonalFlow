@@ -21,6 +21,12 @@ export interface ToastConfig extends Omit<ToastOptions, 'id'> {
   id?: string; // Optional ID for deduplication
 }
 
+// Undo toast configuration
+export interface UndoToastConfig extends ToastConfig {
+  /** Label for the undo button (defaults to 'Undo') */
+  undoLabel?: string;
+}
+
 // Promise toast messages
 export interface PromiseToastMessages<T = unknown> {
   loading: string;
@@ -180,6 +186,52 @@ const truncate = (text: string, maxLength: number = 50): string => {
 };
 
 /**
+ * Create toast content with undo button
+ */
+const createUndoToastContent = (
+  message: string,
+  onUndo: () => void,
+  undoLabel: string = 'Undo'
+) => {
+  return createElement(
+    'div',
+    {
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+        width: '100%',
+      },
+    },
+    createElement(icons.success, {
+      key: 'icon',
+      size: 20,
+      color: variants.success.iconColor,
+    }),
+    createElement('span', { key: 'message', style: { flex: 1 } }, message),
+    createElement(
+      'button',
+      {
+        key: 'undo-btn',
+        onClick: onUndo,
+        style: {
+          marginLeft: 'auto',
+          padding: '4px 12px',
+          background: 'rgba(255, 255, 255, 0.2)',
+          border: '1px solid rgba(255, 255, 255, 0.3)',
+          borderRadius: '4px',
+          color: 'white',
+          cursor: 'pointer',
+          fontSize: '13px',
+          fontWeight: 500,
+        },
+      },
+      undoLabel
+    )
+  );
+};
+
+/**
  * useToast Hook
  * Provides type-safe toast notification API with accessibility support
  */
@@ -204,6 +256,48 @@ export const useToast = () => {
         createToastContent(sanitizedMessage, 'success', sanitizedDescription),
         {
           duration: 4000,
+          style: {
+            ...baseStyles,
+            ...variants.success,
+          },
+          ariaProps: {
+            role: 'status',
+            'aria-live': 'polite',
+          },
+          ...toastOptions,
+        }
+      );
+
+      if (id) {
+        activeToasts.set(id, toastId);
+      }
+
+      return toastId;
+    },
+
+    /**
+     * Show success toast with undo action button
+     * @param message - The success message to display
+     * @param onUndo - Callback invoked when undo button is clicked
+     * @param options - Toast configuration options
+     */
+    successWithUndo: (
+      message: string,
+      onUndo: () => void | Promise<void>,
+      options?: UndoToastConfig
+    ): string => {
+      const { id, undoLabel, ...toastOptions } = options || {};
+      const sanitizedMessage = sanitizeContent(message);
+
+      // Deduplication: dismiss existing toast with same ID
+      if (id && activeToasts.has(id)) {
+        toast.dismiss(activeToasts.get(id));
+      }
+
+      const toastId = toast.custom(
+        createUndoToastContent(sanitizedMessage, () => onUndo(), undoLabel),
+        {
+          duration: 10000, // Default 10 second undo window
           style: {
             ...baseStyles,
             ...variants.success,

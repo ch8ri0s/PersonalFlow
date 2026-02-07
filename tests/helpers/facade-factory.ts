@@ -14,7 +14,21 @@ import { SearchServiceFacade } from '../../src/services/kg/SearchServiceFacade';
 import { IntelligenceServiceFacade } from '../../src/services/kg/IntelligenceServiceFacade';
 
 // Import specialized services for EntityServiceFacade
-import { EntityCRUDService } from '../../src/services/kg/crud/EntityCRUDService';
+import {
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+} from '../../src/services/kg/crud';
+// Re-export specialized services for test files
+export {
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+};
 import { EntityBatchService } from '../../src/services/kg/batch/EntityBatchService';
 import { EntityQueryBuilder } from '../../src/services/kg/query/EntityQueryBuilder';
 import { EntityCacheService } from '../../src/services/kg/cache/EntityCacheService';
@@ -147,12 +161,35 @@ export function createEntityServiceFacade(db: Database): EntityServiceFacade {
   // Create specialized services (order matters - dependencies first)
   const entityValidation = new EntityValidationService(dbWrapper);
   const entityCache = new EntityCacheService(dbWrapper);
-  const entityCRUD = new EntityCRUDService(
+
+  // Create specialized CRUD services
+  const entityCreate = new EntityCreateService(
+    dbWrapper,
+    entityValidation,
+    entityCache
+  );
+  const entityRead = new EntityReadService(dbWrapper, entityCache);
+  const entityUpdate = new EntityUpdateService(
     dbWrapper,
     entityValidation,
     transactionManager,
     entityCache
   );
+  const entityLifecycle = new EntityLifecycleService(
+    dbWrapper,
+    transactionManager,
+    entityCache
+  );
+
+  // Create CRUD facade
+  const entityCRUD = new EntityCRUDFacade(
+    dbWrapper,
+    entityCreate,
+    entityRead,
+    entityUpdate,
+    entityLifecycle
+  );
+
   const entityBatch = new EntityBatchService(dbWrapper);
   const entityQuery = new EntityQueryBuilder(dbWrapper);
   const contactList = new ContactListService(dbWrapper);

@@ -213,7 +213,9 @@ const createUndoToastContent = (
       'button',
       {
         key: 'undo-btn',
+        type: 'button',
         onClick: onUndo,
+        'aria-label': undoLabel,
         style: {
           marginLeft: 'auto',
           padding: '4px 12px',

@@ -55,7 +55,7 @@ export const entityCreateWithDuplicateCheckSchema = z.object({
 });
 
 export const entityGetSchema = z.object({
-  id: z.string().min(1), // Accept any non-empty string ID (not just UUIDs)
+  id: uuidSchema,
 });
 
 // ===== TYPE-SPECIFIC UPDATE SCHEMAS (Security Enhancement) =====
@@ -121,7 +121,7 @@ const genericUpdateDataSchema = z.record(z.string(), z.any());
 // When type is provided, apply type-specific validation
 export const entityUpdateSchema = z
   .object({
-    id: z.string().min(1), // Accept any non-empty string ID
+    id: uuidSchema,
     type: entityTypeSchema.optional(), // Optional for backward compatibility
     data: z.record(z.string(), z.any()),
   })
@@ -183,7 +183,7 @@ export const entitySearchSchema = z.object({
 });
 
 export const entityBatchGetSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(1000), // Accept any non-empty string IDs
+  ids: z.array(uuidSchema).min(1).max(1000),
 });
 
 export const entityQuerySchema = z.object({
@@ -195,7 +195,7 @@ export const entityQuerySchema = z.object({
 });
 
 export const entityNavigationSchema = z.object({
-  currentId: z.string().min(1),
+  currentId: uuidSchema,
   type: entityTypeSchema.optional(),
 });
 

@@ -475,8 +475,10 @@ export class EntityCRUDService extends BaseServiceDB {
         const relationCount = relationResult.changes;
 
         // Count observations that will be affected (for informational purposes)
-        // Note: Observations don't have is_current column - they're audit records
-        // The foreign key ON DELETE CASCADE will handle their deletion if entity is hard-deleted
+        // Note: Observations table uses ON DELETE CASCADE - they are NOT soft-deleted.
+        // They are immutable audit records that only get deleted when entity is hard-deleted.
+        // For soft-delete, we just count them but don't modify them.
+        // When entity is restored via undo, observations remain intact.
         const observationCountResult = this.executeQuery<{ count: number }>(
           `SELECT COUNT(*) as count FROM observations WHERE entity_id = ?`,
           [id]
@@ -530,7 +532,9 @@ export class EntityCRUDService extends BaseServiceDB {
         );
         const relationCount = relationRows?.[0]?.count ?? 0;
 
-        // Count observations (observations table doesn't have is_current column)
+        // Count observations (audit records, not soft-deleted with entity)
+        // Note: Observations remain intact during soft-delete; they use ON DELETE CASCADE
+        // only for hard deletes.
         const observationRows = this.executeQuery<{ count: number }>(
           `SELECT COUNT(*) as count
            FROM observations
@@ -557,7 +561,10 @@ export class EntityCRUDService extends BaseServiceDB {
    * Restores:
    * - The entity itself
    * - Relations that were deleted at the same timestamp
-   * - Observations that were soft-deleted
+   *
+   * Note: Observations are NOT restored because they are immutable audit records
+   * that don't get soft-deleted. They remain intact when entity is soft-deleted
+   * and are only removed on hard delete via ON DELETE CASCADE.
    *
    * Used for undo functionality within the 10-second window.
    */
@@ -594,13 +601,8 @@ export class EntityCRUDService extends BaseServiceDB {
           [now, id, id, deletedAt]
         );
 
-        // Restore observations
-        this.executeStatement(
-          `UPDATE observations
-           SET is_current = 1
-           WHERE entity_id = ? AND is_current = 0`,
-          [id]
-        );
+        // Observations are immutable audit records - they remain intact during soft-delete
+        // No restoration needed since they were never modified
 
         return true;
       },

@@ -162,15 +162,15 @@ export const entityUpdateSchema = z
   });
 
 export const entityDeleteSchema = z.object({
-  id: z.string().min(1), // Accept any non-empty string ID
+  id: uuidSchema,
 });
 
 export const entityGetCascadeImpactSchema = z.object({
-  id: z.string().min(1), // Entity ID to check cascade impact for
+  id: uuidSchema,
 });
 
 export const entityRestoreSchema = z.object({
-  id: z.string().min(1), // Entity ID to restore
+  id: uuidSchema,
   deletedAt: z.string(), // ISO timestamp of deletion (for matching cascaded items)
 });
 
@@ -1012,6 +1012,16 @@ export const contactTagsGetAvailableSchema = z.object({
   limit: z.number().min(1).max(100).optional().default(50),
 });
 
+// Story 1.8: Update employment relationship dates and job title
+export const contactUpdateEmploymentSchema = z.object({
+  contactId: uuidSchema,
+  relationId: uuidSchema,
+  jobTitle: z.string().max(200).optional(),
+  startDate: z.string().optional(), // ISO 8601 date string
+  endDate: z.string().optional(), // ISO 8601 date string
+  isCurrent: z.boolean().optional(),
+});
+
 // ===== EMPLOYMENT OPERATION SCHEMAS =====
 export const employmentGetHistorySchema = z.object({
   contactId: uuidSchema,
@@ -1472,6 +1482,7 @@ export const schemas = {
     get: contactDetailGetSchema,
     updateTags: contactTagsUpdateSchema,
     getAvailableTags: contactTagsGetAvailableSchema,
+    updateEmployment: contactUpdateEmploymentSchema,
   },
   metrics: {
     getAll: metricsGetAllSchema,

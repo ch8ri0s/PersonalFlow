@@ -1,12 +1,21 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, CardContent, CardHeader, Badge } from '../../ui';
-import { Briefcase, Building2, Calendar, ExternalLink } from 'lucide-react';
+import { Card, CardContent, CardHeader, Badge, Button } from '../../ui';
+import {
+  Briefcase,
+  Building2,
+  Calendar,
+  ExternalLink,
+  Pencil,
+} from 'lucide-react';
+import { EmploymentEditModal } from './EmploymentEditModal';
 
 /**
  * Employment data structure from contact:getDetail endpoint
+ * Story 1.8: Added relationId for edit capability
  */
 export interface EmploymentData {
+  relationId: string;
   companyId: string;
   companyName: string;
   position?: string;
@@ -22,17 +31,48 @@ interface EmploymentHistoryCardProps {
   employment?: EmploymentData[];
   /** Translation function */
   t: (key: string) => string;
+  /** Callback to refresh data after edit */
+  onRefresh?: () => void;
 }
 
 /**
  * EmploymentHistoryCard displays a contact's employment history
  * with company links, positions, dates, and current status indicators.
  * Records are displayed in reverse chronological order (most recent first).
+ * Story 1.8: Added edit capability for employment records
  */
 export const EmploymentHistoryCard: React.FC<EmploymentHistoryCardProps> = ({
+  contactId,
   employment = [],
   t,
+  onRefresh,
 }) => {
+  // State for edit modal
+  const [editingEmployment, setEditingEmployment] =
+    useState<EmploymentData | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  // Handle edit button click
+  const handleEdit = (emp: EmploymentData) => {
+    setEditingEmployment(emp);
+    setIsEditModalOpen(true);
+  };
+
+  // Handle modal close
+  const handleEditModalClose = (open: boolean) => {
+    setIsEditModalOpen(open);
+    if (!open) {
+      setEditingEmployment(null);
+    }
+  };
+
+  // Handle successful edit
+  const handleEditSuccess = () => {
+    setIsEditModalOpen(false);
+    setEditingEmployment(null);
+    onRefresh?.();
+  };
+
   // Sort employment by start date descending (most recent first)
   // Current employment always comes first
   const sortedEmployment = useMemo(() => {
@@ -69,7 +109,9 @@ export const EmploymentHistoryCard: React.FC<EmploymentHistoryCardProps> = ({
   const getDateRange = (emp: EmploymentData): string => {
     const start = formatDate(emp.startDate);
     if (emp.isCurrent) {
-      return start ? `${start} - ${t('contacts.present')}` : t('contacts.present');
+      return start
+        ? `${start} - ${t('contacts.present')}`
+        : t('contacts.present');
     }
     const end = formatDate(emp.endDate);
     if (start && end) return `${start} - ${end}`;
@@ -110,7 +152,7 @@ export const EmploymentHistoryCard: React.FC<EmploymentHistoryCardProps> = ({
         {sortedEmployment.map((emp, index) => (
           <div
             key={`${emp.companyId}-${index}`}
-            className="flex items-start space-x-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+            className="flex items-start space-x-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors group"
             data-testid={`employment-record-${index}`}
           >
             <Building2
@@ -128,14 +170,21 @@ export const EmploymentHistoryCard: React.FC<EmploymentHistoryCardProps> = ({
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </Link>
                 {emp.isCurrent && (
-                  <Badge variant="default" className="text-xs" data-testid={`employment-current-badge-${index}`}>
+                  <Badge
+                    variant="default"
+                    className="text-xs"
+                    data-testid={`employment-current-badge-${index}`}
+                  >
                     {t('contacts.current')}
                   </Badge>
                 )}
               </div>
 
               {emp.position && (
-                <p className="text-sm text-muted-foreground mt-1" data-testid={`employment-position-${index}`}>
+                <p
+                  className="text-sm text-muted-foreground mt-1"
+                  data-testid={`employment-position-${index}`}
+                >
                   {emp.position}
                 </p>
               )}
@@ -143,13 +192,39 @@ export const EmploymentHistoryCard: React.FC<EmploymentHistoryCardProps> = ({
               {(emp.startDate || emp.endDate || emp.isCurrent) && (
                 <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
                   <Calendar className="h-3 w-3" aria-hidden="true" />
-                  <span data-testid={`employment-dates-${index}`}>{getDateRange(emp)}</span>
+                  <span data-testid={`employment-dates-${index}`}>
+                    {getDateRange(emp)}
+                  </span>
                 </div>
               )}
             </div>
+
+            {/* Edit button - Story 1.8 */}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="opacity-0 group-hover:opacity-100 transition-opacity"
+              onClick={() => handleEdit(emp)}
+              aria-label={t('common.edit')}
+              data-testid={`employment-edit-${index}`}
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
           </div>
         ))}
       </CardContent>
+
+      {/* Edit Employment Modal - Story 1.8 */}
+      {editingEmployment && (
+        <EmploymentEditModal
+          open={isEditModalOpen}
+          onOpenChange={handleEditModalClose}
+          employment={editingEmployment}
+          contactId={contactId}
+          onSuccess={handleEditSuccess}
+          t={t}
+        />
+      )}
     </Card>
   );
 };

@@ -551,11 +551,48 @@ const ContactDetail: React.FC = () => {
                   />
                 )}
 
-                {/* Employment History Card */}
+                {/* Employment History Card - Story 1.8: Added onRefresh for edit capability */}
                 <EmploymentHistoryCard
                   contactId={id || ''}
                   employment={employmentHistory}
                   t={t}
+                  onRefresh={() => {
+                    // Refetch contact details after employment edit
+                    if (id) {
+                      window.kg.contact
+                        .getDetail({ id, includeEmployment: true })
+                        .then(
+                          (response: {
+                            success: boolean;
+                            data?: {
+                              contact: unknown;
+                              employment?: Array<{ company?: unknown }>;
+                            };
+                          }) => {
+                            if (response.success && response.data) {
+                              const {
+                                contact: contactData,
+                                employment: employmentData,
+                              } = response.data;
+                              setContact(contactData as Contact);
+                              if (employmentData && employmentData.length > 0) {
+                                setEmploymentHistory(
+                                  employmentData as EmploymentData[]
+                                );
+                                const primaryEmployment =
+                                  employmentData[0] as EmploymentDataWithCompany;
+                                setEmployment(primaryEmployment);
+                                if (primaryEmployment.company) {
+                                  setCompany(
+                                    primaryEmployment.company as Company
+                                  );
+                                }
+                              }
+                            }
+                          }
+                        );
+                    }
+                  }}
                 />
               </div>
             </TabsContent>

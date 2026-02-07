@@ -24,8 +24,10 @@ interface EmploymentCompany {
 
 /**
  * Employment record structure (camelCase for frontend)
+ * Story 1.8: Added relationId for edit capability
  */
 interface Employment {
+  relationId: string;
   companyId: string;
   companyName: string;
   position?: string;
@@ -203,9 +205,14 @@ function transformToEmployment(
     : undefined;
 
   return {
+    relationId: relation.id,
     companyId: relation.to_entity_id || companyEntity?.id || '',
     companyName: companyEntity?.name || companyProps.name || 'Unknown Company',
-    position: relationProps.position || relationProps.job_title || undefined,
+    position:
+      relationProps.position ||
+      relationProps.title ||
+      relationProps.job_title ||
+      undefined,
     startDate: relationProps.start_date || undefined,
     endDate: relationProps.end_date || undefined,
     isCurrent:
@@ -389,6 +396,117 @@ export function registerContactDetailHandlers(
       return {
         success: true,
         data: response,
+      };
+    },
+  });
+
+  // ===== UPDATE EMPLOYMENT =====
+  // Story 1.8: Edit employment dates and job title (AC #2)
+  factory.register({
+    channel: 'contact:updateEmployment',
+    schema: schemas.contactDetail.updateEmployment,
+    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    handler: async (params: {
+      contactId: string;
+      relationId: string;
+      jobTitle?: string;
+      startDate?: string;
+      endDate?: string;
+      isCurrent?: boolean;
+    }) => {
+      logger.debug('Updating employment', {
+        contactId: params.contactId,
+        relationId: params.relationId,
+      });
+
+      // Validate required services
+      if (
+        !services.kgContactRelationService ||
+        !services.kgRelationshipService
+      ) {
+        return {
+          success: false,
+          error: 'Required services not available',
+        };
+      }
+
+      // SECURITY: Verify the relation belongs to the specified contact
+      // This prevents unauthorized modification of other contacts' employment records
+      const relationResult = await services.kgRelationshipService.getRelation(
+        params.relationId
+      );
+      if (!relationResult.success || !relationResult.data) {
+        logger.warn('Employment relation not found', {
+          contactId: params.contactId,
+          relationId: params.relationId,
+        });
+        return {
+          success: false,
+          error: 'Employment record not found',
+        };
+      }
+
+      const relation = relationResult.data;
+      if (relation.from_entity_id !== params.contactId) {
+        logger.warn('Attempted to update employment for wrong contact', {
+          contactId: params.contactId,
+          relationId: params.relationId,
+          actualFromEntityId: relation.from_entity_id,
+        });
+        return {
+          success: false,
+          error: 'Employment record does not belong to this contact',
+        };
+      }
+
+      if (relation.relation_type !== 'works_at') {
+        logger.warn(
+          'Attempted to update non-employment relation as employment',
+          {
+            contactId: params.contactId,
+            relationId: params.relationId,
+            actualRelationType: relation.relation_type,
+          }
+        );
+        return {
+          success: false,
+          error: 'Invalid employment record',
+        };
+      }
+
+      // Call the updateWorksAtRelation method
+      const result =
+        await services.kgContactRelationService.updateWorksAtRelation(
+          params.relationId,
+          {
+            startDate: params.startDate,
+            endDate: params.endDate,
+            isCurrent: params.isCurrent,
+            jobTitle: params.jobTitle,
+          },
+          params.contactId
+        );
+
+      if (!result.success) {
+        logger.error('Failed to update employment', {
+          contactId: params.contactId,
+          relationId: params.relationId,
+          error: result.error,
+        });
+        return {
+          success: false,
+          error: result.error || 'Failed to update employment',
+        };
+      }
+
+      logger.info('Employment updated successfully', {
+        contactId: params.contactId,
+        relationId: params.relationId,
+      });
+
+      return {
+        success: true,
+        data: result.data,
       };
     },
   });

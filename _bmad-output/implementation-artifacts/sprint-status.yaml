@@ -43,13 +43,13 @@ development_status:
   # Epic 1: Core Contact & Company Management (13 stories)
   epic-1: in-progress
   1-1-create-contact-with-basic-fields: done
-  1-2-view-contact-profile: review
-  1-3-edit-contact-fields-inline: review
-  1-4-delete-contact-with-cascade: in-progress
+  1-2-view-contact-profile: done
+  1-3-edit-contact-fields-inline: done
+  1-4-delete-contact-with-cascade: done
   1-5-create-company-entity: done
   1-6-link-contact-to-company: done
-  1-7-view-contacts-by-company: ready-for-dev
-  1-8-record-employment-history-with-dates: backlog
+  1-7-view-contacts-by-company: done
+  1-8-record-employment-history-with-dates: done
   1-9-view-career-history-timeline: backlog
   1-10-add-observations-to-entities: backlog
   1-11-view-recently-modified-entities: backlog

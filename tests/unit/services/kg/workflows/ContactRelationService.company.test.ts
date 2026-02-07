@@ -31,6 +31,7 @@ import { ContactListService } from '../../../../../src/services/kg/contacts/Cont
 import { EntityValidationService } from '../../../../../src/services/kg/validation/EntityValidationService';
 import { RelationshipServiceFacade as RelationshipService } from '../../../../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade as SearchService } from '../../../../../src/services/kg/SearchServiceFacade';
+import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
 import { KG_SCHEMA } from '../../../../setup/testSchema';
 import type { DatabaseService } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/services/kg/EntityService.types';
@@ -107,6 +108,17 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
           }
         }
       },
+      withTransaction: (fn: () => any) => {
+        dbService.beginTransaction();
+        try {
+          const result = fn();
+          dbService.commit();
+          return result;
+        } catch (error) {
+          dbService.rollback();
+          throw error;
+        }
+      },
     } as any;
   }
 
@@ -115,9 +127,11 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
     // Initialize Entity sub-services (order matters)
     const entityValidation = new EntityValidationService(dbService);
     const entityCache = new EntityCacheService(dbService);
+    const transactionManager = new TransactionManager(dbService);
     const entityCRUD = new EntityCRUDService(
       dbService,
       entityValidation,
+      transactionManager,
       entityCache
     );
     const entityBatch = new EntityBatchService(dbService);
@@ -216,7 +230,7 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       const relation = await contactRelationService.createWorksAtRelation(
         contact,
         company,
-        'Software Engineer'
+        { jobTitle: 'Software Engineer' }
       );
 
       // Assert
@@ -237,8 +251,7 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       const relation = await contactRelationService.createWorksAtRelation(
         contact,
         company,
-        'Product Manager',
-        startDate
+        { jobTitle: 'Product Manager', startDate }
       );
 
       // Assert
@@ -260,7 +273,7 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       const firstRelation = await contactRelationService.createWorksAtRelation(
         contact,
         companyA,
-        'Developer'
+        { jobTitle: 'Developer' }
       );
       expect(firstRelation?.properties?.is_current).toBe(true);
 
@@ -268,7 +281,7 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       const secondRelation = await contactRelationService.createWorksAtRelation(
         contact,
         companyB,
-        'Senior Developer'
+        { jobTitle: 'Senior Developer' }
       );
 
       // Assert - Second relation should be is_current: true
@@ -290,21 +303,17 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       const companyB = await createCompany('New Corp');
 
       // Create first relationship
-      await contactRelationService.createWorksAtRelation(
-        contact,
-        companyA,
-        'Analyst'
-      );
+      await contactRelationService.createWorksAtRelation(contact, companyA, {
+        jobTitle: 'Analyst',
+      });
 
       // Record time before transition
       const beforeTransition = new Date().toISOString();
 
       // Act - Transition to new company
-      await contactRelationService.createWorksAtRelation(
-        contact,
-        companyB,
-        'Senior Analyst'
-      );
+      await contactRelationService.createWorksAtRelation(contact, companyB, {
+        jobTitle: 'Senior Analyst',
+      });
 
       // Assert - Previous relation should have end_date
       const allRelations = await getWorksAtRelations(contact.id);
@@ -332,17 +341,17 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       await contactRelationService.createWorksAtRelation(
         contact,
         companies[0],
-        'Junior'
+        { jobTitle: 'Junior' }
       );
       await contactRelationService.createWorksAtRelation(
         contact,
         companies[1],
-        'Mid-level'
+        { jobTitle: 'Mid-level' }
       );
       await contactRelationService.createWorksAtRelation(
         contact,
         companies[2],
-        'Senior'
+        { jobTitle: 'Senior' }
       );
 
       // Assert
@@ -374,23 +383,17 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       const newCompany = await createCompany('New Company');
 
       // Both contacts work at the same company
-      await contactRelationService.createWorksAtRelation(
-        contactA,
-        company,
-        'Role A'
-      );
-      await contactRelationService.createWorksAtRelation(
-        contactB,
-        company,
-        'Role B'
-      );
+      await contactRelationService.createWorksAtRelation(contactA, company, {
+        jobTitle: 'Role A',
+      });
+      await contactRelationService.createWorksAtRelation(contactB, company, {
+        jobTitle: 'Role B',
+      });
 
       // Act - Contact A transitions to new company
-      await contactRelationService.createWorksAtRelation(
-        contactA,
-        newCompany,
-        'New Role'
-      );
+      await contactRelationService.createWorksAtRelation(contactA, newCompany, {
+        jobTitle: 'New Role',
+      });
 
       // Assert - Contact B's relation should still be is_current: true
       const contactBRelations = await getWorksAtRelations(contactB.id);

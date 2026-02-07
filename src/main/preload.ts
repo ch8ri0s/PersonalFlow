@@ -426,6 +426,15 @@ const contactDetailAPI = {
   }) => ipcRenderer.invoke('contact:updateTags', params),
   getAvailableTags: (params?: { search?: string; limit?: number }) =>
     ipcRenderer.invoke('contact:getAvailableTags', params || {}),
+  // Story 1.8: Update employment relationship dates and job title
+  updateEmployment: (params: {
+    contactId: string;
+    relationId: string;
+    jobTitle?: string;
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
+  }) => ipcRenderer.invoke('contact:updateEmployment', params),
 };
 
 // Version check API

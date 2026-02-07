@@ -1,4 +1,4 @@
-# generated: 2026-02-06
+# generated: 2026-02-07
 # project: PersonalFlow
 # project_key: personalflow
 # tracking_system: file-system
@@ -33,7 +33,7 @@
 # - SM typically creates next story after previous one is 'done' to incorporate learnings
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
-generated: 2026-02-06
+generated: 2026-02-07
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -51,9 +51,9 @@ development_status:
   1-7-view-contacts-by-company: done
   1-8-record-employment-history-with-dates: done
   1-9-view-career-history-timeline: done
-  1-10-add-observations-to-entities: backlog
-  1-11-view-recently-modified-entities: backlog
-  1-12-create-entity-from-search-context: backlog
+  1-10-add-observations-to-entities: done
+  1-11-view-recently-modified-entities: done
+  1-12-create-entity-from-search-context: ready-for-dev
   1-13-bulk-operations-on-contacts: backlog
   epic-1-retrospective: optional
 

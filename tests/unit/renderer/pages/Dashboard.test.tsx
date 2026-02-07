@@ -1,14 +1,14 @@
 /**
  * Dashboard Component Test Suite
- * Tests metrics calculation, recent contacts display, and data operations
+ * Tests metrics calculation, recent entities display, and navigation
+ * Updated for Story 1.11: Uses RecentEntitiesList instead of ContactList
  */
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Dashboard } from '../../../../src/renderer/src/pages/Dashboard';
-import type { Contact } from '../../../../src/renderer/src/types/contacts';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();
@@ -40,12 +40,6 @@ vi.mock('../../../../src/renderer/src/hooks/app/useTranslation', () => ({
       };
       return translations[key] || key;
     },
-    tMessages: (key: string) => {
-      const translations: Record<string, string> = {
-        noContactsFound: 'No contacts found',
-      };
-      return translations[key] || key;
-    },
   }),
 }));
 
@@ -53,27 +47,18 @@ vi.mock('../../../../src/renderer/src/hooks/app/useAnalytics', () => ({
   useAnalytics: vi.fn(),
 }));
 
-// Mock logger
-vi.mock('../../../../src/renderer/src/utils/logger', () => ({
-  logger: {
-    info: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-    warn: vi.fn(),
-  },
-}));
-
 // Mock unified data hooks
 const mockUseUnifiedData = vi.fn();
-const mockUseUnifiedMutation = vi.fn();
 
 vi.mock('../../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
   useUnifiedData: (options: any) => mockUseUnifiedData(options),
-  useUnifiedMutation: () => mockUseUnifiedMutation(),
-  useContacts: () => mockUseUnifiedData({ entityType: 'contact', operation: 'get' }),
-  useCompanies: () => mockUseUnifiedData({ entityType: 'company', operation: 'get' }),
-  useContact: (id: string) => mockUseUnifiedData({ entityType: 'contact', operation: 'get', id }),
-  useCompany: (id: string) => mockUseUnifiedData({ entityType: 'company', operation: 'get', id }),
+}));
+
+// Mock useRecentEntities hook
+const mockUseRecentEntities = vi.fn();
+
+vi.mock('../../../../src/renderer/src/hooks/domain/useRecentEntities', () => ({
+  useRecentEntities: (limit: number) => mockUseRecentEntities(limit),
 }));
 
 // Mock components
@@ -87,29 +72,25 @@ vi.mock('../../../../src/renderer/src/components/ErrorMessage', () => ({
   ),
 }));
 
-vi.mock('../../../../src/renderer/src/components/ContactList', () => ({
-  default: ({ contacts, onEditContact, onDeleteContact }: any) => (
-    <div data-testid="contact-list">
-      {contacts.map((contact: Contact) => (
-        <div key={contact.id} data-testid={`contact-item-${contact.id}`}>
-          <span>{contact.firstName} {contact.lastName}</span>
-          <button onClick={() => onEditContact(contact)}>Edit</button>
-          <button onClick={() => onDeleteContact(contact.id)}>Delete</button>
-        </div>
-      ))}
-    </div>
-  ),
-}));
-
-vi.mock('../../../../src/renderer/src/components/ContactModal', () => ({
-  ContactModal: ({ open, onSubmit, initialData, contactId }: any) =>
-    open ? (
-      <div data-testid="contact-modal">
-        <span>Edit Contact: {contactId || initialData?.id || 'new'}</span>
-        <button onClick={() => onSubmit({ firstName: initialData?.firstName }, {})}>Save</button>
+vi.mock(
+  '../../../../src/renderer/src/components/Recent/RecentEntitiesList',
+  () => ({
+    RecentEntitiesList: ({ entities, loading, 'data-testid': testId }: any) => (
+      <div data-testid={testId || 'recent-entities-list'}>
+        {loading && <span>Loading entities...</span>}
+        {entities.map((entity: any) => (
+          <div
+            key={`${entity.type}-${entity.id}`}
+            data-testid={`entity-item-${entity.id}`}
+          >
+            <span>{entity.name}</span>
+            <span>{entity.type}</span>
+          </div>
+        ))}
       </div>
-    ) : null,
-}));
+    ),
+  })
+);
 
 vi.mock('../../../../src/renderer/src/components/molecules/PageHeader', () => ({
   PageHeader: ({ title, description }: any) => (
@@ -131,53 +112,33 @@ vi.mock('../../../../src/renderer/src/components/molecules/StatCard', () => ({
 }));
 
 describe('Dashboard', () => {
-  const mockRecentContacts: Contact[] = [
+  const mockRecentEntities = [
     {
       id: 'contact-1',
-      firstName: 'John',
-      lastName: 'Doe',
-      email: 'john@example.com',
-      company: 'Acme Corp',
-      jobTitle: 'Engineer',
-      createdAt: '2024-01-01T00:00:00Z',
+      name: 'John Doe',
+      type: 'Contact',
       updatedAt: '2024-01-05T00:00:00Z',
     },
     {
-      id: 'contact-2',
-      firstName: 'Jane',
-      lastName: 'Smith',
-      email: 'jane@example.com',
-      company: 'Tech Inc',
-      jobTitle: 'Designer',
-      createdAt: '2024-01-02T00:00:00Z',
+      id: 'company-1',
+      name: 'Acme Corp',
+      type: 'Company',
       updatedAt: '2024-01-04T00:00:00Z',
     },
     {
-      id: 'contact-3',
-      firstName: 'Bob',
-      lastName: 'Johnson',
-      email: 'bob@example.com',
-      createdAt: '2024-01-03T00:00:00Z',
+      id: 'contact-2',
+      name: 'Jane Smith',
+      type: 'Contact',
       updatedAt: '2024-01-03T00:00:00Z',
     },
   ];
 
-  const mockAllContacts: Contact[] = [
-    ...mockRecentContacts,
-    {
-      id: 'contact-4',
-      firstName: 'Alice',
-      lastName: 'Williams',
-      createdAt: '2024-01-04T00:00:00Z',
-      updatedAt: '2024-01-04T00:00:00Z',
-    },
-    {
-      id: 'contact-5',
-      firstName: 'Charlie',
-      lastName: 'Brown',
-      createdAt: '2024-01-05T00:00:00Z',
-      updatedAt: '2024-01-05T00:00:00Z',
-    },
+  const mockAllContacts = [
+    { id: 'contact-1', firstName: 'John', lastName: 'Doe' },
+    { id: 'contact-2', firstName: 'Jane', lastName: 'Smith' },
+    { id: 'contact-3', firstName: 'Bob', lastName: 'Johnson' },
+    { id: 'contact-4', firstName: 'Alice', lastName: 'Williams' },
+    { id: 'contact-5', firstName: 'Charlie', lastName: 'Brown' },
   ];
 
   const mockCompanies = [
@@ -190,23 +151,21 @@ describe('Dashboard', () => {
     vi.clearAllMocks();
 
     // Setup default mock implementations
+    mockUseRecentEntities.mockReturnValue({
+      entities: mockRecentEntities,
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
     mockUseUnifiedData.mockImplementation((options: any) => {
-      if (options.limit === 5) {
-        // Recent contacts query
-        return {
-          data: mockRecentContacts,
-          loading: false,
-          error: null,
-        };
-      } else if (options.entityType === 'contact') {
-        // All contacts query
+      if (options.entityType === 'contact') {
         return {
           data: mockAllContacts,
           loading: false,
           error: null,
         };
       } else if (options.entityType === 'company') {
-        // Companies query
         return {
           data: mockCompanies,
           loading: false,
@@ -214,10 +173,6 @@ describe('Dashboard', () => {
         };
       }
       return { data: null, loading: false, error: null };
-    });
-
-    mockUseUnifiedMutation.mockReturnValue({
-      mutate: vi.fn().mockResolvedValue({ success: true }),
     });
   });
 
@@ -237,7 +192,9 @@ describe('Dashboard', () => {
     it('should render stat cards for contacts and companies', () => {
       render(<Dashboard />);
 
-      expect(screen.getByTestId('stat-card-Total Contacts')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('stat-card-Total Contacts')
+      ).toBeInTheDocument();
       expect(screen.getByTestId('stat-card-Companies')).toBeInTheDocument();
     });
 
@@ -294,147 +251,38 @@ describe('Dashboard', () => {
     });
   });
 
-  describe('recent contacts display', () => {
-    it('should display recent contacts list', () => {
+  describe('recent entities display', () => {
+    it('should display recent entities list', () => {
       render(<Dashboard />);
 
-      expect(screen.getByTestId('contact-list')).toBeInTheDocument();
-      expect(screen.getByTestId('contact-item-contact-1')).toBeInTheDocument();
-      expect(screen.getByTestId('contact-item-contact-2')).toBeInTheDocument();
-      expect(screen.getByTestId('contact-item-contact-3')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('dashboard-recent-entities')
+      ).toBeInTheDocument();
     });
 
-    it('should display contact information correctly', () => {
+    it('should display entity information correctly', () => {
       render(<Dashboard />);
 
       expect(screen.getByText('John Doe')).toBeInTheDocument();
+      expect(screen.getByText('Acme Corp')).toBeInTheDocument();
       expect(screen.getByText('Jane Smith')).toBeInTheDocument();
-      expect(screen.getByText('Bob Johnson')).toBeInTheDocument();
     });
 
-    it('should show "No contacts found" message when no contacts exist', () => {
-      mockUseUnifiedData.mockReturnValue({
-        data: [],
-        loading: false,
-        error: null,
-      });
-
+    it('should display both contacts and companies', () => {
       render(<Dashboard />);
 
-      expect(screen.getByText('No contacts found')).toBeInTheDocument();
-      expect(screen.queryByTestId('contact-list')).not.toBeInTheDocument();
+      // Check entity types are rendered
+      const contactTypes = screen.getAllByText('Contact');
+      const companyTypes = screen.getAllByText('Company');
+
+      expect(contactTypes).toHaveLength(2); // John Doe and Jane Smith
+      expect(companyTypes).toHaveLength(1); // Acme Corp
     });
 
-    it('should limit recent contacts to 5 items', () => {
-      // Verify the query is made with limit: 5
+    it('should call useRecentEntities with limit of 10', () => {
       render(<Dashboard />);
 
-      expect(mockUseUnifiedData).toHaveBeenCalledWith(
-        expect.objectContaining({
-          entityType: 'contact',
-          operation: 'get',
-          sort: [{ field: 'updated_at', direction: 'desc' }],
-          limit: 5,
-        })
-      );
-    });
-  });
-
-  describe('edit contact flow', () => {
-    it('should open edit modal when edit button is clicked', () => {
-      render(<Dashboard />);
-
-      const editButton = screen.getAllByText('Edit')[0];
-      fireEvent.click(editButton);
-
-      expect(screen.getByTestId('contact-modal')).toBeInTheDocument();
-      expect(screen.getByText('Edit Contact: contact-1')).toBeInTheDocument();
-    });
-
-    it('should populate modal with contact data', () => {
-      render(<Dashboard />);
-
-      const editButton = screen.getAllByText('Edit')[0];
-      fireEvent.click(editButton);
-
-      // Modal should be rendered with contact data
-      expect(screen.getByTestId('contact-modal')).toBeInTheDocument();
-    });
-
-    it('should close modal after successful save', async () => {
-      render(<Dashboard />);
-
-      const editButton = screen.getAllByText('Edit')[0];
-      fireEvent.click(editButton);
-
-      const saveButton = screen.getByText('Save');
-      fireEvent.click(saveButton);
-
-      await waitFor(() => {
-        expect(screen.queryByTestId('contact-modal')).not.toBeInTheDocument();
-      });
-    });
-
-    it('should clear cache after contact update', async () => {
-      const mockDataService = {
-        clearCache: vi.fn(),
-      };
-
-      vi.doMock('../../../../src/renderer/src/services/UnifiedDataService', () => ({
-        dataService: mockDataService,
-      }));
-
-      render(<Dashboard />);
-
-      const editButton = screen.getAllByText('Edit')[0];
-      fireEvent.click(editButton);
-
-      const saveButton = screen.getByText('Save');
-      fireEvent.click(saveButton);
-
-      await waitFor(() => {
-        // Modal should close
-        expect(screen.queryByTestId('contact-modal')).not.toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('delete contact flow', () => {
-    it('should call delete mutation when delete button is clicked', async () => {
-      const mockMutate = vi.fn().mockResolvedValue({ success: true });
-      mockUseUnifiedMutation.mockReturnValue({ mutate: mockMutate });
-
-      render(<Dashboard />);
-
-      const deleteButton = screen.getAllByText('Delete')[0];
-      fireEvent.click(deleteButton);
-
-      await waitFor(() => {
-        expect(mockMutate).toHaveBeenCalledWith({
-          entityType: 'contact',
-          operation: 'delete',
-          id: 'contact-1',
-        });
-      });
-    });
-
-    it('should handle delete errors gracefully', async () => {
-      const mockMutate = vi.fn().mockRejectedValue(new Error('Delete failed'));
-      mockUseUnifiedMutation.mockReturnValue({ mutate: mockMutate });
-
-      const { logger } = await import('../../../../src/renderer/src/utils/logger');
-
-      render(<Dashboard />);
-
-      const deleteButton = screen.getAllByText('Delete')[0];
-      fireEvent.click(deleteButton);
-
-      await waitFor(() => {
-        expect(logger.error).toHaveBeenCalledWith(
-          'Error deleting contact:',
-          expect.objectContaining({ error: expect.any(Error) })
-        );
-      });
+      expect(mockUseRecentEntities).toHaveBeenCalledWith(10);
     });
   });
 
@@ -467,10 +315,11 @@ describe('Dashboard', () => {
 
   describe('loading and error states', () => {
     it('should show loading spinner when data is loading', () => {
-      mockUseUnifiedData.mockReturnValue({
-        data: null,
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
         loading: true,
         error: null,
+        refetch: vi.fn(),
       });
 
       render(<Dashboard />);
@@ -480,10 +329,11 @@ describe('Dashboard', () => {
     });
 
     it('should show error message when there is an error', () => {
-      mockUseUnifiedData.mockReturnValue({
-        data: null,
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
         loading: false,
         error: 'Failed to load data',
+        refetch: vi.fn(),
       });
 
       render(<Dashboard />);
@@ -503,80 +353,44 @@ describe('Dashboard', () => {
   });
 
   describe('UnifiedData integration', () => {
-    it('should make correct queries to useUnifiedData hook', () => {
+    it('should make correct queries to useUnifiedData hook for metrics', () => {
       render(<Dashboard />);
 
-      // Recent contacts query
-      expect(mockUseUnifiedData).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'get',
-        sort: [{ field: 'updated_at', direction: 'desc' }],
-        limit: 5,
-      });
-
-      // All contacts query
+      // All contacts query for metrics
       expect(mockUseUnifiedData).toHaveBeenCalledWith({
         entityType: 'contact',
         operation: 'get',
       });
 
-      // Companies query
+      // Companies query for metrics
       expect(mockUseUnifiedData).toHaveBeenCalledWith({
         entityType: 'company',
         operation: 'get',
       });
     });
 
-    it('should use unified mutation for delete operations', async () => {
-      const mockMutate = vi.fn().mockResolvedValue({ success: true });
-      mockUseUnifiedMutation.mockReturnValue({ mutate: mockMutate });
-
+    it('should use useRecentEntities hook for recent activity', () => {
       render(<Dashboard />);
 
-      const deleteButton = screen.getAllByText('Delete')[0];
-      fireEvent.click(deleteButton);
-
-      await waitFor(() => {
-        expect(mockMutate).toHaveBeenCalled();
-      });
-    });
-
-    it('should handle real-time updates automatically via subscriptions', () => {
-      // Verify data hook is called to handle subscriptions
-      render(<Dashboard />);
-
-      // UnifiedData hook should be called for subscription-based updates
-      expect(mockUseUnifiedData).toHaveBeenCalled();
+      expect(mockUseRecentEntities).toHaveBeenCalledWith(10);
     });
   });
 
-  describe('modal state management', () => {
-    it('should reset selected contact when modal closes', async () => {
-      render(<Dashboard />);
-
-      // Open modal
-      const editButton = screen.getAllByText('Edit')[0];
-      fireEvent.click(editButton);
-
-      expect(screen.getByTestId('contact-modal')).toBeInTheDocument();
-
-      // Save and close
-      const saveButton = screen.getByText('Save');
-      fireEvent.click(saveButton);
-
-      await waitFor(() => {
-        expect(screen.queryByTestId('contact-modal')).not.toBeInTheDocument();
+  describe('empty state', () => {
+    it('should display empty recent entities list gracefully', () => {
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
       });
-    });
 
-    it('should handle initial data transformation for modal', () => {
       render(<Dashboard />);
 
-      const editButton = screen.getAllByText('Edit')[0];
-      fireEvent.click(editButton);
-
-      // Modal should receive properly structured initial data
-      expect(screen.getByTestId('contact-modal')).toBeInTheDocument();
+      // The component should still render without crashing
+      expect(
+        screen.getByTestId('dashboard-recent-entities')
+      ).toBeInTheDocument();
     });
   });
 });

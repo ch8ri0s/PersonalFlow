@@ -1,6 +1,7 @@
 /**
  * Dashboard Display Validation Tests
  * Validates that all data is properly displayed on the Dashboard screen
+ * Updated for Story 1.11: Uses RecentEntitiesList instead of ContactList
  */
 
 import React from 'react';
@@ -11,24 +12,20 @@ import { Dashboard } from '../../../src/renderer/src/pages/Dashboard';
 import {
   mockContactsUIList,
   mockDashboardMetrics,
-  mockIPCContactsListResponse,
 } from '../../fixtures/screenTestData';
 
-// Import the hook to be mocked
+// Import the hooks to be mocked
 import * as useUnifiedDataModule from '../../../src/renderer/src/hooks/domain/useUnifiedData';
 
 // Mock useUnifiedData hook
 vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
   useUnifiedData: vi.fn(),
-  useUnifiedMutation: vi.fn(() => ({
-    mutate: vi.fn(),
-    loading: false,
-    error: null,
-  })),
-  useContacts: vi.fn(),
-  useCompanies: vi.fn(),
-  useContact: vi.fn(),
-  useCompany: vi.fn(),
+}));
+
+// Mock useRecentEntities hook
+const mockUseRecentEntities = vi.fn();
+vi.mock('../../../src/renderer/src/hooks/domain/useRecentEntities', () => ({
+  useRecentEntities: (limit: number) => mockUseRecentEntities(limit),
 }));
 
 // Mock useTranslation
@@ -50,12 +47,6 @@ vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
       };
       return translations[key] || key;
     },
-    tMessages: (key: string) => {
-      const translations: Record<string, string> = {
-        noContactsFound: 'No contacts found',
-      };
-      return translations[key] || key;
-    },
     tErrors: (key: string) => {
       const translations: Record<string, string> = {
         error: 'Error',
@@ -70,53 +61,82 @@ vi.mock('../../../src/renderer/src/hooks/app/useAnalytics', () => ({
   useAnalytics: () => ({}),
 }));
 
-// Mock ContactList component
-vi.mock('../../../src/renderer/src/components/ContactList', () => ({
-  default: ({ contacts }: any) => (
-    <div data-testid="contact-list">
-      {contacts.map((contact: any) => (
-        <div key={contact.id} data-testid="contact-list-item">
-          <span data-testid="contact-name">
-            {contact.firstName} {contact.lastName}
-          </span>
-          <span data-testid="contact-email">{contact.email}</span>
-          <span data-testid="contact-company">{contact.company}</span>
-        </div>
-      ))}
-    </div>
-  ),
-}));
+// Mock RecentEntitiesList component
+vi.mock(
+  '../../../src/renderer/src/components/Recent/RecentEntitiesList',
+  () => ({
+    RecentEntitiesList: ({ entities, loading, 'data-testid': testId }: any) => (
+      <div data-testid={testId || 'recent-entities-list'}>
+        {loading && <span>Loading...</span>}
+        {entities.length === 0 && !loading && <span>No recent activity</span>}
+        {entities.map((entity: any) => (
+          <div
+            key={`${entity.type}-${entity.id}`}
+            data-testid="entity-list-item"
+          >
+            <span data-testid="entity-name">{entity.name}</span>
+            <span data-testid="entity-type">{entity.type}</span>
+          </div>
+        ))}
+      </div>
+    ),
+  })
+);
 
 describe('Dashboard - Data Display Validation', () => {
+  const mockRecentEntities = mockContactsUIList.slice(0, 5).map((c) => ({
+    id: c.id,
+    name: `${c.firstName} ${c.lastName}`,
+    type: 'Contact' as const,
+    updatedAt: c.updatedAt,
+  }));
+
   beforeEach(() => {
     vi.clearAllMocks();
-  });
 
-  describe('Stats Cards Display', () => {
-    it('should display total contacts count correctly', async () => {
-      // Mock recent contacts
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.limit === 5) {
+    // Default mock implementations
+    mockUseRecentEntities.mockReturnValue({
+      entities: mockRecentEntities,
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation(
+      (query: any) => {
+        if (query.entityType === 'contact') {
           return {
-            data: mockContactsUIList.slice(0, 5),
+            data: Array(mockDashboardMetrics.totalContacts).fill(
+              mockContactsUIList[0]
+            ),
             loading: false,
             error: null,
             refetch: vi.fn(),
             clearCache: vi.fn(),
           };
         }
-        // All contacts for count
+        if (query.entityType === 'company') {
+          return {
+            data: Array(mockDashboardMetrics.totalCompanies).fill({}),
+            loading: false,
+            error: null,
+            refetch: vi.fn(),
+            clearCache: vi.fn(),
+          };
+        }
         return {
-          data: Array(mockDashboardMetrics.totalContacts).fill(
-            mockContactsUIList[0]
-          ),
+          data: [],
           loading: false,
           error: null,
           refetch: vi.fn(),
           clearCache: vi.fn(),
         };
-      });
+      }
+    );
+  });
 
+  describe('Stats Cards Display', () => {
+    it('should display total contacts count correctly', async () => {
       render(
         <MemoryRouter>
           <Dashboard />
@@ -134,25 +154,6 @@ describe('Dashboard - Data Display Validation', () => {
     });
 
     it('should display total companies count correctly', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.entityType === 'company') {
-          return {
-            data: Array(mockDashboardMetrics.totalCompanies).fill({}),
-            loading: false,
-            error: null,
-            refetch: vi.fn(),
-            clearCache: vi.fn(),
-          };
-        }
-        return {
-          data: [],
-          loading: false,
-          error: null,
-          refetch: vi.fn(),
-          clearCache: vi.fn(),
-        };
-      });
-
       render(
         <MemoryRouter>
           <Dashboard />
@@ -212,27 +213,8 @@ describe('Dashboard - Data Display Validation', () => {
     });
   });
 
-  describe('Recent Contacts List Display', () => {
-    it('should display contact names correctly (firstName + lastName)', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.limit === 5) {
-          return {
-            data: mockContactsUIList.slice(0, 3),
-            loading: false,
-            error: null,
-          refetch: vi.fn(),
-          clearCache: vi.fn(),
-          };
-        }
-        return {
-          data: mockContactsUIList,
-          loading: false,
-          error: null,
-        refetch: vi.fn(),
-        clearCache: vi.fn(),
-        };
-      });
-
+  describe('Recent Entities List Display', () => {
+    it('should display entity names correctly', async () => {
       render(
         <MemoryRouter>
           <Dashboard />
@@ -240,94 +222,34 @@ describe('Dashboard - Data Display Validation', () => {
       );
 
       await waitFor(() => {
-        // Check that all contact names are displayed
-        mockContactsUIList.slice(0, 3).forEach((contact) => {
-          const nameElement = screen.getByText(
-            `${contact.firstName} ${contact.lastName}`
-          );
-          expect(nameElement).toBeInTheDocument();
+        // Check that entity names are displayed
+        mockRecentEntities.forEach((entity) => {
+          expect(screen.getByText(entity.name)).toBeInTheDocument();
         });
       });
     });
 
-    it('should display contact emails correctly', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.limit === 5) {
-          return {
-            data: mockContactsUIList.slice(0, 3),
-            loading: false,
-            error: null,
-          refetch: vi.fn(),
-          clearCache: vi.fn(),
-          };
-        }
-        return {
-          data: mockContactsUIList,
-          loading: false,
-          error: null,
-        refetch: vi.fn(),
-        clearCache: vi.fn(),
-        };
-      });
+    it('should display entity types correctly', async () => {
+      const mixedEntities = [
+        {
+          id: 'c1',
+          name: 'John Doe',
+          type: 'Contact' as const,
+          updatedAt: '2024-01-01',
+        },
+        {
+          id: 'co1',
+          name: 'Acme Corp',
+          type: 'Company' as const,
+          updatedAt: '2024-01-02',
+        },
+      ];
 
-      render(
-        <MemoryRouter>
-          <Dashboard />
-        </MemoryRouter>
-      );
-
-      await waitFor(() => {
-        // Check emails are displayed
-        mockContactsUIList.slice(0, 3).forEach((contact) => {
-          if (contact.email) {
-            expect(screen.getByText(contact.email)).toBeInTheDocument();
-          }
-        });
-      });
-    });
-
-    it('should display contact companies correctly', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.limit === 5) {
-          return {
-            data: mockContactsUIList.filter((c) => c.company),
-            loading: false,
-            error: null,
-          refetch: vi.fn(),
-          clearCache: vi.fn(),
-          };
-        }
-        return {
-          data: mockContactsUIList,
-          loading: false,
-          error: null,
-        refetch: vi.fn(),
-        clearCache: vi.fn(),
-        };
-      });
-
-      render(
-        <MemoryRouter>
-          <Dashboard />
-        </MemoryRouter>
-      );
-
-      await waitFor(() => {
-        mockContactsUIList.forEach((contact) => {
-          if (contact.company) {
-            expect(screen.getByText(contact.company)).toBeInTheDocument();
-          }
-        });
-      });
-    });
-
-    it('should display "No contacts found" when list is empty', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
-        data: [],
+      mockUseRecentEntities.mockReturnValue({
+        entities: mixedEntities,
         loading: false,
         error: null,
         refetch: vi.fn(),
-        clearCache: vi.fn(),
       });
 
       render(
@@ -337,36 +259,17 @@ describe('Dashboard - Data Display Validation', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText('No contacts found')).toBeInTheDocument();
+        expect(screen.getByText('Contact')).toBeInTheDocument();
+        expect(screen.getByText('Company')).toBeInTheDocument();
       });
     });
 
-    it('should limit recent contacts to 5 items', async () => {
-      const manyContacts = Array(10)
-        .fill(null)
-        .map((_, i) => ({
-          ...mockContactsUIList[0],
-          id: `contact-${i}`,
-          firstName: `Test${i}`,
-        }));
-
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.limit === 5) {
-          return {
-            data: manyContacts.slice(0, 5),
-            loading: false,
-            error: null,
-          refetch: vi.fn(),
-          clearCache: vi.fn(),
-          };
-        }
-        return {
-          data: manyContacts,
-          loading: false,
-          error: null,
+    it('should display "No recent activity" when list is empty', async () => {
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
+        loading: false,
+        error: null,
         refetch: vi.fn(),
-        clearCache: vi.fn(),
-        };
       });
 
       render(
@@ -376,20 +279,28 @@ describe('Dashboard - Data Display Validation', () => {
       );
 
       await waitFor(() => {
-        const contactItems = screen.getAllByTestId('contact-list-item');
-        expect(contactItems).toHaveLength(5);
+        expect(screen.getByText('No recent activity')).toBeInTheDocument();
       });
+    });
+
+    it('should call useRecentEntities with limit of 10', async () => {
+      render(
+        <MemoryRouter>
+          <Dashboard />
+        </MemoryRouter>
+      );
+
+      expect(mockUseRecentEntities).toHaveBeenCalledWith(10);
     });
   });
 
   describe('Loading States', () => {
     it('should display loading spinner when data is loading', () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
-        data: null,
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
         loading: true,
         error: null,
         refetch: vi.fn(),
-        clearCache: vi.fn(),
       });
 
       render(
@@ -404,14 +315,6 @@ describe('Dashboard - Data Display Validation', () => {
     });
 
     it('should hide loading spinner when data is loaded', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
-        data: mockContactsUIList,
-        loading: false,
-        error: null,
-        refetch: vi.fn(),
-        clearCache: vi.fn(),
-      });
-
       render(
         <MemoryRouter>
           <Dashboard />
@@ -427,10 +330,11 @@ describe('Dashboard - Data Display Validation', () => {
 
   describe('Error States', () => {
     it('should display error message when data fetch fails', () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
-        data: null,
+      mockUseRecentEntities.mockReturnValue({
+        entities: [],
         loading: false,
         error: 'Failed to fetch dashboard data',
+        refetch: vi.fn(),
       });
 
       render(
@@ -447,33 +351,14 @@ describe('Dashboard - Data Display Validation', () => {
 
   describe('Data Integrity', () => {
     it('should not display snake_case properties', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.limit === 5) {
-          return {
-            data: mockContactsUIList.slice(0, 3),
-            loading: false,
-            error: null,
-          refetch: vi.fn(),
-          clearCache: vi.fn(),
-          };
-        }
-        return {
-          data: mockContactsUIList,
-          loading: false,
-          error: null,
-        refetch: vi.fn(),
-        clearCache: vi.fn(),
-        };
-      });
-
-      const { container } = render(
+      render(
         <MemoryRouter>
           <Dashboard />
         </MemoryRouter>
       );
 
       await waitFor(() => {
-        const html = container.innerHTML;
+        const html = document.body.innerHTML;
 
         // Verify no snake_case properties are displayed
         expect(html).not.toContain('first_name');
@@ -484,37 +369,19 @@ describe('Dashboard - Data Display Validation', () => {
       });
     });
 
-    it('should handle contacts with missing optional fields', async () => {
-      const contactWithoutOptional = {
-        id: 'minimal-contact',
-        firstName: 'Minimal',
-        lastName: 'User',
-        createdAt: '2024-01-01T00:00:00Z',
-        updatedAt: '2024-01-01T00:00:00Z',
-        tags: [],
-        emails: [],
-        phones: [],
-        meetingIds: [],
-        addresses: [],
-      };
-
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockImplementation((query: any) => {
-        if (query.limit === 5) {
-          return {
-            data: [contactWithoutOptional],
-            loading: false,
-            error: null,
-          refetch: vi.fn(),
-          clearCache: vi.fn(),
-          };
-        }
-        return {
-          data: [contactWithoutOptional],
-          loading: false,
-          error: null,
+    it('should handle entities with minimal fields', async () => {
+      mockUseRecentEntities.mockReturnValue({
+        entities: [
+          {
+            id: 'minimal',
+            name: 'Minimal User',
+            type: 'Contact' as const,
+            updatedAt: '2024-01-01',
+          },
+        ],
+        loading: false,
+        error: null,
         refetch: vi.fn(),
-        clearCache: vi.fn(),
-        };
       });
 
       render(
@@ -525,21 +392,12 @@ describe('Dashboard - Data Display Validation', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Minimal User')).toBeInTheDocument();
-        // Should not crash or display undefined/null
       });
     });
   });
 
   describe('Navigation', () => {
     it('should display clickable stat cards', async () => {
-      vi.mocked(useUnifiedDataModule.useUnifiedData).mockReturnValue({
-        data: mockContactsUIList,
-        loading: false,
-        error: null,
-        refetch: vi.fn(),
-        clearCache: vi.fn(),
-      });
-
       render(
         <MemoryRouter>
           <Dashboard />

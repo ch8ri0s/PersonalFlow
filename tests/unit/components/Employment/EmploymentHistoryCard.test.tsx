@@ -414,5 +414,19 @@ describe('EmploymentHistoryCard', () => {
         screen.queryByTestId('employment-position-0')
       ).not.toBeInTheDocument();
     });
+
+    it('handles employment with only end date (no start date)', () => {
+      const employment = [
+        createEmployment({
+          startDate: undefined,
+          endDate: '2022-06-30',
+          isCurrent: false,
+        }),
+      ];
+      renderCard(employment);
+
+      const dates = screen.getByTestId('employment-dates-0');
+      expect(dates).toHaveTextContent(/Until.*Jun 2022/);
+    });
   });
 });

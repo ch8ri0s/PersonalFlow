@@ -79,6 +79,7 @@ const EmploymentRecord: React.FC<{
   <div
     className="relative flex items-start gap-3"
     data-testid={`employment-record-${index}`}
+    aria-current={emp.isCurrent ? 'step' : undefined}
   >
     {/* Timeline dot marker - Story 1.9 */}
     <div
@@ -246,7 +247,7 @@ export const EmploymentHistoryCard: React.FC<EmploymentHistoryCardProps> = ({
 
           {sortedEmployment.map((emp, index) => (
             <EmploymentRecord
-              key={`${emp.companyId}-${index}`}
+              key={emp.relationId}
               emp={emp}
               index={index}
               t={t}

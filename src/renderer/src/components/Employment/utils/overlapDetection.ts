@@ -12,8 +12,15 @@ import type { EmploymentData } from '../EmploymentHistoryCard';
  * Handles cases: no dates, only start, only end, current position.
  *
  * Two ranges overlap if: start_a <= end_b AND start_b <= end_a
+ *
+ * @param a - First employment period
+ * @param b - Second employment period
+ * @returns true if the periods overlap
  */
-function doPeriodsOverlap(a: EmploymentData, b: EmploymentData): boolean {
+export function doPeriodsOverlap(
+  a: EmploymentData,
+  b: EmploymentData
+): boolean {
   // If either has no dates at all, can't determine overlap
   if (!a.startDate && !a.endDate && !a.isCurrent) return false;
   if (!b.startDate && !b.endDate && !b.isCurrent) return false;
@@ -45,6 +52,7 @@ function doPeriodsOverlap(a: EmploymentData, b: EmploymentData): boolean {
  *
  * @param employment - Array of employment data
  * @returns Set of indices that have overlapping periods
+ * @complexity O(n²) - acceptable for typical 5-15 employment entries
  */
 export function findOverlappingEmployment(
   employment: EmploymentData[]

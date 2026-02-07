@@ -1,6 +1,6 @@
 # Story 1.9: View Career History Timeline
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -381,5 +381,34 @@ N/A
 **New Files:**
 
 - `src/renderer/src/components/Employment/utils/overlapDetection.ts` - Overlap detection utility
-- `tests/unit/components/Employment/EmploymentHistoryCard.test.tsx` - Timeline and display tests (21 tests)
+- `tests/unit/components/Employment/EmploymentHistoryCard.test.tsx` - Timeline and display tests (22 tests)
 - `tests/unit/components/Employment/overlapDetection.test.ts` - Overlap detection tests (17 tests)
+
+## Senior Developer Review (AI)
+
+**Reviewer:** Olivier on 2026-02-07
+**Review Agent:** Claude Opus 4.5 (claude-opus-4-5-20251101)
+**Outcome:** ✅ APPROVED with fixes applied
+
+### Issues Found & Fixed
+
+| #   | Severity | Issue                                          | Fix Applied                                     |
+| --- | -------- | ---------------------------------------------- | ----------------------------------------------- |
+| 1   | HIGH     | React key anti-pattern using index             | Changed to `emp.relationId` for stable keys     |
+| 2   | HIGH     | `doPeriodsOverlap` not exported for testing    | Exported function with JSDoc                    |
+| 3   | HIGH     | Missing accessibility for timeline structure   | Added `aria-current="step"` on current position |
+| 4   | MEDIUM   | O(n²) complexity not documented                | Added `@complexity` to JSDoc                    |
+| 5   | MEDIUM   | Test gap for `getDateRange` with only end date | Added new test case                             |
+
+### Verification
+
+- ✅ All 49 tests passing (added 1 new test)
+- ✅ TypeScript compilation clean
+- ✅ ESLint with --max-warnings=0 clean
+- ✅ All 3 Acceptance Criteria verified implemented
+
+### Files Modified in Review
+
+- `src/renderer/src/components/Employment/EmploymentHistoryCard.tsx` - React key fix, accessibility improvement
+- `src/renderer/src/components/Employment/utils/overlapDetection.ts` - Export function, add JSDoc complexity
+- `tests/unit/components/Employment/EmploymentHistoryCard.test.tsx` - Added edge case test

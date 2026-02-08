@@ -275,6 +275,7 @@
     "cheerio": "^1.1.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
     "cors": "^2.8.5",
     "dotenv": "^17.2.1",
     "electron-updater": "^6.6.2",

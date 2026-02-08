@@ -57,3 +57,10 @@ export type {
 export { useConfirmationModal } from './useConfirmationModal';
 
 export { useDeleteConfirmation } from './useDeleteConfirmation';
+
+// Command Palette
+export { useCommandPalette } from './useCommandPalette';
+export type {
+  UseCommandPaletteOptions,
+  UseCommandPaletteReturn,
+} from './useCommandPalette';

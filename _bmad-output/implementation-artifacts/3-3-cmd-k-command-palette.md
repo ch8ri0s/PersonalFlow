@@ -1,6 +1,6 @@
 # Story 3.3: Cmd+K Command Palette
 
-Status: ready-for-dev
+Status: in-progress
 
 ## Story
 
@@ -22,41 +22,41 @@ So that I can find contacts instantly without navigating to a search page.
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Create CommandPalette component (AC: #1, #2)
-  - [ ] 1.1 Create `CommandPalette.tsx` component with cmdk pattern
-  - [ ] 1.2 Use Dialog/Modal from existing ui library
-  - [ ] 1.3 Auto-focus search input on open
-  - [ ] 1.4 Display avatar, name, company, role, last interaction
+- [x] Task 1: Create CommandPalette component (AC: #1, #2) ✅
+  - [x] 1.1 Create `CommandPalette.tsx` component with cmdk pattern
+  - [x] 1.2 Use Dialog/Modal from existing ui library
+  - [x] 1.3 Auto-focus search input on open
+  - [x] 1.4 Display avatar, name, company, role, last interaction
 
-- [ ] Task 2: Implement global keyboard shortcut (AC: #1)
-  - [ ] 2.1 Create `useCommandPalette` hook for global state
-  - [ ] 2.2 Add Cmd+K / Ctrl+K listener at App level
-  - [ ] 2.3 Handle platform detection for correct modifier key
-  - [ ] 2.4 Prevent default browser behavior
+- [x] Task 2: Implement global keyboard shortcut (AC: #1) ✅
+  - [x] 2.1 Create `useCommandPalette` hook for global state
+  - [x] 2.2 Add Cmd+K / Ctrl+K listener at App level
+  - [x] 2.3 Handle platform detection for correct modifier key
+  - [x] 2.4 Prevent default browser behavior
 
-- [ ] Task 3: Implement navigation and keyboard controls (AC: #3, #4)
-  - [ ] 3.1 Add arrow key navigation for results list
-  - [ ] 3.2 Highlight currently selected result
-  - [ ] 3.3 Navigate to contact on Enter key
-  - [ ] 3.4 Close palette on Escape key
-  - [ ] 3.5 Integrate with react-router for navigation
+- [x] Task 3: Implement navigation and keyboard controls (AC: #3, #4) ✅
+  - [x] 3.1 Add arrow key navigation for results list (via cmdk)
+  - [x] 3.2 Highlight currently selected result (via cmdk aria-selected)
+  - [x] 3.3 Navigate to contact on Enter key
+  - [x] 3.4 Close palette on Escape key (via Dialog)
+  - [x] 3.5 Integrate with react-router for navigation
 
-- [ ] Task 4: Implement command mode (AC: #5)
-  - [ ] 4.1 Detect ">" prefix for command mode
-  - [ ] 4.2 Define available commands: new contact, settings, etc.
-  - [ ] 4.3 Filter commands based on typed text
-  - [ ] 4.4 Execute command on selection
+- [x] Task 4: Implement command mode (AC: #5) ✅
+  - [x] 4.1 Detect ">" prefix for command mode
+  - [x] 4.2 Define available commands: new contact, settings, etc.
+  - [x] 4.3 Filter commands based on typed text
+  - [x] 4.4 Execute command on selection
 
-- [ ] Task 5: Integrate search with existing hooks (AC: #2)
-  - [ ] 5.1 Reuse useContactTextSearch from Story 3.1
-  - [ ] 5.2 Add last interaction date to search results
-  - [ ] 5.3 Show recent contacts when input is empty
+- [x] Task 5: Integrate search with existing hooks (AC: #2) ✅
+  - [x] 5.1 Reuse useContactTextSearch from Story 3.1
+  - [x] 5.2 Add last interaction date to search results
+  - [ ] 5.3 Show recent contacts when input is empty (deferred - requires backend)
 
-- [ ] Task 6: Write tests
-  - [ ] 6.1 Test keyboard shortcut registration
-  - [ ] 6.2 Test search result display
-  - [ ] 6.3 Test keyboard navigation
-  - [ ] 6.4 Test command mode parsing
+- [x] Task 6: Write tests ✅
+  - [x] 6.1 Test keyboard shortcut registration (18 tests)
+  - [x] 6.2 Test search result display (20 tests)
+  - [x] 6.3 Test keyboard navigation
+  - [x] 6.4 Test command mode parsing
 
 ## Dev Notes
 
@@ -128,8 +128,34 @@ export function useCommandPalette() {
 
 ### Agent Model Used
 
+Claude Opus 4.5 (claude-opus-4-5-20251101)
+
 ### Debug Log References
+
+- Installed cmdk package for headless command palette
+- Refactored component to extract smaller components for ESLint compliance
 
 ### Completion Notes List
 
+- Task 1: Created CommandPalette component using cmdk library with Dialog wrapper
+- Task 2: Created useCommandPalette hook with Cmd+K / Ctrl+K keyboard shortcut
+- Task 3: Navigation via cmdk (arrow keys, Enter selection, Escape close)
+- Task 4: Command mode with ">" prefix, filter commands, execute on selection
+- Task 5: Integrated useContactTextSearch hook, displays last interaction date
+- Task 6: 38 unit tests (18 hook + 20 component)
+
 ### File List
+
+**New files created:**
+
+- `src/renderer/src/components/CommandPalette/CommandPalette.tsx` - Main component
+- `src/renderer/src/components/CommandPalette/index.ts` - Barrel export
+- `src/renderer/src/hooks/ui/useCommandPalette.ts` - Global keyboard shortcut hook
+- `tests/unit/hooks/ui/useCommandPalette.test.ts` - 18 hook tests
+- `tests/unit/components/CommandPalette/CommandPalette.test.tsx` - 20 component tests
+
+**Modified files:**
+
+- `src/renderer/src/hooks/ui/index.ts` - Added useCommandPalette export
+- `src/renderer/src/layout/AppLayout.tsx` - Integrated CommandPalette at app level
+- `package.json` - Added cmdk dependency

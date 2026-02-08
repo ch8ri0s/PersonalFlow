@@ -122,6 +122,7 @@ await relationshipService.createRelation(contact.id, email.id, 'has_email', {
 **CRITICAL**: Multi-step modals MUST follow the data collection pattern to ensure step data is captured.
 
 **The Pattern**:
+
 1. Step maintains data in local state
 2. Step's `handleNext()` packages data into stepData object
 3. Step calls `onNext(stepData)` to pass data to modal
@@ -129,6 +130,7 @@ await relationshipService.createRelation(contact.id, email.id, 'has_email', {
 5. Modal calls `handleSubmit()` when on last step
 
 **Common Bug - Footer Button Bypass**:
+
 ```typescript
 // ❌ WRONG - Bypasses step data collection
 <Button onClick={() => {
@@ -150,12 +152,188 @@ await relationshipService.createRelation(contact.id, email.id, 'has_email', {
 ```
 
 **Why This Matters**:
+
 - Steps maintain data in local state that must be explicitly flushed
 - The `handleNext()` flow is the ONLY way to capture this data
 - Calling `handleSubmit()` directly skips data collection → data loss
 - Example: CompanyStep's company name would never reach the backend
 
 **See Also**: Bug fix for contact creation company issue (January 2025)
+
+### React Key Best Practices
+
+**CRITICAL**: Always use stable, unique identifiers for React keys. Never use array indices.
+
+```typescript
+// ❌ WRONG - Array index as key (causes bugs on reorder/delete)
+{items.map((item, index) => (
+  <Component key={index} data={item} />
+))}
+
+// ❌ WRONG - Composite key with index
+{items.map((item, index) => (
+  <Component key={`${item.id}-${index}`} data={item} />
+))}
+
+// ✅ CORRECT - Use stable ID from data
+{items.map((item) => (
+  <Component key={item.id} data={item} />
+))}
+
+// ✅ CORRECT - For relations, use relationId
+{employment.map((emp) => (
+  <EmploymentCard key={emp.relationId} employment={emp} />
+))}
+```
+
+**Why This Matters**:
+
+- Index-based keys break when items are reordered, inserted, or deleted
+- React uses keys to determine which components to re-render
+- Wrong keys cause state to persist incorrectly between items
+- This was a recurring issue found in Epic 1 code reviews
+
+### Accessibility Checklist
+
+**REQUIRED for all UI components:**
+
+1. **Dialogs/Modals**:
+   - ✅ Include `DialogDescription` (even if visually hidden with `sr-only`)
+   - ✅ Set `aria-labelledby` to dialog title
+   - ✅ Trap focus within modal when open
+   - ✅ Close on Escape key
+
+2. **Interactive Elements**:
+   - ✅ All buttons have accessible names (text content or `aria-label`)
+   - ✅ Icon-only buttons have `aria-label`
+   - ✅ Decorative icons have `aria-hidden="true"`
+
+3. **Lists and Collections**:
+   - ✅ Use semantic HTML (`<ul>`, `<ol>`, `<table>`)
+   - ✅ Current/active items use `aria-current`
+   - ✅ Expandable sections use `aria-expanded`
+
+4. **Color and Contrast**:
+   - ✅ Never use color as the only indicator (add text/icon)
+   - ✅ Meet WCAG AA contrast ratios (4.5:1 for text)
+
+5. **Keyboard Navigation**:
+   - ✅ All interactive elements focusable via Tab
+   - ✅ Visible focus indicators
+   - ✅ Tooltips accessible via keyboard (not just hover)
+
+```typescript
+// ❌ WRONG - Missing DialogDescription
+<Dialog>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Edit Employment</DialogTitle>
+    </DialogHeader>
+    {/* content */}
+  </DialogContent>
+</Dialog>
+
+// ✅ CORRECT - With DialogDescription
+<Dialog>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Edit Employment</DialogTitle>
+      <DialogDescription className="sr-only">
+        Edit employment details including job title and dates
+      </DialogDescription>
+    </DialogHeader>
+    {/* content */}
+  </DialogContent>
+</Dialog>
+```
+
+### Soft Delete Pattern
+
+PersonalFlow uses soft delete for entities and relations to enable undo functionality:
+
+```typescript
+// Soft delete pattern (is_current flag)
+UPDATE entities SET is_current = 0, valid_to = NOW() WHERE id = ?
+UPDATE relations SET is_current = 0, valid_to = NOW()
+  WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
+
+// Restore pattern (within undo window)
+UPDATE entities SET is_current = 1, valid_to = NULL WHERE id = ?
+UPDATE relations SET is_current = 1, valid_to = NULL
+  WHERE deleted_at >= ? AND (from_entity_id = ? OR to_entity_id = ?)
+```
+
+**Key Points**:
+
+- Entities and relations have `is_current` flag (1 = active, 0 = deleted)
+- `valid_to` timestamp marks when soft-deleted
+- Observations are immutable audit records (no soft delete, use ON DELETE CASCADE)
+- Undo window is 10-30 seconds depending on operation
+
+### Undo Architecture
+
+```typescript
+// useUndoStack hook with TTL
+const { pushUndo, popUndo } = useUndoStack({ ttlMs: 10000 });
+
+// Push before destructive action
+pushUndo({
+  type: 'delete_contact',
+  payload: { entity, relations },
+  restore: async () => {
+    await entityService.restore(entity.id);
+  }
+});
+
+// Toast with undo action
+rawToast.custom((t) => (
+  <ToastWithUndo
+    message="Contact deleted"
+    onUndo={() => {
+      popUndo()?.restore();
+      toast.dismiss(t.id);
+    }}
+    duration={10000}
+  />
+));
+```
+
+### Options Object Pattern
+
+When a function has more than 4 parameters, use an options object:
+
+```typescript
+// ❌ WRONG - Too many positional parameters
+async createWorksAtRelation(
+  contact: Entity,
+  company: Entity,
+  jobTitle?: string,
+  startDate?: string,
+  endDate?: string,
+  isCurrent?: boolean,
+  userId?: string
+): Promise<Relation>
+
+// ✅ CORRECT - Options object pattern
+async createWorksAtRelation(
+  contact: Entity,
+  company: Entity,
+  options?: {
+    jobTitle?: string;
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
+    userId?: string;
+  }
+): Promise<Relation>
+```
+
+**Benefits**:
+
+- Complies with ESLint max-params rule (max 5)
+- Self-documenting at call sites
+- Easy to add new optional parameters
+- No positional confusion with optional params
 
 ## 🤖 AI/LLM System
 
@@ -280,6 +458,9 @@ npm run migration:down            # Revert last migration
 - ALWAYS prefer editing existing files over creating new ones
 - NEVER proactively create documentation files unless explicitly requested
 - Backend: `snake_case`, Frontend: `camelCase`, Transformers: convert
+- React keys: ALWAYS use stable IDs (entityId, relationId), NEVER array indices
+- Accessibility: ALWAYS include DialogDescription in modals (use `sr-only` if needed)
+- i18n: ALL user-facing strings must use translation keys via `useTranslation()`
 
 ## Active Technologies
 

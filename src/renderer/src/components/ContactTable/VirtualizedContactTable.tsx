@@ -110,8 +110,11 @@ export const VirtualizedContactTable: React.FC<
             setAvailableTags(result.data.tags);
           }
         })
-        .catch(() => {
-          // Ignore errors, just won't show suggestions
+        .catch((err) => {
+          // Log error for debugging, but don't block the UI
+          logger.warn('Failed to fetch available tags for bulk operations', {
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
     }
   }, [bulkTagsDialogOpen, bulkRemoveTagsDialogOpen]);

@@ -1,6 +1,6 @@
 # Story 1.7: View Contacts by Company
 
-Status: done
+Status: done (Task 4 deferred as TECH-DEBT)
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

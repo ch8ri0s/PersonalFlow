@@ -134,9 +134,9 @@ describe('BulkActionsToolbar', () => {
       expect(screen.getByTestId('bulk-actions-delete')).toBeDisabled();
     });
 
-    it('does not disable clear button when isLoading is true', () => {
+    it('disables clear button when isLoading is true', () => {
       render(<BulkActionsToolbar {...defaultProps} isLoading={true} />);
-      // Clear button only disables for isLoading, but test should verify it's still clickable
+      // Clear button is also disabled during loading to prevent state changes
       expect(screen.getByTestId('bulk-actions-clear')).toBeDisabled();
     });
   });
@@ -157,6 +157,29 @@ describe('BulkActionsToolbar', () => {
       expect(screen.getByTestId('bulk-actions-toolbar')).toHaveClass(
         'custom-class'
       );
+    });
+  });
+
+  describe('Large Selection Warning', () => {
+    it('does not show large selection warning when count is below threshold', () => {
+      render(<BulkActionsToolbar {...defaultProps} selectedCount={99} />);
+      expect(
+        screen.queryByTestId('bulk-actions-large-warning')
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows large selection warning when count is at threshold (100)', () => {
+      render(<BulkActionsToolbar {...defaultProps} selectedCount={100} />);
+      expect(
+        screen.getByTestId('bulk-actions-large-warning')
+      ).toBeInTheDocument();
+    });
+
+    it('shows large selection warning when count exceeds threshold', () => {
+      render(<BulkActionsToolbar {...defaultProps} selectedCount={500} />);
+      expect(
+        screen.getByTestId('bulk-actions-large-warning')
+      ).toBeInTheDocument();
     });
   });
 });

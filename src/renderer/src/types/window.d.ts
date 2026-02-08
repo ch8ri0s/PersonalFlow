@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Window types consolidate all KG API definitions for renderer process; splitting would reduce discoverability */
 /**
  * Window type definitions for Knowledge Graph architecture
  * Defines the complete KG API available to the renderer process
@@ -142,9 +143,78 @@ interface CompanyDashboardItem {
   updated_at: string;
 }
 
+// Semantic search options for IPC calls
+// Uses snake_case to match backend schema (searchSemanticSchema)
+interface SemanticSearchIPCOptions {
+  entity_types?: string[];
+  limit?: number;
+  threshold?: number;
+  use_embeddings?: boolean;
+  include_relations?: boolean;
+}
+
+// Story 3-5: Path finding result type
+interface PathFindingResult {
+  path: string[];
+  relations: Array<{
+    id: string;
+    from_entity_id: string;
+    to_entity_id: string;
+    relation_type: string;
+    properties?: Record<string, any>;
+  }>;
+  found: boolean;
+}
+
+// Story 3-7: Find all paths result type
+interface FindAllPathsResult {
+  paths: Array<{
+    path: string[];
+    relations: Array<{
+      id: string;
+      from_entity_id: string;
+      to_entity_id: string;
+      relation_type: string;
+      properties?: Record<string, any>;
+    }>;
+  }>;
+  found: boolean;
+  totalPathsFound: number;
+}
+
+// Story 3-6: Connection degree statistics
+interface ConnectionDegreeStats {
+  degree1: number;
+  degree2: number;
+  degree3: number;
+}
+
+// Story 3-6: Degree connection with via intermediary info
+interface DegreeConnection {
+  entity: {
+    id: string;
+    entity_type: string;
+    properties: Record<string, any>;
+  };
+  degree: 1 | 2 | 3;
+  viaEntities: Array<{
+    id: string;
+    entity_type: string;
+    properties: Record<string, any>;
+  }>;
+  viaRelations: string[];
+}
+
+// Story 3-6: Paginated degree connection result
+interface DegreeConnectionResult {
+  connections: DegreeConnection[];
+  total: number;
+  hasMore: boolean;
+}
+
 // Search operations
 interface SearchOperations {
-  semantic: (query: string, options?: any) => Promise<ServiceResult>;
+  semantic: (query: string, options?: SemanticSearchIPCOptions) => Promise<ServiceResult>;
   byEmail: (email: string) => Promise<ServiceResult>;
   byPhone: (phone: string) => Promise<ServiceResult>;
   duplicates: (entityId: string) => Promise<ServiceResult>;
@@ -152,6 +222,29 @@ interface SearchOperations {
   companyDashboard: (
     params?: CompanyDashboardOptions
   ) => Promise<ServiceResult<CompanyDashboardItem[]>>;
+  // Story 3-5: Find path between two entities in Knowledge Graph
+  findPath: (
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number
+  ) => Promise<ServiceResult<PathFindingResult>>;
+  // Story 3-7: Find all paths between two entities (alternate paths)
+  findAllPaths: (
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number,
+    maxPaths?: number
+  ) => Promise<ServiceResult<FindAllPathsResult>>;
+  // Story 3-6: Get connection degree counts (1st, 2nd, 3rd degree)
+  getConnectionDegrees: (
+    entityId: string
+  ) => Promise<ServiceResult<ConnectionDegreeStats>>;
+  // Story 3-6: Get connections at specific degree with via info
+  getConnectionsByDegree: (
+    entityId: string,
+    degree: 2 | 3,
+    options?: { limit?: number; offset?: number }
+  ) => Promise<ServiceResult<DegreeConnectionResult>>;
 }
 
 // Employment operations
@@ -405,6 +498,7 @@ interface ContactOperations {
     id: string;
     includeEmployment?: boolean;
     includeNotes?: boolean;
+    includeLastInteraction?: boolean; // Story 3-4
   }) => Promise<ServiceResult>;
 
   // Tag operations
@@ -428,6 +522,22 @@ interface ContactOperations {
     isCurrent?: boolean;
   }) => Promise<ServiceResult>;
 
+  // Story 3-4, Task 4: Batch fetch last interactions for contact list
+  batchLastInteractions: (params: {
+    contactIds: string[];
+  }) => Promise<
+    ServiceResult<
+      Record<
+        string,
+        {
+          date: string | null;
+          type: 'Note' | 'Meeting' | 'Call' | null;
+          summary?: string;
+        }
+      >
+    >
+  >;
+
   // Bulk operations
   bulkDelete: (params: {
     contactIds: string[];
@@ -444,6 +554,71 @@ interface ContactOperations {
   bulkRestore: (params: {
     snapshots: Array<{ id: string; data: any }>;
   }) => Promise<ServiceResult<BulkOperationResult>>;
+}
+
+// Navigation tracking operations (Story 3.8)
+interface NavigationEntry {
+  entityId: string;
+  entityType: string;
+  entityName: string;
+  lastVisited: string;
+  visitCount: number;
+}
+
+interface NavigationOperations {
+  trackVisit: (params: {
+    entityId: string;
+    entityType: 'Contact' | 'Company';
+    entityName?: string;
+  }) => Promise<ServiceResult<void>>;
+  getRecent: (params?: {
+    limit?: number;
+    entityType?: 'Contact' | 'Company';
+  }) => Promise<ServiceResult<NavigationEntry[]>>;
+  getFrequent: (params?: {
+    limit?: number;
+    entityType?: 'Contact' | 'Company';
+  }) => Promise<ServiceResult<NavigationEntry[]>>;
+  clearHistory: () => Promise<ServiceResult<void>>;
+  removeEntry: (params: { entityId: string }) => Promise<ServiceResult<void>>;
+}
+
+// Path Bookmark operations (Story 3.9)
+interface SavedPathResult {
+  id: string;
+  name?: string;
+  path: string[];
+  startEntityId: string;
+  endEntityId: string;
+  savedAt: string;
+  notes?: string;
+  isValid: boolean;
+}
+
+interface PathValidationResult {
+  isValid: boolean;
+  brokenEntityIds?: string[];
+}
+
+interface BookmarkOperations {
+  savePath: (params: {
+    path: string[];
+    name?: string;
+    notes?: string;
+  }) => Promise<ServiceResult<SavedPathResult>>;
+  getPaths: () => Promise<ServiceResult<SavedPathResult[]>>;
+  getPath: (params: {
+    pathId: string;
+  }) => Promise<ServiceResult<SavedPathResult>>;
+  deletePath: (params: { pathId: string }) => Promise<ServiceResult<void>>;
+  validatePath: (params: {
+    pathId: string;
+  }) => Promise<ServiceResult<PathValidationResult>>;
+  updatePath: (params: {
+    pathId: string;
+    name?: string;
+    notes?: string;
+  }) => Promise<ServiceResult<SavedPathResult>>;
 }
 
 // System operations
@@ -495,6 +670,12 @@ interface KGApi {
 
   // Contact operations (bulk actions)
   contact: ContactOperations;
+
+  // Navigation tracking operations (Story 3.8)
+  navigation: NavigationOperations;
+
+  // Path Bookmark operations (Story 3.9)
+  bookmark: BookmarkOperations;
 
   // Event subscription
   on: (channel: string, callback: (arg?: any) => void) => UnsubscribeFunction;

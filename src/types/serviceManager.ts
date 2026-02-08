@@ -42,6 +42,9 @@ export interface Services {
   analyticsService: any | null; // Analytics service (general)
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
 
+  // NAVIGATION TRACKING SERVICE (Story 3.8)
+  navigationTrackingService: any | null; // NavigationTrackingService - recent/frequent navigation
+
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service
   settingsService: any | null; // Legacy settings service (use kgSettingsService)

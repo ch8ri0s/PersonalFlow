@@ -15,6 +15,7 @@ import { LinkedInService } from '../../services/kg/integrations/LinkedInService'
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
+import { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { PlatformChecker } from '../../utils/PlatformChecker';
 
@@ -36,6 +37,7 @@ export async function initializeIntegrationServices(
   opikService: OpikService;
   postHogService: PostHogService;
   appleSyncService: AppleContactsSyncService;
+  navigationTrackingService: NavigationTrackingService;
 }> {
   const {
     kgEntityService,
@@ -61,6 +63,7 @@ export async function initializeIntegrationServices(
     transactionManager,
     new PlatformChecker()
   );
+  const navigationTrackingService = new NavigationTrackingService(db as any);
 
   await Promise.all([
     gmailService.initialize(),
@@ -68,9 +71,10 @@ export async function initializeIntegrationServices(
     opikService.initialize(),
     postHogService.initialize(),
     appleSyncService.initialize(),
+    navigationTrackingService.initialize(),
   ]);
   logger.info(
-    'Integration services initialized (parallel): Gmail, LinkedIn, Opik, PostHog, AppleContacts'
+    'Integration services initialized (parallel): Gmail, LinkedIn, Opik, PostHog, AppleContacts, NavigationTracking'
   );
 
   return {
@@ -79,5 +83,6 @@ export async function initializeIntegrationServices(
     opikService,
     postHogService,
     appleSyncService,
+    navigationTrackingService,
   };
 }

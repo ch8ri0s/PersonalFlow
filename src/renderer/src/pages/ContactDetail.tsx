@@ -17,6 +17,7 @@ import {
   useContactUndoKeyboard,
   useContactDelete,
   useToast,
+  useTrackNavigation,
 } from '../hooks';
 import { ContactModal } from '../components/ContactModal';
 import {
@@ -62,6 +63,7 @@ import { ErrorState } from '../components/ErrorState';
 import { ContactInfoTab } from '../components/ContactDetail';
 import { EntityNotesTab } from '../components/Notes';
 import { EmploymentHistoryCard } from '../components/Employment';
+import { ContactConnectionsSection } from '../components/Connections';
 import { AddNoteDialog } from '../components/CompanyDetail';
 import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
@@ -69,6 +71,7 @@ import type { Contact } from '../types/contacts';
 import type { Company } from '../types/entities';
 import type { CascadeImpact } from '../hooks/domain/useContactDelete';
 import { UNDO_WINDOW_MS } from '../hooks/domain/useContactDelete';
+import type { LastInteraction } from '../hooks/domain/useLastInteraction';
 
 /** Extracted component for cascade impact display in delete dialog */
 interface CascadeImpactSectionProps {
@@ -149,6 +152,8 @@ const ContactDetail: React.FC = () => {
   const [employmentHistory, setEmploymentHistory] = useState<EmploymentData[]>(
     []
   );
+  const [lastInteraction, setLastInteraction] =
+    useState<LastInteraction | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -237,6 +242,38 @@ const ContactDetail: React.FC = () => {
     basePath: '/contacts',
   });
 
+  // Refetch contact details helper - defined early for use in notes hook
+  // Story 3-4, Task 5: Used to refresh lastInteraction when note is added
+  const refetchContactDetails = useCallback(async () => {
+    if (!id) return;
+    const response = await window.kg.contact.getDetail({
+      id,
+      includeEmployment: true,
+      includeLastInteraction: true,
+    });
+    if (!response.success || !response.data) {
+      throw new Error('Contact not found');
+    }
+    const {
+      contact: c,
+      employment: emp,
+      lastInteraction: li,
+    } = response.data;
+    setContact(c as Contact);
+    if (emp?.length) {
+      setEmploymentHistory(emp as EmploymentData[]);
+      const primary = emp[0] as EmploymentDataWithCompany;
+      setEmployment(primary);
+      if (primary.company) setCompany(primary.company as Company);
+    } else {
+      setEmploymentHistory([]);
+      setEmployment(null);
+      setCompany(null);
+    }
+    // Set last interaction (Story 3-4)
+    setLastInteraction(li || null);
+  }, [id]);
+
   // Notes management using custom hook
   const {
     notes,
@@ -249,6 +286,8 @@ const ContactDetail: React.FC = () => {
     handleNoteDeleted,
   } = useEntityNotes({
     entityId: id,
+    // Story 3-4, Task 5: Refresh last interaction when note is added
+    onInteractionChanged: refetchContactDetails,
   });
 
   // Inline editing hook for contact fields
@@ -259,6 +298,15 @@ const ContactDetail: React.FC = () => {
 
   // Enable Cmd+Z / Ctrl+Z keyboard shortcut for undo
   useContactUndoKeyboard({ canUndo, undo });
+
+  // Track navigation visit for quick access (Story 3.8)
+  const { trackVisit } = useTrackNavigation();
+  useEffect(() => {
+    if (contact?.id && contact?.firstName) {
+      const displayName = `${contact.firstName} ${contact.lastName || ''}`.trim();
+      trackVisit(contact.id, 'Contact', displayName);
+    }
+  }, [contact?.id, contact?.firstName, contact?.lastName, trackVisit]);
 
   // Clear undo stack when navigating to a different contact
   useEffect(() => {
@@ -298,30 +346,6 @@ const ContactDetail: React.FC = () => {
     async (value: string) => updateField('jobTitle', value),
     [updateField]
   );
-
-  // Refetch contact details helper (used after edits)
-  const refetchContactDetails = useCallback(async () => {
-    if (!id) return;
-    const response = await window.kg.contact.getDetail({
-      id,
-      includeEmployment: true,
-    });
-    if (!response.success || !response.data) {
-      throw new Error('Contact not found');
-    }
-    const { contact: c, employment: emp } = response.data;
-    setContact(c as Contact);
-    if (emp?.length) {
-      setEmploymentHistory(emp as EmploymentData[]);
-      const primary = emp[0] as EmploymentDataWithCompany;
-      setEmployment(primary);
-      if (primary.company) setCompany(primary.company as Company);
-    } else {
-      setEmploymentHistory([]);
-      setEmployment(null);
-      setCompany(null);
-    }
-  }, [id]);
 
   // Fetch contact details on mount
   useEffect(() => {
@@ -476,6 +500,7 @@ const ContactDetail: React.FC = () => {
             subtitleText={jobTitle || ''}
             onSubtitleSave={handleJobTitleSave}
             tags={contact.tags || []}
+            lastInteraction={lastInteraction}
             data-testid="contact-entity-card"
           />
         </DetailPageHeader>
@@ -627,6 +652,12 @@ const ContactDetail: React.FC = () => {
                   employment={employmentHistory}
                   t={t}
                   onRefresh={refetchContactDetails}
+                />
+
+                {/* Connection Network - Story 3.6: Explore 2nd and 3rd Degree Connections */}
+                <ContactConnectionsSection
+                  contactId={id || ''}
+                  t={t}
                 />
               </div>
             </TabsContent>

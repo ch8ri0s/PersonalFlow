@@ -165,6 +165,7 @@ async function initializeAllServices(): Promise<Services> {
     opikService,
     postHogService,
     appleSyncService,
+    navigationTrackingService,
   } = await initializeIntegrationServices(db, {
     kgEntityService,
     kgRelationshipService,
@@ -231,6 +232,7 @@ async function initializeAllServices(): Promise<Services> {
     bulkImportService,
     validationService,
     aiProcessManager,
+    navigationTrackingService,
   });
 }
 

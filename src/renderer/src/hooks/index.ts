@@ -82,6 +82,10 @@ export {
   useContacts,
   useContact,
   useCompany,
+
+  // Navigation Tracking (Story 3.8)
+  useNavigationHistory,
+  useTrackNavigation,
 } from './domain';
 
 // Contact Inline Edit (Story 1.3)

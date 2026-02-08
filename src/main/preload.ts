@@ -50,6 +50,9 @@ const ALLOWED_CHANNEL_PREFIXES = [
   'reminder:',
   'enrichment:',
   'keychain:',
+  'suggestion:',
+  'bookmark:',
+  'navigation:',
 ] as const;
 
 const ALLOWED_EXACT_CHANNELS = new Set<string>([
@@ -195,9 +198,19 @@ const relationAPI = {
   }) => ipcRenderer.invoke('kg:relation:query', params),
 };
 
+// Semantic search options interface for type safety
+// Uses snake_case to match backend schema (searchSemanticSchema)
+interface SemanticSearchIPCOptions {
+  entity_types?: string[];
+  limit?: number;
+  threshold?: number;
+  use_embeddings?: boolean;
+  include_relations?: boolean;
+}
+
 const searchAPI = {
-  semantic: (query: string, options?: any) =>
-    ipcRenderer.invoke('kg:search:semantic', { query, options }),
+  semantic: (query: string, options?: SemanticSearchIPCOptions) =>
+    ipcRenderer.invoke('kg:search:semantic', { query, ...options }),
   byEmail: (email: string) =>
     ipcRenderer.invoke('kg:search:byEmail', { email }),
   byPhone: (phone: string) =>
@@ -214,6 +227,41 @@ const searchAPI = {
     orderBy?: string;
     orderDirection?: string;
   }) => ipcRenderer.invoke('kg:search:companyDashboard', params || {}),
+  // Story 3-5: Find path between two entities in Knowledge Graph
+  findPath: (fromEntityId: string, toEntityId: string, maxDepth?: number) =>
+    ipcRenderer.invoke('kg:search:findPath', {
+      fromEntityId,
+      toEntityId,
+      maxDepth: maxDepth ?? 3,
+    }),
+  // Story 3-7: Find all paths between two entities (alternate paths)
+  findAllPaths: (
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number,
+    maxPaths?: number
+  ) =>
+    ipcRenderer.invoke('kg:search:findAllPaths', {
+      fromEntityId,
+      toEntityId,
+      maxDepth: maxDepth ?? 6,
+      maxPaths: maxPaths ?? 5,
+    }),
+  // Story 3-6: Get connection degree counts (1st, 2nd, 3rd degree)
+  getConnectionDegrees: (entityId: string) =>
+    ipcRenderer.invoke('kg:search:getConnectionDegrees', { entityId }),
+  // Story 3-6: Get connections at specific degree with via info
+  getConnectionsByDegree: (
+    entityId: string,
+    degree: 2 | 3,
+    options?: { limit?: number; offset?: number }
+  ) =>
+    ipcRenderer.invoke('kg:search:getConnectionsByDegree', {
+      entityId,
+      degree,
+      limit: options?.limit ?? 20,
+      offset: options?.offset ?? 0,
+    }),
 };
 
 const workflowAPI = {
@@ -443,6 +491,7 @@ const contactDetailAPI = {
     id: string;
     includeEmployment?: boolean;
     includeNotes?: boolean;
+    includeLastInteraction?: boolean; // Story 3-4
   }) => ipcRenderer.invoke('contact:getDetail', params),
   updateTags: (params: {
     contactId: string;
@@ -460,6 +509,9 @@ const contactDetailAPI = {
     endDate?: string;
     isCurrent?: boolean;
   }) => ipcRenderer.invoke('contact:updateEmployment', params),
+  // Story 3-4, Task 4: Batch fetch last interactions for contact list
+  batchLastInteractions: (params: { contactIds: string[] }) =>
+    ipcRenderer.invoke('contact:batchLastInteractions', params),
   // Story 1.13: Bulk operations on contacts
   bulkDelete: (params: { contactIds: string[] }) =>
     ipcRenderer.invoke('contact:bulkDelete', params),
@@ -483,6 +535,39 @@ const versionAPI = {
   download: () => ipcRenderer.invoke('version:download'),
   install: () => ipcRenderer.invoke('version:install'),
   openReleases: () => ipcRenderer.invoke('version:openReleases'),
+};
+
+// Navigation tracking API (Story 3.8)
+const navigationAPI = {
+  trackVisit: (params: {
+    entityId: string;
+    entityType: 'Contact' | 'Company';
+    entityName?: string;
+  }) => ipcRenderer.invoke('navigation:trackVisit', params),
+  getRecent: (params?: { limit?: number; entityType?: 'Contact' | 'Company' }) =>
+    ipcRenderer.invoke('navigation:getRecent', params || {}),
+  getFrequent: (params?: {
+    limit?: number;
+    entityType?: 'Contact' | 'Company';
+  }) => ipcRenderer.invoke('navigation:getFrequent', params || {}),
+  clearHistory: () => ipcRenderer.invoke('navigation:clearHistory', {}),
+  removeEntry: (params: { entityId: string }) =>
+    ipcRenderer.invoke('navigation:removeEntry', params),
+};
+
+// Path Bookmark API (Story 3.9)
+const bookmarkAPI = {
+  savePath: (params: { path: string[]; name?: string; notes?: string }) =>
+    ipcRenderer.invoke('bookmark:savePath', params),
+  getPaths: () => ipcRenderer.invoke('bookmark:getPaths', {}),
+  getPath: (params: { pathId: string }) =>
+    ipcRenderer.invoke('bookmark:getPath', params),
+  deletePath: (params: { pathId: string }) =>
+    ipcRenderer.invoke('bookmark:deletePath', params),
+  validatePath: (params: { pathId: string }) =>
+    ipcRenderer.invoke('bookmark:validatePath', params),
+  updatePath: (params: { pathId: string; name?: string; notes?: string }) =>
+    ipcRenderer.invoke('bookmark:updatePath', params),
 };
 
 // Simplified event validation without dictionary or array methods
@@ -605,6 +690,8 @@ contextBridge.exposeInMainWorld('kg', {
   duplicate: duplicateAPI, // Feature: 002-dedup-merge-optimization
   merge: mergeAPI, // Feature: 002-dedup-merge-optimization
   contact: contactDetailAPI, // Feature: 006-contact-details-page
+  navigation: navigationAPI, // Story 3.8: Recent and Frequent Navigation
+  bookmark: bookmarkAPI, // Story 3.9: Save Relationship Paths
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

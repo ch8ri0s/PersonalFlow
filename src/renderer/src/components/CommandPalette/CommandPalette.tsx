@@ -14,6 +14,7 @@
 
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Command } from 'cmdk';
 import {
   Dialog,
@@ -24,6 +25,8 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui/Avatar';
 import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
+import { useNavigationHistory } from '../../hooks/domain/useNavigationHistory';
+import type { NavigationEntry } from '../../hooks/domain/useNavigationHistory';
 import { cn } from '../../lib/utils';
 
 export interface CommandPaletteProps {
@@ -37,7 +40,7 @@ export interface CommandPaletteProps {
 
 interface CommandItem {
   id: string;
-  label: string;
+  labelKey: string;
   shortcut?: string;
   icon?: React.ReactNode;
   action: () => void;
@@ -45,11 +48,33 @@ interface CommandItem {
 
 // Available commands when user types ">"
 const COMMANDS: CommandItem[] = [
-  { id: 'new-contact', label: 'New Contact', shortcut: 'N', action: () => {} },
-  { id: 'settings', label: 'Settings', shortcut: 'S', action: () => {} },
-  { id: 'dashboard', label: 'Go to Dashboard', action: () => {} },
-  { id: 'contacts', label: 'Go to Contacts', action: () => {} },
-  { id: 'companies', label: 'Go to Companies', action: () => {} },
+  {
+    id: 'new-contact',
+    labelKey: 'commandPalette.commands.newContact',
+    shortcut: 'N',
+    action: () => {},
+  },
+  {
+    id: 'settings',
+    labelKey: 'commandPalette.commands.settings',
+    shortcut: 'S',
+    action: () => {},
+  },
+  {
+    id: 'dashboard',
+    labelKey: 'commandPalette.commands.goToDashboard',
+    action: () => {},
+  },
+  {
+    id: 'contacts',
+    labelKey: 'commandPalette.commands.goToContacts',
+    action: () => {},
+  },
+  {
+    id: 'companies',
+    labelKey: 'commandPalette.commands.goToCompanies',
+    action: () => {},
+  },
 ];
 
 /** Get initials from a name for avatar fallback */
@@ -60,20 +85,34 @@ const getInitials = (name: string): string => {
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
 };
 
-/** Format last interaction date for display */
-const formatLastInteraction = (date?: string): string => {
-  if (!date) return '';
-  const d = new Date(date);
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+/** Format last interaction date for display using i18n */
+const useFormatLastInteraction = () => {
+  const { t } = useTranslation();
 
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays < 7) return `${diffDays} days ago`;
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-  if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-  return d.toLocaleDateString();
+  return React.useCallback(
+    (date?: string): string => {
+      if (!date) return '';
+      const d = new Date(date);
+      const now = new Date();
+      const diffMs = now.getTime() - d.getTime();
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+      if (diffDays === 0) return t('commandPalette.lastInteraction.today');
+      if (diffDays === 1) return t('commandPalette.lastInteraction.yesterday');
+      if (diffDays < 7)
+        return t('commandPalette.lastInteraction.daysAgo', { count: diffDays });
+      if (diffDays < 30)
+        return t('commandPalette.lastInteraction.weeksAgo', {
+          count: Math.floor(diffDays / 7),
+        });
+      if (diffDays < 365)
+        return t('commandPalette.lastInteraction.monthsAgo', {
+          count: Math.floor(diffDays / 30),
+        });
+      return d.toLocaleDateString();
+    },
+    [t]
+  );
 };
 
 // Icon components
@@ -95,7 +134,12 @@ const SearchIcon: React.FC<{ className?: string }> = ({ className }) => (
 );
 
 const LoadingSpinner: React.FC<{ className?: string }> = ({ className }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" aria-hidden="true">
+  <svg
+    className={className}
+    fill="none"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
     <circle
       className="opacity-25"
       cx="12"
@@ -132,8 +176,9 @@ const CommandIcon: React.FC<{ className?: string }> = ({ className }) => (
 /** Command list item component */
 const CommandListItem: React.FC<{
   command: CommandItem;
+  label: string;
   onSelect: (cmd: CommandItem) => void;
-}> = ({ command, onSelect }) => (
+}> = ({ command, label, onSelect }) => (
   <Command.Item
     key={command.id}
     value={command.id}
@@ -142,7 +187,7 @@ const CommandListItem: React.FC<{
     data-testid={`command-item-${command.id}`}
   >
     {command.icon || <CommandIcon className="h-4 w-4" />}
-    <span>{command.label}</span>
+    <span>{label}</span>
     {command.shortcut && (
       <kbd className="ml-auto pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
         <span className="text-xs">
@@ -154,11 +199,41 @@ const CommandListItem: React.FC<{
   </Command.Item>
 );
 
+/** Recent navigation entry item component */
+const RecentEntryItem: React.FC<{
+  entry: NavigationEntry;
+  onSelect: (id: string, entityType: string) => void;
+  formatLastInteraction: (date?: string) => string;
+}> = ({ entry, onSelect, formatLastInteraction }) => {
+  return (
+    <Command.Item
+      value={entry.entityId}
+      onSelect={() => onSelect(entry.entityId, entry.entityType)}
+      className="flex items-center gap-3 px-4 py-2 cursor-pointer aria-selected:bg-accent"
+      data-testid={`recent-item-${entry.entityId}`}
+    >
+      <Avatar className="h-8 w-8">
+        <AvatarFallback>{getInitials(entry.entityName)}</AvatarFallback>
+      </Avatar>
+      <div className="flex flex-col flex-1 min-w-0">
+        <span className="font-medium truncate">{entry.entityName}</span>
+        <span className="text-sm text-muted-foreground truncate">
+          {entry.entityType}
+        </span>
+      </div>
+      <span className="text-xs text-muted-foreground whitespace-nowrap">
+        {formatLastInteraction(entry.lastVisited)}
+      </span>
+    </Command.Item>
+  );
+};
+
 /** Contact result item component */
 const ContactResultItem: React.FC<{
   result: ContactSearchResult;
   onSelect: (id: string) => void;
-}> = ({ result, onSelect }) => {
+  formatLastInteraction: (date?: string) => string;
+}> = ({ result, onSelect, formatLastInteraction }) => {
   const { entity } = result;
   const props = entity.properties || {};
   const displayName = entity.name || 'Unknown';
@@ -195,27 +270,31 @@ const ContactResultItem: React.FC<{
 };
 
 /** Keyboard hints footer */
-const KeyboardHints: React.FC = () => (
-  <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
-    <div className="flex gap-2">
-      <kbd className="rounded border bg-muted px-1.5 py-0.5">
-        <span aria-hidden="true">↑</span>
-      </kbd>
-      <kbd className="rounded border bg-muted px-1.5 py-0.5">
-        <span aria-hidden="true">↓</span>
-      </kbd>
-      <span>to navigate</span>
+const KeyboardHints: React.FC = () => {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
+      <div className="flex gap-2">
+        <kbd className="rounded border bg-muted px-1.5 py-0.5">
+          <span aria-hidden="true">↑</span>
+        </kbd>
+        <kbd className="rounded border bg-muted px-1.5 py-0.5">
+          <span aria-hidden="true">↓</span>
+        </kbd>
+        <span>{t('commandPalette.keyboard.toNavigate')}</span>
+      </div>
+      <div className="flex gap-2">
+        <kbd className="rounded border bg-muted px-1.5 py-0.5">Enter</kbd>
+        <span>{t('commandPalette.keyboard.toSelect')}</span>
+      </div>
+      <div className="flex gap-2">
+        <kbd className="rounded border bg-muted px-1.5 py-0.5">Esc</kbd>
+        <span>{t('commandPalette.keyboard.toClose')}</span>
+      </div>
     </div>
-    <div className="flex gap-2">
-      <kbd className="rounded border bg-muted px-1.5 py-0.5">Enter</kbd>
-      <span>to select</span>
-    </div>
-    <div className="flex gap-2">
-      <kbd className="rounded border bg-muted px-1.5 py-0.5">Esc</kbd>
-      <span>to close</span>
-    </div>
-  </div>
-);
+  );
+};
 
 /** Custom hook for command palette logic */
 const useCommandPaletteLogic = (
@@ -223,9 +302,15 @@ const useCommandPaletteLogic = (
   onOpenChange: (open: boolean) => void
 ) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [inputValue, setInputValue] = React.useState('');
   const { results, isSearching, setSearchQuery, clearSearch } =
     useContactTextSearch({ debounceMs: 100, limit: 10 });
+  const { recentEntries, refresh: refreshRecent } = useNavigationHistory({
+    autoFetch: false,
+    limit: 5,
+    entityType: undefined, // Get both contacts and companies
+  });
 
   const isCommandMode = inputValue.startsWith('>');
   const commandQuery = isCommandMode ? inputValue.slice(1).trim() : '';
@@ -234,12 +319,22 @@ const useCommandPaletteLogic = (
   const filteredCommands = React.useMemo(() => {
     if (!isCommandMode) return [];
     const query = commandQuery.toLowerCase();
-    return COMMANDS.filter((cmd) => cmd.label.toLowerCase().includes(query));
-  }, [isCommandMode, commandQuery]);
+    return COMMANDS.filter((cmd) => {
+      const label = t(cmd.labelKey);
+      return label.toLowerCase().includes(query);
+    });
+  }, [isCommandMode, commandQuery, t]);
 
   React.useEffect(() => {
     if (!isCommandMode) setSearchQuery(searchQuery);
   }, [searchQuery, isCommandMode, setSearchQuery]);
+
+  // Fetch recent entries when palette opens
+  React.useEffect(() => {
+    if (open) {
+      refreshRecent();
+    }
+  }, [open, refreshRecent]);
 
   React.useEffect(() => {
     if (!open) {
@@ -256,6 +351,15 @@ const useCommandPaletteLogic = (
     [navigate, onOpenChange]
   );
 
+  const handleSelectRecentEntry = React.useCallback(
+    (entityId: string, entityType: string) => {
+      onOpenChange(false);
+      const route = entityType === 'Company' ? '/companies' : '/contacts';
+      navigate(`${route}/${entityId}`);
+    },
+    [navigate, onOpenChange]
+  );
+
   const handleSelectCommand = React.useCallback(
     (command: CommandItem) => {
       onOpenChange(false);
@@ -266,11 +370,17 @@ const useCommandPaletteLogic = (
         contacts: '/contacts',
         companies: '/companies',
       };
-      if (routes[command.id]) navigate(routes[command.id]);
-      else command.action();
+      if (routes[command.id]) {
+        navigate(routes[command.id]);
+      } else {
+        command.action();
+      }
     },
     [navigate, onOpenChange]
   );
+
+  // Determine if we should show recent entries (empty input, not command mode)
+  const showRecent = !isCommandMode && inputValue.trim() === '';
 
   return {
     inputValue,
@@ -279,8 +389,11 @@ const useCommandPaletteLogic = (
     isSearching,
     results,
     filteredCommands,
+    recentEntries,
+    showRecent,
     handleSelectContact,
     handleSelectCommand,
+    handleSelectRecentEntry,
   };
 };
 
@@ -292,6 +405,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenChange,
   className,
 }) => {
+  const { t } = useTranslation();
+  const formatLastInteraction = useFormatLastInteraction();
   const {
     inputValue,
     setInputValue,
@@ -299,8 +414,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     isSearching,
     results,
     filteredCommands,
+    recentEntries,
+    showRecent,
     handleSelectContact,
     handleSelectCommand,
+    handleSelectRecentEntry,
   } = useCommandPaletteLogic(open, onOpenChange);
 
   return (
@@ -313,10 +431,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         )}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <DialogTitle className="sr-only">Command Palette</DialogTitle>
+        <DialogTitle className="sr-only">
+          {t('commandPalette.title')}
+        </DialogTitle>
         <DialogDescription className="sr-only">
-          Search for contacts or type &gt; for commands. Use arrow keys to
-          navigate and Enter to select.
+          {t('commandPalette.description')}
         </DialogDescription>
 
         <Command
@@ -329,8 +448,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <Command.Input
               placeholder={
                 isCommandMode
-                  ? 'Type a command...'
-                  : 'Search contacts or type > for commands...'
+                  ? t('commandPalette.commandPlaceholder')
+                  : t('commandPalette.searchPlaceholder')
               }
               value={inputValue}
               onValueChange={setInputValue}
@@ -345,31 +464,47 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <Command.List className="max-h-[300px] overflow-y-auto overflow-x-hidden">
             <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
               {isCommandMode
-                ? 'No commands found.'
+                ? t('commandPalette.noCommandsFound')
                 : inputValue
-                  ? 'No contacts found.'
-                  : 'Start typing to search contacts...'}
+                  ? t('commandPalette.noContactsFound')
+                  : t('commandPalette.startTyping')}
             </Command.Empty>
 
             {isCommandMode && filteredCommands.length > 0 && (
-              <Command.Group heading="Commands">
+              <Command.Group heading={t('navigation.commands', 'Commands')}>
                 {filteredCommands.map((command) => (
                   <CommandListItem
                     key={command.id}
                     command={command}
+                    label={t(command.labelKey)}
                     onSelect={handleSelectCommand}
                   />
                 ))}
               </Command.Group>
             )}
 
+            {/* Show recent entries when input is empty (Story 3.8, AC #4) */}
+            {showRecent && recentEntries.length > 0 && (
+              <Command.Group heading={t('navigation.recent')}>
+                {recentEntries.map((entry) => (
+                  <RecentEntryItem
+                    key={entry.entityId}
+                    entry={entry}
+                    onSelect={handleSelectRecentEntry}
+                    formatLastInteraction={formatLastInteraction}
+                  />
+                ))}
+              </Command.Group>
+            )}
+
             {!isCommandMode && results.length > 0 && (
-              <Command.Group heading="Contacts">
+              <Command.Group heading={t('navigation.contacts')}>
                 {results.map((result) => (
                   <ContactResultItem
                     key={result.entity.id}
                     result={result}
                     onSelect={handleSelectContact}
+                    formatLastInteraction={formatLastInteraction}
                   />
                 ))}
               </Command.Group>

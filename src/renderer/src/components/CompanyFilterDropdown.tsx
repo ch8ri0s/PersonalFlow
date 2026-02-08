@@ -3,8 +3,12 @@
  * Uses Popover with CompanyAutocomplete for company selection
  */
 
+/* eslint-disable max-lines-per-function */
+/* Component with full a11y support requires additional lines */
+
 import React, { useState, useCallback, useEffect } from 'react';
-import { Building2, X, ChevronDown } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Building2, X, ChevronDown, AlertCircle } from 'lucide-react';
 import { Button, Popover, PopoverContent, PopoverTrigger, Input } from '../ui';
 import { useCompanies } from '../hooks';
 import { Company } from '../types/entities';
@@ -26,14 +30,19 @@ interface CompanyFilterDropdownProps {
 export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
   value,
   onChange,
-  placeholder = 'Filter by company...',
+  placeholder,
   className,
   'data-testid': dataTestId = 'company-filter-dropdown',
 }) => {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const { data: companies = [], loading } = useCompanies();
+  const { data: companies = [], loading, error } = useCompanies();
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+
+  // Use translated placeholder with fallback
+  const displayPlaceholder =
+    placeholder || t('contacts.filterByCompany', 'Filter by company...');
 
   // Find selected company when value changes
   useEffect(() => {
@@ -82,22 +91,39 @@ export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
             'hover:bg-accent hover:text-accent-foreground',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
             'min-w-[200px] h-9',
-            selectedCompany && 'border-primary'
+            selectedCompany && 'border-primary',
+            error && 'border-destructive'
           )}
+          aria-label={
+            selectedCompany
+              ? t('accessibility.companyFilterSelected', {
+                  defaultValue: `Company filter: ${selectedCompany.name}`,
+                  name: selectedCompany.name,
+                })
+              : displayPlaceholder
+          }
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
           data-testid={`${dataTestId}-trigger`}
         >
           <div className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-muted-foreground" />
+            <Building2
+              className="h-4 w-4 text-muted-foreground"
+              aria-hidden="true"
+            />
             <span
               className={cn(
                 'truncate max-w-[150px]',
                 !selectedCompany && 'text-muted-foreground'
               )}
             >
-              {selectedCompany?.name || placeholder}
+              {selectedCompany?.name || displayPlaceholder}
             </span>
           </div>
-          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          <ChevronDown
+            className="h-4 w-4 text-muted-foreground"
+            aria-hidden="true"
+          />
         </PopoverTrigger>
         <PopoverContent
           className="w-[280px] p-2"
@@ -107,25 +133,53 @@ export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search companies..."
+            placeholder={t('companies.searchCompanies', 'Search companies...')}
             className="mb-2"
             autoFocus
+            aria-label={t('companies.searchCompanies', 'Search companies')}
             data-testid={`${dataTestId}-search`}
           />
-          <div className="max-h-[200px] overflow-y-auto">
-            {loading ? (
-              <div className="text-center py-4 text-muted-foreground text-sm">
-                Loading...
+          <div
+            className="max-h-[200px] overflow-y-auto"
+            role="listbox"
+            aria-label={t('companies.companyOptions', 'Company options')}
+          >
+            {error ? (
+              <div
+                className="flex items-center gap-2 text-center py-4 text-destructive text-sm"
+                role="alert"
+              >
+                <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                {t(
+                  'companies.errorLoadingCompanies',
+                  'Error loading companies'
+                )}
+              </div>
+            ) : loading ? (
+              <div
+                className="text-center py-4 text-muted-foreground text-sm"
+                role="status"
+                aria-live="polite"
+              >
+                {t('common.loading', 'Loading...')}
               </div>
             ) : filteredCompanies.length === 0 ? (
               <div className="text-center py-4 text-muted-foreground text-sm">
-                {searchQuery ? 'No companies found' : 'No companies available'}
+                {searchQuery
+                  ? t('companies.noCompaniesFound', 'No companies found')
+                  : t(
+                      'companies.noCompaniesAvailable',
+                      'No companies available'
+                    )}
               </div>
             ) : (
               <div className="space-y-1">
                 {filteredCompanies.map((company: Company) => (
                   <button
                     key={company.id}
+                    type="button"
+                    role="option"
+                    aria-selected={company.id === value}
                     onClick={() => handleSelect(company)}
                     className={cn(
                       'w-full text-left px-3 py-2 rounded-md text-sm',
@@ -136,7 +190,10 @@ export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
                     data-testid={`${dataTestId}-option-${company.id}`}
                   >
                     <div className="flex items-center gap-2">
-                      <Building2 className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                      <Building2
+                        className="h-4 w-4 text-muted-foreground flex-shrink-0"
+                        aria-hidden="true"
+                      />
                       <div className="flex-1 min-w-0">
                         <div className="font-medium truncate">
                           {company.name}
@@ -162,10 +219,13 @@ export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
           size="sm"
           onClick={handleClear}
           className="h-8 px-2"
+          aria-label={t('common.clearFilter', 'Clear filter')}
           data-testid={`${dataTestId}-clear`}
         >
-          <X className="h-4 w-4" />
-          <span className="sr-only">Clear filter</span>
+          <X className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">
+            {t('common.clearFilter', 'Clear filter')}
+          </span>
         </Button>
       )}
     </div>

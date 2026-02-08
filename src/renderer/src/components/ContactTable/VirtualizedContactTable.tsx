@@ -1,27 +1,9 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import {
-  MoreHorizontal,
-  Mail,
-  Phone,
-  Building,
-  User,
-  Edit2,
-  Trash2,
-  Eye,
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
 import { logger } from '../../utils/logger';
-import { Button, Badge, Avatar, AvatarImage, AvatarFallback } from '../ui';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { VirtualizedDataTable } from '../ui';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from '../ui';
 import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
 import { ConfirmationModal } from '../ui';
@@ -29,9 +11,15 @@ import { useColumnPersistence } from '../../hooks';
 import { BulkActionsToolbar } from './BulkActionsToolbar';
 import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
+import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
 import { useTranslation, useToast } from '../../hooks';
+import { downloadExportFile } from './hooks/useBulkExportDownload';
+import {
+  useContactTableColumns,
+  getDisplayName,
+} from './useContactTableColumns';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -77,6 +65,8 @@ export const VirtualizedContactTable: React.FC<
   // Bulk operations state
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
   const [bulkTagsDialogOpen, setBulkTagsDialogOpen] = useState(false);
+  const [bulkRemoveTagsDialogOpen, setBulkRemoveTagsDialogOpen] =
+    useState(false);
   const [bulkExportDialogOpen, setBulkExportDialogOpen] = useState(false);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
 
@@ -91,6 +81,18 @@ export const VirtualizedContactTable: React.FC<
       .filter(Boolean) as string[];
   }, [rowSelection, contacts]);
 
+  // Get selected contacts with names for preview
+  const selectedContactsPreview = useMemo(() => {
+    return Object.keys(rowSelection)
+      .filter((key) => rowSelection[key])
+      .map((index) => {
+        const contact = contacts[parseInt(index)];
+        if (!contact) return null;
+        return { id: contact.id, name: getDisplayName(contact) };
+      })
+      .filter(Boolean) as Array<{ id: string; name: string }>;
+  }, [rowSelection, contacts]);
+
   const selectedCount = selectedContactIds.length;
 
   // Clear selection
@@ -100,7 +102,7 @@ export const VirtualizedContactTable: React.FC<
 
   // Fetch available tags when tags dialog opens
   useEffect(() => {
-    if (bulkTagsDialogOpen) {
+    if (bulkTagsDialogOpen || bulkRemoveTagsDialogOpen) {
       window.kg.contact
         .getAvailableTags({ limit: 50 })
         .then((result: { success: boolean; data?: { tags: string[] } }) => {
@@ -112,21 +114,37 @@ export const VirtualizedContactTable: React.FC<
           // Ignore errors, just won't show suggestions
         });
     }
-  }, [bulkTagsDialogOpen]);
+  }, [bulkTagsDialogOpen, bulkRemoveTagsDialogOpen]);
 
-  // Bulk delete handler
+  // Bulk delete handler with undo support
   const handleBulkDelete = useCallback(async () => {
     const result = await bulkOps.bulkDelete(selectedContactIds);
     setBulkDeleteDialogOpen(false);
 
     if (result) {
+      handleClearSelection();
+
       if (result.failed === 0) {
-        toast.success(
+        // Use undo toast for successful deletes
+        toast.successWithUndo(
           tContacts('bulkActions.deleteSuccess', {
             count: result.successful,
-          }) || `Successfully deleted ${result.successful} contacts`
+          }) || `Successfully deleted ${result.successful} contacts`,
+          async () => {
+            const undoResult = await bulkOps.undoBulkDelete();
+            if (undoResult && undoResult.successful > 0) {
+              toast.success(
+                tContacts('bulkActions.undoSuccess', {
+                  count: undoResult.successful,
+                }) || `Restored ${undoResult.successful} contacts`
+              );
+              onBulkOperationComplete?.();
+            }
+          },
+          { duration: 10000 } // 10 second undo window
         );
       } else {
+        // Partial success - no undo for failed items
         toast.warning(
           tContacts('bulkActions.deletePartial', {
             successful: result.successful,
@@ -136,7 +154,6 @@ export const VirtualizedContactTable: React.FC<
             `Deleted ${result.successful} of ${result.total} contacts. ${result.failed} failed.`
         );
       }
-      handleClearSelection();
       onBulkOperationComplete?.();
     }
   }, [
@@ -148,7 +165,7 @@ export const VirtualizedContactTable: React.FC<
     toast,
   ]);
 
-  // Bulk tag update handler
+  // Bulk tag update handler (for add tags dialog)
   const handleBulkUpdateTags = useCallback(
     async (tags: string[], operation: TagOperation) => {
       const result = await bulkOps.bulkUpdateTags(
@@ -189,51 +206,54 @@ export const VirtualizedContactTable: React.FC<
     ]
   );
 
+  // Bulk remove tags handler (separate action per AC #2)
+  const handleBulkRemoveTags = useCallback(
+    async (tags: string[]) => {
+      const result = await bulkOps.bulkUpdateTags(
+        selectedContactIds,
+        tags,
+        'remove'
+      );
+      setBulkRemoveTagsDialogOpen(false);
+
+      if (result) {
+        if (result.failed === 0) {
+          toast.success(
+            tContacts('bulkActions.removeTagsSuccess', {
+              count: result.successful,
+            }) || `Successfully removed tags from ${result.successful} contacts`
+          );
+        } else {
+          toast.warning(
+            tContacts('bulkActions.tagsPartial', {
+              successful: result.successful,
+              total: result.total,
+              failed: result.failed,
+            }) ||
+              `Removed tags from ${result.successful} of ${result.total} contacts. ${result.failed} failed.`
+          );
+        }
+        handleClearSelection();
+        onBulkOperationComplete?.();
+      }
+    },
+    [
+      selectedContactIds,
+      bulkOps,
+      tContacts,
+      handleClearSelection,
+      onBulkOperationComplete,
+      toast,
+    ]
+  );
+
   // Bulk export handler
   const handleBulkExport = useCallback(
     async (format: ExportFormat) => {
       const result = await bulkOps.bulkExport(selectedContactIds, format);
       setBulkExportDialogOpen(false);
 
-      if (result) {
-        // Handle the export data based on format
-        let blob: Blob;
-        let filename: string;
-
-        if (format === 'csv' && result.headers && result.rows) {
-          const csvContent = [
-            result.headers.join(','),
-            ...result.rows.map((row: string[]) =>
-              row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')
-            ),
-          ].join('\n');
-          blob = new Blob([csvContent], { type: 'text/csv' });
-          filename = `contacts-export-${Date.now()}.csv`;
-        } else if (format === 'vcard' && result.content) {
-          blob = new Blob([result.content], { type: 'text/vcard' });
-          filename = `contacts-export-${Date.now()}.vcf`;
-        } else if (format === 'json') {
-          blob = new Blob(
-            [JSON.stringify(result.contacts || result, null, 2)],
-            {
-              type: 'application/json',
-            }
-          );
-          filename = `contacts-export-${Date.now()}.json`;
-        } else {
-          return;
-        }
-
-        // Download the file
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-
+      if (result && downloadExportFile(result, format)) {
         toast.success(
           tContacts('bulkActions.exportSuccess', {
             count: result.exportedCount,
@@ -295,364 +315,15 @@ export const VirtualizedContactTable: React.FC<
     sortDirection: 'asc',
   });
 
-  // Helper functions
-  const getInitials = (contact: Contact): string => {
-    const first = contact.firstName?.[0] || '';
-    const last = contact.lastName?.[0] || '';
-    return `${first}${last}`.toUpperCase() || '?';
-  };
-
-  const getDisplayName = (contact: Contact): string => {
-    // Prefer displayName (from entity.name) over firstName/lastName
-    // entity.name is populated during creation and contains the canonical name
-    if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
-      return contact.displayName;
-    }
-
-    // Fallback to firstName/lastName if displayName is missing
-    const firstName = contact.firstName || '';
-    const lastName = contact.lastName || '';
-    const fullName = `${firstName} ${lastName}`.trim();
-    if (fullName) return fullName;
-
-    // Fallback to primary email (inline to avoid useMemo dependency issues)
-    const primaryEmail =
-      contact.emails?.find((e) => e.isPrimary)?.email ||
-      contact.emails?.[0]?.email ||
-      contact.email ||
-      '';
-    if (primaryEmail) return primaryEmail;
-
-    return 'Unnamed Contact';
-  };
-
-  const getPrimaryEmail = (contact: Contact): string => {
-    return (
-      contact.emails?.find((e) => e.isPrimary)?.email ||
-      contact.emails?.[0]?.email ||
-      contact.email ||
-      ''
-    );
-  };
-
-  const getPrimaryPhone = (contact: Contact): string => {
-    return (
-      contact.phones?.find((p) => p.isPrimary)?.phone ||
-      contact.phones?.[0]?.phone ||
-      contact.phone ||
-      ''
-    );
-  };
-
-  // Define table columns
-
-  const columns = useMemo<ColumnDef<Contact>[]>(
-    () => [
-      {
-        id: 'select',
-        header: ({ table }) => (
-          <input
-            data-testid="virtualized-contact-table-select-all"
-            type="checkbox"
-            className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
-            checked={table.getIsAllPageRowsSelected()}
-            onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
-          />
-        ),
-        cell: ({ row }) => (
-          <input
-            data-testid={`virtualized-contact-table-select-${row.original.id}`}
-            type="checkbox"
-            className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
-            checked={row.getIsSelected()}
-            onChange={(e) => row.toggleSelected(e.target.checked)}
-          />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-        size: 50,
-      },
-      {
-        id: 'avatar',
-        header: '',
-        cell: ({ row }) => {
-          const contact = row.original;
-          return (
-            <Avatar
-              className="h-8 w-8"
-              data-testid={`virtualized-contact-table-avatar-${contact.id}`}
-            >
-              <AvatarImage
-                src={contact.avatarUrl || undefined}
-                alt={getDisplayName(contact)}
-              />
-              <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
-                {getInitials(contact)}
-              </AvatarFallback>
-            </Avatar>
-          );
-        },
-        enableSorting: false,
-        size: 60,
-      },
-      {
-        id: 'name',
-        header: 'Name',
-        accessorFn: (contact) => getDisplayName(contact),
-        cell: ({ row }) => {
-          const contact = row.original;
-          const displayName = getDisplayName(contact);
-
-          return (
-            <div className="flex flex-col">
-              <Link
-                data-testid={`virtualized-contact-table-name-${contact.id}`}
-                to={`/contacts/${contact.id}`}
-                className="font-medium text-foreground hover:text-blue-primary text-left transition-colors"
-              >
-                {displayName}
-              </Link>
-              {contact.displayName && contact.displayName !== displayName && (
-                <span className="text-xs text-muted-foreground">
-                  "{contact.displayName}"
-                </span>
-              )}
-            </div>
-          );
-        },
-        size: 200,
-      },
-      {
-        id: 'email',
-        header: 'Email',
-        accessorFn: (contact) => getPrimaryEmail(contact),
-        cell: ({ row }) => {
-          const contact = row.original;
-          const email = getPrimaryEmail(contact);
-
-          if (!email) {
-            return <span className="text-muted-foreground text-sm">-</span>;
-          }
-
-          return (
-            <div className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-muted-foreground" />
-              <a
-                data-testid={`virtualized-contact-table-email-${contact.id}`}
-                href={`mailto:${email}`}
-                className="text-blue-primary hover:underline text-sm"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {email}
-              </a>
-            </div>
-          );
-        },
-        size: 250,
-      },
-      {
-        id: 'phone',
-        header: 'Phone',
-        accessorFn: (contact) => getPrimaryPhone(contact),
-        cell: ({ row }) => {
-          const contact = row.original;
-          const phone = getPrimaryPhone(contact);
-
-          if (!phone) {
-            return <span className="text-muted-foreground text-sm">-</span>;
-          }
-
-          return (
-            <div className="flex items-center gap-2">
-              <Phone className="h-4 w-4 text-muted-foreground" />
-              <a
-                data-testid={`virtualized-contact-table-phone-${contact.id}`}
-                href={`tel:${phone}`}
-                className="text-foreground hover:text-blue-primary text-sm"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {phone}
-              </a>
-            </div>
-          );
-        },
-        size: 200,
-      },
-      {
-        id: 'company',
-        header: 'Company',
-        accessorKey: 'company',
-        cell: ({ row }) => {
-          const contact = row.original;
-          const company = contact.company;
-
-          if (!company) {
-            return <span className="text-muted-foreground text-sm">-</span>;
-          }
-
-          return (
-            <div className="flex items-center gap-2">
-              <Building className="h-4 w-4 text-muted-foreground" />
-              <span
-                data-testid={`virtualized-contact-table-company-${contact.id}`}
-                className="text-sm text-foreground"
-              >
-                {company}
-              </span>
-            </div>
-          );
-        },
-        size: 200,
-      },
-      {
-        id: 'jobTitle',
-        header: 'Job Title',
-        accessorKey: 'jobTitle',
-        cell: ({ row, getValue }) => {
-          const contact = row.original;
-          const jobTitle = getValue() as string;
-
-          if (!jobTitle) {
-            return <span className="text-muted-foreground text-sm">-</span>;
-          }
-
-          return (
-            <Badge
-              data-testid={`virtualized-contact-table-job-title-${contact.id}`}
-              variant="secondary"
-              className="text-xs"
-            >
-              {jobTitle}
-            </Badge>
-          );
-        },
-        size: 150,
-      },
-      {
-        id: 'tags',
-        header: 'Tags',
-        accessorKey: 'tags',
-        cell: ({ row, getValue }) => {
-          const contact = row.original;
-          const tags = getValue() as string[] | undefined;
-
-          if (!tags || tags.length === 0) {
-            return <span className="text-muted-foreground text-sm">-</span>;
-          }
-
-          return (
-            <div
-              className="flex flex-wrap gap-1"
-              data-testid={`virtualized-contact-table-tags-${contact.id}`}
-            >
-              {tags.slice(0, 2).map((tag) => (
-                <Badge key={tag} variant="outline" className="text-xs">
-                  {tag}
-                </Badge>
-              ))}
-              {tags.length > 2 && (
-                <Badge variant="outline" className="text-xs">
-                  +{tags.length - 2}
-                </Badge>
-              )}
-            </div>
-          );
-        },
-        size: 150,
-      },
-      {
-        id: 'created_at',
-        header: 'Created',
-        accessorKey: 'created_at',
-        cell: ({ row, getValue }) => {
-          const contact = row.original;
-          const date = getValue() as string;
-
-          if (!date) return null;
-
-          return (
-            <span
-              data-testid={`virtualized-contact-table-created-${contact.id}`}
-              className="text-xs text-muted-foreground"
-            >
-              {new Date(date).toLocaleDateString()}
-            </span>
-          );
-        },
-        size: 100,
-      },
-      {
-        id: 'actions',
-        header: '',
-        cell: ({ row }) => {
-          const contact = row.original;
-
-          return (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  data-testid={`virtualized-contact-table-actions-${contact.id}`}
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 w-8 p-0"
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                  <span className="sr-only">Open menu</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem
-                  data-testid={`virtualized-contact-table-view-${contact.id}`}
-                  onClick={() => {
-                    navigate(`/contacts/${contact.id}`);
-                    analytics.trackContactView(contact.id);
-                  }}
-                >
-                  <Eye className="mr-2 h-4 w-4" />
-                  View details
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  data-testid={`virtualized-contact-table-edit-${contact.id}`}
-                  onClick={() => {
-                    onEditContact?.(contact);
-                    analytics.trackContactAction('edit', contact.id);
-                  }}
-                >
-                  <Edit2 className="mr-2 h-4 w-4" />
-                  Edit contact
-                </DropdownMenuItem>
-                {onEnhanceContact && (
-                  <DropdownMenuItem
-                    data-testid={`virtualized-contact-table-enhance-${contact.id}`}
-                    onClick={() => {
-                      onEnhanceContact(contact.id);
-                      analytics.trackContactAction('enhance', contact.id);
-                    }}
-                  >
-                    <User className="mr-2 h-4 w-4" />
-                    Enhance with AI
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  data-testid={`virtualized-contact-table-delete-${contact.id}`}
-                  className="text-destructive"
-                  onClick={() => actions.deleteContact(contact)}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  Delete contact
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          );
-        },
-        enableSorting: false,
-        enableHiding: false,
-        size: 60,
-      },
-    ],
-    [actions, analytics, navigate, onEnhanceContact, onEditContact]
-  );
+  // Get column definitions from hook
+  const columns = useContactTableColumns({
+    navigate,
+    onEditContact,
+    onEnhanceContact,
+    deleteContact: actions.deleteContact,
+    trackContactView: analytics.trackContactView,
+    trackContactAction: analytics.trackContactAction,
+  });
 
   if (isLoading) {
     return (
@@ -691,6 +362,7 @@ export const VirtualizedContactTable: React.FC<
         onClearSelection={handleClearSelection}
         onBulkDelete={() => setBulkDeleteDialogOpen(true)}
         onBulkAddTags={() => setBulkTagsDialogOpen(true)}
+        onBulkRemoveTags={() => setBulkRemoveTagsDialogOpen(true)}
         onBulkExport={() => setBulkExportDialogOpen(true)}
         isLoading={bulkOps.isLoading}
       />
@@ -763,6 +435,7 @@ export const VirtualizedContactTable: React.FC<
         count={selectedCount}
         onConfirm={handleBulkDelete}
         isDeleting={bulkOps.isLoading}
+        contacts={selectedContactsPreview}
       />
 
       {/* Bulk Add Tags Dialog */}
@@ -771,6 +444,16 @@ export const VirtualizedContactTable: React.FC<
         onOpenChange={setBulkTagsDialogOpen}
         count={selectedCount}
         onConfirm={handleBulkUpdateTags}
+        isUpdating={bulkOps.isLoading}
+        availableTags={availableTags}
+      />
+
+      {/* Bulk Remove Tags Dialog */}
+      <BulkRemoveTagsDialog
+        open={bulkRemoveTagsDialogOpen}
+        onOpenChange={setBulkRemoveTagsDialogOpen}
+        count={selectedCount}
+        onConfirm={handleBulkRemoveTags}
         isUpdating={bulkOps.isLoading}
         availableTags={availableTags}
       />

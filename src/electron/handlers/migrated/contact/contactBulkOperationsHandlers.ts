@@ -160,31 +160,29 @@ export function registerContactBulkOperationsHandlers(
         };
       }
 
-      const results: Array<{ id: string; success: boolean; error?: string }> =
-        [];
-
-      for (const contactId of params.contactIds) {
+      // Helper to update a single contact's tags
+      const updateContactTags = async (
+        contactId: string
+      ): Promise<{ id: string; success: boolean; error?: string }> => {
         try {
           // Get current contact
           const entityResult =
-            await services.kgEntityService.getEntity(contactId);
+            await services.kgEntityService!.getEntity(contactId);
           if (!entityResult.success || !entityResult.data) {
-            results.push({
+            return {
               id: contactId,
               success: false,
               error: 'Contact not found',
-            });
-            continue;
+            };
           }
 
           const contact = entityResult.data;
           if (contact.type !== 'Contact') {
-            results.push({
+            return {
               id: contactId,
               success: false,
               error: 'Entity is not a Contact',
-            });
-            continue;
+            };
           }
 
           // Get current tags
@@ -211,25 +209,34 @@ export function registerContactBulkOperationsHandlers(
           }
 
           // Update entity
-          const updateResult = await services.kgEntityService.updateEntity(
+          const updateResult = await services.kgEntityService!.updateEntity(
             contactId,
             { tags: newTags }
           );
 
-          results.push({
+          return {
             id: contactId,
             success: updateResult.success,
             error: updateResult.error,
-          });
+          };
         } catch (error) {
           const errorMessage =
             error instanceof Error ? error.message : 'Unknown error';
-          results.push({
+          return {
             id: contactId,
             success: false,
             error: errorMessage,
-          });
+          };
         }
+      };
+
+      // Process in parallel batches with concurrency limit
+      const results: Array<{ id: string; success: boolean; error?: string }> =
+        [];
+      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+        const batchResults = await Promise.all(batch.map(updateContactTags));
+        results.push(...batchResults);
       }
 
       const successCount = results.filter((r) => r.success).length;
@@ -271,21 +278,30 @@ export function registerContactBulkOperationsHandlers(
         };
       }
 
-      // Fetch all specified contacts
-      const contacts: any[] = [];
-      for (const contactId of params.contactIds) {
+      // Helper to fetch a single contact
+      const fetchContact = async (contactId: string): Promise<any | null> => {
         try {
           const entityResult =
-            await services.kgEntityService.getEntity(contactId);
+            await services.kgEntityService!.getEntity(contactId);
           if (entityResult.success && entityResult.data) {
-            contacts.push(entityResult.data);
+            return entityResult.data;
           }
+          return null;
         } catch (error) {
           logger.warn('Failed to fetch contact for export', {
             contactId,
             error,
           });
+          return null;
         }
+      };
+
+      // Fetch contacts in parallel batches
+      const contacts: any[] = [];
+      for (let i = 0; i < params.contactIds.length; i += BATCH_CONCURRENCY) {
+        const batch = params.contactIds.slice(i, i + BATCH_CONCURRENCY);
+        const batchResults = await Promise.all(batch.map(fetchContact));
+        contacts.push(...batchResults.filter(Boolean));
       }
 
       const format = params.format || 'csv';

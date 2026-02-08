@@ -7,6 +7,8 @@ import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Contact } from '../../types';
 import { useContacts, useAnalytics, useCompanies } from '../../hooks';
+import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
+import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
 import { logger } from '../../utils/logger';
 import { Company } from '../../types/entities';
@@ -27,6 +29,15 @@ export interface UseContactsLogicReturn {
     companyId: string | null,
     companyName?: string
   ) => void;
+
+  // Text search (Story 3.1)
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  searchResults: ContactSearchResult[];
+  isSearching: boolean;
+  hasSearched: boolean;
+  searchError: string | null;
+  clearSearch: () => void;
 
   // Modal state
   showAddModal: boolean;
@@ -92,6 +103,17 @@ export function useContactsLogic(): UseContactsLogicReturn {
   const { data: allContacts = [], loading, error, refetch } = useContacts();
   const { data: companies = [] } = useCompanies();
   const { trackFeatureUsage } = useAnalytics();
+
+  // Text search (Story 3.1)
+  const {
+    results: searchResults,
+    isSearching,
+    searchQuery,
+    setSearchQuery,
+    error: searchError,
+    hasSearched,
+    clearSearch,
+  } = useContactTextSearch({ debounceMs: 100, limit: 50 });
 
   // Look up company name when filter is set but name is not known
   useEffect(() => {
@@ -232,6 +254,15 @@ export function useContactsLogic(): UseContactsLogicReturn {
     companyFilter,
     companyFilterName,
     handleCompanyFilterChange,
+    // Text search (Story 3.1)
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    isSearching,
+    hasSearched,
+    searchError,
+    clearSearch,
+    // Modal state
     showAddModal,
     showEditModal,
     editingContact,

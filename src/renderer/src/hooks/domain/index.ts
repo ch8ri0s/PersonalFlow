@@ -73,3 +73,13 @@ export {
   useContact,
   useCompany,
 } from './useUnifiedData';
+
+// Search (Epic 3)
+export { useContactTextSearch } from './useContactTextSearch';
+export type {
+  UseContactTextSearchOptions,
+  UseContactTextSearchReturn,
+  ContactSearchResult,
+  HighlightRanges,
+  HighlightRange,
+} from './useContactTextSearch';

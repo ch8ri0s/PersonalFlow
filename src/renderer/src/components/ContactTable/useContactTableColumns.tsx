@@ -26,6 +26,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from '../ui';
+import { HighlightedText } from '../shared/HighlightedText';
+import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 
 interface UseContactTableColumnsProps {
   navigate: (path: string) => void;
@@ -34,6 +36,8 @@ interface UseContactTableColumnsProps {
   deleteContact: (contact: Contact) => void;
   trackContactView: (contactId: string) => void;
   trackContactAction: (action: string, contactId: string) => void;
+  /** Map of contact IDs to their highlight ranges for search result highlighting */
+  highlightMap?: Map<string, HighlightRanges>;
 }
 
 // Helper functions
@@ -85,6 +89,7 @@ export const useContactTableColumns = ({
   deleteContact,
   trackContactView,
   trackContactAction,
+  highlightMap,
 }: UseContactTableColumnsProps): ColumnDef<Contact>[] => {
   return useMemo<ColumnDef<Contact>[]>(
     () => [
@@ -153,6 +158,7 @@ export const useContactTableColumns = ({
         cell: ({ row }) => {
           const contact = row.original;
           const displayName = getDisplayName(contact);
+          const highlights = highlightMap?.get(contact.id);
           return (
             <div
               className="flex flex-col"
@@ -174,7 +180,14 @@ export const useContactTableColumns = ({
                   }
                 }}
               >
-                {displayName}
+                {highlights?.name && highlights.name.length > 0 ? (
+                  <HighlightedText
+                    text={displayName}
+                    highlightRanges={highlights.name}
+                  />
+                ) : (
+                  displayName
+                )}
               </Link>
               {contact.displayName && contact.displayName !== displayName && (
                 <span className="text-xs text-muted-foreground">
@@ -245,6 +258,7 @@ export const useContactTableColumns = ({
         cell: ({ row }) => {
           const contact = row.original;
           const company = contact.company;
+          const highlights = highlightMap?.get(contact.id);
           if (!company) {
             return <span className="text-muted-foreground text-sm">-</span>;
           }
@@ -255,7 +269,14 @@ export const useContactTableColumns = ({
                 data-testid={`virtualized-contact-table-company-${contact.id}`}
                 className="text-sm text-foreground"
               >
-                {company}
+                {highlights?.company && highlights.company.length > 0 ? (
+                  <HighlightedText
+                    text={company}
+                    highlightRanges={highlights.company}
+                  />
+                ) : (
+                  company
+                )}
               </span>
             </div>
           );
@@ -409,6 +430,7 @@ export const useContactTableColumns = ({
       deleteContact,
       trackContactView,
       trackContactAction,
+      highlightMap,
     ]
   );
 };

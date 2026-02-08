@@ -69,7 +69,7 @@ development_status:
 
   # Epic 3: Search & Discovery (9 stories)
   epic-3: in-progress
-  3-1-text-search-for-contacts: in-progress
+  3-1-text-search-for-contacts: done
   3-2-semantic-search-across-knowledge-graph: ready-for-dev
   3-3-cmd-k-command-palette: ready-for-dev
   3-4-view-last-interaction-date: ready-for-dev

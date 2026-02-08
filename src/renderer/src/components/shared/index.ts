@@ -4,3 +4,8 @@
 
 export { EditableCell, type EditableCellProps } from './EditableCell';
 export { InlineEditField, type InlineEditFieldProps } from './InlineEditField';
+export {
+  HighlightedText,
+  type HighlightedTextProps,
+  type HighlightRange,
+} from './HighlightedText';

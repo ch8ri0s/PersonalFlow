@@ -20,6 +20,8 @@ const CompanyDetail = lazy(() => import('../pages/CompanyDetail'));
 const Network = lazy(() => import('../pages/Network'));
 const OAuthCallback = lazy(() => import('../pages/OAuthCallback'));
 const Suggestions = lazy(() => import('../pages/Suggestions'));
+const Bookmarks = lazy(() => import('../pages/Bookmarks'));
+const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
 
 // Development-only pages
 const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
@@ -162,6 +164,30 @@ export const AppRoutes: React.FC = () => {
             <RouteErrorBoundary routeName="Suggestions">
               <Suspense fallback={<PageLoading />}>
                 <Suggestions />
+              </Suspense>
+            </RouteErrorBoundary>
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/bookmarks"
+        element={
+          <AppLayout>
+            <RouteErrorBoundary routeName="Bookmarks">
+              <Suspense fallback={<PageLoading />}>
+                <Bookmarks />
+              </Suspense>
+            </RouteErrorBoundary>
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/bookmarks/:id"
+        element={
+          <AppLayout>
+            <RouteErrorBoundary routeName="Bookmark Detail">
+              <Suspense fallback={<PageLoading />}>
+                <BookmarkDetail />
               </Suspense>
             </RouteErrorBoundary>
           </AppLayout>

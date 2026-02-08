@@ -14,23 +14,38 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { DatabaseService } from '../../../types/services';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
-import type {
-  HTMLParserService,
-  LinkedInProfileData,
-  CompanyData,
-} from '../HTMLParserService';
+import type { HTMLParserService } from '../HTMLParserService';
 import type { StructuredOutputValidator } from '../StructuredOutputValidator';
 import type {
   EntityExtractionOptions,
   ExtractedEntity,
 } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { logger } from '../../../utils/logger';
 import {
   convertLinkedInToContact,
   convertToCompanyEntity,
-  seemsLikeCompanyPage,
   isValidPersonName,
 } from './helpers/EntityExtractionHelpers';
+import {
+  extractTextFromHTML,
+  extractStructuredHTMLEntities,
+  parseHTMLContent,
+  extractLinkedInFromHTML,
+  extractCompanyFromHTML,
+  parseLinkedInProfile,
+  parseCompanyWebsite,
+} from './helpers/HTMLExtractionHelpers';
+import {
+  ExtractionQueue,
+  type QueueStatus,
+  type ProgressListener,
+} from './ExtractionQueue';
+import type { SuggestionApprovalService } from '../workflows/SuggestionApprovalService';
+import type {
+  CreateSuggestionInput,
+  SuggestionType,
+} from '../../../repositories/AISuggestionRepository';
 
 interface ServiceDependencies {
   entityService: any;
@@ -38,6 +53,7 @@ interface ServiceDependencies {
   aiProvider?: AIProviderManager;
   htmlParserService?: HTMLParserService;
   validatorService?: StructuredOutputValidator;
+  suggestionService?: SuggestionApprovalService;
 }
 
 export class EntityExtractionService extends BaseService {
@@ -46,6 +62,8 @@ export class EntityExtractionService extends BaseService {
   private readonly aiProvider?: AIProviderManager;
   private readonly htmlParserService?: HTMLParserService;
   private readonly validatorService?: StructuredOutputValidator;
+  private readonly suggestionService?: SuggestionApprovalService;
+  private readonly extractionQueue: ExtractionQueue;
 
   constructor(db: DatabaseService, dependencies: ServiceDependencies) {
     super('EntityExtractionService', db);
@@ -54,15 +72,133 @@ export class EntityExtractionService extends BaseService {
     this.aiProvider = dependencies.aiProvider;
     this.htmlParserService = dependencies.htmlParserService;
     this.validatorService = dependencies.validatorService;
+    this.suggestionService = dependencies.suggestionService;
+
+    // Initialize extraction queue with processor
+    this.extractionQueue = new ExtractionQueue({
+      maxSize: 50,
+      estimatedProcessingTimeMs: 2000,
+    });
+    this.extractionQueue.setProcessor(this.processExtractionRequest.bind(this));
   }
 
   protected async initializeService(): Promise<void> {
-    // Initialize any services if needed
+    /* Queue ready after construction */
+  }
+
+  private async processExtractionRequest(
+    options: EntityExtractionOptions
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
+    return this.extractEntities(options);
+  }
+
+  async enqueueExtraction(
+    options: EntityExtractionOptions,
+    priority = 0
+  ): Promise<ServiceResult<string>> {
+    return safeExecute(
+      async () => await this.extractionQueue.enqueue(options, priority),
+      { service: this.serviceName, operation: 'enqueueExtraction' }
+    );
+  }
+
+  async getExtractionResult(
+    requestId: string
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
+    return safeExecute(
+      async () => {
+        const result = await this.extractionQueue.getResult(requestId);
+        if (!result.success)
+          throw new Error(result.error || 'Extraction failed');
+        return result.data || [];
+      },
+      { service: this.serviceName, operation: 'getExtractionResult' }
+    );
+  }
+
+  cancelExtraction(requestId: string): ServiceResult<boolean> {
+    return { success: true, data: this.extractionQueue.cancel(requestId) };
+  }
+  getQueueStatus(): QueueStatus {
+    return this.extractionQueue.getStatus();
+  }
+  getQueuePosition(requestId: string): number {
+    return this.extractionQueue.getPosition(requestId);
+  }
+  addProgressListener(listener: ProgressListener): void {
+    this.extractionQueue.addProgressListener(listener);
+  }
+  removeProgressListener(listener: ProgressListener): void {
+    this.extractionQueue.removeProgressListener(listener);
   }
 
   /**
-   * Extract entities from unstructured text and HTML
+   * Extract entities and stage them as suggestions for human review
    */
+  async extractAndStageSuggestions(
+    options: EntityExtractionOptions & { sourceContext?: string }
+  ): Promise<ServiceResult<string[]>> {
+    return safeExecute(
+      async () => {
+        const extractResult = await this.extractEntities(options);
+        if (!extractResult.success || !extractResult.data) {
+          throw new Error(extractResult.error || 'Extraction failed');
+        }
+
+        const entities = extractResult.data;
+        if (entities.length === 0) return [];
+
+        if (this.suggestionService) {
+          return await this.stageAsSuggestions(
+            entities,
+            options.sourceContext || 'entity_extraction'
+          );
+        }
+
+        logger.warn('SuggestionService not available - entities not staged');
+        return [];
+      },
+      { service: this.serviceName, operation: 'extractAndStageSuggestions' }
+    );
+  }
+
+  private async stageAsSuggestions(
+    entities: ExtractedEntity[],
+    sourceContext: string
+  ): Promise<string[]> {
+    if (!this.suggestionService) {
+      throw new Error('SuggestionService not available');
+    }
+
+    const suggestionInputs: CreateSuggestionInput[] = entities.map(
+      (entity) => ({
+        suggestionType: this.mapEntityTypeToSuggestionType(entity.type),
+        payload: { ...entity.properties, name: entity.name },
+        confidence: entity.confidence,
+        sourceContext,
+      })
+    );
+
+    const result =
+      await this.suggestionService.createSuggestions(suggestionInputs);
+    if (!result.success || !result.data) {
+      throw new Error(result.error || 'Failed to create suggestions');
+    }
+
+    return result.data.map((s) => s.id);
+  }
+
+  private mapEntityTypeToSuggestionType(entityType: string): SuggestionType {
+    const typeMap: Record<string, SuggestionType> = {
+      Contact: 'contact',
+      Company: 'company',
+      Email: 'email',
+      Phone: 'phone',
+      Relation: 'relationship',
+    };
+    return typeMap[entityType] || 'contact';
+  }
+
   async extractEntities(
     options: EntityExtractionOptions
   ): Promise<ServiceResult<ExtractedEntity[]>> {
@@ -80,17 +216,16 @@ export class EntityExtractionService extends BaseService {
         let { text } = options;
         const extractedEntities: ExtractedEntity[] = [];
 
-        // Extract from HTML if available
         if (html && parse_html && this.htmlParserService) {
-          text = await this.extractTextFromHTML(html, text);
-          await this.extractStructuredHTMLEntities(
+          text = await extractTextFromHTML(this.htmlParserService, html, text);
+          await extractStructuredHTMLEntities(
+            this.htmlParserService,
             html,
             url,
             extractedEntities
           );
         }
 
-        // Extract using LLM
         if (use_llm && text) {
           await this.extractLLMEntities(
             text,
@@ -100,58 +235,16 @@ export class EntityExtractionService extends BaseService {
           );
         }
 
-        // Extract using regex patterns
         if (text) {
           this.extractRegexEntities(text, entity_types, extractedEntities);
         }
 
-        // Filter by confidence threshold
         return extractedEntities.filter(
           (entity) => entity.confidence >= confidence_threshold
         );
       },
-      {
-        service: this.serviceName,
-        operation: 'extractEntities',
-      }
+      { service: this.serviceName, operation: 'extractEntities' }
     );
-  }
-
-  private async extractTextFromHTML(
-    html: string,
-    existingText?: string
-  ): Promise<string> {
-    if (!this.htmlParserService) return existingText || '';
-    const parsedResult = await this.htmlParserService.cleanForLLM(html);
-    if (!parsedResult.data) return existingText || '';
-    return existingText
-      ? `${existingText}\n\n${parsedResult.data}`
-      : parsedResult.data;
-  }
-
-  private async extractStructuredHTMLEntities(
-    html: string,
-    url: string | undefined,
-    entities: ExtractedEntity[]
-  ): Promise<void> {
-    if (!this.htmlParserService) return;
-
-    if (url?.includes('linkedin.com')) {
-      const linkedInResult =
-        await this.htmlParserService.parseLinkedInProfile(html);
-      if (linkedInResult.data) {
-        const contact = convertLinkedInToContact(linkedInResult.data, url);
-        if (contact) entities.push(contact);
-      }
-    }
-
-    if (seemsLikeCompanyPage(html)) {
-      const companyResult = await this.htmlParserService.parseCompanyData(html);
-      if (companyResult.data) {
-        const company = convertToCompanyEntity(companyResult.data);
-        if (company) entities.push(company);
-      }
-    }
   }
 
   private async extractLLMEntities(
@@ -189,13 +282,9 @@ export class EntityExtractionService extends BaseService {
   ): Promise<void> {
     const validationResults = await this.validatorService!.validateEntities(
       llmEntities,
-      {
-        confidence_threshold: confidenceThreshold,
-      }
+      { confidence_threshold: confidenceThreshold }
     );
-
     if (!validationResults.data) return;
-
     for (const result of validationResults.data) {
       if (result.success && result.data) {
         entities.push({
@@ -227,9 +316,6 @@ export class EntityExtractionService extends BaseService {
     }
   }
 
-  /**
-   * Extract entities using regex patterns
-   */
   private extractRegexEntities(
     text: string,
     entityTypes: string[] | undefined,
@@ -237,51 +323,40 @@ export class EntityExtractionService extends BaseService {
   ): void {
     const shouldExtract = (type: string) =>
       !entityTypes || entityTypes.includes(type);
-
-    if (shouldExtract('Email')) {
-      this.extractEmails(text, entities);
-    }
-    if (shouldExtract('Phone')) {
-      this.extractPhones(text, entities);
-    }
-    if (shouldExtract('Company')) {
-      this.extractCompanies(text, entities);
-    }
-    if (shouldExtract('Contact')) {
-      this.extractContacts(text, entities);
-    }
+    if (shouldExtract('Email')) this.extractEmails(text, entities);
+    if (shouldExtract('Phone')) this.extractPhones(text, entities);
+    if (shouldExtract('Company')) this.extractCompanies(text, entities);
+    if (shouldExtract('Contact')) this.extractContacts(text, entities);
   }
 
-  /**
-   * Extract email addresses
-   */
   private extractEmails(text: string, entities: ExtractedEntity[]): void {
-    const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
-    this.extractWithRegex(text, emailRegex, entities, (match) => ({
-      type: 'Email',
-      name: match[0],
-      properties: { address: match[0] },
-      confidence: 0.95,
-    }));
+    this.extractWithRegex(
+      text,
+      /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g,
+      entities,
+      (match) => ({
+        type: 'Email',
+        name: match[0],
+        properties: { address: match[0] },
+        confidence: 0.95,
+      })
+    );
   }
 
-  /**
-   * Extract phone numbers
-   */
   private extractPhones(text: string, entities: ExtractedEntity[]): void {
-    const phoneRegex =
-      /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g;
-    this.extractWithRegex(text, phoneRegex, entities, (match) => ({
-      type: 'Phone',
-      name: match[0],
-      properties: { number: match[0].replace(/\D/g, '') },
-      confidence: 0.85,
-    }));
+    this.extractWithRegex(
+      text,
+      /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g,
+      entities,
+      (match) => ({
+        type: 'Phone',
+        name: match[0],
+        properties: { number: match[0].replace(/\D/g, '') },
+        confidence: 0.85,
+      })
+    );
   }
 
-  /**
-   * Generic regex extraction helper
-   */
   private extractWithRegex(
     text: string,
     regex: RegExp,
@@ -294,25 +369,17 @@ export class EntityExtractionService extends BaseService {
       entities.push({
         ...entity,
         source_text: entity.source_text || match[0],
-        position: {
-          start: match.index,
-          end: match.index + match[0].length,
-        },
+        position: { start: match.index, end: match.index + match[0].length },
       } as ExtractedEntity);
     }
   }
 
-  /**
-   * Extract company names
-   */
   private extractCompanies(text: string, entities: ExtractedEntity[]): void {
-    const companyPatterns = [
+    [
       /\b([A-Z][a-z]+ (?:Inc|LLC|Corp|Corporation|Co|Company|Ltd|Limited)\.?)/g,
       /\b([A-Z][A-Za-z]+ & [A-Z][A-Za-z]+)/g,
       /\b([A-Z][a-z]+ [A-Z][a-z]+ (?:Inc|LLC|Corp|Co)\.?)/g,
-    ];
-
-    companyPatterns.forEach((pattern) => {
+    ].forEach((pattern) => {
       this.extractWithRegex(text, pattern, entities, (match) => ({
         type: 'Company',
         name: match[1],
@@ -322,140 +389,90 @@ export class EntityExtractionService extends BaseService {
     });
   }
 
-  /**
-   * Extract person names
-   */
   private extractContacts(text: string, entities: ExtractedEntity[]): void {
-    const namePattern = /\b([A-Z][a-z]+ [A-Z][a-z]+)\b/g;
     const skipWords = ['The', 'And', 'Inc', 'LLC', 'Corp', 'Ltd', 'Co'];
-
-    this.extractWithRegex(text, namePattern, entities, (match) => {
-      const fullName = match[1];
-      if (!isValidPersonName(fullName, skipWords)) {
-        return { type: 'Contact', name: '', confidence: 0 };
-      }
-
-      const nameParts = fullName.split(' ');
-      return {
-        type: 'Contact',
-        name: fullName,
-        properties: {
-          first_name: nameParts[0],
-          last_name: nameParts.slice(1).join(' '),
-          full_name: fullName,
-        },
-        confidence: 0.65,
-      };
-    });
-  }
-
-  /**
-   * Extract entities from HTML content
-   */
-  async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
-    return safeExecute(
-      async () => {
-        const parsed = await this.parseHTMLContent(html);
-        if (!parsed) return [];
-
-        const entities: any[] = [];
-
-        await this.extractLinkedInFromHTML(html, parsed, entities);
-        await this.extractCompanyFromHTML(html, entities);
-        await this.extractGeneralEntitiesFromHTML(parsed, entities);
-
-        return entities;
-      },
-      {
-        service: this.serviceName,
-        operation: 'extractEntitiesFromHTML',
+    this.extractWithRegex(
+      text,
+      /\b([A-Z][a-z]+ [A-Z][a-z]+)\b/g,
+      entities,
+      (match) => {
+        const fullName = match[1];
+        if (!isValidPersonName(fullName, skipWords))
+          return { type: 'Contact', name: '', confidence: 0 };
+        const nameParts = fullName.split(' ');
+        return {
+          type: 'Contact',
+          name: fullName,
+          properties: {
+            first_name: nameParts[0],
+            last_name: nameParts.slice(1).join(' '),
+            full_name: fullName,
+          },
+          confidence: 0.65,
+        };
       }
     );
   }
 
-  /**
-   * Parse HTML content
-   */
-  private async parseHTMLContent(html: string): Promise<any | null> {
-    if (!this.htmlParserService) return null;
-
-    const parseResult = await this.htmlParserService.parseHTML(html);
-    return parseResult.success && parseResult.data ? parseResult.data : null;
-  }
-
-  /**
-   * Extract LinkedIn profile from HTML
-   */
-  private async extractLinkedInFromHTML(
-    html: string,
-    parsed: any,
-    entities: any[]
-  ): Promise<void> {
-    const isLinkedIn =
-      parsed.title?.includes('LinkedIn') || html.includes('linkedin.com');
-
-    if (!isLinkedIn || !this.htmlParserService) return;
-
-    const profileResult =
-      await this.htmlParserService.parseLinkedInProfile(html);
-
-    if (profileResult?.success && profileResult.data) {
-      const contactEntity = convertLinkedInToContact(
-        profileResult.data,
-        profileResult.data.profileUrl || ''
-      );
-      if (contactEntity) entities.push(contactEntity);
-    }
-  }
-
-  /**
-   * Extract company data from HTML
-   */
-  private async extractCompanyFromHTML(
-    html: string,
-    entities: any[]
-  ): Promise<void> {
-    if (!seemsLikeCompanyPage(html) || !this.htmlParserService) return;
-
-    const companyResult = await this.htmlParserService.parseCompanyData(html);
-
-    if (companyResult.success && companyResult.data) {
-      const companyEntity = convertToCompanyEntity(companyResult.data);
-      if (companyEntity) entities.push(companyEntity);
-    }
-  }
-
-  /**
-   * Extract general entities from parsed HTML
-   */
-  private async extractGeneralEntitiesFromHTML(
-    parsed: any,
-    entities: any[]
-  ): Promise<void> {
-    const extractResult = await this.extractEntities({
-      text: parsed.text,
-      context: 'web_content',
-    });
-
-    if (extractResult.success && extractResult.data) {
-      entities.push(...extractResult.data);
-    }
-  }
-
-  /**
-   * Process LinkedIn profile HTML
-   */
-  async processLinkedInProfile(html: string): Promise<ServiceResult<any>> {
+  async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        this.ensureHTMLParserAvailable();
-        const profileData = await this.parseLinkedInProfile(html);
+        const parsed = await parseHTMLContent(this.htmlParserService, html);
+        if (!parsed) return [];
+
+        const entities: any[] = [];
+
+        await extractLinkedInFromHTML(
+          this.htmlParserService,
+          html,
+          parsed,
+          entities
+        );
+        await extractCompanyFromHTML(this.htmlParserService, html, entities);
+
+        const extractResult = await this.extractEntities({
+          text: parsed.text,
+          context: 'web_content',
+        });
+
+        if (extractResult.success && extractResult.data) {
+          entities.push(...extractResult.data);
+        }
+
+        return entities;
+      },
+      { service: this.serviceName, operation: 'extractEntitiesFromHTML' }
+    );
+  }
+
+  async processLinkedInProfile(
+    html: string,
+    options: { stageSuggestion?: boolean } = {}
+  ): Promise<ServiceResult<any>> {
+    return safeExecute(
+      async () => {
+        if (!this.htmlParserService) {
+          throw new Error('HTMLParserService not initialized');
+        }
+
+        const profileData = await parseLinkedInProfile(
+          this.htmlParserService,
+          html
+        );
         const contactEntity = convertLinkedInToContact(
           profileData,
           profileData.profileUrl || ''
         );
         if (!contactEntity) {
           throw new Error('Failed to convert LinkedIn profile to contact');
+        }
+
+        if (options.stageSuggestion && this.suggestionService) {
+          const suggestionIds = await this.stageAsSuggestions(
+            [contactEntity],
+            'linkedin_profile'
+          );
+          return { suggestionIds, staged: true };
         }
 
         const createdContact = await this.entityService.createEntity(
@@ -474,18 +491,33 @@ export class EntityExtractionService extends BaseService {
     );
   }
 
-  /**
-   * Process company website HTML
-   */
-  async processCompanyWebsite(html: string): Promise<ServiceResult<any>> {
+  async processCompanyWebsite(
+    html: string,
+    options: { stageSuggestion?: boolean } = {}
+  ): Promise<ServiceResult<any>> {
     return safeExecute(
       async () => {
-        this.ensureHTMLParserAvailable();
-        const companyData = await this.parseCompanyWebsite(html);
+        if (!this.htmlParserService) {
+          throw new Error('HTMLParserService not initialized');
+        }
+
+        const companyData = await parseCompanyWebsite(
+          this.htmlParserService,
+          html
+        );
         const companyEntity = convertToCompanyEntity(companyData);
         if (!companyEntity) {
           throw new Error('Failed to convert company data');
         }
+
+        if (options.stageSuggestion && this.suggestionService) {
+          const suggestionIds = await this.stageAsSuggestions(
+            [companyEntity],
+            'company_website'
+          );
+          return { suggestionIds, staged: true };
+        }
+
         return await this.entityService.createEntity(
           'Company',
           companyEntity.properties
@@ -495,43 +527,6 @@ export class EntityExtractionService extends BaseService {
     );
   }
 
-  /**
-   * Ensure HTML parser service is available
-   */
-  private ensureHTMLParserAvailable(): void {
-    if (!this.htmlParserService) {
-      throw new Error('HTMLParserService not initialized');
-    }
-  }
-
-  /**
-   * Parse LinkedIn profile from HTML
-   */
-  private async parseLinkedInProfile(
-    html: string
-  ): Promise<LinkedInProfileData> {
-    const profileResult =
-      await this.htmlParserService!.parseLinkedInProfile(html);
-    if (!profileResult.success || !profileResult.data) {
-      throw new Error('Failed to extract LinkedIn profile data');
-    }
-    return profileResult.data;
-  }
-
-  /**
-   * Parse company website from HTML
-   */
-  private async parseCompanyWebsite(html: string): Promise<CompanyData> {
-    const companyResult = await this.htmlParserService!.parseCompanyData(html);
-    if (!companyResult.success || !companyResult.data) {
-      throw new Error('Failed to extract company data');
-    }
-    return companyResult.data;
-  }
-
-  /**
-   * Create work experience relationships
-   */
   private async createExperienceRelationships(
     experience:
       | Array<{ company?: string; title?: string; duration?: string }>

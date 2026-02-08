@@ -13,17 +13,25 @@ import { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
 import { EntityQueryBuilder } from '../../services/kg/query/EntityQueryBuilder';
 import { EntityValidationService } from '../../services/kg/validation/EntityValidationService';
 import { EntityCacheService } from '../../services/kg/cache/EntityCacheService';
-import { EntityCRUDService } from '../../services/kg/crud/EntityCRUDService';
+import {
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+} from '../../services/kg/crud';
 import { EntityBatchService } from '../../services/kg/batch/EntityBatchService';
 import { ContactListService } from '../../services/kg/contacts/ContactListService';
 import { RelationshipServiceFacade } from '../../services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade } from '../../services/kg/SearchServiceFacade';
+import { TransactionManager } from '../../services/kg/TransactionManager';
 
 /**
  * Initialize core KG services (Entity, Relationship, Search)
  */
 export async function initializeCoreKgServices(
-  db: MainDatabaseService
+  db: MainDatabaseService,
+  transactionManager: TransactionManager
 ): Promise<{
   kgEntityService: EntityService;
   kgRelationshipService: RelationshipService;
@@ -45,14 +53,48 @@ export async function initializeCoreKgServices(
     '✓ EntityQueryBuilder, EntityValidationService, EntityCacheService initialized (parallel)'
   );
 
-  // Phase 2: Initialize CRUD service
-  const entityCRUDService = new EntityCRUDService(
+  // Phase 2: Initialize specialized CRUD services
+  const entityCreateService = new EntityCreateService(
     db as any,
     entityValidationService,
     entityCacheService
   );
+  const entityReadService = new EntityReadService(
+    db as any,
+    entityCacheService
+  );
+  const entityUpdateService = new EntityUpdateService(
+    db as any,
+    entityValidationService,
+    transactionManager,
+    entityCacheService
+  );
+  const entityLifecycleService = new EntityLifecycleService(
+    db as any,
+    transactionManager,
+    entityCacheService
+  );
+
+  await Promise.all([
+    entityCreateService.initialize(),
+    entityReadService.initialize(),
+    entityUpdateService.initialize(),
+    entityLifecycleService.initialize(),
+  ]);
+  logger.info(
+    '✓ EntityCreateService, EntityReadService, EntityUpdateService, EntityLifecycleService initialized (parallel)'
+  );
+
+  // Phase 2b: Initialize CRUD facade
+  const entityCRUDService = new EntityCRUDFacade(
+    db as any,
+    entityCreateService,
+    entityReadService,
+    entityUpdateService,
+    entityLifecycleService
+  );
   await entityCRUDService.initialize();
-  logger.info('✓ EntityCRUDService initialized');
+  logger.info('✓ EntityCRUDFacade initialized (backward compatible)');
 
   // Phase 3: Initialize batch service
   const entityBatchService = new EntityBatchService(db as any);
@@ -81,7 +123,7 @@ export async function initializeCoreKgServices(
     '✓ EntityServiceFacade initialized (backward compatible with EntityService)'
   );
   logger.info(
-    '✓ EntityService refactoring complete: 1 monolithic → 6 specialized services'
+    '✓ EntityService refactoring complete: 1 monolithic → 10 specialized services'
   );
 
   // Phase 6: Initialize RelationshipServiceFacade

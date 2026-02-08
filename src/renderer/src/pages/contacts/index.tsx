@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/molecules/PageHeader';
 import { TableCard } from '../../components/organisms/TableCard';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { CompanyFilterDropdown } from '../../components/CompanyFilterDropdown';
 import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
 import { useContactsLogic } from './useContactsLogic';
@@ -28,10 +29,14 @@ export const ContactsPage: React.FC = () => {
     error,
     submitting,
     localError,
+    companyFilter,
+    companyFilterName,
+    handleCompanyFilterChange,
     handleAddContact,
     handleEditContact,
     handleDeleteContact,
     handleExport,
+    handleCreateFromSearch,
   } = contactsLogic;
 
   if (loading && (!contacts || !contacts.length)) {
@@ -60,13 +65,27 @@ export const ContactsPage: React.FC = () => {
     <div className="flex h-full flex-col" data-testid="page-contacts">
       <PageHeader
         title={tContacts('title')}
-        description={tContacts('subtitle')}
+        description={
+          companyFilterName
+            ? `${tContacts('subtitle')} • Showing contacts at ${companyFilterName}`
+            : tContacts('subtitle')
+        }
         actions={
-          <ContactActions
-            onAddContact={handleAddContact}
-            onExport={handleExport}
-            disabled={submitting}
-          />
+          <div className="flex items-center gap-4">
+            <CompanyFilterDropdown
+              value={companyFilter}
+              onChange={handleCompanyFilterChange}
+              placeholder={
+                tContacts('filterByCompany') || 'Filter by company...'
+              }
+              data-testid="contacts-company-filter"
+            />
+            <ContactActions
+              onAddContact={handleAddContact}
+              onExport={handleExport}
+              disabled={submitting}
+            />
+          </div>
         }
         data-testid="page-contacts-header"
       />
@@ -82,6 +101,7 @@ export const ContactsPage: React.FC = () => {
             contacts={contacts ?? []}
             onEditContact={handleEditContact}
             onDeleteContact={handleDeleteContact}
+            onCreateFromSearch={handleCreateFromSearch}
             isLoading={loading}
             error={localError}
             data-testid="page-contacts-table"

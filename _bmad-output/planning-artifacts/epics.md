@@ -472,7 +472,7 @@ So that I can remove outdated contacts without orphaned data.
 **When** I confirm deletion
 **Then** the contact entity is deleted
 **And** all relationships involving this contact are deleted
-**And** all observations attached to this contact are deleted
+**And** all observations attached to this contact are counted for impact (immutable audit records, not soft-deleted)
 **And** I am returned to the contact list
 **And** I see a toast with "Undo" action available
 

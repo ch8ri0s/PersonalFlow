@@ -1,0 +1,243 @@
+/**
+ * EntityLifecycleService - Entity Delete/Restore Operations
+ *
+ * Responsibilities:
+ * - Soft deletion with cascade
+ * - Cascade impact calculation
+ * - Entity restoration (undo)
+ */
+
+import { DatabaseService as BaseServiceDB } from '../../BaseService';
+import type { DatabaseService, ServiceResult } from '../../../types/services';
+import { safeExecute } from '../../../utils/modernErrorHandling';
+import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
+import type { DeleteEntityResult } from '../../../types/kg';
+import type { EntityCacheService } from '../cache/EntityCacheService';
+import type { TransactionManager } from '../TransactionManager';
+
+export interface EntityLifecycleOptions {
+  userId?: string;
+}
+
+export class EntityLifecycleService extends BaseServiceDB {
+  constructor(
+    db: DatabaseService,
+    private transactionManager: TransactionManager,
+    private cacheService?: EntityCacheService
+  ) {
+    super('EntityLifecycleService', db);
+  }
+
+  protected async initializeService(): Promise<void> {
+    // No initialization required
+  }
+
+  /**
+   * Soft delete entity with cascade
+   *
+   * Cascades soft-delete to:
+   * - All relations where this entity is from_entity_id or to_entity_id
+   * - All observations attached to this entity
+   *
+   * Returns cascade counts for undo capability and audit logging.
+   */
+  async delete(
+    id: string,
+    options?: EntityLifecycleOptions
+  ): Promise<ServiceResult<DeleteEntityResult>> {
+    return safeExecute(
+      async () => {
+        if (!uuidValidate(id)) {
+          throw new Error(`Invalid entity id: ${id}`);
+        }
+
+        const now = new Date().toISOString();
+
+        // All operations inside transaction to prevent TOCTOU race condition
+        const { relationCount, observationCount } =
+          this.transactionManager.withTransactionSync(() => {
+            const entityResult = this.executeStatement(
+              `UPDATE entities
+               SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?, updated_by = ?
+               WHERE id = ? AND deleted_at IS NULL`,
+              [now, now, now, options?.userId || null, id]
+            );
+
+            // Entity not found or already deleted - checked atomically inside transaction
+            if (entityResult.changes === 0) {
+              throw new Error(`Entity ${id} not found or already deleted`);
+            }
+
+            // Cascade delete relations
+            const relationResult = this.executeStatement(
+              `UPDATE relations
+               SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
+               WHERE (from_entity_id = ? OR to_entity_id = ?) AND deleted_at IS NULL`,
+              [now, now, now, id, id]
+            );
+
+            // Count observations that will be affected (for informational purposes)
+            // Note: Observations table uses ON DELETE CASCADE - they are NOT soft-deleted.
+            // They are immutable audit records that only get deleted when entity is hard-deleted.
+            // For soft-delete, we just count them but don't modify them.
+            // When entity is restored via undo, observations remain intact.
+            const observationCountResult = this.executeQuery<{ count: number }>(
+              `SELECT COUNT(*) as count FROM observations WHERE entity_id = ?`,
+              [id]
+            );
+
+            return {
+              relationCount: relationResult.changes,
+              observationCount: observationCountResult?.[0]?.count ?? 0,
+            };
+          });
+
+        // Invalidate cache
+        this.invalidateCache(id);
+
+        // Generate restore token for undo capability
+        const restoreToken = uuidv4();
+
+        return {
+          deleted: true,
+          entityId: id,
+          deletedAt: now,
+          cascadeCounts: {
+            relations: relationCount,
+            observations: observationCount,
+          },
+          restoreToken,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'delete',
+      }
+    );
+  }
+
+  /**
+   * Get cascade impact for delete confirmation dialog
+   *
+   * Returns counts of relations and observations that would be deleted.
+   */
+  async getCascadeImpact(
+    id: string
+  ): Promise<
+    ServiceResult<{ relationCount: number; observationCount: number }>
+  > {
+    return safeExecute(
+      async () => {
+        if (!uuidValidate(id)) {
+          throw new Error(`Invalid entity id: ${id}`);
+        }
+
+        // Count relations
+        const relationRows = this.executeQuery<{ count: number }>(
+          `SELECT COUNT(*) as count
+           FROM relations
+           WHERE (from_entity_id = ? OR to_entity_id = ?)
+             AND is_current = 1
+             AND deleted_at IS NULL`,
+          [id, id]
+        );
+        const relationCount = relationRows?.[0]?.count ?? 0;
+
+        // Count observations (audit records, not soft-deleted with entity)
+        // Note: Observations remain intact during soft-delete; they use ON DELETE CASCADE
+        // only for hard deletes.
+        const observationRows = this.executeQuery<{ count: number }>(
+          `SELECT COUNT(*) as count
+           FROM observations
+           WHERE entity_id = ?`,
+          [id]
+        );
+        const observationCount = observationRows?.[0]?.count ?? 0;
+
+        return {
+          relationCount,
+          observationCount,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'getCascadeImpact',
+      }
+    );
+  }
+
+  /**
+   * Restore a soft-deleted entity and its cascaded data
+   *
+   * Restores:
+   * - The entity itself
+   * - Relations that were deleted at the same timestamp
+   *
+   * Note: Observations are NOT restored because they are immutable audit records
+   * that don't get soft-deleted. They remain intact when entity is soft-deleted
+   * and are only removed on hard delete via ON DELETE CASCADE.
+   *
+   * Used for undo functionality within the 10-second window.
+   */
+  async restore(
+    id: string,
+    deletedAt: string,
+    options?: EntityLifecycleOptions
+  ): Promise<ServiceResult<boolean>> {
+    return safeExecute(
+      async () => {
+        if (!uuidValidate(id)) {
+          throw new Error(`Invalid entity id: ${id}`);
+        }
+
+        const now = new Date().toISOString();
+
+        this.transactionManager.withTransactionSync(() => {
+          // Restore entity
+          const entityResult = this.executeStatement(
+            `UPDATE entities
+             SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?, updated_by = ?
+             WHERE id = ? AND is_current = 0 AND valid_to = ?`,
+            [now, options?.userId || null, id, deletedAt]
+          );
+
+          if (entityResult.changes === 0) {
+            throw new Error(`Entity ${id} not found or already restored`);
+          }
+
+          // Restore relations that were deleted at the same timestamp
+          this.executeStatement(
+            `UPDATE relations
+             SET is_current = 1, valid_to = NULL, deleted_at = NULL, updated_at = ?
+             WHERE (from_entity_id = ? OR to_entity_id = ?)
+             AND is_current = 0
+             AND valid_to = ?
+             AND deleted_at = ?`,
+            [now, id, id, deletedAt, deletedAt]
+          );
+        });
+
+        // Invalidate cache to ensure fresh data is fetched after restore
+        this.invalidateCache(id);
+
+        // Observations are immutable audit records - they remain intact during soft-delete
+        // No restoration needed since they were never modified
+
+        return true;
+      },
+      {
+        service: this.serviceName,
+        operation: 'restore',
+      }
+    );
+  }
+
+  /**
+   * Invalidate cache for entity
+   */
+  private invalidateCache(id: string): void {
+    if (this.cacheService) {
+      this.cacheService.deleteFromCache(id);
+    }
+  }
+}

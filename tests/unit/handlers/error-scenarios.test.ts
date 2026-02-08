@@ -18,6 +18,11 @@ import { registerHandlersWithFactory } from '../../../src/electron/handlers/regi
 import type { Services } from '../../../src/types/services';
 import type { ServiceResult } from '../../../src/utils/ServiceResultBuilder';
 
+// Use valid UUIDs for test entity IDs
+const TEST_ENTITY_ID = '550e8400-e29b-41d4-a716-446655440100';
+const TEST_ENTITY_ID_2 = '550e8400-e29b-41d4-a716-446655440101';
+const TEST_CONTACT_ID = '550e8400-e29b-41d4-a716-446655440102';
+
 const mainWindowStub = {} as any;
 
 describe('IPC Handler Error Scenarios', () => {
@@ -145,7 +150,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:update', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
         data: { name: 'Updated Name' },
       });
 
@@ -252,7 +257,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:update', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
         data: { age: 'not-a-number' },
       });
 
@@ -399,13 +404,13 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:get', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
       });
 
       expect(result.success).toBe(false);
       expect(result.error).toBeDefined();
       expect(services.kgEntityService.getEntity).toHaveBeenCalledWith(
-        'entity-123'
+        TEST_ENTITY_ID
       );
     });
 
@@ -446,7 +451,7 @@ describe('IPC Handler Error Scenarios', () => {
       services.kgEntityService = {
         createEntity: vi.fn().mockResolvedValue({
           // Missing 'success' field
-          data: { id: 'entity-123' },
+          data: { id: TEST_ENTITY_ID },
         }),
       } as any;
 
@@ -479,7 +484,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:get', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -520,7 +525,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:get', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -560,7 +565,7 @@ describe('IPC Handler Error Scenarios', () => {
           callCount++;
           if (callCount === 1) {
             // First call succeeds
-            return { success: true, data: { id: 'entity-123', version: 2 } };
+            return { success: true, data: { id: TEST_ENTITY_ID, version: 2 } };
           } else {
             // Subsequent calls detect conflict
             return {
@@ -576,12 +581,12 @@ describe('IPC Handler Error Scenarios', () => {
 
       // Simulate concurrent updates
       const result1 = await invoke('kg:entity:update', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
         data: { name: 'Update 1' },
       });
 
       const result2 = await invoke('kg:entity:update', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
         data: { name: 'Update 2' },
       });
 
@@ -600,8 +605,8 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:relation:create', {
-        from_entity_id: 'entity-1',
-        to_entity_id: 'entity-2',
+        from_entity_id: TEST_ENTITY_ID,
+        to_entity_id: TEST_ENTITY_ID_2,
         relation_type: 'knows',
       });
 
@@ -621,7 +626,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:workflow:updateContact', {
-        contactId: 'contact-123',
+        contactId: TEST_CONTACT_ID,
         contact_data: { first_name: 'Updated' },
       });
 
@@ -644,7 +649,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:delete', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -664,7 +669,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:delete', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -710,7 +715,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:get', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -768,7 +773,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:entity:update', {
-        id: 'entity-123',
+        id: TEST_ENTITY_ID,
         data: {},
       });
 

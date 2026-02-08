@@ -132,17 +132,21 @@ async function initializeAllServices(): Promise<Services> {
 
   // Phase 3: Core KG services
   const { kgEntityService, kgRelationshipService, kgSearchService } =
-    await initializeCoreKgServices(db);
+    await initializeCoreKgServices(db, transactionManager);
 
   // Phase 4: Intelligence services
-  const { entityEmbeddingService, kgIntelligenceService, repositoryManager } =
-    await initializeIntelligenceServices(db, {
-      kgEntityService,
-      kgRelationshipService,
-      kgSearchService,
-      htmlParserService,
-      structuredOutputValidator,
-    });
+  const {
+    entityEmbeddingService,
+    kgIntelligenceService,
+    repositoryManager,
+    aiProcessManager,
+  } = await initializeIntelligenceServices(db, {
+    kgEntityService,
+    kgRelationshipService,
+    kgSearchService,
+    htmlParserService,
+    structuredOutputValidator,
+  });
 
   // Phase 4.5: Inject EntityEmbeddingService into EntityService (after initialization)
   injectEntityEmbeddingService(kgEntityService, entityEmbeddingService);
@@ -226,6 +230,7 @@ async function initializeAllServices(): Promise<Services> {
     duplicateDetectionService,
     bulkImportService,
     validationService,
+    aiProcessManager,
   });
 }
 
@@ -260,6 +265,19 @@ export function getServices(): Services | null {
     return null;
   }
   return services;
+}
+
+/**
+ * Shutdown AI Process Manager
+ */
+async function shutdownAIProcessManager(services: Services): Promise<void> {
+  if (
+    services.aiProcessManager &&
+    typeof services.aiProcessManager.shutdown === 'function'
+  ) {
+    await services.aiProcessManager.shutdown();
+    logger.info('AI Process Manager shutdown complete');
+  }
 }
 
 /**
@@ -341,6 +359,9 @@ export async function shutdownServices(): Promise<void> {
   logger.info('Shutting down Knowledge Graph services...');
 
   try {
+    // Phase 0: Shutdown AI Process Manager first (independent worker process)
+    await shutdownAIProcessManager(services);
+
     // Phase 1: Shutdown integration services (depend on KG services)
     await shutdownIntegrationServices(services);
 

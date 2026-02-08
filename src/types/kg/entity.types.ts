@@ -242,3 +242,25 @@ export interface BatchResult<T> {
   errors: Array<{ index: number; id?: string; error: string }>;
   results: T[];
 }
+
+/**
+ * Result of a cascade delete operation
+ * Includes counts of all cascaded deletions for undo capability
+ */
+export interface DeleteEntityResult {
+  /** Whether the entity was successfully deleted */
+  deleted: boolean;
+  /** ID of the deleted entity */
+  entityId: string;
+  /** Timestamp of deletion (ISO string) */
+  deletedAt: string;
+  /** Counts of cascaded soft-deletes */
+  cascadeCounts: {
+    /** Number of relations soft-deleted */
+    relations: number;
+    /** Number of observations soft-deleted */
+    observations: number;
+  };
+  /** Token for undo operation (valid for 10 seconds) */
+  restoreToken?: string;
+}

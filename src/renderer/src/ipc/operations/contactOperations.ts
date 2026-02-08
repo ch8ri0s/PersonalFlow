@@ -25,6 +25,57 @@ import type {
   ImportResult,
 } from '../../services/domain/types';
 
+// =============================================================================
+// Bulk Operation Types
+// =============================================================================
+
+/**
+ * Result of a single operation within a bulk action
+ */
+export interface BulkOperationItemResult {
+  id: string;
+  success: boolean;
+  error?: string;
+}
+
+/**
+ * Common result structure for bulk operations
+ */
+export interface BulkOperationResult {
+  total: number;
+  successful: number;
+  failed: number;
+  results: BulkOperationItemResult[];
+}
+
+/**
+ * Result of bulk delete operation (extends with snapshots for undo)
+ */
+export interface BulkDeleteResult extends BulkOperationResult {
+  snapshots?: Array<{ id: string; data: unknown }>;
+}
+
+/**
+ * Result of bulk export operation
+ */
+export interface BulkExportResult {
+  exportedCount: number;
+  requestedCount: number;
+  format: 'csv' | 'json' | 'vcard';
+  // CSV format
+  headers?: string[];
+  rows?: string[][];
+  // vCard format
+  content?: string;
+  // JSON format
+  contacts?: unknown[];
+}
+
+/**
+ * Tag operation type for bulk updates
+ */
+export type TagOperation = 'add' | 'remove' | 'set';
+
 /**
  * Contact operations available through IPC.
  * Each method corresponds to an IPC channel: contact:${methodName}
@@ -144,6 +195,45 @@ export interface ContactOperations {
     duplicateId: string;
     customMerge?: Partial<CreateContactInput>;
   }) => Promise<ServiceResult<Contact>>;
+
+  // =============================================================================
+  // Bulk Operations (Story 1.13)
+  // =============================================================================
+
+  /**
+   * Bulk delete multiple contacts
+   * Channel: contact:bulkDelete
+   */
+  bulkDelete: (params: {
+    contactIds: string[];
+  }) => Promise<ServiceResult<BulkDeleteResult>>;
+
+  /**
+   * Bulk update tags on multiple contacts
+   * Channel: contact:bulkUpdateTags
+   */
+  bulkUpdateTags: (params: {
+    contactIds: string[];
+    tags: string[];
+    operation: TagOperation;
+  }) => Promise<ServiceResult<BulkOperationResult>>;
+
+  /**
+   * Bulk export contacts to a specified format
+   * Channel: contact:bulkExport
+   */
+  bulkExport: (params: {
+    contactIds: string[];
+    format?: 'csv' | 'json' | 'vcard';
+  }) => Promise<ServiceResult<BulkExportResult>>;
+
+  /**
+   * Bulk restore contacts from snapshots (undo bulk delete)
+   * Channel: contact:bulkRestore
+   */
+  bulkRestore: (params: {
+    snapshots: Array<{ id: string; data: unknown }>;
+  }) => Promise<ServiceResult<BulkOperationResult>>;
 }
 
 /**

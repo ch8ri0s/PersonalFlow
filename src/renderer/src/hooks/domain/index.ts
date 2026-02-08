@@ -16,9 +16,21 @@ export { useStreamlinedContactForm } from './useStreamlinedContactForm';
 
 // Contact Detail (Feature: 006)
 export { useContactDetail, contactDetailKeys } from './useContactDetail';
-export { useContactNavigation, createListContext } from './useContactNavigation';
+export {
+  useContactNavigation,
+  createListContext,
+} from './useContactNavigation';
 export { useContactNotes, contactNotesKeys } from './useContactNotes';
 export { useContactTags, contactTagsKeys } from './useContactTags';
+export { useContactDelete } from './useContactDelete';
+export type {
+  UseContactDeleteOptions,
+  UseContactDeleteReturn,
+  CascadeImpact,
+} from './useContactDelete';
+
+export { useContactBulkOperations } from './useContactBulkOperations';
+export type { UseContactBulkOperationsReturn } from './useContactBulkOperations';
 
 // Company Domain
 export { useCompanyOperations } from './useCompanyOperations';

@@ -7,6 +7,7 @@ import {
   BarChart4,
   Settings,
   Copy,
+  Lightbulb,
 } from 'lucide-react';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
@@ -44,6 +45,11 @@ function buildNavItems(tNavigation: (key: string) => string): NavItem[] {
       path: '/duplicates',
       label: tNavigation('duplicates'),
       icon: <Copy size={18} />,
+    },
+    {
+      path: '/suggestions',
+      label: tNavigation('suggestions'),
+      icon: <Lightbulb size={18} />,
     },
     {
       path: '/network',

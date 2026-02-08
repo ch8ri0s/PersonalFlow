@@ -3,13 +3,12 @@ import { useState, useCallback } from 'react';
 interface Note {
   id: string;
   content: string;
-  created_at: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 interface UseEntityNotesProps {
   entityId?: string;
-  entityType: string;
-  autoLoad?: boolean;
 }
 
 interface UseEntityNotesReturn {
@@ -21,16 +20,17 @@ interface UseEntityNotesReturn {
   closeAddNoteDialog: () => void;
   handleNoteAdded: (note: Note) => void;
   handleNoteDeleted: (noteId: string) => void;
+  handleNoteUpdated: (noteId: string, content: string) => void;
+  isUpdatingNote: boolean;
 }
 
 export const useEntityNotes = ({
   entityId,
-  entityType: _entityType,
-  autoLoad: _autoLoad = true,
 }: UseEntityNotesProps): UseEntityNotesReturn => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
   const [isAddNoteDialogOpen, setIsAddNoteDialogOpen] = useState(false);
+  const [isUpdatingNote, setIsUpdatingNote] = useState(false);
 
   const refreshNotes = useCallback(async () => {
     if (!entityId) return;
@@ -43,35 +43,47 @@ export const useEntityNotes = ({
         relation_type: 'has_note',
       });
 
-      if (!relations.success || !relations.data || relations.data.length === 0) {
+      if (
+        !relations.success ||
+        !relations.data ||
+        relations.data.length === 0
+      ) {
         setNotes([]);
         return;
       }
 
-      // Get note entities by querying for Note type
-      // Extract note IDs from relations
-      const noteIds = relations.data.map((rel: { to_entity_id: string }) => rel.to_entity_id);
+      // Extract note IDs from relations for batch fetching
+      const noteIds = relations.data.map(
+        (rel: { to_entity_id: string }) => rel.to_entity_id
+      );
 
-      // Fetch each note entity individually
-      const notePromises = noteIds.map(async (noteId: string) => {
-        const result = await window.kg.entity.get({ id: noteId });
-        return result.success && result.data ? result.data : null;
-      });
+      // Batch fetch all note entities in single IPC call (avoids N+1 query problem)
+      const notesResult = await window.kg.entity.getBatch({ ids: noteIds });
 
-      const noteEntities = await Promise.all(notePromises);
-      const validNotes = noteEntities.filter((entity): entity is any => entity !== null);
+      if (!notesResult.success || !notesResult.data) {
+        setNotes([]);
+        return;
+      }
 
-      // Transform entities to Note format
+      const validNotes = notesResult.data;
+
+      // Transform entities to Note format (snake_case → camelCase at IPC boundary)
       const fetchedNotes = validNotes.map((entity: any) => ({
         id: entity.id,
         content: entity.data?.content || '',
-        created_at: entity.created_at,
+        createdAt:
+          entity.created_at || entity.createdAt || new Date().toISOString(),
+        updatedAt: entity.updated_at || entity.updatedAt,
       }));
 
       setNotes(fetchedNotes);
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to fetch notes:', error);
+      // Error is non-critical - notes will show as empty
+      // Using console.error as this hook is renderer-only and logger may not be available
+      if (process.env.NODE_ENV === 'development') {
+        // eslint-disable-next-line no-console
+        console.error('Failed to fetch notes:', error);
+      }
       setNotes([]);
     } finally {
       setIsLoadingNotes(false);
@@ -101,6 +113,27 @@ export const useEntityNotes = ({
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
   }, []);
 
+  const handleNoteUpdated = useCallback(
+    async (noteId: string, content: string) => {
+      setIsUpdatingNote(true);
+      try {
+        // Optimistically update note in UI
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === noteId
+              ? { ...n, content, updatedAt: new Date().toISOString() }
+              : n
+          )
+        );
+        // Refresh to ensure consistency with backend
+        await refreshNotes();
+      } finally {
+        setIsUpdatingNote(false);
+      }
+    },
+    [refreshNotes]
+  );
+
   return {
     notes,
     isLoadingNotes,
@@ -110,5 +143,7 @@ export const useEntityNotes = ({
     closeAddNoteDialog,
     handleNoteAdded,
     handleNoteDeleted,
+    handleNoteUpdated,
+    isUpdatingNote,
   };
 };

@@ -88,9 +88,13 @@ describe('contactDetailHandlers', () => {
       } as any,
       kgRelationshipService: {
         queryRelations: vi.fn(),
+        getRelation: vi.fn(),
       } as any,
       contactHydrationService: {
         hydrateContact: vi.fn(),
+      } as any,
+      kgContactRelationService: {
+        updateWorksAtRelation: vi.fn(),
       } as any,
     };
 
@@ -125,16 +129,20 @@ describe('contactDetailHandlers', () => {
       });
 
       // Mock hydration service
-      mockServices.contactHydrationService!.hydrateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockContactEntity,
-      });
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
 
       // Mock relationship service (no employment)
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const result = await handler.handler({
         id: 'contact-123',
@@ -160,22 +168,28 @@ describe('contactDetailHandlers', () => {
       });
 
       // Mock hydration service
-      mockServices.contactHydrationService!.hydrateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockContactEntity,
-      });
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
 
       // Mock relationship service with works_at relation
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [mockWorksAtRelation],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [mockWorksAtRelation],
+        });
 
       // Mock getEntitiesByIds for company
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: true,
-        data: [mockCompanyEntity],
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [mockCompanyEntity],
+        });
 
       const result = await handler.handler({
         id: 'contact-123',
@@ -201,24 +215,30 @@ describe('contactDetailHandlers', () => {
       });
 
       // Mock hydration service
-      mockServices.contactHydrationService!.hydrateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockContactEntity,
-      });
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
 
       // Mock relationship service - employment
-      mockServices.kgRelationshipService!.queryRelations = vi.fn()
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
         .mockResolvedValueOnce({ success: true, data: [] }) // employment
-        .mockResolvedValueOnce({ // notes
+        .mockResolvedValueOnce({
+          // notes
           success: true,
           data: [{ id: 'rel-note', to_entity_id: 'note-abc' }],
         });
 
       // Mock getEntitiesByIds for notes
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: true,
-        data: [mockNoteEntity],
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [mockNoteEntity],
+        });
 
       const result = await handler.handler({
         id: 'contact-123',
@@ -288,15 +308,19 @@ describe('contactDetailHandlers', () => {
         data: mockContactEntity,
       });
 
-      mockServices.contactHydrationService!.hydrateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockContactEntity,
-      });
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [],
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
 
       const result = await handler.handler({
         id: 'contact-123',
@@ -327,10 +351,12 @@ describe('contactDetailHandlers', () => {
         data: mockContactEntity,
       });
 
-      mockServices.contactHydrationService!.hydrateContact = vi.fn().mockResolvedValue({
-        success: true,
-        data: mockContactEntity,
-      });
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
 
       // Multiple employment records
       const pastRelation = {
@@ -345,10 +371,12 @@ describe('contactDetailHandlers', () => {
         },
       };
 
-      mockServices.kgRelationshipService!.queryRelations = vi.fn().mockResolvedValue({
-        success: true,
-        data: [pastRelation, mockWorksAtRelation], // Past first, current second
-      });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [pastRelation, mockWorksAtRelation], // Past first, current second
+        });
 
       const pastCompany: Entity = {
         id: 'company-past',
@@ -360,10 +388,12 @@ describe('contactDetailHandlers', () => {
         created_at: '2020-01-01T00:00:00Z',
       };
 
-      mockServices.kgEntityService!.getEntitiesByIds = vi.fn().mockResolvedValue({
-        success: true,
-        data: [pastCompany, mockCompanyEntity],
-      });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [pastCompany, mockCompanyEntity],
+        });
 
       const result = await handler.handler({
         id: 'contact-123',
@@ -375,6 +405,196 @@ describe('contactDetailHandlers', () => {
       // Current should be first
       expect(result.data.employment[0].isCurrent).toBe(true);
       expect(result.data.employment[1].isCurrent).toBe(false);
+    });
+  });
+
+  describe('contact:updateEmployment', () => {
+    it('should be registered with correct schema and rate limit', () => {
+      const handler = registeredHandlers.get('contact:updateEmployment');
+
+      expect(handler).toBeDefined();
+      expect(handler.schema).toBeDefined();
+      expect(handler.rateLimit).toEqual({ maxRequests: 50, windowMs: 60000 });
+    });
+
+    it('should update employment when relation belongs to contact', async () => {
+      const handler = registeredHandlers.get('contact:updateEmployment');
+
+      // Mock getRelation to return relation owned by this contact
+      mockServices.kgRelationshipService!.getRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockWorksAtRelation, // from_entity_id: 'contact-123'
+        });
+
+      // Mock successful update
+      mockServices.kgContactRelationService!.updateWorksAtRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {
+            ...mockWorksAtRelation,
+            properties: {
+              ...mockWorksAtRelation.properties,
+              title: 'Lead Engineer',
+            },
+          },
+        });
+
+      const result = await handler.handler({
+        contactId: 'contact-123',
+        relationId: 'rel-789',
+        jobTitle: 'Lead Engineer',
+      });
+
+      expect(result.success).toBe(true);
+      expect(
+        mockServices.kgContactRelationService!.updateWorksAtRelation
+      ).toHaveBeenCalledWith(
+        'rel-789',
+        {
+          startDate: undefined,
+          endDate: undefined,
+          isCurrent: undefined,
+          jobTitle: 'Lead Engineer',
+        },
+        'contact-123'
+      );
+    });
+
+    it('should reject update when relation does not belong to contact (SECURITY)', async () => {
+      const handler = registeredHandlers.get('contact:updateEmployment');
+
+      // Mock getRelation to return relation owned by DIFFERENT contact
+      mockServices.kgRelationshipService!.getRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {
+            ...mockWorksAtRelation,
+            from_entity_id: 'other-contact-456', // Different contact!
+          },
+        });
+
+      const result = await handler.handler({
+        contactId: 'contact-123', // Trying to update as if it belongs to this contact
+        relationId: 'rel-789',
+        jobTitle: 'Hacked Title',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(
+        'Employment record does not belong to this contact'
+      );
+      // updateWorksAtRelation should NOT have been called
+      expect(
+        mockServices.kgContactRelationService!.updateWorksAtRelation
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should reject update when relation is not works_at type (SECURITY)', async () => {
+      const handler = registeredHandlers.get('contact:updateEmployment');
+
+      // Mock getRelation to return a different relation type
+      mockServices.kgRelationshipService!.getRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {
+            ...mockWorksAtRelation,
+            relation_type: 'has_email', // Not a works_at relation!
+          },
+        });
+
+      const result = await handler.handler({
+        contactId: 'contact-123',
+        relationId: 'rel-789',
+        jobTitle: 'Hacked Title',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Invalid employment record');
+      expect(
+        mockServices.kgContactRelationService!.updateWorksAtRelation
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should return error when relation not found', async () => {
+      const handler = registeredHandlers.get('contact:updateEmployment');
+
+      // Mock getRelation to return not found
+      mockServices.kgRelationshipService!.getRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'Not found',
+        });
+
+      const result = await handler.handler({
+        contactId: 'contact-123',
+        relationId: 'non-existent',
+        jobTitle: 'Title',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Employment record not found');
+    });
+
+    it('should return error when services not available', async () => {
+      // Register with empty services
+      const emptyServices = {} as Services;
+      registerContactDetailHandlers(factory, emptyServices);
+      const handler = registeredHandlers.get('contact:updateEmployment');
+
+      const result = await handler.handler({
+        contactId: 'contact-123',
+        relationId: 'rel-789',
+        jobTitle: 'Title',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Required services not available');
+    });
+
+    it('should pass all update fields to service', async () => {
+      const handler = registeredHandlers.get('contact:updateEmployment');
+
+      mockServices.kgRelationshipService!.getRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockWorksAtRelation,
+        });
+
+      mockServices.kgContactRelationService!.updateWorksAtRelation = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockWorksAtRelation,
+        });
+
+      await handler.handler({
+        contactId: 'contact-123',
+        relationId: 'rel-789',
+        jobTitle: 'VP Engineering',
+        startDate: '2024-01-01',
+        endDate: '2024-12-31',
+        isCurrent: false,
+      });
+
+      expect(
+        mockServices.kgContactRelationService!.updateWorksAtRelation
+      ).toHaveBeenCalledWith(
+        'rel-789',
+        {
+          jobTitle: 'VP Engineering',
+          startDate: '2024-01-01',
+          endDate: '2024-12-31',
+          isCurrent: false,
+        },
+        'contact-123'
+      );
     });
   });
 });

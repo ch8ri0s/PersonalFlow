@@ -31,6 +31,14 @@ import type {
   DuplicationGroup,
   InsightGeneration,
 } from './IntelligenceService.types';
+import type { AIStatus } from '../ai/types';
+import type {
+  QueueStatus,
+  ProgressListener,
+  EmbeddingQueueStatus,
+  EmbeddingProgressListener,
+  EmbeddingResult,
+} from './intelligence';
 
 // Import specialized services
 import {
@@ -40,6 +48,7 @@ import {
   DuplicationIntelligenceService,
   InsightsService,
 } from './intelligence';
+import type { SuggestionApprovalService } from './workflows/SuggestionApprovalService';
 
 /**
  * Facade for IntelligenceService that delegates to specialized services
@@ -59,7 +68,8 @@ export class IntelligenceServiceFacade extends BaseService {
     private searchService: any, // Will be injected
     private aiProvider?: AIProviderManager, // AI provider abstraction
     private htmlParserService?: HTMLParserService, // Optional HTML parser service
-    private validatorService?: StructuredOutputValidator // Optional validator service
+    private validatorService?: StructuredOutputValidator, // Optional validator service
+    private suggestionService?: SuggestionApprovalService // Optional suggestion service for human-in-the-loop
   ) {
     super('IntelligenceService', db);
 
@@ -72,6 +82,7 @@ export class IntelligenceServiceFacade extends BaseService {
       aiProvider,
       htmlParserService,
       validatorService,
+      suggestionService,
     });
 
     this.relationshipInferenceService = new RelationshipInferenceService(
@@ -142,6 +153,17 @@ export class IntelligenceServiceFacade extends BaseService {
    */
   async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
     return this.entityExtractionService.extractEntitiesFromHTML(html);
+  }
+
+  /**
+   * Extract entities and stage them as suggestions for human review
+   * This is the recommended method for AI extraction as it respects human-in-the-loop
+   * Delegates to: EntityExtractionService
+   */
+  async extractAndStageSuggestions(
+    options: EntityExtractionOptions & { sourceContext?: string }
+  ): Promise<ServiceResult<string[]>> {
+    return this.entityExtractionService.extractAndStageSuggestions(options);
   }
 
   /**
@@ -259,6 +281,249 @@ export class IntelligenceServiceFacade extends BaseService {
    */
   getRequiredFieldsForEntity(entityType: any): string[] {
     return this.insightsService.getRequiredFieldsForEntity(entityType);
+  }
+
+  // ===== EXTRACTION QUEUE METHODS =====
+
+  /**
+   * Enqueue an extraction request for async processing
+   * Delegates to: EntityExtractionService
+   */
+  async enqueueExtraction(
+    options: EntityExtractionOptions,
+    priority = 0
+  ): Promise<ServiceResult<string>> {
+    return this.entityExtractionService.enqueueExtraction(options, priority);
+  }
+
+  /**
+   * Get the result of a queued extraction request
+   * Delegates to: EntityExtractionService
+   */
+  async getExtractionResult(
+    requestId: string
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
+    return this.entityExtractionService.getExtractionResult(requestId);
+  }
+
+  /**
+   * Cancel a queued extraction request
+   * Delegates to: EntityExtractionService
+   */
+  cancelExtraction(requestId: string): ServiceResult<boolean> {
+    return this.entityExtractionService.cancelExtraction(requestId);
+  }
+
+  /**
+   * Get extraction queue status
+   * Delegates to: EntityExtractionService
+   */
+  getExtractionQueueStatus(): ServiceResult<QueueStatus> {
+    return {
+      success: true,
+      data: this.entityExtractionService.getQueueStatus(),
+    };
+  }
+
+  /**
+   * Get position of a request in the extraction queue
+   * Delegates to: EntityExtractionService
+   */
+  getExtractionQueuePosition(requestId: string): number {
+    return this.entityExtractionService.getQueuePosition(requestId);
+  }
+
+  /**
+   * Add a progress listener for extraction events
+   * Delegates to: EntityExtractionService
+   */
+  addExtractionProgressListener(listener: ProgressListener): void {
+    this.entityExtractionService.addProgressListener(listener);
+  }
+
+  /**
+   * Remove an extraction progress listener
+   * Delegates to: EntityExtractionService
+   */
+  removeExtractionProgressListener(listener: ProgressListener): void {
+    this.entityExtractionService.removeProgressListener(listener);
+  }
+
+  // ===== EMBEDDING QUEUE METHODS =====
+
+  /**
+   * Queue embedding generation for an entity
+   * Delegates to: EmbeddingService
+   */
+  async queueEntityEmbedding(
+    entity: Entity,
+    priority = 0
+  ): Promise<ServiceResult<string>> {
+    return this.embeddingService.queueEntityEmbedding(entity, priority);
+  }
+
+  /**
+   * Queue embedding for entity update with change detection
+   * Delegates to: EmbeddingService
+   */
+  async queueEntityEmbeddingUpdate(
+    oldEntity: Entity,
+    newEntity: Entity,
+    priority = 0
+  ): Promise<ServiceResult<string | null>> {
+    return this.embeddingService.queueEntityUpdate(
+      oldEntity,
+      newEntity,
+      priority
+    );
+  }
+
+  /**
+   * Queue batch of entities for embedding
+   * Delegates to: EmbeddingService
+   */
+  async queueBatchEmbedding(
+    entities: Entity[],
+    basePriority = 0
+  ): Promise<ServiceResult<string[]>> {
+    return this.embeddingService.queueBatch(entities, basePriority);
+  }
+
+  /**
+   * Get embedding queue status
+   * Delegates to: EmbeddingService
+   */
+  getEmbeddingQueueStatus(): ServiceResult<EmbeddingQueueStatus> {
+    return {
+      success: true,
+      data: this.embeddingService.getQueueStatus(),
+    };
+  }
+
+  /**
+   * Get position of request in embedding queue
+   * Delegates to: EmbeddingService
+   */
+  getEmbeddingQueuePosition(requestId: string): number {
+    return this.embeddingService.getQueuePosition(requestId);
+  }
+
+  /**
+   * Get result of an embedding request
+   * Delegates to: EmbeddingService
+   */
+  async getEmbeddingResult(
+    requestId: string
+  ): Promise<ServiceResult<EmbeddingResult>> {
+    return this.embeddingService.getResult(requestId);
+  }
+
+  /**
+   * Cancel an embedding request
+   * Delegates to: EmbeddingService
+   */
+  cancelEmbeddingRequest(requestId: string): ServiceResult<boolean> {
+    return {
+      success: true,
+      data: this.embeddingService.cancelRequest(requestId),
+    };
+  }
+
+  /**
+   * Add a progress listener for embedding events
+   * Delegates to: EmbeddingService
+   */
+  addEmbeddingProgressListener(listener: EmbeddingProgressListener): void {
+    this.embeddingService.addProgressListener(listener);
+  }
+
+  /**
+   * Remove an embedding progress listener
+   * Delegates to: EmbeddingService
+   */
+  removeEmbeddingProgressListener(listener: EmbeddingProgressListener): void {
+    this.embeddingService.removeProgressListener(listener);
+  }
+
+  // ===== EMBEDDING BACKFILL METHODS =====
+
+  /**
+   * Find entities that need embeddings
+   * Delegates to: EmbeddingService
+   */
+  async findEntitiesNeedingEmbeddings(
+    options: {
+      entityTypes?: string[];
+      limit?: number;
+      includeRetries?: boolean;
+    } = {}
+  ): Promise<ServiceResult<Entity[]>> {
+    return this.embeddingService.findEntitiesNeedingEmbeddings(options);
+  }
+
+  /**
+   * Backfill embeddings for existing entities
+   * Finds entities without embeddings and queues them for generation.
+   * Delegates to: EmbeddingService
+   */
+  async backfillEmbeddings(
+    options: {
+      entityTypes?: string[];
+      batchSize?: number;
+      maxTotal?: number;
+      priority?: number;
+    } = {}
+  ): Promise<ServiceResult<{ queued: number; skipped: number }>> {
+    return this.embeddingService.backfillEmbeddings(options);
+  }
+
+  /**
+   * Get embedding coverage statistics
+   * Delegates to: EmbeddingService
+   */
+  async getEmbeddingCoverage(entityTypes?: string[]): Promise<
+    ServiceResult<{
+      total: number;
+      withEmbeddings: number;
+      pending: number;
+      failed: number;
+      none: number;
+      coverage: number;
+    }>
+  > {
+    return this.embeddingService.getEmbeddingCoverage(entityTypes);
+  }
+
+  // ===== AI STATUS METHODS =====
+
+  /**
+   * Get overall AI provider status
+   * Delegates to: AIProviderManager
+   */
+  async getAIStatus(): Promise<ServiceResult<AIStatus>> {
+    if (!this.aiProvider) {
+      return {
+        success: true,
+        data: {
+          available: false,
+          provider: null,
+          degradedFeatures: [
+            'semantic-search',
+            'entity-extraction',
+            'duplicate-detection',
+            'embedding-generation',
+          ],
+          lastCheckedAt: null,
+          providerDetails: {},
+        },
+      };
+    }
+
+    const status = await this.aiProvider.getAIStatus();
+    return {
+      success: true,
+      data: status,
+    };
   }
 
   protected async execute<T>(

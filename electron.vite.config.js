@@ -51,6 +51,10 @@ export default defineConfig({
       outDir: 'dist-electron/main',
       minify: false,
       rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          'ai-worker': resolve(__dirname, 'src/electron/ai-worker/index.ts'),
+        },
         external: [
           'better-sqlite3',
           'better-sqlite3-multiple-ciphers',
@@ -67,8 +71,10 @@ export default defineConfig({
         ],
         output: {
           format: 'es',
-          // Prevent code splitting to avoid CommonJS shim injection issues
-          inlineDynamicImports: true,
+          // Allow code splitting for ai-worker to be separate
+          inlineDynamicImports: false,
+          entryFileNames: '[name].js',
+          chunkFileNames: 'chunks/[name].js',
         },
       },
     },

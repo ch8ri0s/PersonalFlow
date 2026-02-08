@@ -50,6 +50,7 @@ export {
   contactNotesKeys,
   useContactTags,
   contactTagsKeys,
+  useContactDelete,
 
   // Company Domain
   useCompanyOperations,
@@ -83,11 +84,21 @@ export {
   useCompany,
 } from './domain';
 
+// Contact Inline Edit (Story 1.3)
+export { useContactInlineEdit, useContactUndoKeyboard } from './contacts';
+export type {
+  UseContactInlineEditOptions,
+  UseContactInlineEditReturn,
+} from './contacts';
+
 export type {
   // Contact types
   UseContactOperationsReturn,
   UseContactFormArgs,
   UseContactFormResult,
+  UseContactDeleteOptions,
+  UseContactDeleteReturn,
+  CascadeImpact,
 
   // Company types
   UseCompanyOperationsReturn,

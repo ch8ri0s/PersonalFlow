@@ -4,6 +4,14 @@ import { createFakeIpc } from '../../helpers/fakeIpc';
 import { registerHandlersWithFactory } from '../../../src/electron/handlers/registerHandlers';
 import type { Services } from '../../../src/types/services';
 
+// Use valid UUIDs for test IDs
+const TEST_COMPANY_ID_1 = '550e8400-e29b-41d4-a716-446655440201';
+const TEST_COMPANY_ID_2 = '550e8400-e29b-41d4-a716-446655440202';
+const TEST_COMPANY_ID_3 = '550e8400-e29b-41d4-a716-446655440203';
+const TEST_CONTACT_ID_1 = '550e8400-e29b-41d4-a716-446655440211';
+const TEST_RELATION_ID_1 = '550e8400-e29b-41d4-a716-446655440221';
+const TEST_RELATION_ID_2 = '550e8400-e29b-41d4-a716-446655440222';
+
 const mainWindowStub = {} as any;
 
 describe('IPC | entity:create Company (KG-first)', () => {
@@ -16,14 +24,16 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     // Mock the global ipcMain to use our fake IPC
     vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
-    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(
+      fakeIpcMain.removeHandler as any
+    );
 
     // Mock KG services only - no legacy services
     const entityService = {
       createEntity: vi.fn().mockResolvedValue({
         success: true,
         data: {
-          id: 'company-co_1',
+          id: TEST_COMPANY_ID_1,
           type: 'Company',
           name: 'Analytical Engines',
           properties: {
@@ -38,7 +48,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
       getEntity: vi.fn().mockResolvedValue({
         success: true,
         data: {
-          id: 'company-co_1',
+          id: TEST_COMPANY_ID_1,
           type: 'Company',
           name: 'Analytical Engines',
           properties: {
@@ -57,7 +67,7 @@ describe('IPC | entity:create Company (KG-first)', () => {
         success: true,
         data: {
           company: {
-            id: 'company-co_1',
+            id: TEST_COMPANY_ID_1,
             type: 'Company',
             name: 'Analytical Engines',
             properties: {
@@ -104,11 +114,11 @@ describe('IPC | entity:create Company (KG-first)', () => {
     expect(res?.data?.name).toBe('Analytical Engines');
 
     // Test entity retrieval
-    const read = await invoke('kg:entity:get', { id: 'company-co_1' });
+    const read = await invoke('kg:entity:get', { id: TEST_COMPANY_ID_1 });
 
-    expect(entityService.getEntity).toHaveBeenCalledWith('company-co_1');
+    expect(entityService.getEntity).toHaveBeenCalledWith(TEST_COMPANY_ID_1);
     expect(read?.success).toBe(true);
-    expect(read?.data?.id).toBe('company-co_1');
+    expect(read?.data?.id).toBe(TEST_COMPANY_ID_1);
     expect(read?.data?.name).toBe('Analytical Engines');
   });
 
@@ -117,13 +127,15 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     // Mock the global ipcMain to use our fake IPC
     vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
-    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(
+      fakeIpcMain.removeHandler as any
+    );
 
     const entityService = {
       createEntity: vi.fn().mockResolvedValue({
         success: true,
         data: {
-          id: 'company-co_2',
+          id: TEST_COMPANY_ID_2,
           type: 'Company',
           name: 'Ada Corp',
           properties: {
@@ -171,7 +183,9 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     // Mock the global ipcMain to use our fake IPC
     vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
-    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(
+      fakeIpcMain.removeHandler as any
+    );
 
     const entityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -215,15 +229,17 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     // Mock the global ipcMain to use our fake IPC
     vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
-    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(
+      fakeIpcMain.removeHandler as any
+    );
 
     const relationshipService = {
       createRelation: vi.fn().mockResolvedValue({
         success: true,
         data: {
-          id: 'relation-2',
-          from_entity_id: 'contact-c_1',
-          to_entity_id: 'company-co_3',
+          id: TEST_RELATION_ID_2,
+          from_entity_id: TEST_CONTACT_ID_1,
+          to_entity_id: TEST_COMPANY_ID_3,
           relation_type: 'works_at',
           properties: {
             job_title: 'CEO',
@@ -246,8 +262,8 @@ describe('IPC | entity:create Company (KG-first)', () => {
     await registerHandlersWithFactory(services, mainWindowStub);
 
     const relationPayload = {
-      from_entity_id: '550e8400-e29b-41d4-a716-446655440001',  // UUID for contact-c_1
-      to_entity_id: '550e8400-e29b-41d4-a716-446655440003',   // UUID for company-co_3
+      from_entity_id: '550e8400-e29b-41d4-a716-446655440001', // UUID for contact-c_1
+      to_entity_id: '550e8400-e29b-41d4-a716-446655440003', // UUID for company-co_3
       relation_type: 'works_at',
       properties: {
         job_title: 'CEO',
@@ -273,7 +289,9 @@ describe('IPC | entity:create Company (KG-first)', () => {
 
     // Mock the global ipcMain to use our fake IPC
     vi.mocked(ipcMain.handle).mockImplementation(fakeIpcMain.handle as any);
-    vi.mocked(ipcMain.removeHandler).mockImplementation(fakeIpcMain.removeHandler as any);
+    vi.mocked(ipcMain.removeHandler).mockImplementation(
+      fakeIpcMain.removeHandler as any
+    );
 
     const entityService = {
       createEntity: vi

@@ -25,8 +25,16 @@ import {
 } from '../ui';
 import { WizardVariant } from './variants/WizardVariant';
 import { FormVariant } from './variants/FormVariant';
-import type { ContactFormData, ContactSubmissionData, BackendContactData, WorkflowOptions as ContactModalWorkflowOptions } from './types';
-import type { StreamlinedContactData, WorkflowOptions as StreamlinedWorkflowOptions } from '../../types/streamlinedContact';
+import type {
+  ContactFormData,
+  ContactSubmissionData,
+  BackendContactData,
+  WorkflowOptions as ContactModalWorkflowOptions,
+} from './types';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions as StreamlinedWorkflowOptions,
+} from '../../types/streamlinedContact';
 
 // =============================================================================
 // Types
@@ -55,7 +63,10 @@ interface BaseContactModalProps {
 /** Unified callback type that accepts both signatures */
 type UnifiedOnSubmit =
   | ((data: ContactSubmissionData) => void | Promise<void>)
-  | ((data: StreamlinedContactData, options: StreamlinedWorkflowOptions) => void | Promise<void>);
+  | ((
+      data: StreamlinedContactData,
+      options: StreamlinedWorkflowOptions
+    ) => void | Promise<void>);
 
 /** Props for wizard variant (default when no variant specified) */
 export interface WizardContactModalProps extends BaseContactModalProps {
@@ -84,9 +95,7 @@ export interface FormContactModalProps extends BaseContactModalProps {
 }
 
 /** Union type for all ContactModal props */
-export type ContactModalProps =
-  | WizardContactModalProps
-  | FormContactModalProps;
+export type ContactModalProps = WizardContactModalProps | FormContactModalProps;
 
 // =============================================================================
 // Component
@@ -107,21 +116,33 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
   }, [onOpenChange]);
 
   // Determine variant (default to wizard for backward compatibility)
-  const variant = 'variant' in props && props.variant ? props.variant : 'wizard';
+  const variant =
+    'variant' in props && props.variant ? props.variant : 'wizard';
 
   // Type-narrow for proper variant rendering
   const renderContent = () => {
     if (variant === 'form' && 'variant' in props && props.variant === 'form') {
       // For form variant, onSubmit accepts 2 parameters
-      const handleFormSubmit = async (data: StreamlinedContactData, options: StreamlinedWorkflowOptions) => {
+      const handleFormSubmit = async (
+        data: StreamlinedContactData,
+        options: StreamlinedWorkflowOptions
+      ) => {
         // Call onSubmit with 2 parameters (it may be either signature, so try both)
         if (onSubmit.length === 2) {
-          await (onSubmit as (data: StreamlinedContactData, options: StreamlinedWorkflowOptions) => void | Promise<void>)(data, options);
+          await (
+            onSubmit as (
+              data: StreamlinedContactData,
+              options: StreamlinedWorkflowOptions
+            ) => void | Promise<void>
+          )(data, options);
         } else {
           // Legacy single-parameter signature - convert to ContactSubmissionData
-          await (onSubmit as (data: ContactSubmissionData) => void | Promise<void>)({
+          await (
+            onSubmit as (data: ContactSubmissionData) => void | Promise<void>
+          )({
             streamlinedData: convertStreamlinedToBackend(data),
-            workflowOptions: convertStreamlinedToContactModalWorkflowOptions(options),
+            workflowOptions:
+              convertStreamlinedToContactModalWorkflowOptions(options),
           });
         }
       };
@@ -143,10 +164,17 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
     const handleWizardSubmit = async (data: ContactSubmissionData) => {
       // Call onSubmit with 1 parameter (it may be either signature)
       if (onSubmit.length === 1) {
-        await (onSubmit as (data: ContactSubmissionData) => void | Promise<void>)(data);
+        await (
+          onSubmit as (data: ContactSubmissionData) => void | Promise<void>
+        )(data);
       } else {
         // Two-parameter signature - extract and call with both
-        await (onSubmit as (data: StreamlinedContactData, options: StreamlinedWorkflowOptions) => void | Promise<void>)(
+        await (
+          onSubmit as (
+            data: StreamlinedContactData,
+            options: StreamlinedWorkflowOptions
+          ) => void | Promise<void>
+        )(
           convertBackendToStreamlined(data.streamlinedData),
           convertContactModalToStreamlinedWorkflowOptions(data.workflowOptions)
         );
@@ -175,7 +203,7 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
       </DialogContent>
     </Dialog>
   );
-}
+};
 
 export const ContactModal = ContactModalInternal;
 
@@ -231,7 +259,10 @@ interface FormContentProps {
   displayMode?: FormDisplayMode;
   initialData?: Partial<ContactFormData>;
   contactId?: string;
-  onSubmit: (data: StreamlinedContactData, options: StreamlinedWorkflowOptions) => void | Promise<void>;
+  onSubmit: (
+    data: StreamlinedContactData,
+    options: StreamlinedWorkflowOptions
+  ) => void | Promise<void>;
   onCancel: () => void;
   isSubmitting?: boolean;
 }
@@ -274,21 +305,35 @@ function getDialogClassName(variant: ContactModalVariant): string {
   return 'max-w-2xl max-h-[90vh] overflow-y-auto';
 }
 
-function convertEmails(emails: ContactFormData['emails']): StreamlinedContactData['emails'] {
+function convertEmails(
+  emails: ContactFormData['emails']
+): StreamlinedContactData['emails'] {
   if (!emails) return [];
   return emails
-    .map((e) => ({ value: e.value || '', isPrimary: e.isPrimary || false, type: e.type || 'work' }))
+    .map((e) => ({
+      value: e.value || '',
+      isPrimary: e.isPrimary || false,
+      type: e.type || 'work',
+    }))
     .filter((e) => e.value);
 }
 
-function convertPhones(phones: ContactFormData['phones']): StreamlinedContactData['phones'] {
+function convertPhones(
+  phones: ContactFormData['phones']
+): StreamlinedContactData['phones'] {
   if (!phones) return [];
   return phones
-    .map((p) => ({ value: p.value || '', isPrimary: p.isPrimary || false, type: p.type || 'mobile' }))
+    .map((p) => ({
+      value: p.value || '',
+      isPrimary: p.isPrimary || false,
+      type: p.type || 'mobile',
+    }))
     .filter((p) => p.value);
 }
 
-function extractCompanyName(data: Partial<ContactFormData>): string | undefined {
+function extractCompanyName(
+  data: Partial<ContactFormData>
+): string | undefined {
   if (data.companyName) return data.companyName;
   if (typeof data.company === 'string') return data.company;
   return data.company?.name;
@@ -310,7 +355,9 @@ function convertToStreamlinedData(
 }
 
 /** Convert StreamlinedContactData to BackendContactData */
-function convertStreamlinedToBackend(data: StreamlinedContactData): BackendContactData {
+function convertStreamlinedToBackend(
+  data: StreamlinedContactData
+): BackendContactData {
   return {
     first_name: data.firstName || '',
     last_name: data.lastName || '',
@@ -335,7 +382,9 @@ function convertStreamlinedToBackend(data: StreamlinedContactData): BackendConta
 }
 
 /** Convert BackendContactData to StreamlinedContactData */
-function convertBackendToStreamlined(data: BackendContactData): StreamlinedContactData {
+function convertBackendToStreamlined(
+  data: BackendContactData
+): StreamlinedContactData {
   return {
     firstName: data.first_name,
     lastName: data.last_name,
@@ -384,8 +433,6 @@ function convertContactModalToStreamlinedWorkflowOptions(
 // =============================================================================
 // Exports
 // =============================================================================
-
-export default ContactModal;
 
 // Re-export types for external consumers
 export type {

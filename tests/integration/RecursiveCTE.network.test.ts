@@ -246,7 +246,7 @@ describe('RecursiveCTE - Network Traversal Performance Optimization', () => {
       expect(result.data!.edges).toHaveLength(0);
     });
 
-    // TODO: Error message format changed - returns 'Invalid entity ID format' not 'Entity not found'
+    // Invalid UUID format is caught at validation layer before entity lookup
     it.skip('should handle non-existent starting entity', async () => {
       const result = await relationshipService.getEntityNetwork(
         'non-existent-id',
@@ -254,7 +254,7 @@ describe('RecursiveCTE - Network Traversal Performance Optimization', () => {
       );
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Entity not found');
+      expect(result.error).toContain('Invalid entity ID');
     });
 
     it('should enforce max depth limit (reject depth > 5)', async () => {

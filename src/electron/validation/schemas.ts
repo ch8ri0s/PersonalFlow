@@ -55,7 +55,7 @@ export const entityCreateWithDuplicateCheckSchema = z.object({
 });
 
 export const entityGetSchema = z.object({
-  id: z.string().min(1), // Accept any non-empty string ID (not just UUIDs)
+  id: uuidSchema,
 });
 
 // ===== TYPE-SPECIFIC UPDATE SCHEMAS (Security Enhancement) =====
@@ -121,7 +121,7 @@ const genericUpdateDataSchema = z.record(z.string(), z.any());
 // When type is provided, apply type-specific validation
 export const entityUpdateSchema = z
   .object({
-    id: z.string().min(1), // Accept any non-empty string ID
+    id: uuidSchema,
     type: entityTypeSchema.optional(), // Optional for backward compatibility
     data: z.record(z.string(), z.any()),
   })
@@ -162,7 +162,16 @@ export const entityUpdateSchema = z
   });
 
 export const entityDeleteSchema = z.object({
-  id: z.string().min(1), // Accept any non-empty string ID
+  id: uuidSchema,
+});
+
+export const entityGetCascadeImpactSchema = z.object({
+  id: uuidSchema,
+});
+
+export const entityRestoreSchema = z.object({
+  id: uuidSchema,
+  deletedAt: z.string(), // ISO timestamp of deletion (for matching cascaded items)
 });
 
 export const entitySearchSchema = z.object({
@@ -174,7 +183,7 @@ export const entitySearchSchema = z.object({
 });
 
 export const entityBatchGetSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(1000), // Accept any non-empty string IDs
+  ids: z.array(uuidSchema).min(1).max(1000),
 });
 
 export const entityQuerySchema = z.object({
@@ -186,7 +195,7 @@ export const entityQuerySchema = z.object({
 });
 
 export const entityNavigationSchema = z.object({
-  currentId: z.string().min(1),
+  currentId: uuidSchema,
   type: entityTypeSchema.optional(),
 });
 
@@ -600,12 +609,47 @@ export const workflowDeleteNoteSchema = z.object({
   noteId: z.string().min(1, 'Note ID is required'),
 });
 
+export const workflowUpdateNoteSchema = z.object({
+  noteId: z.string().min(1, 'Note ID is required'),
+  content: z.string().min(1, 'Note content is required'),
+  title: z.string().optional(),
+  userId: z.string().optional(),
+});
+
 // Contact relationships
 export const workflowGetRelationshipsSchema = z.object({
   contactId: z.string().min(1, 'Contact ID is required'),
 });
 
 // Batch contact creation
+// Bulk operations schemas
+export const workflowBulkDeleteSchema = z.object({
+  contactIds: z.array(uuidSchema).min(1).max(500),
+});
+
+export const workflowBulkUpdateTagsSchema = z.object({
+  contactIds: z.array(uuidSchema).min(1).max(500),
+  tags: z.array(z.string().min(1).max(100)),
+  operation: z.enum(['add', 'remove', 'set']),
+});
+
+export const workflowBulkExportSchema = z.object({
+  contactIds: z.array(uuidSchema).min(1).max(10000),
+  format: z.enum(['csv', 'json', 'vcard']).optional().default('csv'),
+});
+
+export const workflowBulkRestoreSchema = z.object({
+  snapshots: z
+    .array(
+      z.object({
+        id: uuidSchema,
+        data: z.record(z.string(), z.any()),
+      })
+    )
+    .min(1)
+    .max(500),
+});
+
 export const workflowBatchCreateSchema = z.object({
   contacts: z.array(z.any()).min(1, 'At least one contact required'),
   options: z.record(z.string(), z.any()).optional(),
@@ -798,6 +842,56 @@ export const intelligenceAnalyzeDuplicatesSchema = z.object({
   use_llm: z.boolean().optional().default(true),
 });
 
+// Extraction queue status schemas
+export const intelligenceExtractionQueueStatusSchema = z.object({});
+
+export const intelligenceExtractionEnqueueSchema = z.object({
+  text: z.string().min(1),
+  entity_types: z.array(z.string()).optional(),
+  context: z.string().optional(),
+  priority: z.number().optional().default(0),
+});
+
+export const intelligenceExtractionCancelSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+export const intelligenceExtractionResultSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+// Embedding Queue Schemas
+export const intelligenceEmbeddingQueueStatusSchema = z.object({});
+
+export const intelligenceEmbeddingEnqueueSchema = z.object({
+  entity_id: z.string().min(1),
+  priority: z.number().int().min(0).max(100).optional().default(0),
+});
+
+export const intelligenceEmbeddingCancelSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+export const intelligenceEmbeddingResultSchema = z.object({
+  request_id: z.string().min(1),
+});
+
+// AI Provider Status
+export const intelligenceAIStatusSchema = z.object({});
+
+// Embedding Coverage Statistics
+export const intelligenceEmbeddingCoverageSchema = z.object({
+  entity_types: z.array(z.string()).optional(),
+});
+
+// Embedding Backfill
+export const intelligenceEmbeddingBackfillSchema = z.object({
+  entity_types: z.array(z.string()).optional(),
+  batch_size: z.number().int().min(1).max(100).optional(),
+  max_total: z.number().int().min(1).max(1000).optional(),
+  priority: z.number().int().min(-10).max(10).optional(),
+});
+
 // ===== ANALYTICS OPERATION SCHEMAS =====
 export const analyticsGetStatusSchema = z.object({});
 
@@ -985,6 +1079,67 @@ export const aiParseHtmlSchema = z.object({
 
 export const aiGetStatsSchema = z.object({});
 
+// ===== SUGGESTION OPERATION SCHEMAS (Story 2.6) =====
+export const suggestionTypeSchema = z.enum([
+  'contact',
+  'company',
+  'relationship',
+  'email',
+  'phone',
+]);
+
+export const suggestionStatusSchema = z.enum([
+  'pending',
+  'approved',
+  'dismissed',
+  'deferred',
+]);
+
+export const suggestionListSchema = z.object({
+  status: z
+    .union([suggestionStatusSchema, z.array(suggestionStatusSchema)])
+    .optional(),
+  type: z
+    .union([suggestionTypeSchema, z.array(suggestionTypeSchema)])
+    .optional(),
+  minConfidence: z.number().min(0).max(1).optional(),
+  maxConfidence: z.number().min(0).max(1).optional(),
+  limit: z.number().int().positive().max(100).optional(),
+  offset: z.number().int().nonnegative().optional(),
+  orderBy: z.enum(['confidence', 'created_at', 'updated_at']).optional(),
+  orderDirection: z.enum(['ASC', 'DESC']).optional(),
+});
+
+export const suggestionGetSchema = z.object({
+  id: uuidSchema,
+});
+
+export const suggestionApproveSchema = z.object({
+  id: uuidSchema,
+});
+
+export const suggestionDismissSchema = z.object({
+  id: uuidSchema,
+});
+
+export const suggestionDeferSchema = z.object({
+  id: uuidSchema,
+});
+
+export const suggestionBulkApproveSchema = z.object({
+  ids: z.array(uuidSchema).min(1).max(50),
+});
+
+export const suggestionBulkDismissSchema = z.object({
+  ids: z.array(uuidSchema).min(1).max(50),
+});
+
+export const suggestionCountsSchema = z.object({});
+
+export const suggestionAuditHistorySchema = z.object({
+  id: uuidSchema,
+});
+
 // ===== CONTACT DETAIL OPERATION SCHEMAS (Feature: 006) =====
 export const contactDetailGetSchema = z.object({
   id: uuidSchema,
@@ -1001,6 +1156,16 @@ export const contactTagsUpdateSchema = z.object({
 export const contactTagsGetAvailableSchema = z.object({
   search: z.string().optional(),
   limit: z.number().min(1).max(100).optional().default(50),
+});
+
+// Story 1.8: Update employment relationship dates and job title
+export const contactUpdateEmploymentSchema = z.object({
+  contactId: uuidSchema,
+  relationId: uuidSchema,
+  jobTitle: z.string().max(200).optional(),
+  startDate: z.string().optional(), // ISO 8601 date string
+  endDate: z.string().optional(), // ISO 8601 date string
+  isCurrent: z.boolean().optional(),
 });
 
 // ===== EMPLOYMENT OPERATION SCHEMAS =====
@@ -1257,6 +1422,11 @@ export const companyBulkEnrichmentSchema = z
     }
   );
 
+export const companyGetContactsSchema = z.object({
+  companyId: uuidSchema,
+  includeFormer: z.boolean().optional().default(true),
+});
+
 // ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
 export const contactAutoTagSchema = z.object({
   contactId: z.string().min(1),
@@ -1320,6 +1490,8 @@ export const schemas = {
     get: entityGetSchema,
     update: entityUpdateSchema,
     delete: entityDeleteSchema,
+    getCascadeImpact: entityGetCascadeImpactSchema,
+    restore: entityRestoreSchema,
     search: entitySearchSchema,
     batchGet: entityBatchGetSchema,
     query: entityQuerySchema,
@@ -1350,6 +1522,7 @@ export const schemas = {
     addNote: workflowAddNoteSchema,
     getNotes: workflowGetNotesSchema,
     deleteNote: workflowDeleteNoteSchema,
+    updateNote: workflowUpdateNoteSchema,
     getRelationships: workflowGetRelationshipsSchema,
     mergeEntities: workflowMergeEntitiesSchema,
     previewMerge: workflowPreviewMergeSchema,
@@ -1357,6 +1530,10 @@ export const schemas = {
     import: workflowImportSchema,
     deduplicateAll: workflowDeduplicateAllSchema,
     batchCreate: workflowBatchCreateSchema,
+    bulkDelete: workflowBulkDeleteSchema,
+    bulkUpdateTags: workflowBulkUpdateTagsSchema,
+    bulkExport: workflowBulkExportSchema,
+    bulkRestore: workflowBulkRestoreSchema,
     validateContact: workflowValidateContactSchema,
     exportContacts: workflowExportContactsSchema,
     addContactMethod: workflowAddContactMethodSchema,
@@ -1383,6 +1560,17 @@ export const schemas = {
     extractEntities: intelligenceExtractEntitiesSchema,
     generateEmbedding: intelligenceGenerateEmbeddingSchema,
     analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,
+    extractionQueueStatus: intelligenceExtractionQueueStatusSchema,
+    extractionEnqueue: intelligenceExtractionEnqueueSchema,
+    extractionCancel: intelligenceExtractionCancelSchema,
+    extractionResult: intelligenceExtractionResultSchema,
+    embeddingQueueStatus: intelligenceEmbeddingQueueStatusSchema,
+    embeddingEnqueue: intelligenceEmbeddingEnqueueSchema,
+    embeddingCancel: intelligenceEmbeddingCancelSchema,
+    embeddingResult: intelligenceEmbeddingResultSchema,
+    aiStatus: intelligenceAIStatusSchema,
+    embeddingCoverage: intelligenceEmbeddingCoverageSchema,
+    embeddingBackfill: intelligenceEmbeddingBackfillSchema,
   },
   analytics: {
     getStatus: analyticsGetStatusSchema,
@@ -1435,6 +1623,17 @@ export const schemas = {
     parseHtml: aiParseHtmlSchema,
     getStats: aiGetStatsSchema,
   },
+  suggestion: {
+    list: suggestionListSchema,
+    get: suggestionGetSchema,
+    approve: suggestionApproveSchema,
+    dismiss: suggestionDismissSchema,
+    defer: suggestionDeferSchema,
+    bulkApprove: suggestionBulkApproveSchema,
+    bulkDismiss: suggestionBulkDismissSchema,
+    counts: suggestionCountsSchema,
+    auditHistory: suggestionAuditHistorySchema,
+  },
   system: {
     openExternal: systemOpenExternalSchema,
   },
@@ -1446,6 +1645,7 @@ export const schemas = {
     search: companySearchSchema,
     autoTagContacts: companyAutoTagContactsSchema,
     bulkEnrichment: companyBulkEnrichmentSchema,
+    getContacts: companyGetContactsSchema,
   },
   contactIntelligence: {
     autoTag: contactAutoTagSchema,
@@ -1455,6 +1655,7 @@ export const schemas = {
     get: contactDetailGetSchema,
     updateTags: contactTagsUpdateSchema,
     getAvailableTags: contactTagsGetAvailableSchema,
+    updateEmployment: contactUpdateEmploymentSchema,
   },
   metrics: {
     getAll: metricsGetAllSchema,

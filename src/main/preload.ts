@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Preload script consolidates all IPC APIs in single file for Electron sandbox security; splitting would require complex bundling */
 /**
  * Simplified Preload Script for PersonalFlow CRM
  * Single-user desktop app - no complex security abstractions needed
@@ -7,23 +8,72 @@ import type { FindAllDuplicatesRequest } from '../contracts/dedup/duplicate-dete
 
 // IPC Channel Security - Inlined for Electron sandbox compatibility
 const ALLOWED_CHANNEL_PREFIXES = [
-  'kg:', 'entity:', 'relation:', 'search:', 'contact:', 'contactsNative:',
-  'company:', 'organization:', 'workflow:', 'contact-workflow:', 'merge-workflow:',
-  'import-workflow:', 'bulk-import:', 'duplicate:', 'merge:', 'gmail:', 'linkedin:',
-  'public-linkedin:', 'mac-contacts:', 'macContacts:', 'analytics:', 'opik:', 'posthog:',
-  'settings:', 'user:', 'intelligence:', 'ai:', 'update:', 'version:', 'system:', 'app:',
-  'sync:', 'migration:', 'tag:', 'relationship:', 'data:', 'database:', 'connector:',
-  'note:', 'reminder:', 'enrichment:', 'keychain:',
+  'kg:',
+  'entity:',
+  'relation:',
+  'search:',
+  'contact:',
+  'contactsNative:',
+  'company:',
+  'organization:',
+  'workflow:',
+  'contact-workflow:',
+  'merge-workflow:',
+  'import-workflow:',
+  'bulk-import:',
+  'duplicate:',
+  'merge:',
+  'gmail:',
+  'linkedin:',
+  'public-linkedin:',
+  'mac-contacts:',
+  'macContacts:',
+  'analytics:',
+  'opik:',
+  'posthog:',
+  'settings:',
+  'user:',
+  'intelligence:',
+  'ai:',
+  'update:',
+  'version:',
+  'system:',
+  'app:',
+  'sync:',
+  'migration:',
+  'tag:',
+  'relationship:',
+  'data:',
+  'database:',
+  'connector:',
+  'note:',
+  'reminder:',
+  'enrichment:',
+  'keychain:',
 ] as const;
 
 const ALLOWED_EXACT_CHANNELS = new Set<string>([
-  'enhance-contact', 'clear-model-cache', 'preload-log', 'start-sync',
-  'stop-sync', 'get-sync-status', 'services-ready', 'log', 'getAvailablePrompts',
+  'enhance-contact',
+  'clear-model-cache',
+  'preload-log',
+  'start-sync',
+  'stop-sync',
+  'get-sync-status',
+  'services-ready',
+  'log',
+  'getAvailablePrompts',
 ]);
 
 const VALID_EVENT_CHANNELS = new Set<string>([
-  'sync-progress', 'import-progress', 'services-ready', 'update-available',
-  'update-downloaded', 'download-progress', 'data-changed', 'linkedin:profileCandidates', 'kg:change',
+  'sync-progress',
+  'import-progress',
+  'services-ready',
+  'update-available',
+  'update-downloaded',
+  'download-progress',
+  'data-changed',
+  'linkedin:profileCandidates',
+  'kg:change',
 ]);
 
 function isAllowedChannel(channel: string): boolean {
@@ -42,9 +92,18 @@ function isValidEventChannel(channel: string): boolean {
 
 /* eslint-disable no-console */
 const log = {
-  error: (msg: string, args?: any) => args ? console.error(`[PRELOAD-ERROR] ${msg}`, args) : console.error(`[PRELOAD-ERROR] ${msg}`),
-  warn: (msg: string, args?: any) => args ? console.warn(`[PRELOAD-WARN] ${msg}`, args) : console.warn(`[PRELOAD-WARN] ${msg}`),
-  info: (msg: string, args?: any) => args ? console.info(`[PRELOAD-INFO] ${msg}`, args) : console.info(`[PRELOAD-INFO] ${msg}`),
+  error: (msg: string, args?: any) =>
+    args
+      ? console.error(`[PRELOAD-ERROR] ${msg}`, args)
+      : console.error(`[PRELOAD-ERROR] ${msg}`),
+  warn: (msg: string, args?: any) =>
+    args
+      ? console.warn(`[PRELOAD-WARN] ${msg}`, args)
+      : console.warn(`[PRELOAD-WARN] ${msg}`),
+  info: (msg: string, args?: any) =>
+    args
+      ? console.info(`[PRELOAD-INFO] ${msg}`, args)
+      : console.info(`[PRELOAD-INFO] ${msg}`),
 };
 /* eslint-enable no-console */
 
@@ -72,6 +131,10 @@ const entityAPI = {
     }),
   delete: (params: { id: string }) =>
     ipcRenderer.invoke('kg:entity:delete', params),
+  getCascadeImpact: (params: { id: string }) =>
+    ipcRenderer.invoke('kg:entity:getCascadeImpact', params),
+  restore: (params: { id: string; deletedAt: string }) =>
+    ipcRenderer.invoke('kg:entity:restore', params),
   search: (params: { query: any }) =>
     ipcRenderer.invoke('kg:entity:search', params.query),
   getByType: (params: {
@@ -89,6 +152,8 @@ const entityAPI = {
   }) => ipcRenderer.invoke('kg:entity:query', params),
   navigation: (params: { currentId: string; type?: string }) =>
     ipcRenderer.invoke('kg:entity:navigation', params),
+  getBatch: (params: { ids: string[] }) =>
+    ipcRenderer.invoke('kg:entity:getBatch', params),
 };
 
 const relationAPI = {
@@ -191,6 +256,31 @@ const intelligenceAPI = {
     ipcRenderer.invoke('kg:intelligence:extractEntities', { text, options }),
   generateEmbedding: (text: string) =>
     ipcRenderer.invoke('kg:intelligence:generateEmbedding', { text }),
+
+  // Extraction queue operations
+  extractionQueueStatus: () =>
+    ipcRenderer.invoke('kg:intelligence:extraction:status'),
+  extractionEnqueue: (params: {
+    text: string;
+    entity_types?: string[];
+    context?: string;
+    priority?: number;
+  }) => ipcRenderer.invoke('kg:intelligence:extraction:enqueue', params),
+  extractionCancel: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:extraction:cancel', params),
+  extractionResult: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:extraction:result', params),
+
+  // Embedding queue operations
+  embeddingQueueStatus: () =>
+    ipcRenderer.invoke('kg:intelligence:embedding:status'),
+  embeddingEnqueue: (params: { entity_id: string; priority?: number }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:enqueue', params),
+  embeddingCancel: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:cancel', params),
+  embeddingResult: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:result', params),
+  getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
 };
 
 const settingsAPI = {
@@ -341,7 +431,10 @@ const mergeAPI = {
     selected_email_ids: string[];
     selected_phone_ids: string[];
     selected_meeting_ids: string[];
-  }) => ipcRenderer.invoke('merge:validate-selections', { field_selections: selections }),
+  }) =>
+    ipcRenderer.invoke('merge:validate-selections', {
+      field_selections: selections,
+    }),
 };
 
 // Contact detail API (Feature: 006-contact-details-page)
@@ -358,6 +451,29 @@ const contactDetailAPI = {
   }) => ipcRenderer.invoke('contact:updateTags', params),
   getAvailableTags: (params?: { search?: string; limit?: number }) =>
     ipcRenderer.invoke('contact:getAvailableTags', params || {}),
+  // Story 1.8: Update employment relationship dates and job title
+  updateEmployment: (params: {
+    contactId: string;
+    relationId: string;
+    jobTitle?: string;
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
+  }) => ipcRenderer.invoke('contact:updateEmployment', params),
+  // Story 1.13: Bulk operations on contacts
+  bulkDelete: (params: { contactIds: string[] }) =>
+    ipcRenderer.invoke('contact:bulkDelete', params),
+  bulkUpdateTags: (params: {
+    contactIds: string[];
+    tags: string[];
+    operation: 'add' | 'remove' | 'set';
+  }) => ipcRenderer.invoke('contact:bulkUpdateTags', params),
+  bulkExport: (params: {
+    contactIds: string[];
+    format?: 'csv' | 'json' | 'vcard';
+  }) => ipcRenderer.invoke('contact:bulkExport', params),
+  bulkRestore: (params: { snapshots: Array<{ id: string; data: any }> }) =>
+    ipcRenderer.invoke('contact:bulkRestore', params),
 };
 
 // Version check API

@@ -6,6 +6,14 @@
  */
 
 import { vi } from 'vitest';
+import { v4 as uuidv4 } from 'uuid';
+
+// Generate consistent UUIDs for test mocks
+export const MOCK_CONTACT_ID = uuidv4();
+export const MOCK_COMPANY_ID = uuidv4();
+export const MOCK_USER_ID = uuidv4();
+export const MOCK_EMPLOYMENT_OLD_ID = uuidv4();
+export const MOCK_EMPLOYMENT_NEW_ID = uuidv4();
 
 // Mock Database Service with proper initialization sequence
 export const createMockDatabaseService = () => {
@@ -59,11 +67,17 @@ export const createMockDatabaseService = () => {
     }),
 
     // Migration methods
-    runMigrations: vi.fn().mockResolvedValue({ success: true, migrationsRun: [] }),
-    getMigrationStatus: vi.fn().mockResolvedValue({ current: '001', available: [] }),
+    runMigrations: vi
+      .fn()
+      .mockResolvedValue({ success: true, migrationsRun: [] }),
+    getMigrationStatus: vi
+      .fn()
+      .mockResolvedValue({ current: '001', available: [] }),
 
     // Encryption methods
-    encrypt: vi.fn().mockImplementation((data) => `encrypted:${JSON.stringify(data)}`),
+    encrypt: vi
+      .fn()
+      .mockImplementation((data) => `encrypted:${JSON.stringify(data)}`),
     decrypt: vi.fn().mockImplementation((data) => {
       if (typeof data === 'string' && data.startsWith('encrypted:')) {
         try {
@@ -87,7 +101,7 @@ export const createMockDatabaseService = () => {
     },
     _setInitialized: (value: boolean) => {
       initialized = value;
-    }
+    },
   };
 
   return service;
@@ -102,14 +116,18 @@ export const createMockContactService = () => ({
       id: `mock-contact-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       firstName: data.firstName || 'Test',
       lastName: data.lastName || 'User',
-      ...data
-    }
+      ...data,
+    },
   })),
   getById: vi.fn().mockResolvedValue({ success: true, data: null }),
   getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-  update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+  update: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: { id: MOCK_CONTACT_ID } }),
   delete: vi.fn().mockResolvedValue({ success: true, data: true }),
-  bulkDelete: vi.fn().mockResolvedValue({ success: true, data: { deletedCount: 0 } }),
+  bulkDelete: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: { deletedCount: 0 } }),
 
   // Search operations
   search: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -119,9 +137,11 @@ export const createMockContactService = () => ({
   // Deduplication
   checkDuplicates: vi.fn().mockResolvedValue({
     success: true,
-    data: { hasDuplicates: false, possibleDuplicates: [], confidence: 0 }
+    data: { hasDuplicates: false, possibleDuplicates: [], confidence: 0 },
   }),
-  mergeDuplicates: vi.fn().mockResolvedValue({ success: true, data: { mergedContactId: 'mock-id' } }),
+  mergeDuplicates: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: { mergedContactId: 'mock-id' } }),
 
   // Tag operations
   addTag: vi.fn().mockResolvedValue({ success: true, data: true }),
@@ -138,10 +158,17 @@ export const createMockContactService = () => ({
 
 // Mock Company Service
 export const createMockCompanyService = () => ({
-  create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id', name: 'Test Company' } }),
+  create: vi
+    .fn()
+    .mockResolvedValue({
+      success: true,
+      data: { id: MOCK_COMPANY_ID, name: 'Test Company' },
+    }),
   getById: vi.fn().mockResolvedValue({ success: true, data: null }),
   getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
-  update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
+  update: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: { id: MOCK_COMPANY_ID } }),
   delete: vi.fn().mockResolvedValue({ success: true, data: true }),
   search: vi.fn().mockResolvedValue({ success: true, data: [] }),
   extractFromContact: vi.fn().mockResolvedValue({ success: true, data: null }),
@@ -152,15 +179,21 @@ export const createMockCompanyService = () => ({
       return { success: true, data: null };
     }
     const domain = email.split('@')[1]?.toLowerCase();
-    const personalDomains = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com'];
+    const personalDomains = [
+      'gmail.com',
+      'yahoo.com',
+      'hotmail.com',
+      'outlook.com',
+    ];
 
     if (personalDomains.includes(domain)) {
       return { success: true, data: null };
     }
 
-    const companyName = domain?.split('.')[0]
+    const companyName = domain
+      ?.split('.')[0]
       .split(/[-_]/)
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join('');
 
     return {
@@ -170,8 +203,8 @@ export const createMockCompanyService = () => ({
         name: companyName,
         domain: domain,
         website: `https://${domain}`,
-        confidence_score: 0.8
-      }
+        confidence_score: 0.8,
+      },
     };
   }),
 
@@ -182,8 +215,8 @@ export const createMockCompanyService = () => ({
         processed: 4,
         companiesCreated: 2,
         employmentsCreated: 2,
-        errors: []
-      }
+        errors: [],
+      },
     };
   }),
 
@@ -192,16 +225,18 @@ export const createMockCompanyService = () => ({
     data: {
       duplicatesFound: 2,
       companiesMerged: 1,
-      employmentsUpdated: 5
-    }
+      employmentsUpdated: 5,
+    },
   }),
 
-  getCompanyRelationships: vi.fn().mockImplementation(async (companyId: string) => {
-    return {
-      parentCompany: 'parent-corp',
-      relationshipType: 'subsidiary_of'
-    };
-  }),
+  getCompanyRelationships: vi
+    .fn()
+    .mockImplementation(async (companyId: string) => {
+      return {
+        parentCompany: 'parent-corp',
+        relationshipType: 'subsidiary_of',
+      };
+    }),
 
   initialize: vi.fn().mockResolvedValue({ success: true }),
   shutdown: vi.fn().mockResolvedValue(undefined),
@@ -210,7 +245,9 @@ export const createMockCompanyService = () => ({
 
 // Mock Configuration Service
 export const createMockConfigurationService = () => ({
-  get: vi.fn().mockImplementation((key, defaultValue) => Promise.resolve(defaultValue)),
+  get: vi
+    .fn()
+    .mockImplementation((key, defaultValue) => Promise.resolve(defaultValue)),
   set: vi.fn().mockResolvedValue(undefined),
   getAll: vi.fn().mockResolvedValue({}),
   has: vi.fn().mockResolvedValue(false),
@@ -222,9 +259,18 @@ export const createMockConfigurationService = () => ({
 
 // Mock AI Service
 export const createMockAIService = () => ({
-  generateText: vi.fn().mockResolvedValue({ success: true, data: 'Mock AI response' }),
-  analyzeText: vi.fn().mockResolvedValue({ success: true, data: { sentiment: 'neutral', entities: [] } }),
-  embedText: vi.fn().mockResolvedValue({ success: true, data: new Float32Array(128) }),
+  generateText: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: 'Mock AI response' }),
+  analyzeText: vi
+    .fn()
+    .mockResolvedValue({
+      success: true,
+      data: { sentiment: 'neutral', entities: [] },
+    }),
+  embedText: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: new Float32Array(128) }),
   isConfigured: vi.fn().mockReturnValue(true),
   initialize: vi.fn().mockResolvedValue({ success: true }),
   shutdown: vi.fn().mockResolvedValue(undefined),
@@ -232,58 +278,65 @@ export const createMockAIService = () => ({
 
 // Mock Employment Service
 export const createMockEmploymentService = () => ({
-  linkContactToCompany: vi.fn().mockImplementation(async (contactId: string, companyId: string, options: any) => {
-    if (!contactId || !companyId) {
-      throw new Error('Contact ID and Company ID are required');
-    }
-
-    // Check for foreign key constraint
-    if (contactId === 'nonexistent-contact') {
-      throw new Error('FOREIGN KEY constraint failed: contact_id');
-    }
-
-    const employment = {
-      id: `employment-${Date.now()}`,
-      contact_id: contactId,
-      company_id: companyId,
-      role: options.role || 'Employee',
-      is_primary: options.isPrimary || false,
-      start_date: options.startDate || new Date().toISOString().split('T')[0],
-      end_date: options.endDate || null,
-      detection_method: options.detectionMethod || 'manual'
-    };
-
-    return {
-      employment,
-      isNew: true
-    };
-  }),
-
-  updateEmploymentHistory: vi.fn().mockImplementation(async (contactId: string) => {
-    // Mock employment history based on test scenarios
-    if (contactId === 'contact-mobile-employee') {
-      return [
-        {
-          id: 'employment-old',
-          contact_id: contactId,
-          company_id: 'old-tech-company',
-          is_primary: false,
-          end_date: new Date().toISOString().split('T')[0]
-        },
-        {
-          id: 'employment-new',
-          contact_id: contactId,
-          company_id: 'new-startup',
-          is_primary: true,
-          end_date: null
+  linkContactToCompany: vi
+    .fn()
+    .mockImplementation(
+      async (contactId: string, companyId: string, options: any) => {
+        if (!contactId || !companyId) {
+          throw new Error('Contact ID and Company ID are required');
         }
-      ];
-    }
-    if (contactId === 'contact-consultant') {
+
+        // Check for foreign key constraint
+        if (contactId === 'nonexistent-contact') {
+          throw new Error('FOREIGN KEY constraint failed: contact_id');
+        }
+
+        const employment = {
+          id: `employment-${Date.now()}`,
+          contact_id: contactId,
+          company_id: companyId,
+          role: options.role || 'Employee',
+          is_primary: options.isPrimary || false,
+          start_date:
+            options.startDate || new Date().toISOString().split('T')[0],
+          end_date: options.endDate || null,
+          detection_method: options.detectionMethod || 'manual',
+        };
+
+        return {
+          employment,
+          isNew: true,
+        };
+      }
+    ),
+
+  updateEmploymentHistory: vi
+    .fn()
+    .mockImplementation(async (contactId: string) => {
+      // Mock employment history based on test scenarios
+      if (contactId === 'contact-mobile-employee') {
+        return [
+          {
+            id: MOCK_EMPLOYMENT_OLD_ID,
+            contact_id: contactId,
+            company_id: 'old-tech-company',
+            is_primary: false,
+            end_date: new Date().toISOString().split('T')[0],
+          },
+          {
+            id: MOCK_EMPLOYMENT_NEW_ID,
+            contact_id: contactId,
+            company_id: 'new-startup',
+            is_primary: true,
+            end_date: null,
+          },
+        ];
+      }
+      if (contactId === 'contact-consultant') {
+        return [];
+      }
       return [];
-    }
-    return [];
-  }),
+    }),
 
   validateEmploymentData: vi.fn().mockImplementation(async (data: any) => {
     const errors = [];
@@ -298,16 +351,18 @@ export const createMockEmploymentService = () => ({
 
     return {
       isValid: errors.length === 0,
-      errors
+      errors,
     };
   }),
 
-  fixPrimaryEmploymentViolations: vi.fn().mockImplementation(async (contactId: string) => {
-    return {
-      violationsFound: 1,
-      violationsFixed: 1
-    };
-  }),
+  fixPrimaryEmploymentViolations: vi
+    .fn()
+    .mockImplementation(async (contactId: string) => {
+      return {
+        violationsFound: 1,
+        violationsFixed: 1,
+      };
+    }),
 
   initialize: vi.fn().mockResolvedValue({ success: true }),
   shutdown: vi.fn().mockResolvedValue(undefined),
@@ -334,10 +389,12 @@ export const createMockServices = () => ({
     shutdown: vi.fn().mockResolvedValue(undefined),
   },
   userService: {
-    getCurrentUser: vi.fn().mockResolvedValue({ success: true, data: { id: 'test-user' } }),
+    getCurrentUser: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { id: MOCK_USER_ID } }),
     initialize: vi.fn().mockResolvedValue({ success: true }),
     shutdown: vi.fn().mockResolvedValue(undefined),
-  }
+  },
 });
 
 // Service Manager Mock
@@ -353,11 +410,14 @@ export const createMockServiceManager = (providedServices?: any) => {
     // Lifecycle
     initialize: vi.fn().mockImplementation(async () => {
       // Simulate proper initialization sequence
-      await new Promise(resolve => setTimeout(resolve, 50));
-      return { success: true, data: { servicesInitialized: Object.keys(services).length } };
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return {
+        success: true,
+        data: { servicesInitialized: Object.keys(services).length },
+      };
     }),
     initializeServices: vi.fn().mockImplementation(async () => {
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 50));
       return services;
     }),
     shutdown: vi.fn().mockResolvedValue(undefined),
@@ -365,7 +425,10 @@ export const createMockServiceManager = (providedServices?: any) => {
     // Health monitoring
     getHealthStatus: vi.fn().mockReturnValue({
       status: 'healthy',
-      services: Object.keys(services).map(name => ({ name, status: 'healthy' }))
+      services: Object.keys(services).map((name) => ({
+        name,
+        status: 'healthy',
+      })),
     }),
     triggerComprehensiveRefresh: vi.fn().mockImplementation(async () => {
       // Get the current database service state
@@ -436,12 +499,16 @@ export const setupMockServices = () => {
     simulateServiceFailure: (serviceName: string, error: string) => {
       if (mockServices[serviceName]) {
         const service = mockServices[serviceName];
-        Object.keys(service).forEach(method => {
-          if (typeof service[method] === 'function' && method !== 'initialize' && method !== 'shutdown') {
+        Object.keys(service).forEach((method) => {
+          if (
+            typeof service[method] === 'function' &&
+            method !== 'initialize' &&
+            method !== 'shutdown'
+          ) {
             service[method] = vi.fn().mockRejectedValue(new Error(error));
           }
         });
       }
-    }
+    },
   };
 };

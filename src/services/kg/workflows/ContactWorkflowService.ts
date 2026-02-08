@@ -1,4 +1,4 @@
-/* eslint-disable max-params, max-lines, complexity, sonarjs/cognitive-complexity */
+/* eslint-disable max-params, max-lines, complexity, sonarjs/cognitive-complexity -- Service orchestrates multiple specialized services requiring many parameters and complex deduplication/merge logic */
 /**
  * Contact Workflow Service
  * Handles contact-specific workflow operations including creation, deduplication, and relation management
@@ -15,6 +15,20 @@ import type { OpikService } from '../integrations/OpikService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 import type { DedupeKeyService } from './deduplication/DedupeKeyService';
+
+/**
+ * Service type aliases for ContactWorkflowService
+ *
+ * Uses 'any' for services passed via dependency injection because:
+ * 1. Services have complex overloaded signatures (EntityServiceFacade has 2 createEntity signatures)
+ * 2. Runtime type safety is enforced via Zod schemas at the IPC handler boundary
+ * 3. This allows gradual migration to stricter typing without breaking existing code
+ *
+ * TODO: Replace with proper interfaces when service APIs are stabilized
+ */
+type EntityServiceDep = any;
+type SearchServiceDep = any;
+type ContactRelationServiceDep = any;
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {
@@ -149,29 +163,28 @@ export interface ContactUpdateResult {
 }
 
 export class ContactWorkflowService extends BaseService {
-  private entityService: any;
-  private relationshipService: any;
-  private searchService: any;
+  // Services typed as 'any' for DI flexibility - type safety enforced via Zod at IPC boundary
+  private entityService: EntityServiceDep;
+  private searchService: SearchServiceDep;
   private transactionManager: TransactionManager;
   private validationService: ValidationService;
-  private contactRelationService: any;
+  private contactRelationService: ContactRelationServiceDep;
   private opikService?: OpikService;
   private dedupeKeyService?: DedupeKeyService;
 
   constructor(
     db: DatabaseService,
-    entityService: any,
-    relationshipService: any,
-    searchService: any,
+    entityService: EntityServiceDep,
+    _relationshipService: unknown, // Kept for backward compatibility but unused
+    searchService: SearchServiceDep,
     validationService: ValidationService,
     transactionManager: TransactionManager,
-    contactRelationService: any,
+    contactRelationService: ContactRelationServiceDep,
     opikService?: OpikService,
     dedupeKeyService?: DedupeKeyService
   ) {
     super('ContactWorkflowService', db);
     this.entityService = entityService;
-    this.relationshipService = relationshipService;
     this.searchService = searchService;
     this.validationService = validationService;
     this.transactionManager = transactionManager;
@@ -190,17 +203,17 @@ export class ContactWorkflowService extends BaseService {
   }
 
   /**
-   * Fetch entities by their IDs
+   * Fetch entities by their IDs using batch API (avoids N+1 query problem)
    */
   private async fetchEntitiesByIds(entityIds: string[]): Promise<Entity[]> {
-    const entities: Entity[] = [];
-    for (const entityId of entityIds) {
-      const entityResult = await this.entityService.getEntity(entityId);
-      if (entityResult.success && entityResult.data) {
-        entities.push(entityResult.data);
-      }
+    if (entityIds.length === 0) return [];
+
+    // Use batch get for O(1) database query instead of N sequential queries
+    const batchResult = await this.entityService.batchGet(entityIds);
+    if (batchResult.success && batchResult.data) {
+      return batchResult.data;
     }
-    return entities;
+    return [];
   }
 
   /**
@@ -323,13 +336,17 @@ export class ContactWorkflowService extends BaseService {
                 if (hasMatches) {
                   hashMatchFound = true;
                   const matchedIds = matchResult.data!.matchedEntityIds;
-                  const matchedEntities = await this.fetchEntitiesByIds(matchedIds);
+                  const matchedEntities =
+                    await this.fetchEntitiesByIds(matchedIds);
                   result.duplicates_found = matchedEntities;
 
                   // Handle auto-merge for hash matches
                   if (auto_merge && matchedEntities.length > 0) {
                     const bestMatch = matchedEntities[0];
-                    const mergeSpan = await this.opikService?.startSpan(traceId!, 'auto_merge_hash');
+                    const mergeSpan = await this.opikService?.startSpan(
+                      traceId!,
+                      'auto_merge_hash'
+                    );
 
                     const mergeResult = await this.entityService.updateEntity({
                       id: bestMatch.id,
@@ -493,9 +510,10 @@ export class ContactWorkflowService extends BaseService {
               'generate_dedupe_keys'
             );
 
-            const keyGenResult = await this.dedupeKeyService.generateAndSaveKeys(
-              result.contact.id
-            );
+            const keyGenResult =
+              await this.dedupeKeyService.generateAndSaveKeys(
+                result.contact.id
+              );
 
             if (!keyGenResult.success) {
               // Log warning but don't fail the creation
@@ -857,16 +875,18 @@ export class ContactWorkflowService extends BaseService {
               'regenerate_dedupe_keys'
             );
 
-            const keyRegenResult = await this.dedupeKeyService.regenerateKeys(
-              contactId
-            );
+            const keyRegenResult =
+              await this.dedupeKeyService.regenerateKeys(contactId);
 
             if (!keyRegenResult.success) {
               // Log warning but don't fail the update
-              logger.warn('Failed to regenerate dedupe keys for updated contact', {
-                contactId,
-                error: keyRegenResult.error,
-              });
+              logger.warn(
+                'Failed to regenerate dedupe keys for updated contact',
+                {
+                  contactId,
+                  error: keyRegenResult.error,
+                }
+              );
               updateResult.warnings.push('Failed to regenerate dedupe keys');
             }
 

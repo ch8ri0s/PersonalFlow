@@ -9,11 +9,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CompanyDetail from '../../../src/renderer/src/pages/CompanyDetail';
-import type {
-  Company,
-  Contact,
-  Note,
-} from '../../../src/renderer/src/types/entities';
+import type { Company, Note } from '../../../src/renderer/src/types/entities';
+import type { ContactWithEmployment } from '../../../src/renderer/src/hooks/domain/useCompanyDetail';
 
 // Mock navigate function
 let mockNavigate = vi.fn();
@@ -82,7 +79,10 @@ vi.mock(
   () => ({
     CompanyDetailView: ({
       company,
-      contacts,
+      currentContacts,
+      formerContacts,
+      totalCurrent,
+      totalFormer,
       notes,
       isLoading,
       isLoadingNotes,
@@ -106,6 +106,13 @@ vi.mock(
           </div>
         );
       }
+
+      // Combine contacts for display
+      const allContacts = [
+        ...(currentContacts || []),
+        ...(formerContacts || []),
+      ];
+      const totalContacts = (totalCurrent || 0) + (totalFormer || 0);
 
       return (
         <div data-testid="company-detail-view">
@@ -135,8 +142,8 @@ vi.mock(
             <button role="tab" aria-label="Information">
               Information
             </button>
-            <button role="tab" aria-label={`Contacts (${contacts.length})`}>
-              Contacts ({contacts.length})
+            <button role="tab" aria-label={`Contacts (${totalContacts})`}>
+              Contacts ({totalContacts})
             </button>
             <button role="tab" aria-label={`Notes (${notes.length})`}>
               Notes ({notes.length})
@@ -145,9 +152,9 @@ vi.mock(
 
           {/* Contacts list */}
           <div data-testid="contacts-list">
-            {contacts.length > 0 ? (
+            {allContacts.length > 0 ? (
               <div role="list">
-                {contacts.map((contact) => (
+                {allContacts.map((contact: any) => (
                   <div
                     key={contact.id}
                     data-testid={`contact-${contact.id}`}
@@ -173,6 +180,11 @@ vi.mock(
                         Has phone
                       </div>
                     )}
+                    {contact.employment?.isCurrent && (
+                      <div data-testid={`contact-current-${contact.id}`}>
+                        Current
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -186,7 +198,7 @@ vi.mock(
             {isLoadingNotes ? (
               <div>Loading notes...</div>
             ) : notes.length > 0 ? (
-              notes.map((note) => (
+              notes.map((note: any) => (
                 <div key={note.id} data-testid={`note-${note.id}`}>
                   {note.content}
                 </div>
@@ -228,16 +240,21 @@ const createMockCompany = (overrides: Partial<Company> = {}): Company => ({
   ...overrides,
 });
 
-const createMockContact = (overrides: Partial<Contact> = {}): Contact => ({
+const createMockContact = (
+  overrides: Partial<ContactWithEmployment> = {}
+): ContactWithEmployment => ({
   id: 'contact-456',
-  type: 'Contact',
   firstName: 'John',
   lastName: 'Doe',
+  displayName: 'John Doe',
   email: 'john.doe@acme.com',
   phone: '+1-555-0100',
   position: 'Software Engineer',
-  department: 'Engineering',
-  startDate: '2023-01-15',
+  employment: {
+    isCurrent: true,
+    title: 'Software Engineer',
+    startDate: '2023-01-15',
+  },
   ...overrides,
 });
 
@@ -291,6 +308,11 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -320,6 +342,11 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -340,6 +367,11 @@ describe('CompanyDetail Page', () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
         success: true,
         data: mockCompany,
+      });
+
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
       });
 
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
@@ -365,6 +397,11 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -387,6 +424,10 @@ describe('CompanyDetail Page', () => {
       });
 
       window.kg.entity.get = mockGet;
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -399,11 +440,21 @@ describe('CompanyDetail Page', () => {
       });
     });
 
-    it('should fetch employees via incoming works_at relationships', async () => {
+    it('should fetch employees via company:getContacts handler', async () => {
       const mockCompany = createMockCompany();
       const mockContacts = [
-        createMockContact({ id: 'contact-1', firstName: 'Alice' }),
-        createMockContact({ id: 'contact-2', firstName: 'Bob' }),
+        createMockContact({
+          id: 'contact-1',
+          firstName: 'Alice',
+          lastName: 'Smith',
+          displayName: 'Alice Smith',
+        }),
+        createMockContact({
+          id: 'contact-2',
+          firstName: 'Bob',
+          lastName: 'Johnson',
+          displayName: 'Bob Johnson',
+        }),
       ];
 
       window.kg.entity.get = vi.fn().mockResolvedValue({
@@ -411,25 +462,23 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      const mockTraverse = vi.fn().mockImplementation((companyId, options) => {
-        if (
-          options.relation_type === 'works_at' &&
-          options.direction === 'incoming'
-        ) {
-          return Promise.resolve({ success: true, data: mockContacts });
-        }
-        return Promise.resolve({ success: true, data: [] });
+      const mockInvoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: mockContacts, totalCurrent: 2, totalFormer: 0 },
       });
+      window.kg.invoke = mockInvoke;
 
-      window.kg.relation.traverse = mockTraverse;
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 
       await waitFor(() => {
-        expect(mockTraverse).toHaveBeenCalledWith('company-123', {
-          depth: 1,
-          relation_type: 'works_at',
-          direction: 'incoming',
+        expect(mockInvoke).toHaveBeenCalledWith('company:getContacts', {
+          companyId: 'company-123',
+          includeFormer: true,
         });
       });
 
@@ -449,18 +498,17 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       const mockTraverse = vi.fn().mockImplementation((companyId, options) => {
         if (
           options.relation_type === 'has_note' &&
           options.direction === 'outgoing'
         ) {
           return Promise.resolve({ success: true, data: mockNotes });
-        }
-        if (
-          options.relation_type === 'works_at' &&
-          options.direction === 'incoming'
-        ) {
-          return Promise.resolve({ success: true, data: [] });
         }
         return Promise.resolve({ success: true, data: [] });
       });
@@ -518,17 +566,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({
-              success: false,
-              error: 'Failed to fetch contacts',
-            });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        });
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Failed to fetch contacts',
+      });
+
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 
@@ -548,6 +594,11 @@ describe('CompanyDetail Page', () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
         success: true,
         data: mockCompany,
+      });
+
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
       });
 
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
@@ -573,9 +624,9 @@ describe('CompanyDetail Page', () => {
     it('should show employee count in Contacts tab', async () => {
       const mockCompany = createMockCompany();
       const mockContacts = [
-        createMockContact({ id: 'contact-1' }),
-        createMockContact({ id: 'contact-2' }),
-        createMockContact({ id: 'contact-3' }),
+        createMockContact({ id: 'contact-1', displayName: 'Contact 1' }),
+        createMockContact({ id: 'contact-2', displayName: 'Contact 2' }),
+        createMockContact({ id: 'contact-3', displayName: 'Contact 3' }),
       ];
 
       window.kg.entity.get = vi.fn().mockResolvedValue({
@@ -583,17 +634,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (
-            options.relation_type === 'works_at' &&
-            options.direction === 'incoming'
-          ) {
-            return Promise.resolve({ success: true, data: mockContacts });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        });
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: mockContacts, totalCurrent: 3, totalFormer: 0 },
+      });
+
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 
@@ -616,14 +665,16 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi
         .fn()
         .mockImplementation((companyId, options) => {
           if (options.relation_type === 'has_note') {
             return Promise.resolve({ success: true, data: mockNotes });
-          }
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: [] });
           }
           return Promise.resolve({ success: true, data: [] });
         });
@@ -647,6 +698,11 @@ describe('CompanyDetail Page', () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
         success: true,
         data: mockCompany,
+      });
+
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
       });
 
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
@@ -674,6 +730,11 @@ describe('CompanyDetail Page', () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
         success: true,
         data: mockCompany,
+      });
+
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
       });
 
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
@@ -705,6 +766,11 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -728,12 +794,14 @@ describe('CompanyDetail Page', () => {
           id: 'contact-1',
           firstName: 'Alice',
           lastName: 'Smith',
+          displayName: 'Alice Smith',
           position: 'CTO',
         }),
         createMockContact({
           id: 'contact-2',
           firstName: 'Bob',
           lastName: 'Johnson',
+          displayName: 'Bob Johnson',
           position: 'VP Engineering',
         }),
       ];
@@ -743,14 +811,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: mockContacts });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        });
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: mockContacts, totalCurrent: 2, totalFormer: 0 },
+      });
+
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 
@@ -771,8 +840,8 @@ describe('CompanyDetail Page', () => {
           id: 'contact-1',
           firstName: 'Carol',
           lastName: 'Williams',
+          displayName: 'Carol Williams',
           position: 'Senior Engineer',
-          department: 'Backend',
         }),
       ];
 
@@ -781,14 +850,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: mockContacts });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        });
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: mockContacts, totalCurrent: 1, totalFormer: 0 },
+      });
+
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 
@@ -808,14 +878,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: mockContacts });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        });
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: mockContacts, totalCurrent: 1, totalFormer: 0 },
+      });
+
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 
@@ -836,6 +907,11 @@ describe('CompanyDetail Page', () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
         success: true,
         data: mockCompany,
+      });
+
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
       });
 
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
@@ -867,14 +943,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: mockContacts });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        });
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: mockContacts, totalCurrent: 1, totalFormer: 0 },
+      });
+
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 
@@ -898,6 +975,11 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -918,6 +1000,11 @@ describe('CompanyDetail Page', () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
         success: true,
         data: mockCompany,
+      });
+
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
       });
 
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
@@ -949,6 +1036,11 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -974,6 +1066,11 @@ describe('CompanyDetail Page', () => {
       window.kg.entity.get = vi.fn().mockResolvedValue({
         success: true,
         data: mockCompany,
+      });
+
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
       });
 
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
@@ -1017,14 +1114,16 @@ describe('CompanyDetail Page', () => {
 
     it('should retry on error', async () => {
       // Use mockResolvedValueOnce chain - first calls fail, then succeed
-      const mockGet = vi
-        .fn()
-        .mockResolvedValue({
-          success: false,
-          error: 'Network error',
-        });
+      const mockGet = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Network error',
+      });
 
       window.kg.entity.get = mockGet;
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -1072,6 +1171,11 @@ describe('CompanyDetail Page', () => {
         data: minimalCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi.fn().mockResolvedValue({
         success: true,
         data: [],
@@ -1098,6 +1202,11 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+      });
+
       window.kg.relation.traverse = vi
         .fn()
         .mockImplementation((companyId, options) => {
@@ -1106,9 +1215,6 @@ describe('CompanyDetail Page', () => {
               success: false,
               error: 'Failed to fetch notes',
             });
-          }
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: [] });
           }
           return Promise.resolve({ success: true, data: [] });
         });
@@ -1130,6 +1236,7 @@ describe('CompanyDetail Page', () => {
           id: `contact-${i}`,
           firstName: `Employee${i}`,
           lastName: 'Test',
+          displayName: `Employee${i} Test`,
         })
       );
 
@@ -1138,14 +1245,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: largeContactList });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        });
+      window.kg.invoke = vi.fn().mockResolvedValue({
+        success: true,
+        data: { contacts: largeContactList, totalCurrent: 50, totalFormer: 0 },
+      });
+
+      window.kg.relation.traverse = vi.fn().mockResolvedValue({
+        success: true,
+        data: [],
+      });
 
       renderCompanyDetail();
 

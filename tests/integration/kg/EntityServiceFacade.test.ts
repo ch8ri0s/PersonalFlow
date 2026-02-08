@@ -268,9 +268,10 @@ describe.skip('EntityServiceFacade Integration Tests', () => {
       });
 
       it('should throw error for non-existent entity', async () => {
-        await expect(facade.deleteEntity('non-existent-id')).rejects.toThrow(
-          /not found/i
-        );
+        // Use a valid v4 UUID that doesn't exist in the database
+        await expect(
+          facade.deleteEntity('a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5')
+        ).rejects.toThrow(/not found/i);
       });
     });
   });

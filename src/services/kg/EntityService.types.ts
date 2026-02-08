@@ -42,6 +42,7 @@ import type {
   BatchDeleteOptions,
   BatchGetOptions,
   BatchResult,
+  DeleteEntityResult,
 } from '../../types/kg/entity.types';
 
 import type { ServiceResult } from '../../types/services';
@@ -71,6 +72,7 @@ export type {
   BatchDeleteOptions,
   BatchGetOptions,
   BatchResult,
+  DeleteEntityResult,
   ServiceResult,
 };
 
@@ -97,7 +99,10 @@ export interface EntityService {
     updates: Record<string, any>,
     options?: any
   ): Promise<ServiceResult<Entity>>;
-  deleteEntity(id: string, userId?: string): Promise<ServiceResult<boolean>>;
+  deleteEntity(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<DeleteEntityResult>>;
 
   // Query operations
   queryEntities(

@@ -1,4 +1,3 @@
- 
 /* Dialog component with comprehensive form handling */
 
 import React, { useState } from 'react';
@@ -20,7 +19,7 @@ import { logger } from '../../utils/logger';
 interface Note {
   id: string;
   content: string;
-  created_at: string;
+  createdAt: string;
 }
 
 interface AddNoteDialogProps {
@@ -82,11 +81,11 @@ export const AddNoteDialog: React.FC<AddNoteDialogProps> = ({
       onOpenChange(false);
 
       if (onNoteAdded) {
-        // Pass the created note to the callback
+        // Pass the created note to the callback (transform snake_case → camelCase at boundary)
         const createdNote: Note = {
           id: result.data.id,
           content: content.trim(),
-          created_at: result.data.created_at || new Date().toISOString(),
+          createdAt: result.data.created_at || new Date().toISOString(),
         };
         onNoteAdded(createdNote);
       }

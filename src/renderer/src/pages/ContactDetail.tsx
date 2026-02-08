@@ -7,14 +7,18 @@
 
 /* Complex detail view component with necessary depth for comprehensive contact information display */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useEntityNavigation, useEntityNotes } from '../hooks';
 import {
-  ContactModal,
-  type ContactSubmissionData,
-} from '../components/ContactModal';
+  useEntityNavigation,
+  useEntityNotes,
+  useContactInlineEdit,
+  useContactUndoKeyboard,
+  useContactDelete,
+  useToast,
+} from '../hooks';
+import { ContactModal } from '../components/ContactModal';
 import {
   UserPlus,
   Edit,
@@ -23,6 +27,7 @@ import {
   Building2,
   Briefcase,
   Tag as TagIcon,
+  Loader2,
 } from 'lucide-react';
 import {
   Button,
@@ -62,6 +67,68 @@ import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/contacts';
 import type { Company } from '../types/entities';
+import type { CascadeImpact } from '../hooks/domain/useContactDelete';
+import { UNDO_WINDOW_MS } from '../hooks/domain/useContactDelete';
+
+/** Extracted component for cascade impact display in delete dialog */
+interface CascadeImpactSectionProps {
+  isLoading: boolean;
+  hasError: boolean;
+  impact: CascadeImpact | null;
+  t: (key: string, options?: Record<string, unknown>) => string;
+}
+
+const CascadeImpactSection: React.FC<CascadeImpactSectionProps> = ({
+  isLoading,
+  hasError,
+  impact,
+  t,
+}) => {
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>{t('contacts.loadingDeleteImpact')}</span>
+      </div>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <div className="text-sm text-muted-foreground italic">
+        {t('contacts.cascadeImpactUnavailable')}
+      </div>
+    );
+  }
+
+  if (impact && (impact.relationCount > 0 || impact.observationCount > 0)) {
+    return (
+      <div className="rounded-md bg-muted p-3 text-sm">
+        <p className="font-medium text-foreground">
+          {t('contacts.deleteImpact')}
+        </p>
+        <ul className="mt-2 list-inside list-disc text-muted-foreground">
+          {impact.relationCount > 0 && (
+            <li>
+              {t('contacts.relationCount', {
+                count: impact.relationCount,
+              })}
+            </li>
+          )}
+          {impact.observationCount > 0 && (
+            <li>
+              {t('contacts.observationCount', {
+                count: impact.observationCount,
+              })}
+            </li>
+          )}
+        </ul>
+      </div>
+    );
+  }
+
+  return null;
+};
 
 const ContactDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -84,8 +151,77 @@ const ContactDetail: React.FC = () => {
   );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  // Helper function to get display name (needed before delete hook)
+  const getDisplayName = (c: Contact): string => {
+    // Prefer displayName (from entity.name) over firstName/lastName
+    if (c.displayName && c.displayName !== t('contacts.unnamedContact')) {
+      return c.displayName;
+    }
+
+    // Fallback to firstName/lastName
+    const firstName = c.firstName || '';
+    const lastName = c.lastName || '';
+    const fullName = `${firstName} ${lastName}`.trim();
+    if (fullName) return fullName;
+
+    // Fallback to primary email
+    const primaryEmail =
+      c.emails?.find((e) => e.isPrimary)?.email ||
+      c.emails?.[0]?.email ||
+      c.email;
+    if (primaryEmail) return primaryEmail;
+
+    return t('contacts.unnamedContact');
+  };
+
+  // Toast notifications
+  const toast = useToast();
+
+  // Delete functionality using custom hook
+  const {
+    deleteDialogOpen,
+    handleDeleteDialogOpenChange,
+    handleDeleteConfirm: confirmDelete,
+    handleRestore,
+    isDeleting,
+    isLoadingCascadeImpact,
+    cascadeImpact,
+    cascadeImpactError,
+  } = useContactDelete({
+    contactId: id,
+    contactName: contact ? getDisplayName(contact) : '',
+  });
+
+  // Handle delete with UX feedback (navigation + toasts)
+  const handleDeleteConfirm = useCallback(async () => {
+    const result = await confirmDelete();
+
+    if (result.success) {
+      // Navigate to contacts list
+      navigate('/contacts');
+
+      // Show success toast with undo action
+      toast.successWithUndo(
+        t('contacts.contactDeleted'),
+        async () => {
+          const restoreResult = await handleRestore();
+          if (restoreResult.success) {
+            toast.success(t('contacts.contactRestored'));
+            navigate(`/contacts/${id}`);
+          } else {
+            // Translate the error key
+            toast.error(t(restoreResult.errorKey));
+          }
+        },
+        { duration: UNDO_WINDOW_MS, undoLabel: t('common.undo') }
+      );
+    } else {
+      // Translate the error key
+      toast.error(t(result.errorKey));
+    }
+  }, [confirmDelete, handleRestore, navigate, id, t, toast]);
 
   // Navigation using custom hook
   const {
@@ -113,50 +249,88 @@ const ContactDetail: React.FC = () => {
     handleNoteDeleted,
   } = useEntityNotes({
     entityId: id,
-    entityType: 'Contact',
-    autoLoad: false, // We'll manually trigger when notes tab is active
   });
 
-  // Fetch contact details using contact:getDetail which includes employment data
+  // Inline editing hook for contact fields
+  const { updateField, canUndo, undo, clearUndoStack } = useContactInlineEdit({
+    contact,
+    setContact,
+  });
+
+  // Enable Cmd+Z / Ctrl+Z keyboard shortcut for undo
+  useContactUndoKeyboard({ canUndo, undo });
+
+  // Clear undo stack when navigating to a different contact
+  useEffect(() => {
+    clearUndoStack();
+  }, [id, clearUndoStack]);
+
+  // Handler for inline name editing
+  // Parses "FirstName LastName" format and updates both fields
+  const handleNameSave = useCallback(
+    async (value: string) => {
+      const trimmedValue = value.trim();
+      if (!trimmedValue) {
+        throw new Error('Name cannot be empty');
+      }
+
+      // Split on first space to handle "John" vs "John Doe" vs "John van Doe"
+      const spaceIndex = trimmedValue.indexOf(' ');
+      if (spaceIndex === -1) {
+        // Single name - update firstName only, clear lastName
+        await updateField('firstName', trimmedValue);
+        if (contact?.lastName) {
+          await updateField('lastName', '');
+        }
+      } else {
+        // Multiple parts - first part is firstName, rest is lastName
+        const firstName = trimmedValue.substring(0, spaceIndex);
+        const lastName = trimmedValue.substring(spaceIndex + 1).trim();
+        await updateField('firstName', firstName);
+        await updateField('lastName', lastName);
+      }
+    },
+    [updateField, contact?.lastName]
+  );
+
+  // Handler for inline job title editing
+  const handleJobTitleSave = useCallback(
+    async (value: string) => updateField('jobTitle', value),
+    [updateField]
+  );
+
+  // Refetch contact details helper (used after edits)
+  const refetchContactDetails = useCallback(async () => {
+    if (!id) return;
+    const response = await window.kg.contact.getDetail({
+      id,
+      includeEmployment: true,
+    });
+    if (!response.success || !response.data) {
+      throw new Error('Contact not found');
+    }
+    const { contact: c, employment: emp } = response.data;
+    setContact(c as Contact);
+    if (emp?.length) {
+      setEmploymentHistory(emp as EmploymentData[]);
+      const primary = emp[0] as EmploymentDataWithCompany;
+      setEmployment(primary);
+      if (primary.company) setCompany(primary.company as Company);
+    } else {
+      setEmploymentHistory([]);
+      setEmployment(null);
+      setCompany(null);
+    }
+  }, [id]);
+
+  // Fetch contact details on mount
   useEffect(() => {
     const fetchContactDetails = async () => {
       if (!id) return;
-
       try {
         setIsLoading(true);
         setError(null);
-
-        // Fetch contact with employment data using the dedicated endpoint
-        const contactResponse = await window.kg.contact.getDetail({
-          id,
-          includeEmployment: true,
-        });
-
-        if (!contactResponse.success || !contactResponse.data) {
-          throw new Error('Contact not found');
-        }
-
-        const { contact: contactData, employment: employmentData } =
-          contactResponse.data;
-        setContact(contactData as Contact);
-
-        // Store all employment records for history display
-        if (employmentData && employmentData.length > 0) {
-          // Set all employment records for history card
-          setEmploymentHistory(employmentData as EmploymentData[]);
-
-          // Use the first (current) employment for primary display
-          const primaryEmployment =
-            employmentData[0] as EmploymentDataWithCompany;
-          setEmployment(primaryEmployment);
-          if (primaryEmployment.company) {
-            setCompany(primaryEmployment.company as Company);
-          }
-        } else {
-          setEmploymentHistory([]);
-          setEmployment(null);
-          setCompany(null);
-        }
+        await refetchContactDetails();
       } catch (err) {
         logger.error('Failed to fetch contact details:', { error: err });
         setError(err instanceof Error ? err : new Error('Unknown error'));
@@ -164,74 +338,26 @@ const ContactDetail: React.FC = () => {
         setIsLoading(false);
       }
     };
-
     fetchContactDetails();
-  }, [id]);
+  }, [id, refetchContactDetails]);
 
   useEffect(() => {
     if (activeTab === 'notes') {
       refreshNotes();
     }
+    // Intentionally omitting refreshNotes from deps to prevent infinite loop.
+    // We only want to trigger refresh when activeTab changes to 'notes' or id changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, id]);
 
-  const handleBack = () => {
-    navigate('/contacts');
-  };
-
+  const handleBack = () => navigate('/contacts');
   const handleEdit = () => {
     setIsEditModalOpen(true);
     logger.info('Opening edit modal for contact:', { contactId: id });
   };
-
-  const handleDeleteConfirm = async () => {
-    if (!id) return;
-
-    try {
-      await window.kg.entity.delete({ id });
-      navigate('/contacts');
-    } catch (err) {
-      logger.error('Failed to delete contact:', { error: err });
-    } finally {
-      setDeleteDialogOpen(false);
-    }
-  };
-
-  const handleAddTag = () => {
-    // TODO: Implement tag addition
-    logger.info('Add tag to contact:', { id });
-  };
-
-  const getDisplayName = (contact: Contact): string => {
-    // Prefer displayName (from entity.name) over firstName/lastName
-    if (
-      contact.displayName &&
-      contact.displayName !== t('contacts.unnamedContact')
-    ) {
-      return contact.displayName;
-    }
-
-    // Fallback to firstName/lastName
-    const firstName = contact.firstName || '';
-    const lastName = contact.lastName || '';
-    const fullName = `${firstName} ${lastName}`.trim();
-    if (fullName) return fullName;
-
-    // Fallback to primary email
-    const primaryEmail =
-      contact.emails?.find((e) => e.isPrimary)?.email ||
-      contact.emails?.[0]?.email ||
-      contact.email;
-    if (primaryEmail) return primaryEmail;
-
-    return t('contacts.unnamedContact');
-  };
-
-  const getInitials = (contact: Contact): string => {
-    const first = contact.firstName?.[0] || '';
-    const last = contact.lastName?.[0] || '';
-    return `${first}${last}`.toUpperCase() || '?';
-  };
+  const handleAddTag = () => logger.info('Add tag to contact:', { id });
+  const getInitials = (c: Contact): string =>
+    `${c.firstName?.[0] || ''}${c.lastName?.[0] || ''}`.toUpperCase() || '?';
 
   if (error && !isLoading) {
     return (
@@ -308,7 +434,7 @@ const ContactDetail: React.FC = () => {
             {
               label: t('common.delete'),
               icon: <Trash2 className="mr-2 h-4 w-4" />,
-              onClick: () => setDeleteDialogOpen(true),
+              onClick: () => handleDeleteDialogOpenChange(true),
               variant: 'outline',
               className: 'text-destructive hover:text-destructive',
               'data-testid': 'contact-delete-button',
@@ -344,8 +470,11 @@ const ContactDetail: React.FC = () => {
               </Avatar>
             }
             name={fullName}
+            onNameSave={handleNameSave}
             status="active"
             subtitle={subtitle}
+            subtitleText={jobTitle || ''}
+            onSubtitleSave={handleJobTitleSave}
             tags={contact.tags || []}
             data-testid="contact-entity-card"
           />
@@ -383,6 +512,7 @@ const ContactDetail: React.FC = () => {
             <TabsContent value="information">
               <ContactInfoTab
                 contact={contact}
+                setContact={setContact}
                 contactId={id || ''}
                 onEdit={handleEdit}
               />
@@ -491,11 +621,12 @@ const ContactDetail: React.FC = () => {
                   />
                 )}
 
-                {/* Employment History Card */}
+                {/* Employment History Card - Story 1.8: Added onRefresh for edit capability */}
                 <EmploymentHistoryCard
                   contactId={id || ''}
                   employment={employmentHistory}
                   t={t}
+                  onRefresh={refetchContactDetails}
                 />
               </div>
             </TabsContent>
@@ -521,26 +652,56 @@ const ContactDetail: React.FC = () => {
         </div>
 
         {/* Delete Confirmation Dialog */}
-        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialog
+          open={deleteDialogOpen}
+          onOpenChange={handleDeleteDialogOpenChange}
+        >
           <AlertDialogContent data-testid="contact-delete-dialog">
             <AlertDialogHeader>
               <AlertDialogTitle>{t('contacts.deleteContact')}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {t('contacts.deleteConfirmation', {
-                  name: getDisplayName(contact),
-                })}
+              <AlertDialogDescription asChild>
+                <div className="space-y-3">
+                  <p>
+                    {t('contacts.deleteModalMessage', {
+                      name: getDisplayName(contact),
+                    })}
+                  </p>
+
+                  {/* Cascade Impact Section */}
+                  <CascadeImpactSection
+                    isLoading={isLoadingCascadeImpact}
+                    hasError={cascadeImpactError}
+                    impact={cascadeImpact}
+                    t={t}
+                  />
+
+                  <p className="text-sm text-muted-foreground">
+                    {t('contacts.undoAvailable')}
+                  </p>
+                </div>
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel data-testid="contact-delete-cancel">
+              <AlertDialogCancel
+                data-testid="contact-delete-cancel"
+                disabled={isDeleting}
+              >
                 {t('common.cancel')}
               </AlertDialogCancel>
               <AlertDialogAction
                 onClick={handleDeleteConfirm}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 data-testid="contact-delete-confirm"
+                disabled={isDeleting || isLoadingCascadeImpact}
               >
-                {t('common.delete')}
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t('common.deleting')}
+                  </>
+                ) : (
+                  t('common.delete')
+                )}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -559,45 +720,10 @@ const ContactDetail: React.FC = () => {
                 setIsEditModalOpen(false);
               }
             }}
-            onSubmit={async (_submissionData: ContactSubmissionData) => {
+            onSubmit={async () => {
               logger.info('Contact updated successfully');
               setIsEditModalOpen(false);
-              // Refetch contact details using the dedicated endpoint
-              window.kg.contact
-                .getDetail({ id: id!, includeEmployment: true })
-                .then(
-                  (response: {
-                    success: boolean;
-                    data?: {
-                      contact: unknown;
-                      employment?: Array<{ company?: unknown }>;
-                    };
-                  }) => {
-                    if (response.success && response.data) {
-                      const {
-                        contact: contactData,
-                        employment: employmentData,
-                      } = response.data;
-                      setContact(contactData as Contact);
-                      // Update employment history and company if data changed
-                      if (employmentData && employmentData.length > 0) {
-                        setEmploymentHistory(
-                          employmentData as EmploymentData[]
-                        );
-                        const primaryEmployment =
-                          employmentData[0] as EmploymentDataWithCompany;
-                        setEmployment(primaryEmployment);
-                        if (primaryEmployment.company) {
-                          setCompany(primaryEmployment.company as Company);
-                        }
-                      } else {
-                        setEmploymentHistory([]);
-                        setEmployment(null);
-                        setCompany(null);
-                      }
-                    }
-                  }
-                );
+              refetchContactDetails();
             }}
             initialData={{
               firstName: contact.firstName,
@@ -638,4 +764,4 @@ const ContactDetail: React.FC = () => {
   );
 };
 
-export default ContactDetail;
+export { ContactDetail };

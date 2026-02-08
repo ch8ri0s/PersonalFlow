@@ -45,11 +45,34 @@ type EntityType =
 // NOTE: Contact entities are automatically transformed to camelCase format
 // (firstName, lastName, jobTitle, etc.) by backend handlers.
 // Backend stores data in snake_case, frontend receives camelCase.
+/** Result from delete operation with cascade counts */
+interface DeleteEntityResult {
+  deleted: boolean;
+  entityId: string;
+  deletedAt: string;
+  cascadeCounts: {
+    relations: number;
+    observations: number;
+  };
+  restoreToken?: string;
+}
+
 interface EntityOperations {
   create: (params: { type: string; data: any }) => Promise<ServiceResult>;
   get: (params: { id: string }) => Promise<ServiceResult>;
   update: (params: { id: string; updates: any }) => Promise<ServiceResult>;
-  delete: (params: { id: string }) => Promise<ServiceResult>;
+  delete: (params: {
+    id: string;
+  }) => Promise<ServiceResult<DeleteEntityResult>>;
+  getCascadeImpact: (params: {
+    id: string;
+  }) => Promise<
+    ServiceResult<{ relationCount: number; observationCount: number }>
+  >;
+  restore: (params: {
+    id: string;
+    deletedAt: string;
+  }) => Promise<ServiceResult<boolean>>;
   search: (params: { query: any }) => Promise<ServiceResult>;
   getByType: (params: {
     type: string;
@@ -68,6 +91,7 @@ interface EntityOperations {
     currentId: string;
     type?: string;
   }) => Promise<ServiceResult<{ previousId?: string; nextId?: string }>>;
+  getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
 }
 
 // Relationship operations
@@ -237,12 +261,97 @@ interface WorkflowOperations {
   deduplicateAll: () => Promise<ServiceResult>;
 }
 
+// Extraction queue status
+interface ExtractionQueueStatus {
+  pending: number;
+  isProcessing: boolean;
+  estimatedWaitMs: number;
+  maxSize: number;
+}
+
+// Extracted entity from AI
+interface ExtractedEntity {
+  type: string;
+  name: string;
+  properties: Record<string, string | undefined>;
+  confidence: number;
+  source_text: string;
+}
+
+// Embedding queue status
+interface EmbeddingQueueStatus {
+  pending: number;
+  processing: number;
+  completed: number;
+  failed: number;
+  isProcessing: boolean;
+  estimatedWaitMs: number;
+  batchSize: number;
+}
+
+// Embedding result from AI
+interface EmbeddingResult {
+  entityId: string;
+  status: 'complete' | 'failed';
+  errorMessage?: string;
+}
+
+// AI Provider status
+interface AIProviderDetails {
+  name: string;
+  available: boolean;
+  active?: boolean;
+  embeddingModel?: string;
+  textModel?: string;
+  chatModel?: string;
+  embeddingDimensions?: number;
+}
+
+interface AIStatus {
+  available: boolean;
+  provider: string | null;
+  degradedFeatures: string[];
+  lastCheckedAt: string | null;
+  providerDetails: Record<string, AIProviderDetails>;
+}
+
 // Intelligence operations
 interface IntelligenceOperations {
   generateText: (prompt: string, options?: any) => Promise<ServiceResult>;
   enrichEntity: (entityId: string, options?: any) => Promise<ServiceResult>;
   extractEntities: (text: string, options?: any) => Promise<ServiceResult>;
   generateEmbedding: (text: string) => Promise<ServiceResult>;
+
+  // Extraction queue operations
+  extractionQueueStatus: () => Promise<ServiceResult<ExtractionQueueStatus>>;
+  extractionEnqueue: (params: {
+    text: string;
+    entity_types?: string[];
+    context?: string;
+    priority?: number;
+  }) => Promise<ServiceResult<string>>;
+  extractionCancel: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<boolean>>;
+  extractionResult: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<ExtractedEntity[]>>;
+
+  // Embedding queue operations
+  embeddingQueueStatus: () => Promise<ServiceResult<EmbeddingQueueStatus>>;
+  embeddingEnqueue: (params: {
+    entity_id: string;
+    priority?: number;
+  }) => Promise<ServiceResult<string>>;
+  embeddingCancel: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<boolean>>;
+  embeddingResult: (params: {
+    request_id: string;
+  }) => Promise<ServiceResult<EmbeddingResult>>;
+
+  // AI provider status
+  getAIStatus: () => Promise<ServiceResult<AIStatus>>;
 }
 
 // Settings operations
@@ -259,6 +368,82 @@ interface UserOperations {
   update: (data: any) => Promise<ServiceResult>;
   getPreferences: () => Promise<ServiceResult>;
   setPreference: (key: string, value: any) => Promise<ServiceResult>;
+}
+
+// Bulk operation result types
+interface BulkOperationItemResult {
+  id: string;
+  success: boolean;
+  error?: string;
+}
+
+interface BulkOperationResult {
+  total: number;
+  successful: number;
+  failed: number;
+  results: BulkOperationItemResult[];
+}
+
+interface BulkDeleteResult extends BulkOperationResult {
+  snapshots?: Array<{ id: string; data: any }>;
+}
+
+interface BulkExportResult {
+  exportedCount: number;
+  requestedCount: number;
+  format: 'csv' | 'json' | 'vcard';
+  headers?: string[];
+  rows?: string[][];
+  content?: string;
+  contacts?: any[];
+}
+
+// Contact operations (detail, tags, employment, and bulk actions)
+interface ContactOperations {
+  // Contact detail
+  getDetail: (params: {
+    id: string;
+    includeEmployment?: boolean;
+    includeNotes?: boolean;
+  }) => Promise<ServiceResult>;
+
+  // Tag operations
+  updateTags: (params: {
+    contactId: string;
+    tags: string[];
+    operation: 'add' | 'remove' | 'set';
+  }) => Promise<ServiceResult>;
+  getAvailableTags: (params?: {
+    search?: string;
+    limit?: number;
+  }) => Promise<ServiceResult>;
+
+  // Employment operations
+  updateEmployment: (params: {
+    contactId: string;
+    relationId: string;
+    jobTitle?: string;
+    startDate?: string;
+    endDate?: string;
+    isCurrent?: boolean;
+  }) => Promise<ServiceResult>;
+
+  // Bulk operations
+  bulkDelete: (params: {
+    contactIds: string[];
+  }) => Promise<ServiceResult<BulkDeleteResult>>;
+  bulkUpdateTags: (params: {
+    contactIds: string[];
+    tags: string[];
+    operation: 'add' | 'remove' | 'set';
+  }) => Promise<ServiceResult<BulkOperationResult>>;
+  bulkExport: (params: {
+    contactIds: string[];
+    format?: 'csv' | 'json' | 'vcard';
+  }) => Promise<ServiceResult<BulkExportResult>>;
+  bulkRestore: (params: {
+    snapshots: Array<{ id: string; data: any }>;
+  }) => Promise<ServiceResult<BulkOperationResult>>;
 }
 
 // System operations
@@ -307,6 +492,9 @@ interface KGApi {
 
   // User operations
   user: UserOperations;
+
+  // Contact operations (bulk actions)
+  contact: ContactOperations;
 
   // Event subscription
   on: (channel: string, callback: (arg?: any) => void) => UnsubscribeFunction;

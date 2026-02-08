@@ -1,4 +1,4 @@
-# generated: 2026-02-06
+# generated: 2026-02-07
 # project: PersonalFlow
 # project_key: personalflow
 # tracking_system: file-system
@@ -33,7 +33,7 @@
 # - SM typically creates next story after previous one is 'done' to incorporate learnings
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
-generated: 2026-02-06
+generated: 2026-02-07
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -41,51 +41,51 @@ story_location: _bmad-output/implementation-artifacts
 
 development_status:
   # Epic 1: Core Contact & Company Management (13 stories)
-  epic-1: in-progress
+  epic-1: done
   1-1-create-contact-with-basic-fields: done
-  1-2-view-contact-profile: review
-  1-3-edit-contact-fields-inline: backlog
-  1-4-delete-contact-with-cascade: backlog
-  1-5-create-company-entity: backlog
-  1-6-link-contact-to-company: backlog
-  1-7-view-contacts-by-company: backlog
-  1-8-record-employment-history-with-dates: backlog
-  1-9-view-career-history-timeline: backlog
-  1-10-add-observations-to-entities: backlog
-  1-11-view-recently-modified-entities: backlog
-  1-12-create-entity-from-search-context: backlog
-  1-13-bulk-operations-on-contacts: backlog
-  epic-1-retrospective: optional
+  1-2-view-contact-profile: done
+  1-3-edit-contact-fields-inline: done
+  1-4-delete-contact-with-cascade: done
+  1-5-create-company-entity: done
+  1-6-link-contact-to-company: done
+  1-7-view-contacts-by-company: done
+  1-8-record-employment-history-with-dates: done
+  1-9-view-career-history-timeline: done
+  1-10-add-observations-to-entities: done
+  1-11-view-recently-modified-entities: done
+  1-12-create-entity-from-search-context: done
+  1-13-bulk-operations-on-contacts: done
+  epic-1-retrospective: done
 
   # Epic 2: Local AI Infrastructure (6 stories)
-  epic-2: backlog
-  2-1-initialize-ai-utilityprocess: backlog
-  2-2-entity-extraction-from-text: backlog
-  2-3-compute-entity-similarity-embeddings: backlog
-  2-4-ai-provider-fallback-chain: backlog
-  2-5-display-ai-confidence-indicators: backlog
-  2-6-require-human-confirmation-for-ai-actions: backlog
-  epic-2-retrospective: optional
+  epic-2: done
+  2-1-initialize-ai-utilityprocess: done
+  2-2-entity-extraction-from-text: done
+  2-3-compute-entity-similarity-embeddings: done
+  2-4-ai-provider-fallback-chain: done
+  2-5-display-ai-confidence-indicators: done
+  2-6-require-human-confirmation-for-ai-actions: done
+  epic-2-retrospective: done
 
   # Epic 3: Search & Discovery (9 stories)
-  epic-3: backlog
-  3-1-text-search-for-contacts: backlog
-  3-2-semantic-search-across-knowledge-graph: backlog
-  3-3-cmd-k-command-palette: backlog
-  3-4-view-last-interaction-date: backlog
-  3-5-traverse-knowledge-graph-for-connections: backlog
-  3-6-explore-2nd-and-3rd-degree-connections: backlog
-  3-7-view-relationship-chain-between-entities: backlog
-  3-8-recent-and-frequent-navigation: backlog
-  3-9-save-relationship-paths: backlog
+  epic-3: in-progress
+  3-1-text-search-for-contacts: in-progress
+  3-2-semantic-search-across-knowledge-graph: ready-for-dev
+  3-3-cmd-k-command-palette: ready-for-dev
+  3-4-view-last-interaction-date: ready-for-dev
+  3-5-traverse-knowledge-graph-for-connections: ready-for-dev
+  3-6-explore-2nd-and-3rd-degree-connections: ready-for-dev
+  3-7-view-relationship-chain-between-entities: ready-for-dev
+  3-8-recent-and-frequent-navigation: ready-for-dev
+  3-9-save-relationship-paths: ready-for-dev
   epic-3-retrospective: optional
 
   # Epic 4: Duplicate Detection & Merge (4 stories)
-  epic-4: backlog
-  4-1-ai-powered-duplicate-detection: backlog
-  4-2-view-duplicate-suggestions: backlog
-  4-3-merge-duplicate-contacts: backlog
-  4-4-undo-contact-merge: backlog
+  epic-4: in-progress
+  4-1-ai-powered-duplicate-detection: ready-for-dev
+  4-2-view-duplicate-suggestions: ready-for-dev
+  4-3-merge-duplicate-contacts: ready-for-dev
+  4-4-undo-contact-merge: ready-for-dev
   epic-4-retrospective: optional
 
   # Epic 5: Gmail Integration (6 stories)

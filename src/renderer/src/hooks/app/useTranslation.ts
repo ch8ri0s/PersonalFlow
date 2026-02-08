@@ -101,6 +101,8 @@ export const useTranslation = () => {
     t(`toasts.${key}`, params);
   const tNotFound: NamespacedTranslationFn = (key, params) =>
     t(`notFound.${key}`, params);
+  const tSuggestions: NamespacedTranslationFn = (key, params) =>
+    t(`suggestions.${key}`, params);
 
   return {
     t,
@@ -126,6 +128,7 @@ export const useTranslation = () => {
     tAnalytics,
     tToasts,
     tNotFound,
+    tSuggestions,
     setLanguage,
     currentLanguage,
     supportedLanguages,

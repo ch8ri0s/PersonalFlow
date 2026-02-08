@@ -20,7 +20,13 @@ import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
-import { EntityCRUDService } from '../../src/services/kg/crud/EntityCRUDService';
+import {
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+} from '../../src/services/kg/crud';
 import { EntityBatchService } from '../../src/services/kg/batch/EntityBatchService';
 import { EntityQueryBuilder } from '../../src/services/kg/query/EntityQueryBuilder';
 import { EntityCacheService } from '../../src/services/kg/cache/EntityCacheService';
@@ -30,6 +36,7 @@ import { RelationshipServiceFacade as RelationshipService } from '../../src/serv
 import { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { ValidationService } from '../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
+import { createTransactionEnabledDatabaseWrapper } from '../helpers/facade-factory';
 import type { DatabaseService } from '../../src/types/services';
 import { KG_SCHEMA } from '../setup/testSchema';
 
@@ -67,72 +74,44 @@ describe('ContactWorkflowService - Company Creation Tests', () => {
     // Initialize Knowledge Graph schema
     db.exec(KG_SCHEMA);
 
-    // Create DatabaseService wrapper
-    let transactionDepth = 0;
-    const savepoints: string[] = [];
-
-    dbService = {
-      db,
-      get: (sql: string, params?: any[]) => db.prepare(sql).get(params),
-      all: (sql: string, params?: any[]) => db.prepare(sql).all(params),
-      run: (sql: string, params?: any[]) => {
-        const stmt = db.prepare(sql);
-        const info = stmt.run(params);
-        return Promise.resolve({
-          changes: info.changes,
-          lastID: info.lastInsertRowid,
-        });
-      },
-      prepare: (sql: string) => db.prepare(sql),
-      isConnected: () => true,
-      initialize: async () => {},
-      beginTransaction: () => {
-        if (transactionDepth === 0) {
-          db.prepare('BEGIN IMMEDIATE').run();
-        } else {
-          const savepoint = `sp_${Date.now()}_${transactionDepth}`;
-          db.prepare(`SAVEPOINT ${savepoint}`).run();
-          savepoints.push(savepoint);
-        }
-        transactionDepth++;
-      },
-      commit: () => {
-        if (transactionDepth === 0) {
-          throw new Error('No active transaction to commit');
-        }
-        transactionDepth--;
-        if (transactionDepth === 0) {
-          db.prepare('COMMIT').run();
-          savepoints.length = 0;
-        } else {
-          const savepoint = savepoints.pop();
-          if (savepoint) {
-            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-          }
-        }
-      },
-      rollback: () => {
-        if (transactionDepth === 0) {
-          throw new Error('No active transaction to rollback');
-        }
-        transactionDepth--;
-        if (transactionDepth === 0) {
-          db.prepare('ROLLBACK').run();
-          savepoints.length = 0;
-        } else {
-          const savepoint = savepoints.pop();
-          if (savepoint) {
-            db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
-            db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-          }
-        }
-      },
-    } as any;
+    // Create DatabaseService wrapper with nested transaction support
+    // Uses shared helper from facade-factory to avoid code duplication
+    dbService = createTransactionEnabledDatabaseWrapper(db) as DatabaseService;
 
     // Initialize Entity sub-services (order matters - validation first, then services that depend on it)
     const entityValidation = new EntityValidationService(dbService);
     const entityCache = new EntityCacheService(dbService);
-    const entityCRUD = new EntityCRUDService(dbService, entityValidation, entityCache);
+    // Assign to outer transactionManager variable so it's shared across all services
+    transactionManager = new TransactionManager(dbService);
+
+    // Create specialized CRUD services
+    const entityCreate = new EntityCreateService(
+      dbService,
+      entityValidation,
+      entityCache
+    );
+    const entityRead = new EntityReadService(dbService, entityCache);
+    const entityUpdate = new EntityUpdateService(
+      dbService,
+      entityValidation,
+      transactionManager,
+      entityCache
+    );
+    const entityLifecycle = new EntityLifecycleService(
+      dbService,
+      transactionManager,
+      entityCache
+    );
+
+    // Create CRUD facade with all specialized services
+    const entityCRUD = new EntityCRUDFacade(
+      dbService,
+      entityCreate,
+      entityRead,
+      entityUpdate,
+      entityLifecycle
+    );
+
     const entityBatch = new EntityBatchService(dbService);
     const entityQuery = new EntityQueryBuilder(dbService);
     const contactList = new ContactListService(dbService);
@@ -140,6 +119,10 @@ describe('ContactWorkflowService - Company Creation Tests', () => {
     // Initialize entity sub-services
     await entityValidation.initialize();
     await entityCache.initialize();
+    await entityCreate.initialize();
+    await entityRead.initialize();
+    await entityUpdate.initialize();
+    await entityLifecycle.initialize();
     await entityCRUD.initialize();
     await entityBatch.initialize();
     await entityQuery.initialize();
@@ -159,7 +142,7 @@ describe('ContactWorkflowService - Company Creation Tests', () => {
     searchService = new SearchService(dbService);
     validationService = new ValidationService();
     validationService.setRegion('US'); // Set region to US for phone validation in tests
-    transactionManager = new TransactionManager(dbService);
+    // Reuse transactionManager created above - do NOT create a new instance
 
     await entityService.initialize();
     await relationshipService.initialize();

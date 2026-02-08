@@ -20,12 +20,19 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { EntityServiceFacade } from '../../../../src/services/kg/EntityServiceFacade';
-import { EntityCRUDService } from '../../../../src/services/kg/crud/EntityCRUDService';
+import {
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+} from '../../../../src/services/kg/crud';
 import { EntityBatchService } from '../../../../src/services/kg/batch/EntityBatchService';
 import { EntityQueryBuilder } from '../../../../src/services/kg/query/EntityQueryBuilder';
 import { EntityCacheService } from '../../../../src/services/kg/cache/EntityCacheService';
 import { ContactListService } from '../../../../src/services/kg/contacts/ContactListService';
 import { EntityValidationService } from '../../../../src/services/kg/validation/EntityValidationService';
+import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../../../src/types/services';
 import type { EntityType } from '../../../../src/types/kg/entity.types';
 
@@ -35,7 +42,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
   let facade: EntityServiceFacade;
 
   // Specialized services for direct testing
-  let crudService: EntityCRUDService;
+  let crudService: EntityCRUDFacade;
   let batchService: EntityBatchService;
   let queryBuilder: EntityQueryBuilder;
   let cacheService: EntityCacheService;
@@ -105,6 +112,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         value TEXT,
         confidence REAL DEFAULT 1.0,
         source TEXT,
+        is_current INTEGER DEFAULT 1,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (entity_id) REFERENCES entities(id),
         FOREIGN KEY (relation_id) REFERENCES relations(id)
@@ -122,6 +130,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         db.prepare(sql).run(...(params || [])),
       dbGet: (sql: string, params?: any[]) =>
         db.prepare(sql).get(...(params || [])),
+      withTransaction: (fn: () => any) => db.transaction(fn)(),
       isConnected: () => true,
       initialize: async () => {},
     } as DatabaseService;
@@ -133,10 +142,41 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     cacheService = new EntityCacheService(dbService);
     await cacheService.initialize();
 
-    crudService = new EntityCRUDService(
+    const transactionManager = new TransactionManager(dbService as any);
+
+    // Create specialized CRUD services
+    const entityCreate = new EntityCreateService(
       dbService,
       validationService,
       cacheService
+    );
+    await entityCreate.initialize();
+
+    const entityRead = new EntityReadService(dbService, cacheService);
+    await entityRead.initialize();
+
+    const entityUpdate = new EntityUpdateService(
+      dbService,
+      validationService,
+      transactionManager,
+      cacheService
+    );
+    await entityUpdate.initialize();
+
+    const entityLifecycle = new EntityLifecycleService(
+      dbService,
+      transactionManager,
+      cacheService
+    );
+    await entityLifecycle.initialize();
+
+    // Create CRUD facade with all specialized services
+    crudService = new EntityCRUDFacade(
+      dbService,
+      entityCreate,
+      entityRead,
+      entityUpdate,
+      entityLifecycle
     );
     await crudService.initialize();
 
@@ -660,7 +700,10 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     });
 
     it('should reject deleting non-existent entity', async () => {
-      const result = await facade.deleteEntity('non-existent-id');
+      // Use a valid v4 UUID format that doesn't exist in the database
+      const result = await facade.deleteEntity(
+        'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not found');

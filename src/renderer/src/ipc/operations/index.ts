@@ -9,6 +9,11 @@
 export type {
   ContactOperations,
   ContactEntityOperations,
+  BulkOperationItemResult,
+  BulkOperationResult,
+  BulkDeleteResult,
+  BulkExportResult,
+  TagOperation,
 } from './contactOperations';
 
 // Company Operations

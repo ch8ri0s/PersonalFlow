@@ -13,7 +13,11 @@
  */
 
 import React, { useEffect } from 'react';
-import type { ColumnDef } from '@tanstack/react-table';
+import type {
+  ColumnDef,
+  RowSelectionState,
+  OnChangeFn,
+} from '@tanstack/react-table';
 
 import { useTableSettings } from './hooks/useTableSettings';
 import { useTableInstance } from './hooks/useTableInstance';
@@ -40,6 +44,18 @@ export interface VirtualizedDataTableProps<TData, TValue> {
     key: string;
     onSettingsChange?: (settings: TableSettings) => void;
   };
+  /** Callback when user wants to create entity from search term (empty state) */
+  onCreateFromSearch?: (searchTerm: string) => void;
+  /** Label for the create-from-search button */
+  createFromSearchLabel?: string;
+  /** Translated "No results match your search" message */
+  noResultsMessage?: string;
+  /** Translated "Clear search" button label */
+  clearSearchLabel?: string;
+  /** External row selection state (for bulk operations) */
+  rowSelection?: RowSelectionState;
+  /** Callback when row selection changes */
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>;
 }
 
 export const VirtualizedDataTable = <TData, TValue>({
@@ -58,6 +74,12 @@ export const VirtualizedDataTable = <TData, TValue>({
   columnCalculations: _columnCalculations = {},
   onCalculationChange: _onCalculationChange,
   persistentSettings,
+  onCreateFromSearch,
+  createFromSearchLabel,
+  noResultsMessage,
+  clearSearchLabel,
+  rowSelection: externalRowSelection,
+  onRowSelectionChange: externalOnRowSelectionChange,
 }: VirtualizedDataTableProps<TData, TValue>) => {
   // Table settings persistence (localStorage + backend sync)
   const {
@@ -75,7 +97,7 @@ export const VirtualizedDataTable = <TData, TValue>({
   });
 
   // TanStack Table instance
-  const { table, hasSearchFilter } = useTableInstance({
+  const { table, hasSearchFilter, columnFilters } = useTableInstance({
     columns,
     data,
     sorting,
@@ -83,7 +105,14 @@ export const VirtualizedDataTable = <TData, TValue>({
     columnVisibility,
     setColumnVisibility,
     columnSizing: savedSettings.columnSizing || {},
+    rowSelection: externalRowSelection,
+    onRowSelectionChange: externalOnRowSelectionChange,
   });
+
+  // Get current search term from column filters
+  const currentSearchTerm = searchColumn
+    ? (columnFilters.find((f) => f.id === searchColumn)?.value as string) || ''
+    : '';
 
   // Save column sizing when it changes
   const columnSizing = table.getState().columnSizing;
@@ -142,6 +171,11 @@ export const VirtualizedDataTable = <TData, TValue>({
       goToPreviousPage={goToPreviousPage}
       goToNextPage={goToNextPage}
       goToLastPage={goToLastPage}
+      searchTerm={currentSearchTerm}
+      onCreateFromSearch={onCreateFromSearch}
+      createFromSearchLabel={createFromSearchLabel}
+      noResultsMessage={noResultsMessage}
+      clearSearchLabel={clearSearchLabel}
     />
   );
 };

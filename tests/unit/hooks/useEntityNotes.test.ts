@@ -9,6 +9,7 @@ import { useEntityNotes } from '../../../src/renderer/src/hooks/domain/useEntity
 // Mock window.kg API
 const mockRelationQuery = vi.fn();
 const mockEntityGet = vi.fn();
+const mockEntityGetBatch = vi.fn();
 const mockEntityCreate = vi.fn();
 const mockRelationCreate = vi.fn();
 
@@ -24,6 +25,7 @@ beforeEach(() => {
       },
       entity: {
         get: mockEntityGet,
+        getBatch: mockEntityGetBatch,
         create: mockEntityCreate,
       },
     },
@@ -35,7 +37,7 @@ describe('useEntityNotes', () => {
   const mockNote = {
     id: 'note-1',
     content: 'Test note content',
-    created_at: '2024-01-01T00:00:00Z',
+    createdAt: '2024-01-01T00:00:00Z',
   };
 
   describe('refreshNotes', () => {
@@ -52,24 +54,24 @@ describe('useEntityNotes', () => {
         ],
       });
 
-      // Mock entity get returning the note
-      mockEntityGet.mockResolvedValue({
+      // Mock entity getBatch returning the notes (new batch API)
+      mockEntityGetBatch.mockResolvedValue({
         success: true,
-        data: {
-          id: 'note-1',
-          type: 'Note',
-          data: {
-            content: 'Test note content',
+        data: [
+          {
+            id: 'note-1',
+            type: 'Note',
+            data: {
+              content: 'Test note content',
+            },
+            created_at: '2024-01-01T00:00:00Z',
           },
-          created_at: '2024-01-01T00:00:00Z',
-        },
+        ],
       });
 
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -86,14 +88,14 @@ describe('useEntityNotes', () => {
         from_entity_id: mockEntityId,
         relation_type: 'has_note',
       });
-      expect(mockEntityGet).toHaveBeenCalledWith({ id: 'note-1' });
+      expect(mockEntityGetBatch).toHaveBeenCalledWith({ ids: ['note-1'] });
 
       // Verify notes were loaded
       expect(result.current.notes).toHaveLength(1);
       expect(result.current.notes[0]).toEqual({
         id: 'note-1',
         content: 'Test note content',
-        created_at: '2024-01-01T00:00:00Z',
+        createdAt: '2024-01-01T00:00:00Z',
       });
     });
 
@@ -106,8 +108,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -116,7 +116,7 @@ describe('useEntityNotes', () => {
       });
 
       expect(result.current.notes).toEqual([]);
-      expect(mockEntityGet).not.toHaveBeenCalled();
+      expect(mockEntityGetBatch).not.toHaveBeenCalled();
     });
 
     it('should handle fetch errors gracefully', async () => {
@@ -125,8 +125,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -142,8 +140,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: undefined,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -160,8 +156,6 @@ describe('useEntityNotes', () => {
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -195,21 +189,21 @@ describe('useEntityNotes', () => {
         ],
       });
 
-      mockEntityGet.mockResolvedValue({
+      mockEntityGetBatch.mockResolvedValue({
         success: true,
-        data: {
-          id: 'note-1',
-          type: 'Note',
-          data: { content: 'Test note' },
-          created_at: '2024-01-01T00:00:00Z',
-        },
+        data: [
+          {
+            id: 'note-1',
+            type: 'Note',
+            data: { content: 'Test note' },
+            created_at: '2024-01-01T00:00:00Z',
+          },
+        ],
       });
 
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 
@@ -240,21 +234,21 @@ describe('useEntityNotes', () => {
         ],
       });
 
-      mockEntityGet.mockResolvedValue({
+      mockEntityGetBatch.mockResolvedValue({
         success: true,
-        data: {
-          id: 'note-1',
-          type: 'Note',
-          data: { content: 'Test note' },
-          created_at: '2024-01-01T00:00:00Z',
-        },
+        data: [
+          {
+            id: 'note-1',
+            type: 'Note',
+            data: { content: 'Test note' },
+            created_at: '2024-01-01T00:00:00Z',
+          },
+        ],
       });
 
       const { result } = renderHook(() =>
         useEntityNotes({
           entityId: mockEntityId,
-          entityType: 'Contact',
-          autoLoad: false,
         })
       );
 

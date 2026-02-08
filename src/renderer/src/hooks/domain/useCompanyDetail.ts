@@ -2,11 +2,34 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
 import { logger } from '../../utils/logger';
-import { Company, Contact, Note } from '../../types/entities';
+import { Company, Note } from '../../types/entities';
+
+/**
+ * Contact with employment data (camelCase for frontend)
+ */
+export interface ContactWithEmployment {
+  id: string;
+  firstName: string;
+  lastName: string;
+  displayName: string;
+  email?: string;
+  phone?: string;
+  position?: string;
+  employment: {
+    isCurrent: boolean;
+    title?: string;
+    startDate?: string;
+    endDate?: string;
+  };
+}
 
 interface UseCompanyDetailResult {
   company: Company | null;
-  contacts: Contact[];
+  contacts: ContactWithEmployment[];
+  currentContacts: ContactWithEmployment[];
+  formerContacts: ContactWithEmployment[];
+  totalCurrent: number;
+  totalFormer: number;
   notes: Note[];
   isLoading: boolean;
   isLoadingNotes: boolean;
@@ -23,7 +46,9 @@ export function useCompanyDetail(
 ): UseCompanyDetailResult {
   const { t } = useTranslation();
   const [company, setCompany] = useState<Company | null>(null);
-  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [contacts, setContacts] = useState<ContactWithEmployment[]>([]);
+  const [totalCurrent, setTotalCurrent] = useState(0);
+  const [totalFormer, setTotalFormer] = useState(0);
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
@@ -56,24 +81,30 @@ export function useCompanyDetail(
       const companyData = companyResult.data as Company;
       setCompany(companyData);
 
-      // Load contacts using relationship traversal (proper Knowledge Graph approach)
-      const relationResult = await window.kg.relation.traverse(companyId, {
-        depth: 1,
-        relation_type: 'works_at',
-        direction: 'incoming', // Contacts point to Company
+      // Load contacts with employment data using dedicated handler
+      const contactsResult = await window.kg.invoke('company:getContacts', {
+        companyId,
+        includeFormer: true,
       });
 
-      if (relationResult.success && relationResult.data) {
-        // The traverse result contains the related entities
-        const relatedContacts = relationResult.data as Contact[];
-        setContacts(relatedContacts);
+      if (contactsResult.success && contactsResult.data) {
+        const {
+          contacts: contactList,
+          totalCurrent: current,
+          totalFormer: former,
+        } = contactsResult.data;
+        setContacts(contactList || []);
+        setTotalCurrent(current || 0);
+        setTotalFormer(former || 0);
       } else {
         // Non-critical error - log but don't fail the whole page
         logger.warn('Failed to load contacts for company', {
           companyId,
-          error: relationResult.error,
+          error: contactsResult.error,
         });
         setContacts([]);
+        setTotalCurrent(0);
+        setTotalFormer(0);
       }
     } catch (err) {
       const errorObj = err instanceof Error ? err : new Error(String(err));
@@ -148,9 +179,17 @@ export function useCompanyDetail(
     toast.success(t('contacts.addContact'));
   }, [t]);
 
+  // Separate current and former contacts
+  const currentContacts = contacts.filter((c) => c.employment?.isCurrent);
+  const formerContacts = contacts.filter((c) => !c.employment?.isCurrent);
+
   return {
     company,
     contacts,
+    currentContacts,
+    formerContacts,
+    totalCurrent,
+    totalFormer,
     notes,
     isLoading,
     isLoadingNotes,

@@ -28,6 +28,16 @@ interface TableLayoutProps<TData> {
   goToPreviousPage: () => void;
   goToNextPage: () => void;
   goToLastPage: () => void;
+  /** Current search term for create-from-search feature */
+  searchTerm?: string;
+  /** Callback when user wants to create entity from search term */
+  onCreateFromSearch?: (searchTerm: string) => void;
+  /** Label for the create-from-search button */
+  createFromSearchLabel?: string;
+  /** Translated "No results match your search" message */
+  noResultsMessage?: string;
+  /** Translated "Clear search" button label */
+  clearSearchLabel?: string;
 }
 
 export const TableLayout = <TData,>({
@@ -52,6 +62,11 @@ export const TableLayout = <TData,>({
   goToPreviousPage,
   goToNextPage,
   goToLastPage,
+  searchTerm,
+  onCreateFromSearch,
+  createFromSearchLabel,
+  noResultsMessage,
+  clearSearchLabel,
 }: TableLayoutProps<TData>) => {
   const showPagination =
     pagination && (!virtualized || rows.length <= 50) && totalPages > 1;
@@ -82,6 +97,11 @@ export const TableLayout = <TData,>({
         hasSearchFilter={hasSearchFilter}
         emptyMessage={emptyMessage}
         onClearSearch={onClearSearch}
+        searchTerm={searchTerm}
+        onCreateFromSearch={onCreateFromSearch}
+        createFromSearchLabel={createFromSearchLabel}
+        noResultsMessage={noResultsMessage}
+        clearSearchLabel={clearSearchLabel}
       />
 
       {showPagination && (

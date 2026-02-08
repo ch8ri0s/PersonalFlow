@@ -3,3 +3,4 @@
  */
 
 export { EditableCell, type EditableCellProps } from './EditableCell';
+export { InlineEditField, type InlineEditFieldProps } from './InlineEditField';

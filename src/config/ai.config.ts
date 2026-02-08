@@ -78,6 +78,102 @@ export interface AIConfig {
     logResponses: boolean;
     shareErrorData: boolean;
   };
+
+  // Embedding queue settings
+  embeddingQueue: {
+    /**
+     * Maximum queue size before rejecting new requests
+     * @default 100
+     */
+    maxSize: number;
+    /**
+     * Number of embeddings to process in each batch
+     * @default 10
+     */
+    batchSize: number;
+    /**
+     * Estimated milliseconds per embedding (for progress calculation)
+     * @default 100
+     */
+    msPerEmbedding: number;
+    /**
+     * Delay between batches to prevent UI blocking (ms)
+     * @default 10
+     */
+    batchDelayMs: number;
+  };
+
+  // Provider health and fallback settings
+  providerHealth: {
+    /**
+     * Cache TTL for provider availability checks (ms)
+     * @default 30000 (30 seconds)
+     */
+    cacheTTLMs: number;
+    /**
+     * Interval for periodic provider availability retry (ms)
+     * @default 60000 (60 seconds)
+     */
+    retryIntervalMs: number;
+    /**
+     * Timeout for provider health check (ms)
+     * @default 5000 (5 seconds)
+     */
+    healthCheckTimeoutMs: number;
+  };
+
+  // Suggestion management settings
+  suggestions: {
+    /**
+     * Days before a pending suggestion is considered stale
+     * @default 7
+     */
+    staleDays: number;
+    /**
+     * Days before archiving stale suggestions
+     * @default 30
+     */
+    archiveDays: number;
+    /**
+     * Default reason for auto-archived suggestions
+     * @default 'auto_expired'
+     */
+    autoArchiveReason: string;
+    /**
+     * Maximum suggestions to process in archival batch
+     * @default 100
+     */
+    archiveBatchSize: number;
+    /**
+     * Refresh interval for suggestions inbox (ms)
+     * @default 60000 (1 minute)
+     */
+    refreshIntervalMs: number;
+    /**
+     * Default limit for suggestion queries
+     * @default 50
+     */
+    defaultQueryLimit: number;
+  };
+
+  // Confidence thresholds
+  confidence: {
+    /**
+     * Minimum confidence for high-confidence suggestions (0-1)
+     * @default 0.8
+     */
+    highThreshold: number;
+    /**
+     * Maximum confidence for low-confidence suggestions (0-1)
+     * @default 0.6
+     */
+    lowThreshold: number;
+    /**
+     * Minimum confidence for auto-approval consideration (0-1)
+     * @default 0.95
+     */
+    autoApprovalThreshold: number;
+  };
 }
 
 /**
@@ -138,6 +234,30 @@ const DEFAULT_CONFIG: AIConfig = {
     logPrompts: false,
     logResponses: false,
     shareErrorData: false,
+  },
+  embeddingQueue: {
+    maxSize: 100,
+    batchSize: 10,
+    msPerEmbedding: 100,
+    batchDelayMs: 10,
+  },
+  providerHealth: {
+    cacheTTLMs: 30000, // 30 seconds
+    retryIntervalMs: 60000, // 60 seconds
+    healthCheckTimeoutMs: 5000, // 5 seconds
+  },
+  suggestions: {
+    staleDays: 7,
+    archiveDays: 30,
+    autoArchiveReason: 'auto_expired',
+    archiveBatchSize: 100,
+    refreshIntervalMs: 60000, // 1 minute
+    defaultQueryLimit: 50,
+  },
+  confidence: {
+    highThreshold: 0.8,
+    lowThreshold: 0.6,
+    autoApprovalThreshold: 0.95,
   },
 };
 
@@ -358,4 +478,87 @@ export function loadConfigFromEnvironment(): Partial<AIConfig> {
 export function initializeAIConfig(): void {
   const envConfig = loadConfigFromEnvironment();
   aiConfig.updateConfig(envConfig);
+}
+
+/**
+ * Get centralized AI configuration values
+ * Use this to access magic numbers instead of hardcoding them
+ */
+export function getAIConfigDefaults() {
+  return {
+    // Embedding queue
+    EMBEDDING_QUEUE_MAX_SIZE: DEFAULT_CONFIG.embeddingQueue.maxSize,
+    EMBEDDING_BATCH_SIZE: DEFAULT_CONFIG.embeddingQueue.batchSize,
+    EMBEDDING_MS_PER_ITEM: DEFAULT_CONFIG.embeddingQueue.msPerEmbedding,
+    EMBEDDING_BATCH_DELAY_MS: DEFAULT_CONFIG.embeddingQueue.batchDelayMs,
+
+    // Provider health
+    PROVIDER_CACHE_TTL_MS: DEFAULT_CONFIG.providerHealth.cacheTTLMs,
+    PROVIDER_RETRY_INTERVAL_MS: DEFAULT_CONFIG.providerHealth.retryIntervalMs,
+    PROVIDER_HEALTH_CHECK_TIMEOUT_MS:
+      DEFAULT_CONFIG.providerHealth.healthCheckTimeoutMs,
+
+    // Suggestions
+    SUGGESTION_STALE_DAYS: DEFAULT_CONFIG.suggestions.staleDays,
+    SUGGESTION_ARCHIVE_DAYS: DEFAULT_CONFIG.suggestions.archiveDays,
+    SUGGESTION_AUTO_ARCHIVE_REASON:
+      DEFAULT_CONFIG.suggestions.autoArchiveReason,
+    SUGGESTION_ARCHIVE_BATCH_SIZE: DEFAULT_CONFIG.suggestions.archiveBatchSize,
+    SUGGESTION_REFRESH_INTERVAL_MS:
+      DEFAULT_CONFIG.suggestions.refreshIntervalMs,
+    SUGGESTION_DEFAULT_LIMIT: DEFAULT_CONFIG.suggestions.defaultQueryLimit,
+
+    // Confidence thresholds
+    CONFIDENCE_HIGH: DEFAULT_CONFIG.confidence.highThreshold,
+    CONFIDENCE_LOW: DEFAULT_CONFIG.confidence.lowThreshold,
+    CONFIDENCE_AUTO_APPROVAL: DEFAULT_CONFIG.confidence.autoApprovalThreshold,
+  };
+}
+
+/**
+ * Configuration documentation for developers
+ */
+export function getAIConfigDocumentation(): string {
+  const config = aiConfig.getConfig();
+  return `
+AI CONFIGURATION DOCUMENTATION
+==============================
+
+EMBEDDING QUEUE SETTINGS:
+-------------------------
+  maxSize: ${config.embeddingQueue.maxSize}           - Maximum queue size before rejecting
+  batchSize: ${config.embeddingQueue.batchSize}          - Items per processing batch
+  msPerEmbedding: ${config.embeddingQueue.msPerEmbedding}     - Estimated ms per embedding (for ETA)
+  batchDelayMs: ${config.embeddingQueue.batchDelayMs}        - Delay between batches (prevents UI block)
+
+PROVIDER HEALTH SETTINGS:
+-------------------------
+  cacheTTLMs: ${config.providerHealth.cacheTTLMs}       - Cache duration for availability checks
+  retryIntervalMs: ${config.providerHealth.retryIntervalMs}  - Interval for retry attempts
+  healthCheckTimeoutMs: ${config.providerHealth.healthCheckTimeoutMs} - Timeout for health checks
+
+SUGGESTION SETTINGS:
+--------------------
+  staleDays: ${config.suggestions.staleDays}            - Days before marking as stale
+  archiveDays: ${config.suggestions.archiveDays}          - Days before auto-archival
+  archiveBatchSize: ${config.suggestions.archiveBatchSize}   - Items per archival batch
+  refreshIntervalMs: ${config.suggestions.refreshIntervalMs} - Inbox refresh interval
+
+CONFIDENCE THRESHOLDS:
+----------------------
+  highThreshold: ${config.confidence.highThreshold}       - Minimum for "high confidence" (${config.confidence.highThreshold * 100}%)
+  lowThreshold: ${config.confidence.lowThreshold}        - Maximum for "low confidence" (${config.confidence.lowThreshold * 100}%)
+  autoApprovalThreshold: ${config.confidence.autoApprovalThreshold} - Minimum for auto-approval (${config.confidence.autoApprovalThreshold * 100}%)
+
+ENVIRONMENT VARIABLES:
+----------------------
+  AI_EMBEDDING_QUEUE_MAX_SIZE
+  AI_EMBEDDING_BATCH_SIZE
+  AI_PROVIDER_CACHE_TTL_MS
+  AI_PROVIDER_RETRY_INTERVAL_MS
+  AI_SUGGESTION_STALE_DAYS
+  AI_SUGGESTION_ARCHIVE_DAYS
+  AI_CONFIDENCE_HIGH_THRESHOLD
+  AI_CONFIDENCE_LOW_THRESHOLD
+`;
 }

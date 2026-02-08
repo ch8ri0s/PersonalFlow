@@ -91,6 +91,34 @@ export type {
 } from './contact';
 
 // ============================================================================
+// DUPLICATE DETECTION FACTORIES (Hook Testing)
+// ============================================================================
+
+export {
+  // Member factories
+  createDuplicateMember,
+  createRepresentativeMember,
+  // Group factories
+  createDuplicateGroup,
+  createMultipleDuplicateGroups,
+  // API response factories
+  createDuplicateApiResponse,
+  createFailedDuplicateResponse,
+  createEmptyDuplicateResponse,
+  // Merge response factories
+  createMergeResponse,
+  createFailedMergeResponse,
+  // Preset scenarios
+  DuplicateScenarios,
+} from './duplicateDetection';
+
+export type {
+  DuplicateMember,
+  DuplicateGroup,
+  DuplicateApiResponse,
+} from './duplicateDetection';
+
+// ============================================================================
 // OTHER ENTITY BUILDERS (Re-exported from builders/)
 // ============================================================================
 

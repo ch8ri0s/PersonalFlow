@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import ContactDetail from '../../../src/renderer/src/pages/ContactDetail';
+import { ContactDetail } from '../../../src/renderer/src/pages/ContactDetail';
 import type { Contact } from '../../../src/renderer/src/types/contacts';
 import type { Company } from '../../../src/renderer/src/types/entities';
 
@@ -76,12 +76,40 @@ vi.mock('react-i18next', () => ({
 }));
 
 // Hoisted mocks for hooks
-const { mockRefreshNotes, mockOpenAddNoteDialog, mockCloseAddNoteDialog } =
-  vi.hoisted(() => ({
+const {
+  mockRefreshNotes,
+  mockOpenAddNoteDialog,
+  mockCloseAddNoteDialog,
+  mockHandleDeleteConfirm,
+  mockUseContactDelete,
+} = vi.hoisted(() => {
+  // Create a stateful mock for useContactDelete
+  let deleteDialogOpen = false;
+
+  const useContactDeleteMock = vi.fn(() => ({
+    deleteDialogOpen,
+    handleDeleteDialogOpenChange: vi.fn((open: boolean) => {
+      deleteDialogOpen = open;
+    }),
+    handleDeleteConfirm: vi.fn(),
+    isDeleting: false,
+    isLoadingCascadeImpact: false,
+    cascadeImpact: null,
+  }));
+
+  // Add reset method for tests
+  (useContactDeleteMock as any).resetState = () => {
+    deleteDialogOpen = false;
+  };
+
+  return {
     mockRefreshNotes: vi.fn(),
     mockOpenAddNoteDialog: vi.fn(),
     mockCloseAddNoteDialog: vi.fn(),
-  }));
+    mockHandleDeleteConfirm: vi.fn(),
+    mockUseContactDelete: useContactDeleteMock,
+  };
+});
 
 // Mock hooks
 vi.mock('../../../src/renderer/src/hooks', () => ({
@@ -104,6 +132,26 @@ vi.mock('../../../src/renderer/src/hooks', () => ({
     closeAddNoteDialog: mockCloseAddNoteDialog,
     handleNoteAdded: vi.fn(),
     handleNoteDeleted: vi.fn(),
+  }),
+  useContactInlineEdit: () => ({
+    updateField: vi.fn().mockResolvedValue(undefined),
+    undo: vi.fn().mockResolvedValue(true),
+    canUndo: vi.fn().mockReturnValue(false),
+    getLastChange: vi.fn().mockReturnValue(null),
+    clearUndoStack: vi.fn(),
+  }),
+  useContactUndoKeyboard: vi.fn(),
+  useContactDelete: mockUseContactDelete,
+  useToast: () => ({
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    loading: vi.fn(),
+    promise: vi.fn(),
+    successWithUndo: vi.fn(),
+    dismiss: vi.fn(),
+    dismissAll: vi.fn(),
   }),
 }));
 
@@ -365,6 +413,15 @@ describe('ContactDetail Page', () => {
   beforeEach(() => {
     mockNavigate = vi.fn();
     vi.clearAllMocks();
+    // Reset delete hook mock to default state
+    mockUseContactDelete.mockReturnValue({
+      deleteDialogOpen: false,
+      handleDeleteDialogOpenChange: vi.fn(),
+      handleDeleteConfirm: vi.fn(),
+      isDeleting: false,
+      isLoadingCascadeImpact: false,
+      cascadeImpact: null,
+    });
 
     // Setup default window.kg mocks
     window.kg = {
@@ -623,9 +680,17 @@ describe('ContactDetail Page', () => {
       expect(mockOpenAddNoteDialog).toHaveBeenCalled();
     });
 
-    it('should delete contact when delete is confirmed', async () => {
-      const mockDelete = vi.fn().mockResolvedValue({ success: true });
-      window.kg.entity.delete = mockDelete;
+    it('should call handleDeleteDialogOpenChange when delete button is clicked', async () => {
+      // Track calls to handleDeleteDialogOpenChange
+      const mockHandleDeleteDialogOpenChange = vi.fn();
+      mockUseContactDelete.mockReturnValue({
+        deleteDialogOpen: false,
+        handleDeleteDialogOpenChange: mockHandleDeleteDialogOpenChange,
+        handleDeleteConfirm: vi.fn(),
+        isDeleting: false,
+        isLoadingCascadeImpact: false,
+        cascadeImpact: null,
+      });
 
       renderContactDetail();
 
@@ -636,20 +701,44 @@ describe('ContactDetail Page', () => {
       // Click delete button to open dialog
       await user.click(screen.getByTestId('contact-delete-button'));
 
-      // Find and click the confirm button in the dialog
+      // Verify the hook's handleDeleteDialogOpenChange was called with true
+      expect(mockHandleDeleteDialogOpenChange).toHaveBeenCalledWith(true);
+    });
+
+    it('should display delete dialog and call handleDeleteConfirm when confirmed', async () => {
+      // Track calls to handleDeleteConfirm - must return a proper result to avoid unhandled rejection
+      const mockHandleDeleteConfirm = vi.fn().mockResolvedValue({
+        success: true,
+        deletedAt: new Date().toISOString(),
+        cascadeCounts: { relations: 0, observations: 0 },
+      });
+      mockUseContactDelete.mockReturnValue({
+        deleteDialogOpen: true, // Dialog is open
+        handleDeleteDialogOpenChange: vi.fn(),
+        handleDeleteConfirm: mockHandleDeleteConfirm,
+        handleRestore: vi.fn().mockResolvedValue({ success: true }),
+        isDeleting: false,
+        isLoadingCascadeImpact: false,
+        cascadeImpact: null,
+        cascadeImpactError: false,
+        canUndo: false,
+        undoTimeRemaining: 0,
+      });
+
+      renderContactDetail();
+
+      // Wait for dialog to be shown (deleteDialogOpen is true)
       await waitFor(() => {
         expect(
           screen.getByTestId('contact-delete-confirm')
         ).toBeInTheDocument();
       });
 
+      // Click confirm button
       await user.click(screen.getByTestId('contact-delete-confirm'));
 
-      await waitFor(() => {
-        expect(mockDelete).toHaveBeenCalledWith({ id: 'contact-123' });
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
+      // Verify the hook's handleDeleteConfirm was called
+      expect(mockHandleDeleteConfirm).toHaveBeenCalled();
     });
   });
 

@@ -21,12 +21,10 @@ import type {
   ContactListResult,
   ContactListStats,
   CacheStats,
+  DeleteEntityResult,
 } from '../../types/kg';
 
-import {
-  EntityCRUDService,
-  type DuplicateCheckCreateResult,
-} from './crud/EntityCRUDService';
+import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import { EntityBatchService } from './batch/EntityBatchService';
 import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
@@ -49,7 +47,7 @@ export class EntityServiceFacade extends BaseService {
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
     db: DatabaseService,
-    private entityCRUD: EntityCRUDService,
+    private entityCRUD: EntityCRUDFacade,
     private entityBatch: EntityBatchService,
     private entityQuery: EntityQueryBuilder,
     private entityCache: EntityCacheService,
@@ -156,8 +154,24 @@ export class EntityServiceFacade extends BaseService {
   async deleteEntity(
     id: string,
     userId?: string
-  ): Promise<ServiceResult<boolean>> {
+  ): Promise<ServiceResult<DeleteEntityResult>> {
     return this.entityCRUD.delete(id, { userId });
+  }
+
+  async getCascadeImpact(
+    id: string
+  ): Promise<
+    ServiceResult<{ relationCount: number; observationCount: number }>
+  > {
+    return this.entityCRUD.getCascadeImpact(id);
+  }
+
+  async restoreEntity(
+    id: string,
+    deletedAt: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>> {
+    return this.entityCRUD.restore(id, deletedAt, { userId });
   }
 
   async entityExists(id: string): Promise<ServiceResult<boolean>> {

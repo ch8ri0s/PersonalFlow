@@ -11,14 +11,14 @@
  */
 export function validateEntityId(entityId: string): void {
   if (!entityId || typeof entityId !== 'string') {
-    throw new Error('Invalid entity ID provided');
+    throw new Error(`Invalid entity ID: ${entityId || '(empty)'}`);
   }
 
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuidRegex.test(entityId)) {
-    throw new Error('Invalid entity ID format');
+    throw new Error(`Invalid entity ID: ${entityId}`);
   }
 }
 

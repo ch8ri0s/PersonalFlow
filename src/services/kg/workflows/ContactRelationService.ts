@@ -591,13 +591,11 @@ export class ContactRelationService extends BaseService {
           companyId: companyData.company_id,
           companyName: companyResult.data.name,
         });
-        return this.createWorksAtRelation(
-          contact,
-          companyResult.data,
-          companyData.job_title,
-          companyData.start_date,
-          userId
-        );
+        return this.createWorksAtRelation(contact, companyResult.data, {
+          jobTitle: companyData.job_title,
+          startDate: companyData.start_date,
+          userId,
+        });
       }
       logger.warn('Company ID provided but company not found', {
         contactId: contact.id,
@@ -613,13 +611,11 @@ export class ContactRelationService extends BaseService {
         userId
       );
       if (company) {
-        return this.createWorksAtRelation(
-          contact,
-          company,
-          companyData.job_title,
-          companyData.start_date,
-          userId
-        );
+        return this.createWorksAtRelation(contact, company, {
+          jobTitle: companyData.job_title,
+          startDate: companyData.start_date,
+          userId,
+        });
       }
     }
 
@@ -697,14 +693,40 @@ export class ContactRelationService extends BaseService {
 
   /**
    * Create works_at relationship between contact and company
+   * Story 1.6: Sets is_current: true by default and updates previous company
+   * relationships to is_current: false with end_date
+   * Story 1.8: Added endDate and isCurrent parameters for non-current positions
+   *
+   * @param contact - Contact entity
+   * @param company - Company entity
+   * @param options - Optional parameters for employment details
    */
   async createWorksAtRelation(
     contact: Entity,
     company: Entity,
-    jobTitle?: string,
-    startDate?: string,
-    userId?: string
+    options: {
+      jobTitle?: string;
+      startDate?: string;
+      userId?: string;
+      endDate?: string;
+      isCurrent?: boolean;
+    } = {}
   ): Promise<Relation | null> {
+    const { jobTitle, startDate, userId, endDate, isCurrent } = options;
+    // Determine is_current value
+    // Story 1.8 AC #3: If endDate is set and isCurrent not explicitly true, set is_current = false
+    let isCurrentValue = isCurrent ?? true;
+    if (endDate && isCurrent !== true) {
+      isCurrentValue = false;
+    }
+
+    // Step 1: Find and update existing current employment relationships
+    // Only close previous employment if this is a current position
+    if (isCurrentValue) {
+      await this.closePreviousEmployment(contact.id, userId);
+    }
+
+    // Step 2: Create new relationship
     const result = await this.relationshipService.createRelation({
       from: contact.id,
       to: company.id,
@@ -712,6 +734,8 @@ export class ContactRelationService extends BaseService {
       properties: {
         title: jobTitle || '',
         start_date: startDate || new Date().toISOString(),
+        end_date: isCurrentValue ? undefined : endDate,
+        is_current: isCurrentValue,
       },
       userId,
     });
@@ -722,6 +746,9 @@ export class ContactRelationService extends BaseService {
         companyId: company.id,
         relationId: result.data.id,
         jobTitle: jobTitle || 'N/A',
+        is_current: isCurrentValue,
+        start_date: startDate,
+        end_date: isCurrentValue ? undefined : endDate,
       });
       return result.data;
     }
@@ -732,6 +759,152 @@ export class ContactRelationService extends BaseService {
       error: result.error,
     });
     return null;
+  }
+
+  /**
+   * Close previous employment relationships for a contact
+   * Sets is_current: false and end_date on all current works_at relations
+   * Story 1.6: Company transition logic (AC #3)
+   */
+  private async closePreviousEmployment(
+    contactId: string,
+    _userId?: string
+  ): Promise<void> {
+    const existingRelations = await this.relationshipService.queryRelations({
+      from_entity_id: contactId,
+      relation_type: 'works_at',
+    });
+
+    if (!existingRelations.data || existingRelations.data.length === 0) {
+      return;
+    }
+
+    const now = new Date().toISOString();
+
+    for (const rel of existingRelations.data) {
+      // Only update relations that are currently marked as current
+      if (rel.properties?.is_current === true) {
+        const updateResult = await this.relationshipService.updateRelation(
+          rel.id,
+          {
+            properties: {
+              ...rel.properties,
+              is_current: false,
+              end_date: now,
+            },
+          }
+        );
+
+        if (updateResult.success) {
+          logger.info('Closed previous employment relationship', {
+            relationId: rel.id,
+            contactId,
+            companyId: rel.to_entity_id,
+            end_date: now,
+          });
+        } else {
+          logger.error('Failed to close previous employment relationship', {
+            relationId: rel.id,
+            contactId,
+            error: updateResult.error,
+          });
+        }
+      }
+    }
+  }
+
+  /**
+   * Update an existing works_at relationship
+   * Story 1.8: Edit employment dates and job title (AC #2)
+   * AC #3: If endDate is set and isCurrent is not explicitly true, set is_current = false
+   */
+  async updateWorksAtRelation(
+    relationId: string,
+    updates: {
+      startDate?: string;
+      endDate?: string;
+      isCurrent?: boolean;
+      jobTitle?: string;
+    },
+    _userId?: string
+  ): Promise<{ success: boolean; data?: Relation; error?: string }> {
+    // Validate date range if both dates provided
+    if (updates.startDate && updates.endDate) {
+      const start = new Date(updates.startDate);
+      const end = new Date(updates.endDate);
+      if (end < start) {
+        return {
+          success: false,
+          error: 'End date must be after start date',
+        };
+      }
+    }
+
+    // AC #3: If endDate is set and isCurrent is not explicitly true, set is_current = false
+    let isCurrent = updates.isCurrent;
+    if (updates.endDate && updates.isCurrent !== true) {
+      isCurrent = false;
+    }
+    // If isCurrent is true, clear end_date
+    const endDate = isCurrent === true ? undefined : updates.endDate;
+
+    // Fetch the existing relation to merge properties
+    const existingResult =
+      await this.relationshipService.getRelation(relationId);
+    if (!existingResult.success || !existingResult.data) {
+      logger.error('Failed to fetch relation for update', {
+        relationId,
+        error: existingResult.error,
+      });
+      return {
+        success: false,
+        error: existingResult.error || 'Relation not found',
+      };
+    }
+
+    const existingProps = existingResult.data.properties || {};
+
+    // Build updated properties, preserving existing values where not provided
+    const updatedProperties = {
+      ...existingProps,
+      start_date:
+        updates.startDate !== undefined
+          ? updates.startDate
+          : existingProps.start_date,
+      end_date: endDate !== undefined ? endDate : existingProps.end_date,
+      is_current:
+        isCurrent !== undefined ? isCurrent : existingProps.is_current,
+      title:
+        updates.jobTitle !== undefined ? updates.jobTitle : existingProps.title,
+    };
+
+    // If is_current is true, ensure end_date is cleared
+    if (updatedProperties.is_current === true) {
+      updatedProperties.end_date = undefined;
+    }
+
+    const result = await this.relationshipService.updateRelation(relationId, {
+      properties: updatedProperties,
+    });
+
+    if (result.success) {
+      logger.info('Updated works_at relationship', {
+        relationId,
+        updates: {
+          start_date: updatedProperties.start_date,
+          end_date: updatedProperties.end_date,
+          is_current: updatedProperties.is_current,
+          title: updatedProperties.title,
+        },
+      });
+      return { success: true, data: result.data };
+    }
+
+    logger.error('Failed to update works_at relationship', {
+      relationId,
+      error: result.error,
+    });
+    return { success: false, error: result.error };
   }
 
   /**

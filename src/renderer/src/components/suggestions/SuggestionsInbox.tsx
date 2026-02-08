@@ -6,7 +6,6 @@
  */
 
 import * as React from 'react';
-import { useState, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/shadcn/card';
 import { Button } from '../../ui/shadcn/button';
 import { Badge } from '../../ui/shadcn/badge';
@@ -18,15 +17,14 @@ import {
   SelectValue,
 } from '../../ui/shadcn/select';
 import { SuggestionCard } from './SuggestionCard';
-import {
-  useSuggestions,
-  type SuggestionStatus,
-  type SuggestionType,
-  type SuggestionQueryOptions,
+import type {
+  SuggestionStatus,
+  SuggestionType,
 } from '../../hooks/ai/useSuggestions';
 import { BulkApproveConfirmDialog } from '../ai/BulkApproveConfirmDialog';
 import { ExtractionProgress } from '../ai/ExtractionProgress';
 import { cn } from '../../lib/utils';
+import { useSuggestionsInbox } from './useSuggestionsInbox';
 
 export interface SuggestionsInboxProps {
   className?: string;
@@ -264,130 +262,18 @@ const ErrorBanner = ({
 );
 
 export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
-  const [statusFilter, setStatusFilter] = useState<SuggestionStatus>('pending');
-  const [typeFilter, setTypeFilter] = useState<SuggestionType | 'all'>('all');
-  const [confidenceFilter, setConfidenceFilter] = useState<
-    'all' | 'high' | 'low'
-  >('all');
-  const [sortOrder, setSortOrder] = useState<'confidence' | 'created_at'>(
-    'confidence'
-  );
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
-  const [bulkAction, setBulkAction] = useState<'approve' | 'dismiss'>(
-    'approve'
-  );
-
-  const queryOptions = useMemo<SuggestionQueryOptions>(() => {
-    const options: SuggestionQueryOptions = {
-      status: statusFilter,
-      orderBy: sortOrder,
-      orderDirection: 'DESC',
-      limit: 50,
-    };
-    if (typeFilter !== 'all') options.type = typeFilter;
-    if (confidenceFilter === 'high') options.minConfidence = 0.8;
-    else if (confidenceFilter === 'low') options.maxConfidence = 0.6;
-    return options;
-  }, [statusFilter, typeFilter, confidenceFilter, sortOrder]);
-
-  const {
-    suggestions,
-    counts,
-    isLoading,
-    error,
-    fetchSuggestions,
-    approveSuggestion,
-    dismissSuggestion,
-    deferSuggestion,
-    bulkApprove,
-    bulkDismiss,
-    refresh,
-  } = useSuggestions({
-    initialQueryOptions: queryOptions,
-    autoRefresh: true,
-    refreshIntervalMs: 60000,
-  });
-
-  React.useEffect(() => {
-    fetchSuggestions(queryOptions);
-  }, [queryOptions, fetchSuggestions]);
-
-  const toggleSelection = useCallback((id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  }, []);
-  const selectAll = useCallback(
-    () => setSelectedIds(new Set(suggestions.map((s) => s.id))),
-    [suggestions]
-  );
-  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
-
-  const handleAction = useCallback(
-    async (action: (id: string) => Promise<unknown>, id: string) => {
-      setIsProcessing(true);
-      await action(id);
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-      setIsProcessing(false);
-    },
-    []
-  );
-
-  const handleApprove = useCallback(
-    (id: string) => handleAction(approveSuggestion, id),
-    [handleAction, approveSuggestion]
-  );
-  const handleDismiss = useCallback(
-    (id: string) => handleAction(dismissSuggestion, id),
-    [handleAction, dismissSuggestion]
-  );
-  const handleDefer = useCallback(
-    (id: string) => handleAction(deferSuggestion, id),
-    [handleAction, deferSuggestion]
-  );
-
-  const handleBulkApproveClick = useCallback(() => {
-    if (selectedIds.size > 0) {
-      setBulkAction('approve');
-      setBulkConfirmOpen(true);
-    }
-  }, [selectedIds.size]);
-  const handleBulkDismissClick = useCallback(() => {
-    if (selectedIds.size > 0) {
-      setBulkAction('dismiss');
-      setBulkConfirmOpen(true);
-    }
-  }, [selectedIds.size]);
-
-  const executeBulkOperation = useCallback(async () => {
-    if (selectedIds.size === 0) return;
-    setIsProcessing(true);
-    await (bulkAction === 'approve' ? bulkApprove : bulkDismiss)(
-      Array.from(selectedIds)
-    );
-    setSelectedIds(new Set());
-    setIsProcessing(false);
-    setBulkConfirmOpen(false);
-  }, [selectedIds, bulkAction, bulkApprove, bulkDismiss]);
+  const inbox = useSuggestionsInbox();
 
   return (
     <div className={cn('flex flex-col h-full', className)}>
       <ExtractionProgress className="mb-4" />
       <BulkApproveConfirmDialog
-        open={bulkConfirmOpen}
-        onOpenChange={setBulkConfirmOpen}
-        itemCount={selectedIds.size}
-        action={bulkAction}
-        onConfirm={executeBulkOperation}
-        isProcessing={isProcessing}
+        open={inbox.bulkConfirmOpen}
+        onOpenChange={inbox.setBulkConfirmOpen}
+        itemCount={inbox.selectedIds.size}
+        action={inbox.bulkAction}
+        onConfirm={inbox.executeBulkOperation}
+        isProcessing={inbox.isProcessing}
       />
 
       <Card className="mb-4">
@@ -395,65 +281,71 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               Suggestions Inbox
-              {counts && counts.pending > 0 && (
-                <Badge variant="secondary">{counts.pending} pending</Badge>
+              {inbox.counts && inbox.counts.pending > 0 && (
+                <Badge variant="secondary">
+                  {inbox.counts.pending} pending
+                </Badge>
               )}
             </CardTitle>
             <Button
               variant="outline"
               size="sm"
-              onClick={refresh}
-              disabled={isLoading}
+              onClick={inbox.refresh}
+              disabled={inbox.isLoading}
             >
-              <RefreshIcon isLoading={isLoading} />
+              <RefreshIcon isLoading={inbox.isLoading} />
               Refresh
             </Button>
           </div>
         </CardHeader>
         <CardContent>
           <FilterBar
-            statusFilter={statusFilter}
-            setStatusFilter={setStatusFilter}
-            typeFilter={typeFilter}
-            setTypeFilter={setTypeFilter}
-            confidenceFilter={confidenceFilter}
-            setConfidenceFilter={setConfidenceFilter}
-            sortOrder={sortOrder}
-            setSortOrder={setSortOrder}
+            statusFilter={inbox.statusFilter}
+            setStatusFilter={inbox.setStatusFilter}
+            typeFilter={inbox.typeFilter}
+            setTypeFilter={inbox.setTypeFilter}
+            confidenceFilter={inbox.confidenceFilter}
+            setConfidenceFilter={inbox.setConfidenceFilter}
+            sortOrder={inbox.sortOrder}
+            setSortOrder={inbox.setSortOrder}
           />
-          {statusFilter === 'pending' && suggestions.length > 0 && (
+          {inbox.statusFilter === 'pending' && inbox.suggestions.length > 0 && (
             <BulkActionsBar
-              selectedCount={selectedIds.size}
-              totalCount={suggestions.length}
-              isProcessing={isProcessing}
-              onSelectAll={selectAll}
-              onClearSelection={clearSelection}
-              onBulkApprove={handleBulkApproveClick}
-              onBulkDismiss={handleBulkDismissClick}
+              selectedCount={inbox.selectedIds.size}
+              totalCount={inbox.suggestions.length}
+              isProcessing={inbox.isProcessing}
+              onSelectAll={inbox.selectAll}
+              onClearSelection={inbox.clearSelection}
+              onBulkApprove={inbox.handleBulkApproveClick}
+              onBulkDismiss={inbox.handleBulkDismissClick}
             />
           )}
         </CardContent>
       </Card>
 
-      {error && <ErrorBanner error={error} onRetry={refresh} />}
-      {isLoading && suggestions.length === 0 && <LoadingSpinner />}
-      {!isLoading && suggestions.length === 0 && (
-        <EmptyState status={statusFilter} />
+      {inbox.error && (
+        <ErrorBanner error={inbox.error} onRetry={inbox.refresh} />
       )}
-      {suggestions.length > 0 && (
+      {inbox.isLoading && inbox.suggestions.length === 0 && <LoadingSpinner />}
+      {!inbox.isLoading && inbox.suggestions.length === 0 && (
+        <EmptyState status={inbox.statusFilter} />
+      )}
+      {inbox.suggestions.length > 0 && (
         <div className="grid gap-4 overflow-auto flex-1">
-          {suggestions.map((suggestion) => (
+          {inbox.suggestions.map((suggestion) => (
             <SuggestionCard
               key={suggestion.id}
               suggestion={suggestion}
-              onApprove={handleApprove}
-              onDismiss={handleDismiss}
-              onDefer={handleDefer}
-              isSelected={selectedIds.has(suggestion.id)}
+              onApprove={inbox.handleApprove}
+              onDismiss={inbox.handleDismiss}
+              onDefer={inbox.handleDefer}
+              isSelected={inbox.selectedIds.has(suggestion.id)}
               onSelect={
-                statusFilter === 'pending' ? toggleSelection : undefined
+                inbox.statusFilter === 'pending'
+                  ? inbox.toggleSelection
+                  : undefined
               }
-              isProcessing={isProcessing}
+              isProcessing={inbox.isProcessing}
             />
           ))}
         </div>

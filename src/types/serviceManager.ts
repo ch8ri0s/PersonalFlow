@@ -9,6 +9,9 @@ export interface Services {
   db: DatabaseService | null;
   opikService: OpikService | null; // Observability/monitoring integration
 
+  // AI PROCESS MANAGEMENT
+  aiProcessManager: any | null; // AIProcessManager - isolated AI worker process
+
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null; // EntityService - handles all entity CRUD
   kgRelationshipService: any | null; // RelationshipService - handles all relationships

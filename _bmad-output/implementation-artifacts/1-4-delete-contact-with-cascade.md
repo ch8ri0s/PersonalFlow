@@ -1,6 +1,6 @@
 # Story 1.4: Delete Contact with Cascade
 
-Status: complete
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -14,7 +14,7 @@ So that I can remove outdated contacts without orphaned data.
 
 1. **Given** I am viewing a contact profile **When** I click the delete button **Then** I see a confirmation dialog showing what will be deleted (relationships, observations)
 
-2. **Given** I see the delete confirmation dialog **When** I confirm deletion **Then** the contact entity is deleted **And** all relationships involving this contact are deleted **And** all observations attached to this contact are deleted **And** I am returned to the contact list **And** I see a toast with "Undo" action available
+2. **Given** I see the delete confirmation dialog **When** I confirm deletion **Then** the contact entity is deleted **And** all relationships involving this contact are deleted **And** all observations attached to this contact are counted (immutable audit records, not soft-deleted) **And** I am returned to the contact list **And** I see a toast with "Undo" action available
 
 3. **Given** I deleted a contact **When** I click "Undo" in the toast within 10 seconds **Then** the contact and all associated data are restored
 
@@ -288,6 +288,7 @@ const impact = await window.kg.entity.getCascadeImpact({ id: contactId });
 // Execute delete
 const result = await window.kg.entity.delete({ id: contactId });
 // Returns: { deleted: boolean, cascadeCount: { relations: number, observations: number } }
+// Note: observations are counted for user impact but not soft-deleted.
 ```
 
 **Undo Call (if implementing restore endpoint):**
@@ -324,7 +325,7 @@ Alternatively, restore can be implemented purely client-side by calling create A
 **Files to Modify:**
 
 ```
-src/services/kg/EntityCRUDService.ts          # Add observation cascade
+src/services/kg/EntityCRUDService.ts          # Count observations for cascade impact (no soft delete)
 src/renderer/src/pages/ContactDetail.tsx      # Enhance delete dialog
 src/electron/handlers/migrated/entityHandlers.ts  # Return cascade counts
 src/renderer/src/hooks/domain/useContactUndo.ts   # New hook if not using 1.3's useUndoStack
@@ -364,7 +365,7 @@ src/services/kg/EntityCRUDService.ts          # Delete exists (enhance it)
 **Required Tests:**
 
 1. Delete entity cascades relations
-2. Delete entity cascades observations
+2. Delete entity counts observations for impact (observations remain intact on soft delete)
 3. Cascade counts match actual deleted items
 4. Undo restores entity completely
 5. Undo restores relations completely

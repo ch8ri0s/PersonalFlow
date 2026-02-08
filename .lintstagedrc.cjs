@@ -24,7 +24,7 @@ module.exports = {
   // Database migrations - validate structure
   'src/database/migrations/*.ts': async (files) => {
     const filePaths = files.join(' ');
-    return `node scripts/validate-migration.js ${filePaths}`;
+    return `node scripts/validate-migration.cjs ${filePaths}`;
   },
 
   // i18n locale files - validate structure

@@ -241,7 +241,7 @@ describe('SuggestionsInbox', () => {
       });
     });
 
-    it('should call bulkApprove when Approve Selected clicked', async () => {
+    it('should open confirmation dialog when Approve Selected clicked', async () => {
       render(<SuggestionsInbox />);
 
       // Select all
@@ -251,8 +251,42 @@ describe('SuggestionsInbox', () => {
         expect(screen.getByText('Approve Selected')).toBeInTheDocument();
       });
 
-      // Click approve
+      // Click approve - should open confirmation dialog
       fireEvent.click(screen.getByText('Approve Selected'));
+
+      // Verify confirmation dialog appears (title format: "Approve 3 Suggestions?")
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Approve \d+ Suggestions?\?/i)
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should call bulkApprove after confirming in dialog', async () => {
+      render(<SuggestionsInbox />);
+
+      // Select all
+      fireEvent.click(screen.getByText('Select All'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Approve Selected')).toBeInTheDocument();
+      });
+
+      // Click approve to open dialog
+      fireEvent.click(screen.getByText('Approve Selected'));
+
+      // Wait for dialog (title format: "Approve 3 Suggestions?")
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Approve \d+ Suggestions?\?/i)
+        ).toBeInTheDocument();
+      });
+
+      // Click the confirm button in the dialog (text: "Yes, approve all")
+      const confirmButton = screen.getByRole('button', {
+        name: /Yes, approve all/i,
+      });
+      fireEvent.click(confirmButton);
 
       await waitFor(() => {
         expect(mockBulkApprove).toHaveBeenCalledWith([
@@ -263,7 +297,7 @@ describe('SuggestionsInbox', () => {
       });
     });
 
-    it('should call bulkDismiss when Dismiss Selected clicked', async () => {
+    it('should open confirmation dialog when Dismiss Selected clicked', async () => {
       render(<SuggestionsInbox />);
 
       // Select all
@@ -273,8 +307,42 @@ describe('SuggestionsInbox', () => {
         expect(screen.getByText('Dismiss Selected')).toBeInTheDocument();
       });
 
-      // Click dismiss
+      // Click dismiss - should open confirmation dialog
       fireEvent.click(screen.getByText('Dismiss Selected'));
+
+      // Verify confirmation dialog appears (title format: "Dismiss 3 Suggestions?")
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Dismiss \d+ Suggestions?\?/i)
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should call bulkDismiss after confirming in dialog', async () => {
+      render(<SuggestionsInbox />);
+
+      // Select all
+      fireEvent.click(screen.getByText('Select All'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Dismiss Selected')).toBeInTheDocument();
+      });
+
+      // Click dismiss to open dialog
+      fireEvent.click(screen.getByText('Dismiss Selected'));
+
+      // Wait for dialog (title format: "Dismiss 3 Suggestions?")
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Dismiss \d+ Suggestions?\?/i)
+        ).toBeInTheDocument();
+      });
+
+      // Click the confirm button in the dialog (text: "Yes, dismiss all")
+      const confirmButton = screen.getByRole('button', {
+        name: /Yes, dismiss all/i,
+      });
+      fireEvent.click(confirmButton);
 
       await waitFor(() => {
         expect(mockBulkDismiss).toHaveBeenCalledWith([

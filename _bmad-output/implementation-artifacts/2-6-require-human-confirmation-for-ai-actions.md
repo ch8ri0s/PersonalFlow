@@ -1,6 +1,6 @@
 # Story 2.6: Require Human Confirmation for AI Actions
 
-Status: ready-for-dev
+Status: done
 
 ## Story
 
@@ -20,53 +20,53 @@ So that I maintain control over what enters my Knowledge Graph.
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Create Suggestions Inbox data model (AC: #1, #4)
-  - [ ] 1.1: Design `ai_suggestions` table schema (id, type, payload, status, created_at)
-  - [ ] 1.2: Create database migration for ai_suggestions table
-  - [ ] 1.3: Define SuggestionStatus enum ('pending', 'approved', 'dismissed', 'deferred')
-  - [ ] 1.4: Create AISuggestionRepository for data access
+- [x] Task 1: Create Suggestions Inbox data model (AC: #1, #4)
+  - [x] 1.1: Design `ai_suggestions` table schema (id, type, payload, status, created_at)
+  - [x] 1.2: Create database migration for ai_suggestions table
+  - [x] 1.3: Define SuggestionStatus enum ('pending', 'approved', 'dismissed', 'deferred')
+  - [x] 1.4: Create AISuggestionRepository for data access
 
-- [ ] Task 2: Implement suggestion staging instead of direct KG insert (AC: #1)
-  - [ ] 2.1: Modify EntityExtractionService to stage results to ai_suggestions
-  - [ ] 2.2: Ensure no direct entity creation from AI extraction
-  - [ ] 2.3: Add source_context field to track extraction origin
-  - [ ] 2.4: Link suggestions to parent import operation if applicable
+- [x] Task 2: Implement suggestion staging instead of direct KG insert (AC: #1)
+  - [x] 2.1: Modify EntityExtractionService to stage results to ai_suggestions
+  - [x] 2.2: Ensure no direct entity creation from AI extraction
+  - [x] 2.3: Add source_context field to track extraction origin
+  - [x] 2.4: Link suggestions to parent operation operation if applicable
 
-- [ ] Task 3: Implement approval flow with KG insert (AC: #2)
-  - [ ] 3.1: Create `suggestion:approve` IPC handler
-  - [ ] 3.2: On approval, create entity from suggestion payload
-  - [ ] 3.3: Update suggestion status to 'approved'
-  - [ ] 3.4: Create audit log entry with action details
+- [x] Task 3: Implement approval flow with KG insert (AC: #2)
+  - [x] 3.1: Create `suggestion:approve` IPC handler
+  - [x] 3.2: On approval, create entity from suggestion payload
+  - [x] 3.3: Update suggestion status to 'approved'
+  - [x] 3.4: Create audit log entry with action details
 
-- [ ] Task 4: Implement dismissal flow (AC: #3)
-  - [ ] 4.1: Create `suggestion:dismiss` IPC handler
-  - [ ] 4.2: Update suggestion status to 'dismissed'
-  - [ ] 4.3: Retain suggestion record for audit (soft delete)
-  - [ ] 4.4: Create audit log entry for dismissal
+- [x] Task 4: Implement dismissal flow (AC: #3)
+  - [x] 4.1: Create `suggestion:dismiss` IPC handler
+  - [x] 4.2: Update suggestion status to 'dismissed'
+  - [x] 4.3: Retain suggestion record for audit (soft delete)
+  - [x] 4.4: Create audit log entry for dismissal
 
-- [ ] Task 5: Implement deferral/pending state (AC: #4)
-  - [ ] 5.1: Keep suggestion in 'pending' status by default
-  - [ ] 5.2: Add `suggestion:defer` IPC handler for explicit defer
-  - [ ] 5.3: Support bulk operations (approve all, dismiss all)
-  - [ ] 5.4: Add filtering/sorting in Suggestions Inbox UI
+- [x] Task 5: Implement deferral/pending state (AC: #4)
+  - [x] 5.1: Keep suggestion in 'pending' status by default
+  - [x] 5.2: Add `suggestion:defer` IPC handler for explicit defer
+  - [x] 5.3: Support bulk operations (approve all, dismiss all)
+  - [x] 5.4: Add filtering/sorting in Suggestions Inbox UI
 
-- [ ] Task 6: Create Suggestions Inbox UI (AC: #1, #2, #3, #4)
-  - [ ] 6.1: Create SuggestionsInbox page/panel component
-  - [ ] 6.2: Display suggestions with type, preview, confidence
-  - [ ] 6.3: Add Approve/Dismiss/Defer action buttons
-  - [ ] 6.4: Add navigation to Suggestions Inbox from sidebar
+- [x] Task 6: Create Suggestions Inbox UI (AC: #1, #2, #3, #4)
+  - [x] 6.1: Create SuggestionsInbox page/panel component
+  - [x] 6.2: Display suggestions with type, preview, confidence
+  - [x] 6.3: Add Approve/Dismiss/Defer action buttons
+  - [x] 6.4: Add navigation to Suggestions Inbox from sidebar
 
-- [ ] Task 7: Implement audit logging (AC: #2, #3)
-  - [ ] 7.1: Create audit log entries for all suggestion actions
-  - [ ] 7.2: Include timestamp, user_id, action_type, suggestion_id
-  - [ ] 7.3: Store original suggestion payload in audit record
-  - [ ] 7.4: Ensure audit entries are immutable (append-only)
+- [x] Task 7: Implement audit logging (AC: #2, #3)
+  - [x] 7.1: Create audit log entries for all suggestion actions
+  - [x] 7.2: Include timestamp, user_id, action_type, suggestion_id
+  - [x] 7.3: Store original suggestion payload in audit record
+  - [x] 7.4: Ensure audit entries are immutable (append-only)
 
-- [ ] Task 8: Test coverage
-  - [ ] 8.1: Unit tests for AISuggestionRepository CRUD
-  - [ ] 8.2: Unit tests for approval flow entity creation
-  - [ ] 8.3: Integration tests for full suggestion lifecycle
-  - [ ] 8.4: Component tests for SuggestionsInbox UI
+- [x] Task 8: Test coverage
+  - [x] 8.1: Unit tests for AISuggestionRepository CRUD
+  - [x] 8.2: Unit tests for approval flow entity creation
+  - [x] 8.3: Integration tests for full suggestion lifecycle
+  - [x] 8.4: Component tests for SuggestionsInbox UI
 
 ## Dev Notes
 

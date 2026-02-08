@@ -76,6 +76,20 @@ export interface SearchResult<T = Entity> {
 - **Epic 2 Integration**: Semantic search depends on embeddings computed by Epic 2's IntelligenceService
 - If embeddings not available, gracefully degrade to text search
 
+### Epic 2 Infrastructure Available
+
+From Epic 2 retrospective (2026-02-08):
+
+| Component          | Location                                                 | Purpose                            |
+| ------------------ | -------------------------------------------------------- | ---------------------------------- |
+| EmbeddingService   | `src/services/kg/intelligence/EmbeddingService.ts`       | Embedding generation with queue    |
+| EmbeddingQueue     | `src/services/kg/intelligence/EmbeddingQueue.ts`         | Batch processing, deferred results |
+| text-builder.ts    | `src/services/kg/intelligence/embedding/text-builder.ts` | Entity → text for embeddings       |
+| useEmbeddingStatus | `src/renderer/src/hooks/ai/useEmbeddingStatus.ts`        | Queue monitoring hook              |
+| ConfidenceBadge    | `src/renderer/src/components/ai/ConfidenceBadge.tsx`     | Confidence/relevance display       |
+
+**Key Pattern from Epic 2**: Use ConfidenceBadge or similar for relevance indicators - already has accessibility (ARIA labels, not color-only).
+
 ### Existing Services to Leverage
 
 - `src/services/kg/SearchServiceFacade.ts` - semanticSearch method

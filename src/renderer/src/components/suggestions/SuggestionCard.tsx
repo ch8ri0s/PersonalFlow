@@ -1,0 +1,317 @@
+/**
+ * SuggestionCard Component
+ *
+ * Displays a single AI suggestion with confidence indicator and action buttons.
+ */
+
+import * as React from 'react';
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from '../../ui/shadcn/card';
+import { Button } from '../../ui/shadcn/button';
+import { Badge } from '../../ui/shadcn/badge';
+import { ConfidenceBadge } from '../ai/ConfidenceBadge';
+import { cn } from '../../lib/utils';
+import type { Suggestion, SuggestionType } from '../../hooks/ai/useSuggestions';
+
+/**
+ * Icon components for each suggestion type
+ */
+const typeIcons: Record<SuggestionType, React.ReactNode> = {
+  contact: (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+      />
+    </svg>
+  ),
+  company: (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
+      />
+    </svg>
+  ),
+  email: (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+      />
+    </svg>
+  ),
+  phone: (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
+      />
+    </svg>
+  ),
+  relationship: (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
+      />
+    </svg>
+  ),
+};
+
+/**
+ * Type labels for display
+ */
+const typeLabels: Record<SuggestionType, string> = {
+  contact: 'Contact',
+  company: 'Company',
+  email: 'Email',
+  phone: 'Phone',
+  relationship: 'Relationship',
+};
+
+export interface SuggestionCardProps {
+  suggestion: Suggestion;
+  onApprove: (id: string) => void;
+  onDismiss: (id: string) => void;
+  onDefer: (id: string) => void;
+  isSelected?: boolean;
+  onSelect?: (id: string) => void;
+  isProcessing?: boolean;
+  className?: string;
+}
+
+const getContactDisplayName = (payload: Record<string, unknown>): string => {
+  const firstName = payload.first_name || payload.firstName || '';
+  const lastName = payload.last_name || payload.lastName || '';
+  return `${firstName} ${lastName}`.trim() || 'Unknown Contact';
+};
+
+const getCompanyDisplayName = (payload: Record<string, unknown>): string =>
+  (payload.company_name as string) ||
+  (payload.companyName as string) ||
+  (payload.name as string) ||
+  'Unknown Company';
+
+/**
+ * Get display name from suggestion payload
+ */
+const getDisplayName = (suggestion: Suggestion): string => {
+  const { payload, suggestionType } = suggestion;
+
+  const handlers: Record<string, () => string> = {
+    contact: () => getContactDisplayName(payload),
+    company: () => getCompanyDisplayName(payload),
+    email: () => (payload.address as string) || 'Unknown Email',
+    phone: () => (payload.number as string) || 'Unknown Phone',
+    relationship: () => 'New Relationship',
+  };
+
+  return handlers[suggestionType]?.() ?? 'Unknown';
+};
+
+/**
+ * Get secondary info from suggestion payload
+ */
+function getSecondaryInfo(suggestion: Suggestion): string | null {
+  const { payload, suggestionType } = suggestion;
+
+  switch (suggestionType) {
+    case 'contact':
+      return (
+        (payload.job_title as string) ||
+        (payload.jobTitle as string) ||
+        (payload.title as string) ||
+        (payload.company as string) ||
+        null
+      );
+
+    case 'company':
+      return (
+        (payload.industry as string) || (payload.website as string) || null
+      );
+
+    case 'email':
+      return (payload.type as string) || 'email';
+
+    case 'phone':
+      return (payload.type as string) || 'phone';
+
+    default:
+      return null;
+  }
+}
+
+export const SuggestionCard = ({
+  suggestion,
+  onApprove,
+  onDismiss,
+  onDefer,
+  isSelected = false,
+  onSelect,
+  isProcessing = false,
+  className,
+}: SuggestionCardProps) => {
+  const displayName = getDisplayName(suggestion);
+  const secondaryInfo = getSecondaryInfo(suggestion);
+  const icon = typeIcons[suggestion.suggestionType];
+  const typeLabel = typeLabels[suggestion.suggestionType];
+
+  return (
+    <Card
+      className={cn(
+        'transition-all',
+        isSelected && 'ring-2 ring-primary',
+        suggestion.confidence < 0.6 &&
+          'border-yellow-200 dark:border-yellow-800',
+        className
+      )}
+    >
+      <CardHeader className="pb-2">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-2">
+            {onSelect && (
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={() => onSelect(suggestion.id)}
+                className="h-4 w-4 rounded border-gray-300"
+                aria-label={`Select ${displayName}`}
+              />
+            )}
+            <div className="flex items-center gap-2 text-muted-foreground">
+              {icon}
+              <Badge variant="outline" className="text-xs">
+                {typeLabel}
+              </Badge>
+            </div>
+          </div>
+          <ConfidenceBadge confidence={suggestion.confidence} size="sm" />
+        </div>
+      </CardHeader>
+
+      <CardContent className="pb-2">
+        <h3 className="font-medium text-lg">{displayName}</h3>
+        {secondaryInfo && (
+          <p className="text-sm text-muted-foreground">{secondaryInfo}</p>
+        )}
+        {suggestion.sourceContext && (
+          <p className="text-xs text-muted-foreground mt-1">
+            Source: {suggestion.sourceContext}
+          </p>
+        )}
+      </CardContent>
+
+      <CardFooter className="pt-2 gap-2">
+        <Button
+          variant="default"
+          size="sm"
+          onClick={() => onApprove(suggestion.id)}
+          disabled={isProcessing}
+          className="flex-1"
+        >
+          <svg
+            className="h-4 w-4 mr-1"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M5 13l4 4L19 7"
+            />
+          </svg>
+          Approve
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onDismiss(suggestion.id)}
+          disabled={isProcessing}
+          className="flex-1"
+        >
+          <svg
+            className="h-4 w-4 mr-1"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Dismiss
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onDefer(suggestion.id)}
+          disabled={isProcessing}
+        >
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+};

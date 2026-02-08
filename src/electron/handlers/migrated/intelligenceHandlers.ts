@@ -99,5 +99,234 @@ export function registerIntelligenceHandlers(
     },
   });
 
+  // ===== EXTRACTION QUEUE STATUS =====
+  factory.register({
+    channel: 'kg:intelligence:extraction:status',
+    schema: schemas.intelligence.extractionQueueStatus,
+    rateLimit: { maxRequests: 100, windowMs: 60000 }, // Status checks are cheap
+    handler: async () => {
+      logger.debug('Intelligence: Getting extraction queue status');
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.getExtractionQueueStatus();
+    },
+  });
+
+  // ===== EXTRACTION QUEUE ENQUEUE =====
+  factory.register({
+    channel: 'kg:intelligence:extraction:enqueue',
+    schema: schemas.intelligence.extractionEnqueue,
+    rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
+    handler: async (params) => {
+      logger.debug('Intelligence: Enqueueing extraction request', {
+        textLength: params.text.length,
+        priority: params.priority,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.enqueueExtraction(
+        {
+          text: params.text,
+          entity_types: params.entity_types,
+          context: params.context,
+        },
+        params.priority
+      );
+    },
+  });
+
+  // ===== EXTRACTION QUEUE CANCEL =====
+  factory.register({
+    channel: 'kg:intelligence:extraction:cancel',
+    schema: schemas.intelligence.extractionCancel,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Intelligence: Cancelling extraction request', {
+        requestId: params.request_id,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.cancelExtraction(
+        params.request_id
+      );
+    },
+  });
+
+  // ===== EXTRACTION QUEUE GET RESULT =====
+  factory.register({
+    channel: 'kg:intelligence:extraction:result',
+    schema: schemas.intelligence.extractionResult,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Intelligence: Getting extraction result', {
+        requestId: params.request_id,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.getExtractionResult(
+        params.request_id
+      );
+    },
+  });
+
+  // ===== EMBEDDING QUEUE STATUS =====
+  factory.register({
+    channel: 'kg:intelligence:embedding:status',
+    schema: schemas.intelligence.embeddingQueueStatus,
+    rateLimit: { maxRequests: 100, windowMs: 60000 }, // Status checks are cheap
+    handler: async () => {
+      logger.debug('Intelligence: Getting embedding queue status');
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return services.kgIntelligenceService.getEmbeddingQueueStatus();
+    },
+  });
+
+  // ===== EMBEDDING QUEUE ENQUEUE =====
+  factory.register({
+    channel: 'kg:intelligence:embedding:enqueue',
+    schema: schemas.intelligence.embeddingEnqueue,
+    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    handler: async (params) => {
+      logger.debug('Intelligence: Enqueueing embedding request', {
+        entityId: params.entity_id,
+        priority: params.priority,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      // Get entity first
+      const entityResult = await services.kgEntityService?.getEntity(
+        params.entity_id
+      );
+      if (!entityResult?.success || !entityResult.data) {
+        throw new Error(`Entity not found: ${params.entity_id}`);
+      }
+
+      return await services.kgIntelligenceService.queueEntityEmbedding(
+        entityResult.data,
+        params.priority
+      );
+    },
+  });
+
+  // ===== EMBEDDING QUEUE CANCEL =====
+  factory.register({
+    channel: 'kg:intelligence:embedding:cancel',
+    schema: schemas.intelligence.embeddingCancel,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Intelligence: Cancelling embedding request', {
+        requestId: params.request_id,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return services.kgIntelligenceService.cancelEmbeddingRequest(
+        params.request_id
+      );
+    },
+  });
+
+  // ===== EMBEDDING QUEUE GET RESULT =====
+  factory.register({
+    channel: 'kg:intelligence:embedding:result',
+    schema: schemas.intelligence.embeddingResult,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Intelligence: Getting embedding result', {
+        requestId: params.request_id,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.getEmbeddingResult(
+        params.request_id
+      );
+    },
+  });
+
+  // ===== AI PROVIDER STATUS =====
+  factory.register({
+    channel: 'kg:intelligence:ai:status',
+    schema: schemas.intelligence.aiStatus,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // Status checks are cheap
+    handler: async () => {
+      logger.debug('Intelligence: Getting AI provider status');
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.getAIStatus();
+    },
+  });
+
+  // ===== EMBEDDING COVERAGE STATISTICS =====
+  factory.register({
+    channel: 'kg:intelligence:embedding:coverage',
+    schema: schemas.intelligence.embeddingCoverage,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Intelligence: Getting embedding coverage', {
+        entityTypes: params?.entity_types,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.getEmbeddingCoverage(
+        params?.entity_types
+      );
+    },
+  });
+
+  // ===== EMBEDDING BACKFILL =====
+  factory.register({
+    channel: 'kg:intelligence:embedding:backfill',
+    schema: schemas.intelligence.embeddingBackfill,
+    rateLimit: { maxRequests: 5, windowMs: 60000 }, // Limited to prevent abuse
+    handler: async (params) => {
+      logger.info('Intelligence: Starting embedding backfill', {
+        entityTypes: params?.entity_types,
+        batchSize: params?.batch_size,
+        maxTotal: params?.max_total,
+      });
+
+      if (!services.kgIntelligenceService) {
+        throw new Error('Intelligence service not available');
+      }
+
+      return await services.kgIntelligenceService.backfillEmbeddings({
+        entityTypes: params?.entity_types,
+        batchSize: params?.batch_size,
+        maxTotal: params?.max_total,
+        priority: params?.priority,
+      });
+    },
+  });
+
   logger.info('✅ Core intelligence handlers registered with factory pattern');
 }

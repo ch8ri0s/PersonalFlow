@@ -136,5 +136,48 @@ export function registerContactNotesHandlers(
     },
   });
 
+  // ===== UPDATE NOTE =====
+  factory.register({
+    channel: 'entity:updateNote',
+    schema: schemas.workflow.updateNote,
+    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    handler: async (params: any) => {
+      logger.debug('Updating note', { noteId: params.noteId });
+
+      if (!services.kgEntityService) {
+        return { success: false, error: 'Entity service not available' };
+      }
+
+      // Verify note exists and is type Note
+      const existing = await services.kgEntityService.getEntity(params.noteId);
+      if (
+        !existing.success ||
+        !existing.data ||
+        existing.data.type !== 'Note'
+      ) {
+        return { success: false, error: 'Note not found' };
+      }
+
+      // Note entity has properties: { content, title, created_by }
+      const updateData: Record<string, any> = {
+        ...existing.data.properties,
+      };
+      if (params.content !== undefined) updateData.content = params.content;
+      if (params.title !== undefined) updateData.title = params.title;
+
+      const result = await services.kgEntityService.updateEntity({
+        id: params.noteId,
+        data: updateData,
+        userId: params.userId,
+      });
+
+      if (!result.success) {
+        return { success: false, error: 'Failed to update note' };
+      }
+
+      return { success: true, data: result.data };
+    },
+  });
+
   logger.info('✅ Contact notes handlers registered');
 }

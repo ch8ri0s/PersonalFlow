@@ -29,6 +29,9 @@ export type {
   CascadeImpact,
 } from './useContactDelete';
 
+export { useContactBulkOperations } from './useContactBulkOperations';
+export type { UseContactBulkOperationsReturn } from './useContactBulkOperations';
+
 // Company Domain
 export { useCompanyOperations } from './useCompanyOperations';
 export type { UseCompanyOperationsReturn } from './useCompanyOperations';

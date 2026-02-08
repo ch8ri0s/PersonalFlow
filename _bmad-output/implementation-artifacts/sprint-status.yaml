@@ -58,18 +58,18 @@ development_status:
   epic-1-retrospective: done
 
   # Epic 2: Local AI Infrastructure (6 stories)
-  epic-2: in-progress
+  epic-2: done
   2-1-initialize-ai-utilityprocess: done
   2-2-entity-extraction-from-text: done
   2-3-compute-entity-similarity-embeddings: done
   2-4-ai-provider-fallback-chain: done
-  2-5-display-ai-confidence-indicators: in-progress
-  2-6-require-human-confirmation-for-ai-actions: ready-for-dev
-  epic-2-retrospective: optional
+  2-5-display-ai-confidence-indicators: done
+  2-6-require-human-confirmation-for-ai-actions: done
+  epic-2-retrospective: done
 
   # Epic 3: Search & Discovery (9 stories)
   epic-3: in-progress
-  3-1-text-search-for-contacts: ready-for-dev
+  3-1-text-search-for-contacts: in-progress
   3-2-semantic-search-across-knowledge-graph: ready-for-dev
   3-3-cmd-k-command-palette: ready-for-dev
   3-4-view-last-interaction-date: ready-for-dev

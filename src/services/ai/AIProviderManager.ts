@@ -1,6 +1,8 @@
 /**
  * AI Provider Manager
  * Manages multiple AI providers (Transformers.js, Ollama) with automatic fallback
+ *
+ * Configuration values are centralized in src/config/ai.config.ts
  */
 
 import type { DatabaseService } from '../../types/services';
@@ -13,6 +15,8 @@ import type {
   DuplicationAnalysis,
   ProviderStatus,
   AIProviderManagerConfig,
+  AIStatus,
+  ProviderCacheEntry,
 } from './types';
 import {
   selectActiveProviderName,
@@ -20,12 +24,32 @@ import {
   initializeProviders,
   cleanupProviders,
 } from './helpers/AIProviderHelpers';
+import { getAIConfigDefaults } from '../../config/ai.config';
+
+/**
+ * Features that depend on AI being available
+ */
+const AI_DEPENDENT_FEATURES = [
+  'semantic-search',
+  'entity-extraction',
+  'duplicate-detection',
+  'embedding-generation',
+];
 
 export class AIProviderManager {
   private providers: Map<string, AIProvider> = new Map();
   private activeProviderName: string = 'transformers';
   private isInitialized = false;
   private config: AIProviderManagerConfig;
+
+  // Provider availability caching - values from centralized config
+  private providerCache: Map<string, ProviderCacheEntry> = new Map();
+  private readonly aiConfigDefaults = getAIConfigDefaults();
+  private readonly CACHE_TTL = this.aiConfigDefaults.PROVIDER_CACHE_TTL_MS;
+  private readonly RETRY_INTERVAL =
+    this.aiConfigDefaults.PROVIDER_RETRY_INTERVAL_MS;
+  private retryIntervalId: NodeJS.Timeout | null = null;
+  private lastCheckedAt: Date | null = null;
 
   constructor(
     private db: DatabaseService,
@@ -57,6 +81,9 @@ export class AIProviderManager {
     // Select active provider based on availability and configuration
     await this.selectActiveProvider();
 
+    // Start periodic retry for provider availability
+    this.startPeriodicRetry();
+
     this.isInitialized = true;
   }
 
@@ -78,13 +105,53 @@ export class AIProviderManager {
   }
 
   /**
-   * Check if a specific provider is available
+   * Check if a specific provider is available (with caching)
    */
   async isProviderAvailable(providerName: string): Promise<boolean> {
     const provider = this.providers.get(providerName);
     if (!provider) return false;
 
-    return await provider.isAvailable();
+    // Check cache first
+    const cached = this.providerCache.get(providerName);
+    if (cached && Date.now() - cached.checkedAt < this.CACHE_TTL) {
+      return cached.available;
+    }
+
+    // Check actual availability
+    const available = await this.checkProviderHealth(providerName);
+    this.providerCache.set(providerName, {
+      available,
+      checkedAt: Date.now(),
+    });
+    this.lastCheckedAt = new Date();
+
+    return available;
+  }
+
+  /**
+   * Check provider health directly (bypasses cache)
+   */
+  private async checkProviderHealth(providerName: string): Promise<boolean> {
+    const provider = this.providers.get(providerName);
+    if (!provider) return false;
+
+    try {
+      return await provider.isAvailable();
+    } catch {
+      // Provider check failed - mark as unavailable
+      return false;
+    }
+  }
+
+  /**
+   * Invalidate provider cache (force re-check)
+   */
+  invalidateCache(providerName?: string): void {
+    if (providerName) {
+      this.providerCache.delete(providerName);
+    } else {
+      this.providerCache.clear();
+    }
   }
 
   /**
@@ -219,9 +286,78 @@ export class AIProviderManager {
   }
 
   /**
+   * Get overall AI status for frontend
+   */
+  async getAIStatus(): Promise<AIStatus> {
+    const providerDetails = await this.getProviderStatus();
+    const activeProvider = this.providers.get(this.activeProviderName);
+    const isAvailable = activeProvider
+      ? await this.isProviderAvailable(this.activeProviderName)
+      : false;
+
+    return {
+      available: isAvailable,
+      provider: isAvailable ? this.activeProviderName : null,
+      degradedFeatures: isAvailable ? [] : AI_DEPENDENT_FEATURES,
+      lastCheckedAt: this.lastCheckedAt?.toISOString() || null,
+      providerDetails,
+    };
+  }
+
+  /**
+   * Start periodic provider availability retry
+   */
+  startPeriodicRetry(): void {
+    if (this.retryIntervalId) return;
+
+    this.retryIntervalId = setInterval(async () => {
+      // Re-check all providers
+      for (const providerName of this.providers.keys()) {
+        const wasAvailable = this.providerCache.get(providerName)?.available;
+        const isNowAvailable = await this.checkProviderHealth(providerName);
+
+        if (!wasAvailable && isNowAvailable) {
+          // Provider recovered - this is intentionally debug-level
+          // eslint-disable-next-line no-console
+          console.debug(
+            `[AIProviderManager] Provider '${providerName}' recovered`
+          );
+        }
+
+        this.providerCache.set(providerName, {
+          available: isNowAvailable,
+          checkedAt: Date.now(),
+        });
+      }
+
+      this.lastCheckedAt = new Date();
+
+      // Re-select active provider if current is unavailable
+      const currentAvailable = await this.isProviderAvailable(
+        this.activeProviderName
+      );
+      if (!currentAvailable && this.config.preferredProvider === 'auto') {
+        await this.selectActiveProvider();
+      }
+    }, this.RETRY_INTERVAL);
+  }
+
+  /**
+   * Stop periodic provider availability retry
+   */
+  stopPeriodicRetry(): void {
+    if (this.retryIntervalId) {
+      clearInterval(this.retryIntervalId);
+      this.retryIntervalId = null;
+    }
+  }
+
+  /**
    * Clean up all providers
    */
   async cleanup(): Promise<void> {
+    this.stopPeriodicRetry();
+    this.providerCache.clear();
     await cleanupProviders(this.providers);
     this.providers.clear();
     this.isInitialized = false;

@@ -1,6 +1,6 @@
 # Story 1.2: View Contact Profile
 
-Status: review
+Status: complete
 
 ## Story
 

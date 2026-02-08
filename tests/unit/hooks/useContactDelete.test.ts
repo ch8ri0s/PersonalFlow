@@ -1,18 +1,5 @@
-import { renderHook, act, waitFor } from '@testing-library/react';
-import { describe, it, expect, beforeEach, afterEach, vi, Mock } from 'vitest';
-
-// Mock react-router-dom
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate,
-}));
-
-// Mock react-i18next
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-  }),
-}));
+import { renderHook, act } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Mock logger
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
@@ -22,18 +9,6 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
     warn: vi.fn(),
     debug: vi.fn(),
   },
-}));
-
-// Mock toast
-const mockToast = {
-  success: vi.fn().mockReturnValue('toast-success-id'),
-  successWithUndo: vi.fn().mockReturnValue('toast-undo-id'),
-  error: vi.fn().mockReturnValue('toast-error-id'),
-  dismiss: vi.fn(),
-};
-
-vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
-  useToast: () => mockToast,
 }));
 
 // Mock window.kg
@@ -49,7 +24,11 @@ const mockKg = {
   kg: mockKg,
 };
 
-import { useContactDelete } from '../../../src/renderer/src/hooks/domain/useContactDelete';
+import {
+  useContactDelete,
+  UNDO_WINDOW_MS,
+  DELETE_ERROR_KEYS,
+} from '../../../src/renderer/src/hooks/domain/useContactDelete';
 
 describe('useContactDelete', () => {
   beforeEach(() => {
@@ -73,6 +52,8 @@ describe('useContactDelete', () => {
       expect(result.current.isLoadingCascadeImpact).toBe(false);
       expect(result.current.cascadeImpact).toBeNull();
       expect(result.current.cascadeImpactError).toBe(false);
+      expect(result.current.canUndo).toBe(false);
+      expect(result.current.undoTimeRemaining).toBe(0);
     });
   });
 
@@ -238,19 +219,24 @@ describe('useContactDelete', () => {
   });
 
   describe('handleDeleteConfirm', () => {
-    it('should not delete if contactId is undefined', async () => {
+    it('should return error if contactId is undefined', async () => {
       const { result } = renderHook(() =>
         useContactDelete({ contactId: undefined, contactName: 'John Doe' })
       );
 
+      let deleteResult: any;
       await act(async () => {
-        await result.current.handleDeleteConfirm();
+        deleteResult = await result.current.handleDeleteConfirm();
       });
 
+      expect(deleteResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.NO_CONTACT_ID,
+      });
       expect(mockKg.entity.delete).not.toHaveBeenCalled();
     });
 
-    it('should delete contact and show success toast with undo', async () => {
+    it('should delete contact and return success result', async () => {
       mockKg.entity.delete.mockResolvedValue({
         success: true,
         data: {
@@ -263,20 +249,22 @@ describe('useContactDelete', () => {
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
       );
 
+      let deleteResult: any;
       await act(async () => {
-        await result.current.handleDeleteConfirm();
+        deleteResult = await result.current.handleDeleteConfirm();
       });
 
       expect(mockKg.entity.delete).toHaveBeenCalledWith({ id: 'test-id' });
-      expect(mockToast.successWithUndo).toHaveBeenCalledWith(
-        'contacts.contactDeleted',
-        expect.any(Function),
-        { duration: 10000, undoLabel: 'common.undo' }
-      );
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
+      expect(deleteResult).toEqual({
+        success: true,
+        deletedAt: '2024-01-01T00:00:00Z',
+        cascadeCounts: { relations: 5, observations: 10 },
+      });
+      expect(result.current.canUndo).toBe(true);
+      expect(result.current.undoTimeRemaining).toBe(UNDO_WINDOW_MS);
     });
 
-    it('should show error toast on delete failure', async () => {
+    it('should return error on delete failure', async () => {
       mockKg.entity.delete.mockResolvedValue({
         success: false,
         error: 'Delete failed',
@@ -286,31 +274,74 @@ describe('useContactDelete', () => {
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
       );
 
+      let deleteResult: any;
       await act(async () => {
-        await result.current.handleDeleteConfirm();
+        deleteResult = await result.current.handleDeleteConfirm();
       });
 
-      expect(mockToast.error).toHaveBeenCalledWith('Delete failed');
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(deleteResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.DELETE_FAILED,
+        errorMessage: 'Delete failed',
+      });
+      expect(result.current.canUndo).toBe(false);
     });
 
-    it('should handle delete exception', async () => {
+    it('should return error on delete exception', async () => {
       mockKg.entity.delete.mockRejectedValue(new Error('Network error'));
 
       const { result } = renderHook(() =>
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
       );
 
+      let deleteResult: any;
       await act(async () => {
-        await result.current.handleDeleteConfirm();
+        deleteResult = await result.current.handleDeleteConfirm();
       });
 
-      expect(mockToast.error).toHaveBeenCalledWith('common.error');
+      expect(deleteResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.UNKNOWN,
+        errorMessage: 'Network error',
+      });
     });
   });
 
-  describe('undo functionality', () => {
-    it('should restore contact when undo is called within window', async () => {
+  describe('handleRestore', () => {
+    it('should return error if contactId is undefined', async () => {
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: undefined, contactName: 'John Doe' })
+      );
+
+      let restoreResult: any;
+      await act(async () => {
+        restoreResult = await result.current.handleRestore();
+      });
+
+      expect(restoreResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.NO_CONTACT_ID,
+      });
+    });
+
+    it('should return error if undo window expired (no delete state)', async () => {
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      // Try to restore without having deleted first
+      let restoreResult: any;
+      await act(async () => {
+        restoreResult = await result.current.handleRestore();
+      });
+
+      expect(restoreResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.UNDO_EXPIRED,
+      });
+    });
+
+    it('should restore contact when called within undo window', async () => {
       mockKg.entity.delete.mockResolvedValue({
         success: true,
         data: {
@@ -324,58 +355,28 @@ describe('useContactDelete', () => {
         useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
       );
 
+      // First delete
       await act(async () => {
         await result.current.handleDeleteConfirm();
       });
 
-      // Get the undo callback that was passed to successWithUndo
-      const undoCallback = mockToast.successWithUndo.mock.calls[0][1];
+      expect(result.current.canUndo).toBe(true);
 
+      // Then restore
+      let restoreResult: any;
       await act(async () => {
-        await undoCallback();
+        restoreResult = await result.current.handleRestore();
       });
 
       expect(mockKg.entity.restore).toHaveBeenCalledWith({
         id: 'test-id',
         deletedAt: '2024-01-01T00:00:00Z',
       });
-      expect(mockToast.dismiss).toHaveBeenCalledWith('toast-undo-id');
-      expect(mockToast.success).toHaveBeenCalledWith(
-        'contacts.contactRestored'
-      );
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/test-id');
+      expect(restoreResult).toEqual({ success: true });
+      expect(result.current.canUndo).toBe(false);
     });
 
-    it('should dismiss only the specific undo toast, not all toasts', async () => {
-      mockKg.entity.delete.mockResolvedValue({
-        success: true,
-        data: {
-          deletedAt: '2024-01-01T00:00:00Z',
-          cascadeCounts: { relations: 0, observations: 0 },
-        },
-      });
-      mockKg.entity.restore.mockResolvedValue({ success: true });
-
-      const { result } = renderHook(() =>
-        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
-      );
-
-      await act(async () => {
-        await result.current.handleDeleteConfirm();
-      });
-
-      const undoCallback = mockToast.successWithUndo.mock.calls[0][1];
-
-      await act(async () => {
-        await undoCallback();
-      });
-
-      // Verify dismiss was called with the specific toast ID, not without arguments
-      expect(mockToast.dismiss).toHaveBeenCalledWith('toast-undo-id');
-      expect(mockToast.dismiss).not.toHaveBeenCalledWith();
-    });
-
-    it('should show error if undo is called after window expires', async () => {
+    it('should return error if undo is called after window expires', async () => {
       mockKg.entity.delete.mockResolvedValue({
         success: true,
         data: {
@@ -393,19 +394,23 @@ describe('useContactDelete', () => {
       });
 
       // Advance time past the undo window (10 seconds)
-      vi.advanceTimersByTime(11000);
-
-      const undoCallback = mockToast.successWithUndo.mock.calls[0][1];
-
       await act(async () => {
-        await undoCallback();
+        vi.advanceTimersByTime(11000);
+      });
+
+      let restoreResult: any;
+      await act(async () => {
+        restoreResult = await result.current.handleRestore();
       });
 
       expect(mockKg.entity.restore).not.toHaveBeenCalled();
-      expect(mockToast.error).toHaveBeenCalledWith('contacts.undoFailed');
+      expect(restoreResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.UNDO_EXPIRED,
+      });
     });
 
-    it('should show error if restore fails', async () => {
+    it('should return error if restore fails', async () => {
       mockKg.entity.delete.mockResolvedValue({
         success: true,
         data: {
@@ -423,16 +428,18 @@ describe('useContactDelete', () => {
         await result.current.handleDeleteConfirm();
       });
 
-      const undoCallback = mockToast.successWithUndo.mock.calls[0][1];
-
+      let restoreResult: any;
       await act(async () => {
-        await undoCallback();
+        restoreResult = await result.current.handleRestore();
       });
 
-      expect(mockToast.error).toHaveBeenCalledWith('contacts.undoFailed');
+      expect(restoreResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.RESTORE_FAILED,
+      });
     });
 
-    it('should show error if restore throws exception', async () => {
+    it('should return error if restore throws exception', async () => {
       mockKg.entity.delete.mockResolvedValue({
         success: true,
         data: {
@@ -450,13 +457,16 @@ describe('useContactDelete', () => {
         await result.current.handleDeleteConfirm();
       });
 
-      const undoCallback = mockToast.successWithUndo.mock.calls[0][1];
-
+      let restoreResult: any;
       await act(async () => {
-        await undoCallback();
+        restoreResult = await result.current.handleRestore();
       });
 
-      expect(mockToast.error).toHaveBeenCalledWith('contacts.undoFailed');
+      expect(restoreResult).toEqual({
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.UNKNOWN,
+        errorMessage: 'Network error',
+      });
     });
   });
 
@@ -503,6 +513,150 @@ describe('useContactDelete', () => {
       });
 
       expect(result.current.isDeleting).toBe(false);
+    });
+  });
+
+  describe('canUndo and undoTimeRemaining', () => {
+    it('should set canUndo to true after successful delete', async () => {
+      mockKg.entity.delete.mockResolvedValue({
+        success: true,
+        data: {
+          deletedAt: '2024-01-01T00:00:00Z',
+          cascadeCounts: { relations: 0, observations: 0 },
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      expect(result.current.canUndo).toBe(false);
+
+      await act(async () => {
+        await result.current.handleDeleteConfirm();
+      });
+
+      expect(result.current.canUndo).toBe(true);
+      expect(result.current.undoTimeRemaining).toBe(UNDO_WINDOW_MS);
+    });
+
+    it('should reset canUndo to false after undo window expires (via timeout)', async () => {
+      mockKg.entity.delete.mockResolvedValue({
+        success: true,
+        data: {
+          deletedAt: '2024-01-01T00:00:00Z',
+          cascadeCounts: { relations: 0, observations: 0 },
+        },
+      });
+
+      // Note: Without enableCountdown, the timeout still clears undo state
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      await act(async () => {
+        await result.current.handleDeleteConfirm();
+      });
+
+      expect(result.current.canUndo).toBe(true);
+
+      // Advance time past the undo window - timeout will clear state
+      await act(async () => {
+        vi.advanceTimersByTime(11000);
+      });
+
+      expect(result.current.canUndo).toBe(false);
+      expect(result.current.undoTimeRemaining).toBe(0);
+    });
+
+    it('should reset canUndo to false after successful restore', async () => {
+      mockKg.entity.delete.mockResolvedValue({
+        success: true,
+        data: {
+          deletedAt: '2024-01-01T00:00:00Z',
+          cascadeCounts: { relations: 0, observations: 0 },
+        },
+      });
+      mockKg.entity.restore.mockResolvedValue({ success: true });
+
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      await act(async () => {
+        await result.current.handleDeleteConfirm();
+      });
+
+      expect(result.current.canUndo).toBe(true);
+
+      await act(async () => {
+        await result.current.handleRestore();
+      });
+
+      expect(result.current.canUndo).toBe(false);
+    });
+
+    it('should not run countdown interval when enableCountdown is false (default)', async () => {
+      mockKg.entity.delete.mockResolvedValue({
+        success: true,
+        data: {
+          deletedAt: '2024-01-01T00:00:00Z',
+          cascadeCounts: { relations: 0, observations: 0 },
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useContactDelete({ contactId: 'test-id', contactName: 'John Doe' })
+      );
+
+      await act(async () => {
+        await result.current.handleDeleteConfirm();
+      });
+
+      // Initial value should be set
+      expect(result.current.undoTimeRemaining).toBe(UNDO_WINDOW_MS);
+
+      // Advance time by 5 seconds - without countdown enabled, value should NOT update
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+
+      // Still should be UNDO_WINDOW_MS since countdown is disabled
+      expect(result.current.undoTimeRemaining).toBe(UNDO_WINDOW_MS);
+      expect(result.current.canUndo).toBe(true);
+    });
+
+    it('should update undoTimeRemaining when enableCountdown is true', async () => {
+      mockKg.entity.delete.mockResolvedValue({
+        success: true,
+        data: {
+          deletedAt: '2024-01-01T00:00:00Z',
+          cascadeCounts: { relations: 0, observations: 0 },
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useContactDelete({
+          contactId: 'test-id',
+          contactName: 'John Doe',
+          enableCountdown: true,
+        })
+      );
+
+      await act(async () => {
+        await result.current.handleDeleteConfirm();
+      });
+
+      expect(result.current.undoTimeRemaining).toBe(UNDO_WINDOW_MS);
+
+      // Advance time by 5 seconds
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+
+      // Value should have decreased
+      expect(result.current.undoTimeRemaining).toBeLessThan(UNDO_WINDOW_MS);
+      expect(result.current.undoTimeRemaining).toBeGreaterThan(0);
     });
   });
 });

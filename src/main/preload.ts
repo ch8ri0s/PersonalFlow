@@ -256,6 +256,31 @@ const intelligenceAPI = {
     ipcRenderer.invoke('kg:intelligence:extractEntities', { text, options }),
   generateEmbedding: (text: string) =>
     ipcRenderer.invoke('kg:intelligence:generateEmbedding', { text }),
+
+  // Extraction queue operations
+  extractionQueueStatus: () =>
+    ipcRenderer.invoke('kg:intelligence:extraction:status'),
+  extractionEnqueue: (params: {
+    text: string;
+    entity_types?: string[];
+    context?: string;
+    priority?: number;
+  }) => ipcRenderer.invoke('kg:intelligence:extraction:enqueue', params),
+  extractionCancel: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:extraction:cancel', params),
+  extractionResult: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:extraction:result', params),
+
+  // Embedding queue operations
+  embeddingQueueStatus: () =>
+    ipcRenderer.invoke('kg:intelligence:embedding:status'),
+  embeddingEnqueue: (params: { entity_id: string; priority?: number }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:enqueue', params),
+  embeddingCancel: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:cancel', params),
+  embeddingResult: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:result', params),
+  getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
 };
 
 const settingsAPI = {
@@ -435,6 +460,20 @@ const contactDetailAPI = {
     endDate?: string;
     isCurrent?: boolean;
   }) => ipcRenderer.invoke('contact:updateEmployment', params),
+  // Story 1.13: Bulk operations on contacts
+  bulkDelete: (params: { contactIds: string[] }) =>
+    ipcRenderer.invoke('contact:bulkDelete', params),
+  bulkUpdateTags: (params: {
+    contactIds: string[];
+    tags: string[];
+    operation: 'add' | 'remove' | 'set';
+  }) => ipcRenderer.invoke('contact:bulkUpdateTags', params),
+  bulkExport: (params: {
+    contactIds: string[];
+    format?: 'csv' | 'json' | 'vcard';
+  }) => ipcRenderer.invoke('contact:bulkExport', params),
+  bulkRestore: (params: { snapshots: Array<{ id: string; data: any }> }) =>
+    ipcRenderer.invoke('contact:bulkRestore', params),
 };
 
 // Version check API

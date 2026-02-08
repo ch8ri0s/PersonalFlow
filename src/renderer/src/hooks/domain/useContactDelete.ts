@@ -3,12 +3,12 @@
  *
  * Handles contact deletion with cascade impact display and undo functionality.
  * Story 1.4: Delete Contact with Cascade
+ *
+ * Design: This hook returns status/result information and lets the component
+ * decide UX actions (navigation, toasts) for better separation of concerns.
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import { useToast } from '../app/useToast';
 import { logger } from '../../utils/logger';
 
 export interface CascadeImpact {
@@ -16,9 +16,66 @@ export interface CascadeImpact {
   observationCount: number;
 }
 
+export interface CascadeCounts {
+  relations: number;
+  observations: number;
+}
+
+/** Result of a successful delete operation */
+export interface DeleteResult {
+  success: true;
+  deletedAt: string;
+  cascadeCounts: CascadeCounts;
+}
+
+/**
+ * Error keys for localization.
+ * Components should translate these keys using i18n.
+ */
+export const DELETE_ERROR_KEYS = {
+  NO_CONTACT_ID: 'contacts.errors.noContactId',
+  DELETE_FAILED: 'contacts.errors.deleteFailed',
+  UNDO_EXPIRED: 'contacts.errors.undoExpired',
+  RESTORE_FAILED: 'contacts.errors.restoreFailed',
+  UNKNOWN: 'contacts.errors.unknown',
+} as const;
+
+export type DeleteErrorKey =
+  (typeof DELETE_ERROR_KEYS)[keyof typeof DELETE_ERROR_KEYS];
+
+/** Result of a failed delete operation */
+export interface DeleteError {
+  success: false;
+  /** Error key for i18n translation (e.g., 'contacts.errors.noContactId') */
+  errorKey: DeleteErrorKey;
+  /** Raw error message for logging/debugging */
+  errorMessage?: string;
+}
+
+/** Result of a successful restore operation */
+export interface RestoreResult {
+  success: true;
+}
+
+/** Result of a failed restore operation */
+export interface RestoreError {
+  success: false;
+  /** Error key for i18n translation (e.g., 'contacts.errors.undoExpired') */
+  errorKey: DeleteErrorKey;
+  /** Raw error message for logging/debugging */
+  errorMessage?: string;
+}
+
 export interface UseContactDeleteOptions {
   contactId: string | undefined;
   contactName: string;
+  /**
+   * Enable countdown updates for undoTimeRemaining.
+   * When false (default), undoTimeRemaining is only set to UNDO_WINDOW_MS initially
+   * and 0 when expired, avoiding unnecessary re-renders every 100ms.
+   * Enable this only if your UI needs to display a live countdown.
+   */
+  enableCountdown?: boolean;
 }
 
 export interface UseContactDeleteReturn {
@@ -26,8 +83,10 @@ export interface UseContactDeleteReturn {
   deleteDialogOpen: boolean;
   /** Handle delete dialog open/close state change */
   handleDeleteDialogOpenChange: (open: boolean) => void;
-  /** Confirm and execute the delete */
-  handleDeleteConfirm: () => Promise<void>;
+  /** Confirm and execute the delete - returns result for component to handle UX */
+  handleDeleteConfirm: () => Promise<DeleteResult | DeleteError>;
+  /** Attempt to restore a deleted contact - returns result for component to handle UX */
+  handleRestore: () => Promise<RestoreResult | RestoreError>;
   /** Whether the delete operation is in progress */
   isDeleting: boolean;
   /** Whether cascade impact is loading */
@@ -36,18 +95,19 @@ export interface UseContactDeleteReturn {
   cascadeImpact: CascadeImpact | null;
   /** Whether cascade impact fetch failed */
   cascadeImpactError: boolean;
+  /** Whether undo is available (within time window and has delete state) */
+  canUndo: boolean;
+  /** Time remaining for undo in milliseconds */
+  undoTimeRemaining: number;
 }
 
-const UNDO_WINDOW_MS = 10000;
+export const UNDO_WINDOW_MS = 10000;
 
 export function useContactDelete({
   contactId,
   contactName,
+  enableCountdown = false,
 }: UseContactDeleteOptions): UseContactDeleteReturn {
-  const navigate = useNavigate();
-  const { t } = useTranslation();
-  const toast = useToast();
-
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [cascadeImpact, setCascadeImpact] = useState<CascadeImpact | null>(
@@ -55,6 +115,45 @@ export function useContactDelete({
   );
   const [isLoadingCascadeImpact, setIsLoadingCascadeImpact] = useState(false);
   const [cascadeImpactError, setCascadeImpactError] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
+  const [undoTimeRemaining, setUndoTimeRemaining] = useState(0);
+
+  // Track deletion state for undo functionality
+  const deleteStateRef = useRef<{
+    deletedAt: string;
+    startTime: number;
+  } | null>(null);
+  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(
+    null
+  );
+
+  // Clear undo state helper
+  const clearUndoState = useCallback(() => {
+    deleteStateRef.current = null;
+    setCanUndo(false);
+    setUndoTimeRemaining(0);
+    if (undoTimeoutRef.current) {
+      clearTimeout(undoTimeoutRef.current);
+      undoTimeoutRef.current = null;
+    }
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+      countdownIntervalRef.current = null;
+    }
+  }, []);
+
+  // Cleanup timeout and interval on unmount
+  useEffect(() => {
+    return () => {
+      if (undoTimeoutRef.current) {
+        clearTimeout(undoTimeoutRef.current);
+      }
+      if (countdownIntervalRef.current) {
+        clearInterval(countdownIntervalRef.current);
+      }
+    };
+  }, []);
 
   // Fetch cascade impact when dialog opens
   const fetchCascadeImpact = useCallback(async () => {
@@ -93,24 +192,12 @@ export function useContactDelete({
     [contactId, fetchCascadeImpact]
   );
 
-  // Track deletion state for undo functionality
-  const deleteStateRef = useRef<{
-    deletedAt: string;
-    startTime: number;
-  } | null>(null);
-  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (undoTimeoutRef.current) {
-        clearTimeout(undoTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!contactId) return;
+  const handleDeleteConfirm = useCallback(async (): Promise<
+    DeleteResult | DeleteError
+  > => {
+    if (!contactId) {
+      return { success: false, errorKey: DELETE_ERROR_KEYS.NO_CONTACT_ID };
+    }
 
     setIsDeleting(true);
 
@@ -118,76 +205,56 @@ export function useContactDelete({
       const result = await window.kg.entity.delete({ id: contactId });
 
       if (!result?.success || !result.data) {
-        // Show error toast and keep dialog open for retry
         logger.error('Delete operation failed:', {
           error: result?.error,
           contactId,
         });
-        toast.error(result?.error || t('contacts.deleteFailed'));
-        return;
+        setIsDeleting(false);
+        return {
+          success: false,
+          errorKey: DELETE_ERROR_KEYS.DELETE_FAILED,
+          errorMessage: result?.error,
+        };
       }
 
       const { deletedAt, cascadeCounts } = result.data;
 
       // Store deletion state for undo
       deleteStateRef.current = { deletedAt, startTime: Date.now() };
+      setCanUndo(true);
+      setUndoTimeRemaining(UNDO_WINDOW_MS);
+
+      // Start countdown interval for undoTimeRemaining (only if enabled)
+      // This avoids unnecessary re-renders every 100ms when UI doesn't need live countdown
+      if (enableCountdown) {
+        if (countdownIntervalRef.current) {
+          clearInterval(countdownIntervalRef.current);
+        }
+        countdownIntervalRef.current = setInterval(() => {
+          const state = deleteStateRef.current;
+          if (state) {
+            const remaining = Math.max(
+              0,
+              UNDO_WINDOW_MS - (Date.now() - state.startTime)
+            );
+            setUndoTimeRemaining(remaining);
+            if (remaining === 0) {
+              clearUndoState();
+            }
+          }
+        }, 100);
+      }
 
       // Clear undo state after window expires
       if (undoTimeoutRef.current) {
         clearTimeout(undoTimeoutRef.current);
       }
       undoTimeoutRef.current = setTimeout(() => {
-        deleteStateRef.current = null;
-        undoTimeoutRef.current = null;
+        clearUndoState();
       }, UNDO_WINDOW_MS);
 
-      // Close dialog and navigate
+      // Close dialog
       setDeleteDialogOpen(false);
-      navigate('/contacts');
-
-      // Show success toast with undo action
-      const undoToastId = toast.successWithUndo(
-        t('contacts.contactDeleted'),
-        async () => {
-          const state = deleteStateRef.current;
-          // State is null if undo window expired or already restored
-          if (!state) {
-            toast.error(t('contacts.undoFailed'));
-            return;
-          }
-
-          // Check if still within undo window (defensive check)
-          if (Date.now() - state.startTime > UNDO_WINDOW_MS) {
-            toast.error(t('contacts.undoFailed'));
-            return;
-          }
-
-          try {
-            const restoreResult = await window.kg.entity.restore({
-              id: contactId,
-              deletedAt: state.deletedAt,
-            });
-
-            if (restoreResult?.success) {
-              // Clear undo state after successful restore
-              deleteStateRef.current = null;
-              if (undoTimeoutRef.current) {
-                clearTimeout(undoTimeoutRef.current);
-                undoTimeoutRef.current = null;
-              }
-              toast.dismiss(undoToastId);
-              toast.success(t('contacts.contactRestored'));
-              navigate(`/contacts/${contactId}`);
-            } else {
-              toast.error(t('contacts.undoFailed'));
-            }
-          } catch (undoErr) {
-            logger.error('Failed to undo delete:', { error: undoErr });
-            toast.error(t('contacts.undoFailed'));
-          }
-        },
-        { duration: UNDO_WINDOW_MS, undoLabel: t('common.undo') }
-      );
 
       // Log the delete operation
       logger.info('Contact deleted with cascade', {
@@ -198,21 +265,74 @@ export function useContactDelete({
           deletedAt,
         },
       });
+
+      setIsDeleting(false);
+      return { success: true, deletedAt, cascadeCounts };
     } catch (err) {
       logger.error('Failed to delete contact:', { error: err });
-      toast.error(t('common.error'));
-    } finally {
       setIsDeleting(false);
+      return {
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.UNKNOWN,
+        errorMessage: err instanceof Error ? err.message : undefined,
+      };
     }
-  }, [contactId, contactName, navigate, t, toast]);
+  }, [contactId, contactName, clearUndoState, enableCountdown]);
+
+  const handleRestore = useCallback(async (): Promise<
+    RestoreResult | RestoreError
+  > => {
+    if (!contactId) {
+      return { success: false, errorKey: DELETE_ERROR_KEYS.NO_CONTACT_ID };
+    }
+
+    const state = deleteStateRef.current;
+
+    // State is null if undo window expired or already restored
+    if (!state) {
+      return { success: false, errorKey: DELETE_ERROR_KEYS.UNDO_EXPIRED };
+    }
+
+    // Check if still within undo window (defensive check)
+    if (Date.now() - state.startTime > UNDO_WINDOW_MS) {
+      clearUndoState();
+      return { success: false, errorKey: DELETE_ERROR_KEYS.UNDO_EXPIRED };
+    }
+
+    try {
+      const restoreResult = await window.kg.entity.restore({
+        id: contactId,
+        deletedAt: state.deletedAt,
+      });
+
+      if (restoreResult?.success) {
+        // Clear undo state after successful restore
+        clearUndoState();
+        logger.info('Contact restored successfully', { contactId });
+        return { success: true };
+      } else {
+        return { success: false, errorKey: DELETE_ERROR_KEYS.RESTORE_FAILED };
+      }
+    } catch (err) {
+      logger.error('Failed to undo delete:', { error: err });
+      return {
+        success: false,
+        errorKey: DELETE_ERROR_KEYS.UNKNOWN,
+        errorMessage: err instanceof Error ? err.message : undefined,
+      };
+    }
+  }, [contactId, clearUndoState]);
 
   return {
     deleteDialogOpen,
     handleDeleteDialogOpenChange,
     handleDeleteConfirm,
+    handleRestore,
     isDeleting,
     isLoadingCascadeImpact,
     cascadeImpact,
     cascadeImpactError,
+    canUndo,
+    undoTimeRemaining,
   };
 }

@@ -35,10 +35,12 @@ import { registerMergeHandlers } from './migrated/mergeHandlers';
 import { registerContactDetailHandlers } from './migrated/contact/contactDetailHandlers';
 import { registerContactTagHandlers } from './migrated/contact/contactTagHandlers';
 import { registerContactNotesHandlers } from './migrated/contact/contactNotesHandlers';
+import { registerContactBulkOperationsHandlers } from './migrated/contact/contactBulkOperationsHandlers';
 import {
   registerMergeFieldSelectionHandlers,
   type MergeFieldSelectionHandlerDependencies,
 } from './migrated/mergeFieldSelectionHandlers';
+import { registerSuggestionHandlers } from './migrated/suggestionHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 
@@ -216,6 +218,18 @@ function registerIntegrationHandlers(
     registerContactNotesHandlers,
     services
   );
+  registerAndLog(
+    'Contact bulk operations handlers',
+    factory,
+    registerContactBulkOperationsHandlers,
+    services
+  );
+  registerAndLog(
+    'Suggestion handlers',
+    factory,
+    registerSuggestionHandlers,
+    services
+  );
 
   // Register merge field selection handlers with dependencies (Feature: 004)
   if (services.db) {
@@ -224,9 +238,15 @@ function registerIntegrationHandlers(
       mergeFieldSelectionService: new MergeFieldSelectionService(),
     };
     const beforeCount = factory.getMetrics().totalHandlers;
-    registerMergeFieldSelectionHandlers(factory, services, mergeFieldSelectionDeps);
+    registerMergeFieldSelectionHandlers(
+      factory,
+      services,
+      mergeFieldSelectionDeps
+    );
     const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
-    logger.info(`  ✓ Merge field selection handlers: ${handlerCount} channels registered`);
+    logger.info(
+      `  ✓ Merge field selection handlers: ${handlerCount} channels registered`
+    );
   }
 }
 

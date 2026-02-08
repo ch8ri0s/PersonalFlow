@@ -1,6 +1,6 @@
 # Story 1.3: Edit Contact Fields Inline
 
-Status: review
+Status: complete
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

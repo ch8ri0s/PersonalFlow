@@ -43,6 +43,7 @@ import { LinkedInService } from '../services/kg/integrations/LinkedInService';
 import { OpikService } from '../services/kg/integrations/OpikService';
 import { PostHogService } from '../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
+import type { AIProcessManager } from '../services/ai/AIProcessManager';
 
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
@@ -213,6 +214,7 @@ export function createServicesObject(
     duplicateDetectionService: DuplicateDetectionService;
     bulkImportService: BulkImportService;
     validationService: ValidationService;
+    aiProcessManager: AIProcessManager;
   }
 ): Services {
   const {
@@ -238,11 +240,15 @@ export function createServicesObject(
     duplicateDetectionService,
     bulkImportService,
     validationService,
+    aiProcessManager,
   } = services;
   return {
     // Core Infrastructure
     db: db as any,
     opikService: opikService as any,
+
+    // AI PROCESS MANAGEMENT
+    aiProcessManager: aiProcessManager as any,
 
     // THE 7 CORE KNOWLEDGE GRAPH SERVICES
     kgEntityService,

@@ -52,6 +52,21 @@ describe('Intelligence IPC Handlers', () => {
         findDuplicatesWithTransformers: vi.fn(),
         generateInsights: vi.fn(),
         storeInsight: vi.fn(),
+        // Extraction queue methods
+        getExtractionQueueStatus: vi.fn(),
+        enqueueExtraction: vi.fn(),
+        cancelExtraction: vi.fn(),
+        getExtractionResult: vi.fn(),
+        // Embedding queue methods
+        getEmbeddingQueueStatus: vi.fn(),
+        queueEntityEmbedding: vi.fn(),
+        cancelEmbeddingRequest: vi.fn(),
+        getEmbeddingResult: vi.fn(),
+        // AI status
+        getAIStatus: vi.fn(),
+      },
+      kgEntityService: {
+        getEntity: vi.fn(),
       },
     } as any;
 
@@ -60,8 +75,9 @@ describe('Intelligence IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 4 intelligence handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(4);
+    it('should register all 15 intelligence handlers', () => {
+      // 4 original + 4 extraction queue + 4 embedding queue + 1 AI status + 2 embedding backfill = 15
+      expect(factory.register).toHaveBeenCalledTimes(15);
     });
 
     it('should register kg:intelligence:generateText handler', () => {
@@ -152,16 +168,17 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
       const result = await handlerConfig.handler({
         prompt: 'Generate a summary of this contact',
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith(
-        'Generate a summary of this contact',
-        undefined
-      );
+      expect(
+        mockServices.kgIntelligenceService!.generateText
+      ).toHaveBeenCalledWith('Generate a summary of this contact', undefined);
     });
 
     it('should generate text with prompt and options', async () => {
@@ -178,7 +195,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
       const result = await handlerConfig.handler({
         prompt: 'Summarize this profile',
         options: {
@@ -188,13 +207,12 @@ describe('Intelligence IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith(
-        'Summarize this profile',
-        {
-          max_length: 100,
-          temperature: 0.7,
-        }
-      );
+      expect(
+        mockServices.kgIntelligenceService!.generateText
+      ).toHaveBeenCalledWith('Summarize this profile', {
+        max_length: 100,
+        temperature: 0.7,
+      });
     });
 
     it('should handle long prompts', async () => {
@@ -212,26 +230,29 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
       const result = await handlerConfig.handler({
         prompt: longPrompt,
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateText).toHaveBeenCalledWith(
-        longPrompt,
-        undefined
-      );
+      expect(
+        mockServices.kgIntelligenceService!.generateText
+      ).toHaveBeenCalledWith(longPrompt, undefined);
     });
 
     it('should throw error when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
 
-      await expect(
-        handlerConfig.handler({ prompt: 'test' })
-      ).rejects.toThrow('Intelligence service not available');
+      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
+        'Intelligence service not available'
+      );
     });
 
     it('should handle service errors', async () => {
@@ -243,7 +264,9 @@ describe('Intelligence IPC Handlers', () => {
           code: 'MODEL_UNAVAILABLE',
         });
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
       const result = await handlerConfig.handler({
         prompt: 'test',
       });
@@ -254,7 +277,9 @@ describe('Intelligence IPC Handlers', () => {
     });
 
     it('should respect rate limit of 30 requests per minute', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
       expect(handlerConfig.rateLimit.maxRequests).toBe(30);
       expect(handlerConfig.rateLimit.windowMs).toBe(60000);
     });
@@ -280,16 +305,17 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
       const result = await handlerConfig.handler({
         entityId: 'entity-123',
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.enrichEntity).toHaveBeenCalledWith(
-        'entity-123',
-        undefined
-      );
+      expect(
+        mockServices.kgIntelligenceService!.enrichEntity
+      ).toHaveBeenCalledWith('entity-123', undefined);
     });
 
     it('should enrich entity with custom options', async () => {
@@ -308,7 +334,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
       const result = await handlerConfig.handler({
         entityId: 'entity-456',
         options: {
@@ -318,13 +346,12 @@ describe('Intelligence IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.enrichEntity).toHaveBeenCalledWith(
-        'entity-456',
-        {
-          sources: ['linkedin'],
-          fetch_profile: true,
-        }
-      );
+      expect(
+        mockServices.kgIntelligenceService!.enrichEntity
+      ).toHaveBeenCalledWith('entity-456', {
+        sources: ['linkedin'],
+        fetch_profile: true,
+      });
     });
 
     it('should handle enrichment of non-existent entity', async () => {
@@ -336,7 +363,9 @@ describe('Intelligence IPC Handlers', () => {
           code: 'ENTITY_NOT_FOUND',
         });
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
       const result = await handlerConfig.handler({
         entityId: 'non-existent-id',
       });
@@ -355,7 +384,9 @@ describe('Intelligence IPC Handlers', () => {
           code: 'EXTERNAL_SERVICE_ERROR',
         });
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
       const result = await handlerConfig.handler({
         entityId: 'entity-789',
       });
@@ -367,7 +398,9 @@ describe('Intelligence IPC Handlers', () => {
     it('should throw error when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
 
       await expect(
         handlerConfig.handler({ entityId: 'entity-123' })
@@ -375,7 +408,9 @@ describe('Intelligence IPC Handlers', () => {
     });
 
     it('should respect rate limit of 20 requests per minute', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
       expect(handlerConfig.rateLimit.maxRequests).toBe(20);
       expect(handlerConfig.rateLimit.windowMs).toBe(60000);
     });
@@ -412,13 +447,17 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       const result = await handlerConfig.handler({
         text: 'John Doe works at Acme Corp. Email: john@example.com',
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith(
         'John Doe works at Acme Corp. Email: john@example.com',
         {
           text: 'John Doe works at Acme Corp. Email: john@example.com',
@@ -427,7 +466,8 @@ describe('Intelligence IPC Handlers', () => {
     });
 
     it('should extract entities from HTML', async () => {
-      const htmlContent = '<div><h1>John Doe</h1><p>Software Engineer at Acme Corp</p></div>';
+      const htmlContent =
+        '<div><h1>John Doe</h1><p>Software Engineer at Acme Corp</p></div>';
       const mockResult = {
         success: true,
         data: [
@@ -448,14 +488,18 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       const result = await handlerConfig.handler({
         html: htmlContent,
         parse_html: true,
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith(
         '',
         expect.objectContaining({
           html: htmlContent,
@@ -484,14 +528,18 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       const result = await handlerConfig.handler({
         text: 'Jane Smith from Tech Corp met with Bob Johnson',
         entity_types: ['Contact'],
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith(
         'Jane Smith from Tech Corp met with Bob Johnson',
         expect.objectContaining({
           entity_types: ['Contact'],
@@ -520,14 +568,18 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       const result = await handlerConfig.handler({
         text: 'Alice Johnson is the CEO of StartupXYZ',
         use_llm: true,
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith(
         'Alice Johnson is the CEO of StartupXYZ',
         expect.objectContaining({
           use_llm: true,
@@ -553,14 +605,18 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       const result = await handlerConfig.handler({
         text: 'Contact me at contact@example.com',
         use_llm: false,
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith(
         'Contact me at contact@example.com',
         expect.objectContaining({
           use_llm: false,
@@ -578,7 +634,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       const result = await handlerConfig.handler({
         text: '',
       });
@@ -596,7 +654,9 @@ describe('Intelligence IPC Handlers', () => {
           code: 'LLM_UNAVAILABLE',
         });
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       const result = await handlerConfig.handler({
         text: 'test text',
         use_llm: true,
@@ -609,11 +669,13 @@ describe('Intelligence IPC Handlers', () => {
     it('should throw error when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
 
-      await expect(
-        handlerConfig.handler({ text: 'test' })
-      ).rejects.toThrow('Intelligence service not available');
+      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
+        'Intelligence service not available'
+      );
     });
 
     it('should pass options object to service when options provided', async () => {
@@ -626,7 +688,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       await handlerConfig.handler({
         text: 'test',
         html: '<p>test</p>',
@@ -639,12 +703,11 @@ describe('Intelligence IPC Handlers', () => {
       });
 
       // Handler passes params.options when options is provided
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
-        'test',
-        {
-          max_entities: 10,
-        }
-      );
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith('test', {
+        max_entities: 10,
+      });
     });
 
     it('should pass full params object to service when options not provided', async () => {
@@ -657,7 +720,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       await handlerConfig.handler({
         text: 'test',
         html: '<p>test</p>',
@@ -667,20 +732,21 @@ describe('Intelligence IPC Handlers', () => {
       });
 
       // Handler passes full params when options is not provided
-      expect(mockServices.kgIntelligenceService!.extractEntities).toHaveBeenCalledWith(
-        'test',
-        {
-          text: 'test',
-          html: '<p>test</p>',
-          parse_html: true,
-          use_llm: false,
-          entity_types: ['Contact', 'Company'],
-        }
-      );
+      expect(
+        mockServices.kgIntelligenceService!.extractEntities
+      ).toHaveBeenCalledWith('test', {
+        text: 'test',
+        html: '<p>test</p>',
+        parse_html: true,
+        use_llm: false,
+        entity_types: ['Contact', 'Company'],
+      });
     });
 
     it('should respect rate limit of 30 requests per minute', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       expect(handlerConfig.rateLimit.maxRequests).toBe(30);
       expect(handlerConfig.rateLimit.windowMs).toBe(60000);
     });
@@ -706,15 +772,17 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const result = await handlerConfig.handler({
         text: 'Software engineer with 5 years of experience',
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
-        'Software engineer with 5 years of experience'
-      );
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith('Software engineer with 5 years of experience');
     });
 
     it('should generate embedding for short text', async () => {
@@ -728,13 +796,17 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const result = await handlerConfig.handler({
         text: 'Hi',
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith('Hi');
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith('Hi');
     });
 
     it('should generate embedding for long text', async () => {
@@ -749,15 +821,17 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const result = await handlerConfig.handler({
         text: longText,
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
-        longText
-      );
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith(longText);
     });
 
     it('should handle embedding generation errors', async () => {
@@ -769,7 +843,9 @@ describe('Intelligence IPC Handlers', () => {
           code: 'MODEL_NOT_LOADED',
         });
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const result = await handlerConfig.handler({
         text: 'test',
       });
@@ -788,7 +864,9 @@ describe('Intelligence IPC Handlers', () => {
           code: 'TIMEOUT',
         });
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const result = await handlerConfig.handler({
         text: 'test',
       });
@@ -800,15 +878,19 @@ describe('Intelligence IPC Handlers', () => {
     it('should throw error when service is not available', async () => {
       mockServices.kgIntelligenceService = undefined;
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
 
-      await expect(
-        handlerConfig.handler({ text: 'test' })
-      ).rejects.toThrow('Intelligence service not available');
+      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
+        'Intelligence service not available'
+      );
     });
 
     it('should respect rate limit of 100 requests per minute (cheap operation)', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       expect(handlerConfig.rateLimit.maxRequests).toBe(100);
       expect(handlerConfig.rateLimit.windowMs).toBe(60000);
     });
@@ -829,19 +911,22 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const result = await handlerConfig.handler({
         text: multiLineText,
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
-        multiLineText
-      );
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith(multiLineText);
     });
 
     it('should handle special characters in text', async () => {
-      const specialText = 'Name: John O\'Brien (Software Engineer) @ Tech Corp. Email: john@example.com';
+      const specialText =
+        "Name: John O'Brien (Software Engineer) @ Tech Corp. Email: john@example.com";
       const mockEmbedding = new Float32Array(384);
       const mockResult = {
         success: true,
@@ -852,15 +937,17 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const result = await handlerConfig.handler({
         text: specialText,
       });
 
       expect(result.success).toBe(true);
-      expect(mockServices.kgIntelligenceService!.generateEmbedding).toHaveBeenCalledWith(
-        specialText
-      );
+      expect(
+        mockServices.kgIntelligenceService!.generateEmbedding
+      ).toHaveBeenCalledWith(specialText);
     });
   });
 
@@ -870,11 +957,13 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('Model initialization failed'));
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
 
-      await expect(
-        handlerConfig.handler({ prompt: 'test' })
-      ).rejects.toThrow('Model initialization failed');
+      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
+        'Model initialization failed'
+      );
     });
 
     it('should handle service throwing exceptions in enrichEntity', async () => {
@@ -882,7 +971,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('External API connection failed'));
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
 
       await expect(
         handlerConfig.handler({ entityId: 'entity-123' })
@@ -894,11 +985,13 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('HTML parsing error'));
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
 
-      await expect(
-        handlerConfig.handler({ text: 'test' })
-      ).rejects.toThrow('HTML parsing error');
+      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
+        'HTML parsing error'
+      );
     });
 
     it('should handle service throwing exceptions in generateEmbedding', async () => {
@@ -906,11 +999,13 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('GPU memory allocation failed'));
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
 
-      await expect(
-        handlerConfig.handler({ text: 'test' })
-      ).rejects.toThrow('GPU memory allocation failed');
+      await expect(handlerConfig.handler({ text: 'test' })).rejects.toThrow(
+        'GPU memory allocation failed'
+      );
     });
 
     it('should handle service returning error ServiceResult', async () => {
@@ -922,7 +1017,9 @@ describe('Intelligence IPC Handlers', () => {
           code: 'INTERNAL_ERROR',
         });
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
       const result = await handlerConfig.handler({
         prompt: 'test',
       });
@@ -935,20 +1032,28 @@ describe('Intelligence IPC Handlers', () => {
     it('should handle null/undefined service gracefully', async () => {
       mockServices.kgIntelligenceService = null as any;
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
 
-      await expect(
-        handlerConfig.handler({ prompt: 'test' })
-      ).rejects.toThrow('Intelligence service not available');
+      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
+        'Intelligence service not available'
+      );
     });
   });
 
   describe('Rate Limiting Configuration', () => {
     it('should have highest rate limit for embedding generation (cheap operation)', () => {
-      const embeddingConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const embeddingConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       const textConfig = registeredHandlers.get('kg:intelligence:generateText');
-      const extractConfig = registeredHandlers.get('kg:intelligence:extractEntities');
-      const enrichConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const extractConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
+      const enrichConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
 
       expect(embeddingConfig.rateLimit.maxRequests).toBe(100);
       expect(embeddingConfig.rateLimit.maxRequests).toBeGreaterThan(
@@ -964,16 +1069,22 @@ describe('Intelligence IPC Handlers', () => {
 
     it('should have moderate rate limits for text generation and extraction', () => {
       const textConfig = registeredHandlers.get('kg:intelligence:generateText');
-      const extractConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const extractConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
 
       expect(textConfig.rateLimit.maxRequests).toBe(30);
       expect(extractConfig.rateLimit.maxRequests).toBe(30);
     });
 
     it('should have strictest rate limit for entity enrichment (expensive operation)', () => {
-      const enrichConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const enrichConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
       const textConfig = registeredHandlers.get('kg:intelligence:generateText');
-      const extractConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const extractConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
 
       expect(enrichConfig.rateLimit.maxRequests).toBe(20);
       expect(enrichConfig.rateLimit.maxRequests).toBeLessThan(
@@ -995,42 +1106,58 @@ describe('Intelligence IPC Handlers', () => {
 
   describe('Validation Integration', () => {
     it('should validate prompt is required for generateText', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
       expect(handlerConfig.schema).toBeDefined();
 
       // Schema should require prompt
       expect(() => handlerConfig.schema.parse({})).toThrow();
       expect(() => handlerConfig.schema.parse({ prompt: '' })).toThrow();
-      expect(() => handlerConfig.schema.parse({ prompt: 'valid prompt' })).not.toThrow();
+      expect(() =>
+        handlerConfig.schema.parse({ prompt: 'valid prompt' })
+      ).not.toThrow();
     });
 
     it('should validate entityId is required for enrichEntity', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
       expect(handlerConfig.schema).toBeDefined();
 
       // Schema should require entityId
       expect(() => handlerConfig.schema.parse({})).toThrow();
       expect(() => handlerConfig.schema.parse({ entityId: '' })).toThrow();
-      expect(() => handlerConfig.schema.parse({ entityId: 'entity-123' })).not.toThrow();
+      expect(() =>
+        handlerConfig.schema.parse({ entityId: 'entity-123' })
+      ).not.toThrow();
     });
 
     it('should validate text is required for generateEmbedding', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
       expect(handlerConfig.schema).toBeDefined();
 
       // Schema should require text
       expect(() => handlerConfig.schema.parse({})).toThrow();
       expect(() => handlerConfig.schema.parse({ text: '' })).toThrow();
-      expect(() => handlerConfig.schema.parse({ text: 'valid text' })).not.toThrow();
+      expect(() =>
+        handlerConfig.schema.parse({ text: 'valid text' })
+      ).not.toThrow();
     });
 
     it('should allow optional fields in extractEntities', () => {
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
       expect(handlerConfig.schema).toBeDefined();
 
       // Should allow various combinations
       expect(() => handlerConfig.schema.parse({ text: 'test' })).not.toThrow();
-      expect(() => handlerConfig.schema.parse({ html: '<p>test</p>' })).not.toThrow();
+      expect(() =>
+        handlerConfig.schema.parse({ html: '<p>test</p>' })
+      ).not.toThrow();
       expect(() =>
         handlerConfig.schema.parse({
           text: 'test',
@@ -1053,7 +1180,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateText');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateText'
+      );
 
       // Should not throw when logging
       await expect(
@@ -1071,7 +1200,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:enrichEntity');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:enrichEntity'
+      );
 
       // Should not throw when logging
       await expect(
@@ -1089,7 +1220,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:extractEntities');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:extractEntities'
+      );
 
       // Should not throw when logging
       await expect(
@@ -1111,7 +1244,9 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handlerConfig = registeredHandlers.get('kg:intelligence:generateEmbedding');
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:generateEmbedding'
+      );
 
       // Should not throw when logging
       await expect(

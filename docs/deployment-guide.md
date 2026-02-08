@@ -1,0 +1,847 @@
+# PersonalFlow CRM -- Deployment Guide
+
+This document covers the complete build, packaging, release, and deployment process for PersonalFlow CRM, a privacy-focused desktop application built with Electron, React, and SQLite.
+
+---
+
+## Table of Contents
+
+1. [Build System Overview](#1-build-system-overview)
+2. [Build Targets](#2-build-targets)
+3. [Packaging Configuration](#3-packaging-configuration)
+4. [Platform-Specific Builds](#4-platform-specific-builds)
+5. [CI/CD Pipelines](#5-cicd-pipelines)
+6. [Release Process](#6-release-process)
+7. [Auto-Update Mechanism](#7-auto-update-mechanism)
+8. [Database Deployment](#8-database-deployment)
+9. [Security Configuration (Production)](#9-security-configuration-production)
+10. [Environment Variables](#10-environment-variables)
+11. [Troubleshooting](#11-troubleshooting)
+
+---
+
+## 1. Build System Overview
+
+PersonalFlow uses **electron-vite** (built on Vite 7) as its build tool and **electron-builder** as its packaging and distribution tool. The application compiles into three distinct build targets that correspond to the Electron process model.
+
+### Architecture
+
+```
+Source Code (TypeScript + React)
+        |
+   electron-vite
+   /     |      \
+  v      v       v
+Main   Preload  Renderer
+(ESM)  (CJS)    (SPA)
+        |
+  electron-builder
+   /     |      \
+  v      v       v
+macOS  Windows  Linux
+(DMG)  (NSIS)   (AppImage/deb/rpm)
+```
+
+### Build Tool Chain
+
+| Layer        | Tool             | Purpose                                      |
+|--------------|------------------|----------------------------------------------|
+| Compilation  | electron-vite 5  | Multi-target TypeScript/React compilation     |
+| Bundling     | Rollup (via Vite) | Module bundling with tree-shaking            |
+| Transpiling  | esbuild          | Fast TypeScript/JSX transformation            |
+| Packaging    | electron-builder | Platform-specific installers and distribution |
+| Native Deps  | @electron/rebuild | Recompile native modules for Electron ABI    |
+
+### Build Commands
+
+```bash
+# Full production build (icon generation + native rebuild + compile + package)
+npm run build
+
+# Build Electron app only (no packaging step)
+npm run build:electron
+
+# Individual target builds
+npm run build:renderer         # Renderer process only (SPA)
+
+# Platform-specific packaging
+npm run build:mac              # macOS DMG + ZIP
+npm run build:win              # Windows NSIS installer
+npm run build:signed           # Signed macOS build (no publish)
+npm run build:publish          # Build and publish to GitHub Releases
+npm run build:draft            # Build and publish as draft release
+```
+
+### Prerequisites
+
+- **Node.js**: >= 22.0.0 (enforced via `engines` field in `package.json`)
+- **npm**: Matching version shipped with Node.js 22
+- **Python 3**: Required for native module compilation (node-gyp)
+- **Platform build tools**: Xcode Command Line Tools (macOS), Visual Studio Build Tools (Windows)
+
+---
+
+## 2. Build Targets
+
+PersonalFlow compiles into three separate bundles, each with distinct requirements.
+
+### 2.1 Main Process
+
+The main process runs in Node.js within Electron and handles database operations, IPC, native module integration, and system-level functionality.
+
+| Property          | Value                                                                 |
+|-------------------|-----------------------------------------------------------------------|
+| **Output**        | `dist-electron/main/`                                                 |
+| **Format**        | ES Modules (`format: 'es'`)                                          |
+| **Entry**         | `src/main/index.ts`                                                   |
+| **Code splitting**| Disabled (`inlineDynamicImports: true`)                               |
+| **Minification**  | Disabled (`minify: false`)                                            |
+| **Alias**         | `@` maps to `src/`                                                    |
+
+**External dependencies** (not bundled, loaded from `node_modules` at runtime):
+
+- `better-sqlite3` -- SQLite database driver (native)
+- `better-sqlite3-multiple-ciphers` -- Encrypted SQLite variant (native)
+- `onnxruntime-node` -- ONNX Runtime for AI inference (native)
+- `@xenova/transformers` -- Transformers.js for local AI
+- `googleapis`, `google-auth-library`, `gcp-metadata` -- Google API clients
+- `keytar` -- OS keychain access (native)
+- `dompurify`, `cheerio`, `bcrypt`, `ollama` -- Various utilities
+
+**CJS Shim Plugin**: A custom Rollup plugin (`fixCjsShimPlugin`) injects CommonJS compatibility shims (`__filename`, `__dirname`, `require`) into the ES module output. This resolves an electron-vite bug where the built-in shim plugin incorrectly identifies property names containing "import" as import statements.
+
+### 2.2 Preload Script
+
+The preload script bridges the main and renderer processes. It runs in a restricted context with access to Node.js APIs but exposes only whitelisted functionality to the renderer via `contextBridge`.
+
+| Property          | Value                                                  |
+|-------------------|--------------------------------------------------------|
+| **Output**        | `dist-electron/preload/preload.cjs`                    |
+| **Format**        | CommonJS (`format: 'cjs'`)                             |
+| **Entry**         | `src/main/preload.ts`                                  |
+| **Sourcemaps**    | Development only                                       |
+| **Minification**  | Production only                                        |
+| **esbuild target**| `node22`                                               |
+
+The preload script enforces a strict **channel whitelist** for IPC communication. Only channels matching approved prefixes (e.g., `entity:`, `relation:`, `search:`, `workflow:`, `settings:`) or exact channel names are forwarded between processes.
+
+### 2.3 Renderer Process
+
+The renderer process is a standard React single-page application served in Electron's Chromium-based window.
+
+| Property            | Value                                                |
+|---------------------|------------------------------------------------------|
+| **Output**          | `dist/`                                              |
+| **Format**          | SPA (`appType: 'spa'`)                               |
+| **Root**            | `src/renderer/`                                      |
+| **SSR**             | Explicitly disabled                                  |
+| **Sourcemaps**      | Enabled                                              |
+| **React**           | Automatic JSX runtime with Fast Refresh              |
+| **Dev server port** | 3003                                                 |
+| **Alias**           | `@renderer` maps to `src/renderer/src/`              |
+
+**Dependency optimization strategy**:
+
+- **Pre-bundled** (loaded at startup): `react`, `react-dom`, `react-router-dom`, `zustand`, `@xyflow/react`, `i18next`, `react-hot-toast`, `clsx`, `class-variance-authority`, `tailwind-merge`
+- **Lazy-loaded** (loaded on demand): `framer-motion`, `@tanstack/react-table`, `@tanstack/react-virtual`, `lucide-react`
+- **Excluded** (never pre-bundled): Native modules, test dependencies, Electron-specific modules
+
+---
+
+## 3. Packaging Configuration
+
+Packaging is handled by electron-builder with configuration split between `electron-builder.config.js` (primary, used at build time) and the `build` key in `package.json` (fallback/override).
+
+### General Settings
+
+| Setting           | Value                                               |
+|-------------------|-----------------------------------------------------|
+| **App ID**        | `com.personalflow.crm`                              |
+| **Product name**  | PersonalFlow CRM                                    |
+| **Publish target**| GitHub Releases (`ch8ri0s/PersonalFlow`)            |
+| **Compression**   | Maximum                                             |
+| **Artifact naming**| `${productName}-${version}-${os}-${arch}.${ext}`   |
+| **Output dir**    | `release/${version}`                                |
+
+### Files Included in the App Bundle
+
+```
+dist-electron/main/**/*          # Main process bundle
+dist-electron/preload/**/*       # Preload script
+dist/index.html                  # Renderer entry point
+dist/theme-init.js               # Theme initialization script
+dist/assets/**/*                 # Renderer static assets
+node_modules/**/*                # Runtime dependencies
+src/database/migrations/**/*     # Database migrations
+package.json                     # Package metadata
+```
+
+### ASAR Configuration
+
+Native modules and certain large dependencies are unpacked from the ASAR archive because they need filesystem access at runtime:
+
+```
+**/*.node                                   # All native addon binaries
+**/node_modules/@xenova/transformers/**/*    # Transformers.js assets
+**/node_modules/onnxruntime-node/**/*        # ONNX Runtime binaries
+**/database/migrations/**/*                  # SQLite migration files
+```
+
+### Native Module Handling
+
+After `npm install`, the `postinstall` script automatically rebuilds native modules:
+
+```bash
+# Automatic (runs on npm install)
+electron-builder install-app-deps && node scripts/rebuild-native.cjs electron
+
+# Manual rebuild commands
+npm run rebuild                # Rebuild for Electron ABI
+npm run rebuild:node           # Rebuild for Node.js ABI (testing)
+npm run rebuild:all            # Rebuild for both ABIs
+npm run rebuild:force          # Clean cache and rebuild
+```
+
+The project uses a native module cache (`scripts/native-cache-manager.cjs`) to avoid unnecessary rebuilds when switching between Electron and Node.js ABIs for testing.
+
+---
+
+## 4. Platform-Specific Builds
+
+### 4.1 macOS
+
+**Target formats**: DMG installer + ZIP archive (for auto-updates)
+
+**Architecture**: Per-architecture builds (`arm64` for Apple Silicon, `x64` for Intel)
+
+**Build command**:
+```bash
+npm run build:mac
+```
+
+#### Code Signing
+
+| Setting              | Value                                                     |
+|----------------------|-----------------------------------------------------------|
+| **Identity**         | Apple Developer ID certificate (SHA1 fingerprint in config)|
+| **Hardened runtime** | Enabled (required for notarization)                       |
+| **Entitlements**     | `assets/entitlements.plist`                                |
+| **Signature type**   | `distribution`                                            |
+| **Hash algorithm**   | SHA-256                                                   |
+| **Timestamp server** | `http://timestamp.apple.com/ts01` (with fallbacks)        |
+
+#### Notarization
+
+Notarization is enabled for production builds and disabled for development builds. The notarization process submits the signed app to Apple for verification, which is required for apps distributed outside the Mac App Store on macOS 10.15+.
+
+Required environment variables for CI:
+```bash
+APPLE_ID=<your-apple-id>
+APPLE_APP_PASSWORD=<app-specific-password>
+APPLE_TEAM_ID=<team-id>
+CSC_LINK=<base64-encoded-certificate>
+CSC_KEY_PASSWORD=<certificate-password>
+```
+
+#### Entitlements
+
+The entitlements file (`assets/entitlements.plist`) grants the following capabilities:
+
+| Entitlement                                            | Purpose                                    |
+|--------------------------------------------------------|--------------------------------------------|
+| `com.apple.security.cs.allow-jit`                      | JIT compilation for native modules         |
+| `com.apple.security.cs.allow-unsigned-executable-memory`| Required by Electron with native modules  |
+| `com.apple.security.cs.disable-library-validation`     | Load native addon binaries                 |
+| `com.apple.security.network.client`                    | Outbound network (sync, API, updates)      |
+| `com.apple.security.network.server`                    | Local MCP server                           |
+| `com.apple.security.files.user-selected.read-write`    | File import/export                         |
+| `com.apple.security.files.downloads.read-write`        | Download directory access                  |
+| `com.apple.security.print`                             | Print support                              |
+
+The app is **not sandboxed** (`app-sandbox: false`) because it requires direct filesystem access for the SQLite database and native module loading.
+
+#### ContactsHelper Binary
+
+A native Swift binary (`ContactsHelper`) for Apple Contacts integration is bundled as an extra resource at `Contents/Resources/ContactsHelper`. Builds are included for three architectures:
+
+- `arm64-apple-macosx` (Apple Silicon)
+- `x86_64-apple-macosx` (Intel)
+- Universal `release` build
+
+#### DMG Configuration
+
+| Setting       | Value                           |
+|---------------|---------------------------------|
+| **Title**     | `PersonalFlow CRM ${version}`   |
+| **Background**| `assets/dmg-background.png`     |
+| **Window size**| 540 x 380                      |
+| **Layout**    | App icon left, Applications link right |
+
+### 4.2 Windows
+
+**Target format**: NSIS installer
+
+**Architecture**: x64 only
+
+**Build command**:
+```bash
+npm run build:win
+```
+
+#### NSIS Installer Settings
+
+| Setting                         | Value                  |
+|---------------------------------|------------------------|
+| **One-click install**           | Disabled               |
+| **Elevation allowed**           | Yes                    |
+| **Custom install directory**    | Yes                    |
+| **Desktop shortcut**            | Yes                    |
+| **Start menu shortcut**         | Yes                    |
+| **Shortcut name**               | PersonalFlow CRM       |
+| **Delete app data on uninstall**| No (preserves user data)|
+| **Per-machine install**         | No (per-user)          |
+
+#### Code Signing
+
+Windows code signing uses Authenticode with a PFX certificate. The password is provided via the `WINDOWS_CERTIFICATE_PASSWORD` environment variable. In CI, the certificate is provided as a base64-encoded secret (`WINDOWS_CERTIFICATE`) and decoded to a `.pfx` file at build time.
+
+### 4.3 Linux
+
+**Target formats**: AppImage, deb, rpm
+
+**Category**: Office
+
+**Build command**:
+```bash
+# No dedicated npm script -- use electron-builder directly:
+npx electron-builder --linux
+```
+
+Linux builds follow the same ASAR unpacking rules as other platforms.
+
+### Development Builds
+
+When `NODE_ENV=development`, the following overrides apply:
+
+- Code signing is disabled (`identity: null`)
+- Notarization is disabled
+- Hardened runtime is disabled
+- Gatekeeper assessment is disabled
+- Product name becomes `PersonalFlow CRM (Dev)`
+- App ID becomes `com.personalflow.crm.dev`
+- Development-specific icons are used (`icon-dev.*`)
+
+---
+
+## 5. CI/CD Pipelines
+
+PersonalFlow uses GitHub Actions with multiple workflow files for different purposes.
+
+### 5.1 Quality Gate (`quality-gate.yml`)
+
+**Triggers**: Push to `main`, `dev`, `GPT5`; pull requests to `main`, `dev`
+
+**Runner**: `ubuntu-latest` with Node.js 22.x
+
+**Pipeline stages**:
+
+1. **TypeScript compilation check** (`npm run typecheck`)
+2. **ESLint analysis** (`npm run lint`)
+3. **Component size check** (`npm run check:components`) -- enforces 500-line limit
+4. **Circular dependency check** (`npm run check:circular`)
+5. **Dependency analysis** (`node scripts/dependency-cleanup.cjs`)
+6. **Security audit** (`npm audit --audit-level critical`)
+7. **Test execution** (`npm test`)
+8. **Coverage report** (`npm run test:coverage`) -- uploaded to Codecov
+9. **Build verification** (`npm run build:electron`)
+
+**PR-specific jobs** (run only on pull requests):
+- **Component analysis**: Checks line counts of changed files against limits
+- **Performance analysis**: Bundle size analysis and dependency tree report
+- **Security scan**: Detailed vulnerability and license compliance audit
+
+### 5.2 Optimized Unified CI/CD (`optimized-unified-ci-cd.yml`)
+
+**Triggers**: Push to `main`/`dev`, pull requests, release events, manual dispatch
+
+**Key features**:
+- **Smart change detection**: A `preflight` job analyzes which files changed and decides which downstream jobs to run
+- **Conditional execution**: Tests, builds, and security scans only run when relevant files changed
+- **Concurrency control**: `cancel-in-progress` prevents duplicate runs for the same branch
+- **Memory optimization**: `NODE_OPTIONS: --max-old-space-size=4096`
+
+**Pipeline stages**:
+
+```
+preflight (Smart Change Detection)
+    |
+    +--> security-quality (TypeScript, ESLint, privacy patterns, npm audit)
+    |
+    +--> test-suite (macOS + Windows matrix, strategy-based execution)
+    |
+    +--> build-validation (macOS + Windows matrix, artifact verification)
+    |
+    +--> release-build (on release events only, code-signed platform builds)
+    |
+    +--> summary (comprehensive pipeline report)
+```
+
+**Test strategies** (determined by preflight analysis):
+- `full`: Source and test files changed -- run complete suite
+- `affected`: Only source files changed -- run affected tests
+- `tests-only`: Only test files changed -- run modified tests
+- `integration`: Config files changed -- run integration tests
+- `skip`: No relevant changes
+
+### 5.3 Draft Release (`release.yml`)
+
+**Trigger**: Manual dispatch only (`workflow_dispatch`)
+
+**Inputs**:
+- `version`: Version string (e.g., `v1.0.5`) -- required
+- `prerelease`: Boolean flag for pre-release marking
+
+**Pipeline**:
+1. **Pre-release validation**: Semantic version format check, package.json consistency
+2. **Multi-platform build**: macOS (DMG) and Windows (EXE) in parallel
+3. **Code signing**: Certificate import and signing on macOS
+4. **Artifact upload**: 30-day retention for testing
+5. **Release summary**: Build status report
+
+### 5.4 Production Release (`release-production.yml`)
+
+**Triggers**: Push of version tags (`v*.*.*`, `v*.*.*-beta.*`, `v*.*.*-alpha.*`), manual dispatch
+
+**Pipeline**:
+1. **Pre-release validation**: Version extraction, package.json version match, TypeScript check, lint, tests
+2. **Multi-platform build**: macOS (universal DMG + ZIP) and Windows (x64 NSIS)
+3. **Code signing**: macOS certificates + notarization, Windows Authenticode
+4. **Checksum generation**: SHA-256 checksums for all artifacts
+5. **GitHub Release creation**: Auto-generated release notes, artifact attachment, channel detection (stable/beta/alpha)
+6. **Auto-update support**: `latest*.yml` files published for electron-updater
+
+---
+
+## 6. Release Process
+
+### Version Management
+
+The application version is managed in `package.json` and must match the Git tag for production releases.
+
+```json
+{
+  "version": "1.0.5"
+}
+```
+
+### Release Channels
+
+| Channel  | Tag Pattern             | Example          | Auto-update feed |
+|----------|-------------------------|------------------|------------------|
+| Stable   | `v1.0.0`                | `v1.0.5`         | Default          |
+| Beta     | `v1.0.0-beta.N`        | `v1.1.0-beta.1`  | Beta channel     |
+| Alpha    | `v1.0.0-alpha.N`       | `v2.0.0-alpha.3` | Alpha channel    |
+
+### Step-by-Step Release Workflow
+
+1. **Update version** in `package.json`:
+   ```bash
+   npm version patch   # or minor, major
+   ```
+
+2. **Run the quality gate locally**:
+   ```bash
+   npm run quality:check
+   npm test
+   npm run build:electron
+   ```
+
+3. **Create and push a version tag**:
+   ```bash
+   git tag v1.0.6
+   git push origin v1.0.6
+   ```
+
+4. **The `release-production.yml` workflow runs automatically**, producing:
+   - Signed macOS DMG and ZIP
+   - Windows NSIS installer
+   - SHA-256 checksums
+   - GitHub Release with auto-generated release notes
+   - Auto-update metadata (`latest-mac.yml`, `latest.yml`)
+
+5. **Alternatively, create a draft release** for testing:
+   ```bash
+   # Via GitHub Actions UI: trigger release.yml with version input
+   npm run build:draft   # or trigger manually in GitHub Actions
+   ```
+
+### Build Artifacts
+
+| Platform | Artifact                                           | Purpose          |
+|----------|----------------------------------------------------|------------------|
+| macOS    | `PersonalFlow-CRM-{version}-mac-{arch}.dmg`       | Manual install   |
+| macOS    | `PersonalFlow-CRM-{version}-mac.zip`               | Auto-update      |
+| macOS    | `latest-mac.yml`                                    | Update metadata  |
+| Windows  | `PersonalFlow-CRM-Setup-{version}.exe`             | NSIS installer   |
+| Windows  | `latest.yml`                                        | Update metadata  |
+| All      | `checksums-{platform}.txt`                          | Integrity check  |
+| All      | `*.blockmap`                                        | Delta updates    |
+
+---
+
+## 7. Auto-Update Mechanism
+
+PersonalFlow implements a **privacy-first auto-update** system using `electron-updater` with the `SimpleVersionCheckService`.
+
+### Design Principles
+
+- **No automatic downloads**: `autoDownload` is set to `false`. The user must explicitly initiate downloads.
+- **No automatic installs**: `autoInstallOnAppQuit` is set to `false`. The user controls when updates are applied.
+- **SHA-512 verification**: Downloaded files are verified against checksums from the release metadata.
+- **GitHub-based feed**: Updates are served from GitHub Releases (`ch8ri0s/PersonalFlow`).
+
+### Update Flow
+
+```
+1. App checks for updates via SimpleVersionCheckService
+       |
+2. electron-updater queries GitHub Releases API
+       |
+3. Version comparison (semantic versioning)
+       |
+4. If newer version found:
+   - Display update notification to user
+   - Show release notes and download URL
+       |
+5. User chooses to download (manual action)
+       |
+6. SHA-512 hash verification of downloaded file
+       |
+7. User chooses to install (manual action)
+```
+
+### IPC Channels
+
+| Channel              | Direction       | Purpose                              |
+|----------------------|-----------------|--------------------------------------|
+| `version:check`      | Renderer -> Main | Check for available updates          |
+| `version:getInfo`    | Renderer -> Main | Get current app version and info     |
+| `version:download`   | Renderer -> Main | Reserved (not yet implemented)       |
+| `version:install`    | Renderer -> Main | Reserved (not yet implemented)       |
+| `version:openReleases` | Renderer -> Main | Open GitHub Releases in browser   |
+| `system:getAppInfo`  | Renderer -> Main | Get platform, arch, dev mode status  |
+| `check-for-updates`  | Renderer -> Main | Legacy compatibility handler         |
+
+### Feed Configuration
+
+```typescript
+autoUpdater.setFeedURL({
+  provider: 'github',
+  owner: 'ch8ri0s',
+  repo: 'PersonalFlow',
+  private: false,
+});
+```
+
+---
+
+## 8. Database Deployment
+
+### Storage Location
+
+The SQLite database is stored in the Electron `userData` directory, which varies by platform:
+
+| Platform | Path                                                              |
+|----------|-------------------------------------------------------------------|
+| macOS    | `~/Library/Application Support/personalflow/`                     |
+| Windows  | `%APPDATA%/personalflow/`                                         |
+| Linux    | `~/.config/personalflow/`                                         |
+
+### Schema
+
+PersonalFlow uses a Knowledge Graph architecture with three core tables:
+
+- `entities` -- All data objects (contacts, companies, emails, phones, meetings, settings)
+- `relations` -- Typed relationships between entities
+- `observations` -- Attribute/value pairs for entities
+
+### Migration System
+
+Migrations are stored in `src/database/migrations/` and run automatically on application startup using the Umzug migration framework.
+
+```bash
+# Create a new migration
+npm run migration:create <name>
+
+# Run pending migrations
+npm run migration:up
+
+# Revert last migration
+npm run migration:down
+
+# Check migration status
+npm run migration:pending
+npm run migration:executed
+```
+
+Migrations are bundled inside the ASAR archive (unpacked) at `src/database/migrations/**/*` and are available at runtime.
+
+### Database Backup
+
+```bash
+npm run db:backup            # Backup both production and development databases
+npm run db:backup:prod       # Backup production database only
+npm run db:backup:dev        # Backup development database only
+```
+
+### Encryption
+
+Optional database encryption is available via `better-sqlite3-multiple-ciphers`. This provides at-rest encryption for the SQLite database using industry-standard ciphers.
+
+```bash
+npm run enable-encryption    # Enable encryption on existing database
+npm run encryption:status    # Check current encryption status
+```
+
+---
+
+## 9. Security Configuration (Production)
+
+### Electron Security Settings
+
+PersonalFlow follows Electron security best practices for production builds:
+
+| Setting              | Value    | Purpose                                          |
+|----------------------|----------|--------------------------------------------------|
+| `nodeIntegration`    | `false`  | Prevent renderer from accessing Node.js APIs     |
+| `contextIsolation`   | `true`   | Isolate preload script context from renderer     |
+| `sandbox`            | `true`   | Enable Chromium sandbox for renderer process     |
+| `webSecurity`        | `true`   | Enforce same-origin policy (disabled in dev only)|
+
+### Content Security Policy
+
+**Production CSP** (applied via HTTP response headers):
+
+```
+default-src 'self';
+script-src 'self';
+style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob:;
+font-src 'self' data:;
+connect-src 'self';
+worker-src 'self' blob:;
+object-src 'none';
+base-uri 'self';
+form-action 'self'
+```
+
+Key restrictions in production:
+- No `unsafe-inline` or `unsafe-eval` for scripts
+- No external font or stylesheet sources
+- No external connection sources
+- `object-src 'none'` prevents plugin-based attacks
+
+### IPC Channel Whitelist
+
+The preload script enforces a strict whitelist of allowed IPC channels. Only channels matching approved prefixes or exact names are forwarded between the renderer and main processes. This prevents the renderer from invoking arbitrary IPC handlers.
+
+**Allowed channel prefixes**:
+```
+kg:, entity:, relation:, search:, contact:, contactsNative:,
+company:, organization:, workflow:, contact-workflow:, merge-workflow:,
+import-workflow:, bulk-import:, duplicate:, merge:, gmail:, linkedin:,
+public-linkedin:, mac-contacts:, macContacts:, analytics:, opik:, posthog:,
+settings:, user:, intelligence:, ai:, update:, version:, system:, app:,
+sync:, migration:, tag:, relationship:, data:, database:, connector:,
+note:, reminder:, enrichment:, keychain:
+```
+
+### macOS Hardened Runtime
+
+Production macOS builds use hardened runtime with code signing and notarization. This prevents loading of unauthorized dynamic libraries, modifying executable memory, and other potential attack vectors.
+
+### Dependency Security
+
+The CI pipeline includes:
+- `npm audit` at the `critical` level (blocks on critical vulnerabilities)
+- Automated checks for hardcoded credentials in source code
+- SQL injection pattern scanning
+- License compliance reporting
+
+---
+
+## 10. Environment Variables
+
+### Production Runtime
+
+| Variable                | Value        | Purpose                                    |
+|-------------------------|--------------|--------------------------------------------|
+| `NODE_ENV`              | `production` | Enable production optimizations            |
+| `ENABLE_EMBEDDINGS`     | `true`       | Enable AI embedding generation             |
+| `ORT_LOGGING_LEVEL`     | `3`          | ONNX Runtime log level (warning)           |
+| `OAUTH_CALLBACK_PORT`   | `8080`       | OAuth callback server port                 |
+
+### Development Runtime
+
+| Variable                              | Value         | Purpose                               |
+|---------------------------------------|---------------|---------------------------------------|
+| `NODE_ENV`                            | `development` | Enable development features           |
+| `ELECTRON_PRELOAD_TS`                 | `1`           | Enable TypeScript preload support     |
+| `VITE_DEV_SERVER_PORT`                | `3003`        | Vite dev server port                  |
+| `BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD`| `0`          | Allow prebuild downloads              |
+
+### CI/CD Environment
+
+| Variable                  | Purpose                                      |
+|---------------------------|----------------------------------------------|
+| `CI`                      | Indicates CI environment                     |
+| `NODE_OPTIONS`            | `--max-old-space-size=4096` (6144 for releases)|
+| `GH_TOKEN`                | GitHub token for publishing releases         |
+| `APPLE_ID`                | Apple ID for notarization                    |
+| `APPLE_APP_PASSWORD`      | App-specific password for notarization       |
+| `APPLE_TEAM_ID`           | Apple Developer Team ID                      |
+| `APPLE_CERTIFICATE_P12`   | Base64-encoded signing certificate           |
+| `APPLE_CERTIFICATE_PASSWORD` | Certificate password                      |
+| `WINDOWS_CERTIFICATE`     | Base64-encoded Windows signing certificate   |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Windows certificate password             |
+| `CODECOV_TOKEN`           | Token for coverage upload                    |
+| `TIMESTAMP_SERVER`        | Override timestamp server URL                |
+
+---
+
+## 11. Troubleshooting
+
+### Build Issues
+
+#### Native module rebuild failures
+
+**Symptom**: Build fails with errors related to `better-sqlite3`, `keytar`, or `onnxruntime-node`.
+
+**Solution**:
+```bash
+# Clean native module cache and rebuild
+npm run native:clean
+npm run rebuild:force
+
+# Or rebuild specifically for Electron
+npm run rebuild:electron
+
+# Verify native modules load correctly
+npm run native:test
+npm run native:test:electron
+```
+
+#### CJS shim injection errors
+
+**Symptom**: Runtime errors about `__filename`, `__dirname`, or `require` being undefined in the main process bundle.
+
+**Cause**: The built-in electron-vite CJS shim plugin may incorrectly inject shims mid-code when property names contain the word "import".
+
+**Solution**: The custom `fixCjsShimPlugin` in `electron.vite.config.js` handles this automatically. If issues persist, check that `inlineDynamicImports: true` is set in the main process Rollup config.
+
+#### Out of memory during build
+
+**Symptom**: Build process crashes with `JavaScript heap out of memory`.
+
+**Solution**:
+```bash
+export NODE_OPTIONS="--max-old-space-size=8192"
+npm run build
+```
+
+### Packaging Issues
+
+#### macOS code signing failures
+
+**Symptom**: `codesign` or notarization errors during `npm run build:mac`.
+
+**Solution**:
+1. Verify your Apple Developer certificate is installed in the Keychain:
+   ```bash
+   security find-identity -v -p codesigning
+   ```
+2. Check the certificate identity matches the value in `electron-builder.config.js`
+3. Ensure the entitlements file exists at `assets/entitlements.plist`
+4. If timestamp server is down, try an alternative:
+   ```bash
+   npm run build:signed:retry     # Uses timestamp.digicert.com
+   npm run build:signed:sectigo   # Uses timestamp.sectigo.com
+   ```
+
+#### Development build without signing
+
+To build a macOS app without code signing for local testing:
+```bash
+cross-env NODE_ENV=development npm run build:electron
+```
+
+#### ASAR-related errors at runtime
+
+**Symptom**: Native modules fail to load in the packaged app with `ENOENT` or `MODULE_NOT_FOUND` errors.
+
+**Solution**: Verify that the failing module is listed in the `asarUnpack` configuration in `electron-builder.config.js`. All `.node` files and the `@xenova/transformers` package must be unpacked.
+
+### CI/CD Issues
+
+#### Tests pass locally but fail in CI
+
+**Common causes**:
+1. **Native module ABI mismatch**: CI rebuilds for a different Node.js/Electron ABI. Ensure the `pretest` script runs: `node scripts/native-cache-manager.cjs ensure node`
+2. **Memory limits**: CI runners have limited memory. Set `NODE_OPTIONS='--max-old-space-size=8192'` for test execution
+3. **Platform differences**: Some tests may behave differently on Linux (CI) vs macOS (local). Check the test matrix in the workflow file
+
+#### Workflow not running for a push
+
+**Cause**: The optimized CI/CD pipeline uses concurrency groups with `cancel-in-progress: true`. A new push cancels the previous run for the same branch.
+
+**Solution**: This is intentional. Wait for the latest push to complete.
+
+### Database Issues
+
+#### Migrations fail on startup
+
+**Symptom**: Application fails to start with migration errors.
+
+**Solution**:
+```bash
+# Check pending migrations
+npm run migration:pending
+
+# Run migrations manually
+npm run migration:up
+
+# If a migration is corrupt, revert and retry
+npm run migration:down
+npm run migration:up
+```
+
+#### Database corruption
+
+**Solution**:
+```bash
+# Create a backup first
+npm run db:backup
+
+# Check and fix database integrity
+npm run db:check
+npm run db:fix
+```
+
+### Update Issues
+
+#### Auto-update check fails
+
+**Symptom**: "Failed to check for updates" error in the About modal.
+
+**Common causes**:
+1. The app is not packaged (`app.isPackaged` returns `false` in development)
+2. Network connectivity issues to `api.github.com`
+3. The GitHub repository is private but the feed is configured as `private: false`
+
+**Solution**: Updates are only functional in packaged (production) builds. In development, the check is intentionally skipped.
+
+#### Downloaded update fails verification
+
+**Symptom**: SHA-512 hash mismatch after download.
+
+**Solution**: Re-download the update from the GitHub Releases page. If the issue persists, the release artifact may have been corrupted during upload. Check the `checksums-*.txt` file published with the release.

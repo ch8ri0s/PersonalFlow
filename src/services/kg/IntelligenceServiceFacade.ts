@@ -445,6 +445,55 @@ export class IntelligenceServiceFacade extends BaseService {
     this.embeddingService.removeProgressListener(listener);
   }
 
+  // ===== EMBEDDING BACKFILL METHODS =====
+
+  /**
+   * Find entities that need embeddings
+   * Delegates to: EmbeddingService
+   */
+  async findEntitiesNeedingEmbeddings(
+    options: {
+      entityTypes?: string[];
+      limit?: number;
+      includeRetries?: boolean;
+    } = {}
+  ): Promise<ServiceResult<Entity[]>> {
+    return this.embeddingService.findEntitiesNeedingEmbeddings(options);
+  }
+
+  /**
+   * Backfill embeddings for existing entities
+   * Finds entities without embeddings and queues them for generation.
+   * Delegates to: EmbeddingService
+   */
+  async backfillEmbeddings(
+    options: {
+      entityTypes?: string[];
+      batchSize?: number;
+      maxTotal?: number;
+      priority?: number;
+    } = {}
+  ): Promise<ServiceResult<{ queued: number; skipped: number }>> {
+    return this.embeddingService.backfillEmbeddings(options);
+  }
+
+  /**
+   * Get embedding coverage statistics
+   * Delegates to: EmbeddingService
+   */
+  async getEmbeddingCoverage(entityTypes?: string[]): Promise<
+    ServiceResult<{
+      total: number;
+      withEmbeddings: number;
+      pending: number;
+      failed: number;
+      none: number;
+      coverage: number;
+    }>
+  > {
+    return this.embeddingService.getEmbeddingCoverage(entityTypes);
+  }
+
   // ===== AI STATUS METHODS =====
 
   /**

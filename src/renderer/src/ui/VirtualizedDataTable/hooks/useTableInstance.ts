@@ -4,10 +4,12 @@ import {
   ColumnFiltersState,
   VisibilityState,
   SortingState,
+  RowSelectionState,
   getCoreRowModel,
   getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
+  OnChangeFn,
 } from '@tanstack/react-table';
 
 interface UseTableInstanceProps<TData, TValue> {
@@ -22,6 +24,10 @@ interface UseTableInstanceProps<TData, TValue> {
     visibility: VisibilityState | ((prev: VisibilityState) => VisibilityState)
   ) => void;
   columnSizing: Record<string, number>;
+  /** Optional external row selection state */
+  rowSelection?: RowSelectionState;
+  /** Optional external row selection change handler */
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>;
 }
 
 export const useTableInstance = <TData, TValue>({
@@ -32,9 +38,17 @@ export const useTableInstance = <TData, TValue>({
   columnVisibility,
   setColumnVisibility,
   columnSizing,
+  rowSelection: externalRowSelection,
+  onRowSelectionChange: externalOnRowSelectionChange,
 }: UseTableInstanceProps<TData, TValue>) => {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [rowSelection, setRowSelection] = useState({});
+  const [internalRowSelection, setInternalRowSelection] =
+    useState<RowSelectionState>({});
+
+  // Use external state if provided, otherwise use internal state
+  const rowSelection = externalRowSelection ?? internalRowSelection;
+  const setRowSelection =
+    externalOnRowSelectionChange ?? setInternalRowSelection;
 
   const table = useReactTable({
     data,
@@ -60,8 +74,14 @@ export const useTableInstance = <TData, TValue>({
   const hasSearchFilter = (searchColumn: string | undefined): boolean =>
     Boolean(
       searchColumn &&
-        columnFilters.some((filter) => filter.id === searchColumn && filter.value)
+      columnFilters.some((filter) => filter.id === searchColumn && filter.value)
     );
 
-  return { table, hasSearchFilter, columnFilters };
+  return {
+    table,
+    hasSearchFilter,
+    columnFilters,
+    rowSelection,
+    setRowSelection,
+  };
 };

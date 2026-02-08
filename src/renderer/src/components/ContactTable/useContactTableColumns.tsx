@@ -1,0 +1,417 @@
+/**
+ * useContactTableColumns Hook
+ * Provides column definitions for the VirtualizedContactTable.
+ * Extracted to keep the main component file under size limits.
+ */
+
+import React, { useMemo } from 'react';
+import { ColumnDef } from '@tanstack/react-table';
+import {
+  MoreHorizontal,
+  Mail,
+  Phone,
+  Building,
+  User,
+  Edit2,
+  Trash2,
+  Eye,
+} from 'lucide-react';
+import { Contact } from '../../types/contacts';
+import { Button, Badge, Avatar, AvatarImage, AvatarFallback } from '../ui';
+import { Link } from 'react-router-dom';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from '../ui';
+
+interface UseContactTableColumnsProps {
+  navigate: (path: string) => void;
+  onEditContact?: (contact: Contact) => void;
+  onEnhanceContact?: (contactId: string) => void;
+  deleteContact: (contact: Contact) => void;
+  trackContactView: (contactId: string) => void;
+  trackContactAction: (action: string, contactId: string) => void;
+}
+
+// Helper functions
+const getInitials = (contact: Contact): string => {
+  const first = contact.firstName?.[0] || '';
+  const last = contact.lastName?.[0] || '';
+  return `${first}${last}`.toUpperCase() || '?';
+};
+
+const getDisplayName = (contact: Contact): string => {
+  if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
+    return contact.displayName;
+  }
+  const firstName = contact.firstName || '';
+  const lastName = contact.lastName || '';
+  const fullName = `${firstName} ${lastName}`.trim();
+  if (fullName) return fullName;
+  const primaryEmail =
+    contact.emails?.find((e) => e.isPrimary)?.email ||
+    contact.emails?.[0]?.email ||
+    contact.email ||
+    '';
+  if (primaryEmail) return primaryEmail;
+  return 'Unnamed Contact';
+};
+
+const getPrimaryEmail = (contact: Contact): string => {
+  return (
+    contact.emails?.find((e) => e.isPrimary)?.email ||
+    contact.emails?.[0]?.email ||
+    contact.email ||
+    ''
+  );
+};
+
+const getPrimaryPhone = (contact: Contact): string => {
+  return (
+    contact.phones?.find((p) => p.isPrimary)?.phone ||
+    contact.phones?.[0]?.phone ||
+    contact.phone ||
+    ''
+  );
+};
+
+export const useContactTableColumns = ({
+  navigate,
+  onEditContact,
+  onEnhanceContact,
+  deleteContact,
+  trackContactView,
+  trackContactAction,
+}: UseContactTableColumnsProps): ColumnDef<Contact>[] => {
+  return useMemo<ColumnDef<Contact>[]>(
+    () => [
+      {
+        id: 'select',
+        header: ({ table }) => (
+          <input
+            data-testid="virtualized-contact-table-select-all"
+            type="checkbox"
+            className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
+            checked={table.getIsAllPageRowsSelected()}
+            onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
+          />
+        ),
+        cell: ({ row }) => (
+          <input
+            data-testid={`virtualized-contact-table-select-${row.original.id}`}
+            type="checkbox"
+            className="h-4 w-4 rounded border-border text-blue-primary focus:ring-ring"
+            checked={row.getIsSelected()}
+            onChange={(e) => row.toggleSelected(e.target.checked)}
+          />
+        ),
+        enableSorting: false,
+        enableHiding: false,
+        size: 50,
+      },
+      {
+        id: 'avatar',
+        header: '',
+        cell: ({ row }) => {
+          const contact = row.original;
+          return (
+            <div
+              className="cursor-pointer"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  row.toggleSelected();
+                }
+              }}
+            >
+              <Avatar
+                className="h-8 w-8"
+                data-testid={`virtualized-contact-table-avatar-${contact.id}`}
+              >
+                <AvatarImage
+                  src={contact.avatarUrl || undefined}
+                  alt={getDisplayName(contact)}
+                />
+                <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
+                  {getInitials(contact)}
+                </AvatarFallback>
+              </Avatar>
+            </div>
+          );
+        },
+        enableSorting: false,
+        size: 60,
+      },
+      {
+        id: 'name',
+        header: 'Name',
+        accessorFn: (contact) => getDisplayName(contact),
+        cell: ({ row }) => {
+          const contact = row.original;
+          const displayName = getDisplayName(contact);
+          return (
+            <div
+              className="flex flex-col"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  row.toggleSelected();
+                }
+              }}
+            >
+              <Link
+                data-testid={`virtualized-contact-table-name-${contact.id}`}
+                to={`/contacts/${contact.id}`}
+                className="font-medium text-foreground hover:text-blue-primary text-left transition-colors"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey) {
+                    e.preventDefault();
+                  }
+                }}
+              >
+                {displayName}
+              </Link>
+              {contact.displayName && contact.displayName !== displayName && (
+                <span className="text-xs text-muted-foreground">
+                  "{contact.displayName}"
+                </span>
+              )}
+            </div>
+          );
+        },
+        size: 200,
+      },
+      {
+        id: 'email',
+        header: 'Email',
+        accessorFn: (contact) => getPrimaryEmail(contact),
+        cell: ({ row }) => {
+          const contact = row.original;
+          const email = getPrimaryEmail(contact);
+          if (!email) {
+            return <span className="text-muted-foreground text-sm">-</span>;
+          }
+          return (
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-muted-foreground" />
+              <a
+                data-testid={`virtualized-contact-table-email-${contact.id}`}
+                href={`mailto:${email}`}
+                className="text-blue-primary hover:underline text-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {email}
+              </a>
+            </div>
+          );
+        },
+        size: 250,
+      },
+      {
+        id: 'phone',
+        header: 'Phone',
+        accessorFn: (contact) => getPrimaryPhone(contact),
+        cell: ({ row }) => {
+          const contact = row.original;
+          const phone = getPrimaryPhone(contact);
+          if (!phone) {
+            return <span className="text-muted-foreground text-sm">-</span>;
+          }
+          return (
+            <div className="flex items-center gap-2">
+              <Phone className="h-4 w-4 text-muted-foreground" />
+              <a
+                data-testid={`virtualized-contact-table-phone-${contact.id}`}
+                href={`tel:${phone}`}
+                className="text-foreground hover:text-blue-primary text-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {phone}
+              </a>
+            </div>
+          );
+        },
+        size: 200,
+      },
+      {
+        id: 'company',
+        header: 'Company',
+        accessorKey: 'company',
+        cell: ({ row }) => {
+          const contact = row.original;
+          const company = contact.company;
+          if (!company) {
+            return <span className="text-muted-foreground text-sm">-</span>;
+          }
+          return (
+            <div className="flex items-center gap-2">
+              <Building className="h-4 w-4 text-muted-foreground" />
+              <span
+                data-testid={`virtualized-contact-table-company-${contact.id}`}
+                className="text-sm text-foreground"
+              >
+                {company}
+              </span>
+            </div>
+          );
+        },
+        size: 200,
+      },
+      {
+        id: 'jobTitle',
+        header: 'Job Title',
+        accessorKey: 'jobTitle',
+        cell: ({ row, getValue }) => {
+          const contact = row.original;
+          const jobTitle = getValue() as string;
+          if (!jobTitle) {
+            return <span className="text-muted-foreground text-sm">-</span>;
+          }
+          return (
+            <Badge
+              data-testid={`virtualized-contact-table-job-title-${contact.id}`}
+              variant="secondary"
+              className="text-xs"
+            >
+              {jobTitle}
+            </Badge>
+          );
+        },
+        size: 150,
+      },
+      {
+        id: 'tags',
+        header: 'Tags',
+        accessorKey: 'tags',
+        cell: ({ row, getValue }) => {
+          const contact = row.original;
+          const tags = getValue() as string[] | undefined;
+          if (!tags || tags.length === 0) {
+            return <span className="text-muted-foreground text-sm">-</span>;
+          }
+          return (
+            <div
+              className="flex flex-wrap gap-1"
+              data-testid={`virtualized-contact-table-tags-${contact.id}`}
+            >
+              {tags.slice(0, 2).map((tag) => (
+                <Badge key={tag} variant="outline" className="text-xs">
+                  {tag}
+                </Badge>
+              ))}
+              {tags.length > 2 && (
+                <Badge variant="outline" className="text-xs">
+                  +{tags.length - 2}
+                </Badge>
+              )}
+            </div>
+          );
+        },
+        size: 150,
+      },
+      {
+        id: 'created_at',
+        header: 'Created',
+        accessorKey: 'created_at',
+        cell: ({ row, getValue }) => {
+          const contact = row.original;
+          const date = getValue() as string;
+          if (!date) return null;
+          return (
+            <span
+              data-testid={`virtualized-contact-table-created-${contact.id}`}
+              className="text-xs text-muted-foreground"
+            >
+              {new Date(date).toLocaleDateString()}
+            </span>
+          );
+        },
+        size: 100,
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: ({ row }) => {
+          const contact = row.original;
+          return (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  data-testid={`virtualized-contact-table-actions-${contact.id}`}
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                  <span className="sr-only">Open menu</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem
+                  data-testid={`virtualized-contact-table-view-${contact.id}`}
+                  onClick={() => {
+                    navigate(`/contacts/${contact.id}`);
+                    trackContactView(contact.id);
+                  }}
+                >
+                  <Eye className="mr-2 h-4 w-4" />
+                  View details
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  data-testid={`virtualized-contact-table-edit-${contact.id}`}
+                  onClick={() => {
+                    onEditContact?.(contact);
+                    trackContactAction('edit', contact.id);
+                  }}
+                >
+                  <Edit2 className="mr-2 h-4 w-4" />
+                  Edit contact
+                </DropdownMenuItem>
+                {onEnhanceContact && (
+                  <DropdownMenuItem
+                    data-testid={`virtualized-contact-table-enhance-${contact.id}`}
+                    onClick={() => {
+                      onEnhanceContact(contact.id);
+                      trackContactAction('enhance', contact.id);
+                    }}
+                  >
+                    <User className="mr-2 h-4 w-4" />
+                    Enhance with AI
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  data-testid={`virtualized-contact-table-delete-${contact.id}`}
+                  className="text-destructive"
+                  onClick={() => deleteContact(contact)}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete contact
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          );
+        },
+        enableSorting: false,
+        enableHiding: false,
+        size: 60,
+      },
+    ],
+    [
+      navigate,
+      onEditContact,
+      onEnhanceContact,
+      deleteContact,
+      trackContactView,
+      trackContactAction,
+    ]
+  );
+};
+
+// Export helper functions for use in other components
+export { getDisplayName, getInitials, getPrimaryEmail, getPrimaryPhone };

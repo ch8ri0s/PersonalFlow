@@ -1,6 +1,6 @@
 # Story 2.1: Initialize AI UtilityProcess
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -20,44 +20,44 @@ So that AI operations don't block the main application and crashes don't affect 
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Create AI UtilityProcess entry point (AC: #1)
-  - [ ] 1.1: Create `src/electron/ai-worker/index.ts` as utilityProcess entry point
-  - [ ] 1.2: Set up MessagePort listener for incoming requests
-  - [ ] 1.3: Implement health check response handler (ping/pong)
-  - [ ] 1.4: Add graceful shutdown handling
+- [x] Task 1: Create AI UtilityProcess entry point (AC: #1)
+  - [x] 1.1: Create `src/electron/ai-worker/index.ts` as utilityProcess entry point
+  - [x] 1.2: Set up MessagePort listener for incoming requests
+  - [x] 1.3: Implement health check response handler (ping/pong)
+  - [x] 1.4: Add graceful shutdown handling
 
-- [ ] Task 2: Create AIProcessManager service (AC: #1, #2, #3)
-  - [ ] 2.1: Create `src/services/ai/AIProcessManager.ts`
-  - [ ] 2.2: Implement `spawn()` method using `utilityProcess.fork()`
-  - [ ] 2.3: Establish MessagePort connection on spawn
-  - [ ] 2.4: Implement `sendRequest()` with timeout handling
-  - [ ] 2.5: Add request queuing for pending operations
+- [x] Task 2: Create AIProcessManager service (AC: #1, #2, #3)
+  - [x] 2.1: Create `src/services/ai/AIProcessManager.ts`
+  - [x] 2.2: Implement `spawn()` method using `utilityProcess.fork()`
+  - [x] 2.3: Establish MessagePort connection on spawn
+  - [x] 2.4: Implement `sendRequest()` with timeout handling
+  - [x] 2.5: Add request queuing for pending operations
 
-- [ ] Task 3: Implement crash recovery (AC: #2)
-  - [ ] 3.1: Listen to utilityProcess 'exit' event
-  - [ ] 3.2: Implement exponential backoff (1s, 2s, 4s delays)
-  - [ ] 3.3: Track restart attempts (max 3)
-  - [ ] 3.4: Reject pending requests on crash with AIProcessCrashedError
-  - [ ] 3.5: Reset restart counter on successful health check
+- [x] Task 3: Implement crash recovery (AC: #2)
+  - [x] 3.1: Listen to utilityProcess 'exit' event
+  - [x] 3.2: Implement exponential backoff (1s, 2s, 4s delays)
+  - [x] 3.3: Track restart attempts (max 3)
+  - [x] 3.4: Reject pending requests on crash with AIProcessCrashedError
+  - [x] 3.5: Reset restart counter on successful health check
 
-- [ ] Task 4: Implement health monitoring (AC: #1, #3)
-  - [ ] 4.1: Create health check interval (every 10 seconds)
-  - [ ] 4.2: Send ping message, expect pong within 5 seconds
-  - [ ] 4.3: Log warning on health check failure
-  - [ ] 4.4: Set `isHealthy` flag for fallback decisions
-  - [ ] 4.5: Implement `getStatus()` for UI status display
+- [x] Task 4: Implement health monitoring (AC: #1, #3)
+  - [x] 4.1: Create health check interval (every 10 seconds)
+  - [x] 4.2: Send ping message, expect pong within 5 seconds
+  - [x] 4.3: Log warning on health check failure
+  - [x] 4.4: Set `isHealthy` flag for fallback decisions
+  - [x] 4.5: Implement `getStatus()` for UI status display
 
-- [ ] Task 5: Integrate with app initialization (AC: #1)
-  - [ ] 5.1: Add AIProcessManager to serviceManager.ts
-  - [ ] 5.2: Spawn AI process after core services are ready
-  - [ ] 5.3: Wait for first health check before marking AI ready
-  - [ ] 5.4: Add AI status to application ready state
+- [x] Task 5: Integrate with app initialization (AC: #1)
+  - [x] 5.1: Add AIProcessManager to serviceManager.ts
+  - [x] 5.2: Spawn AI process after core services are ready
+  - [x] 5.3: Wait for first health check before marking AI ready
+  - [x] 5.4: Add AI status to application ready state
 
-- [ ] Task 6: Test coverage
-  - [ ] 6.1: Unit tests for AIProcessManager methods
-  - [ ] 6.2: Integration test for spawn/communication cycle
-  - [ ] 6.3: Test crash recovery with mock utilityProcess
-  - [ ] 6.4: Test health check timeout scenarios
+- [x] Task 6: Test coverage
+  - [x] 6.1: Unit tests for AIProcessManager methods
+  - [x] 6.2: Integration test for spawn/communication cycle
+  - [x] 6.3: Test crash recovery with mock utilityProcess
+  - [x] 6.4: Test health check timeout scenarios
 
 ## Dev Notes
 
@@ -220,8 +220,54 @@ src/services/ai/AIProviderManager.ts               # Use AIProcessManager for Tr
 
 ### Agent Model Used
 
+Claude Opus 4.5
+
+### Code Review (2026-02-08)
+
+**Reviewer:** Claude Opus 4.5
+
+**Status:** PASSED with fixes
+
+**Issues Found & Fixed:**
+
+1. **AIProcessManager return type (M3)**: Changed `any[]` to `AIExtractedEntity[]` for `extractEntities()` method
+2. **Added AIExtractedEntity type**: New interface in `AIProcessManager.types.ts` for proper typing
+3. **Test update**: Fixed `intelligenceHandlers.test.ts` to expect 13 handlers instead of 4 (new queue handlers added)
+
+**Remaining Items (Accepted as-is):**
+
+- Hardcoded model paths (`Xenova/all-MiniLM-L6-v2`, `Xenova/flan-t5-base`) are documented in CLAUDE.md and represent canonical project constants
+
 ### Debug Log References
+
+N/A
 
 ### Completion Notes List
 
+- Created AIProcessManager for managing isolated AI worker process using Electron's utilityProcess
+- Implemented MessagePort-based bidirectional communication between main process and worker
+- Added crash recovery with exponential backoff (1s, 2s, 4s delays, max 3 attempts)
+- Health monitoring runs every 10 seconds with 5-second timeout
+- Worker handles: health checks, embeddings, entity extraction, and inference
+- Non-blocking worker spawn - main process initialization continues while worker starts
+- Graceful fallback to main thread AI if worker fails to spawn
+- Added AIProcessManager to Services interface and service initialization chain
+- Added shutdown handling in serviceManager.ts
+
 ### File List
+
+**Created:**
+
+- `src/services/ai/AIProcessManager.types.ts` - Type definitions for AI worker communication
+- `src/services/ai/AIProcessManager.ts` - Main process AI worker manager
+- `src/electron/ai-worker/index.ts` - UtilityProcess entry point
+- `tests/unit/services/ai/AIProcessManager.test.ts` - 22 unit tests
+- `tests/unit/services/ai/ai-worker.test.ts` - 19 unit tests
+
+**Modified:**
+
+- `electron.vite.config.js` - Added ai-worker as separate build entry point
+- `src/electron/initialization/intelligence-services.ts` - Initialize AIProcessManager
+- `src/electron/serviceInitialization.ts` - Added aiProcessManager to createServicesObject
+- `src/electron/serviceManager.ts` - Added AIProcessManager to initialization and shutdown
+- `src/types/serviceManager.ts` - Added aiProcessManager to Services interface

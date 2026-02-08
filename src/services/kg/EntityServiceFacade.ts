@@ -24,10 +24,7 @@ import type {
   DeleteEntityResult,
 } from '../../types/kg';
 
-import {
-  EntityCRUDService,
-  type DuplicateCheckCreateResult,
-} from './crud/EntityCRUDService';
+import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import { EntityBatchService } from './batch/EntityBatchService';
 import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
@@ -50,7 +47,7 @@ export class EntityServiceFacade extends BaseService {
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
     db: DatabaseService,
-    private entityCRUD: EntityCRUDService,
+    private entityCRUD: EntityCRUDFacade,
     private entityBatch: EntityBatchService,
     private entityQuery: EntityQueryBuilder,
     private entityCache: EntityCacheService,

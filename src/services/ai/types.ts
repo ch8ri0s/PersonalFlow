@@ -130,3 +130,49 @@ export interface AIProviderManagerConfig {
   preferredProvider?: 'auto' | 'transformers' | 'ollama';
   enableFallback?: boolean;
 }
+
+/**
+ * AI availability status returned to frontend
+ */
+export interface AIStatus {
+  /** Whether any AI provider is available */
+  available: boolean;
+  /** Name of the current active provider, or null if none available */
+  provider: string | null;
+  /** List of features that are degraded when AI is unavailable */
+  degradedFeatures: string[];
+  /** Last time providers were checked */
+  lastCheckedAt: string | null;
+  /** Detailed provider statuses */
+  providerDetails: ProviderStatus;
+}
+
+/**
+ * Provider availability cache entry
+ */
+export interface ProviderCacheEntry {
+  available: boolean;
+  checkedAt: number;
+}
+
+/**
+ * AI-related error types
+ */
+export class AIProviderUnavailableError extends Error {
+  constructor(
+    public providerName: string,
+    message?: string
+  ) {
+    super(
+      message || `AI provider '${providerName}' is temporarily unavailable`
+    );
+    this.name = 'AIProviderUnavailableError';
+  }
+}
+
+export class AIAllProvidersUnavailableError extends Error {
+  constructor(message?: string) {
+    super(message || 'All AI providers are currently unavailable');
+    this.name = 'AIAllProvidersUnavailableError';
+  }
+}

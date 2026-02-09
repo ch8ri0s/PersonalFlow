@@ -165,6 +165,13 @@ export interface Contact extends TrackedEntity {
   lastContacted?: string | null;
   lastContactedAt?: string | null;
 
+  // Last interaction (Story 3-4)
+  lastInteraction?: {
+    date: string | null;
+    type: 'Note' | 'Meeting' | 'Call' | null;
+    summary?: string;
+  } | null;
+
   // Multi-field collections
   emails?: ContactEmail[];
   phones?: ContactPhone[];

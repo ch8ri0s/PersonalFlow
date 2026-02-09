@@ -29,7 +29,9 @@ export type EntityType =
   | 'SyncConfig'
   // Platform entities
   | 'VideoConferencePlatform'
-  | 'EmailProvider';
+  | 'EmailProvider'
+  // Bookmark entities (Story 3-9)
+  | 'SavedPath';
 
 export interface Entity {
   id: string;

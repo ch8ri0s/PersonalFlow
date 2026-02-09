@@ -1,4 +1,5 @@
 import { DatabaseService, OpikService } from './services';
+import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
 
 /**
  * Interface defining all available services in the application
@@ -43,7 +44,7 @@ export interface Services {
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
 
   // NAVIGATION TRACKING SERVICE (Story 3.8)
-  navigationTrackingService: any | null; // NavigationTrackingService - recent/frequent navigation
+  navigationTrackingService: NavigationTrackingService | null;
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service

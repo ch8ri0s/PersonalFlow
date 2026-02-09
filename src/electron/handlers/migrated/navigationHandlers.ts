@@ -25,7 +25,7 @@ export function registerNavigationHandlers(
     rateLimit: { maxRequests: 500, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Tracking navigation visit', params);
-      const navigationService = (services as any).navigationTrackingService;
+      const navigationService = services.navigationTrackingService;
       if (!navigationService) {
         throw new Error('Navigation tracking service not available');
       }
@@ -44,7 +44,7 @@ export function registerNavigationHandlers(
     rateLimit: { maxRequests: 500, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Getting recent navigation entries', params);
-      const navigationService = (services as any).navigationTrackingService;
+      const navigationService = services.navigationTrackingService;
       if (!navigationService) {
         throw new Error('Navigation tracking service not available');
       }
@@ -62,7 +62,7 @@ export function registerNavigationHandlers(
     rateLimit: { maxRequests: 500, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Getting frequent navigation entries', params);
-      const navigationService = (services as any).navigationTrackingService;
+      const navigationService = services.navigationTrackingService;
       if (!navigationService) {
         throw new Error('Navigation tracking service not available');
       }
@@ -80,7 +80,7 @@ export function registerNavigationHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
       logger.info('Clearing navigation history');
-      const navigationService = (services as any).navigationTrackingService;
+      const navigationService = services.navigationTrackingService;
       if (!navigationService) {
         throw new Error('Navigation tracking service not available');
       }
@@ -95,7 +95,7 @@ export function registerNavigationHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Removing navigation entry', params);
-      const navigationService = (services as any).navigationTrackingService;
+      const navigationService = services.navigationTrackingService;
       if (!navigationService) {
         throw new Error('Navigation tracking service not available');
       }

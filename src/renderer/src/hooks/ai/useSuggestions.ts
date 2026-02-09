@@ -149,7 +149,7 @@ export function useSuggestions(
       }
 
       try {
-        const result = await window.api.invoke('suggestion:list', opts);
+        const result = await window.kg.invoke('suggestion:list', opts);
 
         if (result.success && result.data) {
           setSuggestions(result.data);
@@ -172,7 +172,7 @@ export function useSuggestions(
    */
   const fetchCounts = useCallback(async () => {
     try {
-      const result = await window.api.invoke('suggestion:counts', {});
+      const result = await window.kg.invoke('suggestion:counts', {});
 
       if (result.success && result.data) {
         setCounts(result.data);
@@ -188,7 +188,7 @@ export function useSuggestions(
   const approveSuggestion = useCallback(
     async (id: string): Promise<ApprovalResult | null> => {
       try {
-        const result = await window.api.invoke('suggestion:approve', { id });
+        const result = await window.kg.invoke('suggestion:approve', { id });
 
         if (result.success && result.data) {
           // Remove from local list
@@ -226,7 +226,7 @@ export function useSuggestions(
   const dismissSuggestion = useCallback(
     async (id: string): Promise<Suggestion | null> => {
       try {
-        const result = await window.api.invoke('suggestion:dismiss', { id });
+        const result = await window.kg.invoke('suggestion:dismiss', { id });
 
         if (result.success && result.data) {
           // Remove from local list
@@ -262,7 +262,7 @@ export function useSuggestions(
   const deferSuggestion = useCallback(
     async (id: string): Promise<Suggestion | null> => {
       try {
-        const result = await window.api.invoke('suggestion:defer', { id });
+        const result = await window.kg.invoke('suggestion:defer', { id });
 
         if (result.success && result.data) {
           // Update in local list
@@ -306,7 +306,7 @@ export function useSuggestions(
       if (ids.length === 0) return null;
 
       try {
-        const result = await window.api.invoke('suggestion:bulkApprove', {
+        const result = await window.kg.invoke('suggestion:bulkApprove', {
           ids,
         });
 
@@ -351,7 +351,7 @@ export function useSuggestions(
       if (ids.length === 0) return null;
 
       try {
-        const result = await window.api.invoke('suggestion:bulkDismiss', {
+        const result = await window.kg.invoke('suggestion:bulkDismiss', {
           ids,
         });
 

@@ -201,8 +201,8 @@ describe('System IPC Handlers', () => {
       const handler = registeredHandlers.get('kg:subscribe');
       const result1 = await handler.handler({ entityType: 'Contact' });
 
-      // Wait a millisecond to ensure different timestamp
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      // Wait 5ms to ensure different timestamp (1ms may not be enough on fast systems)
+      await new Promise((resolve) => setTimeout(resolve, 5));
 
       const result2 = await handler.handler({ entityType: 'Company' });
 

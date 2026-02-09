@@ -8,12 +8,14 @@
 import {
   test,
   expect,
-  electronFixture,
-  ElectronAppContext,
-} from '../fixtures/electron-app.fixture';
+  Page,
+  ElectronApplication,
+  _electron as electron,
+} from '@playwright/test';
 import { NavigationPage } from '../pages/NavigationPage';
 import { ContactsPage } from '../pages/ContactsPage';
 import { generateTestContact } from '../fixtures/test-data';
+import * as path from 'path';
 
 /**
  * Performance thresholds for search operations
@@ -37,22 +39,39 @@ const SEARCH_PERFORMANCE_THRESHOLD_MS = 500;
  */
 const MINIMUM_TEST_CONTACTS = 5;
 
-test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
-  let context: ElectronAppContext;
-  let navigation: NavigationPage;
-  let contactsPage: ContactsPage;
+let app: ElectronApplication;
+let page: Page;
+let navigation: NavigationPage;
+let contactsPage: ContactsPage;
 
+test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
   test.beforeAll(async () => {
-    // Launch the app using the fixture
-    context = await electronFixture.launch({
+    // Launch the Electron app using production build
+    const electronMainPath = path.join(
+      process.cwd(),
+      'dist-electron/main/index.js'
+    );
+
+    app = await electron.launch({
+      args: [electronMainPath],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        TESTING: 'true',
+        DISABLE_AI_SERVICES: 'true',
+      },
       timeout: 60000,
-      disableAIServices: true,
     });
 
-    const { mainWindow } = context;
+    // Wait for the main window
+    page = await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
 
-    navigation = new NavigationPage(mainWindow);
-    contactsPage = new ContactsPage(mainWindow);
+    // Wait for app to fully load
+    await page.waitForTimeout(3000);
+
+    navigation = new NavigationPage(page);
+    contactsPage = new ContactsPage(page);
 
     // Navigate to contacts
     await navigation.navigateToContacts();
@@ -76,20 +95,18 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
     }
 
     // Wait for contacts to be indexed
-    await mainWindow.waitForTimeout(1000);
+    await page.waitForTimeout(1000);
   });
 
   test.afterAll(async () => {
-    if (context) {
-      await context.cleanup();
+    if (app) {
+      await app.close();
     }
   });
 
   test('search results should appear within performance threshold', async () => {
-    const { mainWindow } = context;
-
     // Find the search input
-    const searchInput = mainWindow
+    const searchInput = page
       .locator(
         '[data-testid="contacts-search-input"], input[type="search"], input[placeholder*="search" i]'
       )
@@ -100,7 +117,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
 
     // Clear any existing search
     await searchInput.clear();
-    await mainWindow.waitForTimeout(200);
+    await page.waitForTimeout(200);
 
     // Get initial state - count visible contacts
     const initialContactCount = await contactsPage.getContactCount();
@@ -116,7 +133,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
     await searchInput.fill(searchQuery);
 
     // Wait for search results to appear (filtered results)
-    await mainWindow.waitForFunction(
+    await page.waitForFunction(
       ({ query }) => {
         const searchResultText = document.body.innerText;
         return searchResultText.includes(query);
@@ -138,7 +155,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
     expect(elapsedTime).toBeLessThan(SEARCH_PERFORMANCE_THRESHOLD_MS);
 
     // Verify we actually got results (not just a timeout)
-    const searchResultsVisible = await mainWindow
+    const searchResultsVisible = await page
       .locator('text=PerfTest')
       .first()
       .isVisible();
@@ -149,9 +166,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
   });
 
   test('rapid sequential searches should not degrade performance', async () => {
-    const { mainWindow } = context;
-
-    const searchInput = mainWindow
+    const searchInput = page
       .locator(
         '[data-testid="contacts-search-input"], input[type="search"], input[placeholder*="search" i]'
       )
@@ -159,7 +174,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
 
     await expect(searchInput).toBeVisible({ timeout: 5000 });
     await searchInput.clear();
-    await mainWindow.waitForTimeout(200);
+    await page.waitForTimeout(200);
 
     // Perform multiple rapid searches
     const queries = ['Perf', 'PerfT', 'PerfTe', 'PerfTes', 'PerfTest'];
@@ -171,7 +186,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
       await searchInput.fill(query);
 
       // Wait for debounce + search to complete
-      await mainWindow.waitForTimeout(150); // Just over the 100ms debounce
+      await page.waitForTimeout(150); // Just over the 100ms debounce
 
       const endTime = performance.now();
       performanceTimes.push(endTime - startTime);
@@ -189,7 +204,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
     }
 
     // Verify the final search shows correct results
-    const finalResultVisible = await mainWindow
+    const finalResultVisible = await page
       .locator('text=PerfTest')
       .first()
       .isVisible();
@@ -199,9 +214,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
   });
 
   test('search performance should be consistent across multiple operations', async () => {
-    const { mainWindow } = context;
-
-    const searchInput = mainWindow
+    const searchInput = page
       .locator(
         '[data-testid="contacts-search-input"], input[type="search"], input[placeholder*="search" i]'
       )
@@ -215,7 +228,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
     for (const query of testQueries) {
       // Clear and wait
       await searchInput.clear();
-      await mainWindow.waitForTimeout(300);
+      await page.waitForTimeout(300);
 
       // Measure search time
       const startTime = performance.now();
@@ -223,7 +236,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
 
       // Wait for search to complete (debounce + processing)
       try {
-        await mainWindow.waitForFunction(
+        await page.waitForFunction(
           ({ q }) => {
             const text = document.body.innerText.toLowerCase();
             return text.includes(q.toLowerCase());
@@ -264,9 +277,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
   });
 
   test('empty search should respond instantly', async () => {
-    const { mainWindow } = context;
-
-    const searchInput = mainWindow
+    const searchInput = page
       .locator(
         '[data-testid="contacts-search-input"], input[type="search"], input[placeholder*="search" i]'
       )
@@ -276,14 +287,14 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
 
     // First perform a search
     await searchInput.fill('PerfTest');
-    await mainWindow.waitForTimeout(200);
+    await page.waitForTimeout(200);
 
     // Measure time to clear and show all contacts
     const startTime = performance.now();
     await searchInput.clear();
 
     // Wait for full contact list to reappear
-    await mainWindow.waitForFunction(
+    await page.waitForFunction(
       () => true, // The clear is synchronous, no debounce
       {},
       { timeout: 200 }
@@ -299,9 +310,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
   });
 
   test('search with no results should also meet performance threshold', async () => {
-    const { mainWindow } = context;
-
-    const searchInput = mainWindow
+    const searchInput = page
       .locator(
         '[data-testid="contacts-search-input"], input[type="search"], input[placeholder*="search" i]'
       )
@@ -309,7 +318,7 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
 
     await expect(searchInput).toBeVisible({ timeout: 5000 });
     await searchInput.clear();
-    await mainWindow.waitForTimeout(200);
+    await page.waitForTimeout(200);
 
     // Search for something that definitely won't match
     const nonExistentQuery = 'XyzNonExistent12345AbcDef';
@@ -319,13 +328,13 @@ test.describe('Search Performance Tests (Story 3.1 AC#1)', () => {
 
     // Wait for empty state to appear or search to complete
     try {
-      await mainWindow.waitForSelector(
+      await page.waitForSelector(
         '[data-testid="search-empty-state"], text="No results", text="No contacts found"',
         { timeout: SEARCH_PERFORMANCE_THRESHOLD_MS }
       );
     } catch {
       // May not have explicit empty state, just wait for search to complete
-      await mainWindow.waitForTimeout(200);
+      await page.waitForTimeout(200);
     }
 
     const endTime = performance.now();

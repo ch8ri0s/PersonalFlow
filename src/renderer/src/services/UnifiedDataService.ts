@@ -635,7 +635,7 @@ class UnifiedDataService {
       }
 
       // Transform contacts with their relationships
-      return entities.map((entity) => {
+      const transformedContacts = entities.map((entity) => {
         const contact = this.entityToContactBase(entity);
         const relations = relationsByContact[entity.id] || [];
 
@@ -707,6 +707,31 @@ class UnifiedDataService {
 
         return contact;
       });
+
+      // Story 3-4, Task 4: Batch fetch last interactions for contact list
+      try {
+        const lastInteractionsResult =
+          await window.kg.contact.batchLastInteractions({
+            contactIds,
+          });
+
+        if (lastInteractionsResult?.success && lastInteractionsResult.data) {
+          for (const contact of transformedContacts) {
+            const interaction = lastInteractionsResult.data[contact.id];
+            if (interaction) {
+              contact.lastInteraction = interaction;
+            }
+          }
+        }
+      } catch (interactionError) {
+        logger.warn(
+          'Failed to fetch last interactions for contacts:',
+          interactionError as Record<string, any>
+        );
+        // Non-fatal: contacts still display, just without last interaction
+      }
+
+      return transformedContacts;
     } catch (error) {
       logger.error(
         'Error loading contact relationships in batch:',

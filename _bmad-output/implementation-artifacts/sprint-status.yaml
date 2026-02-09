@@ -68,17 +68,17 @@ development_status:
   epic-2-retrospective: done
 
   # Epic 3: Search & Discovery (9 stories)
-  epic-3: in-progress
+  epic-3: done
   3-1-text-search-for-contacts: done
-  3-2-semantic-search-across-knowledge-graph: review
-  3-3-cmd-k-command-palette: review
+  3-2-semantic-search-across-knowledge-graph: done
+  3-3-cmd-k-command-palette: done
   3-4-view-last-interaction-date: done
   3-5-traverse-knowledge-graph-for-connections: done
-  3-6-explore-2nd-and-3rd-degree-connections: in-progress
-  3-7-view-relationship-chain-between-entities: review
+  3-6-explore-2nd-and-3rd-degree-connections: done
+  3-7-view-relationship-chain-between-entities: done
   3-8-recent-and-frequent-navigation: done
-  3-9-save-relationship-paths: in-progress
-  epic-3-retrospective: optional
+  3-9-save-relationship-paths: done
+  epic-3-retrospective: done
 
   # Epic 4: Duplicate Detection & Merge (4 stories)
   epic-4: in-progress

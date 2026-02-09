@@ -303,6 +303,33 @@ export const searchCompanyDashboardSchema = z.object({
   orderDirection: z.enum(['ASC', 'DESC']).optional().default('ASC'),
 });
 
+// Story 3-5: Find path between two entities in Knowledge Graph
+export const searchFindPathSchema = z.object({
+  fromEntityId: uuidSchema,
+  toEntityId: uuidSchema,
+  maxDepth: z.number().int().min(1).max(6).optional().default(3),
+});
+
+// Story 3-7: Find all paths between two entities (alternate paths)
+export const searchFindAllPathsSchema = z.object({
+  fromEntityId: uuidSchema,
+  toEntityId: uuidSchema,
+  maxDepth: z.number().int().min(1).max(6).optional().default(6),
+  maxPaths: z.number().int().min(1).max(10).optional().default(5),
+});
+
+// Story 3-6: Explore 2nd and 3rd degree connections
+export const searchGetConnectionDegreesSchema = z.object({
+  entityId: uuidSchema,
+});
+
+export const searchGetConnectionsByDegreeSchema = z.object({
+  entityId: uuidSchema,
+  degree: z.union([z.literal(2), z.literal(3)]),
+  limit: z.number().int().min(1).max(100).optional().default(20),
+  offset: z.number().int().min(0).optional().default(0),
+});
+
 // ===== WORKFLOW OPERATION SCHEMAS =====
 export const workflowCreateContactSchema = z.object({
   contact_data: z.record(z.string(), z.any()).default({}), // Contact data payload
@@ -1145,6 +1172,12 @@ export const contactDetailGetSchema = z.object({
   id: uuidSchema,
   includeEmployment: z.boolean().optional().default(true),
   includeNotes: z.boolean().optional().default(false),
+  includeLastInteraction: z.boolean().optional().default(true), // Story 3-4
+});
+
+// Story 3-4, Task 4: Batch fetch last interactions for contact list
+export const contactBatchLastInteractionsSchema = z.object({
+  contactIds: z.array(uuidSchema).min(1).max(200),
 });
 
 export const contactTagsUpdateSchema = z.object({
@@ -1384,6 +1417,60 @@ export const interactionGetCompanyStatsSchema = z.object({
   companyId: uuidSchema,
 });
 
+// ===== NAVIGATION OPERATION SCHEMAS (Story 3.8) =====
+export const navigationTrackVisitSchema = z.object({
+  entityId: uuidSchema,
+  entityType: z.enum(['Contact', 'Company']),
+  entityName: z.string().max(500).optional(),
+});
+
+export const navigationGetRecentSchema = z
+  .object({
+    limit: z.number().int().positive().max(100).optional(),
+    entityType: z.enum(['Contact', 'Company']).optional(),
+  })
+  .optional();
+
+export const navigationGetFrequentSchema = z
+  .object({
+    limit: z.number().int().positive().max(50).optional(),
+    entityType: z.enum(['Contact', 'Company']).optional(),
+  })
+  .optional();
+
+export const navigationClearHistorySchema = z.object({}).optional();
+
+export const navigationRemoveEntrySchema = z.object({
+  entityId: uuidSchema,
+});
+
+// ===== BOOKMARK OPERATION SCHEMAS (Story 3-9) =====
+export const bookmarkSavePathSchema = z.object({
+  path: z.array(uuidSchema).min(2).max(20),
+  name: z.string().max(200).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+export const bookmarkGetPathsSchema = z.object({}).optional();
+
+export const bookmarkGetPathSchema = z.object({
+  pathId: uuidSchema,
+});
+
+export const bookmarkDeletePathSchema = z.object({
+  pathId: uuidSchema,
+});
+
+export const bookmarkValidatePathSchema = z.object({
+  pathId: uuidSchema,
+});
+
+export const bookmarkUpdatePathSchema = z.object({
+  pathId: uuidSchema,
+  name: z.string().max(200).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
 // ===== UPDATE OPERATION SCHEMAS =====
 export const updateCheckSchema = z.object({
   force: z.boolean().optional().default(false),
@@ -1513,6 +1600,10 @@ export const schemas = {
     duplicates: searchDuplicatesSchema,
     fullText: searchFullTextSchema,
     companyDashboard: searchCompanyDashboardSchema,
+    findPath: searchFindPathSchema,
+    findAllPaths: searchFindAllPathsSchema,
+    getConnectionDegrees: searchGetConnectionDegreesSchema,
+    getConnectionsByDegree: searchGetConnectionsByDegreeSchema,
   },
   workflow: {
     createContact: workflowCreateContactSchema,
@@ -1656,6 +1747,7 @@ export const schemas = {
     updateTags: contactTagsUpdateSchema,
     getAvailableTags: contactTagsGetAvailableSchema,
     updateEmployment: contactUpdateEmploymentSchema,
+    batchLastInteractions: contactBatchLastInteractionsSchema, // Story 3-4, Task 4
   },
   metrics: {
     getAll: metricsGetAllSchema,
@@ -1696,5 +1788,20 @@ export const schemas = {
     removeParticipant: interactionRemoveParticipantSchema,
     getContactStats: interactionGetContactStatsSchema,
     getCompanyStats: interactionGetCompanyStatsSchema,
+  },
+  navigation: {
+    trackVisit: navigationTrackVisitSchema,
+    getRecent: navigationGetRecentSchema,
+    getFrequent: navigationGetFrequentSchema,
+    clearHistory: navigationClearHistorySchema,
+    removeEntry: navigationRemoveEntrySchema,
+  },
+  bookmark: {
+    savePath: bookmarkSavePathSchema,
+    getPaths: bookmarkGetPathsSchema,
+    getPath: bookmarkGetPathSchema,
+    deletePath: bookmarkDeletePathSchema,
+    validatePath: bookmarkValidatePathSchema,
+    updatePath: bookmarkUpdatePathSchema,
   },
 };

@@ -44,6 +44,9 @@ const MAX_ENTRIES = 100;
 const DEFAULT_RECENT_LIMIT = 100;
 const DEFAULT_FREQUENT_LIMIT = 50;
 
+/** Allowed entity types for navigation tracking */
+const ALLOWED_ENTITY_TYPES = new Set(['Contact', 'Company']);
+
 export class NavigationTrackingService extends DatabaseService {
   constructor(db: DatabaseServiceType) {
     super('NavigationTrackingService', db);
@@ -69,6 +72,10 @@ export class NavigationTrackingService extends DatabaseService {
   ): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
+        if (!ALLOWED_ENTITY_TYPES.has(entityType)) {
+          throw new Error(`Invalid entity type for navigation tracking: ${entityType}`);
+        }
+
         const now = new Date().toISOString();
 
         // Use UPSERT pattern for efficient insert-or-update

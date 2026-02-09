@@ -31,7 +31,13 @@ import type {
 
 import type { DuplicateSearchOptions } from './search/DuplicateSearchService';
 
-import type { EntityNetwork } from './search/NetworkSearchService';
+import type {
+  EntityNetwork,
+  ConnectionDegreeStats,
+  DegreeConnectionResult,
+  DegreeConnectionOptions,
+  PathResult,
+} from './search/NetworkSearchService';
 
 import type {
   CompanyDashboardOptions,
@@ -65,8 +71,12 @@ export type {
   DuplicateSearchOptions,
   SearchResult,
   EntityNetwork,
+  ConnectionDegreeStats,
+  DegreeConnectionResult,
+  DegreeConnectionOptions,
   CompanyDashboardOptions,
   CompanyDashboardItem,
+  PathResult,
 };
 
 /**
@@ -340,5 +350,130 @@ export class SearchServiceFacade extends BaseService {
     options: SemanticSearchOptions
   ): Promise<SearchResult[]> {
     return this.semanticSearchService.vectorSemanticSearch(options);
+  }
+
+  /**
+   * Find shortest path between two entities in the Knowledge Graph
+   * Delegates to NetworkSearchService
+   *
+   * Story 3-5: Traverse Knowledge Graph for Connections
+   * - Supports bidirectional traversal (finds paths through both incoming and outgoing relations)
+   * - Returns path as entity IDs with relation details for each step
+   * - BFS algorithm ensures shortest path is found
+   * - 3-second timeout by default (configurable)
+   * - LRU cache for frequently accessed paths
+   *
+   * @param fromEntityId - Starting entity UUID
+   * @param toEntityId - Target entity UUID
+   * @param maxDepth - Maximum path length (default: 3, max: 6)
+   * @param timeoutMs - Timeout in milliseconds (default: 3000)
+   * @returns Path with entity IDs and relation details, or found=false if no path exists
+   */
+  async findPath(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth: number = 3,
+    timeoutMs?: number
+  ): Promise<ServiceResult<PathResult>> {
+    return this.networkSearchService.findPath(fromEntityId, toEntityId, maxDepth, timeoutMs);
+  }
+
+  /**
+   * Clear the path cache (useful when relations are modified)
+   */
+  clearPathCache(): void {
+    this.networkSearchService.clearPathCache();
+  }
+
+  /**
+   * Invalidate path cache entries for a specific entity
+   * Call when entity relations change
+   */
+  invalidatePathCacheForEntity(entityId: string): void {
+    this.networkSearchService.invalidatePathCacheForEntity(entityId);
+  }
+
+  /**
+   * Get path cache statistics
+   */
+  getPathCacheStats(): { size: number; maxSize: number } {
+    return this.networkSearchService.getPathCacheStats();
+  }
+
+  /**
+   * Find all paths between two entities in the Knowledge Graph
+   * Delegates to NetworkSearchService
+   *
+   * Story 3-7: View Relationship Chain Between Entities (AC #3)
+   * - Returns multiple paths sorted by length (shortest first)
+   * - Useful for showing alternate connection routes
+   * - DFS algorithm finds all paths up to maxDepth
+   * - 3-second timeout by default (configurable)
+   *
+   * @param fromEntityId - Starting entity UUID
+   * @param toEntityId - Target entity UUID
+   * @param maxDepth - Maximum path length (default: 6)
+   * @param maxPaths - Maximum number of paths to return (default: 5)
+   * @param timeoutMs - Timeout in milliseconds (default: 3000)
+   * @returns Array of paths with relations, sorted by length
+   */
+  async findAllPaths(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth: number = 6,
+    maxPaths: number = 5,
+    timeoutMs?: number
+  ): Promise<
+    ServiceResult<{
+      paths: Array<{
+        path: string[];
+        relations: import('./RelationshipService.types').Relation[];
+      }>;
+      found: boolean;
+      totalPathsFound: number;
+    }>
+  > {
+    return this.networkSearchService.findAllPaths(
+      fromEntityId,
+      toEntityId,
+      maxDepth,
+      maxPaths,
+      timeoutMs
+    );
+  }
+
+  /**
+   * Get counts for 1st, 2nd, and 3rd degree connections (Story 3.6 AC #1)
+   * Delegates to NetworkSearchService
+   *
+   * @param entityId - The source entity UUID
+   * @returns Connection counts by degree
+   */
+  async getConnectionDegrees(
+    entityId: string
+  ): Promise<ServiceResult<ConnectionDegreeStats>> {
+    return this.networkSearchService.getConnectionDegrees(entityId);
+  }
+
+  /**
+   * Get connections at a specific degree with "via" intermediary information
+   * (Story 3.6 AC #2, #3, #4)
+   * Delegates to NetworkSearchService
+   *
+   * @param entityId - The source entity UUID
+   * @param degree - The degree of separation (2 or 3)
+   * @param options - Pagination options (limit, offset)
+   * @returns Paginated connections with via entity info
+   */
+  async getConnectionsByDegree(
+    entityId: string,
+    degree: 2 | 3,
+    options: DegreeConnectionOptions
+  ): Promise<ServiceResult<DegreeConnectionResult>> {
+    return this.networkSearchService.getConnectionsByDegree(
+      entityId,
+      degree,
+      options
+    );
   }
 }

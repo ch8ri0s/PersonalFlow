@@ -74,6 +74,15 @@ interface ContactPhone {
 }
 
 /**
+ * Last interaction information (Story 3-4)
+ */
+interface LastInteraction {
+  date: string | null;
+  type: 'Note' | 'Meeting' | 'Call' | null;
+  summary?: string;
+}
+
+/**
  * Full hydrated contact response
  */
 interface HydratedContactResponse {
@@ -101,6 +110,7 @@ interface HydratedContactResponse {
   };
   employment: Employment[];
   notes?: ContactNote[];
+  lastInteraction?: LastInteraction;
 }
 
 /**
@@ -239,6 +249,171 @@ function transformToNote(entity: Entity): ContactNote {
 }
 
 /**
+ * Fetch last interactions for multiple contacts in batch (Story 3-4, Task 4)
+ * Optimized for contact list display - 2 IPC calls instead of N*2
+ */
+async function fetchBatchLastInteractions(
+  contactIds: string[],
+  services: Services
+): Promise<Map<string, LastInteraction>> {
+  const result = new Map<string, LastInteraction>();
+
+  if (contactIds.length === 0) {
+    return result;
+  }
+
+  // Initialize all contacts with null interaction
+  for (const id of contactIds) {
+    result.set(id, { date: null, type: null });
+  }
+
+  // Batch fetch all relations for all contacts
+  const batchRelationsResult =
+    await services.kgRelationshipService!.getBatchRelationships(contactIds, [
+      'has_note',
+      'participated_in',
+    ]);
+
+  if (!batchRelationsResult?.success || !batchRelationsResult.data) {
+    return result;
+  }
+
+  const relationsByContact = batchRelationsResult.data;
+
+  // Collect all interaction entity IDs
+  const allInteractionIds = new Set<string>();
+  for (const relations of Object.values(relationsByContact)) {
+    for (const rel of relations as { to_entity_id: string }[]) {
+      allInteractionIds.add(rel.to_entity_id);
+    }
+  }
+
+  if (allInteractionIds.size === 0) {
+    return result;
+  }
+
+  // Batch fetch all interaction entities
+  const interactionsResult = await services.kgEntityService!.getEntitiesByIds(
+    Array.from(allInteractionIds)
+  );
+
+  if (!interactionsResult.success || !interactionsResult.data) {
+    return result;
+  }
+
+  // Create lookup map for interactions
+  const interactionMap = new Map<string, Entity>();
+  for (const entity of interactionsResult.data) {
+    if (['Note', 'Meeting', 'Call'].includes(entity.type)) {
+      interactionMap.set(entity.id, entity);
+    }
+  }
+
+  // Process each contact's interactions
+  for (const contactId of contactIds) {
+    const relations = (relationsByContact[contactId] || []) as {
+      to_entity_id: string;
+    }[];
+
+    // Get all valid interaction entities for this contact
+    const contactInteractions: Entity[] = [];
+    for (const rel of relations) {
+      const entity = interactionMap.get(rel.to_entity_id);
+      if (entity) {
+        contactInteractions.push(entity);
+      }
+    }
+
+    if (contactInteractions.length === 0) {
+      continue;
+    }
+
+    // Sort by created_at descending to get most recent
+    contactInteractions.sort((a, b) => {
+      const dateA = new Date(a.created_at || 0).getTime();
+      const dateB = new Date(b.created_at || 0).getTime();
+      return dateB - dateA;
+    });
+
+    const latest = contactInteractions[0];
+    const props = latest.properties || {};
+
+    result.set(contactId, {
+      date: latest.created_at || null,
+      type: latest.type as 'Note' | 'Meeting' | 'Call',
+      summary:
+        props.title ||
+        props.subject ||
+        (props.content ? props.content.substring(0, 100) : undefined),
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Fetch last interaction for a contact (Story 3-4)
+ * Extracted to reduce cognitive complexity of main handler
+ */
+async function fetchLastInteraction(
+  contactId: string,
+  services: Services
+): Promise<LastInteraction> {
+  // Get all interactions (notes via has_note, meetings/calls via participated_in)
+  const interactionRelations =
+    await services.kgRelationshipService!.queryRelations({
+      from_entity_id: contactId,
+    });
+
+  if (!interactionRelations.success || !interactionRelations.data) {
+    return { date: null, type: null };
+  }
+
+  // Filter to interaction-related relations
+  const interactionRels = interactionRelations.data.filter(
+    (r) => r.relation_type === 'has_note' || r.relation_type === 'participated_in'
+  );
+
+  if (interactionRels.length === 0) {
+    return { date: null, type: null };
+  }
+
+  // Batch fetch the interaction entities
+  const interactionIds = interactionRels.map((r) => r.to_entity_id);
+  const interactionsResult =
+    await services.kgEntityService!.getEntitiesByIds(interactionIds);
+
+  if (!interactionsResult.success || !interactionsResult.data) {
+    return { date: null, type: null };
+  }
+
+  // Filter to valid interaction types and find most recent
+  const interactions = interactionsResult.data
+    .filter((e) => ['Note', 'Meeting', 'Call'].includes(e.type))
+    .sort((a, b) => {
+      const dateA = new Date(a.created_at || 0).getTime();
+      const dateB = new Date(b.created_at || 0).getTime();
+      return dateB - dateA;
+    });
+
+  if (interactions.length === 0) {
+    return { date: null, type: null };
+  }
+
+  const latest = interactions[0];
+  const props = latest.properties || {};
+
+  return {
+    date: latest.created_at || null,
+    type: latest.type as 'Note' | 'Meeting' | 'Call',
+    summary:
+      props.title ||
+      props.subject ||
+      (props.content ? props.content.substring(0, 100) : undefined),
+  };
+}
+
+/**
  * Register all contact detail handlers
  */
 export function registerContactDetailHandlers(
@@ -254,6 +429,7 @@ export function registerContactDetailHandlers(
       id: string;
       includeEmployment?: boolean;
       includeNotes?: boolean;
+      includeLastInteraction?: boolean;
     }) => {
       logger.debug('Getting contact detail', {
         contactId: params.id,
@@ -379,10 +555,19 @@ export function registerContactDetailHandlers(
         }
       }
 
+      // 5. Fetch last interaction (Story 3-4)
+      let lastInteraction: LastInteraction | undefined;
+      if (params.includeLastInteraction !== false) {
+        lastInteraction = await fetchLastInteraction(params.id, services);
+      }
+
       const response: HydratedContactResponse = {
         contact,
         employment,
         ...(params.includeNotes && notes ? { notes } : {}),
+        ...(params.includeLastInteraction !== false && lastInteraction
+          ? { lastInteraction }
+          : {}),
       };
 
       logger.debug('Contact detail fetched successfully', {
@@ -391,6 +576,7 @@ export function registerContactDetailHandlers(
         phoneCount: contact.phones.length,
         employmentCount: employment.length,
         noteCount: notes?.length || 0,
+        hasLastInteraction: !!lastInteraction?.date,
       });
 
       return {
@@ -507,6 +693,60 @@ export function registerContactDetailHandlers(
       return {
         success: true,
         data: result.data,
+      };
+    },
+  });
+
+  // ===== BATCH LAST INTERACTIONS (Story 3-4, Task 4) =====
+  // For contact list display - batch fetch to avoid N+1 queries
+  factory.register({
+    channel: 'contact:batchLastInteractions',
+    schema: schemas.contactDetail.batchLastInteractions,
+    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
+    handler: async (params: { contactIds: string[] }) => {
+      logger.debug('Batch fetching last interactions', {
+        contactCount: params.contactIds.length,
+      });
+
+      // Validate required services
+      if (!services.kgEntityService || !services.kgRelationshipService) {
+        return {
+          success: false,
+          error: 'Required services not available',
+        };
+      }
+
+      // Limit batch size to prevent memory issues
+      const maxBatchSize = 200;
+      if (params.contactIds.length > maxBatchSize) {
+        logger.warn('Batch size exceeds limit, truncating', {
+          requested: params.contactIds.length,
+          limit: maxBatchSize,
+        });
+        params.contactIds = params.contactIds.slice(0, maxBatchSize);
+      }
+
+      const interactionsMap = await fetchBatchLastInteractions(
+        params.contactIds,
+        services
+      );
+
+      // Convert Map to object for JSON serialization
+      const interactionsObj: Record<string, LastInteraction> = {};
+      for (const [id, interaction] of interactionsMap) {
+        interactionsObj[id] = interaction;
+      }
+
+      logger.debug('Batch last interactions fetched', {
+        contactCount: params.contactIds.length,
+        withInteractions: Object.values(interactionsObj).filter(
+          (i) => i.date !== null
+        ).length,
+      });
+
+      return {
+        success: true,
+        data: interactionsObj,
       };
     },
   });

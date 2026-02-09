@@ -27,6 +27,7 @@ import {
   DropdownMenuSeparator,
 } from '../ui';
 import { HighlightedText } from '../shared/HighlightedText';
+import { LastInteractionDate } from '../shared/LastInteractionDate';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 
 interface UseContactTableColumnsProps {
@@ -334,6 +335,22 @@ export const useContactTableColumns = ({
           );
         },
         size: 150,
+      },
+      {
+        id: 'lastInteraction',
+        header: 'Last Interaction',
+        accessorKey: 'lastInteraction',
+        cell: ({ row }) => {
+          const contact = row.original;
+          return (
+            <LastInteractionDate
+              lastInteraction={contact.lastInteraction}
+              compact
+              data-testid={`virtualized-contact-table-last-interaction-${contact.id}`}
+            />
+          );
+        },
+        size: 140,
       },
       {
         id: 'created_at',

@@ -584,15 +584,39 @@ interface NavigationOperations {
 }
 
 // Path Bookmark operations (Story 3.9)
-interface SavedPathResult {
+// Saved path summary for list display (matches SavedPathSummary from domain types)
+interface SavedPathSummaryResult {
+  id: string;
+  name?: string;
+  pathLength: number;
+  startEntityName: string;
+  startEntityType: string;
+  endEntityName: string;
+  endEntityType: string;
+  savedAt: string;
+  isValid: boolean;
+}
+
+// Full saved path detail (matches SavedPath from domain types)
+interface SavedPathDetailResult {
   id: string;
   name?: string;
   path: string[];
-  startEntityId: string;
-  endEntityId: string;
+  pathLength: number;
+  startEntity: {
+    id: string;
+    type: string;
+    name: string;
+  };
+  endEntity: {
+    id: string;
+    type: string;
+    name: string;
+  };
   savedAt: string;
   notes?: string;
   isValid: boolean;
+  brokenEntityIds?: string[];
 }
 
 interface PathValidationResult {
@@ -605,11 +629,11 @@ interface BookmarkOperations {
     path: string[];
     name?: string;
     notes?: string;
-  }) => Promise<ServiceResult<SavedPathResult>>;
-  getPaths: () => Promise<ServiceResult<SavedPathResult[]>>;
+  }) => Promise<ServiceResult<SavedPathDetailResult>>;
+  getPaths: () => Promise<ServiceResult<SavedPathSummaryResult[]>>;
   getPath: (params: {
     pathId: string;
-  }) => Promise<ServiceResult<SavedPathResult>>;
+  }) => Promise<ServiceResult<SavedPathDetailResult>>;
   deletePath: (params: { pathId: string }) => Promise<ServiceResult<void>>;
   validatePath: (params: {
     pathId: string;
@@ -618,7 +642,7 @@ interface BookmarkOperations {
     pathId: string;
     name?: string;
     notes?: string;
-  }) => Promise<ServiceResult<SavedPathResult>>;
+  }) => Promise<ServiceResult<SavedPathDetailResult>>;
 }
 
 // System operations

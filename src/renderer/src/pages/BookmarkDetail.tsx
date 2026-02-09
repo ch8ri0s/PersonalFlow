@@ -104,54 +104,68 @@ const BookmarkDetail: React.FC = () => {
   // Load entities and relations for visualization
   const loadPathVisualization = async (pathIds: string[]): Promise<void> => {
     try {
-      // Fetch all entities in the path
+      // Batch fetch all entities in the path
+      const batchResult = await window.kg.entity.getBatch({ ids: pathIds });
       const entities: PathEntity[] = [];
-      const relations: PathRelation[] = [];
 
-      for (let i = 0; i < pathIds.length; i++) {
-        const entityResult = await window.kg.entity.get({ id: pathIds[i] });
-        if (entityResult.success && entityResult.data) {
-          entities.push({
-            id: entityResult.data.id,
-            type: entityResult.data.type,
-            name: entityResult.data.name || 'Unknown',
-            properties: entityResult.data.properties,
+      if (batchResult.success && batchResult.data) {
+        const entityMap = new Map<string, PathEntity>();
+        for (const e of batchResult.data) {
+          entityMap.set(e.id, {
+            id: e.id,
+            type: e.type,
+            name: e.name || 'Unknown',
+            properties: e.properties,
           });
         }
-
-        // Fetch relation between consecutive entities using relation.query
-        if (i < pathIds.length - 1) {
-          const fromId = pathIds[i];
-          const toId = pathIds[i + 1];
-
-          // Query relations in both directions (from->to or to->from)
-          const relResult = await window.kg.relation.query({
-            from_entity_id: [fromId, toId],
-            to_entity_id: [fromId, toId],
-            limit: 10,
-          });
-
-          if (relResult.success && relResult.data) {
-            // Find the relation that connects these two entities
-            const relArray = Array.isArray(relResult.data) ? relResult.data : [];
-            const matchingRel = relArray.find(
-              (r: { from_entity_id: string; to_entity_id: string }) =>
-                (r.from_entity_id === fromId && r.to_entity_id === toId) ||
-                (r.from_entity_id === toId && r.to_entity_id === fromId)
-            );
-
-            if (matchingRel) {
-              relations.push({
-                id: matchingRel.id,
-                fromEntityId: matchingRel.from_entity_id,
-                toEntityId: matchingRel.to_entity_id,
-                relationType: matchingRel.relation_type,
-                properties: matchingRel.properties,
-              });
-            }
-          }
+        // Maintain path order
+        for (const id of pathIds) {
+          const entity = entityMap.get(id);
+          if (entity) entities.push(entity);
         }
       }
+
+      // Fetch relations between consecutive entities in parallel
+      const relationPromises: Promise<PathRelation | null>[] = [];
+      for (let i = 0; i < pathIds.length - 1; i++) {
+        // eslint-disable-next-line security/detect-object-injection -- Safe: iterating over array with numeric index
+        const fromId = pathIds[i];
+        const toId = pathIds[i + 1];
+
+        relationPromises.push(
+          window.kg.relation
+            .query({
+              from_entity_id: [fromId, toId],
+              to_entity_id: [fromId, toId],
+              limit: 10,
+            })
+            .then((relResult) => {
+              if (relResult.success && relResult.data) {
+                const relArray = Array.isArray(relResult.data) ? relResult.data : [];
+                const matchingRel = relArray.find(
+                  (r: { from_entity_id: string; to_entity_id: string }) =>
+                    (r.from_entity_id === fromId && r.to_entity_id === toId) ||
+                    (r.from_entity_id === toId && r.to_entity_id === fromId)
+                );
+
+                if (matchingRel) {
+                  return {
+                    id: matchingRel.id,
+                    fromEntityId: matchingRel.from_entity_id,
+                    toEntityId: matchingRel.to_entity_id,
+                    relationType: matchingRel.relation_type,
+                    properties: matchingRel.properties,
+                  };
+                }
+              }
+              return null;
+            })
+            .catch(() => null)
+        );
+      }
+
+      const relationResults = await Promise.all(relationPromises);
+      const relations = relationResults.filter((r): r is PathRelation => r !== null);
 
       setPathEntities(entities);
       setPathRelations(relations);

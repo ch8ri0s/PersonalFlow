@@ -5,9 +5,10 @@
  * Provides access to navigation history data and tracking.
  * Uses camelCase for frontend consumption per naming conventions.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../useToast';
 import { useTranslation } from 'react-i18next';
+import { logger } from '../../utils/logger';
 
 /**
  * Navigation entry (camelCase for frontend)
@@ -41,6 +42,12 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
   const { t } = useTranslation();
   const toast = useToast();
 
+  // Use refs for t and toast to avoid unnecessary callback re-creation on language change
+  const tRef = useRef(t);
+  tRef.current = t;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+
   const [recentEntries, setRecentEntries] = useState<NavigationEntry[]>([]);
   const [frequentEntries, setFrequentEntries] = useState<NavigationEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -61,15 +68,15 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
       if (result.success && result.data) {
         setRecentEntries(result.data);
       } else {
-        setError(result.error || t('navigation.errors.fetchFailed'));
+        setError(result.error || tRef.current('navigation.errors.fetchFailed'));
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('navigation.errors.fetchFailed');
+      const message = err instanceof Error ? err.message : tRef.current('navigation.errors.fetchFailed');
       setError(message);
     } finally {
       setIsLoading(false);
     }
-  }, [limit, entityType, t]);
+  }, [limit, entityType]);
 
   /**
    * Fetch frequent navigation entries
@@ -86,15 +93,15 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
       if (result.success && result.data) {
         setFrequentEntries(result.data);
       } else {
-        setError(result.error || t('navigation.errors.fetchFailed'));
+        setError(result.error || tRef.current('navigation.errors.fetchFailed'));
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('navigation.errors.fetchFailed');
+      const message = err instanceof Error ? err.message : tRef.current('navigation.errors.fetchFailed');
       setError(message);
     } finally {
       setIsLoading(false);
     }
-  }, [limit, entityType, t]);
+  }, [limit, entityType]);
 
   /**
    * Fetch both recent and frequent entries
@@ -116,15 +123,15 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
       }
 
       if (!recentResult.success || !frequentResult.success) {
-        setError(t('navigation.errors.fetchFailed'));
+        setError(tRef.current('navigation.errors.fetchFailed'));
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('navigation.errors.fetchFailed');
+      const message = err instanceof Error ? err.message : tRef.current('navigation.errors.fetchFailed');
       setError(message);
     } finally {
       setIsLoading(false);
     }
-  }, [limit, entityType, t]);
+  }, [limit, entityType]);
 
   /**
    * Track a visit to an entity
@@ -140,11 +147,11 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
 
         if (!result.success) {
           // Silently fail - tracking shouldn't interrupt user flow
-          console.warn('Failed to track navigation visit:', result.error);
+          logger.warn('Failed to track navigation visit', { error: result.error });
         }
-      } catch (err) {
+      } catch (_err) {
         // Silently fail - tracking shouldn't interrupt user flow
-        console.warn('Failed to track navigation visit:', err);
+        logger.warn('Failed to track navigation visit', { error: String(_err) });
       }
     },
     []
@@ -160,14 +167,14 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
       if (result.success) {
         setRecentEntries([]);
         setFrequentEntries([]);
-        toast.success(t('navigation.historyCleared'));
+        toastRef.current.success(tRef.current('navigation.historyCleared'));
       } else {
-        toast.error(t('navigation.errors.clearFailed'));
+        toastRef.current.error(tRef.current('navigation.errors.clearFailed'));
       }
-    } catch (err) {
-      toast.error(t('navigation.errors.clearFailed'));
+    } catch (_err) {
+      toastRef.current.error(tRef.current('navigation.errors.clearFailed'));
     }
-  }, [t, toast]);
+  }, []);
 
   /**
    * Remove a specific entry from navigation history
@@ -182,13 +189,13 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
           setRecentEntries((prev) => prev.filter((e) => e.entityId !== entityId));
           setFrequentEntries((prev) => prev.filter((e) => e.entityId !== entityId));
         } else {
-          toast.error(t('navigation.errors.removeFailed'));
+          toastRef.current.error(tRef.current('navigation.errors.removeFailed'));
         }
-      } catch (err) {
-        toast.error(t('navigation.errors.removeFailed'));
+      } catch (_err) {
+        toastRef.current.error(tRef.current('navigation.errors.removeFailed'));
       }
     },
-    [t, toast]
+    []
   );
 
   // Auto-fetch on mount if enabled
@@ -198,21 +205,35 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
     }
   }, [autoFetch, refresh]);
 
-  return {
-    // State
-    recentEntries,
-    frequentEntries,
-    isLoading,
-    error,
+  return useMemo(
+    () => ({
+      // State
+      recentEntries,
+      frequentEntries,
+      isLoading,
+      error,
 
-    // Actions
-    trackVisit,
-    fetchRecent,
-    fetchFrequent,
-    refresh,
-    clearHistory,
-    removeEntry,
-  };
+      // Actions
+      trackVisit,
+      fetchRecent,
+      fetchFrequent,
+      refresh,
+      clearHistory,
+      removeEntry,
+    }),
+    [
+      recentEntries,
+      frequentEntries,
+      isLoading,
+      error,
+      trackVisit,
+      fetchRecent,
+      fetchFrequent,
+      refresh,
+      clearHistory,
+      removeEntry,
+    ]
+  );
 }
 
 /**
@@ -228,9 +249,9 @@ export function useTrackNavigation() {
           entityType,
           entityName,
         });
-      } catch (err) {
+      } catch (_err) {
         // Silently fail - tracking shouldn't interrupt user flow
-        console.warn('Failed to track navigation visit:', err);
+        logger.warn('Failed to track navigation visit', { error: String(_err) });
       }
     },
     []

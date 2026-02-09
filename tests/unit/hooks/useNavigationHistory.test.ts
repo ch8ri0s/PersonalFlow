@@ -26,6 +26,17 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+// Mock logger - needs to be hoisted
+const mockLogger = vi.hoisted(() => ({
+  warn: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  debug: vi.fn(),
+}));
+vi.mock('../../../src/renderer/src/utils/logger', () => ({
+  logger: mockLogger,
+}));
+
 // Mock window.kg.navigation
 const mockNavigation = {
   trackVisit: vi.fn(),
@@ -146,7 +157,8 @@ describe('useNavigationHistory', () => {
     });
 
     it('should silently handle tracking errors', async () => {
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // Clear logger mock before test
+      mockLogger.warn.mockClear();
       mockNavigation.trackVisit.mockRejectedValue(new Error('Test error'));
 
       const { result } = renderHook(() => useNavigationHistory({ autoFetch: false }));
@@ -156,8 +168,10 @@ describe('useNavigationHistory', () => {
         await result.current.trackVisit('contact-1', 'Contact');
       });
 
-      expect(consoleSpy).toHaveBeenCalled();
-      consoleSpy.mockRestore();
+      // Wait for async error handling to complete
+      await waitFor(() => {
+        expect(mockLogger.warn).toHaveBeenCalled();
+      });
     });
   });
 

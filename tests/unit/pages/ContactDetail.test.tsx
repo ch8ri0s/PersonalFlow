@@ -153,6 +153,9 @@ vi.mock('../../../src/renderer/src/hooks', () => ({
     dismiss: vi.fn(),
     dismissAll: vi.fn(),
   }),
+  useTrackNavigation: () => ({
+    trackVisit: vi.fn(),
+  }),
 }));
 
 // Mock ErrorBoundary
@@ -474,6 +477,7 @@ describe('ContactDetail Page', () => {
         expect(mockGetDetail).toHaveBeenCalledWith({
           id: 'contact-123',
           includeEmployment: true,
+          includeLastInteraction: true,
         });
       });
     });

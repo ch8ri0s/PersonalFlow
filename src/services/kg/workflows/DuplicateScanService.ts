@@ -174,7 +174,7 @@ export class DuplicateScanService extends BaseService {
       ORDER BY id
     `;
 
-    const contacts = await (this.db as any).all<Entity>(query, sanitizedTypes);
+    const contacts = await (this.db as any).all(query, sanitizedTypes);
     return contacts.map((contact: Entity) => this.parseEntityProperties(contact));
   }
 
@@ -447,7 +447,7 @@ export class DuplicateScanService extends BaseService {
 
         query += ' ORDER BY confidence DESC, created_at DESC';
 
-        const rows = await (this.db as any).all<DuplicateSuggestionRow>(query, params);
+        const rows = await (this.db as any).all(query, params);
 
         return rows.map((row: DuplicateSuggestionRow) => ({
           ...row,
@@ -481,7 +481,7 @@ export class DuplicateScanService extends BaseService {
           time_window_days = 90,
         } = options;
 
-        const contact = await (this.db as any).get<Entity>(
+        const contact = await (this.db as any).get(
           'SELECT * FROM entities WHERE id = ? AND is_current = 1',
           [contact_id]
         );
@@ -521,7 +521,7 @@ export class DuplicateScanService extends BaseService {
   }
 
   private async wasRecentlyChecked(contactId: string): Promise<boolean> {
-    const recentCheck = await (this.db as any).get<{ last_checked: string }>(
+    const recentCheck = await (this.db as any).get(
       `SELECT MAX(created_at) as last_checked
        FROM duplicate_suggestions
        WHERE contact1_id = ? OR contact2_id = ?`,
@@ -543,7 +543,7 @@ export class DuplicateScanService extends BaseService {
     cutoffDate.setDate(cutoffDate.getDate() - timeWindowDays);
     const cutoffISO = cutoffDate.toISOString();
 
-    return (this.db as any).all<Entity>(
+    return (this.db as any).all(
       `SELECT * FROM entities
        WHERE type = ?
          AND id != ?

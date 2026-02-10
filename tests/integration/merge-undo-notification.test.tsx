@@ -271,14 +271,14 @@ describe('Integration: Merge-Undo-Notification Flow', () => {
     });
 
     // Step 2: Show success notification with navigation callback
-    const onNavigate = vi.fn();
+    const onUndoNavigate = vi.fn();
     act(() => {
       notificationsResult.current.showMergeSuccess({
         mergeResult: {
           merge_history_id: mergeResult.merge_history_id,
           deleted_entity_count: 1,
         },
-        onNavigate,
+        onUndoNavigate,
       });
     });
 
@@ -292,7 +292,7 @@ describe('Integration: Merge-Undo-Notification Flow', () => {
 
     // Verify navigation callback was called with first restored entity
     await waitFor(() => {
-      expect(onNavigate).toHaveBeenCalledWith('contact-1');
+      expect(onUndoNavigate).toHaveBeenCalledWith('contact-1');
     });
   });
 });

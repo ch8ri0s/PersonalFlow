@@ -18,7 +18,7 @@ export interface MergeSuccessParams {
     deleted_entity_count?: number;
   };
   /** Called after a successful undo to navigate back (e.g., to duplicates list) */
-  onUndoNavigate?: () => void;
+  onUndoNavigate?: (restoredEntityId?: string) => void;
 }
 
 const UNDO_TOAST_DURATION = 30000; // 30 seconds to undo (AC #1)
@@ -73,7 +73,9 @@ export const useMergeNotifications = (): UseMergeNotificationsReturn => {
 
               if (undoResult) {
                 showUndoSuccess();
-                onUndoNavigate?.();
+                // Navigate to first restored entity if callback provided
+                const firstRestoredId = undoResult.restored_entities?.[0]?.id;
+                onUndoNavigate?.(firstRestoredId);
               } else {
                 showUndoError(t('merge.undo.error', { defaultValue: 'Failed to undo merge' }));
               }

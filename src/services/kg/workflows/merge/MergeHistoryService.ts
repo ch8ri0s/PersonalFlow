@@ -103,6 +103,7 @@ export class MergeHistoryService {
     reason?: string;
     expires_at?: string;
     has_modifications?: boolean;
+    modified_fields?: string[];
   }> {
     const mergeHistory =
       await this.mergeHistoryRepo.findById(mergeHistoryId);
@@ -136,26 +137,66 @@ export class MergeHistoryService {
       expirations.length > 0 ? expirations.sort()[0] : undefined;
 
     // Check if the merged entity was modified after the merge (AC #4)
-    let has_modifications = false;
-    if (this.entityService) {
-      try {
-        const entityResult = await this.entityService.getEntity(
-          mergeHistory.target_entity_id
-        );
-        if (entityResult.data) {
-          const mergedAt = new Date(mergeHistory.merged_at).getTime();
-          const updatedAt = new Date(entityResult.data.updated_at).getTime();
-          has_modifications = updatedAt > mergedAt;
-        }
-      } catch (err) {
-        logger.warn('Failed to check post-merge modifications', {
-          mergeHistoryId,
-          error: err instanceof Error ? err.message : 'Unknown error',
-        });
-      }
+    const { has_modifications, modified_fields } =
+      await this.detectPostMergeModifications(mergeHistory, snapshots);
+
+    return { can_undo: true, expires_at: earliestExpiry, has_modifications, modified_fields };
+  }
+
+  /**
+   * Detect if the merged entity was modified after the merge
+   */
+  private async detectPostMergeModifications(
+    mergeHistory: MergeHistory,
+    snapshots: Array<{ snapshot_data: unknown; expires_at: string | null }>
+  ): Promise<{ has_modifications: boolean; modified_fields?: string[] }> {
+    if (!this.entityService || !this.snapshotRepo) {
+      return { has_modifications: false };
     }
 
-    return { can_undo: true, expires_at: earliestExpiry, has_modifications };
+    try {
+      const entityResult = await this.entityService.getEntity(
+        mergeHistory.target_entity_id
+      );
+      if (!entityResult.data) {
+        return { has_modifications: false };
+      }
+
+      const mergedAt = new Date(mergeHistory.merged_at).getTime();
+      const updatedAt = new Date(entityResult.data.updated_at).getTime();
+      if (updatedAt <= mergedAt || snapshots.length === 0) {
+        return { has_modifications: false };
+      }
+
+      return this.compareFieldsToSnapshot(entityResult.data, snapshots[0]);
+    } catch (err) {
+      logger.warn('Failed to check post-merge modifications', {
+        mergeHistoryId: mergeHistory.id,
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+      return { has_modifications: false };
+    }
+  }
+
+  /**
+   * Compare current entity fields against a snapshot to find modifications
+   */
+  private compareFieldsToSnapshot(
+    currentEntity: Entity,
+    snapshot: { snapshot_data: unknown }
+  ): { has_modifications: boolean; modified_fields?: string[] } {
+    const snapshotData = snapshot.snapshot_data as Record<string, unknown>;
+    const fieldsToCheck = ['first_name', 'last_name', 'job_title', 'bio', 'linkedin_url'];
+    const props = (currentEntity.properties as Record<string, unknown>) ?? {};
+
+    const changed = fieldsToCheck.filter(
+      (field) => props[field] !== snapshotData[field]
+    );
+
+    if (changed.length === 0) {
+      return { has_modifications: false };
+    }
+    return { has_modifications: true, modified_fields: changed };
   }
 
   /**

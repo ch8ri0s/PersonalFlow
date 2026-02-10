@@ -65,6 +65,8 @@ export interface CanUndoResult {
   can_undo: boolean;
   reason?: string;
   expires_at?: string;
+  has_modifications?: boolean;
+  modified_fields?: string[];
 }
 
 /**

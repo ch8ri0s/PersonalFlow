@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   MergeHistoryView,
   UndoConfirmationDialog,
@@ -6,6 +6,7 @@ import {
 import type { MergeHistory as MergeHistoryType } from '../../../contracts/dedup/merge-operations.contract';
 import { useMergeOperations } from '../hooks';
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
+import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
 
 /**
  * MergeHistory page - View and manage merge operation history
@@ -21,9 +22,27 @@ const MergeHistory: React.FC = () => {
   );
   const [showUndoDialog, setShowUndoDialog] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [modifiedFields, setModifiedFields] = useState<string[] | undefined>();
+  const [hasModifications, setHasModifications] = useState(false);
 
   const { undoMerge, isLoading: isUndoing } = useMergeOperations();
+  const { canUndoMerge } = useMergeUndo();
   const notifications = useMergeNotifications();
+
+  // Check for post-merge modifications when dialog opens
+  useEffect(() => {
+    if (showUndoDialog && selectedMerge) {
+      canUndoMerge(selectedMerge.id).then((result) => {
+        if (result) {
+          setHasModifications(result.has_modifications || false);
+          setModifiedFields(result.modified_fields);
+        }
+      });
+    } else {
+      setHasModifications(false);
+      setModifiedFields(undefined);
+    }
+  }, [showUndoDialog, selectedMerge, canUndoMerge]);
 
   const handleUndoRequest = useCallback((mergeId: string) => {
     // Find the merge by ID from the history
@@ -96,6 +115,8 @@ const MergeHistory: React.FC = () => {
         open={showUndoDialog}
         merge={selectedMerge}
         isUndoing={isUndoing}
+        hasModifications={hasModifications}
+        modifiedFields={modifiedFields}
         onConfirm={handleConfirmUndo}
         onCancel={handleCancelUndo}
       />

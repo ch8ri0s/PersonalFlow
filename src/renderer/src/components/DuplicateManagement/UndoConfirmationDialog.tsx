@@ -7,11 +7,14 @@ import {
   UndoReasonInput,
   UndoDialogFooter,
 } from './components/undoDialog';
+import { PostMergeModificationWarning } from './components/undoDialog/PostMergeModificationWarning';
 
 interface UndoConfirmationDialogProps {
   open: boolean;
   merge: MergeHistory | null;
   isUndoing: boolean;
+  hasModifications?: boolean;
+  modifiedFields?: string[];
   onConfirm: (mergeId: string, reason?: string) => void;
   onCancel: () => void;
 }
@@ -24,6 +27,8 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
   open,
   merge,
   isUndoing,
+  hasModifications,
+  modifiedFields,
   onConfirm,
   onCancel,
 }) => {
@@ -107,6 +112,9 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
           <UndoWarningSection
             sourceEntityCount={entityCount}
           />
+          {hasModifications && (
+            <PostMergeModificationWarning modifiedFields={modifiedFields} />
+          )}
           <UndoMergeDetails merge={merge} />
           <UndoReasonInput
             value={reason}

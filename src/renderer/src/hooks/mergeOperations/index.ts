@@ -6,6 +6,11 @@ export { useMergeExecution } from './useMergeExecution';
 export { useMergeUndo } from './useMergeUndo';
 export { useMergeHistory } from './useMergeHistory';
 export { useMergeSnapshots } from './useMergeSnapshots';
+export { useMergeNotifications } from './useMergeNotifications';
+export type {
+  UseMergeNotificationsReturn,
+  MergeSuccessParams,
+} from './useMergeNotifications';
 
 // Composite hook (facade)
 export { useMergeOperations } from './useMergeOperations';

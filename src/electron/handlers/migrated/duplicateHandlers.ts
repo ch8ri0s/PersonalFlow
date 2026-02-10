@@ -1,6 +1,7 @@
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { Services } from '../../../types/services';
 import { logger } from '../../../utils/logger';
+import { z } from 'zod';
 import type {
   DuplicateScanOptions,
   SingleContactCheckOptions,
@@ -24,6 +25,44 @@ import {
   type MarkReviewedRequest,
   type DismissDuplicateRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
+
+// ============================================================================
+// Story 4.1 Zod Schemas (Code Review Fix)
+// ============================================================================
+
+const DuplicateScanOptionsSchema = z
+  .object({
+    entity_types: z.array(z.string()).optional(),
+    batch_size: z.number().positive().optional(),
+    timeout_ms: z.number().positive().max(60000).optional(),
+    similarity_threshold: z.number().min(0).max(1).optional(),
+    strategies: z
+      .array(
+        z.enum(['email_exact', 'name_fuzzy', 'embedding_similar', 'phone_match'])
+      )
+      .optional(),
+  })
+  .strict();
+
+const GetDuplicateSuggestionsSchema = z
+  .object({
+    status: z.enum(['pending', 'confirmed', 'dismissed']).optional(),
+  })
+  .strict();
+
+const SingleContactCheckOptionsSchema = z
+  .object({
+    contact_id: z.string().min(1),
+    similarity_threshold: z.number().min(0).max(1).optional(),
+    strategies: z
+      .array(
+        z.enum(['email_exact', 'name_fuzzy', 'embedding_similar', 'phone_match'])
+      )
+      .optional(),
+    skip_recent_check: z.boolean().optional(),
+    time_window_days: z.number().positive().optional(),
+  })
+  .strict();
 
 export function registerDuplicateHandlers(
   factory: IPCHandlerFactory,
@@ -506,7 +545,7 @@ export function registerDuplicateHandlers(
   // Subtask 3.1: Add duplicate:runScan IPC channel
   factory.register({
     channel: 'duplicate:runScan',
-    schema: undefined, // Add Zod schema later if needed
+    schema: DuplicateScanOptionsSchema,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // Low limit for expensive scan
     handler: async (params: DuplicateScanOptions | undefined) => {
       logger.debug('Running full duplicate scan', { options: params });
@@ -542,7 +581,7 @@ export function registerDuplicateHandlers(
   // Subtask 3.2: Add duplicate:getSuggestions IPC channel
   factory.register({
     channel: 'duplicate:getSuggestions',
-    schema: undefined,
+    schema: GetDuplicateSuggestionsSchema,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params: { status?: 'pending' | 'confirmed' | 'dismissed' }) => {
       logger.debug('Getting duplicate suggestions', { status: params?.status });
@@ -577,7 +616,7 @@ export function registerDuplicateHandlers(
   // Subtask 3.3: Add duplicate:checkSingle for on-demand check
   factory.register({
     channel: 'duplicate:checkSingle',
-    schema: undefined,
+    schema: SingleContactCheckOptionsSchema,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params: SingleContactCheckOptions) => {
       logger.debug('Checking single contact for duplicates', {

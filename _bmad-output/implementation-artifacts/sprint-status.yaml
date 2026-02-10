@@ -83,9 +83,9 @@ development_status:
   # Epic 4: Duplicate Detection & Merge (4 stories)
   epic-4: in-progress
   4-1-ai-powered-duplicate-detection: done
-  4-2-view-duplicate-suggestions: ready-for-dev
-  4-3-merge-duplicate-contacts: ready-for-dev
-  4-4-undo-contact-merge: ready-for-dev
+  4-2-view-duplicate-suggestions: review
+  4-3-merge-duplicate-contacts: review
+  4-4-undo-contact-merge: in-progress
   epic-4-retrospective: optional
 
   # Epic 5: Gmail Integration (6 stories)

@@ -560,7 +560,7 @@ export class ContactWorkflowService extends BaseService {
               skip_recent_check: true, // Always check new contacts
               time_window_days: 90, // Check last 90 days of contacts
             }).then((dupResult) => {
-              if (dupResult.success && dupResult.data?.duplicates_found > 0) {
+              if (dupResult.success && dupResult.data && dupResult.data.duplicates_found > 0) {
                 // Subtask 4.4: Event emission for new duplicates
                 logger.info('Background duplicate check found matches', {
                   contactId: result.contact.id,
@@ -571,9 +571,12 @@ export class ContactWorkflowService extends BaseService {
               }
             }).catch((error: Error) => {
               // Don't fail contact creation if background check fails
-              logger.warn('Background duplicate check failed', {
+              // Code Review Fix: Track errors for monitoring
+              logger.error('Background duplicate check failed', {
                 contactId: result.contact.id,
                 error: error.message,
+                stack: error.stack,
+                operation: 'background_duplicate_check',
               });
             }).finally(async () => {
               await this.opikService?.endSpan(dupCheckSpan!);

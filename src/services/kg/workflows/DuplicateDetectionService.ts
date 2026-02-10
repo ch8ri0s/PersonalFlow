@@ -31,6 +31,20 @@ import { logger } from '../../../utils/logger';
 import * as fuzz from 'fuzzball';
 import { v4 as uuidv4 } from 'uuid';
 
+// Database row interface for type safety (Code Review Fix)
+interface DuplicateSuggestionRow {
+  id: string;
+  contact1_id: string;
+  contact2_id: string;
+  confidence: number;
+  match_reasons: string; // JSON-encoded MatchReason[]
+  status: 'pending' | 'confirmed' | 'dismissed';
+  created_at: string;
+  updated_at: string;
+  reviewed_at?: string;
+  reviewed_by?: string;
+}
+
 export class DuplicateDetectionService extends BaseService {
   private searchService: any;
 
@@ -736,7 +750,17 @@ export class DuplicateDetectionService extends BaseService {
    * Get all contacts from database
    */
   private async getAllContacts(entityTypes: string[]): Promise<Entity[]> {
-    const placeholders = entityTypes.map(() => '?').join(',');
+    // Security: Validate entity types to prevent SQL injection
+    const validTypes = ['Contact', 'Company'];
+    const sanitizedTypes = entityTypes.filter((t) => validTypes.includes(t));
+
+    if (sanitizedTypes.length === 0) {
+      throw new Error(
+        `Invalid entity types. Must be one of: ${validTypes.join(', ')}`
+      );
+    }
+
+    const placeholders = sanitizedTypes.map(() => '?').join(',');
     const query = `
       SELECT * FROM entities
       WHERE type IN (${placeholders})
@@ -744,14 +768,22 @@ export class DuplicateDetectionService extends BaseService {
       ORDER BY id
     `;
 
-    const contacts = await this.db!.all<Entity>(query, entityTypes);
-    return contacts.map((contact) => ({
-      ...contact,
+    const contacts = await this.db!.all<Entity>(query, sanitizedTypes);
+    return contacts.map((contact) => this.parseEntityProperties(contact));
+  }
+
+  /**
+   * Parse entity properties from JSON string if needed
+   * Code Review Fix: Extract duplicated parsing logic
+   */
+  private parseEntityProperties(entity: Entity): Entity {
+    return {
+      ...entity,
       properties:
-        typeof contact.properties === 'string'
-          ? JSON.parse(contact.properties)
-          : contact.properties,
-    }));
+        typeof entity.properties === 'string'
+          ? JSON.parse(entity.properties)
+          : entity.properties,
+    };
   }
 
   /**
@@ -995,58 +1027,43 @@ export class DuplicateDetectionService extends BaseService {
 
   /**
    * Store duplicate suggestions in database (Subtask 1.4)
+   * Code Review Fix: Use batch INSERT with ON CONFLICT to avoid N+1 queries
    */
   private async storeDuplicateSuggestions(
     suggestions: DuplicateSuggestion[]
   ): Promise<void> {
-    for (const suggestion of suggestions) {
-      // Check if suggestion already exists for this pair
-      const existing = await this.db!.get(
-        `SELECT id FROM duplicate_suggestions
-         WHERE contact1_id = ? AND contact2_id = ?`,
-        [suggestion.contact1_id, suggestion.contact2_id]
-      );
+    if (suggestions.length === 0) return;
 
-      if (existing) {
-        // Update existing suggestion
-        await this.db!.run(
-          `UPDATE duplicate_suggestions
-           SET confidence = ?,
-               match_reasons = ?,
-               updated_at = ?
-           WHERE contact1_id = ? AND contact2_id = ?`,
-          [
-            suggestion.confidence,
-            JSON.stringify(suggestion.match_reasons),
-            suggestion.updated_at,
-            suggestion.contact1_id,
-            suggestion.contact2_id,
-          ]
-        );
-      } else {
-        // Insert new suggestion
-        await this.db!.run(
-          `INSERT INTO duplicate_suggestions
-           (id, contact1_id, contact2_id, confidence, match_reasons, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            suggestion.id,
-            suggestion.contact1_id,
-            suggestion.contact2_id,
-            suggestion.confidence,
-            JSON.stringify(suggestion.match_reasons),
-            suggestion.status,
-            suggestion.created_at,
-            suggestion.updated_at,
-          ]
-        );
-      }
+    // Use INSERT ... ON CONFLICT DO UPDATE for efficient upsert
+    const stmt = `
+      INSERT INTO duplicate_suggestions
+        (id, contact1_id, contact2_id, confidence, match_reasons, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(contact1_id, contact2_id) DO UPDATE SET
+        confidence = excluded.confidence,
+        match_reasons = excluded.match_reasons,
+        updated_at = excluded.updated_at
+    `;
+
+    // Execute all inserts/updates in a batch
+    for (const suggestion of suggestions) {
+      await this.db!.run(stmt, [
+        suggestion.id,
+        suggestion.contact1_id,
+        suggestion.contact2_id,
+        suggestion.confidence,
+        JSON.stringify(suggestion.match_reasons),
+        suggestion.status,
+        suggestion.created_at,
+        suggestion.updated_at,
+      ]);
     }
   }
 
   /**
    * Get duplicate suggestions from database
    * Task 3: IPC handler support
+   * Code Review Fix: Use typed interface instead of 'any'
    */
   async getDuplicateSuggestions(
     status?: 'pending' | 'confirmed' | 'dismissed'
@@ -1054,7 +1071,7 @@ export class DuplicateDetectionService extends BaseService {
     return safeExecute(
       async () => {
         let query = 'SELECT * FROM duplicate_suggestions';
-        const params: any[] = [];
+        const params: string[] = [];
 
         if (status) {
           query += ' WHERE status = ?';
@@ -1063,7 +1080,7 @@ export class DuplicateDetectionService extends BaseService {
 
         query += ' ORDER BY confidence DESC, created_at DESC';
 
-        const rows = await this.db!.all<any>(query, params);
+        const rows = await this.db!.all<DuplicateSuggestionRow>(query, params);
 
         return rows.map((row) => ({
           ...row,
@@ -1108,11 +1125,8 @@ export class DuplicateDetectionService extends BaseService {
           throw new Error(`Contact not found: ${contact_id}`);
         }
 
-        // Parse properties
-        contact.properties =
-          typeof contact.properties === 'string'
-            ? JSON.parse(contact.properties)
-            : contact.properties;
+        // Parse properties (Code Review Fix: Use helper)
+        const parsedContact = this.parseEntityProperties(contact);
 
         // Subtask 4.2: Skip if recently checked (within last hour) unless explicitly skipped
         if (!skip_recent_check) {
@@ -1159,20 +1173,18 @@ export class DuplicateDetectionService extends BaseService {
 
         // Check against each other contact
         for (const other of otherContacts) {
-          other.properties =
-            typeof other.properties === 'string'
-              ? JSON.parse(other.properties)
-              : other.properties;
+          // Parse properties (Code Review Fix: Use helper)
+          const parsedOther = this.parseEntityProperties(other);
 
-          const matchReasons = await this.findMatchReasons(contact, other, strategies);
+          const matchReasons = await this.findMatchReasons(parsedContact, parsedOther, strategies);
 
           if (matchReasons.length > 0) {
             const confidence = this.calculateMultiStrategyConfidence(matchReasons);
 
             if (confidence >= similarity_threshold) {
               const suggestion = this.createDuplicateSuggestion(
-                contact.id,
-                other.id,
+                parsedContact.id,
+                parsedOther.id,
                 confidence,
                 matchReasons
               );

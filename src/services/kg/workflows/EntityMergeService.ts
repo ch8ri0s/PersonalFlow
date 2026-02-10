@@ -25,23 +25,26 @@ import type {
 /** Minimal interface for EntityService dependency (avoids circular imports) */
 export interface EntityServiceLike {
   getEntity(id: string): Promise<ServiceResult<Entity | null>>;
-  updateEntity(params: { id: string; data: Record<string, unknown>; userId?: string }): Promise<ServiceResult<Entity>>;
-  deleteEntity(id: string): Promise<ServiceResult<{ success: boolean }>>;
+  updateEntity(
+    idOrOptions: string | { id: string; data: Record<string, unknown>; userId?: string },
+    updates?: Record<string, any>
+  ): Promise<ServiceResult<Entity>>;
+  deleteEntity(id: string, userId?: string): Promise<ServiceResult<any>>;
 }
 
 /** Minimal interface for RelationshipService dependency */
 export interface RelationshipServiceLike {
-  getEntityRelations(entityId: string, direction: string): Promise<ServiceResult<unknown[]>>;
+  getEntityRelations(entityId: string, options?: any): Promise<ServiceResult<any[]>>;
 }
 
 /** Minimal interface for SearchService dependency */
 export interface SearchServiceLike {
-  findDuplicates(params: {
-    entity_type: string;
-    properties: Record<string, unknown>;
-    similarity_threshold: number;
-    max_results: number;
-  }): Promise<ServiceResult<Array<{ entity: Entity }>>>;
+  findDuplicates(options: {
+    entity_type: any;
+    properties: Record<string, any>;
+    similarity_threshold?: number;
+    max_results?: number;
+  }): Promise<ServiceResult<any[]>>;
 }
 
 // Entity merge types
@@ -312,7 +315,7 @@ export class EntityMergeService extends BaseService {
         // Use search service to find potential duplicates
         const duplicatesResult = await this.searchService.findDuplicates({
           entity_type: entity.type,
-          properties: entity.properties,
+          properties: entity.properties ?? {},
           similarity_threshold: threshold,
           max_results: 10,
         });

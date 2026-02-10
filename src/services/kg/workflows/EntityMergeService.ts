@@ -39,12 +39,7 @@ export interface RelationshipServiceLike {
 
 /** Minimal interface for SearchService dependency */
 export interface SearchServiceLike {
-  findDuplicates(options: {
-    entity_type: any;
-    properties: Record<string, any>;
-    similarity_threshold?: number;
-    max_results?: number;
-  }): Promise<ServiceResult<any[]>>;
+  findDuplicates(options: { entity_type: any; properties: Record<string, any>; similarity_threshold?: number; max_results?: number }): Promise<ServiceResult<any[]>>;
 }
 
 // Entity merge types

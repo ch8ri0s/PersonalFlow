@@ -168,7 +168,13 @@ export class MergeHistoryService {
         return { has_modifications: false };
       }
 
-      return this.compareFieldsToSnapshot(entityResult.data, snapshots[0]);
+      // Entity was updated after merge — try to identify which fields changed
+      try {
+        return this.compareFieldsToSnapshot(entityResult.data, snapshots[0]);
+      } catch {
+        // Field comparison failed (e.g. missing snapshot_data), but we know entity was modified
+        return { has_modifications: true };
+      }
     } catch (err) {
       logger.warn('Failed to check post-merge modifications', {
         mergeHistoryId: mergeHistory.id,

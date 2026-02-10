@@ -737,6 +737,15 @@ export interface EntityMergeServiceInterface extends BaseService {
       deleted_entity_id: string;
     }>
   >;
+  canUndoMerge(
+    mergeHistoryId: string
+  ): Promise<ServiceResult<{ can_undo: boolean; reason?: string; expires_at?: string }>>;
+  getMergeHistory(options?: {
+    entityId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<ServiceResult<{ history: any[]; total_count: number; has_more: boolean }>>;
+  getRecentMerges(limit?: number): Promise<ServiceResult<any[]>>;
   mergeWithFieldSelections(
     request: MergeWithFieldSelectionsRequest
   ): Promise<ServiceResult<MergeWithFieldSelectionsResponse>>;

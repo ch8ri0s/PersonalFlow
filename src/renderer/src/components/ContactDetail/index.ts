@@ -17,7 +17,7 @@
 // Phase 3: Tabs
 // export { ContactDetailTabs } from './ContactDetailTabs';
 export { ContactInfoTab } from './tabs/ContactInfoTab';
-// export { CompanyTab } from './tabs/CompanyTab';
+export { CompanyTab } from './CompanyTab';
 // export { NotesTab } from './tabs/NotesTab';
 
 // Phase 7: Editing

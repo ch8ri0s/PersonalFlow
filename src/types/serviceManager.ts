@@ -1,4 +1,5 @@
 import { DatabaseService, OpikService } from './services';
+import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
 
 /**
  * Interface defining all available services in the application
@@ -41,6 +42,9 @@ export interface Services {
   linkedInService: any | null; // LinkedIn integration
   analyticsService: any | null; // Analytics service (general)
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
+
+  // NAVIGATION TRACKING SERVICE (Story 3.8)
+  navigationTrackingService: NavigationTrackingService | null;
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service

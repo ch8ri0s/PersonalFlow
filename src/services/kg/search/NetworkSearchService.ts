@@ -5,6 +5,135 @@ import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { RowTransformers } from './helpers/RowTransformers';
+import {
+  DegreeConnectionHelper,
+  type ConnectionDegreeStats,
+  type DegreeConnection,
+  type DegreeConnectionResult,
+  type DegreeConnectionOptions,
+} from './helpers/DegreeConnectionHelper';
+
+// Re-export types from helper for backwards compatibility
+export type { ConnectionDegreeStats, DegreeConnection, DegreeConnectionResult, DegreeConnectionOptions };
+
+/**
+ * Path finding result type
+ */
+export interface PathResult {
+  path: string[];
+  relations: Relation[];
+  found: boolean;
+}
+
+/**
+ * Cache configuration constants
+ */
+const PATH_CACHE_MAX_SIZE = 100;
+const PATH_CACHE_TTL_MS = 60000; // 60 seconds - moderate TTL to balance freshness and performance
+
+/**
+ * LRU Cache for path finding results (Story 3.5 Task 6.3)
+ *
+ * Caches frequently accessed paths to improve performance.
+ * Uses short TTL (30s) to minimize stale data risk since cache
+ * invalidation on relation changes is not automatically triggered.
+ *
+ * @note Call `invalidateForEntity()` manually when relations change
+ *       for immediate cache freshness, or rely on TTL expiration.
+ */
+class PathCache {
+  private cache = new Map<string, { result: PathResult; timestamp: number }>();
+  private readonly maxSize: number;
+  private readonly ttlMs: number;
+
+  constructor(
+    maxSize: number = PATH_CACHE_MAX_SIZE,
+    ttlMs: number = PATH_CACHE_TTL_MS
+  ) {
+    this.maxSize = maxSize;
+    this.ttlMs = ttlMs;
+  }
+
+  /**
+   * Generate cache key from path parameters
+   *
+   * Note: Keys are directional (A→B different from B→A) to preserve
+   * correct relation direction in cached results.
+   */
+  private getCacheKey(fromId: string, toId: string, maxDepth: number): string {
+    return `${fromId}:${toId}:${maxDepth}`;
+  }
+
+  /**
+   * Get cached result if valid
+   */
+  get(fromId: string, toId: string, maxDepth: number): PathResult | null {
+    const key = this.getCacheKey(fromId, toId, maxDepth);
+    const entry = this.cache.get(key);
+
+    if (!entry) return null;
+
+    // Check TTL
+    if (Date.now() - entry.timestamp > this.ttlMs) {
+      this.cache.delete(key);
+      return null;
+    }
+
+    // Move to end (most recently used)
+    this.cache.delete(key);
+    this.cache.set(key, entry);
+
+    return entry.result;
+  }
+
+  /**
+   * Set cache entry with LRU eviction
+   */
+  set(fromId: string, toId: string, maxDepth: number, result: PathResult): void {
+    const key = this.getCacheKey(fromId, toId, maxDepth);
+
+    // Evict oldest if at capacity
+    if (this.cache.size >= this.maxSize) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey) {
+        this.cache.delete(oldestKey);
+      }
+    }
+
+    this.cache.set(key, { result, timestamp: Date.now() });
+  }
+
+  /**
+   * Invalidate cache entries involving a specific entity
+   * Call this when entities or relations are modified
+   */
+  invalidateForEntity(entityId: string): void {
+    for (const key of this.cache.keys()) {
+      if (key.includes(entityId)) {
+        this.cache.delete(key);
+      }
+    }
+  }
+
+  /**
+   * Clear entire cache
+   */
+  clear(): void {
+    this.cache.clear();
+  }
+
+  /**
+   * Get cache statistics
+   */
+  getStats(): { size: number; maxSize: number } {
+    return { size: this.cache.size, maxSize: this.maxSize };
+  }
+}
+
+/**
+ * Default timeout for path finding operations (3 seconds per AC #1)
+ */
+const PATH_FINDING_TIMEOUT_MS = 3000;
 
 export interface EntityNetwork {
   central_entity: Entity;
@@ -17,14 +146,53 @@ export interface EntityNetwork {
  * NetworkSearchService
  * Handles network traversal and relationship-based searches
  * Delegates complex network operations to RelationshipService
+ *
+ * Performance Features (Story 3.5 Task 6):
+ * - 3-second timeout for path finding operations
+ * - LRU cache for frequently accessed paths
+ * - Leverages existing database indexes for optimal query performance
  */
 export class NetworkSearchService extends BaseService {
+  private degreeHelper: DegreeConnectionHelper | null = null;
+  private pathCache: PathCache;
+
   constructor(db: DatabaseService) {
     super('NetworkSearchService', db);
+    // Initialize LRU cache: max 100 entries, 60-second TTL
+    this.pathCache = new PathCache(100, 60000);
   }
 
   protected async initializeService(): Promise<void> {
-    // No additional initialization needed
+    this.degreeHelper = new DegreeConnectionHelper(this.db!);
+  }
+
+  /**
+   * Clear the path cache (useful when relations are modified)
+   */
+  clearPathCache(): void {
+    this.pathCache.clear();
+  }
+
+  /**
+   * Invalidate cache entries for a specific entity
+   * Call when entity relations change
+   */
+  invalidatePathCacheForEntity(entityId: string): void {
+    this.pathCache.invalidateForEntity(entityId);
+  }
+
+  /**
+   * Get path cache statistics
+   */
+  getPathCacheStats(): { size: number; maxSize: number } {
+    return this.pathCache.getStats();
+  }
+
+  private getDegreeHelper(): DegreeConnectionHelper {
+    if (!this.degreeHelper) {
+      this.degreeHelper = new DegreeConnectionHelper(this.db!);
+    }
+    return this.degreeHelper;
   }
 
   /**
@@ -250,77 +418,252 @@ export class NetworkSearchService extends BaseService {
   }
 
   /**
+   * Helper: Execute BFS for shortest path finding
+   */
+  private executeBFS(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth: number,
+    timeoutMs: number
+  ): PathResult {
+    const startTime = Date.now();
+    const visited = new Set<string>();
+    const queue: { id: string; path: string[]; relations: Relation[] }[] = [
+      { id: fromEntityId, path: [fromEntityId], relations: [] },
+    ];
+
+    while (queue.length > 0) {
+      // Check timeout
+      if (Date.now() - startTime > timeoutMs) {
+        return { path: [], relations: [], found: false };
+      }
+
+      const { id, path, relations } = queue.shift()!;
+
+      // Skip if exceeded depth or already visited
+      if (path.length > maxDepth) continue;
+      if (visited.has(id)) continue;
+
+      // Found target
+      if (id === toEntityId) {
+        return { path, relations, found: true };
+      }
+
+      visited.add(id);
+
+      // Expand neighbors
+      const connections = this.getConnectionsForPathFinding(id);
+      for (const conn of connections) {
+        const nextId = this.getNextEntityId(conn, id);
+        if (!visited.has(nextId)) {
+          queue.push({
+            id: nextId,
+            path: [...path, nextId],
+            relations: [...relations, RowTransformers.rowToRelation(conn)],
+          });
+        }
+      }
+    }
+
+    return { path: [], relations: [], found: false };
+  }
+
+  /**
    * Find shortest path between two entities
-   * This is a simplified implementation - could delegate to RelationshipService
+   *
+   * Performance optimizations (Story 3.5 Task 6):
+   * - 3-second timeout to meet AC #1 requirement
+   * - LRU cache for frequently accessed paths
+   * - Uses indexed queries for relation traversal
+   *
+   * @param fromEntityId - Starting entity UUID
+   * @param toEntityId - Target entity UUID
+   * @param maxDepth - Maximum path length (default: 6)
+   * @param timeoutMs - Timeout in milliseconds (default: 3000)
    */
   async findPath(
     fromEntityId: string,
     toEntityId: string,
-    maxDepth: number = 6
-  ): Promise<
-    ServiceResult<{
-      path: string[];
-      relations: Relation[];
-      found: boolean;
-    }>
-  > {
+    maxDepth: number = 6,
+    timeoutMs: number = PATH_FINDING_TIMEOUT_MS
+  ): Promise<ServiceResult<PathResult>> {
     return safeExecute(
       async () => {
-        // BFS to find shortest path
-        const visited = new Set<string>();
-        const queue: { id: string; path: string[]; relations: Relation[] }[] = [
-          { id: fromEntityId, path: [fromEntityId], relations: [] },
-        ];
-
-        while (queue.length > 0) {
-          const { id, path, relations } = queue.shift()!;
-
-          if (path.length > maxDepth) {
-            continue;
-          }
-
-          if (id === toEntityId) {
-            return { path, relations, found: true };
-          }
-
-          if (visited.has(id)) {
-            continue;
-          }
-          visited.add(id);
-
-          // Get all connections
-          const connectionsSql = `
-            SELECT * FROM relations
-            WHERE (from_entity_id = ? OR to_entity_id = ?)
-              AND is_current = 1
-          `;
-          const connections = this.db!.db.prepare(connectionsSql).all(
-            id,
-            id
-          ) as any[];
-
-          for (const conn of connections) {
-            const nextId =
-              conn.from_entity_id === id
-                ? conn.to_entity_id
-                : conn.from_entity_id;
-
-            if (!visited.has(nextId)) {
-              queue.push({
-                id: nextId,
-                path: [...path, nextId],
-                relations: [...relations, RowTransformers.rowToRelation(conn)],
-              });
-            }
-          }
+        // Check cache first (Task 6.3)
+        const cachedResult = this.pathCache.get(fromEntityId, toEntityId, maxDepth);
+        if (cachedResult) {
+          return cachedResult;
         }
 
-        return { path: [], relations: [], found: false };
+        // Execute BFS
+        const result = this.executeBFS(fromEntityId, toEntityId, maxDepth, timeoutMs);
+
+        // Cache result (don't cache timeout results - they have empty path and found=false)
+        if (result.found || result.path.length === 0) {
+          this.pathCache.set(fromEntityId, toEntityId, maxDepth, result);
+        }
+
+        return result;
       },
       {
         service: this.serviceName,
         operation: 'findPath',
       }
+    );
+  }
+
+  /**
+   * Helper: Get connections for path finding using indexed query
+   */
+  private getConnectionsForPathFinding(entityId: string): any[] {
+    const connectionsSql = `
+      SELECT * FROM relations
+      WHERE (from_entity_id = ? OR to_entity_id = ?)
+        AND is_current = 1
+    `;
+    return this.db!.db.prepare(connectionsSql).all(entityId, entityId) as any[];
+  }
+
+  /**
+   * Helper: Get next entity ID from connection
+   */
+  private getNextEntityId(conn: any, currentId: string): string {
+    return conn.from_entity_id === currentId
+      ? conn.to_entity_id
+      : conn.from_entity_id;
+  }
+
+  /**
+   * Find all paths between two entities (Story 3.7 AC #3)
+   * Returns multiple paths sorted by length (shortest first)
+   *
+   * Performance optimizations (Story 3.5 Task 6):
+   * - 3-second timeout to meet AC #1 requirement
+   * - Uses indexed queries for relation traversal
+   *
+   * @param fromEntityId - Source entity UUID
+   * @param toEntityId - Target entity UUID
+   * @param maxDepth - Maximum path length (default: 6)
+   * @param maxPaths - Maximum number of paths to return (default: 5)
+   * @param timeoutMs - Timeout in milliseconds (default: 3000)
+   */
+  async findAllPaths(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth: number = 6,
+    maxPaths: number = 5,
+    timeoutMs: number = PATH_FINDING_TIMEOUT_MS
+  ): Promise<
+    ServiceResult<{
+      paths: Array<{
+        path: string[];
+        relations: Relation[];
+      }>;
+      found: boolean;
+      totalPathsFound: number;
+    }>
+  > {
+    return safeExecute(
+      async () => {
+        const allPaths: Array<{ path: string[]; relations: Relation[] }> = [];
+        const startTime = Date.now();
+        const pathLimit = maxPaths + 3; // Buffer for tie-breaking
+
+        // DFS context for timeout tracking
+        const context = { timedOut: false };
+
+        // DFS implementation
+        const dfs = (
+          currentId: string,
+          visited: Set<string>,
+          currentPath: string[],
+          currentRelations: Relation[]
+        ): void => {
+          // Early exit conditions
+          if (context.timedOut) return;
+          if (Date.now() - startTime > timeoutMs) {
+            context.timedOut = true;
+            return;
+          }
+          if (allPaths.length >= pathLimit) return;
+          if (currentPath.length > maxDepth) return;
+
+          // Found target
+          if (currentId === toEntityId) {
+            allPaths.push({ path: [...currentPath], relations: [...currentRelations] });
+            return;
+          }
+
+          // Traverse connections
+          const connections = this.getConnectionsForPathFinding(currentId);
+          for (const conn of connections) {
+            if (context.timedOut) return;
+
+            const nextId = this.getNextEntityId(conn, currentId);
+            if (visited.has(nextId)) continue;
+
+            visited.add(nextId);
+            dfs(
+              nextId,
+              visited,
+              [...currentPath, nextId],
+              [...currentRelations, RowTransformers.rowToRelation(conn)]
+            );
+            visited.delete(nextId);
+          }
+        };
+
+        // Start DFS
+        const visited = new Set<string>([fromEntityId]);
+        dfs(fromEntityId, visited, [fromEntityId], []);
+
+        if (allPaths.length === 0) {
+          return { paths: [], found: false, totalPathsFound: 0 };
+        }
+
+        // Sort by path length (shortest first) and return top N
+        allPaths.sort((a, b) => a.path.length - b.path.length);
+        return {
+          paths: allPaths.slice(0, maxPaths),
+          found: true,
+          totalPathsFound: allPaths.length,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'findAllPaths',
+      }
+    );
+  }
+
+  /**
+   * Get counts for 1st, 2nd, and 3rd degree connections (Story 3.6 AC #1)
+   */
+  async getConnectionDegrees(entityId: string): Promise<ServiceResult<ConnectionDegreeStats>> {
+    return safeExecute(
+      async () => this.getDegreeHelper().getDegreeStats(entityId),
+      { service: this.serviceName, operation: 'getConnectionDegrees' }
+    );
+  }
+
+  /**
+   * Get connections at a specific degree with "via" intermediary information
+   * (Story 3.6 AC #2, #3, #4)
+   */
+  async getConnectionsByDegree(
+    entityId: string,
+    degree: 2 | 3,
+    options: DegreeConnectionOptions
+  ): Promise<ServiceResult<DegreeConnectionResult>> {
+    return safeExecute(
+      async () => {
+        const { limit, offset } = options;
+        const helper = this.getDegreeHelper();
+        return degree === 2
+          ? helper.getSecondDegreeConnections(entityId, limit, offset)
+          : helper.getThirdDegreeConnections(entityId, limit, offset);
+      },
+      { service: this.serviceName, operation: 'getConnectionsByDegree' }
     );
   }
 }

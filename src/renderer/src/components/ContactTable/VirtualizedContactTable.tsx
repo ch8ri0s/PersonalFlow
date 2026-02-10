@@ -20,6 +20,7 @@ import {
   useContactTableColumns,
   getDisplayName,
 } from './useContactTableColumns';
+import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -36,6 +37,8 @@ interface VirtualizedContactTableProps {
   onCreateFromSearch?: (searchTerm: string) => void;
   /** Callback when bulk operation completes (for refresh) */
   onBulkOperationComplete?: () => void;
+  /** Map of contact IDs to their highlight ranges for search result highlighting */
+  highlightMap?: Map<string, HighlightRanges>;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -50,6 +53,7 @@ export const VirtualizedContactTable: React.FC<
   onEditContact,
   onCreateFromSearch,
   onBulkOperationComplete,
+  highlightMap,
 }) => {
   const navigate = useNavigate();
   const { t, tContacts } = useTranslation();
@@ -326,6 +330,7 @@ export const VirtualizedContactTable: React.FC<
     deleteContact: actions.deleteContact,
     trackContactView: analytics.trackContactView,
     trackContactAction: analytics.trackContactAction,
+    highlightMap,
   });
 
   if (isLoading) {

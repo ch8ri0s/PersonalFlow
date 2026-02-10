@@ -153,6 +153,9 @@ vi.mock('../../../src/renderer/src/hooks', () => ({
     dismiss: vi.fn(),
     dismissAll: vi.fn(),
   }),
+  useTrackNavigation: () => ({
+    trackVisit: vi.fn(),
+  }),
 }));
 
 // Mock ErrorBoundary
@@ -228,7 +231,7 @@ vi.mock('../../../src/renderer/src/components/ui/EmptyState', () => ({
   ),
 }));
 
-// Mock ContactInfoTab
+// Mock ContactInfoTab and CompanyTab
 vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
   ContactInfoTab: ({ contact }: { contact: Contact }) => (
     <div data-testid="contact-info-tab">
@@ -238,6 +241,19 @@ vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
         <div data-testid="contact-location">{contact.location}</div>
       )}
       {contact.bio && <div data-testid="contact-bio">{contact.bio}</div>}
+    </div>
+  ),
+  CompanyTab: ({ company }: { company: Company | null }) => (
+    <div data-testid="company-tab">
+      {company ? (
+        <>
+          <h2>Company Details</h2>
+          <div data-testid="company-name">{company.name}</div>
+          {company.industry && <div data-testid="company-industry">{company.industry}</div>}
+        </>
+      ) : (
+        <div data-testid="no-company">No company associated</div>
+      )}
     </div>
   ),
 }));
@@ -264,6 +280,13 @@ vi.mock('../../../src/renderer/src/components/Notes', () => ({
 vi.mock('../../../src/renderer/src/components/Employment', () => ({
   EmploymentHistoryCard: () => (
     <div data-testid="employment-history">Employment History</div>
+  ),
+}));
+
+// Mock ContactConnectionsSection (Story 3.6)
+vi.mock('../../../src/renderer/src/components/Connections', () => ({
+  ContactConnectionsSection: () => (
+    <div data-testid="connections-section">Connections</div>
   ),
 }));
 
@@ -474,6 +497,7 @@ describe('ContactDetail Page', () => {
         expect(mockGetDetail).toHaveBeenCalledWith({
           id: 'contact-123',
           includeEmployment: true,
+          includeLastInteraction: true,
         });
       });
     });

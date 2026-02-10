@@ -41,6 +41,8 @@ import {
   type MergeFieldSelectionHandlerDependencies,
 } from './migrated/mergeFieldSelectionHandlers';
 import { registerSuggestionHandlers } from './migrated/suggestionHandlers';
+import { registerBookmarkHandlers } from './migrated/bookmarkHandlers';
+import { registerNavigationHandlers } from './migrated/navigationHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 
@@ -228,6 +230,18 @@ function registerIntegrationHandlers(
     'Suggestion handlers',
     factory,
     registerSuggestionHandlers,
+    services
+  );
+  registerAndLog(
+    'Bookmark handlers',
+    factory,
+    registerBookmarkHandlers,
+    services
+  );
+  registerAndLog(
+    'Navigation handlers',
+    factory,
+    registerNavigationHandlers,
     services
   );
 

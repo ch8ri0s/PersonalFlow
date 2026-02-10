@@ -4,3 +4,37 @@
 
 export { EditableCell, type EditableCellProps } from './EditableCell';
 export { InlineEditField, type InlineEditFieldProps } from './InlineEditField';
+export {
+  HighlightedText,
+  type HighlightedTextProps,
+  type HighlightRange,
+} from './HighlightedText';
+
+export {
+  RelevanceIndicator,
+  RelevanceBadge,
+  FallbackWarning,
+  type RelevanceIndicatorProps,
+  type RelevanceBadgeProps,
+  type FallbackWarningProps,
+} from './RelevanceIndicator';
+
+// Story 3-4: Last Interaction Date
+export {
+  LastInteractionDate,
+  type LastInteractionDateProps,
+} from './LastInteractionDate';
+
+// Story 3-5: Connection Path Visualization
+export {
+  ConnectionPath,
+  type ConnectionPathProps,
+  type PathEntity,
+  type PathRelation,
+} from './ConnectionPath';
+
+// Story 3-7: Alternate Path Selector
+export {
+  AlternatePathSelector,
+  type AlternatePathSelectorProps,
+} from './AlternatePathSelector';

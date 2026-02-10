@@ -43,6 +43,7 @@ import { LinkedInService } from '../services/kg/integrations/LinkedInService';
 import { OpikService } from '../services/kg/integrations/OpikService';
 import { PostHogService } from '../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
+import { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
 import type { AIProcessManager } from '../services/ai/AIProcessManager';
 
 // Supporting services
@@ -215,6 +216,7 @@ export function createServicesObject(
     bulkImportService: BulkImportService;
     validationService: ValidationService;
     aiProcessManager: AIProcessManager;
+    navigationTrackingService: NavigationTrackingService;
   }
 ): Services {
   const {
@@ -241,6 +243,7 @@ export function createServicesObject(
     bulkImportService,
     validationService,
     aiProcessManager,
+    navigationTrackingService,
   } = services;
   return {
     // Core Infrastructure
@@ -281,5 +284,8 @@ export function createServicesObject(
     duplicateDetectionService: duplicateDetectionService as any,
     bulkImportService: bulkImportService as any,
     entityService: kgEntityService as any, // Alias for backward compatibility
+
+    // NAVIGATION TRACKING SERVICE (Story 3.8)
+    navigationTrackingService: navigationTrackingService as any,
   } as Services;
 }

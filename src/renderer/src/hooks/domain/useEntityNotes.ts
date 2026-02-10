@@ -9,6 +9,8 @@ interface Note {
 
 interface UseEntityNotesProps {
   entityId?: string;
+  /** Story 3-4, Task 5: Callback when note is added/deleted (triggers lastInteraction refresh) */
+  onInteractionChanged?: () => void;
 }
 
 interface UseEntityNotesReturn {
@@ -26,6 +28,7 @@ interface UseEntityNotesReturn {
 
 export const useEntityNotes = ({
   entityId,
+  onInteractionChanged,
 }: UseEntityNotesProps): UseEntityNotesReturn => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
@@ -105,8 +108,10 @@ export const useEntityNotes = ({
       closeAddNoteDialog();
       // Refresh to ensure consistency with backend
       await refreshNotes();
+      // Story 3-4, Task 5: Notify that interaction changed (for lastInteraction refresh)
+      onInteractionChanged?.();
     },
-    [closeAddNoteDialog, refreshNotes]
+    [closeAddNoteDialog, refreshNotes, onInteractionChanged]
   );
 
   const handleNoteDeleted = useCallback((noteId: string) => {

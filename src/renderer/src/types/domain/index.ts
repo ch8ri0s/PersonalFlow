@@ -132,3 +132,18 @@ export type {
   // Config
   DeduplicationServiceConfig,
 } from './merge';
+
+// =============================================================================
+// SavedPath Types (Story 3-9)
+// =============================================================================
+export type {
+  SavedPath,
+  SavedPathSummary,
+  SavedPathProperties,
+  PathEndpoint,
+  CreateSavedPathInput,
+  UpdateSavedPathInput,
+  PathValidationResult,
+  SavedPathResponse,
+  SavedPathListResponse,
+} from './savedPath';

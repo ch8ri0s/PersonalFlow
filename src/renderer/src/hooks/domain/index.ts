@@ -73,3 +73,57 @@ export {
   useContact,
   useCompany,
 } from './useUnifiedData';
+
+// Search (Epic 3)
+export { useContactTextSearch } from './useContactTextSearch';
+export type {
+  UseContactTextSearchOptions,
+  UseContactTextSearchReturn,
+  ContactSearchResult,
+  HighlightRanges,
+  HighlightRange,
+} from './useContactTextSearch';
+
+export { useSemanticSearch } from './useSemanticSearch';
+export type {
+  SemanticSearchOptions,
+  SemanticSearchResult,
+  UseSemanticSearchReturn,
+} from './useSemanticSearch';
+
+// Last Interaction (Story 3-4)
+export { useLastInteraction } from './useLastInteraction';
+export type { LastInteraction } from './useLastInteraction';
+
+// Connection Path Finding (Story 3-5)
+export { useConnectionPath } from './useConnectionPath';
+export type {
+  ConnectionPathResult,
+  PathRelation,
+  UseConnectionPathReturn,
+} from './useConnectionPath';
+
+// All Paths Finding (Story 3-7)
+export { useAllPaths } from './useAllPaths';
+export type {
+  PathData,
+  UseAllPathsOptions,
+  UseAllPathsResult,
+} from './useAllPaths';
+
+// Connection Degrees (Story 3-6)
+export { useConnectionDegrees } from './useConnectionDegrees';
+export type {
+  ConnectionDegreeStats,
+  ConnectionEntity,
+  DegreeConnection,
+  ConnectionListResult,
+  UseConnectionDegreesReturn,
+} from './useConnectionDegrees';
+
+// Navigation History (Story 3-8)
+export { useNavigationHistory, useTrackNavigation } from './useNavigationHistory';
+export type { NavigationEntry } from './useNavigationHistory';
+
+// Saved Paths / Bookmarks (Story 3-9)
+export { useSavedPaths } from './useSavedPaths';

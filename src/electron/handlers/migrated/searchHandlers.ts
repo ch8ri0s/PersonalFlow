@@ -173,6 +173,120 @@ function registerDashboardHandlers(
   });
 }
 
+function registerNetworkHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  // Story 3-5: Find path between two entities in Knowledge Graph
+  factory.register({
+    channel: 'kg:search:findPath',
+    schema: schemas.search.findPath,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Finding path between entities', {
+        from: params.fromEntityId,
+        to: params.toEntityId,
+        maxDepth: params.maxDepth,
+      });
+
+      if (!services.kgSearchService) {
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgSearchService.findPath(
+        params.fromEntityId,
+        params.toEntityId,
+        params.maxDepth
+      );
+    },
+  });
+
+  // Story 3-6: Get connection degree counts (1st, 2nd, 3rd degree)
+  factory.register({
+    channel: 'kg:search:getConnectionDegrees',
+    schema: schemas.search.getConnectionDegrees,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting connection degrees', { entityId: params.entityId });
+
+      if (!services.kgSearchService) {
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgSearchService.getConnectionDegrees(
+        params.entityId
+      );
+    },
+  });
+
+  // Story 3-6: Get connections at specific degree with via info
+  factory.register({
+    channel: 'kg:search:getConnectionsByDegree',
+    schema: schemas.search.getConnectionsByDegree,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting connections by degree', {
+        entityId: params.entityId,
+        degree: params.degree,
+        limit: params.limit,
+        offset: params.offset,
+      });
+
+      if (!services.kgSearchService) {
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgSearchService.getConnectionsByDegree(
+        params.entityId,
+        params.degree,
+        { limit: params.limit, offset: params.offset }
+      );
+    },
+  });
+
+  // Story 3-7: Find all paths between two entities (alternate paths)
+  factory.register({
+    channel: 'kg:search:findAllPaths',
+    schema: schemas.search.findAllPaths,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Finding all paths between entities', {
+        fromEntityId: params.fromEntityId,
+        toEntityId: params.toEntityId,
+        maxDepth: params.maxDepth,
+        maxPaths: params.maxPaths,
+      });
+
+      if (!services.kgSearchService) {
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgSearchService.findAllPaths(
+        params.fromEntityId,
+        params.toEntityId,
+        params.maxDepth,
+        params.maxPaths
+      );
+    },
+  });
+}
+
 export function registerSearchHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -180,5 +294,6 @@ export function registerSearchHandlers(
   registerCoreSearchHandlers(factory, services);
   registerAdvancedSearchHandlers(factory, services);
   registerDashboardHandlers(factory, services);
+  registerNetworkHandlers(factory, services);
   logger.info('Search handlers registered with factory');
 }

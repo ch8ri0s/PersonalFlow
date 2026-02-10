@@ -7,6 +7,8 @@ import React from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Badge } from '../ui';
 import { InlineEditField } from '../shared/InlineEditField';
+import { LastInteractionDate } from '../shared/LastInteractionDate';
+import type { LastInteraction } from '../../hooks/domain/useLastInteraction';
 
 interface DetailPageHeaderAction {
   label: string;
@@ -171,6 +173,8 @@ interface EntityCardProps {
   onSubtitleSave?: (value: string) => Promise<void>;
   /** Subtitle as string for editing (used when onSubtitleSave is provided) */
   subtitleText?: string;
+  /** Last interaction data for contacts (Story 3-4) */
+  lastInteraction?: LastInteraction | null;
 }
 
 export const EntityCard: React.FC<EntityCardProps> = ({
@@ -183,6 +187,7 @@ export const EntityCard: React.FC<EntityCardProps> = ({
   onNameSave,
   onSubtitleSave,
   subtitleText,
+  lastInteraction,
 }) => {
   return (
     <div className="flex items-start gap-4" data-testid={dataTestId}>
@@ -235,6 +240,17 @@ export const EntityCard: React.FC<EntityCardProps> = ({
             {subtitle}
           </p>
         ) : null}
+
+        {/* Last Interaction (Story 3-4) */}
+        {lastInteraction !== undefined && (
+          <div className="mb-2" data-testid="entity-last-interaction">
+            <LastInteractionDate
+              lastInteraction={lastInteraction}
+              showIcon
+              showType
+            />
+          </div>
+        )}
 
         {/* Tags */}
         {tags && tags.length > 0 && (

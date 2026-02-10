@@ -8,7 +8,7 @@
 /* Complex detail view component with necessary depth for comprehensive contact information display */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   useEntityNavigation,
@@ -17,23 +17,18 @@ import {
   useContactUndoKeyboard,
   useContactDelete,
   useToast,
+  useTrackNavigation,
 } from '../hooks';
 import { ContactModal } from '../components/ContactModal';
 import {
-  UserPlus,
   Edit,
   Trash2,
   FileText,
-  Building2,
   Briefcase,
   Tag as TagIcon,
   Loader2,
 } from 'lucide-react';
 import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
   Tabs,
   TabsContent,
   TabsList,
@@ -41,7 +36,6 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-  Badge,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -51,7 +45,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../ui';
-import { EmptyState } from '../components/ui/EmptyState';
 import { ContactDetailSkeleton } from '../components/ui/ContactDetailSkeleton';
 import {
   DetailPageHeader,
@@ -59,9 +52,8 @@ import {
 } from '../components/DetailPage/DetailPageHeader';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
-import { ContactInfoTab } from '../components/ContactDetail';
+import { ContactInfoTab, CompanyTab } from '../components/ContactDetail';
 import { EntityNotesTab } from '../components/Notes';
-import { EmploymentHistoryCard } from '../components/Employment';
 import { AddNoteDialog } from '../components/CompanyDetail';
 import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
@@ -69,6 +61,7 @@ import type { Contact } from '../types/contacts';
 import type { Company } from '../types/entities';
 import type { CascadeImpact } from '../hooks/domain/useContactDelete';
 import { UNDO_WINDOW_MS } from '../hooks/domain/useContactDelete';
+import type { LastInteraction } from '../hooks/domain/useLastInteraction';
 
 /** Extracted component for cascade impact display in delete dialog */
 interface CascadeImpactSectionProps {
@@ -149,6 +142,8 @@ const ContactDetail: React.FC = () => {
   const [employmentHistory, setEmploymentHistory] = useState<EmploymentData[]>(
     []
   );
+  const [lastInteraction, setLastInteraction] =
+    useState<LastInteraction | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -237,6 +232,38 @@ const ContactDetail: React.FC = () => {
     basePath: '/contacts',
   });
 
+  // Refetch contact details helper - defined early for use in notes hook
+  // Story 3-4, Task 5: Used to refresh lastInteraction when note is added
+  const refetchContactDetails = useCallback(async () => {
+    if (!id) return;
+    const response = await window.kg.contact.getDetail({
+      id,
+      includeEmployment: true,
+      includeLastInteraction: true,
+    });
+    if (!response.success || !response.data) {
+      throw new Error('Contact not found');
+    }
+    const {
+      contact: c,
+      employment: emp,
+      lastInteraction: li,
+    } = response.data;
+    setContact(c as Contact);
+    if (emp?.length) {
+      setEmploymentHistory(emp as EmploymentData[]);
+      const primary = emp[0] as EmploymentDataWithCompany;
+      setEmployment(primary);
+      if (primary.company) setCompany(primary.company as Company);
+    } else {
+      setEmploymentHistory([]);
+      setEmployment(null);
+      setCompany(null);
+    }
+    // Set last interaction (Story 3-4)
+    setLastInteraction(li || null);
+  }, [id]);
+
   // Notes management using custom hook
   const {
     notes,
@@ -249,6 +276,8 @@ const ContactDetail: React.FC = () => {
     handleNoteDeleted,
   } = useEntityNotes({
     entityId: id,
+    // Story 3-4, Task 5: Refresh last interaction when note is added
+    onInteractionChanged: refetchContactDetails,
   });
 
   // Inline editing hook for contact fields
@@ -259,6 +288,15 @@ const ContactDetail: React.FC = () => {
 
   // Enable Cmd+Z / Ctrl+Z keyboard shortcut for undo
   useContactUndoKeyboard({ canUndo, undo });
+
+  // Track navigation visit for quick access (Story 3.8)
+  const { trackVisit } = useTrackNavigation();
+  useEffect(() => {
+    if (contact?.id && contact?.firstName) {
+      const displayName = `${contact.firstName} ${contact.lastName || ''}`.trim();
+      trackVisit(contact.id, 'Contact', displayName);
+    }
+  }, [contact?.id, contact?.firstName, contact?.lastName, trackVisit]);
 
   // Clear undo stack when navigating to a different contact
   useEffect(() => {
@@ -298,30 +336,6 @@ const ContactDetail: React.FC = () => {
     async (value: string) => updateField('jobTitle', value),
     [updateField]
   );
-
-  // Refetch contact details helper (used after edits)
-  const refetchContactDetails = useCallback(async () => {
-    if (!id) return;
-    const response = await window.kg.contact.getDetail({
-      id,
-      includeEmployment: true,
-    });
-    if (!response.success || !response.data) {
-      throw new Error('Contact not found');
-    }
-    const { contact: c, employment: emp } = response.data;
-    setContact(c as Contact);
-    if (emp?.length) {
-      setEmploymentHistory(emp as EmploymentData[]);
-      const primary = emp[0] as EmploymentDataWithCompany;
-      setEmployment(primary);
-      if (primary.company) setCompany(primary.company as Company);
-    } else {
-      setEmploymentHistory([]);
-      setEmployment(null);
-      setCompany(null);
-    }
-  }, [id]);
 
   // Fetch contact details on mount
   useEffect(() => {
@@ -476,6 +490,7 @@ const ContactDetail: React.FC = () => {
             subtitleText={jobTitle || ''}
             onSubtitleSave={handleJobTitleSave}
             tags={contact.tags || []}
+            lastInteraction={lastInteraction}
             data-testid="contact-entity-card"
           />
         </DetailPageHeader>
@@ -518,117 +533,17 @@ const ContactDetail: React.FC = () => {
               />
             </TabsContent>
 
-            {/* Company Tab */}
+            {/* Company Tab - Extracted to CompanyTab component for ESLint max-lines */}
             <TabsContent value="company" data-testid="contact-company-tab">
-              <div className="space-y-6">
-                {company ? (
-                  <Card data-testid="contact-company-card">
-                    <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <h2 className="text-lg font-semibold">
-                          {t('contacts.companyDetails')}
-                        </h2>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => navigate(`/companies/${company.id}`)}
-                          data-testid="contact-company-view-profile-button"
-                          aria-label={t('contacts.viewFullProfile')}
-                        >
-                          {t('contacts.viewFullProfile')}
-                        </Button>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div
-                        className="flex items-start space-x-3"
-                        data-testid="contact-company-name"
-                      >
-                        <Building2
-                          className="h-5 w-5 text-muted-foreground mt-0.5"
-                          aria-hidden="true"
-                        />
-                        <div>
-                          <p className="text-sm font-medium text-muted-foreground">
-                            {t('contacts.companyName')}
-                          </p>
-                          <Link
-                            to={`/companies/${company.id}`}
-                            className="text-lg font-semibold text-primary hover:underline"
-                            data-testid="contact-company-link"
-                          >
-                            {company.name}
-                          </Link>
-                        </div>
-                      </div>
-
-                      {(employment?.position || contact.jobTitle) && (
-                        <div
-                          className="flex items-start space-x-3"
-                          data-testid="contact-company-position"
-                        >
-                          <Briefcase
-                            className="h-5 w-5 text-muted-foreground mt-0.5"
-                            aria-hidden="true"
-                          />
-                          <div>
-                            <p className="text-sm font-medium text-muted-foreground">
-                              {t('contacts.position')}
-                            </p>
-                            <p className="text-sm">
-                              {employment?.position || contact.jobTitle}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {company.industry && (
-                        <div data-testid="contact-company-industry">
-                          <p className="text-sm font-medium text-muted-foreground mb-2">
-                            {t('companies.industry')}
-                          </p>
-                          <Badge variant="secondary">{company.industry}</Badge>
-                        </div>
-                      )}
-
-                      {company.description && (
-                        <div data-testid="contact-company-description">
-                          <p className="text-sm font-medium text-muted-foreground mb-2">
-                            {t('contacts.about')}
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            {company.description}
-                          </p>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <EmptyState
-                    icon={Building2}
-                    title={t('contacts.noCompanyAssociated')}
-                    description={t('contacts.noCompanyDescription')}
-                    action={{
-                      label: t('contacts.linkToCompany'),
-                      onClick: () => {
-                        // TODO: Implement link to company dialog
-                        logger.info('Link to company:', { contactId: id });
-                      },
-                      icon: UserPlus,
-                    }}
-                    size="md"
-                    data-testid="contact-no-company-empty-state"
-                  />
-                )}
-
-                {/* Employment History Card - Story 1.8: Added onRefresh for edit capability */}
-                <EmploymentHistoryCard
-                  contactId={id || ''}
-                  employment={employmentHistory}
-                  t={t}
-                  onRefresh={refetchContactDetails}
-                />
-              </div>
+              <CompanyTab
+                contactId={id || ''}
+                contact={contact}
+                company={company}
+                employment={employment}
+                employmentHistory={employmentHistory}
+                onRefresh={refetchContactDetails}
+                t={t}
+              />
             </TabsContent>
 
             {/* Notes Tab */}

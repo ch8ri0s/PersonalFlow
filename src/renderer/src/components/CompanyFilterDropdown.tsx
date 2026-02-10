@@ -6,7 +6,7 @@
 /* eslint-disable max-lines-per-function */
 /* Component with full a11y support requires additional lines */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Building2, X, ChevronDown, AlertCircle } from 'lucide-react';
 import { Button, Popover, PopoverContent, PopoverTrigger, Input } from '../ui';
@@ -37,7 +37,10 @@ export const CompanyFilterDropdown: React.FC<CompanyFilterDropdownProps> = ({
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const { data: companies = [], loading, error } = useCompanies();
+  const { data: companiesData, loading, error } = useCompanies();
+  // Handle null data from useCompanies hook - provide empty array fallback
+  // Memoize to prevent useEffect dependency issues
+  const companies = useMemo(() => companiesData ?? [], [companiesData]);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
   // Use translated placeholder with fallback

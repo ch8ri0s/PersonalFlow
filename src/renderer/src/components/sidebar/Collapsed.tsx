@@ -7,6 +7,7 @@ import {
   Settings,
   Copy,
   Lightbulb,
+  Bookmark,
 } from 'lucide-react';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
@@ -54,6 +55,11 @@ function buildNavItems(tNavigation: (key: string) => string): NavItem[] {
       path: '/network',
       label: tNavigation('network'),
       icon: <BarChart4 size={18} />,
+    },
+    {
+      path: '/bookmarks',
+      label: tNavigation('bookmarks'),
+      icon: <Bookmark size={18} />,
     },
     {
       path: '/settings',

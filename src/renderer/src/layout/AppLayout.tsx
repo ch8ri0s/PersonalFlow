@@ -12,6 +12,12 @@ const ContextualDrawer = lazy(() =>
   import('../components/Drawer').then((m) => ({ default: m.ContextualDrawer }))
 );
 
+const CommandPalette = lazy(() =>
+  import('../components/CommandPalette').then((m) => ({
+    default: m.CommandPalette,
+  }))
+);
+
 const FeedbackWidget = lazy(() => import('../components/FeedbackWidget'));
 
 const ContactModal = lazy(() =>
@@ -41,10 +47,10 @@ const UpdateNotification = lazy(() =>
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
+import { useCommandPalette } from '../hooks/ui/useCommandPalette';
 
 // Stores
 import { useUIStore } from '../stores';
-
 
 // Utils
 import { logger } from '../utils/logger';
@@ -73,10 +79,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Custom hooks
   const { isDarkMode, themeMode, setThemeMode } = useTheme();
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
+  const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
+    useCommandPalette();
   // UI Store state and actions
   const drawerOpen = useUIStore((state) => state.drawerOpen);
   const selectedEntityId = useUIStore((state) => state.selectedEntityId);
-  const enhancementSidebarOpen = useUIStore((state) => state.enhancementSidebarOpen);
+  const enhancementSidebarOpen = useUIStore(
+    (state) => state.enhancementSidebarOpen
+  );
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const aiAssistantWidth = useUIStore((state) => state.aiAssistantWidth);
   const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);
@@ -85,7 +95,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
   const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
   const setAiAssistantWidth = useUIStore((state) => state.setAiAssistantWidth);
-  const setShowGlobalAddModal = useUIStore((state) => state.setShowGlobalAddModal);
+  const setShowGlobalAddModal = useUIStore(
+    (state) => state.setShowGlobalAddModal
+  );
 
   // Route-based flags
   const isContactDetail = isContactDetailPage(location.pathname);
@@ -140,7 +152,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
    * Handle global contact creation
    * Uses UnifiedDataService for consistency with Contacts page workflow
    */
-   
+
   const handleContactCreated = async (data: any) => {
     logger.info('Creating contact from topbar', {
       data,
@@ -197,104 +209,112 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   return (
     <div
       className={`flex h-screen w-screen bg-background ${
-          isContactDetail && enhancementSidebarOpen
-            ? 'contact-details-page enhancement-sidebar-open'
-            : isContactDetail
-              ? 'contact-details-page'
-              : ''
-        } ${aiAssistantOpen ? 'ai-assistant-open' : ''}`}
-      >
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          currentPath={location.pathname}
-          onCollapse={toggleSidebar}
-          contextVariant={getSidebarVariant(location.pathname, isCompanies)}
-          density={sidebarDensity}
+        isContactDetail && enhancementSidebarOpen
+          ? 'contact-details-page enhancement-sidebar-open'
+          : isContactDetail
+            ? 'contact-details-page'
+            : ''
+      } ${aiAssistantOpen ? 'ai-assistant-open' : ''}`}
+    >
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        currentPath={location.pathname}
+        onCollapse={toggleSidebar}
+        contextVariant={getSidebarVariant(location.pathname, isCompanies)}
+        density={sidebarDensity}
+      />
+
+      <div className="flex flex-1 flex-col overflow-hidden bg-background toolbar-container">
+        <Toolbar
+          darkMode={isDarkMode}
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          onToggleSidebar={toggleSidebar}
+          title={title}
+          infoTooltip={infoTooltip}
+          showSidebarOpenIcon={sidebarCollapsed}
+          onSidebarOpen={toggleSidebar}
+          onNewContact={() => setShowGlobalAddModal(true)}
+          onToggleAiAssistant={toggleAiAssistant}
+          aiAssistantOpen={aiAssistantOpen}
         />
 
-        <div className="flex flex-1 flex-col overflow-hidden bg-background toolbar-container">
-          <Toolbar
-            darkMode={isDarkMode}
-            themeMode={themeMode}
-            setThemeMode={setThemeMode}
-            onToggleSidebar={toggleSidebar}
-            title={title}
-            infoTooltip={infoTooltip}
-            showSidebarOpenIcon={sidebarCollapsed}
-            onSidebarOpen={toggleSidebar}
-            onNewContact={() => setShowGlobalAddModal(true)}
-            onToggleAiAssistant={toggleAiAssistant}
-            aiAssistantOpen={aiAssistantOpen}
-          />
-
-          <main className="flex-1 overflow-auto p-4 bg-background text-foreground main-content-wrapper">
-            {children}
-          </main>
-        </div>
-
-        {drawerOpen && (
-          <Suspense fallback={<div />}>
-            <ContextualDrawer
-              entityId={selectedEntityId}
-              entityType={
-                location.pathname.includes('/contacts')
-                  ? 'contact'
-                  : 'organization'
-              }
-              onClose={closeDrawer}
-            />
-          </Suspense>
-        )}
-
-        {/* AI Assistant Panel or Company Intelligence Panel */}
-        {isCompanies ? (
-          <Suspense fallback={<div />}>
-            <CompanyIntelligencePanel
-              isOpen={aiAssistantOpen}
-              onClose={() => setAiAssistantOpen(false)}
-              onWidthChange={setAiAssistantWidth}
-            />
-          </Suspense>
-        ) : (
-          <Suspense fallback={<div />}>
-            <AIAssistantPanel
-              isOpen={aiAssistantOpen}
-              onClose={() => setAiAssistantOpen(false)}
-              currentPage={getCurrentPage(
-                location.pathname,
-                isContactDetail,
-                isCompanies
-              )}
-              selectedData={null}
-              onWidthChange={setAiAssistantWidth}
-            />
-          </Suspense>
-        )}
-
-        {/* Feedback Widget */}
-        <Suspense fallback={<div />}>
-          <FeedbackWidget />
-        </Suspense>
-
-        {/* Global Add Contact Modal */}
-        <Suspense fallback={<div />}>
-          <ContactModal
-            mode="create"
-            open={showGlobalAddModal}
-            onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
-            onSubmit={handleContactCreated}
-            initialData={{}}
-            initialStep={1}
-          />
-        </Suspense>
-
-        {/* Update Notification */}
-        <Suspense fallback={<div />}>
-          <UpdateNotification />
-        </Suspense>
-
-        {/* Toast Notifications */}
-        <Toaster {...toastConfig} />
+        <main className="flex-1 overflow-auto p-4 bg-background text-foreground main-content-wrapper">
+          {children}
+        </main>
       </div>
+
+      {drawerOpen && (
+        <Suspense fallback={<div />}>
+          <ContextualDrawer
+            entityId={selectedEntityId}
+            entityType={
+              location.pathname.includes('/contacts')
+                ? 'contact'
+                : 'organization'
+            }
+            onClose={closeDrawer}
+          />
+        </Suspense>
+      )}
+
+      {/* AI Assistant Panel or Company Intelligence Panel */}
+      {isCompanies ? (
+        <Suspense fallback={<div />}>
+          <CompanyIntelligencePanel
+            isOpen={aiAssistantOpen}
+            onClose={() => setAiAssistantOpen(false)}
+            onWidthChange={setAiAssistantWidth}
+          />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<div />}>
+          <AIAssistantPanel
+            isOpen={aiAssistantOpen}
+            onClose={() => setAiAssistantOpen(false)}
+            currentPage={getCurrentPage(
+              location.pathname,
+              isContactDetail,
+              isCompanies
+            )}
+            selectedData={null}
+            onWidthChange={setAiAssistantWidth}
+          />
+        </Suspense>
+      )}
+
+      {/* Feedback Widget */}
+      <Suspense fallback={<div />}>
+        <FeedbackWidget />
+      </Suspense>
+
+      {/* Global Add Contact Modal */}
+      <Suspense fallback={<div />}>
+        <ContactModal
+          mode="create"
+          open={showGlobalAddModal}
+          onOpenChange={(open) => !open && setShowGlobalAddModal(false)}
+          onSubmit={handleContactCreated}
+          initialData={{}}
+          initialStep={1}
+        />
+      </Suspense>
+
+      {/* Update Notification */}
+      <Suspense fallback={<div />}>
+        <UpdateNotification />
+      </Suspense>
+
+      {/* Command Palette (Cmd+K) */}
+      <Suspense fallback={<div />}>
+        <CommandPalette
+          open={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+        />
+      </Suspense>
+
+      {/* Toast Notifications */}
+      <Toaster {...toastConfig} />
+    </div>
   );
 };

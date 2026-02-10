@@ -222,7 +222,7 @@ describe('contactDetailHandlers', () => {
           data: mockContactEntity,
         });
 
-      // Mock relationship service - employment
+      // Mock relationship service - employment, notes, and last interaction
       mockServices.kgRelationshipService!.queryRelations = vi
         .fn()
         .mockResolvedValueOnce({ success: true, data: [] }) // employment
@@ -230,7 +230,8 @@ describe('contactDetailHandlers', () => {
           // notes
           success: true,
           data: [{ id: 'rel-note', to_entity_id: 'note-abc' }],
-        });
+        })
+        .mockResolvedValueOnce({ success: true, data: [] }); // last interaction
 
       // Mock getEntitiesByIds for notes
       mockServices.kgEntityService!.getEntitiesByIds = vi
@@ -405,6 +406,361 @@ describe('contactDetailHandlers', () => {
       // Current should be first
       expect(result.data.employment[0].isCurrent).toBe(true);
       expect(result.data.employment[1].isCurrent).toBe(false);
+    });
+  });
+
+  // Story 3-4: Last Interaction Tests
+  describe('fetchLastInteraction (Story 3-4)', () => {
+    // Mock interaction entities
+    const mockNoteInteraction: Entity = {
+      id: 'note-interaction-1',
+      type: 'Note',
+      name: 'Follow-up call notes',
+      properties: {
+        content: 'Discussed Q1 roadmap',
+        title: 'Roadmap Discussion',
+      },
+      confidence: 1.0,
+      is_current: true,
+      created_at: '2026-02-05T10:00:00Z',
+    };
+
+    const mockMeetingInteraction: Entity = {
+      id: 'meeting-interaction-1',
+      type: 'Meeting',
+      name: 'Sprint Planning',
+      properties: {
+        subject: 'Sprint Planning Session',
+      },
+      confidence: 1.0,
+      is_current: true,
+      created_at: '2026-02-08T14:00:00Z', // Most recent
+    };
+
+    const mockCallInteraction: Entity = {
+      id: 'call-interaction-1',
+      type: 'Call',
+      name: 'Quick sync',
+      properties: {
+        subject: 'Quick sync call',
+      },
+      confidence: 1.0,
+      is_current: true,
+      created_at: '2026-02-07T09:00:00Z',
+    };
+
+    it('should return last interaction when contact has notes', async () => {
+      const handler = registeredHandlers.get('contact:getDetail');
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockContactEntity,
+      });
+
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
+
+      // Mock relationship queries
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: [] }) // employment (works_at)
+        .mockResolvedValueOnce({
+          // last interaction relations
+          success: true,
+          data: [
+            {
+              id: 'rel-note-1',
+              to_entity_id: 'note-interaction-1',
+              relation_type: 'has_note',
+            },
+          ],
+        });
+
+      // Mock getEntitiesByIds for interactions
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [mockNoteInteraction],
+        });
+
+      const result = await handler.handler({
+        id: 'contact-123',
+        includeEmployment: true,
+        includeLastInteraction: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.lastInteraction).toBeDefined();
+      expect(result.data.lastInteraction.date).toBe('2026-02-05T10:00:00Z');
+      expect(result.data.lastInteraction.type).toBe('Note');
+      expect(result.data.lastInteraction.summary).toBe('Roadmap Discussion');
+    });
+
+    it('should return most recent interaction when multiple exist', async () => {
+      const handler = registeredHandlers.get('contact:getDetail');
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockContactEntity,
+      });
+
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
+
+      // Mock relationship queries with multiple interaction types
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: [] }) // employment
+        .mockResolvedValueOnce({
+          // last interaction relations
+          success: true,
+          data: [
+            {
+              id: 'rel-note-1',
+              to_entity_id: 'note-interaction-1',
+              relation_type: 'has_note',
+            },
+            {
+              id: 'rel-meeting-1',
+              to_entity_id: 'meeting-interaction-1',
+              relation_type: 'participated_in',
+            },
+            {
+              id: 'rel-call-1',
+              to_entity_id: 'call-interaction-1',
+              relation_type: 'participated_in',
+            },
+          ],
+        });
+
+      // Mock getEntitiesByIds - return all interactions
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            mockNoteInteraction, // Feb 5
+            mockMeetingInteraction, // Feb 8 (most recent)
+            mockCallInteraction, // Feb 7
+          ],
+        });
+
+      const result = await handler.handler({
+        id: 'contact-123',
+        includeEmployment: true,
+        includeLastInteraction: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.lastInteraction).toBeDefined();
+      // Should return the Meeting (most recent - Feb 8)
+      expect(result.data.lastInteraction.date).toBe('2026-02-08T14:00:00Z');
+      expect(result.data.lastInteraction.type).toBe('Meeting');
+      expect(result.data.lastInteraction.summary).toBe(
+        'Sprint Planning Session'
+      );
+    });
+
+    it('should return null date/type when contact has no interactions', async () => {
+      const handler = registeredHandlers.get('contact:getDetail');
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockContactEntity,
+      });
+
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
+
+      // No relations of any type
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [],
+        });
+
+      const result = await handler.handler({
+        id: 'contact-123',
+        includeEmployment: true,
+        includeLastInteraction: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.lastInteraction).toBeDefined();
+      expect(result.data.lastInteraction.date).toBeNull();
+      expect(result.data.lastInteraction.type).toBeNull();
+    });
+
+    it('should filter out non-interaction entity types', async () => {
+      const handler = registeredHandlers.get('contact:getDetail');
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockContactEntity,
+      });
+
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
+
+      // Relations that include non-interaction types
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: [] }) // employment
+        .mockResolvedValueOnce({
+          success: true,
+          data: [
+            {
+              id: 'rel-note-1',
+              to_entity_id: 'note-interaction-1',
+              relation_type: 'has_note',
+            },
+            {
+              id: 'rel-tag-1',
+              to_entity_id: 'tag-entity-1',
+              relation_type: 'has_tag',
+            },
+          ],
+        });
+
+      // Return a mix of entity types
+      const mockTagEntity: Entity = {
+        id: 'tag-entity-1',
+        type: 'Tag', // Should be filtered out
+        name: 'Important',
+        properties: {},
+        confidence: 1.0,
+        is_current: true,
+        created_at: '2026-02-10T00:00:00Z', // Most recent but not an interaction type
+      };
+
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [mockNoteInteraction, mockTagEntity],
+        });
+
+      const result = await handler.handler({
+        id: 'contact-123',
+        includeLastInteraction: true,
+      });
+
+      expect(result.success).toBe(true);
+      // Should return Note, not Tag (Tag is filtered out)
+      expect(result.data.lastInteraction.type).toBe('Note');
+      expect(result.data.lastInteraction.date).toBe('2026-02-05T10:00:00Z');
+    });
+
+    it('should use content snippet as summary when no title/subject', async () => {
+      const handler = registeredHandlers.get('contact:getDetail');
+
+      const noteWithContentOnly: Entity = {
+        id: 'note-content-only',
+        type: 'Note',
+        name: 'Untitled note',
+        properties: {
+          content:
+            'This is a very long note content that should be truncated to first 100 characters for the summary display in the UI component.',
+        },
+        confidence: 1.0,
+        is_current: true,
+        created_at: '2026-02-08T10:00:00Z',
+      };
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockContactEntity,
+      });
+
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
+
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: [] })
+        .mockResolvedValueOnce({
+          success: true,
+          data: [
+            {
+              id: 'rel-1',
+              to_entity_id: 'note-content-only',
+              relation_type: 'has_note',
+            },
+          ],
+        });
+
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [noteWithContentOnly],
+        });
+
+      const result = await handler.handler({
+        id: 'contact-123',
+        includeLastInteraction: true,
+      });
+
+      expect(result.success).toBe(true);
+      // Summary is truncated to 100 characters from content
+      expect(result.data.lastInteraction.summary).toBeDefined();
+      expect(result.data.lastInteraction.summary!.length).toBeLessThanOrEqual(
+        100
+      );
+      expect(result.data.lastInteraction.summary).toContain(
+        'This is a very long note content'
+      );
+    });
+
+    it('should not include lastInteraction when includeLastInteraction is false', async () => {
+      const handler = registeredHandlers.get('contact:getDetail');
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockContactEntity,
+      });
+
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: mockContactEntity,
+        });
+
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
+
+      const result = await handler.handler({
+        id: 'contact-123',
+        includeLastInteraction: false,
+      });
+
+      expect(result.success).toBe(true);
+      // Should not have lastInteraction in response
+      expect(result.data.lastInteraction).toBeUndefined();
     });
   });
 

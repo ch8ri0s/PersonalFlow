@@ -184,6 +184,7 @@ export function getSearchableFields(entityType: EntityType): string[] {
     SyncConfig: [],
     VideoConferencePlatform: [],
     EmailProvider: [],
+    SavedPath: ['name', 'notes'],
   };
 
   return searchableFields[entityType] || [];

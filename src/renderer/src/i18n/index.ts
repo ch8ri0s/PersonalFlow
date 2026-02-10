@@ -50,8 +50,20 @@ i18n
     // Default namespace
     defaultNS: 'translation',
 
-    // Debug mode (disable in production)
-    debug: process.env.NODE_ENV === 'development',
+    // Debug mode - disabled to prevent console.log spam
+    // We use saveMissing + missingKeyHandler instead for controlled logging
+    debug: false,
+
+    // Track missing keys and log them via our logger factory
+    saveMissing: process.env.NODE_ENV === 'development',
+    missingKeyHandler: (lngs, ns, key, fallbackValue) => {
+      logger.warn('[i18n] Missing translation key', {
+        languages: lngs,
+        namespace: ns,
+        key,
+        fallbackValue,
+      });
+    },
 
     // Interpolation options
     interpolation: {

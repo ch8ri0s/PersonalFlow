@@ -129,9 +129,9 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
         {/* Right: Actions and Navigation */}
         <div className="flex items-center gap-2">
           {/* Action buttons */}
-          {actions.map((action, index) => (
+          {actions.map((action) => (
             <Button
-              key={index}
+              key={action.label}
               variant={action.variant || 'outline'}
               size="sm"
               onClick={action.onClick}
@@ -255,8 +255,8 @@ export const EntityCard: React.FC<EntityCardProps> = ({
         {/* Tags */}
         {tags && tags.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {tags.map((tag, index) => (
-              <Badge key={index} variant="secondary" className="font-normal">
+            {tags.map((tag) => (
+              <Badge key={tag} variant="secondary" className="font-normal">
                 {tag}
               </Badge>
             ))}

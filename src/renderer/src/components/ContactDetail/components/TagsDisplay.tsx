@@ -59,14 +59,14 @@ export const TagsDisplay: React.FC<TagsDisplayProps> = ({
         {t('contacts.tags')}
       </p>
       <div className="flex flex-wrap gap-2" data-testid="contact-tags-list">
-        {tags.map((tag, index) => (
+        {tags.map((tag) => (
           <TagBadge
-            key={`${tag}-${index}`}
+            key={tag}
             tag={tag}
             removable={editable}
             onRemove={handleRemoveTag}
             isRemoving={removingTag === tag}
-            testId={`contact-tag-${index}`}
+            testId={`contact-tag-${tag}`}
           />
         ))}
         {editable && (

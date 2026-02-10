@@ -130,8 +130,8 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
                 <div>
                   <h3 className="font-medium text-red-800">Cannot Merge</h3>
                   <ul className="mt-2 text-sm text-red-700 list-disc list-inside space-y-1">
-                    {validationErrors.map((error, index) => (
-                      <li key={index}>{error}</li>
+                    {validationErrors.map((error) => (
+                      <li key={error}>{error}</li>
                     ))}
                   </ul>
                 </div>
@@ -150,8 +150,8 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
                 <div>
                   <h3 className="font-medium text-yellow-800">Warnings</h3>
                   <ul className="mt-2 text-sm text-yellow-700 list-disc list-inside space-y-1">
-                    {validationWarnings.map((warning, index) => (
-                      <li key={index}>{warning}</li>
+                    {validationWarnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
                     ))}
                   </ul>
                 </div>

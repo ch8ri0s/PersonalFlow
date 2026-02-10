@@ -142,8 +142,8 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                     )}
                   </div>
                   <div className="space-y-2">
-                    {formatContactMethods(newContact).map((method, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
+                    {formatContactMethods(newContact).map((method) => (
+                      <div key={`${method.type}-${method.value}`} className="flex items-center gap-2">
                         {method.type === 'email' ? (
                           <Mail className="h-4 w-4 text-muted-foreground" />
                         ) : (
@@ -207,8 +207,8 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                         )}
                       </div>
                       <div className="space-y-2">
-                        {formatContactMethods(duplicate).map((method, idx) => (
-                          <div key={idx} className="flex items-center gap-2">
+                        {formatContactMethods(duplicate).map((method) => (
+                          <div key={`${method.type}-${method.value}`} className="flex items-center gap-2">
                             {method.type === 'email' ? (
                               <Mail className="h-4 w-4 text-muted-foreground" />
                             ) : (

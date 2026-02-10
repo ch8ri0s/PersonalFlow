@@ -48,8 +48,8 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 8 duplicate handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(8);
+    it('should register all 11 duplicate handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(11);
     });
 
     it('should register duplicate:find-all handler', () => {

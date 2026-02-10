@@ -3,6 +3,7 @@ import { Plus, X, Mail, Phone, Star, GripVertical } from 'lucide-react';
 import { Button, Input, Label } from '../../../ui';
 
 export interface ContactMethod {
+  key: string;
   value: string;
   isPrimary?: boolean;
 }
@@ -39,7 +40,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
   const addEmail = useCallback(() => {
     const newEmails = updatePrimaryStatus([
       ...emails,
-      { value: '', isPrimary: false },
+      { key: globalThis.crypto.randomUUID(), value: '', isPrimary: false },
     ]);
     onEmailsChange(newEmails);
   }, [emails, onEmailsChange, updatePrimaryStatus]);
@@ -69,7 +70,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
   const addPhone = useCallback(() => {
     const newPhones = updatePrimaryStatus([
       ...phones,
-      { value: '', isPrimary: false },
+      { key: globalThis.crypto.randomUUID(), value: '', isPrimary: false },
     ]);
     onPhonesChange(newPhones);
   }, [phones, onPhonesChange, updatePrimaryStatus]);
@@ -148,7 +149,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
         >
           {emails.map((email, index) => (
             <div
-              key={index}
+              key={email.key}
               className="flex items-center gap-2 group min-w-0"
               data-testid={
                 dataTestId
@@ -263,7 +264,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
         >
           {phones.map((phone, index) => (
             <div
-              key={index}
+              key={phone.key}
               className="flex items-center gap-2 group min-w-0"
               data-testid={
                 dataTestId

@@ -439,9 +439,9 @@ export const DeduplicationReviewPanel: React.FC<
 
                   {/* Matching Fields Summary */}
                   <div className="flex gap-2 flex-wrap">
-                    {duplicate.matching_fields.slice(0, 3).map((field, idx) => (
+                    {duplicate.matching_fields.slice(0, 3).map((field) => (
                       <div
-                        key={idx}
+                        key={field.field}
                         className="flex items-center gap-1 text-xs bg-muted px-2 py-1 rounded"
                       >
                         {getFieldIcon(field.field)}
@@ -465,9 +465,9 @@ export const DeduplicationReviewPanel: React.FC<
                       <div>
                         <h5 className="font-medium mb-2">Field Comparison</h5>
                         <div className="space-y-2">
-                          {duplicate.matching_fields.map((field, idx) => (
+                          {duplicate.matching_fields.map((field) => (
                             <div
-                              key={idx}
+                              key={field.field}
                               className="flex items-center justify-between text-sm bg-muted/50 p-2 rounded"
                             >
                               <div className="flex items-center gap-2">
@@ -554,9 +554,9 @@ export const DeduplicationReviewPanel: React.FC<
                             </h5>
                             <div className="space-y-2">
                               {duplicate.merge_conflicts.map(
-                                (conflict, idx) => (
+                                (conflict) => (
                                   <div
-                                    key={idx}
+                                    key={conflict.field}
                                     className="flex items-center justify-between text-sm bg-amber-50 p-2 rounded border border-amber-200"
                                   >
                                     <div className="font-medium">

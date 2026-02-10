@@ -105,9 +105,9 @@ const DuplicateMatchCard: React.FC<{
           {/* Match reasons */}
           {match.matchReasons.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">
-              {match.matchReasons.map((reason, idx) => (
+              {match.matchReasons.map((reason) => (
                 <span
-                  key={idx}
+                  key={reason}
                   className="inline-flex items-center px-2 py-0.5 rounded text-xs bg-muted text-muted-foreground"
                 >
                   {reason}

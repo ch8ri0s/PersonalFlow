@@ -15,6 +15,7 @@ import type { OpikService } from '../integrations/OpikService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 import type { DedupeKeyService } from './deduplication/DedupeKeyService';
+import type { DuplicateDetectionServiceInterface } from '../../../types/services';
 
 /**
  * Service type aliases for ContactWorkflowService
@@ -171,7 +172,7 @@ export class ContactWorkflowService extends BaseService {
   private contactRelationService: ContactRelationServiceDep;
   private opikService?: OpikService;
   private dedupeKeyService?: DedupeKeyService;
-  private duplicateDetectionService?: any; // Story 4.1: Background duplicate detection
+  private duplicateDetectionService?: DuplicateDetectionServiceInterface; // Story 4.1: Background duplicate detection
 
   constructor(
     db: DatabaseService,
@@ -183,7 +184,7 @@ export class ContactWorkflowService extends BaseService {
     contactRelationService: ContactRelationServiceDep,
     opikService?: OpikService,
     dedupeKeyService?: DedupeKeyService,
-    duplicateDetectionService?: any // Story 4.1: Background duplicate detection
+    duplicateDetectionService?: DuplicateDetectionServiceInterface // Story 4.1: Background duplicate detection
   ) {
     super('ContactWorkflowService', db);
     this.entityService = entityService;
@@ -558,7 +559,7 @@ export class ContactWorkflowService extends BaseService {
               contact_id: result.contact.id,
               skip_recent_check: true, // Always check new contacts
               time_window_days: 90, // Check last 90 days of contacts
-            }).then((dupResult: any) => {
+            }).then((dupResult) => {
               if (dupResult.success && dupResult.data?.duplicates_found > 0) {
                 // Subtask 4.4: Event emission for new duplicates
                 logger.info('Background duplicate check found matches', {

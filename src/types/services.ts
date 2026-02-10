@@ -663,6 +663,16 @@ import type {
   DuplicateGroupFilter,
 } from '../repositories/DuplicateGroupRepository';
 
+// Import types from duplicate.ts for DuplicateDetectionService interface
+import type {
+  DuplicateScanOptions,
+  DuplicateScanResult,
+  DuplicateSuggestion,
+  DuplicateSuggestionStatus,
+  SingleContactCheckOptions,
+  SingleContactCheckResult,
+} from './duplicate';
+
 // Import types from EntityMergeService for interface definition
 import type {
   EntityMergeOptions,
@@ -733,6 +743,23 @@ export interface EntityMergeServiceInterface extends BaseService {
 }
 
 /**
+ * Interface for DuplicateDetectionService
+ * AI-powered duplicate detection with full scan, suggestions, and single-contact checks
+ * Story 4.1: AI-Powered Duplicate Detection
+ */
+export interface DuplicateDetectionServiceInterface extends BaseService {
+  runFullScan(
+    options?: DuplicateScanOptions
+  ): Promise<ServiceResult<DuplicateScanResult>>;
+  getDuplicateSuggestions(
+    status?: DuplicateSuggestionStatus
+  ): Promise<ServiceResult<DuplicateSuggestion[]>>;
+  checkSingleContact(
+    options: SingleContactCheckOptions
+  ): Promise<ServiceResult<SingleContactCheckResult>>;
+}
+
+/**
  * Interface defining all available services in the application
  * Knowledge Graph-first architecture with 7 core KG services
  */
@@ -750,7 +777,7 @@ export interface Services {
   kgEntityMergeService: EntityMergeServiceInterface | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: BaseService | null; // ContactWorkflowService - contact-specific workflows
   kgDuplicateReviewService: DuplicateReviewServiceInterface | null; // DuplicateReviewService - duplicate detection and review
-  kgDuplicateDetectionService: BaseService | null; // DuplicateDetectionService - AI-powered duplicate detection (Story 4.1)
+  kgDuplicateDetectionService: DuplicateDetectionServiceInterface | null; // DuplicateDetectionService - AI-powered duplicate detection (Story 4.1)
   kgSettingsService: SettingsService | null; // SettingsService - settings as KG entities
   kgUserService: UserService | null; // UserService - user management as KG entities
 

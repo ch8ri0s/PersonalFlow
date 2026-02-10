@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FaExclamationTriangle, FaTimes, FaUserPlus, FaLayerGroup, FaCheck } from 'react-icons/fa';
 import type { DuplicateMatch, DuplicateCheckResult } from '../../../../types/contactModal';
 
@@ -28,6 +29,8 @@ const ConfidenceIndicator: React.FC<{ confidence: number; matchType: DuplicateMa
   confidence,
   matchType,
 }) => {
+  const { t } = useTranslation();
+
   const getConfidenceColor = () => {
     if (confidence >= 0.9) return 'text-red-600 bg-red-100';
     if (confidence >= 0.7) return 'text-yellow-600 bg-yellow-100';
@@ -37,11 +40,11 @@ const ConfidenceIndicator: React.FC<{ confidence: number; matchType: DuplicateMa
   const getMatchTypeLabel = () => {
     switch (matchType) {
       case 'exact':
-        return 'Exact Match';
+        return t('duplicates.warning.matchTypeExact');
       case 'similar':
-        return 'Similar';
+        return t('duplicates.warning.matchTypeSimilar');
       case 'possible':
-        return 'Possible';
+        return t('duplicates.warning.matchTypePossible');
       default:
         return matchType;
     }
@@ -139,6 +142,8 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
   onMergeWithExisting,
   onCancel,
 }) => {
+  const { t } = useTranslation();
+
   const handleMerge = useCallback(() => {
     if (selectedMatchId) {
       onMergeWithExisting(selectedMatchId);
@@ -166,9 +171,9 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
               <FaExclamationTriangle className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold">Potential Duplicate Detected</h2>
+              <h2 className="text-lg font-semibold">{t('duplicates.warning.title')}</h2>
               <p className="text-sm text-muted-foreground">
-                Overall confidence: {Math.round(confidence * 100)}%
+                {t('duplicates.warning.overallConfidence', { percent: Math.round(confidence * 100) })}
               </p>
             </div>
           </div>
@@ -188,13 +193,13 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
           <div className="p-3 rounded-lg bg-yellow-50 border border-yellow-200 text-sm text-yellow-800">
             <p>
               {matches.length === 1
-                ? 'We found a contact that appears to be similar to the one you are creating.'
-                : `We found ${matches.length} contacts that appear similar to the one you are creating.`}
+                ? t('duplicates.warning.foundOneSimilar')
+                : t('duplicates.warning.foundManySimilar', { count: matches.length })}
             </p>
             <p className="mt-1">
               {suggestedAction === 'merge'
-                ? 'We recommend merging with an existing contact to avoid duplicates.'
-                : 'Please review the matches below and decide how to proceed.'}
+                ? t('duplicates.warning.recommendMerge')
+                : t('duplicates.warning.reviewMatches')}
             </p>
           </div>
 
@@ -202,7 +207,7 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
           {hasMatches && (
             <div className="space-y-3">
               <h3 className="text-sm font-medium text-foreground">
-                Similar Contacts ({matches.length})
+                {t('duplicates.warning.similarContacts', { count: matches.length })}
               </h3>
               <div className="space-y-2" data-testid="duplicate-matches-list">
                 {matches.map((match) => (
@@ -222,10 +227,10 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
           {selectedMatch && (
             <div className="p-3 rounded-lg bg-primary/5 border border-primary/20">
               <p className="text-sm text-primary font-medium">
-                Selected: {selectedMatch.firstName} {selectedMatch.lastName}
+                {t('duplicates.warning.selected', { name: `${selectedMatch.firstName} ${selectedMatch.lastName}` })}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                Click &quot;Merge with Existing&quot; to combine the new information with this contact.
+                {t('duplicates.warning.mergeHint')}
               </p>
             </div>
           )}
@@ -239,7 +244,7 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
             className="px-4 py-2 rounded-md border bg-background text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
             data-testid="duplicate-warning-cancel"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
 
           <div className="flex items-center gap-2">
@@ -250,7 +255,7 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
               data-testid="duplicate-warning-create-anyway"
             >
               <FaUserPlus className="h-4 w-4" />
-              Create Anyway
+              {t('duplicates.warning.createAnyway')}
             </button>
 
             <button
@@ -262,12 +267,12 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
               {isMerging ? (
                 <>
                   <div className="h-4 w-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  Merging...
+                  {t('duplicates.warning.merging')}
                 </>
               ) : (
                 <>
                   <FaLayerGroup className="h-4 w-4" />
-                  Merge with Existing
+                  {t('duplicates.warning.mergeWithExisting')}
                 </>
               )}
             </button>

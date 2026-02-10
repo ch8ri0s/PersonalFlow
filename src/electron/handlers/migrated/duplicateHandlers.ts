@@ -542,16 +542,16 @@ export function registerDuplicateHandlers(
   // Task 3: Create IPC handlers for duplicate detection
   // ============================================================================
 
-  // Subtask 3.1: Add duplicate:runScan IPC channel
+  // Subtask 3.1: Add duplicate:run-scan IPC channel
   factory.register({
-    channel: 'duplicate:runScan',
+    channel: 'duplicate:run-scan',
     schema: DuplicateScanOptionsSchema,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // Low limit for expensive scan
     handler: async (params: DuplicateScanOptions | undefined) => {
       logger.debug('Running full duplicate scan', { options: params });
 
       try {
-        const result = await (services.kgDuplicateDetectionService as any)?.runFullScan(
+        const result = await services.kgDuplicateDetectionService?.runFullScan(
           params || {}
         );
 
@@ -578,16 +578,16 @@ export function registerDuplicateHandlers(
     },
   });
 
-  // Subtask 3.2: Add duplicate:getSuggestions IPC channel
+  // Subtask 3.2: Add duplicate:get-suggestions IPC channel
   factory.register({
-    channel: 'duplicate:getSuggestions',
+    channel: 'duplicate:get-suggestions',
     schema: GetDuplicateSuggestionsSchema,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params: { status?: 'pending' | 'confirmed' | 'dismissed' }) => {
       logger.debug('Getting duplicate suggestions', { status: params?.status });
 
       try {
-        const result = await (services.kgDuplicateDetectionService as any)?.getDuplicateSuggestions(
+        const result = await services.kgDuplicateDetectionService?.getDuplicateSuggestions(
           params?.status
         );
 
@@ -613,9 +613,9 @@ export function registerDuplicateHandlers(
     },
   });
 
-  // Subtask 3.3: Add duplicate:checkSingle for on-demand check
+  // Subtask 3.3: Add duplicate:check-single for on-demand check
   factory.register({
-    channel: 'duplicate:checkSingle',
+    channel: 'duplicate:check-single',
     schema: SingleContactCheckOptionsSchema,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params: SingleContactCheckOptions) => {
@@ -624,7 +624,7 @@ export function registerDuplicateHandlers(
       });
 
       try {
-        const result = await (services.kgDuplicateDetectionService as any)?.checkSingleContact(
+        const result = await services.kgDuplicateDetectionService?.checkSingleContact(
           params
         );
 

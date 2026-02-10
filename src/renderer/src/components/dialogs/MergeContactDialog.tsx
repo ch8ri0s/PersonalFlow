@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Dialog,
   DialogContent,
@@ -51,6 +52,8 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
   onProceedAnyway,
   onCancel,
 }) => {
+  const { t } = useTranslation();
+
   const getConfidenceColor = (confidence: number) => {
     if (confidence >= 95) return 'bg-red-500';
     if (confidence >= 85) return 'bg-orange-500';
@@ -59,10 +62,10 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
   };
 
   const getConfidenceText = (confidence: number) => {
-    if (confidence >= 95) return 'Very High';
-    if (confidence >= 85) return 'High';
-    if (confidence >= 75) return 'Medium';
-    return 'Low';
+    if (confidence >= 95) return t('duplicates.mergeDialog.confidenceVeryHigh');
+    if (confidence >= 85) return t('duplicates.mergeDialog.confidenceHigh');
+    if (confidence >= 75) return t('duplicates.mergeDialog.confidenceMedium');
+    return t('duplicates.mergeDialog.confidenceLow');
   };
 
   const formatContactMethods = (contact: DuplicateContact | NewContactData) => {
@@ -105,13 +108,10 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-orange-500" />
-            Potential Duplicate Contact Detected
+            {t('duplicates.mergeDialog.title')}
           </DialogTitle>
           <DialogDescription>
-            We found {duplicates.length} existing contact
-            {duplicates.length > 1 ? 's' : ''} that might be the same person
-            you're trying to add. Review the details below and choose how to
-            proceed.
+            {t('duplicates.mergeDialog.description', { count: duplicates.length })}
           </DialogDescription>
         </DialogHeader>
 
@@ -122,7 +122,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg text-green-700 dark:text-green-300 flex items-center gap-2">
                   <Users className="h-5 w-5" />
-                  New Contact (To Be Created)
+                  {t('duplicates.mergeDialog.newContact')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -152,7 +152,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                         <span className="text-sm">{method.value}</span>
                         {(method as any).isPrimary && (
                           <Badge variant="secondary" className="text-xs">
-                            Primary
+                            {t('common.primary')}
                           </Badge>
                         )}
                       </div>
@@ -165,7 +165,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
             {/* Existing Duplicates */}
             <div className="space-y-4">
               <h3 className="font-semibold text-lg">
-                Existing Similar Contacts:
+                {t('duplicates.mergeDialog.existingSimilarContacts')}
               </h3>
               {duplicates.map((duplicate, index) => (
                 <Card
@@ -176,18 +176,18 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                     <CardTitle className="text-lg text-orange-700 dark:text-orange-300 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Users className="h-5 w-5" />
-                        Existing Contact #{index + 1}
+                        {t('duplicates.mergeDialog.existingContact', { number: index + 1 })}
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge
                           className={`${getConfidenceColor(duplicate.confidence)} text-white`}
                         >
                           {duplicate.confidence}%{' '}
-                          {getConfidenceText(duplicate.confidence)} Match
+                          {getConfidenceText(duplicate.confidence)} {t('duplicates.mergeDialog.match')}
                         </Badge>
                         {duplicate.matchingFields && (
                           <Badge variant="outline">
-                            Matches: {duplicate.matchingFields.join(', ')}
+                            {t('duplicates.mergeDialog.matches')}: {duplicate.matchingFields.join(', ')}
                           </Badge>
                         )}
                       </div>
@@ -226,7 +226,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
                         size="sm"
                         className="w-full"
                       >
-                        Merge with This Contact
+                        {t('duplicates.mergeDialog.mergeWithThis')}
                       </Button>
                     </div>
                   </CardContent>
@@ -240,15 +240,15 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
           <div className="text-sm text-muted-foreground">
             {highestConfidence >= 99.5 ? (
               <span className="text-red-600 dark:text-red-400 font-medium">
-                ⚠️ Very high similarity detected ({highestConfidence}%)
+                {t('duplicates.mergeDialog.veryHighSimilarity', { percent: highestConfidence })}
               </span>
             ) : (
-              <span>Review carefully to avoid duplicate contacts</span>
+              <span>{t('duplicates.mergeDialog.reviewCarefully')}</span>
             )}
           </div>
           <div className="flex gap-3">
             <Button onClick={onCancel} variant="outline">
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={onProceedAnyway}
@@ -257,8 +257,8 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
               data-testid="merge-contact-dialog-proceed-anyway-button"
             >
               {highestConfidence >= 99.5
-                ? 'Cannot Proceed (Too Similar)'
-                : 'Create Anyway'}
+                ? t('duplicates.mergeDialog.cannotProceed')
+                : t('duplicates.mergeDialog.createAnyway')}
             </Button>
           </div>
         </DialogFooter>

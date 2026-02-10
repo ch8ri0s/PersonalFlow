@@ -750,6 +750,7 @@ export interface Services {
   kgEntityMergeService: EntityMergeServiceInterface | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: BaseService | null; // ContactWorkflowService - contact-specific workflows
   kgDuplicateReviewService: DuplicateReviewServiceInterface | null; // DuplicateReviewService - duplicate detection and review
+  kgDuplicateDetectionService: BaseService | null; // DuplicateDetectionService - AI-powered duplicate detection (Story 4.1)
   kgSettingsService: SettingsService | null; // SettingsService - settings as KG entities
   kgUserService: UserService | null; // UserService - user management as KG entities
 

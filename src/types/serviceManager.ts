@@ -23,6 +23,7 @@ export interface Services {
   kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
   kgContactRelationService: any | null; // ContactRelationService - contact relationship management
   kgDuplicateReviewService: any | null; // DuplicateReviewService - duplicate detection and review
+  kgDuplicateDetectionService: any | null; // DuplicateDetectionService - AI-powered duplicate detection (Story 4.1)
   contactHydrationService: any | null; // ContactHydrationService - batch hydrate contacts with emails/phones
   kgSettingsService: any | null; // SettingsService - settings as KG entities
   kgUserService: any | null; // UserService - user management as KG entities

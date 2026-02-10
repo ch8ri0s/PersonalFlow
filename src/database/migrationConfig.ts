@@ -114,23 +114,8 @@ export function createMigrator(db: Database) {
     fs.mkdirSync(migrationsDir, { recursive: true });
   }
 
-  // Register ts-node if not already registered (for loading .ts migrations)
-  const tsNodeSymbol = Symbol.for('ts-node.register.instance');
-  if (!(process as any)[tsNodeSymbol]) {
-    try {
-      require('ts-node').register({
-        transpileOnly: true,
-        compilerOptions: {
-          module: 'commonjs',
-        },
-      });
-      simpleLogger.info('ts-node registered for migrations');
-    } catch {
-      simpleLogger.warn(
-        'ts-node not available, migrations must be pre-compiled'
-      );
-    }
-  }
+  // Note: Using dynamic import() for ES modules - no need for ts-node registration
+  // TypeScript will be transpiled by the build tooling
 
   return new Umzug({
     migrations: {
@@ -141,10 +126,11 @@ export function createMigrator(db: Database) {
           up: async () => {
             simpleLogger.info(`Running migration up: ${params.name}`);
             try {
-              // Try to load the migration module with error handling
+              // Use dynamic import() instead of require() for ES modules
               const migrationPath = path.join(migrationsDir, params.name);
-              delete require.cache[require.resolve(migrationPath)];
-              const migration = require(migrationPath);
+              // Convert to file:// URL for ES module import
+              const migrationUrl = `file://${migrationPath}`;
+              const migration = await import(migrationUrl);
 
               if (typeof migration.up === 'function') {
                 return migration.up(db);
@@ -170,10 +156,11 @@ export function createMigrator(db: Database) {
           down: async () => {
             simpleLogger.info(`Running migration down: ${params.name}`);
             try {
-              // Try to load the migration module with error handling
+              // Use dynamic import() instead of require() for ES modules
               const migrationPath = path.join(migrationsDir, params.name);
-              delete require.cache[require.resolve(migrationPath)];
-              const migration = require(migrationPath);
+              // Convert to file:// URL for ES module import
+              const migrationUrl = `file://${migrationPath}`;
+              const migration = await import(migrationUrl);
 
               if (typeof migration.down === 'function') {
                 return migration.down(db);

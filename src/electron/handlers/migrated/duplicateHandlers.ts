@@ -1,6 +1,10 @@
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { Services } from '../../../types/services';
 import { logger } from '../../../utils/logger';
+import type {
+  DuplicateScanOptions,
+  SingleContactCheckOptions,
+} from '../../../types/duplicate';
 import {
   FindAllDuplicatesRequestSchema,
   FindAllDuplicatesResponseSchema,
@@ -489,6 +493,120 @@ export function registerDuplicateHandlers(
           success: false,
           error:
             error instanceof Error ? error.message : 'Failed to dismiss group',
+        };
+      }
+    },
+  });
+
+  // ============================================================================
+  // Story 4.1: AI-Powered Duplicate Detection Handlers
+  // Task 3: Create IPC handlers for duplicate detection
+  // ============================================================================
+
+  // Subtask 3.1: Add duplicate:runScan IPC channel
+  factory.register({
+    channel: 'duplicate:runScan',
+    schema: undefined, // Add Zod schema later if needed
+    rateLimit: { maxRequests: 10, windowMs: 60000 }, // Low limit for expensive scan
+    handler: async (params: DuplicateScanOptions | undefined) => {
+      logger.debug('Running full duplicate scan', { options: params });
+
+      try {
+        const result = await (services.kgDuplicateDetectionService as any)?.runFullScan(
+          params || {}
+        );
+
+        if (!result?.success) {
+          throw new Error(result?.error || 'Failed to run duplicate scan');
+        }
+
+        logger.debug('Full duplicate scan completed', {
+          duplicates_found: result.data?.duplicates_found,
+          elapsed_ms: result.data?.elapsed_ms,
+        });
+
+        return result;
+      } catch (error) {
+        logger.error('Error running duplicate scan:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to run duplicate scan',
+        };
+      }
+    },
+  });
+
+  // Subtask 3.2: Add duplicate:getSuggestions IPC channel
+  factory.register({
+    channel: 'duplicate:getSuggestions',
+    schema: undefined,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params: { status?: 'pending' | 'confirmed' | 'dismissed' }) => {
+      logger.debug('Getting duplicate suggestions', { status: params?.status });
+
+      try {
+        const result = await (services.kgDuplicateDetectionService as any)?.getDuplicateSuggestions(
+          params?.status
+        );
+
+        if (!result?.success) {
+          throw new Error(result?.error || 'Failed to get duplicate suggestions');
+        }
+
+        logger.debug('Retrieved duplicate suggestions', {
+          count: result.data?.length,
+        });
+
+        return result;
+      } catch (error) {
+        logger.error('Error getting duplicate suggestions:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to get duplicate suggestions',
+        };
+      }
+    },
+  });
+
+  // Subtask 3.3: Add duplicate:checkSingle for on-demand check
+  factory.register({
+    channel: 'duplicate:checkSingle',
+    schema: undefined,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params: SingleContactCheckOptions) => {
+      logger.debug('Checking single contact for duplicates', {
+        contact_id: params.contact_id,
+      });
+
+      try {
+        const result = await (services.kgDuplicateDetectionService as any)?.checkSingleContact(
+          params
+        );
+
+        if (!result?.success) {
+          throw new Error(result?.error || 'Failed to check single contact');
+        }
+
+        logger.debug('Single contact check completed', {
+          contact_id: params.contact_id,
+          duplicates_found: result.data?.duplicates_found,
+        });
+
+        return result;
+      } catch (error) {
+        logger.error('Error checking single contact:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to check single contact',
         };
       }
     },

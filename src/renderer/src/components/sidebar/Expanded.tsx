@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
+import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
 import { AboutModal } from '../AboutModal';
 import {
   tid,
@@ -25,7 +26,7 @@ import {
 const FALLBACK_PREFIX = 'sidebar-expanded';
 
 /** Build navigation items with translated labels */
-function buildNavItems(tNavigation: (key: string) => string): NavItem[] {
+function buildNavItems(tNavigation: (key: string) => string, badges?: { duplicates?: number }): NavItem[] {
   return [
     {
       path: '/dashboard',
@@ -46,6 +47,7 @@ function buildNavItems(tNavigation: (key: string) => string): NavItem[] {
       path: '/duplicates',
       label: tNavigation('duplicates'),
       icon: <Copy size={18} />,
+      badge: badges?.duplicates,
     },
     {
       path: '/suggestions',
@@ -125,8 +127,9 @@ export const ExpandedSidebar: React.FC<
 }) => {
   const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
   const { tNavigation, tSidebar, tAccessibility } = useTranslation();
+  const { count: duplicateCount } = useDuplicateCount();
   const isDev = process.env.NODE_ENV === 'development';
-  const navItems = buildNavItems(tNavigation);
+  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
 
   return (
     <div
@@ -151,6 +154,7 @@ export const ExpandedSidebar: React.FC<
             currentPath={currentPath}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
+            tNavigation={tNavigation}
           />
         ))}
       </nav>

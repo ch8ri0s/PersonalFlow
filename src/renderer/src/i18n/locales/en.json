@@ -1157,7 +1157,9 @@
       "reasonDescription": "Optionally provide a reason for undoing this merge operation. This will be recorded in the merge history.",
       "cancel": "Cancel",
       "undoMerge": "Undo Merge",
-      "undoing": "Undoing..."
+      "undoing": "Undoing...",
+      "postMergeWarningTitle": "Post-Merge Changes Detected",
+      "postMergeWarningDescription": "The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts."
     },
     "preview": {
       "title": "Merge Preview",
@@ -1537,10 +1539,42 @@
     "viewAll": "View all",
     "clearHistory": "Clear history",
     "removeFromHistory": "Remove from history",
+    "badge": {
+      "pending": "{{count}} pending",
+      "pendingDuplicates": "{{count}} pending duplicate",
+      "pendingDuplicates_plural": "{{count}} pending duplicates"
+    },
     "errors": {
       "fetchFailed": "Failed to load navigation history",
       "clearFailed": "Failed to clear navigation history",
       "removeFailed": "Failed to remove item from history"
+    }
+  },
+  "merge": {
+    "success": {
+      "message": "Successfully merged {{count}} contact(s)",
+      "undo": "Undo",
+      "description": "You can undo this action within 30 seconds"
+    },
+    "error": {
+      "message": "Merge failed",
+      "undo": "Failed to undo merge"
+    },
+    "undo": {
+      "success": "Merge undone successfully",
+      "error": "Failed to undo merge",
+      "warningTitle": "Undo Merge - Post-Merge Changes Detected",
+      "warningDescription": "The merged contact has been modified since the merge. {{count}} field(s) were changed after {{lastModified}}.",
+      "warningProceed": "Undo Anyway",
+      "warningCancel": "Keep Merged",
+      "warningNote": "Undoing this merge will discard the post-merge changes and restore the original contacts."
+    },
+    "history": {
+      "title": "Merge History",
+      "recentTitle": "Recent Merges",
+      "empty": "No merge history found",
+      "loadError": "Failed to load merge history",
+      "restoredContacts": "Restored {{count}} contact(s)"
     }
   }
 }

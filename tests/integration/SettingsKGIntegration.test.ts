@@ -4,50 +4,38 @@
  * Validates that settings functionality works correctly with the Knowledge Graph backend.
  */
 
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
+import Database from 'better-sqlite3';
 import { SettingsService } from '../../src/services/kg/SettingsService';
-import { EntityService } from '../../src/services/kg/EntityServiceFacade';
-import { Database } from 'better-sqlite3';
 import {
   createEntityServiceFacade,
   createDatabaseWrapper,
 } from '../helpers/facade-factory';
+import type { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import { KG_SCHEMA } from '../setup/testSchema';
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Settings KG Integration', () => {
+describe('Settings KG Integration', () => {
   let settingsService: SettingsService;
-  let entityService: EntityService;
-  let db: Database;
+  let entityService: EntityServiceFacade;
+  let db: Database.Database;
 
   beforeEach(async () => {
-    // Create in-memory database
-    const sqlite = require('better-sqlite3');
-    db = new sqlite(':memory:');
+    db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    db.exec(KG_SCHEMA);
 
-    // Create tables
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS entities (
-        id TEXT PRIMARY KEY,
-        type TEXT NOT NULL,
-        name TEXT,
-        properties TEXT,
-        confidence_score REAL DEFAULT 1.0,
-        source TEXT,
-        source_id TEXT,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        is_current BOOLEAN DEFAULT 1
-      );
-    `);
-
-    // Initialize services using facade factory
+    const dbService = createDatabaseWrapper(db);
     entityService = createEntityServiceFacade(db);
-    settingsService = new SettingsService(createDatabaseWrapper(db));
+    settingsService = new SettingsService(dbService, entityService);
 
     await entityService.initialize();
     await settingsService.initialize();
+  });
+
+  afterEach(() => {
+    db?.close();
   });
 
   describe('UI Compatibility', () => {
@@ -72,7 +60,7 @@ describe.skip('Settings KG Integration', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data.length).toBeGreaterThanOrEqual(2);
+      expect(Object.keys(result.data).length).toBeGreaterThanOrEqual(2);
     });
 
     it('should handle settings:save with multiple settings', async () => {
@@ -97,13 +85,10 @@ describe.skip('Settings KG Integration', () => {
       const allSettings = await settingsService.getAllSettings('test-user');
       expect(allSettings.success).toBe(true);
 
-      const settingsMap = new Map(
-        allSettings.data.map((s: any) => [s.key, s.value])
-      );
-
-      expect(settingsMap.get('theme')).toBe('light');
-      expect(settingsMap.get('language')).toBe('fr');
-      expect(settingsMap.get('contactsPerPage')).toBe(20);
+      // getAllSettings returns Record<string, any>
+      expect(allSettings.data.theme).toBe('light');
+      expect(allSettings.data.language).toBe('fr');
+      expect(allSettings.data.contactsPerPage).toBe(20);
     });
   });
 
@@ -135,14 +120,14 @@ describe.skip('Settings KG Integration', () => {
     });
 
     it('should handle preferences as entities', async () => {
-      const result = await settingsService.setPreferences(
-        'communication',
-        {
+      const result = await settingsService.setPreferences({
+        category: 'communication',
+        preferences: {
           emailFrequency: 'weekly',
           notificationsEnabled: true,
         },
-        'test-user'
-      );
+        user_id: 'test-user',
+      });
 
       expect(result.success).toBe(true);
 
@@ -155,11 +140,11 @@ describe.skip('Settings KG Integration', () => {
     });
 
     it('should handle consent as entities', async () => {
-      const result = await settingsService.recordConsent(
-        'data-processing',
-        true,
-        'test-user'
-      );
+      const result = await settingsService.recordConsent({
+        consent_type: 'data-processing',
+        granted: true,
+        user_id: 'test-user',
+      });
 
       expect(result.success).toBe(true);
 

@@ -22,7 +22,7 @@ import {
 } from './helpers/assertions';
 import { complexNetworkScenario } from './fixtures/kg-test-data';
 
-describe.skip('Relationship Networks Integration', () => {
+describe('Relationship Networks Integration', () => {
   let env: KGTestEnvironment;
 
   beforeEach(async () => {

@@ -188,6 +188,12 @@ export default defineConfig({
       },
       // Happy DOM environment for React component tests
       {
+        resolve: {
+          alias: {
+            // Mock sonner (not installed as dependency, pulled transitively via hooks barrel)
+            sonner: resolve(__dirname, './tests/__mocks__/sonner.js'),
+          },
+        },
         test: {
           name: 'happy-dom',
           environment: 'happy-dom',

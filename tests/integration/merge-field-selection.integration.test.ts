@@ -95,7 +95,7 @@ async function createTestContact(
   const result = await entityService.createEntity({
     type: 'Contact',
     name: `${data.first_name} ${data.last_name}`,
-    properties: {
+    data: {
       first_name: data.first_name,
       last_name: data.last_name,
       company_id: data.company_id || null,
@@ -121,7 +121,7 @@ async function createTestEmail(
   const emailResult = await entityService.createEntity({
     type: 'Email',
     name: email,
-    properties: { value: email, type },
+    data: { address: email, type },
   });
   if (!emailResult.data) {
     throw new Error(`Failed to create email: ${emailResult.error}`);
@@ -152,7 +152,7 @@ async function createTestPhone(
   const phoneResult = await entityService.createEntity({
     type: 'Phone',
     name: phone,
-    properties: { value: phone, type },
+    data: { number: phone, type },
   });
   if (!phoneResult.data) {
     throw new Error(`Failed to create phone: ${phoneResult.error}`);
@@ -169,29 +169,25 @@ async function createTestPhone(
   return phoneResult.data.id;
 }
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Merge Field Selection Integration', () => {
+describe('Merge Field Selection Integration', () => {
   let ctx: TestContext;
-  let rawDb: Database.Database;
+  let dbService: DatabaseService;
 
   beforeEach(async () => {
-    // Create fresh database for each test
-    rawDb = new Database(':memory:');
+    // Create DatabaseService with full schema
+    dbService = createTestDatabaseService();
+    const rawDb = dbService.db;
 
-    // Initialize the database service
-    const dbService = await createTestDatabaseService(rawDb);
-
-    // Initialize schema
+    // Initialize merge-specific tables
     initializeSchema(rawDb);
 
-    // Create services
-    const entityService = await createEntityServiceFacade(dbService);
-    const relationshipService =
-      await createRelationshipServiceFacade(dbService);
-    const searchService = await createSearchServiceFacade(dbService);
-    const transactionManager = new TransactionManager(rawDb);
-    const mergeHistoryRepo = new MergeHistoryRepository(rawDb);
-    const snapshotRepo = new ContactSnapshotRepository(rawDb);
+    // Create services using raw db (facade-factory expects raw Database)
+    const entityService = createEntityServiceFacade(rawDb);
+    const relationshipService = createRelationshipServiceFacade(rawDb);
+    const searchService = createSearchServiceFacade(rawDb);
+    const transactionManager = new TransactionManager(dbService);
+    const mergeHistoryRepo = new MergeHistoryRepository(dbService);
+    const snapshotRepo = new ContactSnapshotRepository(dbService);
 
     // Create entity merge service with dependencies
     const entityMergeService = new EntityMergeService(dbService, {
@@ -218,8 +214,8 @@ describe.skip('Merge Field Selection Integration', () => {
   });
 
   afterEach(async () => {
-    if (rawDb) {
-      rawDb.close();
+    if (dbService) {
+      await dbService.shutdown();
     }
   });
 
@@ -404,7 +400,7 @@ describe.skip('Merge Field Selection Integration', () => {
 
       expect(result.success).toBe(true);
       expect(result.data!.merge_history_id).toBeDefined();
-      expect(result.data!.merge_history_id).toMatch(/^merge_/);
+      expect(result.data!.merge_history_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     });
 
     it('should handle merge with 0 emails selected - contact has no emails', async () => {

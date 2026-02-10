@@ -26,7 +26,7 @@ import type { SearchServiceFacade } from '../../src/services/kg/SearchServiceFac
 import type { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
 import { KG_SCHEMA } from '../setup/testSchema';
 
-describe.skip('Prepared Statement Caching & Security Fixes', () => {
+describe('Prepared Statement Caching & Security Fixes', () => {
   let entityService: EntityServiceFacade;
   let searchService: SearchServiceFacade;
   let relationshipService: RelationshipServiceFacade;

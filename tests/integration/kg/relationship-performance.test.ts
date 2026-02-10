@@ -8,67 +8,17 @@ import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
 } from '../../helpers/facade-factory';
+import { KG_SCHEMA } from '../../setup/testSchema';
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Relationship Performance Integration', () => {
+describe('Relationship Performance Integration', () => {
   let db: Database.Database;
-  let dbService: any;
   let relationshipService: RelationshipService;
   let entityService: EntityService;
 
   beforeEach(async () => {
     db = new Database(':memory:');
-
-    // CRITICAL: Enable foreign key constraints (SQLite default is OFF)
     db.pragma('foreign_keys = ON');
-
-    // Setup schema for entities and relations tables
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS entities (
-        id TEXT PRIMARY KEY,
-        type TEXT NOT NULL,
-        name TEXT NOT NULL,
-        properties TEXT,
-        embedding BLOB,
-        confidence REAL DEFAULT 1.0,
-        source TEXT DEFAULT 'manual',
-        is_current INTEGER DEFAULT 1,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        created_by TEXT,
-        updated_by TEXT
-      );
-
-      CREATE TABLE IF NOT EXISTS relations (
-        id TEXT PRIMARY KEY,
-        from_entity_id TEXT NOT NULL,
-        to_entity_id TEXT NOT NULL,
-        relation_type TEXT NOT NULL,
-        properties TEXT,
-        confidence REAL DEFAULT 1.0,
-        source TEXT DEFAULT 'manual',
-        is_current INTEGER DEFAULT 1,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        created_by TEXT,
-        updated_by TEXT,
-        FOREIGN KEY (from_entity_id) REFERENCES entities(id),
-        FOREIGN KEY (to_entity_id) REFERENCES entities(id)
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_relations_from ON relations(from_entity_id);
-      CREATE INDEX IF NOT EXISTS idx_relations_to ON relations(to_entity_id);
-      CREATE INDEX IF NOT EXISTS idx_relations_type ON relations(relation_type);
-      CREATE INDEX IF NOT EXISTS idx_relations_is_current ON relations(is_current);
-    `);
-
-    dbService = {
-      db,
-      isConnected: () => true,
-      initialize: async () => {},
-      close: async () => {},
-      shutdown: async () => {},
-    };
+    db.exec(KG_SCHEMA);
 
     entityService = createEntityServiceFacade(db);
     await entityService.initialize();

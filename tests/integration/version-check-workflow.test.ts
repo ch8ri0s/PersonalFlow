@@ -1,13 +1,14 @@
 /**
  * Integration tests for Version Checking Workflow
- * Covers end-to-end version checking functionality
+ * Tests end-to-end version checking functionality via simpleUpdateHandlers
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ipcMain, BrowserWindow, app } from 'electron';
-import { autoUpdater } from 'electron-updater';
 
-// Mock modules
+// Unmock the module under test (vitest.setup.ts mocks it globally)
+vi.unmock('../../src/electron/handlers/simpleUpdateHandlers');
+
+// Mock electron modules
 vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn(),
@@ -27,15 +28,17 @@ vi.mock('electron', () => ({
 }));
 
 vi.mock('electron-updater', () => ({
-  autoUpdater: {
-    setFeedURL: vi.fn(),
-    checkForUpdates: vi.fn(),
-    downloadUpdate: vi.fn(),
-    quitAndInstall: vi.fn(),
-    on: vi.fn(),
-    removeAllListeners: vi.fn(),
-    autoDownload: false,
-    autoInstallOnAppQuit: false,
+  default: {
+    autoUpdater: {
+      setFeedURL: vi.fn(),
+      checkForUpdates: vi.fn(),
+      downloadUpdate: vi.fn(),
+      quitAndInstall: vi.fn(),
+      on: vi.fn(),
+      removeAllListeners: vi.fn(),
+      autoDownload: false,
+      autoInstallOnAppQuit: false,
+    },
   },
 }));
 
@@ -48,311 +51,236 @@ vi.mock('../../src/utils/logger', () => ({
   },
 }));
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Version Check Workflow Integration', () => {
-  let handlers: Map<string, Function>;
-  let eventHandlers: Map<string, Function>;
+import { ipcMain, app, shell } from 'electron';
+import {
+  registerSimpleUpdateHandlers,
+  cleanupUpdateHandlers,
+} from '../../src/electron/handlers/simpleUpdateHandlers';
 
-  beforeEach(async () => {
+describe('Version Check Workflow Integration', () => {
+  let handlers: Map<string, Function>;
+
+  beforeEach(() => {
     vi.clearAllMocks();
     handlers = new Map();
-    eventHandlers = new Map();
 
-    // Capture IPC handlers
+    // Capture IPC handler registrations
     vi.mocked(ipcMain.handle).mockImplementation(
       (channel: string, handler: Function) => {
         handlers.set(channel, handler);
       }
     );
-
-    // Capture autoUpdater event handlers
-    vi.mocked(autoUpdater.on).mockImplementation(
-      (event: string, handler: Function) => {
-        eventHandlers.set(event, handler);
-        return autoUpdater;
-      }
-    );
   });
 
   afterEach(() => {
+    // Reset module-level state so next test can re-register handlers
+    cleanupUpdateHandlers();
     handlers.clear();
-    eventHandlers.clear();
   });
 
-  describe('Complete Update Check Workflow', () => {
-    it('should complete full update check workflow', async () => {
-      // Setup mock responses
+  describe('Handler Registration', () => {
+    it('should register all expected handlers', async () => {
+      await registerSimpleUpdateHandlers();
+
+      expect(handlers.has('version:check')).toBe(true);
+      expect(handlers.has('version:getInfo')).toBe(true);
+      expect(handlers.has('version:download')).toBe(true);
+      expect(handlers.has('version:install')).toBe(true);
+      expect(handlers.has('version:openReleases')).toBe(true);
+      expect(handlers.has('check-for-updates')).toBe(true);
+      expect(handlers.has('system:getAppInfo')).toBe(true);
+    });
+  });
+
+  describe('Version Check Handler', () => {
+    it('should return version info on successful check', async () => {
+      const electronUpdater = await import('electron-updater');
+      const { autoUpdater } = electronUpdater.default;
+
       vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({
         updateInfo: {
           version: '1.1.0',
           releaseDate: '2024-01-15',
           releaseNotes: 'Bug fixes',
           sha512: 'abc123',
+          files: [],
+          path: '',
         },
         cancellationToken: null as any,
         downloadPromise: Promise.resolve([]),
       } as any);
 
-      // Register handlers
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
-      await registerSimpleUpdateHandlers();
-
-      // Step 1: Check for updates
-      const checkHandler = handlers.get('version:check');
-      const checkResult = await checkHandler?.(null as any);
-
-      expect(checkResult).toEqual({
-        success: true,
-        data: {
-          current: '1.0.0',
-          latest: '1.1.0',
-          updateAvailable: true,
-          releaseDate: '2024-01-15',
-          releaseNotes: 'Bug fixes',
-          sha512: 'abc123',
-          verified: false,
-        },
-      });
-
-      // Step 2: Download update
-      vi.mocked(autoUpdater.downloadUpdate).mockResolvedValue();
-
-      const downloadHandler = handlers.get('version:download');
-      const downloadResult = await downloadHandler?.(null as any);
-
-      expect(downloadResult).toEqual({
-        success: true,
-        message: 'Download started successfully',
-      });
-
-      // Simulate download progress
-      const progressHandler = eventHandlers.get('download-progress');
-      progressHandler?.({
-        percent: 50,
-        bytesPerSecond: 1000,
-        total: 2000,
-        transferred: 1000,
-      });
-
-      // Simulate download complete
-      const downloadedHandler = eventHandlers.get('update-downloaded');
-      downloadedHandler?.();
-
-      // Step 3: Install update
-      vi.mocked(autoUpdater.quitAndInstall).mockImplementation(() => {});
-
-      const installHandler = handlers.get('version:install');
-      const installResult = await installHandler?.(null as any);
-
-      expect(installResult).toEqual({
-        success: true,
-        message: 'Installation started - app will restart',
-      });
-
-      expect(autoUpdater.quitAndInstall).toHaveBeenCalledWith(false, true);
-    });
-  });
-
-  describe('Error Propagation Across Layers', () => {
-    it('should handle service initialization failure', async () => {
-      // Mock service initialization failure
-      vi.doMock('../../src/services/update/SimpleVersionCheckService', () => ({
-        SimpleVersionCheckService: vi.fn().mockImplementation(() => {
-          throw new Error('Service init failed');
-        }),
-      }));
-
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
       await registerSimpleUpdateHandlers();
 
       const checkHandler = handlers.get('version:check');
       const result = await checkHandler?.(null as any);
 
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Version check service not initialized');
+      // Handler wraps ServiceResult: { success: true, data: ServiceResult<VersionInfo> }
+      expect(result.success).toBe(true);
+      expect(result.data).toBeDefined();
+      expect(result.data.data.current).toBe('1.0.0');
+      expect(result.data.data.latest).toBe('1.1.0');
+      expect(result.data.data.updateAvailable).toBe(true);
+    });
+
+    it('should handle no updates available', async () => {
+      const electronUpdater = await import('electron-updater');
+      const { autoUpdater } = electronUpdater.default;
+
+      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({
+        updateInfo: {
+          version: '1.0.0',
+          releaseDate: '2024-01-01',
+          files: [],
+          path: '',
+        },
+        cancellationToken: null as any,
+        downloadPromise: Promise.resolve([]),
+      } as any);
+
+      await registerSimpleUpdateHandlers();
+
+      const checkHandler = handlers.get('version:check');
+      const result = await checkHandler?.(null as any);
+
+      expect(result.success).toBe(true);
+      expect(result.data.data.updateAvailable).toBe(false);
     });
 
     it('should handle network errors during check', async () => {
+      const electronUpdater = await import('electron-updater');
+      const { autoUpdater } = electronUpdater.default;
+
       vi.mocked(autoUpdater.checkForUpdates).mockRejectedValue(
         new Error('Network timeout')
       );
 
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
       await registerSimpleUpdateHandlers();
 
       const checkHandler = handlers.get('version:check');
       const result = await checkHandler?.(null as any);
 
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Network timeout');
+      // checkForUpdates catches the error and returns ServiceResultBuilder.error()
+      // Handler wraps it: { success: true, data: { success: false, error: '...' } }
+      expect(result.success).toBe(true);
+      expect(result.data.success).toBe(false);
+      expect(result.data.error).toContain('Network timeout');
     });
+  });
 
-    it('should handle download failures', async () => {
-      vi.mocked(autoUpdater.downloadUpdate).mockRejectedValue(
-        new Error('Download failed')
-      );
-
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
+  describe('Download and Install Handlers', () => {
+    it('should return not-available for download handler', async () => {
       await registerSimpleUpdateHandlers();
 
       const downloadHandler = handlers.get('version:download');
       const result = await downloadHandler?.(null as any);
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Download failed');
+      expect(result.error).toContain('Download not available');
+    });
+
+    it('should return not-available for install handler', async () => {
+      await registerSimpleUpdateHandlers();
+
+      const installHandler = handlers.get('version:install');
+      const result = await installHandler?.(null as any);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Install not available');
     });
   });
 
-  describe('Development vs Production Mode', () => {
-    it('should allow updates in production mode', async () => {
-      vi.mocked(app.isPackaged).mockReturnValue(true);
+  describe('Legacy Check-For-Updates Handler', () => {
+    it('should return null in development mode', async () => {
+      (app as any).isPackaged = false;
 
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
-      await registerSimpleUpdateHandlers();
-
-      vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({
-        updateInfo: { version: '1.1.0' },
-      } as any);
-
-      const handler = handlers.get('check-for-updates');
-      const result = await handler?.(null as any);
-
-      expect(result).not.toBeNull();
-      expect(result.latest).toBe('1.1.0');
-    });
-
-    it('should skip updates in development mode for legacy handler', async () => {
-      vi.mocked(app.isPackaged).mockReturnValue(false);
-
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
       await registerSimpleUpdateHandlers();
 
       const handler = handlers.get('check-for-updates');
       const result = await handler?.(null as any);
 
       expect(result).toBeNull();
-      expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
     });
 
-    it('should still allow version check in dev mode', async () => {
-      vi.mocked(app.isPackaged).mockReturnValue(false);
+    it('should check for updates in production mode', async () => {
+      (app as any).isPackaged = true;
 
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
-      await registerSimpleUpdateHandlers();
+      const electronUpdater = await import('electron-updater');
+      const { autoUpdater } = electronUpdater.default;
 
       vi.mocked(autoUpdater.checkForUpdates).mockResolvedValue({
-        updateInfo: { version: '1.1.0' },
+        updateInfo: {
+          version: '1.1.0',
+          files: [],
+          path: '',
+        },
+        cancellationToken: null as any,
+        downloadPromise: Promise.resolve([]),
       } as any);
 
-      const handler = handlers.get('version:check');
+      await registerSimpleUpdateHandlers();
+
+      const handler = handlers.get('check-for-updates');
+      const result = await handler?.(null as any);
+
+      expect(result).toBeDefined();
+      expect(result.success).toBe(true);
+
+      // Reset
+      (app as any).isPackaged = false;
+    });
+  });
+
+  describe('System App Info Handler', () => {
+    it('should return system information', async () => {
+      await registerSimpleUpdateHandlers();
+
+      const handler = handlers.get('system:getAppInfo');
       const result = await handler?.(null as any);
 
       expect(result.success).toBe(true);
-      expect(autoUpdater.checkForUpdates).toHaveBeenCalled();
+      expect(result.data).toMatchObject({
+        version: '1.0.0',
+        platform: expect.any(String),
+        arch: expect.any(String),
+      });
     });
   });
 
-  describe('Event Communication', () => {
-    it('should send progress updates to renderer', async () => {
-      const mockWindow = { webContents: { send: vi.fn() } };
-      vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([
-        mockWindow as any,
-      ]);
-
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
+  describe('Open Releases Handler', () => {
+    it('should open external URL for releases', async () => {
       await registerSimpleUpdateHandlers();
 
-      // Trigger progress event
-      const progressHandler = eventHandlers.get('download-progress');
-      progressHandler?.({ percent: 75 });
+      const handler = handlers.get('version:openReleases');
+      const result = await handler?.(null as any);
 
-      expect(mockWindow.webContents.send).toHaveBeenCalledWith(
-        'download-progress',
-        expect.objectContaining({ percent: 75 })
+      expect(result.success).toBe(true);
+      expect(shell.openExternal).toHaveBeenCalledWith(
+        expect.stringContaining('github.com')
       );
     });
 
-    it('should send status updates to renderer', async () => {
-      const mockWindow = { webContents: { send: vi.fn() } };
-      vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([
-        mockWindow as any,
-      ]);
-
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
-      await registerSimpleUpdateHandlers();
-
-      // Trigger download complete
-      const downloadedHandler = eventHandlers.get('update-downloaded');
-      downloadedHandler?.();
-
-      expect(mockWindow.webContents.send).toHaveBeenCalledWith(
-        'update-status',
-        'ready-to-install'
-      );
-    });
-  });
-
-  describe('Concurrent Operations', () => {
-    it('should prevent concurrent downloads', async () => {
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
-      await registerSimpleUpdateHandlers();
-
-      vi.mocked(autoUpdater.downloadUpdate).mockImplementation(
-        () => new Promise((resolve) => setTimeout(resolve, 100))
+    it('should handle open external failure', async () => {
+      vi.mocked(shell.openExternal).mockRejectedValueOnce(
+        new Error('Failed to open')
       );
 
-      const downloadHandler = handlers.get('version:download');
-
-      // Start two downloads simultaneously
-      const download1 = downloadHandler?.(null as any);
-      const download2 = downloadHandler?.(null as any);
-
-      const [result1, result2] = await Promise.all([download1, download2]);
-
-      expect(result1.success).toBe(true);
-      expect(result2.success).toBe(false);
-      expect(result2.error).toContain('Download already in progress');
-    });
-
-    it('should prevent concurrent update checks', async () => {
-      const { registerSimpleUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
       await registerSimpleUpdateHandlers();
 
-      vi.mocked(autoUpdater.checkForUpdates).mockImplementation(
-        () => new Promise((resolve) => setTimeout(resolve, 100))
-      );
+      const handler = handlers.get('version:openReleases');
+      const result = await handler?.(null as any);
 
-      const checkHandler = handlers.get('version:check');
-
-      // Start two checks simultaneously
-      const check1 = checkHandler?.(null as any);
-      const check2 = checkHandler?.(null as any);
-
-      const [result1, result2] = await Promise.all([check1, check2]);
-
-      expect(result1.success).toBe(true);
-      expect(result2.success).toBe(false);
-      expect(result2.error).toContain('Update check already in progress');
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Failed to open');
     });
   });
 
   describe('Cleanup', () => {
-    it('should properly cleanup handlers and listeners', async () => {
-      const { registerSimpleUpdateHandlers, cleanupUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
-
+    it('should properly cleanup handlers', async () => {
       await registerSimpleUpdateHandlers();
+
+      // Clear the mock calls from registration before testing cleanup
+      vi.mocked(ipcMain.removeHandler).mockClear();
 
       cleanupUpdateHandlers();
 
@@ -363,65 +291,8 @@ describe.skip('Version Check Workflow Integration', () => {
       expect(ipcMain.removeHandler).toHaveBeenCalledWith(
         'version:openReleases'
       );
-      expect(autoUpdater.removeAllListeners).toHaveBeenCalled();
-    });
-
-    it('should reset state on cleanup', async () => {
-      const { registerSimpleUpdateHandlers, cleanupUpdateHandlers } =
-        await import('../../src/electron/handlers/simpleUpdateHandlers');
-
-      await registerSimpleUpdateHandlers();
-
-      // Start a download
-      vi.mocked(autoUpdater.downloadUpdate).mockImplementation(
-        () => new Promise(() => {}) // Never resolves
-      );
-
-      const downloadHandler = handlers.get('version:download');
-      downloadHandler?.(null as any);
-
-      // Clean up
-      cleanupUpdateHandlers();
-
-      // Re-register
-      await registerSimpleUpdateHandlers();
-
-      // Should be able to start new download
-      vi.mocked(autoUpdater.downloadUpdate).mockResolvedValue();
-
-      const newDownloadHandler = handlers.get('version:download');
-      const result = await newDownloadHandler?.(null as any);
-
-      expect(result.success).toBe(true);
-    });
-  });
-
-  describe('Security Validation', () => {
-    it('should validate SHA512 hash when provided', async () => {
-      const { SimpleVersionCheckService } =
-        await import('../../src/services/update/SimpleVersionCheckService');
-
-      const service = new SimpleVersionCheckService();
-      const isValid = await service.verifyFileHash(
-        '/path/to/file',
-        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' // SHA512 of empty string
-      );
-
-      // Mock implementation would normally read file and verify
-      expect(typeof isValid).toBe('boolean');
-    });
-
-    it('should reject invalid hash format', async () => {
-      const { SimpleVersionCheckService } =
-        await import('../../src/services/update/SimpleVersionCheckService');
-
-      const service = new SimpleVersionCheckService();
-      const isValid = await service.verifyFileHash(
-        '/path/to/file',
-        'invalid-hash'
-      );
-
-      expect(isValid).toBe(false);
+      expect(ipcMain.removeHandler).toHaveBeenCalledWith('check-for-updates');
+      expect(ipcMain.removeHandler).toHaveBeenCalledWith('system:getAppInfo');
     });
   });
 });

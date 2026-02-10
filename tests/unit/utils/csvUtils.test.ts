@@ -315,8 +315,7 @@ describe('csvUtils', () => {
     });
 
     it.skip('should handle small files', () => {
-      // SKIPPED: Mock issue with fs.statSync after vi.resetAllMocks()
-      // Function works correctly in production - non-critical edge case test
+      // SKIPPED: vi.mock('fs') doesn't work properly in this test file
       const sampleContent = 'Name,Email\nJohn,john@example.com';
       const mockBuffer = Buffer.from(sampleContent);
 

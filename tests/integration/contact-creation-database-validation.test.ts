@@ -15,6 +15,7 @@ vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
+import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
@@ -29,8 +30,7 @@ import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../src/types/services';
 import { KG_SCHEMA } from '../setup/testSchema';
 
-// TODO: Test infrastructure needs updating - service API signatures may differ from facade pattern
-describe.skip('Contact Creation - Comprehensive Database Validation', () => {
+describe('Contact Creation - Comprehensive Database Validation', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let entityService: EntityServiceFacade;
@@ -66,13 +66,21 @@ describe.skip('Contact Creation - Comprehensive Database Validation', () => {
 
     transactionManager = new TransactionManager(dbService);
 
+    const contactRelationService = new ContactRelationService(
+      dbService,
+      entityService,
+      relationshipService,
+      searchService
+    );
+
     contactWorkflowService = new ContactWorkflowService(
       dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
-      transactionManager
+      transactionManager,
+      contactRelationService
     );
     await contactWorkflowService.initialize();
   });

@@ -19,6 +19,7 @@ import { ArrowLeft, AlertCircle, Loader2, Users, Merge } from 'lucide-react';
 import { useMergeFieldSelection } from './hooks/useMergeFieldSelection';
 import { FieldSelectionPanel, EmailPhoneSelector, MeetingSelector } from './components';
 import { NWayMergePreview } from './NWayMergePreview';
+import { useMergeNotifications } from '../../hooks/mergeOperations';
 
 interface NWayMergeViewProps {
   duplicateGroupId: string;
@@ -34,6 +35,7 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
   const { t } = useTranslation();
   const [isMerging, setIsMerging] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
+  const { showMergeSuccess, showMergeError } = useMergeNotifications();
 
   const {
     isLoading,
@@ -83,17 +85,43 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         field_selections: selections,
       });
 
-      if (response.success && response.merged_entity_id) {
+      if (response.success && response.merged_entity_id && response.merge_history_id) {
+        // Show success notification with undo button
+        // Note: onNavigate is for undo restore navigation (different from merge complete)
+        showMergeSuccess({
+          mergeResult: {
+            merge_history_id: response.merge_history_id,
+            deleted_entity_count: response.deleted_entity_count,
+          },
+          onUndoNavigate: onBack,
+        });
+
+        // Navigate to merged contact
         onMergeComplete?.(response.merged_entity_id);
       } else {
-        setMergeError(response.error || t('duplicates.fieldSelection.error'));
+        const errorMsg = response.error || t('duplicates.fieldSelection.error');
+        setMergeError(errorMsg);
+        showMergeError(errorMsg);
       }
     } catch (err) {
-      setMergeError(err instanceof Error ? err.message : t('duplicates.fieldSelection.error'));
+      const errorMsg = err instanceof Error ? err.message : t('duplicates.fieldSelection.error');
+      setMergeError(errorMsg);
+      showMergeError(errorMsg);
     } finally {
       setIsMerging(false);
     }
-  }, [isValid, representativeEntityId, candidates, duplicateGroupId, selections, onMergeComplete, t]);
+  }, [
+    isValid,
+    representativeEntityId,
+    candidates,
+    duplicateGroupId,
+    selections,
+    onBack,
+    onMergeComplete,
+    t,
+    showMergeSuccess,
+    showMergeError,
+  ]);
 
   // Loading state
   if (isLoading) {

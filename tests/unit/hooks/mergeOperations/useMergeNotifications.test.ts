@@ -158,14 +158,14 @@ describe('useMergeNotifications', () => {
     );
   });
 
-  it('should call onNavigate after successful undo', async () => {
+  it('should call onUndoNavigate after successful undo', async () => {
     mockUndoMerge.mockResolvedValue({
       restored_entities: [{ id: 'contact-1' }],
       deleted_merged_entity_id: 'contact-merged',
       relationships_restored: 3,
     });
 
-    const onNavigate = vi.fn();
+    const onUndoNavigate = vi.fn();
     const { result } = renderHook(() => useMergeNotifications());
 
     const mergeResult = {
@@ -173,7 +173,7 @@ describe('useMergeNotifications', () => {
       deleted_entity_count: 1,
     };
 
-    result.current.showMergeSuccess({ mergeResult, onNavigate });
+    result.current.showMergeSuccess({ mergeResult, onUndoNavigate });
 
     // Get the action.onClick callback
     const successCall = (sonner.toast.success as any).mock.calls[0];
@@ -183,7 +183,7 @@ describe('useMergeNotifications', () => {
     await onClickAction();
 
     await waitFor(() => {
-      expect(onNavigate).toHaveBeenCalledWith('contact-1');
+      expect(onUndoNavigate).toHaveBeenCalled();
     });
   });
 

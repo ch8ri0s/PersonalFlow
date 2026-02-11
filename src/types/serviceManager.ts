@@ -41,9 +41,11 @@ export interface Services {
   appleSyncService: any | null; // AppleContactsSyncService - Apple Contacts sync
   postHogAnalyticsService: any | null; // PostHog analytics integration
   gmailService: any | null; // Gmail integration
+  gmailScanService: any | null; // GmailScanService - Gmail contact discovery scanning (Story 5.2)
   linkedInService: any | null; // LinkedIn integration
   analyticsService: any | null; // Analytics service (general)
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
+  suggestionRepository: any | null; // AISuggestionRepository - AI suggestion CRUD
 
   // NAVIGATION TRACKING SERVICE (Story 3.8)
   navigationTrackingService: NavigationTrackingService | null;

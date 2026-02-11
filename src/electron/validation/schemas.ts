@@ -1003,6 +1003,20 @@ export const gmailRejectSuggestionSchema = z.object({
   reason: z.string().optional(),
 });
 
+// Story 5.2: Gmail Scan schemas
+export const gmailScanStartSchema = z.object({
+  incremental: z.boolean().optional().default(false),
+  max_emails: z.number().int().positive().optional(),
+});
+
+export const gmailScanProgressSchema = z.object({});
+
+export const gmailScanCancelSchema = z.object({});
+
+export const gmailScanStatusSchema = z.object({});
+
+export const gmailScanCreateSuggestionsSchema = z.object({});
+
 // ===== MAC CONTACTS OPERATION SCHEMAS =====
 
 // SECURITY: Strict validation for Apple identifiers to prevent injection
@@ -1692,6 +1706,11 @@ export const schemas = {
     sync: gmailSyncSchema,
     getContactSuggestions: gmailGetContactSuggestionsSchema,
     rejectSuggestion: gmailRejectSuggestionSchema,
+    scanStart: gmailScanStartSchema,
+    scanProgress: gmailScanProgressSchema,
+    scanCancel: gmailScanCancelSchema,
+    scanStatus: gmailScanStatusSchema,
+    scanCreateSuggestions: gmailScanCreateSuggestionsSchema,
   },
   macContacts: {
     getStatus: macContactsGetStatusSchema,

@@ -645,6 +645,43 @@ interface BookmarkOperations {
   }) => Promise<ServiceResult<SavedPathDetailResult>>;
 }
 
+// Gmail scan types (Story 5.2)
+interface GmailScanProgress {
+  status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
+  totalEmails: number;
+  scannedEmails: number;
+  discoveredContacts: number;
+  duplicatesSkipped: number;
+  startedAt: string;
+  estimatedRemainingSeconds?: number;
+  errorMessage?: string;
+  scanRatePerMinute?: number;
+}
+
+interface GmailScanOperations {
+  start: (params?: {
+    incremental?: boolean;
+    max_emails?: number;
+  }) => Promise<ServiceResult<void>>;
+  getProgress: () => Promise<ServiceResult<GmailScanProgress>>;
+  cancel: () => Promise<ServiceResult<void>>;
+  getStatus: () => Promise<ServiceResult<GmailScanProgress>>;
+  createSuggestions: () => Promise<
+    ServiceResult<{ total_discovered: number; suggestions_created: number }>
+  >;
+  getContactSuggestions: (params?: {
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult<any[]>>;
+  rejectSuggestion: (params: {
+    suggestionId: string;
+    reason?: string;
+  }) => Promise<ServiceResult<{ rejected: boolean }>>;
+  onProgress: (
+    callback: (progress: GmailScanProgress) => void
+  ) => UnsubscribeFunction;
+}
+
 // System operations
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface SystemOperations {
@@ -700,6 +737,9 @@ interface KGApi {
 
   // Path Bookmark operations (Story 3.9)
   bookmark: BookmarkOperations;
+
+  // Gmail scan operations (Story 5.2)
+  gmailScan: GmailScanOperations;
 
   // Event subscription
   on: (channel: string, callback: (arg?: any) => void) => UnsubscribeFunction;

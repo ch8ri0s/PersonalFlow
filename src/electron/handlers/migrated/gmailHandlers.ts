@@ -165,7 +165,7 @@ export function registerGmailHandlers(
           data: {
             integration_id: result.data.integration_id,
             authenticated: true,
-            scopes: result.data.scopes,
+            email: result.data.email,
           },
         };
       }
@@ -400,20 +400,16 @@ export function registerGmailHandlers(
       const suggestions = await services.suggestionRepository.findWithOptions({
         status: 'pending',
         suggestionType: 'contact',
+        sourceContext: 'gmail_scan',
         limit: params.limit,
         offset: params.offset,
         orderBy: 'confidence',
         orderDirection: 'DESC',
       });
 
-      // Filter to gmail-sourced suggestions only
-      const gmailSuggestions = suggestions.filter(
-        (s) => s.sourceContext === 'gmail_scan'
-      );
-
       return {
         success: true,
-        data: gmailSuggestions,
+        data: suggestions,
       };
     },
   });
@@ -460,11 +456,13 @@ export function registerGmailHandlers(
         };
       }
 
-      // Set up progress events to main window
+      // Set up progress events to main window (replaces any previous callback)
       const mainWindow = getMainWindow();
-      if (mainWindow) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
         gmailScanService.onProgress((progress) => {
-          mainWindow.webContents.send('gmail:scan:progress', progress);
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('gmail:scan:progress', progress);
+          }
         });
       }
 
@@ -555,27 +553,37 @@ export function registerGmailHandlers(
 
       const contacts = contactsResult.data;
       let created = 0;
+      const BATCH_SIZE = 50;
 
-      for (const contact of contacts) {
-        try {
-          await suggestionRepo.create({
-            suggestionType: 'contact',
-            payload: {
-              email: contact.email,
-              name: contact.name || null,
-              first_seen_at: contact.first_seen_at,
-              last_seen_at: contact.last_seen_at,
-              occurrence_count: contact.occurrence_count,
-            },
-            confidence: Math.min(contact.occurrence_count / 10, 1.0),
-            sourceContext: 'gmail_scan',
-          });
-          created++;
-        } catch (error) {
-          logger.debug('Failed to create suggestion for contact:', {
-            email: contact.email,
-            error: (error as Error).message,
-          });
+      for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
+        const batch = contacts.slice(i, i + BATCH_SIZE);
+        const results = await Promise.allSettled(
+          batch.map((contact) =>
+            suggestionRepo.create({
+              suggestionType: 'contact',
+              payload: {
+                email: contact.email,
+                name: contact.name || null,
+                first_seen_at: contact.first_seen_at,
+                last_seen_at: contact.last_seen_at,
+                occurrence_count: contact.occurrence_count,
+              },
+              confidence: Math.min(contact.occurrence_count / 10, 1.0),
+              sourceContext: 'gmail_scan',
+            })
+          )
+        );
+
+        for (let j = 0; j < results.length; j++) {
+          if (results[j].status === 'fulfilled') {
+            created++;
+          } else {
+            const rejected = results[j] as { status: 'rejected'; reason: unknown };
+            logger.debug('Failed to create suggestion for contact:', {
+              email: batch[j].email,
+              error: (rejected.reason as Error).message,
+            });
+          }
         }
       }
 

@@ -109,6 +109,7 @@ export interface CreateSuggestionInput {
 export interface SuggestionQueryOptions {
   status?: SuggestionStatus | SuggestionStatus[];
   suggestionType?: SuggestionType | SuggestionType[];
+  sourceContext?: string;
   minConfidence?: number;
   maxConfidence?: number;
   limit?: number;
@@ -310,6 +311,12 @@ export class AISuggestionRepository extends BaseRepository<
       const placeholders = types.map(() => '?').join(', ');
       conditions.push(`suggestion_type IN (${placeholders})`);
       params.push(...types);
+    }
+
+    // Source context filter
+    if (options.sourceContext) {
+      conditions.push('source_context = ?');
+      params.push(options.sourceContext);
     }
 
     // Confidence filters

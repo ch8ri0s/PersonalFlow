@@ -11,6 +11,7 @@ import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
 
 import { GmailService } from '../../services/kg/integrations/GmailService';
+import { GmailScanService } from '../../services/kg/integrations/GmailScanService';
 import { LinkedInService } from '../../services/kg/integrations/LinkedInService';
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
@@ -33,6 +34,7 @@ export async function initializeIntegrationServices(
   }
 ): Promise<{
   gmailService: GmailService;
+  gmailScanService: GmailScanService;
   linkedinService: LinkedInService;
   opikService: OpikService;
   postHogService: PostHogService;
@@ -47,8 +49,9 @@ export async function initializeIntegrationServices(
     transactionManager,
   } = dependencies;
 
-  // All 5 integration services are independent - initialize in parallel
+  // All integration services are independent - initialize in parallel
   const gmailService = new GmailService(kgEntityService, kgSettingsService);
+  const gmailScanService = new GmailScanService(gmailService as any, kgEntityService);
   const linkedinService = new LinkedInService(
     kgEntityService,
     kgSettingsService
@@ -74,11 +77,12 @@ export async function initializeIntegrationServices(
     navigationTrackingService.initialize(),
   ]);
   logger.info(
-    'Integration services initialized (parallel): Gmail, LinkedIn, Opik, PostHog, AppleContacts, NavigationTracking'
+    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, NavigationTracking'
   );
 
   return {
     gmailService,
+    gmailScanService,
     linkedinService,
     opikService,
     postHogService,

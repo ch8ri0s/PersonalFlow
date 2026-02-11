@@ -1,0 +1,93 @@
+/**
+ * Types for GmailScanService
+ * Story 5.2: Discover Contacts from Gmail
+ *
+ * All backend types use snake_case per PersonalFlow conventions.
+ */
+
+/** Status of a Gmail email scan session */
+export type ScanStatus =
+  | 'idle'
+  | 'scanning'
+  | 'completed'
+  | 'cancelled'
+  | 'error';
+
+/** Progress information for a running Gmail scan */
+export interface ScanProgress {
+  status: ScanStatus;
+  total_emails: number;
+  scanned_emails: number;
+  discovered_contacts: number;
+  duplicates_skipped: number;
+  started_at: string;
+  estimated_remaining_seconds?: number;
+  error_message?: string;
+  scan_rate_per_minute?: number;
+  /** Number of unique companies extracted (Story 5.3) */
+  discovered_companies?: number;
+}
+
+/** A contact discovered from email headers */
+export interface DiscoveredContact {
+  email: string;
+  name?: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  occurrence_count: number;
+  /** Company extracted from email domain (Story 5.3) */
+  company?: DiscoveredCompany;
+}
+
+/** A company extracted from email domain (Story 5.3) */
+export interface DiscoveredCompany {
+  domain: string;
+  company_name: string;
+  confidence: number;
+  /** ID of existing company entity in KG, if matched */
+  matched_company_id?: string;
+}
+
+/** Options for starting a scan */
+export interface ScanOptions {
+  /** If true, only scan emails since last scan timestamp */
+  incremental?: boolean;
+  /** Maximum number of emails to scan (for testing/limiting) */
+  max_emails?: number;
+}
+
+/** Gmail API message metadata (headers-only format) */
+export interface GmailMessageMetadata {
+  id: string;
+  thread_id?: string;
+  headers: GmailHeader[];
+  internal_date?: string;
+}
+
+/** A single email header key-value pair */
+export interface GmailHeader {
+  name: string;
+  value: string;
+}
+
+/** Parsed email address from a header value */
+export interface ParsedEmailAddress {
+  email: string;
+  name?: string;
+}
+
+/** Configuration for Gmail API scan requests */
+export const GMAIL_SCAN_CONFIG = {
+  user_id: 'me',
+  max_results: 100, // Batch size per API request
+  format: 'metadata' as const, // Headers only, no body
+  metadata_headers: ['From', 'To', 'Cc', 'Date'],
+} as const;
+
+/** Configuration for rate limit handling */
+export const RATE_LIMIT_CONFIG = {
+  initial_backoff_ms: 1000,
+  max_backoff_ms: 60000,
+  max_retries: 5,
+  backoff_multiplier: 2,
+} as const;

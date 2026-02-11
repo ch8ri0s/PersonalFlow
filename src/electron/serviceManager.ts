@@ -161,6 +161,7 @@ async function initializeAllServices(): Promise<Services> {
   // Phase 6: Integration services
   const {
     gmailService,
+    gmailScanService,
     linkedinService,
     opikService,
     postHogService,
@@ -222,6 +223,7 @@ async function initializeAllServices(): Promise<Services> {
     kgSettingsService,
     kgUserService,
     gmailService,
+    gmailScanService,
     linkedinService,
     opikService,
     postHogService,

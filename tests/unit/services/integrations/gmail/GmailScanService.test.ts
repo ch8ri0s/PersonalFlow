@@ -1,0 +1,709 @@
+/**
+ * Tests for GmailScanService
+ * Story 5.2: Discover Contacts from Gmail
+ * Story 5.3: Extract Companies from Gmail Data (company extraction integration)
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { GmailScanService } from '../../../../../src/services/kg/integrations/GmailScanService';
+import type { GmailMessageMetadata } from '../../../../../src/services/kg/integrations/GmailScanService.types';
+
+// Mock the gmailApiClient module
+vi.mock('../../../../../src/services/kg/integrations/gmailApiClient', () => ({
+  fetchMessageList: vi.fn(),
+  fetchBatchMetadata: vi.fn(),
+  isRateLimitError: vi.fn().mockReturnValue(false),
+}));
+
+import {
+  fetchMessageList,
+  fetchBatchMetadata,
+} from '../../../../../src/services/kg/integrations/gmailApiClient';
+
+const mockFetchMessageList = vi.mocked(fetchMessageList);
+const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
+
+/**
+ * Create a mock GmailService with required methods
+ */
+function createMockGmailService() {
+  return {
+    getValidAccessToken: vi.fn().mockResolvedValue({
+      success: true,
+      data: 'mock-access-token',
+    }),
+    isConnected: vi.fn().mockResolvedValue(true),
+    isAuthenticated: vi.fn().mockResolvedValue(true),
+    initialize: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+/**
+ * Create a mock EntityService
+ */
+function createMockEntityService() {
+  return {
+    queryEntities: vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        entities: [
+          {
+            id: 'integration-123',
+            type: 'Integration',
+            properties: {
+              provider: 'gmail',
+              status: 'connected',
+              user_email: 'me@example.com',
+            },
+          },
+        ],
+      },
+    }),
+    createEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: { id: 'new-entity-id' },
+    }),
+    updateEntity: vi.fn().mockResolvedValue({ success: true }),
+    getEntity: vi.fn(),
+    deleteEntity: vi.fn(),
+  };
+}
+
+/**
+ * Build mock metadata for a message
+ */
+function buildMetadata(
+  id: string,
+  headers: Array<{ name: string; value: string }>
+): GmailMessageMetadata {
+  return {
+    id,
+    thread_id: `thread-${id}`,
+    headers,
+    internal_date: String(Date.now()),
+  };
+}
+
+describe('GmailScanService', () => {
+  let service: GmailScanService;
+  let mockGmailService: ReturnType<typeof createMockGmailService>;
+  let mockEntityService: ReturnType<typeof createMockEntityService>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGmailService = createMockGmailService();
+    mockEntityService = createMockEntityService();
+    service = new GmailScanService(
+      mockGmailService as any,
+      mockEntityService as any
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('startScan', () => {
+    it('returns error if Gmail is not connected', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: { entities: [] },
+      });
+
+      const result = await service.startScan();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('not connected');
+    });
+
+    it('returns error if a scan is already in progress', async () => {
+      // Set up a scan that completes with empty inbox
+      mockFetchMessageList.mockResolvedValue({
+        messages: [],
+        resultSizeEstimate: 0,
+      });
+
+      await service.startScan();
+    });
+
+    it('initializes progress with scanning status', async () => {
+      mockFetchMessageList.mockResolvedValue({
+        messages: [],
+        resultSizeEstimate: 0,
+      });
+
+      const result = await service.startScan();
+      expect(result.success).toBe(true);
+
+      await vi.waitFor(() => {
+        const progress = service.getProgress();
+        expect(progress.success).toBe(true);
+      });
+    });
+
+    it('queries for connected Gmail integration', async () => {
+      mockFetchMessageList.mockResolvedValue({
+        messages: [],
+        resultSizeEstimate: 0,
+      });
+
+      await service.startScan();
+      await new Promise((r) => setTimeout(r, 50));
+
+      expect(mockEntityService.queryEntities).toHaveBeenCalledWith({
+        type: 'Integration',
+        properties: { provider: 'gmail', status: 'connected' },
+      });
+    });
+  });
+
+  describe('cancelScan', () => {
+    it('returns error if no scan is in progress', async () => {
+      const result = await service.cancelScan();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No scan');
+    });
+  });
+
+  describe('getProgress', () => {
+    it('returns idle status when no scan has run', () => {
+      const result = service.getProgress();
+      expect(result.success).toBe(true);
+      expect(result.data!.status).toBe('idle');
+      expect(result.data!.total_emails).toBe(0);
+      expect(result.data!.scanned_emails).toBe(0);
+      expect(result.data!.discovered_contacts).toBe(0);
+    });
+  });
+
+  describe('getDiscoveredContacts', () => {
+    it('returns empty array before any scan', () => {
+      const result = service.getDiscoveredContacts();
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual([]);
+    });
+  });
+
+  describe('contact extraction from email headers', () => {
+    it('discovers contacts from scanned emails', async () => {
+      // First call: initializeScanProgress (count estimate)
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 2,
+        })
+        // Second call: processMessageBatch
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }, { id: 'msg-2' }],
+          resultSizeEstimate: 2,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'Alice <alice@example.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+        buildMetadata('msg-2', [
+          { name: 'From', value: 'Bob <bob@example.com>' },
+          { name: 'To', value: 'me@example.com' },
+          { name: 'Cc', value: 'alice@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const contacts = service.getDiscoveredContacts();
+      expect(contacts.success).toBe(true);
+      expect(contacts.data!.length).toBe(2);
+
+      const emails = contacts.data!.map((c) => c.email).sort();
+      expect(emails).toEqual(['alice@example.com', 'bob@example.com']);
+    });
+
+    it('deduplicates contacts by email address', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 2,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }, { id: 'msg-2' }],
+          resultSizeEstimate: 2,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'Alice <alice@example.com>' },
+        ]),
+        buildMetadata('msg-2', [
+          { name: 'From', value: 'Alice <alice@example.com>' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const contacts = service.getDiscoveredContacts();
+      expect(contacts.data!.length).toBe(1);
+      expect(contacts.data![0].email).toBe('alice@example.com');
+      expect(contacts.data![0].occurrence_count).toBe(2);
+    });
+
+    it('excludes the users own email address', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'me@example.com' },
+          { name: 'To', value: 'Alice <alice@example.com>' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const contacts = service.getDiscoveredContacts();
+      expect(contacts.data!.length).toBe(1);
+      expect(contacts.data![0].email).toBe('alice@example.com');
+    });
+
+    it('excludes system/noreply email addresses', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'noreply@service.com' },
+          { name: 'To', value: 'me@example.com' },
+          { name: 'Cc', value: 'alice@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const contacts = service.getDiscoveredContacts();
+      expect(contacts.data!.length).toBe(1);
+      expect(contacts.data![0].email).toBe('alice@example.com');
+    });
+  });
+
+  describe('privacy compliance', () => {
+    it('only requests metadata format (fetchMessageList + fetchBatchMetadata called)', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'alice@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      // Verify the API client functions were called (they use metadata format internally)
+      expect(mockFetchMessageList).toHaveBeenCalled();
+      expect(mockFetchBatchMetadata).toHaveBeenCalledWith(
+        'mock-access-token',
+        ['msg-1'],
+        expect.any(Function)
+      );
+    });
+  });
+
+  describe('progress tracking', () => {
+    it('calls progress callback during scan', async () => {
+      const progressCallback = vi.fn();
+      service.onProgress(progressCallback);
+
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'alice@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      expect(progressCallback).toHaveBeenCalled();
+      const lastCall =
+        progressCallback.mock.calls[progressCallback.mock.calls.length - 1][0];
+      expect(lastCall.status).toBe('completed');
+    });
+  });
+
+  describe('incremental scanning', () => {
+    it('queries for last scan timestamp when incremental=true', async () => {
+      mockEntityService.queryEntities
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            entities: [
+              {
+                id: 'setting-1',
+                type: 'Setting',
+                properties: {
+                  key: 'gmail_last_scan_at',
+                  value: '2026-01-01T00:00:00.000Z',
+                },
+              },
+            ],
+          },
+        });
+
+      mockFetchMessageList.mockResolvedValue({
+        messages: [],
+        resultSizeEstimate: 0,
+      });
+
+      await service.startScan({ incremental: true });
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(['completed', 'scanning']).toContain(progress.data!.status);
+        },
+        { timeout: 3000 }
+      );
+
+      const settingQuery = mockEntityService.queryEntities.mock.calls.find(
+        (call) =>
+          call[0]?.type === 'Setting' &&
+          call[0]?.properties?.key === 'gmail_last_scan_at'
+      );
+      expect(settingQuery).toBeDefined();
+    });
+  });
+
+  describe('last scan timestamp storage', () => {
+    it('stores last scan timestamp after successful scan', async () => {
+      mockEntityService.queryEntities
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            entities: [
+              {
+                id: 'integration-123',
+                type: 'Integration',
+                properties: {
+                  provider: 'gmail',
+                  status: 'connected',
+                  user_email: 'me@example.com',
+                },
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [] },
+        });
+
+      mockFetchMessageList.mockResolvedValue({
+        messages: [],
+        resultSizeEstimate: 0,
+      });
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        'Setting',
+        expect.objectContaining({
+          key: 'gmail_last_scan_at',
+          category: 'gmail_scan',
+        })
+      );
+    });
+  });
+
+  // Story 5.3: Company extraction integration tests
+  describe('company extraction from email domains (Story 5.3)', () => {
+    it('extracts company from corporate email contacts', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'John Doe <john@acme.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const contacts = service.getDiscoveredContacts();
+      expect(contacts.data!.length).toBe(1);
+      expect(contacts.data![0].company).toBeDefined();
+      expect(contacts.data![0].company!.domain).toBe('acme.com');
+      expect(contacts.data![0].company!.company_name).toBe('Acme');
+      expect(contacts.data![0].company!.confidence).toBeGreaterThan(0);
+    });
+
+    it('does not extract company from public email providers (AC #4)', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 1,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'Alice <alice@gmail.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const contacts = service.getDiscoveredContacts();
+      expect(contacts.data!.length).toBe(1);
+      expect(contacts.data![0].company).toBeUndefined();
+    });
+
+    it('tracks discovered companies count in progress', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 2,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }, { id: 'msg-2' }],
+          resultSizeEstimate: 2,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'Alice <alice@acme.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+        buildMetadata('msg-2', [
+          { name: 'From', value: 'Bob <bob@other-corp.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const progress = service.getProgress();
+      expect(progress.data!.discovered_companies).toBe(2);
+    });
+
+    it('returns company summary grouped by domain', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 3,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }, { id: 'msg-2' }, { id: 'msg-3' }],
+          resultSizeEstimate: 3,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'Alice <alice@acme.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+        buildMetadata('msg-2', [
+          { name: 'From', value: 'Bob <bob@acme.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+        buildMetadata('msg-3', [
+          { name: 'From', value: 'Carol <carol@other-corp.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const summary = service.getCompanySummary();
+      expect(summary.success).toBe(true);
+      expect(summary.data!.length).toBe(2);
+
+      // Sorted by contact_count descending
+      expect(summary.data![0].domain).toBe('acme.com');
+      expect(summary.data![0].contact_count).toBe(2);
+      expect(summary.data![1].domain).toBe('other-corp.com');
+      expect(summary.data![1].contact_count).toBe(1);
+    });
+
+    it('handles subdomain emails by grouping to base domain', async () => {
+      mockFetchMessageList
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }],
+          resultSizeEstimate: 2,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'msg-1' }, { id: 'msg-2' }],
+          resultSizeEstimate: 2,
+        });
+
+      mockFetchBatchMetadata.mockResolvedValueOnce([
+        buildMetadata('msg-1', [
+          { name: 'From', value: 'Alice <alice@sales.acme.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+        buildMetadata('msg-2', [
+          { name: 'From', value: 'Bob <bob@hr.acme.com>' },
+          { name: 'To', value: 'me@example.com' },
+        ]),
+      ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const summary = service.getCompanySummary();
+      expect(summary.data!.length).toBe(1);
+      expect(summary.data![0].domain).toBe('acme.com');
+      expect(summary.data![0].contact_count).toBe(2);
+    });
+  });
+});

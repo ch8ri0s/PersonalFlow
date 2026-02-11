@@ -77,6 +77,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'data-changed',
   'linkedin:profileCandidates',
   'kg:change',
+  'gmail:scan:progress',
 ]);
 
 function isAllowedChannel(channel: string): boolean {
@@ -570,6 +571,40 @@ const bookmarkAPI = {
     ipcRenderer.invoke('bookmark:updatePath', params),
 };
 
+// Gmail scan API (Story 5.2: Discover Contacts from Gmail)
+const gmailScanAPI = {
+  start: (params?: { incremental?: boolean; max_emails?: number }) =>
+    ipcRenderer.invoke('gmail:scan:start', params || {}),
+  getProgress: () => ipcRenderer.invoke('gmail:scan:progress', {}),
+  cancel: () => ipcRenderer.invoke('gmail:scan:cancel', {}),
+  getStatus: () => ipcRenderer.invoke('gmail:scan:status', {}),
+  createSuggestions: () =>
+    ipcRenderer.invoke('gmail:scan:createSuggestions', {}),
+  getContactSuggestions: (params?: { limit?: number; offset?: number }) =>
+    ipcRenderer.invoke('gmail:getContactSuggestions', params || {}),
+  rejectSuggestion: (params: { suggestionId: string; reason?: string }) =>
+    ipcRenderer.invoke('gmail:rejectSuggestion', params),
+  onProgress: (callback: (progress: any) => void) => {
+    const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
+
+    let channelListeners = listenerRegistry.get('gmail:scan:progress');
+    if (!channelListeners) {
+      channelListeners = new Map();
+      listenerRegistry.set('gmail:scan:progress', channelListeners);
+    }
+    channelListeners.set(callback, listener);
+
+    ipcRenderer.on('gmail:scan:progress', listener);
+    return () => {
+      ipcRenderer.removeListener('gmail:scan:progress', listener);
+      channelListeners!.delete(callback);
+      if (channelListeners!.size === 0) {
+        listenerRegistry.delete('gmail:scan:progress');
+      }
+    };
+  },
+};
+
 // Simplified event validation without dictionary or array methods
 // Security validation functions are imported from ../preload/security
 // This ensures a single source of truth for IPC channel whitelists
@@ -692,6 +727,7 @@ contextBridge.exposeInMainWorld('kg', {
   contact: contactDetailAPI, // Feature: 006-contact-details-page
   navigation: navigationAPI, // Story 3.8: Recent and Frequent Navigation
   bookmark: bookmarkAPI, // Story 3.9: Save Relationship Paths
+  gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

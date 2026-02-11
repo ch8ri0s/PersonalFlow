@@ -39,7 +39,9 @@ import { ContactRelationService } from '../services/kg/workflows/ContactRelation
 import { DuplicateReviewService } from '../services/kg/workflows/DuplicateReviewService';
 import { ContactHydrationService } from '../services/kg/contacts/ContactHydrationService';
 import { GmailService } from '../services/kg/integrations/GmailService';
+import { GmailScanService } from '../services/kg/integrations/GmailScanService';
 import { LinkedInService } from '../services/kg/integrations/LinkedInService';
+import { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import { OpikService } from '../services/kg/integrations/OpikService';
 import { PostHogService } from '../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
@@ -206,6 +208,7 @@ export function createServicesObject(
     kgSettingsService: SettingsService;
     kgUserService: UserService;
     gmailService: GmailService;
+    gmailScanService: GmailScanService;
     linkedinService: LinkedInService;
     opikService: OpikService;
     postHogService: PostHogService;
@@ -233,6 +236,7 @@ export function createServicesObject(
     kgSettingsService,
     kgUserService,
     gmailService,
+    gmailScanService,
     linkedinService,
     opikService,
     postHogService,
@@ -271,9 +275,11 @@ export function createServicesObject(
     appleSyncService: appleSyncService as any,
     postHogAnalyticsService: postHogService as any,
     gmailService: gmailService as any,
+    gmailScanService: gmailScanService as any,
     linkedInService: linkedinService as any,
     analyticsService: null, // TODO: Migrate to KG-based analytics
     connectorAnalytics: null, // TODO: Migrate connector analytics
+    suggestionRepository: new AISuggestionRepository(db as any) as any,
 
     // VALIDATION SERVICE
     validationService: validationService as any,

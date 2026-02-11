@@ -196,11 +196,14 @@ export class GmailService {
     }>
   > {
     try {
+      logger.debug('OAuth callback started', { hasCode: !!code, hasState: !!state });
+
       // Validate and retrieve state
       const stateData = await this.retrieveOAuthState(state);
       if (!stateData) {
         throw new Error('Invalid or expired OAuth state');
       }
+      logger.debug('OAuth state retrieved', { integration_id: stateData.integration_id });
 
       // Get integration entity
       const integration = await this.entityService.getEntity(
@@ -209,23 +212,31 @@ export class GmailService {
       if (!integration.success || !integration.data) {
         throw new Error('Integration not found');
       }
+      logger.debug('Integration entity loaded');
 
       const config = this.getOAuthConfig();
 
       // Exchange code for tokens
+      logger.debug('Exchanging code for tokens...');
       const tokens = await this.exchangeCodeForTokens(
         code,
         config,
         stateData.code_verifier
       );
+      logger.debug('Tokens received from Google');
 
       // Store tokens securely in system keychain
+      logger.debug('Storing tokens in keychain...');
       await this.storeTokens(stateData.integration_id, tokens);
+      logger.debug('Tokens stored successfully');
 
       // Get user info
+      logger.debug('Fetching user info from Google...');
       const userInfo = await this.getUserInfo(tokens.access_token);
+      logger.debug('User info received', { email: userInfo.email });
 
       // Update Integration entity with metadata only (no tokens!)
+      logger.debug('Updating integration entity...');
       await this.entityService.updateEntity(stateData.integration_id, {
         status: 'connected',
         user_email: userInfo.email,
@@ -233,12 +244,16 @@ export class GmailService {
         user_name: userInfo.name,
         authorized_at: new Date(),
       });
+      logger.debug('Integration entity updated');
 
       // Create consent record
+      logger.debug('Creating consent entity...');
       await this.createConsentEntity(config.scopes);
+      logger.debug('Consent entity created');
 
       // Clean up temporary state
       await this.deleteOAuthState(state);
+      logger.debug('OAuth state cleaned up');
 
       return {
         success: true,
@@ -248,10 +263,18 @@ export class GmailService {
         },
       };
     } catch (error) {
-      logger.error('Gmail OAuth callback error:', error as any);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorStack = error instanceof Error ? error.stack : undefined;
+
+      logger.error('Gmail OAuth callback error:', {
+        error: errorMessage,
+        stack: errorStack,
+        type: error instanceof Error ? error.constructor.name : typeof error,
+      });
+
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'OAuth callback failed',
+        error: errorMessage || 'OAuth callback failed',
       };
     }
   }

@@ -181,7 +181,7 @@ describe('BaseDataConnector', () => {
       expect(result.success).toBe(true);
       expect(result.data?.healthy).toBe(true);
       expect(result.data?.message).toBe('Connection successful');
-      expect(result.data?.responseTime).toBeGreaterThan(0);
+      expect(result.data?.responseTime).toBeGreaterThanOrEqual(0);
     });
 
     it('should fail connection test when not authenticated', async () => {

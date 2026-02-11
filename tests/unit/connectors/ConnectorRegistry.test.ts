@@ -78,20 +78,18 @@ describe('ConnectorRegistry', () => {
   let registry: ConnectorRegistry;
 
   beforeEach(() => {
-    // Reset singleton for each test
-    ConnectorRegistry.reset();
-    registry = ConnectorRegistry.getInstance();
+    registry = new ConnectorRegistry();
   });
 
   afterEach(() => {
     registry.clear();
   });
 
-  describe('Singleton Pattern', () => {
-    it('should return the same instance', () => {
-      const instance1 = ConnectorRegistry.getInstance();
-      const instance2 = ConnectorRegistry.getInstance();
-      expect(instance1).toBe(instance2);
+  describe('Instance Creation', () => {
+    it('should create independent instances', () => {
+      const instance1 = new ConnectorRegistry();
+      const instance2 = new ConnectorRegistry();
+      expect(instance1).not.toBe(instance2);
     });
   });
 
@@ -207,7 +205,7 @@ describe('ConnectorRegistry', () => {
       expect(stats.bySourceType.social).toBe(1);
       expect(stats.byAuthMethod.oauth2).toBe(1);
       expect(stats.byAuthMethod.api_key).toBe(1);
-      expect(stats.withIncrementalSync).toBe(1);
+      expect(stats.withIncrementalSync).toBe(2);
       expect(stats.withRealTimeSync).toBe(1);
     });
 

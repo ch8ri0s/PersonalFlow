@@ -60,6 +60,11 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         updateEntity: vi.fn(),
         deleteEntity: vi.fn(),
       } as any,
+      suggestionRepository: {
+        findWithOptions: vi.fn().mockResolvedValue([]),
+        create: vi.fn().mockResolvedValue({ id: 'suggestion-1' }),
+        dismiss: vi.fn().mockResolvedValue(true),
+      } as any,
     };
   });
 
@@ -272,11 +277,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         success: true,
         data: {
           integration_id: 'integration-completed',
-          authenticated: true,
-          scopes: [
-            'https://www.googleapis.com/auth/gmail.readonly',
-            'https://www.googleapis.com/auth/contacts.readonly',
-          ],
+          email: 'user@gmail.com',
         },
       };
 
@@ -292,7 +293,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.success).toBe(true);
       expect(result.data.integration_id).toBe('integration-completed');
       expect(result.data.authenticated).toBe(true);
-      expect(result.data.scopes).toHaveLength(2);
+      expect(result.data.email).toBe('user@gmail.com');
       expect(mockServices.gmailService!.handleCallback).toHaveBeenCalledWith(
         'auth-code-123',
         'state-123'

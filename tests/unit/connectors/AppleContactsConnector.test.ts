@@ -48,8 +48,8 @@ describe('AppleContactsConnector', () => {
         name: 'apple_contacts',
         displayName: 'Apple Contacts',
         description: expect.any(String),
-        sourceType: 'system',
-        authMethod: 'permission',
+        sourceType: 'crm',
+        authMethod: 'none',
         version: '1.0.0',
       });
     });
@@ -69,12 +69,8 @@ describe('AppleContactsConnector', () => {
       });
     });
 
-    it('should have platform restrictions for macOS only', () => {
-      expect(connector.metadata.platformRestrictions).toEqual(['darwin']);
-    });
-
-    it('should require contacts permission', () => {
-      expect(connector.metadata.requiredPermissions).toContain('contacts');
+    it('should have system icon', () => {
+      expect(connector.metadata.icon).toBe('system');
     });
   });
 
@@ -95,7 +91,7 @@ describe('AppleContactsConnector', () => {
 
       const result = await connector.validate(config);
       expect(result.valid).toBe(true);
-      expect(result.errors).toHaveLength(0);
+      expect(result.errors).toBeUndefined();
     });
 
     it('should fail validation on non-macOS platforms', async () => {
@@ -290,7 +286,7 @@ describe('AppleContactsConnector', () => {
 
       expect(result.success).toBe(true);
       expect(result.data?.healthy).toBe(true);
-      expect(result.data?.latency).toBe(0);
+      expect(result.data?.responseTime).toBe(0);
       expect(result.data?.message).toBe('Connected to Apple Contacts');
     });
 

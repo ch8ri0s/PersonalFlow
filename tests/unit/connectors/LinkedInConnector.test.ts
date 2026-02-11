@@ -8,40 +8,92 @@ import { LinkedInConnector } from '../../../src/services/kg/integrations/connect
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
 
+// Use vi.hoisted so mock fns are available in hoisted vi.mock factories
+const {
+  mockInitialize,
+  mockStartOAuthFlow,
+  mockIsConnected,
+  mockGetProfile,
+  mockDisconnect,
+} = vi.hoisted(() => ({
+  mockInitialize: vi.fn(),
+  mockStartOAuthFlow: vi.fn(),
+  mockIsConnected: vi.fn(),
+  mockGetProfile: vi.fn(),
+  mockDisconnect: vi.fn(),
+}));
+
 // Mock services
 const mockEntityService = {
   createEntity: vi.fn(),
   getEntity: vi.fn(),
+  queryEntities: vi.fn(),
+  updateEntity: vi.fn(),
 } as unknown as EntityService;
 
 const mockSettingsService = {
   getSetting: vi.fn(),
   updateSetting: vi.fn(),
+  setSetting: vi.fn(),
+  deleteSetting: vi.fn(),
 } as unknown as SettingsService;
 
-// Mock LinkedInService
-vi.mock('../../../src/services/kg/integrations/LinkedInService', () => ({
-  LinkedInService: vi.fn().mockImplementation(() => ({
-    startOAuthFlow: vi.fn(),
-    handleOAuthCallback: vi.fn(),
-    getAuthStatus: vi.fn(),
-    disconnect: vi.fn(),
-    testConnection: vi.fn(),
-    syncConnections: vi.fn(),
-  })),
-}));
+// Mock LinkedInService as a class constructor
+vi.mock('../../../src/services/kg/integrations/LinkedInService', () => {
+  return {
+    LinkedInService: class MockLinkedInService {
+      initialize = mockInitialize;
+      startOAuthFlow = mockStartOAuthFlow;
+      handleCallback = vi.fn();
+      isConnected = mockIsConnected;
+      disconnect = mockDisconnect;
+      getProfile = mockGetProfile;
+      getConnections = vi.fn();
+      refreshTokens = vi.fn();
+    },
+  };
+});
 
 // Mock SecureConfigService
 vi.mock('../../../src/services/SecureConfigService', () => ({
-  SecureConfigService: {
+  SecureConfigService: class MockSecureConfigService {
+    getOAuthCredential = vi.fn();
+  },
+}));
+
+// Mock OAuthRedirectHandler
+vi.mock('../../../src/electron/oauth/OAuthRedirectHandler', () => ({
+  OAuthRedirectHandler: {
     getInstance: vi.fn(() => ({
-      getLinkedInCredentials: vi.fn().mockResolvedValue({
-        clientId: 'test-client-id',
-        clientSecret: 'test-secret',
-      }),
-      setLinkedInCredentials: vi.fn(),
-      clearLinkedInCredentials: vi.fn(),
+      startLoopbackServer: vi.fn(),
+      registerCallback: vi.fn(),
     })),
+  },
+}));
+
+// Mock electron
+vi.mock('electron', () => ({
+  shell: {
+    openExternal: vi.fn(),
+  },
+}));
+
+// Mock keychain
+vi.mock('../../../src/utils/keychain', () => ({
+  default: {
+    setPassword: vi.fn(),
+    getPassword: vi.fn(),
+    deletePassword: vi.fn(),
+  },
+}));
+
+// Mock logger
+vi.mock('../../../src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
   },
 }));
 
@@ -61,25 +113,22 @@ describe('LinkedInConnector', () => {
         description: expect.any(String),
         sourceType: 'social',
         authMethod: 'oauth2',
-        version: '1.0.0',
+        version: '2.0.0',
       });
     });
 
     it('should have correct required credentials', () => {
-      expect(connector.metadata.requiredCredentials).toEqual([
-        'client_id',
-        'client_secret',
-        'redirect_uri',
-      ]);
+      // RFC 8252: Native apps SHOULD NOT use client_secret, only client_id required
+      expect(connector.metadata.requiredCredentials).toEqual(['client_id']);
     });
 
     it('should have correct capabilities', () => {
       expect(connector.metadata.capabilities).toMatchObject({
-        supportsIncrementalSync: true,
+        supportsIncrementalSync: false, // LinkedIn doesn't provide change tracking
         supportsRealTimeSync: false,
         supportsBidirectionalSync: false,
         supportsPagination: true,
-        supportsRemoteSearch: true,
+        supportsRemoteSearch: false,
         hasRateLimits: true,
       });
     });
@@ -91,27 +140,23 @@ describe('LinkedInConnector', () => {
         connectorName: 'linkedin',
         credentials: {
           client_id: 'test-client-id',
-          client_secret: 'test-secret',
-          redirect_uri: 'http://localhost:3000/callback',
         },
       };
 
       const result = await connector.validate(config);
       expect(result.valid).toBe(true);
-      expect(result.errors).toHaveLength(0);
+      expect(result.errors).toBeUndefined();
     });
 
     it('should fail validation with missing credentials', async () => {
       const config = {
         connectorName: 'linkedin',
-        credentials: {
-          client_id: 'test-client-id',
-        },
+        credentials: {} as Record<string, string>,
       };
 
       const result = await connector.validate(config);
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain('Missing required credential: client_secret');
+      expect(result.errors).toContain('Missing required credential: client_id');
     });
 
     it('should fail validation with empty credentials', async () => {
@@ -119,63 +164,52 @@ describe('LinkedInConnector', () => {
         connectorName: 'linkedin',
         credentials: {
           client_id: '',
-          client_secret: 'test-secret',
-          redirect_uri: 'http://localhost:3000/callback',
         },
       };
 
       const result = await connector.validate(config);
       expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.errors!.length).toBeGreaterThan(0);
     });
   });
 
   describe('authenticate', () => {
-    it('should start OAuth flow with valid credentials', async () => {
+    it('should start OAuth flow and return auth state', async () => {
       const credentials = {
         client_id: 'test-client-id',
-        client_secret: 'test-secret',
-        redirect_uri: 'http://localhost:3000/callback',
       };
 
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.startOAuthFlow.mockResolvedValue({
+      mockInitialize.mockResolvedValue(undefined);
+      mockStartOAuthFlow.mockResolvedValue({
         success: true,
         data: {
-          authenticated: true,
-          url: 'https://linkedin.com/oauth/authorize',
+          auth_url: 'https://www.linkedin.com/oauth/v2/authorization?...',
+          state: 'random-state-token',
+          integration_id: 'integration-123',
         },
       });
 
       const result = await connector.authenticate(credentials);
 
       expect(result.success).toBe(true);
-      expect(result.data?.authenticated).toBe(true);
-      expect(mockLinkedInService.startOAuthFlow).toHaveBeenCalled();
-    });
-
-    it('should fail authentication with invalid credentials', async () => {
-      const credentials = {
-        client_id: '',
-        client_secret: 'test-secret',
-        redirect_uri: 'http://localhost:3000/callback',
-      };
-
-      const result = await connector.authenticate(credentials);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBeDefined();
+      // authenticate returns authenticated: false until callback completes
+      expect(result.data?.authenticated).toBe(false);
+      expect(result.data?.metadata).toMatchObject({
+        auth_url: expect.any(String),
+        state: 'random-state-token',
+        integration_id: 'integration-123',
+      });
+      expect(mockInitialize).toHaveBeenCalled();
+      expect(mockStartOAuthFlow).toHaveBeenCalled();
     });
 
     it('should handle OAuth flow errors', async () => {
       const credentials = {
         client_id: 'test-client-id',
-        client_secret: 'test-secret',
-        redirect_uri: 'http://localhost:3000/callback',
       };
 
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.startOAuthFlow.mockResolvedValue({
+      mockInitialize.mockResolvedValue(undefined);
+      mockStartOAuthFlow.mockResolvedValue({
         success: false,
         error: 'OAuth flow failed',
       });
@@ -186,51 +220,49 @@ describe('LinkedInConnector', () => {
       expect(result.error).toBe('OAuth flow failed');
     });
 
-    it('should use SecureConfigService for credential storage', async () => {
+    it('should handle thrown errors during authentication', async () => {
       const credentials = {
         client_id: 'test-client-id',
-        client_secret: 'test-secret',
-        redirect_uri: 'http://localhost:3000/callback',
       };
 
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.startOAuthFlow.mockResolvedValue({
+      mockInitialize.mockRejectedValue(new Error('Init failed'));
+
+      const result = await connector.authenticate(credentials);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Init failed');
+    });
+
+    it('should handle startOAuthFlow returning no data', async () => {
+      const credentials = {
+        client_id: 'test-client-id',
+      };
+
+      mockInitialize.mockResolvedValue(undefined);
+      mockStartOAuthFlow.mockResolvedValue({
         success: true,
-        data: { authenticated: true },
+        data: undefined,
       });
 
-      await connector.authenticate(credentials);
+      const result = await connector.authenticate(credentials);
 
-      // SecureConfigService should be used (verified via mock)
-      const { SecureConfigService } = await import('../../../src/services/SecureConfigService');
-      const instance = SecureConfigService.getInstance();
-      expect(instance.setLinkedInCredentials).toHaveBeenCalledWith(
-        'test-client-id',
-        'test-secret'
-      );
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('OAuth flow failed');
     });
   });
 
   describe('isAuthenticated', () => {
-    it('should check authentication status', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.getAuthStatus.mockResolvedValue({
-        success: true,
-        data: { connected: true, email: 'test@linkedin.com' },
-      });
+    it('should return true when connected', async () => {
+      mockIsConnected.mockResolvedValue(true);
 
       const result = await connector.isAuthenticated('integration-123');
 
       expect(result).toBe(true);
-      expect(mockLinkedInService.getAuthStatus).toHaveBeenCalled();
+      expect(mockIsConnected).toHaveBeenCalled();
     });
 
-    it('should return false when not authenticated', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.getAuthStatus.mockResolvedValue({
-        success: true,
-        data: { connected: false },
-      });
+    it('should return false when not connected', async () => {
+      mockIsConnected.mockResolvedValue(false);
 
       const result = await connector.isAuthenticated('integration-123');
 
@@ -238,11 +270,7 @@ describe('LinkedInConnector', () => {
     });
 
     it('should return false on error', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.getAuthStatus.mockResolvedValue({
-        success: false,
-        error: 'Auth check failed',
-      });
+      mockIsConnected.mockRejectedValue(new Error('Connection check failed'));
 
       const result = await connector.isAuthenticated('integration-123');
 
@@ -251,59 +279,53 @@ describe('LinkedInConnector', () => {
   });
 
   describe('testConnection', () => {
-    it('should test connection successfully', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.testConnection.mockResolvedValue({
-        success: true,
-        data: { healthy: true, latency: 250 },
-      });
+    it('should report healthy when authenticated', async () => {
+      // testConnection is inherited from BaseDataConnector and calls isAuthenticated
+      mockIsConnected.mockResolvedValue(true);
 
       const result = await connector.testConnection('integration-123');
 
       expect(result.success).toBe(true);
       expect(result.data?.healthy).toBe(true);
-      expect(mockLinkedInService.testConnection).toHaveBeenCalled();
+      expect(result.data?.message).toBe('Connection successful');
     });
 
-    it('should handle connection test failure', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.testConnection.mockResolvedValue({
-        success: false,
-        error: 'Connection failed',
-      });
+    it('should report unhealthy when not authenticated', async () => {
+      mockIsConnected.mockResolvedValue(false);
 
       const result = await connector.testConnection('integration-123');
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Connection failed');
+      expect(result.error).toBe('Not authenticated');
+      expect(result.data?.healthy).toBe(false);
     });
   });
 
   describe('fetchData', () => {
-    it('should fetch connections with valid options', async () => {
+    it('should fetch profile with valid options', async () => {
       const options = {
         integrationId: 'integration-123',
-        limit: 100,
       };
 
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.syncConnections.mockResolvedValue({
+      mockGetProfile.mockResolvedValue({
         success: true,
         data: {
-          items: [
-            { id: 'conn1', firstName: 'John', lastName: 'Doe' },
-            { id: 'conn2', firstName: 'Jane', lastName: 'Smith' },
-          ],
-          hasMore: false,
+          id: 'profile-1',
+          firstName: { localized: { en_US: 'John' } },
+          lastName: { localized: { en_US: 'Doe' } },
         },
       });
 
       const result = await connector.fetchData(options);
 
       expect(result.success).toBe(true);
-      expect(result.data?.items).toHaveLength(2);
+      expect(result.data?.items).toHaveLength(1);
       expect(result.data?.hasMore).toBe(false);
-      expect(mockLinkedInService.syncConnections).toHaveBeenCalledWith(options);
+      expect(result.data?.itemCount).toBe(1);
+      expect(result.data?.metadata).toMatchObject({
+        profileId: 'profile-1',
+      });
+      expect(mockGetProfile).toHaveBeenCalledWith('integration-123');
     });
 
     it('should validate sync options', async () => {
@@ -315,84 +337,71 @@ describe('LinkedInConnector', () => {
       const result = await connector.fetchData(invalidOptions);
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('integrationId');
+      expect(result.error).toBeDefined();
     });
 
-    it('should support pagination', async () => {
+    it('should handle failed profile fetch', async () => {
       const options = {
         integrationId: 'integration-123',
-        limit: 100,
-        cursor: 'next-page-token',
       };
 
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.syncConnections.mockResolvedValue({
-        success: true,
-        data: {
-          items: [{ id: 'conn3', firstName: 'Bob' }],
-          hasMore: true,
-          nextCursor: 'next-page-token-2',
-        },
+      mockGetProfile.mockResolvedValue({
+        success: false,
+        error: 'Failed to fetch profile',
       });
 
       const result = await connector.fetchData(options);
 
-      expect(result.success).toBe(true);
-      expect(result.data?.nextCursor).toBe('next-page-token-2');
-      expect(result.data?.hasMore).toBe(true);
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Failed to fetch profile');
     });
 
-    it('should support incremental sync', async () => {
-      const since = new Date('2024-01-01');
+    it('should handle thrown errors during fetch', async () => {
       const options = {
         integrationId: 'integration-123',
-        since,
       };
 
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.syncConnections.mockResolvedValue({
-        success: true,
-        data: {
-          items: [{ id: 'conn4', updatedAt: '2024-01-02' }],
-          hasMore: false,
-        },
-      });
+      mockGetProfile.mockRejectedValue(new Error('Network timeout'));
 
       const result = await connector.fetchData(options);
 
-      expect(result.success).toBe(true);
-      expect(mockLinkedInService.syncConnections).toHaveBeenCalledWith(
-        expect.objectContaining({ since })
-      );
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Network timeout');
     });
   });
 
   describe('extractContacts', () => {
-    it('should extract contacts from LinkedIn connection data', async () => {
-      const connectionData = [
+    it('should extract contacts from LinkedIn profile data', async () => {
+      const profileData = [
         {
-          id: 'conn1',
-          firstName: 'John',
-          lastName: 'Doe',
+          id: 'profile-1',
+          firstName: { localized: { en_US: 'John' } },
+          lastName: { localized: { en_US: 'Doe' } },
           headline: 'Software Engineer at Google',
-          profileUrl: 'https://linkedin.com/in/johndoe',
+          vanityName: 'johndoe',
+          profilePicture: 'https://example.com/photo.jpg',
         },
         {
-          id: 'conn2',
-          firstName: 'Jane',
-          lastName: 'Smith',
+          id: 'profile-2',
+          firstName: { localized: { en_US: 'Jane' } },
+          lastName: { localized: { en_US: 'Smith' } },
           headline: 'Product Manager at Meta',
         },
       ];
 
-      const contacts = await connector.extractContacts(connectionData);
+      const contacts = await connector.extractContacts(profileData);
 
       expect(contacts.length).toBe(2);
       expect(contacts[0]).toMatchObject({
         firstName: 'John',
         lastName: 'Doe',
         source: 'linkedin',
-        externalId: 'conn1',
+        externalId: 'profile-1',
+        profileUrl: 'https://www.linkedin.com/in/profile-1',
+      });
+      expect(contacts[0].metadata).toMatchObject({
+        headline: 'Software Engineer at Google',
+        vanityName: 'johndoe',
       });
     });
 
@@ -402,58 +411,75 @@ describe('LinkedInConnector', () => {
       expect(contacts).toHaveLength(0);
     });
 
-    it('should extract company from headline', async () => {
-      const connectionData = [
+    it('should include headline in metadata', async () => {
+      const profileData = [
         {
-          id: 'conn1',
-          firstName: 'John',
-          lastName: 'Doe',
+          id: 'profile-1',
+          firstName: { localized: { en_US: 'John' } },
+          lastName: { localized: { en_US: 'Doe' } },
           headline: 'Software Engineer at Google',
         },
       ];
 
-      const contacts = await connector.extractContacts(connectionData);
+      const contacts = await connector.extractContacts(profileData);
 
-      expect(contacts[0].company).toBeDefined();
-      // Company extraction logic depends on implementation
+      expect(contacts[0].metadata?.headline).toBe(
+        'Software Engineer at Google'
+      );
     });
 
-    it('should include profile URL', async () => {
-      const connectionData = [
+    it('should include profile URL based on profile id', async () => {
+      const profileData = [
         {
-          id: 'conn1',
-          firstName: 'John',
-          lastName: 'Doe',
-          profileUrl: 'https://linkedin.com/in/johndoe',
+          id: 'john-doe-123',
+          firstName: { localized: { en_US: 'John' } },
+          lastName: { localized: { en_US: 'Doe' } },
         },
       ];
 
-      const contacts = await connector.extractContacts(connectionData);
+      const contacts = await connector.extractContacts(profileData);
 
-      expect(contacts[0].profileUrl).toBe('https://linkedin.com/in/johndoe');
+      expect(contacts[0].profileUrl).toBe(
+        'https://www.linkedin.com/in/john-doe-123'
+      );
+    });
+
+    it('should skip profiles without an id', async () => {
+      const profileData = [
+        {
+          firstName: { localized: { en_US: 'John' } },
+          lastName: { localized: { en_US: 'Doe' } },
+        },
+        {
+          id: 'profile-2',
+          firstName: { localized: { en_US: 'Jane' } },
+          lastName: { localized: { en_US: 'Smith' } },
+        },
+      ];
+
+      const contacts = await connector.extractContacts(profileData);
+
+      expect(contacts).toHaveLength(1);
+      expect(contacts[0].externalId).toBe('profile-2');
     });
   });
 
   describe('extractInteractions', () => {
-    it('should extract connection interactions', async () => {
+    it('should return empty array (LinkedIn API limitation)', async () => {
       const connectionData = [
         {
           id: 'conn1',
           firstName: 'John',
           lastName: 'Doe',
           connectedAt: '2024-01-15T10:00:00Z',
-          lastMessagedAt: '2024-01-20T15:00:00Z',
         },
       ];
 
-      const interactions = await connector.extractInteractions(connectionData);
+      // LinkedIn API v2 doesn't provide interaction history without special permissions
+      const interactions =
+        await connector.extractInteractions(connectionData);
 
-      expect(interactions.length).toBeGreaterThan(0);
-      expect(interactions[0]).toMatchObject({
-        type: expect.stringMatching(/activity|note/),
-        source: 'linkedin',
-        externalId: expect.any(String),
-      });
+      expect(interactions).toHaveLength(0);
     });
 
     it('should handle empty data', async () => {
@@ -461,39 +487,22 @@ describe('LinkedInConnector', () => {
 
       expect(interactions).toHaveLength(0);
     });
-
-    it('should include timestamp information', async () => {
-      const connectionData = [
-        {
-          id: 'conn1',
-          connectedAt: '2024-01-15T10:00:00Z',
-        },
-      ];
-
-      const interactions = await connector.extractInteractions(connectionData);
-
-      if (interactions.length > 0) {
-        expect(interactions[0].timestamp).toBeDefined();
-      }
-    });
   });
 
   describe('disconnect', () => {
     it('should disconnect successfully', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.disconnect.mockResolvedValue({
+      mockDisconnect.mockResolvedValue({
         success: true,
       });
 
       const result = await connector.disconnect('integration-123');
 
       expect(result.success).toBe(true);
-      expect(mockLinkedInService.disconnect).toHaveBeenCalled();
+      expect(mockDisconnect).toHaveBeenCalledWith('integration-123');
     });
 
     it('should handle disconnect errors', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.disconnect.mockResolvedValue({
+      mockDisconnect.mockResolvedValue({
         success: false,
         error: 'Failed to revoke tokens',
       });
@@ -504,15 +513,13 @@ describe('LinkedInConnector', () => {
       expect(result.error).toBe('Failed to revoke tokens');
     });
 
-    it('should clear credentials from SecureConfigService', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.disconnect.mockResolvedValue({ success: true });
+    it('should handle thrown errors during disconnect', async () => {
+      mockDisconnect.mockRejectedValue(new Error('Disconnect failed'));
 
-      await connector.disconnect('integration-123');
+      const result = await connector.disconnect('integration-123');
 
-      const { SecureConfigService } = await import('../../../src/services/SecureConfigService');
-      const instance = SecureConfigService.getInstance();
-      expect(instance.clearLinkedInCredentials).toHaveBeenCalled();
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Disconnect failed');
     });
   });
 
@@ -528,43 +535,42 @@ describe('LinkedInConnector', () => {
       });
     });
 
-    it('should reflect LinkedIn API quota limits', async () => {
+    it('should reflect LinkedIn API quota limits (500 per day)', async () => {
       const result = await connector.getRateLimitInfo('integration-123');
 
-      // LinkedIn has specific quota limits
-      expect(result.data?.limit).toBe(100); // Default quota per day
+      // LinkedIn Community Management API: 500 requests per day per app
+      expect(result.data?.limit).toBe(500);
+      expect(result.data?.remaining).toBe(500);
+      expect(result.data?.window).toBe('24h');
     });
 
-    it('should handle community management tier limits', async () => {
-      // Different tiers have different limits
-      // This test verifies the default tier
+    it('should have remaining less than or equal to limit', async () => {
       const result = await connector.getRateLimitInfo('integration-123');
 
       expect(result.data?.limit).toBeGreaterThan(0);
-      expect(result.data?.remaining).toBeLessThanOrEqual(result.data?.limit);
+      expect(result.data?.remaining).toBeLessThanOrEqual(
+        result.data?.limit as number
+      );
     });
   });
 
   describe('edge cases', () => {
-    it('should handle malformed API responses', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.syncConnections.mockResolvedValue({
+    it('should handle profile fetch returning no data', async () => {
+      mockGetProfile.mockResolvedValue({
         success: true,
-        data: null, // Malformed response
+        data: null,
       });
 
       const options = { integrationId: 'integration-123' };
       const result = await connector.fetchData(options);
 
-      // Should handle gracefully
-      expect(result.success).toBeDefined();
+      // getProfile returns success but no data -> treated as failure
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Failed to fetch profile');
     });
 
     it('should handle network timeouts', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.syncConnections.mockRejectedValue(
-        new Error('Network timeout')
-      );
+      mockGetProfile.mockRejectedValue(new Error('Network timeout'));
 
       const options = { integrationId: 'integration-123' };
       const result = await connector.fetchData(options);
@@ -573,9 +579,8 @@ describe('LinkedInConnector', () => {
       expect(result.error).toContain('timeout');
     });
 
-    it('should handle rate limit errors', async () => {
-      const mockLinkedInService = (connector as any).linkedInService;
-      mockLinkedInService.syncConnections.mockResolvedValue({
+    it('should handle profile fetch failure with error message', async () => {
+      mockGetProfile.mockResolvedValue({
         success: false,
         error: 'Rate limit exceeded',
       });

@@ -25,12 +25,10 @@
     <true/>
 
     <!-- Keychain access for secure credential storage -->
+    <!-- NOTE: For non-sandboxed apps (app-sandbox = false), keychain access is granted by default -->
+    <!-- The keychain-access-groups key is ONLY needed for sandboxed apps (app-sandbox = true) -->
     <key>com.apple.security.app-sandbox</key>
     <false/>
-    <key>keychain-access-groups</key>
-    <array>
-      <string>$(AppIdentifierPrefix)com.personalflow.crm</string>
-    </array>
 
     <!-- Camera/microphone (set to false to avoid permissions issues) -->
     <key>com.apple.security.device.camera</key>

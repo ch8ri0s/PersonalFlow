@@ -18,9 +18,11 @@ import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandl
 export interface OAuthConfig {
   provider: 'gmail';
   client_id: string;
-  // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
-  // PKCE (S256) provides sufficient security without client secrets
-  // client_secret parameter REMOVED to enforce RFC 8252 compliance
+  /**
+   * RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
+   * PKCE (S256) provides sufficient security without client secrets
+   * client_secret parameter REMOVED to enforce RFC 8252 compliance
+   */
   redirect_uri: string;
   scopes: string[];
   auth_url: string;
@@ -85,11 +87,11 @@ export class GmailService {
    * - Does not use client_secret (Section 8.5)
    * - Secure state parameter (Section 5.3.5)
    *
-   * @param credentials - OAuth credentials (client_id, optional client_secret, redirect_uri)
+   * @param credentials - OAuth credentials (client_id, redirect_uri)
    */
   async startOAuthFlow(credentials?: {
     client_id?: string;
-    // client_secret removed - RFC 8252 Section 8.5 compliance
+    /** client_secret removed - RFC 8252 Section 8.5 compliance */
     redirect_uri?: string;
   }): Promise<
     ServiceResult<{
@@ -476,7 +478,7 @@ export class GmailService {
 
   private getOAuthConfig(credentials?: {
     client_id?: string;
-    // client_secret removed - RFC 8252 Section 8.5 compliance
+    /** client_secret removed - RFC 8252 Section 8.5 compliance */
     redirect_uri?: string;
   }): OAuthConfig {
     // RFC 8252 Compliant Configuration for Google OAuth
@@ -487,8 +489,10 @@ export class GmailService {
     return {
       provider: 'gmail',
       client_id: credentials?.client_id || process.env.GOOGLE_CLIENT_ID || '',
-      // client_secret field REMOVED - RFC 8252 Section 8.5 compliance
-      // PKCE (S256) provides sufficient security without client secrets
+      /**
+       * client_secret field REMOVED - RFC 8252 Section 8.5 compliance
+       * PKCE (S256) provides sufficient security without client secrets
+       */
       redirect_uri: credentials?.redirect_uri || '', // Will be set dynamically to http://127.0.0.1:PORT
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',

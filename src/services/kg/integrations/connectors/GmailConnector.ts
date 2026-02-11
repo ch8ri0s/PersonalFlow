@@ -31,8 +31,10 @@ export class GmailConnector extends BaseDataConnector {
       'Gmail email and contacts integration with RFC 8252 compliant OAuth2 (PKCE, no client_secret)',
     sourceType: 'email',
     authMethod: 'oauth2',
-    // RFC 8252: Native apps SHOULD NOT use client_secret
-    // Only client_id is required, PKCE provides security
+    /**
+     * RFC 8252: Native apps SHOULD NOT use client_secret
+     * Only client_id is required, PKCE provides security
+     */
     requiredCredentials: ['client_id'],
     optionalCredentials: [],
     capabilities: {
@@ -65,7 +67,7 @@ export class GmailConnector extends BaseDataConnector {
       // Start OAuth flow - RFC 8252: only client_id needed (PKCE provides security)
       const result = await this.gmailService.startOAuthFlow({
         client_id: credentials.client_id,
-        // client_secret removed - RFC 8252 Section 8.5 compliance
+        /** client_secret removed - RFC 8252 Section 8.5 compliance */
         redirect_uri: credentials.redirect_uri,
       });
 

@@ -12,6 +12,14 @@ import {
 } from '../../oauthCallbackServer';
 import { getMainWindow } from '../../windowManager';
 
+// Default scan status returned when service is unavailable
+const DEFAULT_SCAN_STATUS = {
+  status: 'idle' as const,
+  total_emails: 0,
+  scanned_emails: 0,
+  discovered_contacts: 0,
+};
+
 export function registerGmailHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -177,12 +185,16 @@ export function registerGmailHandlers(
     },
   });
 
-  // Gmail: Disconnect
+  // Gmail: Disconnect (Story 5.5: Revoke Gmail Access)
   factory.register({
     channel: 'gmail:disconnect',
     schema: schemas.gmail.disconnect,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (): Promise<any> => {
+      const gmailService = services.gmailService;
+      const gmailScanService = services.gmailScanService;
+      const suggestionRepo = services.suggestionRepository;
+
       // Find Gmail integration entity
       const integrationResult = await services.kgEntityService?.queryEntities({
         type: 'Integration',
@@ -197,35 +209,83 @@ export function registerGmailHandlers(
       }
 
       const integration = integrationResult.data[0];
+      let suggestionsCleared = 0;
+      let scanCancelled = false;
 
-      // Remove OAuth tokens (Setting entities)
-      const tokenSettings = await services.kgEntityService?.queryEntities({
-        type: 'Setting',
-        properties: {
-          integration_id: integration.id,
-          category: 'oauth',
-        },
-      });
-
-      if (tokenSettings?.success && tokenSettings.data?.length) {
-        for (const setting of tokenSettings.data) {
-          await services.kgEntityService?.deleteEntity(setting.id);
+      // 1. Cancel any active scan
+      if (gmailScanService) {
+        try {
+          const progress = gmailScanService.getProgress();
+          if (progress?.success && progress.data?.status === 'scanning') {
+            await gmailScanService.cancelScan();
+            scanCancelled = true;
+            logger.info('Active Gmail scan cancelled during disconnect');
+          }
+        } catch (error) {
+          logger.warn('Failed to cancel scan during disconnect, proceeding:', error as Error);
         }
       }
 
-      // Update integration status
-      await services.kgEntityService?.updateEntity(integration.id, {
-        status: 'disconnected',
-        disconnected_at: new Date(),
-      });
+      // 2. Clear pending Gmail suggestions
+      if (suggestionRepo) {
+        try {
+          suggestionsCleared = await suggestionRepo.clearBySource('gmail_scan');
+          logger.info(`Cleared ${suggestionsCleared} pending Gmail suggestions`);
+        } catch (error) {
+          logger.warn('Failed to clear suggestions during disconnect:', error as Error);
+        }
+      }
+
+      // 3. Delete OAuth tokens via GmailService (uses keychain) and revoke consent
+      if (gmailService) {
+        try {
+          await gmailService.disconnect(integration.id);
+          logger.info('Gmail OAuth tokens deleted and consent revoked');
+        } catch (error) {
+          logger.warn('GmailService disconnect failed, proceeding with manual cleanup:', error as Error);
+          // Fallback: update integration status directly
+          await services.kgEntityService?.updateEntity(integration.id, {
+            status: 'disconnected',
+            disconnected_at: new Date(),
+          });
+        }
+      } else {
+        // Fallback if gmailService not available
+        // Clean up OAuth state Setting entities
+        const tokenSettings = await services.kgEntityService?.queryEntities({
+          type: 'Setting',
+          properties: {
+            integration_id: integration.id,
+            category: 'oauth',
+          },
+        });
+
+        if (tokenSettings?.success && tokenSettings.data?.length) {
+          for (const setting of tokenSettings.data) {
+            await services.kgEntityService?.deleteEntity(setting.id);
+          }
+        }
+
+        await services.kgEntityService?.updateEntity(integration.id, {
+          status: 'disconnected',
+          disconnected_at: new Date(),
+        });
+      }
 
       logger.info('Gmail integration disconnected', {
         integration_id: integration.id,
+        suggestionsCleared,
+        scanCancelled,
       });
 
       return {
         success: true,
-        data: { disconnected: true, integration_id: integration.id },
+        data: {
+          disconnected: true,
+          integration_id: integration.id,
+          suggestions_cleared: suggestionsCleared,
+          scan_cancelled: scanCancelled,
+        },
       };
     },
   });
@@ -522,7 +582,7 @@ export function registerGmailHandlers(
       if (!gmailScanService) {
         return {
           success: true,
-          data: { status: 'idle', total_emails: 0, scanned_emails: 0, discovered_contacts: 0 },
+          data: DEFAULT_SCAN_STATUS,
         };
       }
 
@@ -554,6 +614,8 @@ export function registerGmailHandlers(
       const contacts = contactsResult.data;
       let created = 0;
       const BATCH_SIZE = 50;
+      // Normalize occurrence count to 0-1 range (10+ occurrences = max confidence)
+      const CONFIDENCE_NORMALIZATION_FACTOR = 10;
 
       for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
         const batch = contacts.slice(i, i + BATCH_SIZE);
@@ -568,7 +630,7 @@ export function registerGmailHandlers(
                 last_seen_at: contact.last_seen_at,
                 occurrence_count: contact.occurrence_count,
               },
-              confidence: Math.min(contact.occurrence_count / 10, 1.0),
+              confidence: Math.min(contact.occurrence_count / CONFIDENCE_NORMALIZATION_FACTOR, 1.0),
               sourceContext: 'gmail_scan',
             })
           )
@@ -579,9 +641,12 @@ export function registerGmailHandlers(
             created++;
           } else {
             const rejected = results[j] as { status: 'rejected'; reason: unknown };
+            const errorMessage = rejected.reason instanceof Error
+              ? rejected.reason.message
+              : String(rejected.reason);
             logger.debug('Failed to create suggestion for contact:', {
               email: batch[j].email,
-              error: (rejected.reason as Error).message,
+              error: errorMessage,
             });
           }
         }

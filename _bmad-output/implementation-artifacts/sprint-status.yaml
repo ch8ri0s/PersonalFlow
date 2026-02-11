@@ -86,7 +86,7 @@ development_status:
   4-2-view-duplicate-suggestions: done
   4-3-merge-duplicate-contacts: done
   4-4-undo-contact-merge: done
-  epic-4-retrospective: optional
+  epic-4-retrospective: done
 
   # Epic 5: Gmail Integration (6 stories)
   epic-5: in-progress

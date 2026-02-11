@@ -4,47 +4,16 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import { createEntityServiceFacade } from '../../helpers/facade-factory';
+import { KG_SCHEMA } from '../../setup/testSchema';
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Batch Operations Performance Integration', () => {
+describe('Batch Operations Performance Integration', () => {
   let db: Database.Database;
-  let dbService: any;
   let entityService: EntityService;
 
   beforeEach(async () => {
     db = new Database(':memory:');
-
-    // CRITICAL: Enable foreign key constraints (SQLite default is OFF)
     db.pragma('foreign_keys = ON');
-
-    // Setup entities table
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS entities (
-        id TEXT PRIMARY KEY,
-        type TEXT NOT NULL,
-        name TEXT NOT NULL,
-        properties TEXT,
-        embedding BLOB,
-        confidence REAL DEFAULT 1.0,
-        source TEXT DEFAULT 'manual',
-        is_current INTEGER DEFAULT 1,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        created_by TEXT,
-        updated_by TEXT
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type);
-      CREATE INDEX IF NOT EXISTS idx_entities_is_current ON entities(is_current);
-    `);
-
-    dbService = {
-      db,
-      isConnected: () => true,
-      initialize: async () => {},
-      close: async () => {},
-      shutdown: async () => {},
-    };
+    db.exec(KG_SCHEMA);
 
     entityService = createEntityServiceFacade(db);
     await entityService.initialize();
@@ -65,11 +34,11 @@ describe.skip('Batch Operations Performance Integration', () => {
     const duration = Date.now() - startTime;
 
     expect(result.success).toBe(true);
-    expect(result.data!.length).toBe(100);
+    expect(result.data!.entities.length).toBe(100);
     expect(duration).toBeLessThan(5000); // Should be fast
 
     // Verify entities were actually created by retrieving them
-    const firstEntity = result.data![0];
+    const firstEntity = result.data!.entities[0];
     const retrieved = await entityService.getEntity(firstEntity.id);
     expect(retrieved.success).toBe(true);
     expect(retrieved.data?.type).toBe('Contact');
@@ -95,7 +64,7 @@ describe.skip('Batch Operations Performance Integration', () => {
     const result = await entityService.batchCreate(entities);
 
     expect(result.success).toBe(true);
-    expect(result.data!.length).toBe(4);
+    expect(result.data!.entities.length).toBe(4);
 
     // Verify different types were created by querying each type
     const contactResult = await entityService.getEntitiesByType('Contact');
@@ -151,10 +120,10 @@ describe.skip('Batch Operations Performance Integration', () => {
     const result = await entityService.batchCreate(entities);
 
     expect(result.success).toBe(true);
-    expect(result.data!.length).toBe(50);
+    expect(result.data!.entities.length).toBe(50);
 
     // Verify data integrity
-    const firstEntity = result.data![0];
+    const firstEntity = result.data!.entities[0];
     const retrieved = await entityService.getEntity(firstEntity.id);
 
     expect(retrieved.success).toBe(true);
@@ -177,7 +146,7 @@ describe.skip('Batch Operations Performance Integration', () => {
     const duration = Date.now() - startTime;
 
     expect(result.success).toBe(true);
-    expect(result.data!.length).toBe(500);
+    expect(result.data!.entities.length).toBe(500);
 
     // Should complete in reasonable time (less than 15 seconds)
     expect(duration).toBeLessThan(15000);
@@ -185,10 +154,9 @@ describe.skip('Batch Operations Performance Integration', () => {
     // Verify entities can be queried
     const queryResult = await entityService.queryEntities({
       type: 'Contact',
-      limit: 1000,
-    });
+    }, { limit: 1000 });
     expect(queryResult.success).toBe(true);
-    expect(queryResult.data!.length).toBe(500);
+    expect(queryResult.data!.entities.length).toBe(500);
   });
 
   it('should preserve entity properties correctly in batch', async () => {
@@ -215,7 +183,7 @@ describe.skip('Batch Operations Performance Integration', () => {
     expect(result.success).toBe(true);
 
     // Verify complex data was preserved
-    const retrieved = await entityService.getEntity(result.data![0].id);
+    const retrieved = await entityService.getEntity(result.data!.entities[0].id);
     expect(retrieved.data?.properties).toMatchObject(complexData);
     expect(retrieved.data?.properties.metadata.tags).toEqual([
       'important',
@@ -238,7 +206,7 @@ describe.skip('Batch Operations Performance Integration', () => {
     expect(result.success).toBe(true);
 
     // Verify confidence scores were set
-    const firstEntity = await entityService.getEntity(result.data![0].id);
+    const firstEntity = await entityService.getEntity(result.data!.entities[0].id);
     expect(firstEntity.data?.confidence).toBeCloseTo(0.5, 1);
   });
 });

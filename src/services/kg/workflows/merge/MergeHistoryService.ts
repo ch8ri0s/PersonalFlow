@@ -1,14 +1,34 @@
 /**
  * Merge History Service
- * Handles merge history record creation and management
+ * Handles merge history record creation, querying, and management
  */
 
 import { logger } from '../../../../utils/logger';
 import type { Entity } from '../../EntityService.types';
-import { MergeHistoryRepository } from '../../../../repositories/MergeHistoryRepository';
+import type { ServiceResult } from '../../../../types/services';
+import {
+  MergeHistoryRepository,
+  type MergeHistory,
+} from '../../../../repositories/MergeHistoryRepository';
+import { ContactSnapshotRepository } from '../../../../repositories/ContactSnapshotRepository';
+
+/** Entity service interface for fetching target entity during canUndo check */
+interface EntityServiceLike {
+  getEntity(id: string): Promise<ServiceResult<Entity | null>>;
+}
 
 export class MergeHistoryService {
-  constructor(private mergeHistoryRepo: MergeHistoryRepository) {}
+  private snapshotRepo?: ContactSnapshotRepository;
+  private entityService?: EntityServiceLike;
+
+  constructor(
+    private mergeHistoryRepo: MergeHistoryRepository,
+    snapshotRepo?: ContactSnapshotRepository,
+    entityService?: EntityServiceLike
+  ) {
+    this.snapshotRepo = snapshotRepo;
+    this.entityService = entityService;
+  }
 
   /**
    * Create merge history record
@@ -71,5 +91,170 @@ export class MergeHistoryService {
         warning: `Failed to create merge history: ${error instanceof Error ? error.message : 'Unknown error'}`,
       };
     }
+  }
+
+  /**
+   * Check if a merge can be undone
+   */
+  async canUndoMerge(
+    mergeHistoryId: string
+  ): Promise<{
+    can_undo: boolean;
+    reason?: string;
+    expires_at?: string;
+    has_modifications?: boolean;
+    modified_fields?: string[];
+  }> {
+    const mergeHistory =
+      await this.mergeHistoryRepo.findById(mergeHistoryId);
+    if (!mergeHistory) {
+      return { can_undo: false, reason: 'Merge history not found' };
+    }
+
+    if (mergeHistory.is_undone) {
+      return { can_undo: false, reason: 'Merge has already been undone' };
+    }
+
+    if (!this.snapshotRepo) {
+      return { can_undo: true };
+    }
+
+    // Check if snapshots exist and are not expired
+    const snapshots =
+      await this.snapshotRepo.findByMergeHistory(mergeHistoryId);
+    if (snapshots.length === 0) {
+      return {
+        can_undo: false,
+        reason: 'Snapshots have expired or are unavailable',
+      };
+    }
+
+    // Find the earliest expiration
+    const expirations = snapshots
+      .map((s) => s.expires_at)
+      .filter((e): e is string => e !== null);
+    const earliestExpiry =
+      expirations.length > 0 ? expirations.sort()[0] : undefined;
+
+    // Check if the merged entity was modified after the merge (AC #4)
+    const { has_modifications, modified_fields } =
+      await this.detectPostMergeModifications(mergeHistory, snapshots);
+
+    return { can_undo: true, expires_at: earliestExpiry, has_modifications, modified_fields };
+  }
+
+  /**
+   * Detect if the merged entity was modified after the merge
+   */
+  private async detectPostMergeModifications(
+    mergeHistory: MergeHistory,
+    snapshots: Array<{ snapshot_data: unknown; expires_at: string | null }>
+  ): Promise<{ has_modifications: boolean; modified_fields?: string[] }> {
+    if (!this.entityService || !this.snapshotRepo) {
+      return { has_modifications: false };
+    }
+
+    try {
+      const entityResult = await this.entityService.getEntity(
+        mergeHistory.target_entity_id
+      );
+      if (!entityResult.data) {
+        return { has_modifications: false };
+      }
+
+      const mergedAt = new Date(mergeHistory.merged_at).getTime();
+      const updatedAt = new Date(entityResult.data.updated_at).getTime();
+      if (updatedAt <= mergedAt || snapshots.length === 0) {
+        return { has_modifications: false };
+      }
+
+      // Entity was updated after merge — try to identify which fields changed
+      try {
+        return this.compareFieldsToSnapshot(entityResult.data, snapshots[0]);
+      } catch {
+        // Field comparison failed (e.g. missing snapshot_data), but we know entity was modified
+        return { has_modifications: true };
+      }
+    } catch (err) {
+      logger.warn('Failed to check post-merge modifications', {
+        mergeHistoryId: mergeHistory.id,
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+      return { has_modifications: false };
+    }
+  }
+
+  /**
+   * Compare current entity fields against a snapshot to find modifications
+   */
+  private compareFieldsToSnapshot(
+    currentEntity: Entity,
+    snapshot: { snapshot_data: unknown }
+  ): { has_modifications: boolean; modified_fields?: string[] } {
+    const snapshotData = snapshot.snapshot_data as Record<string, unknown>;
+    const fieldsToCheck = ['first_name', 'last_name', 'job_title', 'bio', 'linkedin_url'];
+    const props = (currentEntity.properties as Record<string, unknown>) ?? {};
+
+    const changed = fieldsToCheck.filter(
+      (field) => props[field] !== snapshotData[field]
+    );
+
+    if (changed.length === 0) {
+      return { has_modifications: false };
+    }
+    return { has_modifications: true, modified_fields: changed };
+  }
+
+  /**
+   * Get merge history with optional filtering and pagination
+   */
+  async getMergeHistory(options?: {
+    entityId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{
+    history: MergeHistory[];
+    total_count: number;
+    has_more: boolean;
+  }> {
+    const limit = options?.limit ?? 50;
+    const offset = options?.offset ?? 0;
+
+    let allHistory: MergeHistory[];
+    if (options?.entityId) {
+      // Query target and source matches separately at the DB level
+      const [asTarget, asSource] = await Promise.all([
+        this.mergeHistoryRepo.findByTargetEntity(options.entityId),
+        this.mergeHistoryRepo.findBySourceEntity(options.entityId),
+      ]);
+      // Combine and deduplicate
+      const ids = new Set(asTarget.map((h) => h.id));
+      allHistory = [...asTarget];
+      for (const match of asSource) {
+        if (!ids.has(match.id)) {
+          allHistory.push(match);
+          ids.add(match.id);
+        }
+      }
+      // Sort by date descending
+      allHistory.sort(
+        (a, b) =>
+          new Date(b.merged_at).getTime() - new Date(a.merged_at).getTime()
+      );
+    } else {
+      allHistory = await this.mergeHistoryRepo.find();
+    }
+
+    const total_count = allHistory.length;
+    const paginated = allHistory.slice(offset, offset + limit);
+
+    return { history: paginated, total_count, has_more: offset + limit < total_count };
+  }
+
+  /**
+   * Get recent merge operations (not undone)
+   */
+  async getRecentMerges(limit: number = 10): Promise<MergeHistory[]> {
+    return this.mergeHistoryRepo.findRecent(limit);
   }
 }

@@ -248,6 +248,28 @@ export class MergeHistoryRepository extends BaseRepository<
   }
 
   /**
+   * Find merge history where entity was a source (used in a merge as a duplicate)
+   */
+  async findBySourceEntity(entityId: string): Promise<MergeHistory[]> {
+    try {
+      const sql = `
+        SELECT mh.* FROM merge_history mh, json_each(mh.source_entity_ids) je
+        WHERE je.value = ?
+        ORDER BY mh.merged_at DESC
+      `;
+
+      const rows = this.executeQuery<any>(sql, [entityId]);
+      return rows.map((row) => this.rowToEntity(row));
+    } catch (error) {
+      logger.error('Failed to find merge history by source entity:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        entityId,
+      });
+      throw error;
+    }
+  }
+
+  /**
    * Find recent merge operations (not undone)
    */
   async findRecent(limit: number = 50): Promise<MergeHistory[]> {

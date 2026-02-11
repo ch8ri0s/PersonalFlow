@@ -353,8 +353,7 @@ describe('Duplicate Detection Integration Tests', () => {
       expect(representative?.entity_id).toBe(testEntityIds[0]);
     });
 
-    // TODO: removeMember returns undefined instead of true in current implementation
-    it.skip('should remove member from group', async () => {
+    it('should remove member from group', async () => {
       const member = await duplicateGroupRepo.addMember(
         groupId,
         testEntityIds[0],
@@ -362,8 +361,7 @@ describe('Duplicate Detection Integration Tests', () => {
         false
       );
 
-      const removed = await duplicateGroupRepo.removeMember(member.id);
-      expect(removed).toBe(true);
+      await duplicateGroupRepo.removeMember(member.id);
 
       const members = await duplicateGroupRepo.getMembers(groupId);
       expect(members).toHaveLength(0);

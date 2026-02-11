@@ -7,7 +7,10 @@ import path from 'path';
 import fs from 'fs/promises';
 import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
+// SKIP: MainDatabaseService requires full Electron environment (getDatabaseConstructor,
+// migration system, encryption service, vector extensions, appSetup paths).
+// These tests reference old schema tables (contacts, companies) that no longer exist
+// in the KG architecture. Would need a complete rewrite to test against KG schema.
 describe.skip('MainDatabaseService Integration Tests', () => {
   let db: MainDatabaseService;
   let testDbPath: string;

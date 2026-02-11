@@ -299,20 +299,35 @@ export function registerMergeHandlers(
         merge_history_id: params.merge_history_id,
       });
 
-      // NOTE: canUndoMerge not implemented in EntityMergeService
-      // Merge history is tracked but no public API to check undo capability
-      // Return optimistic response - undoMerge will validate at execution time
-      logger.warn(
-        'canUndoMerge not implemented, returning optimistic response'
-      );
+      if (!services.kgEntityMergeService) {
+        logger.error('KGEntityMergeService not initialized');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+        };
+      }
 
-      return {
-        success: true,
-        data: {
-          can_undo: true,
-          reason: 'Merge undo capability determined at execution time',
-        },
-      };
+      try {
+        const result = await services.kgEntityMergeService.canUndoMerge(
+          params.merge_history_id
+        );
+
+        logger.debug('Can undo check complete', {
+          merge_history_id: params.merge_history_id,
+          can_undo: result.data?.can_undo,
+        });
+
+        return result;
+      } catch (error) {
+        logger.error('Error checking undo status:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to check undo status',
+        };
+      }
     },
   });
 
@@ -326,17 +341,37 @@ export function registerMergeHandlers(
         entity_id: params.entity_id,
       });
 
-      // NOTE: getMergeHistory not implemented in EntityMergeService
-      // MergeHistoryRepository has findByTargetEntity() but not exposed through service
-      // Return empty history until method is implemented
-      logger.warn('getMergeHistory not implemented, returning empty history');
+      if (!services.kgEntityMergeService) {
+        logger.error('KGEntityMergeService not initialized');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+        };
+      }
 
-      return {
-        success: true,
-        data: {
-          history: [],
-        },
-      };
+      try {
+        const result = await services.kgEntityMergeService.getMergeHistory({
+          entityId: params.entity_id,
+          limit: params.limit,
+          offset: params.offset,
+        });
+
+        logger.debug('Merge history retrieved', {
+          entity_id: params.entity_id,
+          count: result.data?.history?.length || 0,
+        });
+
+        return result;
+      } catch (error) {
+        logger.error('Error getting merge history:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to get merge history',
+        };
+      }
     },
   });
 
@@ -350,17 +385,41 @@ export function registerMergeHandlers(
         limit: params.limit,
       });
 
-      // NOTE: getRecentMerges not implemented in EntityMergeService
-      // MergeHistoryRepository has findRecent() but not exposed through service
-      // Return empty merges until method is implemented
-      logger.warn('getRecentMerges not implemented, returning empty merges');
+      if (!services.kgEntityMergeService) {
+        logger.error('KGEntityMergeService not initialized');
+        return {
+          success: false,
+          error: 'Entity merge service not available',
+        };
+      }
 
-      return {
-        success: true,
-        data: {
-          merges: [],
-        },
-      };
+      try {
+        const result = await services.kgEntityMergeService.getRecentMerges(
+          params.limit
+        );
+
+        logger.debug('Recent merges retrieved', {
+          count: result.data?.length || 0,
+        });
+
+        // Wrap in expected format
+        return {
+          success: result.success,
+          data: result.data
+            ? { merges: result.data }
+            : undefined,
+          error: result.error,
+        };
+      } catch (error) {
+        logger.error('Error getting recent merges:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to get recent merges',
+        };
+      }
     },
   });
 

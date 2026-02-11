@@ -8,35 +8,26 @@
  * 3. Cascading deletes work correctly
  * 4. Foreign key violations throw appropriate errors
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { MainDatabaseService } from '../../src/main/db/MainDatabaseService';
-import path from 'path';
-import fs from 'fs/promises';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+vi.unmock('better-sqlite3');
+import Database from 'better-sqlite3';
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Foreign Key Enforcement', () => {
-  let db: MainDatabaseService;
-  let testDbPath: string;
+describe('Foreign Key Enforcement', () => {
+  let db: Database.Database;
 
-  beforeEach(async () => {
-    // Use a unique test database for each test to avoid conflicts
-    testDbPath = path.join(
-      process.cwd(),
-      `test-fk-${Date.now()}-${Math.random().toString(36).substr(2, 9)}.sqlite`
-    );
-
-    db = new MainDatabaseService(testDbPath);
-    await db.initialize();
+  beforeEach(() => {
+    db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
 
     // Create test tables with foreign key relationships
-    await db.run(`
+    db.exec(`
       CREATE TABLE IF NOT EXISTS parent_table (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL
       )
     `);
 
-    await db.run(`
+    db.exec(`
       CREATE TABLE IF NOT EXISTS child_table (
         id TEXT PRIMARY KEY,
         parent_id TEXT NOT NULL,
@@ -46,96 +37,74 @@ describe.skip('Foreign Key Enforcement', () => {
     `);
   });
 
-  afterEach(async () => {
-    await db.close();
-
-    // Clean up test database
-    try {
-      await fs.unlink(testDbPath);
-    } catch (error) {
-      // File might not exist, that's fine
-    }
+  afterEach(() => {
+    db?.close();
   });
 
   describe('Foreign Key Pragma', () => {
-    it('should have foreign keys enabled', async () => {
-      const result = await db.get('PRAGMA foreign_keys');
-
-      // The pragma returns an object like { foreign_keys: 1 } or { foreign_keys: 0 }
-      expect(result).toBeDefined();
-      expect(result.foreign_keys).toBe(1);
+    it('should have foreign keys enabled', () => {
+      const result = db.pragma('foreign_keys', { simple: true });
+      expect(result).toBe(1);
     });
 
-    it('should return foreign key status as number', async () => {
-      const result = await db.get('PRAGMA foreign_keys');
-
-      expect(typeof result.foreign_keys).toBe('number');
-      expect([0, 1]).toContain(result.foreign_keys);
+    it('should return foreign key status as number', () => {
+      const result = db.pragma('foreign_keys', { simple: true });
+      expect(typeof result).toBe('number');
+      expect([0, 1]).toContain(result);
     });
   });
 
   describe('Foreign Key Constraint Violations', () => {
-    it('should reject insert with non-existent parent', async () => {
-      // Try to insert a child record with a parent_id that doesn't exist
-      // This should FAIL because foreign keys should be enforced
-
-      await expect(async () => {
-        await db.run(
-          `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-          ['child-1', 'non-existent-parent', 'test value']
-        );
-      }).rejects.toThrow();
+    it('should reject insert with non-existent parent', () => {
+      expect(() => {
+        db.prepare(
+          `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+        ).run('child-1', 'non-existent-parent', 'test value');
+      }).toThrow();
     });
 
-    it('should accept insert with valid parent reference', async () => {
-      // First insert a parent
-      await db.run(`INSERT INTO parent_table (id, name) VALUES (?, ?)`, [
+    it('should accept insert with valid parent reference', () => {
+      db.prepare(`INSERT INTO parent_table (id, name) VALUES (?, ?)`).run(
         'parent-1',
-        'Test Parent',
-      ]);
-
-      // Then insert a child with valid parent_id
-      // This should succeed
-      const result = await db.run(
-        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-        ['child-1', 'parent-1', 'test value']
+        'Test Parent'
       );
+
+      const result = db
+        .prepare(
+          `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+        )
+        .run('child-1', 'parent-1', 'test value');
 
       expect(result.changes).toBe(1);
     });
 
-    it('should reject update to non-existent parent', async () => {
-      // Create parent and child
-      await db.run(`INSERT INTO parent_table (id, name) VALUES (?, ?)`, [
+    it('should reject update to non-existent parent', () => {
+      db.prepare(`INSERT INTO parent_table (id, name) VALUES (?, ?)`).run(
         'parent-1',
-        'Test Parent',
-      ]);
-
-      await db.run(
-        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-        ['child-1', 'parent-1', 'test value']
+        'Test Parent'
       );
 
-      // Try to update child to reference non-existent parent
-      // This should FAIL
-      await expect(async () => {
-        await db.run(`UPDATE child_table SET parent_id = ? WHERE id = ?`, [
+      db.prepare(
+        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+      ).run('child-1', 'parent-1', 'test value');
+
+      expect(() => {
+        db.prepare(`UPDATE child_table SET parent_id = ? WHERE id = ?`).run(
           'non-existent-parent',
-          'child-1',
-        ]);
-      }).rejects.toThrow();
+          'child-1'
+        );
+      }).toThrow();
     });
 
-    it('should reject delete of parent with existing children when no cascade', async () => {
-      // Create a table WITHOUT cascade delete
-      await db.run(`
+    it('should reject delete of parent with existing children when no cascade', () => {
+      db.exec(`
         CREATE TABLE IF NOT EXISTS parent_no_cascade (
           id TEXT PRIMARY KEY,
           name TEXT NOT NULL
         )
       `);
 
-      await db.run(`
+      db.exec(`
         CREATE TABLE IF NOT EXISTS child_no_cascade (
           id TEXT PRIMARY KEY,
           parent_id TEXT NOT NULL,
@@ -144,66 +113,52 @@ describe.skip('Foreign Key Enforcement', () => {
         )
       `);
 
-      // Insert parent and child
-      await db.run(`INSERT INTO parent_no_cascade (id, name) VALUES (?, ?)`, [
-        'parent-1',
-        'Test Parent',
-      ]);
+      db.prepare(
+        `INSERT INTO parent_no_cascade (id, name) VALUES (?, ?)`
+      ).run('parent-1', 'Test Parent');
 
-      await db.run(
-        `INSERT INTO child_no_cascade (id, parent_id, value) VALUES (?, ?, ?)`,
-        ['child-1', 'parent-1', 'test value']
-      );
+      db.prepare(
+        `INSERT INTO child_no_cascade (id, parent_id, value) VALUES (?, ?, ?)`
+      ).run('child-1', 'parent-1', 'test value');
 
-      // Try to delete parent - should FAIL because child exists
-      await expect(async () => {
-        await db.run(`DELETE FROM parent_no_cascade WHERE id = ?`, [
-          'parent-1',
-        ]);
-      }).rejects.toThrow();
+      expect(() => {
+        db.prepare(`DELETE FROM parent_no_cascade WHERE id = ?`).run(
+          'parent-1'
+        );
+      }).toThrow();
     });
   });
 
   describe('Cascade Delete Behavior', () => {
-    it('should cascade delete children when parent is deleted', async () => {
-      // Insert parent
-      await db.run(`INSERT INTO parent_table (id, name) VALUES (?, ?)`, [
+    it('should cascade delete children when parent is deleted', () => {
+      db.prepare(`INSERT INTO parent_table (id, name) VALUES (?, ?)`).run(
         'parent-1',
-        'Test Parent',
-      ]);
-
-      // Insert children
-      await db.run(
-        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-        ['child-1', 'parent-1', 'value 1']
+        'Test Parent'
       );
 
-      await db.run(
-        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-        ['child-2', 'parent-1', 'value 2']
-      );
+      db.prepare(
+        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+      ).run('child-1', 'parent-1', 'value 1');
 
-      // Verify children exist
-      const childrenBefore = await db.all(
-        `SELECT * FROM child_table WHERE parent_id = ?`,
-        ['parent-1']
-      );
+      db.prepare(
+        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+      ).run('child-2', 'parent-1', 'value 2');
+
+      const childrenBefore = db
+        .prepare(`SELECT * FROM child_table WHERE parent_id = ?`)
+        .all('parent-1');
       expect(childrenBefore).toHaveLength(2);
 
-      // Delete parent
-      await db.run(`DELETE FROM parent_table WHERE id = ?`, ['parent-1']);
+      db.prepare(`DELETE FROM parent_table WHERE id = ?`).run('parent-1');
 
-      // Verify children were cascaded deleted
-      const childrenAfter = await db.all(
-        `SELECT * FROM child_table WHERE parent_id = ?`,
-        ['parent-1']
-      );
+      const childrenAfter = db
+        .prepare(`SELECT * FROM child_table WHERE parent_id = ?`)
+        .all('parent-1');
       expect(childrenAfter).toHaveLength(0);
     });
 
-    it('should cascade delete multiple levels deep', async () => {
-      // Create grandchild table
-      await db.run(`
+    it('should cascade delete multiple levels deep', () => {
+      db.exec(`
         CREATE TABLE IF NOT EXISTS grandchild_table (
           id TEXT PRIMARY KEY,
           child_id TEXT NOT NULL,
@@ -212,111 +167,83 @@ describe.skip('Foreign Key Enforcement', () => {
         )
       `);
 
-      // Insert parent -> child -> grandchild
-      await db.run(`INSERT INTO parent_table (id, name) VALUES (?, ?)`, [
+      db.prepare(`INSERT INTO parent_table (id, name) VALUES (?, ?)`).run(
         'parent-1',
-        'Test Parent',
-      ]);
-
-      await db.run(
-        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-        ['child-1', 'parent-1', 'child value']
+        'Test Parent'
       );
 
-      await db.run(
-        `INSERT INTO grandchild_table (id, child_id, value) VALUES (?, ?, ?)`,
-        ['grandchild-1', 'child-1', 'grandchild value']
-      );
+      db.prepare(
+        `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+      ).run('child-1', 'parent-1', 'child value');
 
-      // Verify grandchild exists
-      const grandchildBefore = await db.all(
-        `SELECT * FROM grandchild_table WHERE id = ?`,
-        ['grandchild-1']
-      );
+      db.prepare(
+        `INSERT INTO grandchild_table (id, child_id, value) VALUES (?, ?, ?)`
+      ).run('grandchild-1', 'child-1', 'grandchild value');
+
+      const grandchildBefore = db
+        .prepare(`SELECT * FROM grandchild_table WHERE id = ?`)
+        .all('grandchild-1');
       expect(grandchildBefore).toHaveLength(1);
 
-      // Delete parent (should cascade to child and grandchild)
-      await db.run(`DELETE FROM parent_table WHERE id = ?`, ['parent-1']);
+      db.prepare(`DELETE FROM parent_table WHERE id = ?`).run('parent-1');
 
-      // Verify grandchild was deleted
-      const grandchildAfter = await db.all(
-        `SELECT * FROM grandchild_table WHERE id = ?`,
-        ['grandchild-1']
-      );
+      const grandchildAfter = db
+        .prepare(`SELECT * FROM grandchild_table WHERE id = ?`)
+        .all('grandchild-1');
       expect(grandchildAfter).toHaveLength(0);
     });
   });
 
   describe('Transaction Boundary Foreign Key Enforcement', () => {
-    it('should enforce foreign keys within transaction', async () => {
-      // Foreign keys should be checked at statement execution, not at commit
-      db.beginTransaction();
+    it('should enforce foreign keys within transaction', () => {
+      const trx = db.transaction(() => {
+        expect(() => {
+          db.prepare(
+            `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+          ).run('child-1', 'non-existent-parent', 'test value');
+        }).toThrow();
+      });
 
-      try {
-        // Try to insert child with non-existent parent inside transaction
-        // This should FAIL immediately
-        await expect(async () => {
-          await db.run(
-            `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-            ['child-1', 'non-existent-parent', 'test value']
-          );
-        }).rejects.toThrow();
-
-        db.rollback();
-      } catch (error) {
-        db.rollback();
-        throw error;
-      }
+      trx();
     });
 
-    it('should allow valid foreign key operations in transaction', async () => {
-      db.beginTransaction();
-
-      try {
-        // Insert parent
-        await db.run(`INSERT INTO parent_table (id, name) VALUES (?, ?)`, [
+    it('should allow valid foreign key operations in transaction', () => {
+      const trx = db.transaction(() => {
+        db.prepare(`INSERT INTO parent_table (id, name) VALUES (?, ?)`).run(
           'parent-1',
-          'Test Parent',
-        ]);
-
-        // Insert child with valid parent reference
-        await db.run(
-          `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-          ['child-1', 'parent-1', 'test value']
+          'Test Parent'
         );
 
-        db.commit();
+        db.prepare(
+          `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+        ).run('child-1', 'parent-1', 'test value');
+      });
 
-        // Verify both records exist after commit
-        const parent = await db.get(`SELECT * FROM parent_table WHERE id = ?`, [
-          'parent-1',
-        ]);
-        const child = await db.get(`SELECT * FROM child_table WHERE id = ?`, [
-          'child-1',
-        ]);
+      trx();
 
-        expect(parent).toBeDefined();
-        expect(child).toBeDefined();
-        expect(child.parent_id).toBe('parent-1');
-      } catch (error) {
-        db.rollback();
-        throw error;
-      }
+      const parent = db
+        .prepare(`SELECT * FROM parent_table WHERE id = ?`)
+        .get('parent-1');
+      const child = db
+        .prepare(`SELECT * FROM child_table WHERE id = ?`)
+        .get('child-1') as any;
+
+      expect(parent).toBeDefined();
+      expect(child).toBeDefined();
+      expect(child.parent_id).toBe('parent-1');
     });
   });
 
   describe('Error Messages', () => {
-    it('should provide clear error message for foreign key violation', async () => {
+    it('should provide clear error message for foreign key violation', () => {
       try {
-        await db.run(
-          `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`,
-          ['child-1', 'non-existent-parent', 'test value']
-        );
+        db.prepare(
+          `INSERT INTO child_table (id, parent_id, value) VALUES (?, ?, ?)`
+        ).run('child-1', 'non-existent-parent', 'test value');
 
         // Should not reach here
         expect(true).toBe(false);
       } catch (error: any) {
-        // Error should mention foreign key constraint
         expect(error.message.toLowerCase()).toMatch(/foreign key|constraint/i);
       }
     });

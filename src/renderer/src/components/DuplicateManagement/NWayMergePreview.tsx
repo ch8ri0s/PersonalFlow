@@ -69,8 +69,8 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
               <ul className="list-disc list-inside space-y-1">
-                {validationErrors.map((error, index) => (
-                  <li key={index}>{error.message}</li>
+                {validationErrors.map((error) => (
+                  <li key={error.message}>{error.message}</li>
                 ))}
               </ul>
             </AlertDescription>
@@ -138,9 +138,9 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
             >
               {preview.emails.length > 0 ? (
                 <ul className="space-y-1">
-                  {preview.emails.map((email, index) => (
+                  {preview.emails.map((email) => (
                     <li
-                      key={index}
+                      key={email.address}
                       className="flex items-center gap-2 text-sm"
                     >
                       <span className="font-medium">{email.address}</span>
@@ -175,9 +175,9 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
             >
               {preview.phones.length > 0 ? (
                 <ul className="space-y-1">
-                  {preview.phones.map((phone, index) => (
+                  {preview.phones.map((phone) => (
                     <li
-                      key={index}
+                      key={phone.number}
                       className="flex items-center gap-2 text-sm"
                     >
                       <span className="font-medium">{phone.number}</span>
@@ -212,9 +212,9 @@ export const NWayMergePreview: React.FC<NWayMergePreviewProps> = ({
             >
               {preview.meeting_ids && preview.meeting_ids.length > 0 ? (
                 <ul className="space-y-1">
-                  {preview.meeting_ids.map((meeting, index) => (
+                  {preview.meeting_ids.map((meeting) => (
                     <li
-                      key={index}
+                      key={meeting.meeting_id}
                       className="flex items-center gap-2 text-sm"
                     >
                       <span className="font-medium font-mono text-xs">{meeting.meeting_id}</span>

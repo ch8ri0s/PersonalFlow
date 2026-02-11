@@ -55,7 +55,7 @@ describe('DuplicateWarningModal', () => {
 
       expect(screen.getByTestId('duplicate-warning-modal')).toBeInTheDocument();
       expect(
-        screen.getByText('Potential Duplicate Detected')
+        screen.getByText('Potential Duplicates Found')
       ).toBeInTheDocument();
     });
 
@@ -102,7 +102,7 @@ describe('DuplicateWarningModal', () => {
 
       expect(
         screen.getByText(
-          'We found a contact that appears to be similar to the one you are creating.'
+          'We found an existing contact that appears to be the same person.'
         )
       ).toBeInTheDocument();
     });
@@ -121,7 +121,7 @@ describe('DuplicateWarningModal', () => {
 
       expect(
         screen.getByText(
-          'We found 3 contacts that appear similar to the one you are creating.'
+          'We found 3 existing contacts that may be the same person.'
         )
       ).toBeInTheDocument();
     });
@@ -134,7 +134,7 @@ describe('DuplicateWarningModal', () => {
 
       expect(
         screen.getByText(
-          'We recommend merging with an existing contact to avoid duplicates.'
+          'We recommend merging with the existing contact to avoid duplicates.'
         )
       ).toBeInTheDocument();
     });
@@ -257,7 +257,7 @@ describe('DuplicateWarningModal', () => {
         <DuplicateWarningModal {...defaultProps} duplicateResult={result} />
       );
 
-      expect(screen.getByText('Exact Match (95%)')).toBeInTheDocument();
+      expect(screen.getByText('Exact (95%)')).toBeInTheDocument();
     });
 
     it('should display similar match label', () => {
@@ -290,7 +290,7 @@ describe('DuplicateWarningModal', () => {
         <DuplicateWarningModal {...defaultProps} duplicateResult={result} />
       );
 
-      const indicator = screen.getByText('Exact Match (95%)');
+      const indicator = screen.getByText('Exact (95%)');
       expect(indicator.className).toContain('text-red-600');
       expect(indicator.className).toContain('bg-red-100');
     });
@@ -414,7 +414,7 @@ describe('DuplicateWarningModal', () => {
       expect(screen.getByText('Selected: John Doe')).toBeInTheDocument();
       expect(
         screen.getByText(
-          'Click "Merge with Existing" to combine the new information with this contact.'
+          'Click "Merge with Existing" to combine these contacts.'
         )
       ).toBeInTheDocument();
     });
@@ -625,7 +625,7 @@ describe('DuplicateWarningModal', () => {
         <DuplicateWarningModal {...defaultProps} duplicateResult={result} />
       );
 
-      const indicator = screen.getByText('Exact Match (90%)');
+      const indicator = screen.getByText('Exact (90%)');
       expect(indicator.className).toContain('text-red-600');
     });
 

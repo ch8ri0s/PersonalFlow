@@ -22,9 +22,9 @@ export const EnrichmentErrors: React.FC<EnrichmentErrorsProps> = ({
       </CardHeader>
       <CardContent>
         <div className="max-h-32 overflow-y-auto space-y-1">
-          {displayErrors.map((error, index) => (
+          {displayErrors.map((error) => (
             <div
-              key={index}
+              key={error}
               className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-600/20 p-2 rounded"
             >
               {error}

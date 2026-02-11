@@ -58,14 +58,16 @@ export const InformationStep: React.FC<InformationStepProps> = ({
   // Explicit typing ensures compatibility with ContactMethodsManager
   const [formData, setFormData] = useState<InformationFormData>(() => {
     const emails: ContactMethod[] = contactData.emails?.map((e) => ({
+      key: globalThis.crypto.randomUUID(),
       value: e.value || '',
       isPrimary: e.isPrimary ?? false,
-    })) || [{ value: '', isPrimary: true }];
+    })) || [{ key: globalThis.crypto.randomUUID(), value: '', isPrimary: true }];
 
     const phones: ContactMethod[] = contactData.phones?.map((p) => ({
+      key: globalThis.crypto.randomUUID(),
       value: p.value || '',
       isPrimary: p.isPrimary ?? false,
-    })) || [{ value: '', isPrimary: true }];
+    })) || [{ key: globalThis.crypto.randomUUID(), value: '', isPrimary: true }];
 
     return {
       firstName: contactData.firstName || contactData.first_name || '',
@@ -87,19 +89,21 @@ export const InformationStep: React.FC<InformationStepProps> = ({
       // Convert emails/phones to ContactMethod format
       const emails: ContactMethod[] =
         contactData.emails?.map((e) => ({
+          key: globalThis.crypto.randomUUID(),
           value: e.value || '',
           isPrimary: e.isPrimary ?? false,
         })) || prev.emails;
 
       const phones: ContactMethod[] =
         contactData.phones?.map((p) => ({
+          key: globalThis.crypto.randomUUID(),
           value: p.value || '',
           isPrimary: p.isPrimary ?? false,
         })) || prev.phones;
 
       // Ensure default phone entry exists if no phones provided
       const validPhones =
-        phones.length === 0 ? [{ value: '', isPrimary: true }] : phones;
+        phones.length === 0 ? [{ key: globalThis.crypto.randomUUID(), value: '', isPrimary: true }] : phones;
 
       return {
         firstName:

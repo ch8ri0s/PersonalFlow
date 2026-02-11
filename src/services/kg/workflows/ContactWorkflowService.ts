@@ -15,6 +15,7 @@ import type { OpikService } from '../integrations/OpikService';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 import type { DedupeKeyService } from './deduplication/DedupeKeyService';
+import type { DuplicateDetectionServiceInterface } from '../../../types/services';
 
 /**
  * Service type aliases for ContactWorkflowService
@@ -171,6 +172,7 @@ export class ContactWorkflowService extends BaseService {
   private contactRelationService: ContactRelationServiceDep;
   private opikService?: OpikService;
   private dedupeKeyService?: DedupeKeyService;
+  private duplicateDetectionService?: DuplicateDetectionServiceInterface; // Story 4.1: Background duplicate detection
 
   constructor(
     db: DatabaseService,
@@ -181,7 +183,8 @@ export class ContactWorkflowService extends BaseService {
     transactionManager: TransactionManager,
     contactRelationService: ContactRelationServiceDep,
     opikService?: OpikService,
-    dedupeKeyService?: DedupeKeyService
+    dedupeKeyService?: DedupeKeyService,
+    duplicateDetectionService?: DuplicateDetectionServiceInterface // Story 4.1: Background duplicate detection
   ) {
     super('ContactWorkflowService', db);
     this.entityService = entityService;
@@ -191,6 +194,7 @@ export class ContactWorkflowService extends BaseService {
     this.contactRelationService = contactRelationService;
     this.opikService = opikService;
     this.dedupeKeyService = dedupeKeyService;
+    this.duplicateDetectionService = duplicateDetectionService;
   }
 
   protected async initializeService(): Promise<void> {
@@ -540,6 +544,43 @@ export class ContactWorkflowService extends BaseService {
               );
             result.created_relations = relations;
             await this.opikService?.endSpan(relationsSpan!);
+          }
+
+          // 4. Run background duplicate detection (Story 4.1, Task 4, Subtask 4.1)
+          // This runs asynchronously after contact save to queue potential duplicates
+          if (this.duplicateDetectionService && result.contact.id) {
+            const dupCheckSpan = await this.opikService?.startSpan(
+              traceId!,
+              'background_duplicate_check'
+            );
+
+            // Run in background - don't block contact creation
+            this.duplicateDetectionService.checkSingleContact({
+              contact_id: result.contact.id,
+              skip_recent_check: true, // Always check new contacts
+              time_window_days: 90, // Check last 90 days of contacts
+            }).then((dupResult) => {
+              if (dupResult.success && dupResult.data && dupResult.data.duplicates_found > 0) {
+                // Subtask 4.4: Event emission for new duplicates
+                logger.info('Background duplicate check found matches', {
+                  contactId: result.contact.id,
+                  duplicatesFound: dupResult.data.duplicates_found,
+                });
+                // Event system can listen to this log or we can emit an event here
+                // TODO: Emit event when event system is implemented
+              }
+            }).catch((error: Error) => {
+              // Don't fail contact creation if background check fails
+              // Code Review Fix: Track errors for monitoring
+              logger.error('Background duplicate check failed', {
+                contactId: result.contact.id,
+                error: error.message,
+                stack: error.stack,
+                operation: 'background_duplicate_check',
+              });
+            }).finally(async () => {
+              await this.opikService?.endSpan(dupCheckSpan!);
+            });
           }
 
           await this.opikService?.endTrace(traceId!, result);

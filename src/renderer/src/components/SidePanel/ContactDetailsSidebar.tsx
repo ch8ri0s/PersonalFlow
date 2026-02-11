@@ -126,8 +126,8 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
               <div className="field-content">
                 <div className="field-label">Business address</div>
                 <div className="field-value address-value">
-                  {addressParts.map((line: string, index: number) => (
-                    <div key={index} className="address-line">
+                  {addressParts.map((line: string) => (
+                    <div key={line} className="address-line">
                       {line.trim()}
                     </div>
                   ))}
@@ -143,8 +143,8 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
         <div className="contact-info-section">
           <h2 className="contact-info-heading">Tags</h2>
           <div className="tags-container">
-            {contact.tags.map((tag, index) => (
-              <span key={index} className="contact-tag">
+            {contact.tags.map((tag) => (
+              <span key={tag} className="contact-tag">
                 {tag}
               </span>
             ))}

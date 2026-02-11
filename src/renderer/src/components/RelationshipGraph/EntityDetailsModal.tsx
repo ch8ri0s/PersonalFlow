@@ -125,9 +125,9 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
                   Employees ({entity.employeesWithTitles.length})
                 </h4>
                 <div className="space-y-2 text-sm max-h-60 overflow-y-auto">
-                  {entity.employeesWithTitles.map((employee, index) => (
+                  {entity.employeesWithTitles.map((employee) => (
                     <div
-                      key={index}
+                      key={employee.name}
                       className="flex items-start gap-2 p-2 rounded hover:bg-muted/50"
                     >
                       <Users className="h-4 w-4 text-muted-foreground mt-0.5" />
@@ -159,8 +159,8 @@ export const EntityDetailsModal: React.FC<EntityDetailsModalProps> = ({
                 Tags
               </h4>
               <div className="flex flex-wrap gap-2">
-                {entity.tags.map((tag, index) => (
-                  <Badge key={index} variant="secondary">
+                {entity.tags.map((tag) => (
+                  <Badge key={tag} variant="secondary">
                     {tag}
                   </Badge>
                 ))}

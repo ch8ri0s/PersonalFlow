@@ -212,8 +212,8 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {metrics.map((metric, index) => (
-              <div key={index} className="p-4 border rounded-lg">
+            {metrics.map((metric) => (
+              <div key={metric.name} className="p-4 border rounded-lg">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     {getMetricIcon(metric.category)}
@@ -353,9 +353,9 @@ const EngagementMetrics: React.FC<EngagementMetricsProps> = ({
                       {getMetricIcon(group.category)}
                       {group.category}
                     </h4>
-                    {group.metrics.map((metric, index) => (
+                    {group.metrics.map((metric) => (
                       <div
-                        key={index}
+                        key={metric.name}
                         className="flex items-center justify-between text-sm pl-7"
                       >
                         <span>{metric.name}</span>

@@ -349,7 +349,7 @@ class ErrorPropagationHandler {
   }
 }
 
-describe.skip('Error Propagation Integration Tests', () => {
+describe('Error Propagation Integration Tests', () => {
   let fakeIpc: ReturnType<typeof createFakeIpc>;
   let errorTracker: ErrorTracker;
   let service: ErrorProneService;

@@ -19,7 +19,7 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
 
     // Use Electron's shell to open external URL
     if (window.kg) {
-      window.kg.invoke('open-external-url', feedbackUrl);
+      window.kg.invoke('system:openExternal', { url: feedbackUrl });
     } else {
       // Fallback for web version
       window.open(feedbackUrl, '_blank', 'width=800,height=600');

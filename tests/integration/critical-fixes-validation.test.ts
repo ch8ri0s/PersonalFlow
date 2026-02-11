@@ -30,9 +30,7 @@ describe('Critical Fixes Validation', () => {
     vi.clearAllMocks();
   });
 
-  // SKIPPED: electron.dialog is not mocked in the current test setup
-  // The test validates mock completeness but the mock doesn't include dialog
-  it.skip('should have complete Electron mocking including dialog.showErrorBox', () => {
+  it('should have complete Electron mocking including dialog.showErrorBox', () => {
     // Import electron and verify dialog.showErrorBox exists
     const electron = require('electron');
 

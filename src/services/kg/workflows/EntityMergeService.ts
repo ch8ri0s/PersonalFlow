@@ -3,15 +3,15 @@
  * Handles entity merging operations with different strategies and relation management
  */
 
+import { randomUUID } from 'node:crypto';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { ServiceResult, DatabaseService } from '../../../types/services';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity } from '../EntityService.types';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
-import { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
+import { MergeHistoryRepository, type MergeHistory } from '../../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
@@ -22,13 +22,33 @@ import type {
   MergeWithFieldSelectionsResponse,
 } from '../../../types/merge';
 
+/** Minimal interface for EntityService dependency (avoids circular imports) */
+export interface EntityServiceLike {
+  getEntity(id: string): Promise<ServiceResult<Entity | null>>;
+  updateEntity(
+    idOrOptions: string | { id: string; data: Record<string, unknown>; userId?: string },
+    updates?: Record<string, any>
+  ): Promise<ServiceResult<Entity>>;
+  deleteEntity(id: string, userId?: string): Promise<ServiceResult<any>>;
+}
+
+/** Minimal interface for RelationshipService dependency */
+export interface RelationshipServiceLike {
+  getEntityRelations(entityId: string, options?: any): Promise<ServiceResult<any[]>>;
+}
+
+/** Minimal interface for SearchService dependency */
+export interface SearchServiceLike {
+  findDuplicates(options: { entity_type: any; properties: Record<string, any>; similarity_threshold?: number; max_results?: number }): Promise<ServiceResult<any[]>>;
+}
+
 // Entity merge types
 export interface EntityMergeOptions {
   primary_entity_id: string;
   duplicate_entity_ids: string[];
   merge_strategy: 'properties' | 'confidence' | 'manual';
   merge_relations?: boolean;
-  custom_properties?: Record<string, any>;
+  custom_properties?: Record<string, unknown>;
   user_id?: string;
 }
 
@@ -41,22 +61,20 @@ export interface EntityMergeResult {
   merge_history_id?: string; // Added for audit trail
 }
 
-/**
- * Dependencies for EntityMergeService
- */
+/** Dependencies for EntityMergeService */
 export interface EntityMergeServiceDependencies {
-  entityService: any;
-  relationshipService: any;
-  searchService: any;
+  entityService: EntityServiceLike;
+  relationshipService: RelationshipServiceLike;
+  searchService: SearchServiceLike;
   transactionManager: TransactionManager;
   mergeHistoryRepo: MergeHistoryRepository;
   snapshotRepo: ContactSnapshotRepository;
 }
 
 export class EntityMergeService extends BaseService {
-  private entityService: any;
-  private relationshipService: any;
-  private searchService: any;
+  private entityService: EntityServiceLike;
+  private relationshipService: RelationshipServiceLike;
+  private searchService: SearchServiceLike;
   private transactionManager: TransactionManager;
   private mergeHistoryRepo: MergeHistoryRepository;
   private snapshotRepo: ContactSnapshotRepository;
@@ -87,7 +105,7 @@ export class EntityMergeService extends BaseService {
       this.relationshipService,
       this.snapshotRepo
     );
-    this.historyService = new MergeHistoryService(this.mergeHistoryRepo);
+    this.historyService = new MergeHistoryService(this.mergeHistoryRepo, this.snapshotRepo, this.entityService);
     this.operationsService = new MergeOperationsService(
       this.relationshipService
     );
@@ -169,7 +187,7 @@ export class EntityMergeService extends BaseService {
             );
 
           // Create merge history ID for linking snapshots
-          const mergeHistoryId = `merge_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+          const mergeHistoryId = randomUUID();
 
           // Create pre-merge snapshots
           await this.snapshotService.createMergeSnapshots(
@@ -292,7 +310,7 @@ export class EntityMergeService extends BaseService {
         // Use search service to find potential duplicates
         const duplicatesResult = await this.searchService.findDuplicates({
           entity_type: entity.type,
-          properties: entity.properties,
+          properties: entity.properties ?? {},
           similarity_threshold: threshold,
           max_results: 10,
         });
@@ -321,7 +339,7 @@ export class EntityMergeService extends BaseService {
 
         // Extract entities from search results and filter out the original entity
         return (duplicatesResult.data || [])
-          .map((result: any) => result.entity)
+          .map((result: { entity: Entity }) => result.entity)
           .filter((e: Entity) => e.id !== entityId);
       },
       {
@@ -336,7 +354,7 @@ export class EntityMergeService extends BaseService {
    */
   async previewMerge(options: EntityMergeOptions): Promise<
     ServiceResult<{
-      merged_properties: Record<string, any>;
+      merged_properties: Record<string, unknown>;
       relation_count: number;
     }>
   > {
@@ -487,6 +505,42 @@ export class EntityMergeService extends BaseService {
     );
   }
 
+  /**
+   * Check if a merge can be undone
+   */
+  async canUndoMerge(
+    mergeHistoryId: string
+  ): Promise<ServiceResult<{ can_undo: boolean; reason?: string; expires_at?: string; has_modifications?: boolean }>> {
+    return safeExecute(
+      async () => this.historyService.canUndoMerge(mergeHistoryId),
+      { service: this.serviceName, operation: 'canUndoMerge' }
+    );
+  }
+
+  /**
+   * Get merge history with optional filtering and pagination
+   */
+  async getMergeHistory(options?: {
+    entityId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<ServiceResult<{ history: MergeHistory[]; total_count: number; has_more: boolean }>> {
+    return safeExecute(
+      async () => this.historyService.getMergeHistory(options),
+      { service: this.serviceName, operation: 'getMergeHistory' }
+    );
+  }
+
+  /**
+   * Get recent merge operations (not undone)
+   */
+  async getRecentMerges(limit: number = 10): Promise<ServiceResult<MergeHistory[]>> {
+    return safeExecute(
+      async () => this.historyService.getRecentMerges(limit),
+      { service: this.serviceName, operation: 'getRecentMerges' }
+    );
+  }
+
   /** Merge contacts with explicit field selections (N-way merge) */
   async mergeWithFieldSelections(
     request: MergeWithFieldSelectionsRequest
@@ -500,7 +554,7 @@ export class EntityMergeService extends BaseService {
           const { representative, duplicates } =
             await this.fetchMergeEntities(representative_entity_id, duplicate_entity_ids, request.duplicate_group_id);
 
-          const mergeHistoryId = `merge_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+          const mergeHistoryId = randomUUID();
           await this.snapshotService.createMergeSnapshots(representative, duplicates, mergeHistoryId);
 
           // Apply field selections to representative
@@ -545,7 +599,7 @@ export class EntityMergeService extends BaseService {
   }
 
   private buildFieldUpdateData(selections: MergeWithFieldSelectionsRequest['field_selections']) {
-    const data: Record<string, any> = {};
+    const data: Record<string, unknown> = {};
     if (selections.first_name) data.first_name = selections.first_name;
     if (selections.last_name) data.last_name = selections.last_name;
     if (selections.company_id !== undefined) data.company_id = selections.company_id;

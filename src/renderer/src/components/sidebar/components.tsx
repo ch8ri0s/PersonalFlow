@@ -10,6 +10,10 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 } from '../../ui';
 
 /** Helper to generate test IDs with prefix */
@@ -20,6 +24,7 @@ export interface NavItem {
   path: string;
   label: string;
   icon: React.ReactNode;
+  badge?: number;
 }
 
 interface SidebarLogoProps {
@@ -123,9 +128,10 @@ interface CollapsedNavItemProps {
   currentPath?: string;
   testIdPrefix?: string;
   fallbackPrefix: string;
+  tNavigation: (key: string, options?: { count: number }) => string;
 }
 
-export const CollapsedNavItem: React.FC<CollapsedNavItemProps> = ({ item, currentPath, testIdPrefix, fallbackPrefix }) => (
+export const CollapsedNavItem: React.FC<CollapsedNavItemProps> = ({ item, currentPath, testIdPrefix, fallbackPrefix, tNavigation }) => (
   <div
     key={item.path}
     data-testid={tid(testIdPrefix, `nav-item-${item.path.slice(1)}`, fallbackPrefix)}
@@ -134,13 +140,31 @@ export const CollapsedNavItem: React.FC<CollapsedNavItemProps> = ({ item, curren
     <Link
       to={item.path}
       data-testid={tid(testIdPrefix, `nav-link-${item.path.slice(1)}`, fallbackPrefix)}
-      className={`h-10 w-10 rounded-md flex items-center justify-center transition-colors ${
+      className={`h-10 w-10 rounded-md flex items-center justify-center transition-colors relative ${
         currentPath?.startsWith(item.path)
           ? 'bg-blue-accent text-blue-primary'
           : 'text-sidebar-foreground hover:bg-sidebar-accent'
       }`}
     >
       {item.icon}
+      {item.badge != null && item.badge > 0 && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                data-testid={tid(testIdPrefix, `nav-badge-${item.path.slice(1)}`, fallbackPrefix)}
+                className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[10px] font-medium bg-destructive text-destructive-foreground"
+                aria-label={tNavigation('badge.pending', { count: item.badge })}
+              >
+                {item.badge > 99 ? '99+' : item.badge}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{tNavigation('badge.pendingDuplicates', { count: item.badge })}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
     </Link>
   </div>
 );
@@ -150,9 +174,10 @@ interface ExpandedNavItemProps {
   currentPath?: string;
   testIdPrefix?: string;
   fallbackPrefix: string;
+  tNavigation: (key: string, options?: { count: number }) => string;
 }
 
-export const ExpandedNavItem: React.FC<ExpandedNavItemProps> = ({ item, currentPath, testIdPrefix, fallbackPrefix }) => (
+export const ExpandedNavItem: React.FC<ExpandedNavItemProps> = ({ item, currentPath, testIdPrefix, fallbackPrefix, tNavigation }) => (
   <Link
     key={item.path}
     to={item.path}
@@ -164,7 +189,25 @@ export const ExpandedNavItem: React.FC<ExpandedNavItemProps> = ({ item, currentP
     }`}
   >
     <span>{item.icon}</span>
-    <span className="text-sm font-medium">{item.label}</span>
+    <span className="text-sm font-medium flex-1">{item.label}</span>
+    {item.badge != null && item.badge > 0 && (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              data-testid={tid(testIdPrefix, `nav-badge-${item.path.slice(1)}`, fallbackPrefix)}
+              className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-xs font-medium bg-destructive text-destructive-foreground"
+              aria-label={tNavigation('badge.pending', { count: item.badge })}
+            >
+              {item.badge > 99 ? '99+' : item.badge}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>{tNavigation('badge.pendingDuplicates', { count: item.badge })}</p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    )}
   </Link>
 );
 

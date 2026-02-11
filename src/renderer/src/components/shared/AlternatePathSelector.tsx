@@ -94,7 +94,7 @@ export const AlternatePathSelector = ({
         <DropdownMenuContent align="start">
           {pathLengths.map((length, index) => (
             <DropdownMenuItem
-              key={`path-${index}-${length}`}
+              key={`path-${index}`}
               onClick={() => onSelectPath(index)}
               className={cn(
                 'flex items-center justify-between gap-4',

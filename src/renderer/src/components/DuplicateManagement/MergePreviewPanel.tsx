@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { FieldSelections } from '../../../../contracts/dedup/merge-operations.contract';
 import type { Entity } from '../../../../types/kg/entity.types';
 import { FaCheck, FaTimes, FaExclamationTriangle, FaInfoCircle } from 'react-icons/fa';
@@ -32,6 +33,7 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const { t } = useTranslation();
   // Build the merged entity preview
   const mergedFields = useMemo<MergedFieldPreview[]>(() => {
     const primaryData = primaryEntity.properties || {};
@@ -110,10 +112,10 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
         {/* Header */}
         <div className="p-6 border-b">
           <h2 className="text-xl font-semibold" data-testid="merge-preview-title">
-            Merge Preview
+            {t('duplicates.preview.title')}
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Review the merged contact before confirming
+            {t('duplicates.preview.description')}
           </p>
         </div>
 
@@ -128,10 +130,10 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
               <div className="flex items-start gap-3">
                 <FaTimes className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-red-800">Cannot Merge</h3>
+                  <h3 className="font-medium text-red-800">{t('duplicates.preview.cannotMerge')}</h3>
                   <ul className="mt-2 text-sm text-red-700 list-disc list-inside space-y-1">
-                    {validationErrors.map((error, index) => (
-                      <li key={index}>{error}</li>
+                    {validationErrors.map((error) => (
+                      <li key={error}>{error}</li>
                     ))}
                   </ul>
                 </div>
@@ -148,10 +150,10 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
               <div className="flex items-start gap-3">
                 <FaExclamationTriangle className="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-medium text-yellow-800">Warnings</h3>
+                  <h3 className="font-medium text-yellow-800">{t('duplicates.preview.warnings')}</h3>
                   <ul className="mt-2 text-sm text-yellow-700 list-disc list-inside space-y-1">
-                    {validationWarnings.map((warning, index) => (
-                      <li key={index}>{warning}</li>
+                    {validationWarnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
                     ))}
                   </ul>
                 </div>
@@ -168,18 +170,18 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
               <FaInfoCircle className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
               <div className="text-sm">
                 <p>
-                  <strong>Merged contact will include:</strong>
+                  <strong>{t('duplicates.preview.mergedContactIncludes')}</strong>
                 </p>
                 <ul className="mt-1 text-muted-foreground">
                   <li>
-                    {fieldSourceCounts.primary} field{fieldSourceCounts.primary !== 1 ? 's' : ''} from Entity A (Primary)
+                    {t('duplicates.preview.fieldsFromPrimary', { count: fieldSourceCounts.primary })}
                   </li>
                   <li>
-                    {fieldSourceCounts.duplicate} field{fieldSourceCounts.duplicate !== 1 ? 's' : ''} from Entity B
+                    {t('duplicates.preview.fieldsFromSecondary', { count: fieldSourceCounts.duplicate })}
                   </li>
                 </ul>
                 <p className="mt-2 text-muted-foreground">
-                  Entity B will be deleted after merge. A snapshot will be created for undo.
+                  {t('duplicates.preview.snapshotNote')}
                 </p>
               </div>
             </div>
@@ -187,7 +189,7 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
 
           {/* Merged Fields Preview */}
           <div data-testid="merge-preview-fields">
-            <h3 className="font-medium mb-3">Merged Contact Preview</h3>
+            <h3 className="font-medium mb-3">{t('duplicates.preview.mergedPreview')}</h3>
             <div className="rounded-lg border divide-y">
               {mergedFields.map((field) => (
                 <div
@@ -199,7 +201,7 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
                     <span className="text-sm font-medium">{field.label}</span>
                     <div className="text-sm mt-0.5">
                       {field.value === null || field.value === undefined || field.value === '' ? (
-                        <span className="italic text-muted-foreground">(empty)</span>
+                        <span className="italic text-muted-foreground">{t('duplicates.preview.empty')}</span>
                       ) : typeof field.value === 'object' ? (
                         <span className="font-mono text-xs">{JSON.stringify(field.value)}</span>
                       ) : (
@@ -233,7 +235,7 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
             disabled={isLoading}
           >
             <FaTimes className="h-4 w-4" />
-            Cancel
+            {t('duplicates.preview.cancel')}
           </button>
           <button
             onClick={onConfirm}
@@ -244,12 +246,12 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
             {isLoading ? (
               <>
                 <span className="animate-spin h-4 w-4 border-2 border-current border-t-transparent rounded-full" />
-                Merging...
+                {t('duplicates.actions.merging')}
               </>
             ) : (
               <>
                 <FaCheck className="h-4 w-4" />
-                Confirm Merge
+                {t('duplicates.preview.confirmMerge')}
               </>
             )}
           </button>

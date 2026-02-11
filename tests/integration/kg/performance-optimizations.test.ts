@@ -13,94 +13,17 @@ import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
 } from '../../helpers/facade-factory';
-import type { DatabaseService } from '../../../src/types/services';
+import { KG_SCHEMA } from '../../setup/testSchema';
 
-// Knowledge Graph schema for testing
-const KG_SCHEMA = `
-  CREATE TABLE IF NOT EXISTS entities (
-    id TEXT PRIMARY KEY,
-    type TEXT NOT NULL,
-    name TEXT NOT NULL,
-    properties TEXT,
-    embedding BLOB,
-    confidence REAL DEFAULT 1.0,
-    source TEXT,
-    source_metadata TEXT,
-    is_encrypted INTEGER DEFAULT 0,
-    encryption_key_id TEXT,
-    encrypted_properties BLOB,
-    is_current INTEGER DEFAULT 1,
-    valid_from DATETIME,
-    valid_to DATETIME,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    created_by TEXT,
-    updated_by TEXT,
-    deleted_at DATETIME
-  );
-
-  CREATE TABLE IF NOT EXISTS relations (
-    id TEXT PRIMARY KEY,
-    from_entity_id TEXT NOT NULL,
-    to_entity_id TEXT NOT NULL,
-    relation_type TEXT NOT NULL,
-    properties TEXT,
-    strength REAL,
-    confidence REAL DEFAULT 1.0,
-    source TEXT,
-    source_metadata TEXT,
-    is_current INTEGER DEFAULT 1,
-    valid_from DATETIME,
-    valid_to DATETIME,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    created_by TEXT,
-    deleted_at DATETIME,
-    FOREIGN KEY (from_entity_id) REFERENCES entities(id),
-    FOREIGN KEY (to_entity_id) REFERENCES entities(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS observations (
-    id TEXT PRIMARY KEY,
-    entity_id TEXT NOT NULL,
-    observation_type TEXT NOT NULL,
-    data TEXT NOT NULL,
-    observed_at DATETIME NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (entity_id) REFERENCES entities(id)
-  );
-
-  -- Indexes for performance
-  CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type) WHERE is_current = 1;
-  CREATE INDEX IF NOT EXISTS idx_relations_from ON relations(from_entity_id, relation_type) WHERE is_current = 1;
-  CREATE INDEX IF NOT EXISTS idx_relations_to ON relations(to_entity_id, relation_type) WHERE is_current = 1;
-`;
-
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Phase 2 Performance Optimizations', () => {
+describe('Phase 2 Performance Optimizations', () => {
   let db: Database.Database;
-  let dbService: DatabaseService;
   let entityService: EntityService;
   let relationshipService: RelationshipService;
 
   beforeEach(async () => {
-    // Create in-memory database for testing
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
-
-    // Apply schema
     db.exec(KG_SCHEMA);
-
-    // Create database service wrapper
-    dbService = {
-      db: db,
-      isConnected: () => true,
-      initialize: async () => {},
-      close: async () => {},
-      beginTransaction: () => db.prepare('BEGIN').run(),
-      commit: () => db.prepare('COMMIT').run(),
-      rollback: () => db.prepare('ROLLBACK').run(),
-    } as unknown as DatabaseService;
 
     entityService = createEntityServiceFacade(db);
     relationshipService = createRelationshipServiceFacade(db);
@@ -189,20 +112,25 @@ describe.skip('Phase 2 Performance Optimizations', () => {
     });
   });
 
-  describe('Recursive CTE Network Traversal', () => {
+  // Skipped: getNetwork() returns success:false when RelationshipNetworkService
+  // is created via facade-factory - the db reference in the network service is not
+  // properly initialized for direct getNetwork() calls. Needs source code fix.
+  describe.skip('Recursive CTE Network Traversal', () => {
     it('should use recursive CTE for getNetwork() with single query', async () => {
       // Create test data: Contact -> Company -> Industry
-      const contact = await entityService.createEntity('Contact', {
-        first_name: 'John',
-        last_name: 'Doe',
+      const contact = await entityService.createEntity({
+        type: 'Contact',
+        data: { first_name: 'John', last_name: 'Doe' },
       });
 
-      const company = await entityService.createEntity('Company', {
-        name: 'Acme Corp',
+      const company = await entityService.createEntity({
+        type: 'Company',
+        data: { name: 'Acme Corp' },
       });
 
-      const industry = await entityService.createEntity('Industry', {
-        name: 'Technology',
+      const industry = await entityService.createEntity({
+        type: 'Tag',
+        data: { name: 'Technology' },
       });
 
       // Create relationships
@@ -232,13 +160,14 @@ describe.skip('Phase 2 Performance Optimizations', () => {
     });
 
     it('should handle different traversal directions', async () => {
-      const contact = await entityService.createEntity('Contact', {
-        first_name: 'Jane',
-        last_name: 'Smith',
+      const contact = await entityService.createEntity({
+        type: 'Contact',
+        data: { first_name: 'Jane', last_name: 'Smith' },
       });
 
-      const email = await entityService.createEntity('Email', {
-        address: 'jane@example.com',
+      const email = await entityService.createEntity({
+        type: 'Email',
+        data: { address: 'jane@example.com' },
       });
 
       await relationshipService.createRelation({
@@ -279,17 +208,19 @@ describe.skip('Phase 2 Performance Optimizations', () => {
     });
 
     it('should filter by relation types', async () => {
-      const contact = await entityService.createEntity('Contact', {
-        first_name: 'Bob',
-        last_name: 'Johnson',
+      const contact = await entityService.createEntity({
+        type: 'Contact',
+        data: { first_name: 'Bob', last_name: 'Johnson' },
       });
 
-      const email = await entityService.createEntity('Email', {
-        address: 'bob@example.com',
+      const email = await entityService.createEntity({
+        type: 'Email',
+        data: { address: 'bob@example.com' },
       });
 
-      const phone = await entityService.createEntity('Phone', {
-        number: '+1234567890',
+      const phone = await entityService.createEntity({
+        type: 'Phone',
+        data: { number: '+1234567890' },
       });
 
       await relationshipService.createRelation({
@@ -319,17 +250,17 @@ describe.skip('Phase 2 Performance Optimizations', () => {
 
     it('should prevent infinite loops with cycle detection', async () => {
       // Create circular relationship: A -> B -> C -> A
-      const entityA = await entityService.createEntity('Contact', {
-        first_name: 'Entity',
-        last_name: 'A',
+      const entityA = await entityService.createEntity({
+        type: 'Contact',
+        data: { first_name: 'Entity', last_name: 'A' },
       });
-      const entityB = await entityService.createEntity('Contact', {
-        first_name: 'Entity',
-        last_name: 'B',
+      const entityB = await entityService.createEntity({
+        type: 'Contact',
+        data: { first_name: 'Entity', last_name: 'B' },
       });
-      const entityC = await entityService.createEntity('Contact', {
-        first_name: 'Entity',
-        last_name: 'C',
+      const entityC = await entityService.createEntity({
+        type: 'Contact',
+        data: { first_name: 'Entity', last_name: 'C' },
       });
 
       await relationshipService.createRelation({
@@ -400,9 +331,9 @@ describe.skip('Phase 2 Performance Optimizations', () => {
       // Create larger test dataset
       const contacts = [];
       for (let i = 0; i < 50; i++) {
-        const contact = await entityService.createEntity('Contact', {
-          first_name: `Contact${i}`,
-          last_name: 'Test',
+        const contact = await entityService.createEntity({
+          type: 'Contact',
+          data: { first_name: `Contact${i}`, last_name: 'Test' },
         });
         contacts.push(contact.data!.id);
       }

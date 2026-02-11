@@ -104,7 +104,7 @@ onClick={addEmail}>
     </div>
 
     {formData.emails?.map((email: any, index: number) => (
-      <div key={index} className="flex gap-2 mb-2">
+      <div key={email.key || `email-${index}`} className="flex gap-2 mb-2">
         <Input
           value={email.value}
           onChange={(e) => updateEmail(index, 'value', e.target.value)}
@@ -130,7 +130,7 @@ onClick={addEmail}>
         {formData.emails.map(
           (_: any, index: number) =>
             validationErrors[`email-${index}`] && (
-              <p key={index} className="text-red-500 text-xs">
+              <p key={`email-error-${index}`} className="text-red-500 text-xs">
                 Email {index + 1}: {validationErrors[`email-${index}`]}
               </p>
             )
@@ -182,7 +182,7 @@ onClick={addPhone}>
         </div>
 
         {formData.phones?.map((phone: any, index: number) => (
-          <div key={index} className="flex gap-2 mb-2">
+          <div key={phone.key || `phone-${index}`} className="flex gap-2 mb-2">
             <Input
               value={phone.value}
               onChange={(e) => updatePhone(index, 'value', e.target.value)}

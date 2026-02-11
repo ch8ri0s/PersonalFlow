@@ -1,15 +1,111 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useDuplicateDetection } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection';
-import {
-  createDuplicateApiResponse,
-  createDuplicateGroup,
-  createMultipleDuplicateGroups,
-  createFailedDuplicateResponse,
-  createMergeResponse,
-  createFailedMergeResponse,
-  DuplicateScenarios,
-} from '../../../factories';
+
+// --- Inline factory helpers (replaces deleted ../../../factories) ---
+
+function createDuplicateGroup(overrides: {
+  confidence_score?: number;
+  duplicateOverrides?: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    field_scores?: Record<string, number>;
+  };
+} = {}) {
+  const { confidence_score = 0.95, duplicateOverrides = {} } = overrides;
+  const {
+    firstName = 'Jon',
+    lastName = 'Doe',
+    email = 'john@example.com',
+    field_scores,
+  } = duplicateOverrides;
+
+  return {
+    confidence_score,
+    members: [
+      {
+        entity_id: '1',
+        is_representative: true,
+        entity: {
+          id: '1',
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+            company: 'ACME Corp',
+          },
+        },
+        field_scores: field_scores || {},
+      },
+      {
+        entity_id: 'dup-1',
+        is_representative: false,
+        entity: {
+          id: 'dup-1',
+          properties: {
+            first_name: firstName,
+            last_name: lastName,
+            email,
+            company: 'ACME Corp',
+          },
+        },
+        field_scores: field_scores || {},
+      },
+    ],
+  };
+}
+
+function createDuplicateApiResponse(overrides: { groups?: any[] } = {}) {
+  const groups = overrides.groups || [createDuplicateGroup()];
+  return {
+    success: true,
+    data: {
+      duplicate_groups: groups,
+    },
+  };
+}
+
+function createMultipleDuplicateGroups(confidences: number[]) {
+  return confidences.map((conf, i) =>
+    createDuplicateGroup({
+      confidence_score: conf,
+      duplicateOverrides: {
+        firstName: `Name${i + 1}`,
+        lastName: `Last${i + 1}`,
+        email: `name${i + 1}@example.com`,
+      },
+    })
+  );
+}
+
+function createFailedDuplicateResponse(error: string) {
+  return {
+    success: false,
+    error,
+    data: null,
+  };
+}
+
+function createMergeResponse() {
+  return {
+    success: true,
+    data: {
+      merged_entity_id: '1',
+      deleted_entity_ids: ['dup-1'],
+    },
+  };
+}
+
+function createFailedMergeResponse() {
+  return {
+    success: false,
+    error: 'Merge failed',
+    data: null,
+  };
+}
+
+// --- End inline factories ---
 
 // Pure KG-first: Use window.kg from vitest.setup.ts
 // Analytics tracking mock - properly mock on window.kg

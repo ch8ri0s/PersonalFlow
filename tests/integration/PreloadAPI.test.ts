@@ -1,6 +1,6 @@
 /**
  * Preload API Integration Tests
- * Tests the simplified window.api interface and IPC communication
+ * Tests the Knowledge Graph window.kg interface and IPC communication
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -9,6 +9,7 @@ const mockIpcRenderer = {
   invoke: vi.fn(),
   on: vi.fn(),
   removeListener: vi.fn(),
+  removeAllListeners: vi.fn(),
 };
 
 // Mock contextBridge
@@ -22,195 +23,353 @@ vi.mock('electron', () => ({
   ipcRenderer: mockIpcRenderer,
 }));
 
-// TODO: Test infrastructure needs updating - service constructors changed to facade pattern
-describe.skip('Preload API Integration Tests', () => {
-  beforeEach(() => {
+describe('Preload API Integration Tests', () => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     // Import preload script to register API
-    require('../../src/main/preload.ts');
+    await import('../../src/main/preload.ts');
   });
 
   afterEach(() => {
     vi.resetModules();
   });
 
+  /** Helper to get the 'kg' API object from contextBridge mock */
+  function getKgApi(): any {
+    const kgCall = mockContextBridge.exposeInMainWorld.mock.calls.find(
+      (call: any[]) => call[0] === 'kg'
+    );
+    expect(kgCall).toBeDefined();
+    return kgCall![1];
+  }
+
   describe('API Registration', () => {
-    it('should expose API in main world', () => {
+    it('should expose KG API in main world', () => {
       expect(mockContextBridge.exposeInMainWorld).toHaveBeenCalledWith(
-        'api',
+        'kg',
         expect.objectContaining({
-          query: expect.any(Function),
-          getContacts: expect.any(Function),
-          getContactById: expect.any(Function),
-          createContact: expect.any(Function),
-          updateContact: expect.any(Function),
-          deleteContact: expect.any(Function),
-          getSettings: expect.any(Function),
-          updateSettings: expect.any(Function),
-          generateText: expect.any(Function),
-          getAppInfo: expect.any(Function),
-          openExternal: expect.any(Function),
+          entity: expect.any(Object),
+          relation: expect.any(Object),
+          search: expect.any(Object),
+          workflow: expect.any(Object),
+          intelligence: expect.any(Object),
+          settings: expect.any(Object),
+          user: expect.any(Object),
           on: expect.any(Function),
+          off: expect.any(Function),
         })
       );
     });
 
-    it('should provide all required methods', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+    it('should expose electron platform info', () => {
+      expect(mockContextBridge.exposeInMainWorld).toHaveBeenCalledWith(
+        'electron',
+        expect.objectContaining({
+          platform: expect.any(String),
+        })
+      );
+    });
 
-      // Core methods
-      expect(api.query).toBeDefined();
-      expect(api.getContacts).toBeDefined();
-      expect(api.getContactById).toBeDefined();
-      expect(api.createContact).toBeDefined();
-      expect(api.updateContact).toBeDefined();
-      expect(api.deleteContact).toBeDefined();
+    it('should provide all required sub-APIs', () => {
+      const kg = getKgApi();
 
-      // Settings methods
-      expect(api.getSettings).toBeDefined();
-      expect(api.updateSettings).toBeDefined();
+      // Core sub-APIs
+      expect(kg.entity).toBeDefined();
+      expect(kg.relation).toBeDefined();
+      expect(kg.search).toBeDefined();
+      expect(kg.workflow).toBeDefined();
+      expect(kg.intelligence).toBeDefined();
+      expect(kg.settings).toBeDefined();
+      expect(kg.user).toBeDefined();
 
-      // AI methods
-      expect(api.generateText).toBeDefined();
+      // Feature sub-APIs
+      expect(kg.duplicate).toBeDefined();
+      expect(kg.merge).toBeDefined();
+      expect(kg.contact).toBeDefined();
+      expect(kg.navigation).toBeDefined();
+      expect(kg.bookmark).toBeDefined();
+      expect(kg.version).toBeDefined();
 
-      // System methods
-      expect(api.getAppInfo).toBeDefined();
-      expect(api.openExternal).toBeDefined();
+      // System and invoke
+      expect(kg.isServicesReady).toBeDefined();
+      expect(kg.invoke).toBeDefined();
+      expect(kg.query).toBeDefined();
 
       // Event handling
-      expect(api.on).toBeDefined();
+      expect(kg.on).toBeDefined();
+      expect(kg.off).toBeDefined();
+      expect(kg.removeAllListeners).toBeDefined();
     });
   });
 
-  describe('Universal Query Method', () => {
-    it('should invoke query with correct parameters', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+  describe('Entity API', () => {
+    it('should invoke entity operations with correct IPC channels', () => {
+      const kg = getKgApi();
 
-      const params = { entity: 'contact', operation: 'getAll' };
-      api.query(params);
-
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('query', params);
-    });
-  });
-
-  describe('Contact Convenience Methods', () => {
-    it('should call query with correct contact parameters', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
-
-      // Test getContacts
-      api.getContacts();
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('query', {
-        entity: 'contact',
-        operation: 'getAll',
-      });
-
-      // Test getContactById
-      api.getContactById('123');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('query', {
-        entity: 'contact',
-        operation: 'getById',
-        id: '123',
-      });
-
-      // Test createContact
-      const contactData = { firstName: 'John', lastName: 'Doe' };
-      api.createContact(contactData);
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('query', {
-        entity: 'contact',
-        operation: 'create',
-        data: contactData,
-      });
-
-      // Test updateContact
-      const updateData = { firstName: 'Jane' };
-      api.updateContact('123', updateData);
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('query', {
-        entity: 'contact',
-        operation: 'update',
-        id: '123',
-        data: updateData,
-      });
-
-      // Test deleteContact
-      api.deleteContact('123');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('query', {
-        entity: 'contact',
-        operation: 'delete',
-        id: '123',
-      });
-    });
-  });
-
-  describe('Settings Methods', () => {
-    it('should call settings handlers', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
-
-      // Test getSettings
-      api.getSettings();
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('settings:get');
-
-      // Test updateSettings
-      const settings = { theme: 'dark' };
-      api.updateSettings(settings);
+      // entity.create
+      kg.entity.create({ type: 'Contact', data: { first_name: 'John' } });
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'settings:update',
+        'kg:entity:create',
+        { type: 'Contact', data: { first_name: 'John' } }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // entity.get
+      kg.entity.get({ id: '123' });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:entity:get',
+        { id: '123' }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // entity.update
+      kg.entity.update({ id: '123', updates: { first_name: 'Jane' } });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:entity:update',
+        { id: '123', data: { first_name: 'Jane' } }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // entity.delete
+      kg.entity.delete({ id: '123' });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:entity:delete',
+        { id: '123' }
+      );
+    });
+
+    it('should invoke entity query and search operations', () => {
+      const kg = getKgApi();
+
+      // entity.getByType
+      kg.entity.getByType({ type: 'Contact', limit: 10 });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:entity:getByType',
+        { type: 'Contact', limit: 10 }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // entity.query
+      kg.entity.query({ type: 'Contact', limit: 50 });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:entity:query',
+        { type: 'Contact', limit: 50 }
+      );
+    });
+  });
+
+  describe('Relation API', () => {
+    it('should invoke relation operations with correct IPC channels', () => {
+      const kg = getKgApi();
+
+      // relation.create
+      kg.relation.create({
+        from: 'entity-1',
+        to: 'entity-2',
+        type: 'has_email',
+        properties: { is_primary: true },
+      });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:relation:create',
+        {
+          from_entity_id: 'entity-1',
+          to_entity_id: 'entity-2',
+          relation_type: 'has_email',
+          properties: { is_primary: true },
+        }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // relation.get
+      kg.relation.get('rel-123');
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:relation:get',
+        { id: 'rel-123' }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // relation.delete
+      kg.relation.delete('rel-123');
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:relation:delete',
+        { id: 'rel-123' }
+      );
+    });
+
+    it('should invoke relation traversal operations', () => {
+      const kg = getKgApi();
+
+      // relation.traverse
+      kg.relation.traverse('entity-1', { depth: 2 });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:relation:traverse',
+        { entity_id: 'entity-1', depth: 2 }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // relation.network
+      kg.relation.network('entity-1', 3);
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:relation:network',
+        { entity_id: 'entity-1', depth: 3 }
+      );
+    });
+  });
+
+  describe('Search API', () => {
+    it('should invoke search operations with correct IPC channels', () => {
+      const kg = getKgApi();
+
+      // search.semantic
+      kg.search.semantic('John Doe', { limit: 10 });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:search:semantic',
+        { query: 'John Doe', limit: 10 }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // search.byEmail
+      kg.search.byEmail('john@example.com');
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:search:byEmail',
+        { email: 'john@example.com' }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // search.byPhone
+      kg.search.byPhone('+1234567890');
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:search:byPhone',
+        { phone: '+1234567890' }
+      );
+    });
+  });
+
+  describe('Workflow API', () => {
+    it('should invoke workflow operations', () => {
+      const kg = getKgApi();
+
+      // workflow.createContact
+      const contactData = { first_name: 'John', last_name: 'Doe' };
+      kg.workflow.createContact({ data: contactData });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:workflow:createContact',
+        contactData
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // workflow.mergeEntities
+      kg.workflow.mergeEntities({
+        primaryEntityId: 'id-1',
+        duplicateEntityIds: ['id-2', 'id-3'],
+      });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:workflow:mergeEntities',
+        { primaryId: 'id-1', secondaryIds: ['id-2', 'id-3'] }
+      );
+    });
+  });
+
+  describe('Settings API', () => {
+    it('should invoke settings operations', () => {
+      const kg = getKgApi();
+
+      // settings.get
+      kg.settings.get('theme');
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:settings:get',
+        { key: 'theme' }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // settings.set
+      kg.settings.set('theme', 'dark');
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:settings:set',
+        { key: 'theme', value: 'dark' }
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // settings.getAll
+      kg.settings.getAll();
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:settings:get-all'
+      );
+
+      mockIpcRenderer.invoke.mockClear();
+
+      // settings.update
+      const settings = { theme: 'dark' };
+      kg.settings.update(settings);
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:settings:update',
         settings
       );
     });
   });
 
-  describe('AI Methods', () => {
-    it('should call AI handlers', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+  describe('Intelligence API', () => {
+    it('should invoke AI operations', () => {
+      const kg = getKgApi();
 
-      // Test generateText with options
+      // intelligence.generateText
       const prompt = 'Test prompt';
       const options = { temperature: 0.7 };
-      api.generateText(prompt, options);
+      kg.intelligence.generateText(prompt, options);
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'ai:generate',
-        prompt,
-        options
+        'kg:intelligence:generateText',
+        { prompt, options }
       );
 
-      // Test generateText without options
-      api.generateText(prompt);
+      mockIpcRenderer.invoke.mockClear();
+
+      // intelligence.generateEmbedding
+      kg.intelligence.generateEmbedding('some text');
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'ai:generate',
-        prompt,
-        undefined
+        'kg:intelligence:generateEmbedding',
+        { text: 'some text' }
       );
     });
   });
 
-  describe('System Methods', () => {
-    it('should call system handlers', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+  describe('Invoke Security', () => {
+    it('should allow whitelisted channels', () => {
+      const kg = getKgApi();
 
-      // Test getAppInfo
-      api.getAppInfo();
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('system:info');
-
-      // Test openExternal
-      const url = 'https://example.com';
-      api.openExternal(url);
+      kg.invoke('kg:entity:create', { type: 'Contact' });
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'system:openExternal',
-        url
+        'kg:entity:create',
+        { type: 'Contact' }
       );
+    });
+
+    it('should block non-whitelisted channels', async () => {
+      const kg = getKgApi();
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(kg.invoke('malicious:channel')).rejects.toThrow(
+        /not allowed/
+      );
+
+      consoleSpy.mockRestore();
     });
   });
 
   describe('Event Handling', () => {
     it('should register valid event listeners', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+      const kg = getKgApi();
 
       const callback = vi.fn();
       const validEvents = [
@@ -222,7 +381,8 @@ describe.skip('Preload API Integration Tests', () => {
       ];
 
       validEvents.forEach((event) => {
-        const unsubscribe = api.on(event, callback);
+        mockIpcRenderer.on.mockClear();
+        const unsubscribe = kg.on(event, callback);
 
         expect(mockIpcRenderer.on).toHaveBeenCalledWith(
           event,
@@ -233,13 +393,12 @@ describe.skip('Preload API Integration Tests', () => {
     });
 
     it('should reject invalid event channels', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+      const kg = getKgApi();
 
       const callback = vi.fn();
       const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      const unsubscribe = api.on('invalid-channel', callback);
+      const unsubscribe = kg.on('invalid-channel', callback);
 
       expect(consoleSpy).toHaveBeenCalledWith(
         '[PRELOAD-WARN] Invalid event channel: invalid-channel'
@@ -251,11 +410,10 @@ describe.skip('Preload API Integration Tests', () => {
     });
 
     it('should provide unsubscribe functionality', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+      const kg = getKgApi();
 
       const callback = vi.fn();
-      const unsubscribe = api.on('services-ready', callback);
+      const unsubscribe = kg.on('services-ready', callback);
 
       // Call unsubscribe
       unsubscribe();
@@ -267,15 +425,14 @@ describe.skip('Preload API Integration Tests', () => {
     });
 
     it('should handle event callbacks correctly', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
+      const kg = getKgApi();
 
       const callback = vi.fn();
-      api.on('services-ready', callback);
+      kg.on('services-ready', callback);
 
       // Get the registered listener function
       const listenerCall = mockIpcRenderer.on.mock.calls.find(
-        (call) => call[0] === 'services-ready'
+        (call: any[]) => call[0] === 'services-ready'
       );
       const listener = listenerCall[1];
 
@@ -288,34 +445,16 @@ describe.skip('Preload API Integration Tests', () => {
     });
   });
 
-  describe('API Type Safety', () => {
-    it('should handle undefined/null parameters gracefully', () => {
-      const apiCall = mockContextBridge.exposeInMainWorld.mock.calls[0];
-      const api = apiCall[1];
-
-      expect(() => {
-        api.query(null);
-        api.getContactById(null);
-        api.createContact(null);
-        api.updateContact(null, null);
-        api.deleteContact(null);
-        api.updateSettings(null);
-        api.generateText(null);
-        api.openExternal(null);
-      }).not.toThrow();
-    });
-  });
-
   describe('Logging Integration', () => {
-    it('should log successful preload initialization', () => {
+    it('should log successful preload initialization', async () => {
       const consoleSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
 
       // Re-import to trigger logging
       vi.resetModules();
-      require('../../src/main/preload.ts');
+      await import('../../src/main/preload.ts');
 
       expect(consoleSpy).toHaveBeenCalledWith(
-        '[PRELOAD-INFO] Simplified preload API loaded'
+        '[PRELOAD-INFO] Knowledge Graph preload API loaded'
       );
 
       consoleSpy.mockRestore();

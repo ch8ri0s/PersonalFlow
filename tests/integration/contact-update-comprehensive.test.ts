@@ -27,9 +27,9 @@ import {
 } from '../helpers/facade-factory';
 import type { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
+import { KG_SCHEMA } from '../setup/testSchema';
 
-// TODO: Test infrastructure needs updating - methods like clearEntityCache/clearStatementCache may not exist on facade
-describe.skip('Contact Update - Integration Tests', () => {
+describe('Contact Update - Integration Tests', () => {
   let sqliteDb: Database.Database;
   let entityService: EntityServiceFacade;
   let relationshipService: RelationshipServiceFacade;
@@ -41,70 +41,7 @@ describe.skip('Contact Update - Integration Tests', () => {
     sqliteDb.pragma('foreign_keys = ON');
 
     // Create Knowledge Graph schema
-    sqliteDb.exec(`
-      CREATE TABLE entities (
-        id TEXT PRIMARY KEY NOT NULL,
-        type TEXT NOT NULL,
-        name TEXT NOT NULL,
-        description TEXT,
-        properties TEXT,
-        embedding BLOB,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        confidence REAL DEFAULT 1.0,
-        source TEXT DEFAULT 'manual',
-        source_metadata JSON,
-        is_encrypted BOOLEAN DEFAULT 0,
-        encryption_key_id TEXT,
-        encrypted_properties BLOB,
-        valid_from DATETIME,
-        valid_to DATETIME,
-        is_current BOOLEAN DEFAULT 1,
-        created_by TEXT,
-        updated_by TEXT
-      );
-
-      CREATE INDEX idx_entities_type ON entities(type);
-      CREATE INDEX idx_entities_name ON entities(name);
-      CREATE INDEX idx_entities_is_current ON entities(is_current);
-
-      CREATE TABLE relations (
-        id TEXT PRIMARY KEY NOT NULL,
-        from_entity_id TEXT NOT NULL,
-        to_entity_id TEXT NOT NULL,
-        relation_type TEXT NOT NULL,
-        properties TEXT,
-        confidence REAL DEFAULT 1.0,
-        source TEXT DEFAULT 'manual',
-        source_metadata JSON,
-        valid_from DATETIME,
-        valid_to DATETIME,
-        is_current BOOLEAN DEFAULT 1,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        created_by TEXT,
-        FOREIGN KEY (from_entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        FOREIGN KEY (to_entity_id) REFERENCES entities(id) ON DELETE CASCADE
-      );
-
-      CREATE INDEX idx_relations_from ON relations(from_entity_id);
-      CREATE INDEX idx_relations_to ON relations(to_entity_id);
-      CREATE INDEX idx_relations_type ON relations(relation_type);
-      CREATE INDEX idx_relations_is_current ON relations(is_current);
-
-      CREATE TABLE observations (
-        id TEXT PRIMARY KEY NOT NULL,
-        entity_id TEXT NOT NULL,
-        observation_type TEXT NOT NULL,
-        properties TEXT,
-        confidence REAL DEFAULT 1.0,
-        source TEXT,
-        source_metadata JSON,
-        observed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
-      );
-    `);
+    sqliteDb.exec(KG_SCHEMA);
 
     // Initialize services using facade factory
     entityService = createEntityServiceFacade(sqliteDb);
@@ -134,8 +71,7 @@ describe.skip('Contact Update - Integration Tests', () => {
     sqliteDb.pragma('foreign_keys = ON');
 
     // Clear in-memory caches (crucial for test isolation)
-    entityService.clearEntityCache();
-    entityService.clearStatementCache();
+    entityService.clearCache();
     relationshipService.clearStatementCache();
   });
 
@@ -648,7 +584,7 @@ describe.skip('Contact Update - Integration Tests', () => {
         .prepare('SELECT * FROM relations WHERE id = ? AND is_current = 1')
         .get(relation.data!.id);
 
-      expect(relations).toBeNull(); // Should be soft deleted
+      expect(relations).toBeFalsy(); // Should be soft deleted (undefined when no row found)
     });
   });
 

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   DuplicateListView,
@@ -15,6 +15,7 @@ import type {
 } from '../../../contracts/dedup/merge-operations.contract';
 import { useDuplicateDetection, useMergeOperations, useTranslation } from '../hooks';
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
+import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
 import { Users, History } from 'lucide-react';
 
@@ -60,11 +61,29 @@ const Duplicates: React.FC = () => {
   // Merge history state
   const [selectedMerge, setSelectedMerge] = useState<MergeHistoryType | null>(null);
   const [showUndoDialog, setShowUndoDialog] = useState(false);
+  const [modifiedFields, setModifiedFields] = useState<string[] | undefined>();
+  const [hasModifications, setHasModifications] = useState(false);
 
   const { dismiss, markReviewed } = useDuplicateDetection();
   const { executeMerge, undoMerge, validationResult, isLoading: isMerging } = useMergeOperations();
+  const { canUndoMerge } = useMergeUndo();
   const notifications = useMergeNotifications();
   const mergeError = validationResult?.errors?.[0] || null;
+
+  // Check for post-merge modifications when dialog opens
+  useEffect(() => {
+    if (showUndoDialog && selectedMerge) {
+      canUndoMerge(selectedMerge.id).then((result) => {
+        if (result) {
+          setHasModifications(result.has_modifications || false);
+          setModifiedFields(result.modified_fields);
+        }
+      });
+    } else {
+      setHasModifications(false);
+      setModifiedFields(undefined);
+    }
+  }, [showUndoDialog, selectedMerge, canUndoMerge]);
 
   const handleTabChange = useCallback((value: string) => {
     const tab = value as TabValue;
@@ -240,6 +259,8 @@ const Duplicates: React.FC = () => {
         open={showUndoDialog}
         merge={selectedMerge}
         isUndoing={isMerging}
+        hasModifications={hasModifications}
+        modifiedFields={modifiedFields}
         onConfirm={handleConfirmUndo}
         onCancel={handleCancelUndo}
       />

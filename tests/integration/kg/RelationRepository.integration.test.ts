@@ -17,8 +17,9 @@ import { RelationRepository } from '../../../src/repositories/RelationRepository
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
 import type { DatabaseService } from '../../../src/types/services';
 import type { RelationCreateData } from '../../../src/repositories/interfaces/IRelationRepository';
+import { KG_SCHEMA } from '../../setup/testSchema';
 
-describe.skip('RelationRepository Integration Tests', () => {
+describe('RelationRepository Integration Tests', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let relationRepository: RelationRepository;
@@ -27,52 +28,7 @@ describe.skip('RelationRepository Integration Tests', () => {
   beforeEach(() => {
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
-
-    // Create full Knowledge Graph schema
-    db.exec(`
-      CREATE TABLE entities (
-        id TEXT PRIMARY KEY,
-        type TEXT NOT NULL,
-        name TEXT NOT NULL,
-        properties TEXT DEFAULT '{}',
-        confidence REAL DEFAULT 1.0,
-        source TEXT DEFAULT 'manual',
-        source_metadata TEXT DEFAULT '{}',
-        is_encrypted INTEGER DEFAULT 0,
-        encryption_key_id TEXT DEFAULT '',
-        encrypted_properties BLOB,
-        embedding BLOB,
-        is_current INTEGER DEFAULT 1,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        created_by TEXT DEFAULT '',
-        updated_by TEXT DEFAULT ''
-      );
-
-      CREATE TABLE relations (
-        id TEXT PRIMARY KEY,
-        from_entity_id TEXT NOT NULL,
-        to_entity_id TEXT NOT NULL,
-        relation_type TEXT NOT NULL,
-        properties TEXT DEFAULT '{}',
-        confidence REAL DEFAULT 1.0,
-        source TEXT DEFAULT 'manual',
-        is_current INTEGER DEFAULT 1,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        created_by TEXT DEFAULT '',
-        updated_by TEXT DEFAULT '',
-        FOREIGN KEY (from_entity_id) REFERENCES entities(id),
-        FOREIGN KEY (to_entity_id) REFERENCES entities(id)
-      );
-
-      CREATE INDEX idx_entities_type ON entities(type);
-      CREATE INDEX idx_entities_is_current ON entities(is_current);
-      CREATE INDEX idx_relations_from ON relations(from_entity_id);
-      CREATE INDEX idx_relations_to ON relations(to_entity_id);
-      CREATE INDEX idx_relations_type ON relations(relation_type);
-      CREATE INDEX idx_relations_is_current ON relations(is_current);
-    `);
+    db.exec(KG_SCHEMA);
 
     dbService = {
       db,

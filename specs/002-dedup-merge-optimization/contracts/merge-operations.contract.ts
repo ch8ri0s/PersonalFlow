@@ -229,6 +229,8 @@ export const MergeCanUndoResponseSchema = z.object({
 export const GetMergeHistoryRequestSchema = z.object({
   entity_id: z.string(),
   include_undone: z.boolean().default(false),
+  limit: z.number().int().positive().optional(),
+  offset: z.number().int().nonnegative().optional(),
 });
 
 export const GetMergeHistoryResponseSchema = z.object({

@@ -13,6 +13,7 @@ vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
+import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
@@ -25,63 +26,9 @@ import type { SearchServiceFacade } from '../../src/services/kg/SearchServiceFac
 import { ValidationService } from '../../src/services/kg/ValidationService';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../src/types/services';
+import { KG_SCHEMA } from '../setup/testSchema';
 
-// Import KG schema
-const KG_SCHEMA = `
-  CREATE TABLE IF NOT EXISTS entities (
-    id TEXT PRIMARY KEY,
-    type TEXT NOT NULL,
-    name TEXT NOT NULL,
-    properties TEXT NOT NULL DEFAULT '{}',
-    embedding BLOB,
-    confidence REAL DEFAULT 1.0,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    created_by TEXT,
-    updated_by TEXT
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type);
-  CREATE INDEX IF NOT EXISTS idx_entities_name ON entities(name);
-  CREATE INDEX IF NOT EXISTS idx_entities_created_at ON entities(created_at);
-
-  CREATE TABLE IF NOT EXISTS relations (
-    id TEXT PRIMARY KEY,
-    from_entity_id TEXT NOT NULL,
-    to_entity_id TEXT NOT NULL,
-    relation_type TEXT NOT NULL,
-    properties TEXT NOT NULL DEFAULT '{}',
-    confidence REAL DEFAULT 1.0,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    created_by TEXT,
-    updated_by TEXT,
-    FOREIGN KEY (from_entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-    FOREIGN KEY (to_entity_id) REFERENCES entities(id) ON DELETE CASCADE
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_relations_from ON relations(from_entity_id);
-  CREATE INDEX IF NOT EXISTS idx_relations_to ON relations(to_entity_id);
-  CREATE INDEX IF NOT EXISTS idx_relations_type ON relations(relation_type);
-
-  CREATE TABLE IF NOT EXISTS observations (
-    id TEXT PRIMARY KEY,
-    entity_id TEXT NOT NULL,
-    observation_type TEXT NOT NULL,
-    content TEXT NOT NULL,
-    metadata TEXT NOT NULL DEFAULT '{}',
-    confidence REAL DEFAULT 1.0,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    created_by TEXT,
-    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_observations_entity ON observations(entity_id);
-  CREATE INDEX IF NOT EXISTS idx_observations_type ON observations(observation_type);
-`;
-
-// TODO: Test infrastructure needs updating - service API signatures may differ from facade pattern
-describe.skip('ContactModal Company Surgical Fix - Integration Tests', () => {
+describe('ContactModal Company Surgical Fix - Integration Tests', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let entityService: EntityServiceFacade;
@@ -113,14 +60,22 @@ describe.skip('ContactModal Company Surgical Fix - Integration Tests', () => {
     await searchService.initialize();
     // ValidationService doesn't need initialization
 
-    // Initialize ContactWorkflowService with all dependencies
+    // Initialize ContactRelationService and ContactWorkflowService
+    const contactRelationService = new ContactRelationService(
+      dbService,
+      entityService,
+      relationshipService,
+      searchService
+    );
+
     contactWorkflowService = new ContactWorkflowService(
       dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
-      transactionManager
+      transactionManager,
+      contactRelationService
     );
     await contactWorkflowService.initialize();
   });

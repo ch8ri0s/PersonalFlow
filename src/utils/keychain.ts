@@ -53,6 +53,13 @@ class KeychainService implements Keychain {
     // Store encrypted credentials in app userData directory
     const userDataPath = app.getPath('userData');
     this.storePath = path.join(userDataPath, 'credentials.enc');
+
+    // Log safeStorage availability on initialization
+    logger.info('KeychainService initialized with safeStorage', {
+      storePath: this.storePath,
+      encryptionAvailable: safeStorage.isEncryptionAvailable(),
+      backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
+    });
   }
   /**
    * Load and decrypt credential store from disk
@@ -66,8 +73,13 @@ class KeychainService implements Keychain {
     try {
       // Check if safeStorage is available
       if (!safeStorage.isEncryptionAvailable()) {
-        logger.warn('Encryption not available, credentials will be stored unencrypted');
-        // Fallback: still use the store but without encryption
+        logger.warn('safeStorage encryption not available', {
+          platform: process.platform,
+          backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
+        });
+        throw new Error(
+          'Encryption not available. This may occur before app.whenReady() is called.'
+        );
       }
 
       const fileExists = await fs

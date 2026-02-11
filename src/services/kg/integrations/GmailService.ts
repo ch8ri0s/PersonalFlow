@@ -18,9 +18,9 @@ import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandl
 export interface OAuthConfig {
   provider: 'gmail';
   client_id: string;
-  // RFC 8252: Native apps SHOULD NOT use client_secret (Section 8.5)
-  // PKCE provides sufficient security without client secrets
-  client_secret?: string; // Optional, not recommended for native apps
+  // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
+  // PKCE (S256) provides sufficient security without client secrets
+  // client_secret parameter REMOVED to enforce RFC 8252 compliance
   redirect_uri: string;
   scopes: string[];
   auth_url: string;
@@ -89,7 +89,7 @@ export class GmailService {
    */
   async startOAuthFlow(credentials?: {
     client_id?: string;
-    client_secret?: string;
+    // client_secret removed - RFC 8252 Section 8.5 compliance
     redirect_uri?: string;
   }): Promise<
     ServiceResult<{
@@ -148,11 +148,18 @@ export class GmailService {
       const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
 
       // RFC 8252 Section 8.12: Open in external browser (not embedded webview)
-      await shell.openExternal(authUrl);
-      logger.info('Gmail OAuth URL opened in system browser (RFC 8252)', {
-        authUrl: authUrl.substring(0, 100) + '...',
-        redirectUri,
-      });
+      try {
+        await shell.openExternal(authUrl);
+        logger.info('Gmail OAuth URL opened in system browser (RFC 8252)', {
+          authUrl: authUrl.substring(0, 100) + '...',
+          redirectUri,
+        });
+      } catch (browserError) {
+        logger.error('Failed to open OAuth URL in browser:', browserError as any);
+        throw new Error(
+          'Failed to open OAuth URL in browser. Please ensure you have a default browser configured.'
+        );
+      }
 
       return {
         success: true,
@@ -469,20 +476,19 @@ export class GmailService {
 
   private getOAuthConfig(credentials?: {
     client_id?: string;
-    client_secret?: string;
+    // client_secret removed - RFC 8252 Section 8.5 compliance
     redirect_uri?: string;
   }): OAuthConfig {
     // RFC 8252 Compliant Configuration for Google OAuth
     // Google requires loopback interface (http://127.0.0.1:PORT)
     // Custom URI schemes are NOT supported by Google
-    // Do NOT use client_secret for native apps (RFC 8252 Section 8.5)
+    // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
 
     return {
       provider: 'gmail',
       client_id: credentials?.client_id || process.env.GOOGLE_CLIENT_ID || '',
-      // RFC 8252 Section 8.5: Native apps SHOULD NOT use client_secret
-      // PKCE provides sufficient security without client secrets
-      client_secret: credentials?.client_secret,
+      // client_secret field REMOVED - RFC 8252 Section 8.5 compliance
+      // PKCE (S256) provides sufficient security without client secrets
       redirect_uri: credentials?.redirect_uri || '', // Will be set dynamically to http://127.0.0.1:PORT
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',

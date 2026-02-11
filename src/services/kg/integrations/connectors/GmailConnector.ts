@@ -62,10 +62,10 @@ export class GmailConnector extends BaseDataConnector {
       // Initialize service if needed
       await this.gmailService.initialize();
 
-      // Start OAuth flow - pass credentials directly without environment mutation
+      // Start OAuth flow - RFC 8252: only client_id needed (PKCE provides security)
       const result = await this.gmailService.startOAuthFlow({
         client_id: credentials.client_id,
-        client_secret: credentials.client_secret,
+        // client_secret removed - RFC 8252 Section 8.5 compliance
         redirect_uri: credentials.redirect_uri,
       });
 

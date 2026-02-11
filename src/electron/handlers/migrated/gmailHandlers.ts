@@ -89,11 +89,11 @@ export function registerGmailHandlers(
         };
       }
 
-      // Start OAuth callback server on port 8080
+      // Start OAuth callback server (dynamic port assignment)
       const mainWindow = getMainWindow();
       if (mainWindow) {
         startOAuthCallbackServer(mainWindow);
-        logger.info('OAuth callback server started on port 8080');
+        logger.info('OAuth callback server started (dynamic port via OAuthRedirectHandler)');
       } else {
         logger.warn(
           'Main window not available, OAuth callback server not started'
@@ -382,7 +382,7 @@ export function registerGmailHandlers(
     },
   });
 
-  // Gmail: Get Contact Suggestions (stub - not yet implemented)
+  // Gmail: Get Contact Suggestions
   factory.register({
     channel: 'gmail:getContactSuggestions',
     schema: schemas.gmail.getContactSuggestions,
@@ -393,16 +393,32 @@ export function registerGmailHandlers(
         offset: params.offset,
       });
 
-      // TODO: Implement actual Gmail contact suggestions feature
-      // For now, return empty array to prevent UI errors
+      if (!services.suggestionRepository) {
+        return { success: true, data: [] };
+      }
+
+      const suggestions = await services.suggestionRepository.findWithOptions({
+        status: 'pending',
+        suggestionType: 'contact',
+        limit: params.limit,
+        offset: params.offset,
+        orderBy: 'confidence',
+        orderDirection: 'DESC',
+      });
+
+      // Filter to gmail-sourced suggestions only
+      const gmailSuggestions = suggestions.filter(
+        (s) => s.sourceContext === 'gmail_scan'
+      );
+
       return {
         success: true,
-        data: [],
+        data: gmailSuggestions,
       };
     },
   });
 
-  // Gmail: Reject Suggestion (stub - not yet implemented)
+  // Gmail: Reject Suggestion
   factory.register({
     channel: 'gmail:rejectSuggestion',
     schema: schemas.gmail.rejectSuggestion,
@@ -413,11 +429,164 @@ export function registerGmailHandlers(
         reason: params.reason,
       });
 
-      // TODO: Implement actual suggestion rejection tracking
-      // For now, return success to prevent UI errors
+      if (!services.suggestionRepository) {
+        return { success: false, error: 'Suggestion service not available' };
+      }
+
+      const result = await services.suggestionRepository.dismiss(
+        params.suggestionId,
+        'user'
+      );
+
       return {
         success: true,
-        data: { rejected: true },
+        data: { rejected: !!result },
+      };
+    },
+  });
+
+  // Gmail: Start Scan (Story 5.2)
+  factory.register({
+    channel: 'gmail:scan:start',
+    schema: schemas.gmail.scanStart,
+    rateLimit: { maxRequests: 2, windowMs: 60000 }, // 2 per minute
+    handler: async (params) => {
+      const gmailScanService = services.gmailScanService;
+
+      if (!gmailScanService) {
+        return {
+          success: false,
+          error: 'Gmail scan service not available',
+        };
+      }
+
+      // Set up progress events to main window
+      const mainWindow = getMainWindow();
+      if (mainWindow) {
+        gmailScanService.onProgress((progress) => {
+          mainWindow.webContents.send('gmail:scan:progress', progress);
+        });
+      }
+
+      return await gmailScanService.startScan({
+        incremental: params.incremental,
+        max_emails: params.max_emails,
+      });
+    },
+  });
+
+  // Gmail: Get Scan Progress (Story 5.2)
+  factory.register({
+    channel: 'gmail:scan:progress',
+    schema: schemas.gmail.scanProgress,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute (polling)
+    handler: async () => {
+      const gmailScanService = services.gmailScanService;
+
+      if (!gmailScanService) {
+        return {
+          success: false,
+          error: 'Gmail scan service not available',
+        };
+      }
+
+      return gmailScanService.getProgress();
+    },
+  });
+
+  // Gmail: Cancel Scan (Story 5.2)
+  factory.register({
+    channel: 'gmail:scan:cancel',
+    schema: schemas.gmail.scanCancel,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async () => {
+      const gmailScanService = services.gmailScanService;
+
+      if (!gmailScanService) {
+        return {
+          success: false,
+          error: 'Gmail scan service not available',
+        };
+      }
+
+      return gmailScanService.cancelScan();
+    },
+  });
+
+  // Gmail: Get Scan Status (Story 5.2)
+  factory.register({
+    channel: 'gmail:scan:status',
+    schema: schemas.gmail.scanStatus,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async () => {
+      const gmailScanService = services.gmailScanService;
+
+      if (!gmailScanService) {
+        return {
+          success: true,
+          data: { status: 'idle', total_emails: 0, scanned_emails: 0, discovered_contacts: 0 },
+        };
+      }
+
+      return gmailScanService.getProgress();
+    },
+  });
+
+  // Gmail: Create Suggestions from Scan (Story 5.2)
+  factory.register({
+    channel: 'gmail:scan:createSuggestions',
+    schema: schemas.gmail.scanCreateSuggestions,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async () => {
+      const gmailScanService = services.gmailScanService;
+      const suggestionRepo = services.suggestionRepository;
+
+      if (!gmailScanService || !suggestionRepo) {
+        return {
+          success: false,
+          error: 'Required services not available',
+        };
+      }
+
+      const contactsResult = gmailScanService.getDiscoveredContacts();
+      if (!contactsResult.success || !contactsResult.data) {
+        return { success: false, error: 'No discovered contacts available' };
+      }
+
+      const contacts = contactsResult.data;
+      let created = 0;
+
+      for (const contact of contacts) {
+        try {
+          await suggestionRepo.create({
+            suggestionType: 'contact',
+            payload: {
+              email: contact.email,
+              name: contact.name || null,
+              first_seen_at: contact.first_seen_at,
+              last_seen_at: contact.last_seen_at,
+              occurrence_count: contact.occurrence_count,
+            },
+            confidence: Math.min(contact.occurrence_count / 10, 1.0),
+            sourceContext: 'gmail_scan',
+          });
+          created++;
+        } catch (error) {
+          logger.debug('Failed to create suggestion for contact:', {
+            email: contact.email,
+            error: (error as Error).message,
+          });
+        }
+      }
+
+      logger.info(`Created ${created} contact suggestions from Gmail scan`);
+
+      return {
+        success: true,
+        data: {
+          total_discovered: contacts.length,
+          suggestions_created: created,
+        },
       };
     },
   });

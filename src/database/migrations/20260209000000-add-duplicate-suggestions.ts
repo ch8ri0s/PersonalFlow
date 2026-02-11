@@ -5,10 +5,10 @@
  * Creates the duplicate_suggestions table for storing potential duplicate contacts
  */
 
-import type { DatabaseService } from '../../types/services';
+import type Database from 'better-sqlite3-multiple-ciphers';
 
-export async function up(db: DatabaseService): Promise<void> {
-  await db.run(`
+export async function up(db: Database.Database): Promise<void> {
+  db.exec(`
     CREATE TABLE IF NOT EXISTS duplicate_suggestions (
       id TEXT PRIMARY KEY,
       contact1_id TEXT NOT NULL,
@@ -27,42 +27,34 @@ export async function up(db: DatabaseService): Promise<void> {
 
       -- Ensure contact1_id < contact2_id to avoid duplicate pairs
       CHECK(contact1_id < contact2_id)
-    )
-  `);
+    );
 
-  // Create indexes for performance
-  await db.run(`
+    -- Create indexes for performance
     CREATE INDEX IF NOT EXISTS idx_duplicate_suggestions_contact1_id
-    ON duplicate_suggestions(contact1_id)
-  `);
+    ON duplicate_suggestions(contact1_id);
 
-  await db.run(`
     CREATE INDEX IF NOT EXISTS idx_duplicate_suggestions_contact2_id
-    ON duplicate_suggestions(contact2_id)
-  `);
+    ON duplicate_suggestions(contact2_id);
 
-  await db.run(`
     CREATE INDEX IF NOT EXISTS idx_duplicate_suggestions_status
-    ON duplicate_suggestions(status)
-  `);
+    ON duplicate_suggestions(status);
 
-  await db.run(`
     CREATE INDEX IF NOT EXISTS idx_duplicate_suggestions_confidence
-    ON duplicate_suggestions(confidence DESC)
-  `);
+    ON duplicate_suggestions(confidence DESC);
 
-  // Unique constraint to prevent duplicate suggestions for the same pair
-  await db.run(`
+    -- Unique constraint to prevent duplicate suggestions for the same pair
     CREATE UNIQUE INDEX IF NOT EXISTS idx_duplicate_suggestions_pair
-    ON duplicate_suggestions(contact1_id, contact2_id)
+    ON duplicate_suggestions(contact1_id, contact2_id);
   `);
 }
 
-export async function down(db: DatabaseService): Promise<void> {
-  await db.run('DROP INDEX IF EXISTS idx_duplicate_suggestions_pair');
-  await db.run('DROP INDEX IF EXISTS idx_duplicate_suggestions_confidence');
-  await db.run('DROP INDEX IF EXISTS idx_duplicate_suggestions_status');
-  await db.run('DROP INDEX IF EXISTS idx_duplicate_suggestions_contact2_id');
-  await db.run('DROP INDEX IF EXISTS idx_duplicate_suggestions_contact1_id');
-  await db.run('DROP TABLE IF EXISTS duplicate_suggestions');
+export async function down(db: Database.Database): Promise<void> {
+  db.exec(`
+    DROP INDEX IF EXISTS idx_duplicate_suggestions_pair;
+    DROP INDEX IF EXISTS idx_duplicate_suggestions_confidence;
+    DROP INDEX IF EXISTS idx_duplicate_suggestions_status;
+    DROP INDEX IF EXISTS idx_duplicate_suggestions_contact2_id;
+    DROP INDEX IF EXISTS idx_duplicate_suggestions_contact1_id;
+    DROP TABLE IF EXISTS duplicate_suggestions;
+  `);
 }

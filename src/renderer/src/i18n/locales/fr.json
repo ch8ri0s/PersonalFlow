@@ -135,7 +135,10 @@
     "timeline": "Chronologie",
     "duplicates": "Doublons",
     "mergeHistory": "Historique des fusions",
-    "suggestions": "Suggestions IA"
+    "suggestions": "Suggestions IA",
+    "aboutPersonalCRM": "À propos de PersonalCRM",
+    "profileSettings": "Paramètres de Profil",
+    "logout": "Se déconnecter"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -809,7 +812,14 @@
     "preparingEnrichment": "Préparation de l'enrichissement...",
     "processingCurrentCompany": "Traitement de {{company}}...",
     "enrichmentCompletedSuccess": "Enrichissement terminé avec succès !",
-    "enrichmentFailed": "Échec de l'enrichissement"
+    "enrichmentFailed": "Échec de l'enrichissement",
+    "companyName": "Nom de l'entreprise",
+    "companyNameRequired": "Le nom de l'entreprise est requis",
+    "domain": "Domaine",
+    "domainPlaceholder": "ex. exemple.com",
+    "selectIndustry": "Sélectionner le secteur",
+    "locationPlaceholder": "ex. Paris, France",
+    "duplicateWarning": "Une entreprise avec un nom similaire existe déjà"
   },
   "network": {
     "title": "Graphique de Réseau",
@@ -831,11 +841,6 @@
     "entity": "entité",
     "searchToExplore": "Recherchez pour explorer votre réseau",
     "searchDescription": "Tapez le nom d'un contact ou d'une entreprise ci-dessus pour centrer le graphique"
-  },
-  "sidebar": {
-    "aboutPersonalCRM": "À propos de PersonalCRM",
-    "profileSettings": "Paramètres de Profil",
-    "logout": "Se déconnecter"
   },
   "relationships": {
     "labels": {
@@ -1447,6 +1452,14 @@
     }
   },
   "navigation": {
+    "dashboard": "Tableau de bord",
+    "contacts": "Contacts",
+    "companies": "Entreprises",
+    "duplicates": "Doublons",
+    "suggestions": "Suggestions IA",
+    "network": "Réseau",
+    "bookmarks": "Favoris",
+    "settings": "Paramètres",
     "recent": "Récent",
     "frequent": "Fréquent",
     "recentContacts": "Contacts récents",
@@ -1461,6 +1474,11 @@
     "viewAll": "Voir tout",
     "clearHistory": "Effacer l'historique",
     "removeFromHistory": "Supprimer de l'historique",
+    "badge": {
+      "pending": "{{count}} en attente",
+      "pendingDuplicates": "{{count}} doublon en attente",
+      "pendingDuplicates_plural": "{{count}} doublons en attente"
+    },
     "errors": {
       "fetchFailed": "Échec du chargement de l'historique de navigation",
       "clearFailed": "Échec de l'effacement de l'historique de navigation",

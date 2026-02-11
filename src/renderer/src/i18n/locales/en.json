@@ -135,7 +135,10 @@
     "timeline": "Timeline",
     "duplicates": "Duplicates",
     "mergeHistory": "Merge History",
-    "suggestions": "AI Suggestions"
+    "suggestions": "AI Suggestions",
+    "aboutPersonalCRM": "About PersonalCRM",
+    "profileSettings": "Profile Settings",
+    "logout": "Log out"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -614,7 +617,14 @@
     "declining": "Declining",
     "useExisting": "Use Existing",
     "createAnyway": "Create Anyway",
-    "createCompany": "Create Company"
+    "createCompany": "Create Company",
+    "companyName": "Company Name",
+    "companyNameRequired": "Company name is required",
+    "domain": "Domain",
+    "domainPlaceholder": "e.g. example.com",
+    "selectIndustry": "Select industry",
+    "locationPlaceholder": "e.g. New York, NY",
+    "duplicateWarning": "A company with a similar name already exists"
   },
   "settings": {
     "title": "Settings",
@@ -834,11 +844,6 @@
     "entity": "entity",
     "searchToExplore": "Search to explore your network",
     "searchDescription": "Type a contact or company name above to center the graph"
-  },
-  "sidebar": {
-    "aboutPersonalCRM": "About PersonalCRM",
-    "profileSettings": "Profile Settings",
-    "logout": "Log out"
   },
   "notFound": {
     "title": "Page not found",
@@ -1525,6 +1530,14 @@
     }
   },
   "navigation": {
+    "dashboard": "Dashboard",
+    "contacts": "Contacts",
+    "companies": "Companies",
+    "duplicates": "Duplicates",
+    "suggestions": "AI Suggestions",
+    "network": "Network",
+    "bookmarks": "Bookmarks",
+    "settings": "Settings",
     "recent": "Recent",
     "frequent": "Frequent",
     "recentContacts": "Recent Contacts",

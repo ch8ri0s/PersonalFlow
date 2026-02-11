@@ -1,25 +1,23 @@
 /**
- * Simple unit tests for DuplicateDetectionService - Full Scan Functionality
+ * Simple unit tests for DuplicateScanService - Full Scan Functionality
  *
  * Story 4.1: AI-Powered Duplicate Detection
  * Task 1: Extend DuplicateDetectionService for full scan
  *
- * These tests verify the logic without full database setup to avoid migration issues
+ * These tests verify the logic without full database setup to avoid migration issues.
+ * Methods were extracted from DuplicateDetectionService to DuplicateScanService.
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { DuplicateDetectionService } from '../../../../../src/services/kg/workflows/DuplicateDetectionService';
+import { DuplicateScanService } from '../../../../../src/services/kg/workflows/DuplicateScanService';
 import type { Entity } from '../../../../../src/types/kg';
 
-describe('DuplicateDetectionService - Full Scan Logic', () => {
+describe('DuplicateScanService - Full Scan Logic', () => {
   describe('blocking algorithm - Subtask 1.2', () => {
     it('should create email domain blocks', () => {
-      // Create mock service
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const contacts: Entity[] = [
         {
@@ -70,10 +68,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
 
     it('should create name prefix blocks', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const contacts: Entity[] = [
         {
@@ -114,10 +110,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
   describe('match confidence calculation - Subtask 2.4', () => {
     it('should calculate high confidence for email exact match', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const matchReasons = [
         {
@@ -135,10 +129,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
 
     it('should calculate medium confidence for name fuzzy match', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const matchReasons = [
         {
@@ -157,10 +149,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
 
     it('should combine multiple strategies with weights', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const matchReasons = [
         {
@@ -187,10 +177,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
   describe('pair key generation', () => {
     it('should create consistent pair keys regardless of order', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const key1 = (service as any).createPairKey('contact-a', 'contact-b');
       const key2 = (service as any).createPairKey('contact-b', 'contact-a');
@@ -203,10 +191,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
   describe('email domain extraction', () => {
     it('should extract domain from email', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const domain = (service as any).extractDomain('user@example.com');
       expect(domain).toBe('example.com');
@@ -214,10 +200,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
 
     it('should handle subdomain emails', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const domain = (service as any).extractDomain('user@mail.company.com');
       expect(domain).toBe('mail.company.com');
@@ -225,10 +209,8 @@ describe('DuplicateDetectionService - Full Scan Logic', () => {
 
     it('should return null for invalid email', () => {
       const mockDb = { all: vi.fn(), get: vi.fn(), run: vi.fn() } as any;
-      const mockRepo = {} as any;
-      const mockSearch = {} as any;
 
-      const service = new DuplicateDetectionService(mockDb, mockRepo, mockSearch);
+      const service = new DuplicateScanService(mockDb);
 
       const domain = (service as any).extractDomain('invalid-email');
       expect(domain).toBeNull();

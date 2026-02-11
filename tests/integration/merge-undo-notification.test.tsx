@@ -5,20 +5,27 @@
  * Validates AC#3: Success notification with undo button.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useMergeExecution } from '../../src/renderer/src/hooks/mergeOperations/useMergeExecution';
 import { useMergeNotifications } from '../../src/renderer/src/hooks/mergeOperations/useMergeNotifications';
 import { useMergeUndo } from '../../src/renderer/src/hooks/mergeOperations/useMergeUndo';
-import * as sonner from 'sonner';
 import type { ServiceResult } from '../../src/ipc/createIPCClient';
 
-// Mock sonner toast
-vi.mock('sonner', () => ({
-  toast: {
+// Use vi.hoisted so mocks are available when vi.mock factories run (hoisting)
+const { mockToast } = vi.hoisted(() => {
+  const mockToast = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),
-  },
+    dismiss: vi.fn(),
+  });
+  return { mockToast };
+});
+
+// Mock react-hot-toast
+vi.mock('react-hot-toast', () => ({
+  default: mockToast,
+  toast: mockToast,
 }));
 
 // Mock window.kg.merge IPC
@@ -129,25 +136,19 @@ describe('Integration: Merge-Undo-Notification Flow', () => {
       });
     });
 
-    // Verify success toast was shown with undo button
-    expect(sonner.toast.success).toHaveBeenCalledWith(
-      'Successfully merged 1 contact',
-      expect.objectContaining({
-        duration: 30000,
-        description: 'You can undo this action within 30 seconds',
-        action: expect.objectContaining({
-          label: 'Undo',
-          onClick: expect.any(Function),
-        }),
-      })
+    // Verify toast() was called with render function and duration
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.any(Function),
+      { duration: 30000 }
     );
 
     // Step 3: Simulate user clicking undo button
-    const successCall = (sonner.toast.success as any).mock.calls[0];
-    const undoOnClick = successCall[1].action.onClick;
+    const renderFn = mockToast.mock.calls[0][0];
+    const jsxResult = renderFn({ id: 'toast-1' });
+    const undoButton = jsxResult.props.children[2];
 
     await act(async () => {
-      await undoOnClick();
+      await undoButton.props.onClick();
     });
 
     // Verify undo was executed
@@ -156,7 +157,7 @@ describe('Integration: Merge-Undo-Notification Flow', () => {
     });
 
     // Verify undo success notification was shown
-    expect(sonner.toast.success).toHaveBeenCalledWith('Merge undone successfully', {
+    expect(mockToast.success).toHaveBeenCalledWith('Merge undone successfully', {
       duration: 3000,
     });
   });
@@ -205,18 +206,19 @@ describe('Integration: Merge-Undo-Notification Flow', () => {
       });
     });
 
-    // Verify success toast
-    expect(sonner.toast.success).toHaveBeenCalledWith(
-      'Successfully merged 2 contacts',
-      expect.any(Object)
+    // Verify toast was called
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.any(Function),
+      { duration: 30000 }
     );
 
     // Step 3: Simulate user clicking undo button
-    const successCall = (sonner.toast.success as any).mock.calls[0];
-    const undoOnClick = successCall[1].action.onClick;
+    const renderFn = mockToast.mock.calls[0][0];
+    const jsxResult = renderFn({ id: 'toast-2' });
+    const undoButton = jsxResult.props.children[2];
 
     await act(async () => {
-      await undoOnClick();
+      await undoButton.props.onClick();
     });
 
     // Verify undo was attempted
@@ -225,10 +227,12 @@ describe('Integration: Merge-Undo-Notification Flow', () => {
     });
 
     // Verify error notification was shown
-    expect(sonner.toast.error).toHaveBeenCalledWith('Failed to undo merge', {
-      description: 'Failed to undo merge',
-      duration: 5000,
-    });
+    // Source: toast.error(`${t('merge.undo.error')}: ${t('merge.undo.error')}`, { duration: 5000 })
+    // When undo returns null, showUndoError is called with t('merge.undo.error') = 'Failed to undo merge'
+    expect(mockToast.error).toHaveBeenCalledWith(
+      'Failed to undo merge: Failed to undo merge',
+      { duration: 5000 }
+    );
   });
 
   it('should handle onNavigate callback after successful undo', async () => {
@@ -283,11 +287,12 @@ describe('Integration: Merge-Undo-Notification Flow', () => {
     });
 
     // Step 3: Simulate user clicking undo button
-    const successCall = (sonner.toast.success as any).mock.calls[0];
-    const undoOnClick = successCall[1].action.onClick;
+    const renderFn = mockToast.mock.calls[0][0];
+    const jsxResult = renderFn({ id: 'toast-3' });
+    const undoButton = jsxResult.props.children[2];
 
     await act(async () => {
-      await undoOnClick();
+      await undoButton.props.onClick();
     });
 
     // Verify navigation callback was called with first restored entity

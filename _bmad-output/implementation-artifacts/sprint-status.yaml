@@ -90,7 +90,7 @@ development_status:
 
   # Epic 5: Gmail Integration (6 stories)
   epic-5: in-progress
-  5-1-connect-gmail-via-oauth: ready-for-dev
+  5-1-connect-gmail-via-oauth: review
   5-2-discover-contacts-from-gmail: ready-for-dev
   5-3-extract-companies-from-gmail-data: ready-for-dev
   5-4-review-gmail-suggestions: ready-for-dev
@@ -99,37 +99,37 @@ development_status:
   epic-5-retrospective: optional
 
   # Epic 6: Privacy, Security & Data Sovereignty (11 stories)
-  epic-6: backlog
-  6-1-view-data-storage-location: backlog
-  6-2-view-encryption-status: backlog
-  6-3-secure-local-storage: backlog
-  6-4-manage-consent-per-integration: backlog
-  6-5-view-integration-data-access-descriptions: backlog
-  6-6-view-audit-log: backlog
-  6-7-export-contact-graph: backlog
-  6-8-offline-operation: backlog
-  6-9-no-account-required: backlog
-  6-10-no-telemetry-by-default: backlog
-  6-11-no-third-party-data-transmission: backlog
+  epic-6: in-progress
+  6-1-view-data-storage-location: ready-for-dev
+  6-2-view-encryption-status: ready-for-dev
+  6-3-secure-local-storage: ready-for-dev
+  6-4-manage-consent-per-integration: ready-for-dev
+  6-5-view-integration-data-access-descriptions: ready-for-dev
+  6-6-view-audit-log: ready-for-dev
+  6-7-export-contact-graph: ready-for-dev
+  6-8-offline-operation: ready-for-dev
+  6-9-no-account-required: ready-for-dev
+  6-10-no-telemetry-by-default: ready-for-dev
+  6-11-no-third-party-data-transmission: ready-for-dev
   epic-6-retrospective: optional
 
   # Epic 7: Settings, Preferences & Updates (7 stories)
-  epic-7: backlog
-  7-1-configure-application-preferences: backlog
-  7-2-manage-integrations-panel: backlog
-  7-3-manage-user-profile: backlog
-  7-4-view-graph-statistics: backlog
-  7-5-display-connectivity-status: backlog
-  7-6-monitor-import-progress: backlog
-  7-7-automatic-updates: backlog
+  epic-7: in-progress
+  7-1-configure-application-preferences: ready-for-dev
+  7-2-manage-integrations-panel: ready-for-dev
+  7-3-manage-user-profile: ready-for-dev
+  7-4-view-graph-statistics: ready-for-dev
+  7-5-display-connectivity-status: ready-for-dev
+  7-6-monitor-import-progress: ready-for-dev
+  7-7-automatic-updates: ready-for-dev
   epic-7-retrospective: optional
 
   # Epic 8: Onboarding & First-Run Experience (4 stories)
-  epic-8: backlog
-  8-1-first-run-welcome-and-path-selection: backlog
-  8-2-gmail-onboarding-flow: backlog
-  8-3-manual-contact-onboarding-flow: backlog
-  8-4-onboarding-completion-and-value-demonstration: backlog
+  epic-8: in-progress
+  8-1-first-run-welcome-and-path-selection: ready-for-dev
+  8-2-gmail-onboarding-flow: ready-for-dev
+  8-3-manual-contact-onboarding-flow: ready-for-dev
+  8-4-onboarding-completion-and-value-demonstration: ready-for-dev
   epic-8-retrospective: optional
 
   # Epic 9: Mac Contacts Sync - Growth (3 stories)

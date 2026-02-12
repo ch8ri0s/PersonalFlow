@@ -524,9 +524,13 @@ export class GmailScanService {
       await this.storeLastScanTimestamp();
     }
 
+    // Story 5.6 Task 6: Persist scan history record
+    await this.saveScanHistory();
+
     logger.info('Gmail scan completed', {
-      total_emails: this.scanProgress?.scanned_emails || 0,
-      discovered_contacts: this.discoveredContacts.size,
+      totalEmails: this.scanProgress?.scanned_emails || 0,
+      discoveredContacts: this.discoveredContacts.size,
+      duplicatesSkipped: this.scanProgress?.duplicates_skipped || 0,
       status: this.scanProgress?.status,
     });
   }

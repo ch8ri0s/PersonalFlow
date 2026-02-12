@@ -218,9 +218,9 @@ export class GmailService {
 
       // Retrieve OAuth config from Integration entity
       const config = this.getOAuthConfig({
-        client_id: integration.data.attributes.client_id,
-        client_secret: integration.data.attributes.client_secret,
-        redirect_uri: integration.data.attributes.redirect_uri,
+        client_id: integration.data.properties.client_id,
+        client_secret: integration.data.properties.client_secret,
+        redirect_uri: integration.data.properties.redirect_uri,
       });
 
       // Exchange code for tokens

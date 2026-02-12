@@ -1017,6 +1017,13 @@ export const gmailScanStatusSchema = z.object({});
 
 export const gmailScanCreateSuggestionsSchema = z.object({});
 
+// Story 5.6: Gmail refresh and scan history schemas
+export const gmailRefreshSchema = z.object({
+  max_emails: z.number().int().positive().optional(),
+});
+
+export const gmailScanLastTimestampSchema = z.object({});
+
 // ===== MAC CONTACTS OPERATION SCHEMAS =====
 
 // SECURITY: Strict validation for Apple identifiers to prevent injection

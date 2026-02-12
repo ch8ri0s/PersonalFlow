@@ -21,6 +21,7 @@ function getSuggestionService(services: Services): SuggestionApprovalService {
   if (!suggestionService && services.db && services.kgEntityService) {
     suggestionService = new SuggestionApprovalService(services.db, {
       entityService: services.kgEntityService,
+      relationshipService: services.kgRelationshipService ?? undefined,
     });
   }
   if (!suggestionService) {
@@ -150,6 +151,42 @@ export function registerSuggestionHandlers(
     handler: async (params) => {
       const service = getSuggestionService(services);
       return await service.getAuditHistory(params.id);
+    },
+  });
+
+  // Suggestion: Check if email is blocked
+  factory.register({
+    channel: 'suggestion:isEmailBlocked',
+    schema: schemas.suggestion.isEmailBlocked,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      const service = getSuggestionService(services);
+      const blocked = await service.isEmailBlocked(params.email);
+      return { success: true, data: blocked };
+    },
+  });
+
+  // Suggestion: Get blocked emails list
+  factory.register({
+    channel: 'suggestion:blockedEmails',
+    schema: schemas.suggestion.blockedEmails,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async () => {
+      const service = getSuggestionService(services);
+      const emails = await service.getBlockedEmails();
+      return { success: true, data: emails };
+    },
+  });
+
+  // Suggestion: Remove email from blocklist
+  factory.register({
+    channel: 'suggestion:unblockEmail',
+    schema: schemas.suggestion.unblockEmail,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    handler: async (params) => {
+      const service = getSuggestionService(services);
+      const removed = await service.removeFromBlocklist(params.email);
+      return { success: true, data: removed };
     },
   });
 

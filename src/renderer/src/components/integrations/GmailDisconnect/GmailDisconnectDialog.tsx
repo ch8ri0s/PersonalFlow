@@ -1,0 +1,112 @@
+/**
+ * GmailDisconnectDialog - Story 5.5: Revoke Gmail Access
+ *
+ * Confirmation dialog that explains what will happen when Gmail is disconnected.
+ * Shows what will be removed (tokens, pending suggestions) and what will be kept
+ * (imported contacts, relationships).
+ */
+
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { AlertTriangle, Trash2, ShieldCheck } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+  Button,
+} from '../../../ui';
+
+export interface GmailDisconnectDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  pendingSuggestionsCount: number;
+  isScanning: boolean;
+  disconnecting: boolean;
+  onConfirm: () => void;
+}
+
+export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
+  open,
+  onOpenChange,
+  pendingSuggestionsCount,
+  isScanning,
+  disconnecting,
+  onConfirm,
+}) => {
+  const { t } = useTranslation();
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent data-testid="gmail-disconnect-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle data-testid="gmail-disconnect-title">
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden="true" />
+              {t('disconnectGmailTitle')}
+            </span>
+          </AlertDialogTitle>
+          <AlertDialogDescription data-testid="gmail-disconnect-description">
+            {t('disconnectGmailDescription')}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+
+        <div className="space-y-4 py-2">
+          {isScanning && (
+            <div
+              className="rounded-md bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200"
+              data-testid="gmail-disconnect-scan-warning"
+            >
+              <AlertTriangle className="inline h-4 w-4 mr-1" aria-hidden="true" />
+              {t('scanInProgressWarning')}
+            </div>
+          )}
+
+          <div data-testid="gmail-disconnect-removed-section">
+            <h4 className="flex items-center gap-2 text-sm font-medium text-destructive mb-2">
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              {t('willBeRemoved')}
+            </h4>
+            <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-6">
+              <li>{t('gmailAuthentication')}</li>
+              <li data-testid="gmail-disconnect-suggestions-count">
+                {t('pendingSuggestionsCount', { count: pendingSuggestionsCount })}
+              </li>
+            </ul>
+          </div>
+
+          <div data-testid="gmail-disconnect-kept-section">
+            <h4 className="flex items-center gap-2 text-sm font-medium text-green-600 dark:text-green-400 mb-2">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              {t('willBeKept')}
+            </h4>
+            <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-6">
+              <li>{t('importedContactsKept')}</li>
+              <li>{t('companyRelationshipsKept')}</li>
+            </ul>
+          </div>
+        </div>
+
+        <AlertDialogFooter>
+          <AlertDialogCancel
+            disabled={disconnecting}
+            data-testid="gmail-disconnect-cancel"
+          >
+            {t('cancel')}
+          </AlertDialogCancel>
+          <Button
+            variant="destructive"
+            onClick={onConfirm}
+            disabled={disconnecting}
+            data-testid="gmail-disconnect-confirm"
+          >
+            {disconnecting ? t('disconnecting') : t('disconnect')}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};

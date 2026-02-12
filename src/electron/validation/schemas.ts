@@ -1181,6 +1181,16 @@ export const suggestionAuditHistorySchema = z.object({
   id: uuidSchema,
 });
 
+export const suggestionIsEmailBlockedSchema = z.object({
+  email: z.string().email(),
+});
+
+export const suggestionBlockedEmailsSchema = z.object({});
+
+export const suggestionUnblockEmailSchema = z.object({
+  email: z.string().email(),
+});
+
 // ===== CONTACT DETAIL OPERATION SCHEMAS (Feature: 006) =====
 export const contactDetailGetSchema = z.object({
   id: uuidSchema,
@@ -1743,6 +1753,9 @@ export const schemas = {
     bulkDismiss: suggestionBulkDismissSchema,
     counts: suggestionCountsSchema,
     auditHistory: suggestionAuditHistorySchema,
+    isEmailBlocked: suggestionIsEmailBlockedSchema,
+    blockedEmails: suggestionBlockedEmailsSchema,
+    unblockEmail: suggestionUnblockEmailSchema,
   },
   system: {
     openExternal: systemOpenExternalSchema,

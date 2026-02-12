@@ -1,12 +1,14 @@
 /**
  * GmailScanService - Story 5.2: Discover Contacts from Gmail
  * Enhanced with company extraction (Story 5.3)
+ * Enhanced with duplicate detection, rate limit UI status, and scan state (Story 5.6)
  * Privacy-first: NEVER accesses email body content.
  */
 import { logger, logError } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult, DatabaseService } from '../../../types/services';
 import type { GmailService } from './GmailService';
 import type { EntityService } from '../EntityService.types';
+import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import type {
   ScanProgress, ScanStatus, ScanOptions, DiscoveredContact, GmailMessageMetadata,
 } from './GmailScanService.types';
@@ -17,6 +19,9 @@ import { CompanyExtractionService } from './CompanyExtractionService';
 
 export type ScanProgressCallback = (progress: ScanProgress) => void;
 
+/** Skip reason for duplicate detection logging (Story 5.6) */
+export type SkipReason = 'kg_contact' | 'pending_suggestion' | 'blocklist';
+
 export class GmailScanService {
   private gmailService: GmailService;
   private entityService: EntityService;
@@ -26,11 +31,25 @@ export class GmailScanService {
   private discoveredContacts: Map<string, DiscoveredContact> = new Map();
   private progressCallback: ScanProgressCallback | null = null;
   private userEmail: string | null = null;
+  /** Story 5.6: Optional dependencies for duplicate detection */
+  private suggestionRepository: AISuggestionRepository | null = null;
+  private dbService: DatabaseService | null = null;
+  /** Story 5.6: Cache of emails to skip (KG contacts, pending suggestions, blocklist) */
+  private skipEmailsCache: Map<string, SkipReason> = new Map();
 
   constructor(gmailService: GmailService, entityService: EntityService) {
     this.gmailService = gmailService;
     this.entityService = entityService;
     this.companyExtractionService = new CompanyExtractionService();
+  }
+
+  /** Story 5.6: Set optional dependencies for duplicate detection */
+  setDuplicateDetectionDeps(opts: {
+    suggestionRepository?: AISuggestionRepository;
+    dbService?: DatabaseService;
+  }): void {
+    if (opts.suggestionRepository) this.suggestionRepository = opts.suggestionRepository;
+    if (opts.dbService) this.dbService = opts.dbService;
   }
 
   /** Start a Gmail contact discovery scan (metadata headers only). */
@@ -210,6 +229,9 @@ export class GmailScanService {
       : null;
 
     try {
+      // Story 5.6 Task 2: Build skip cache for duplicate detection
+      await this.buildSkipEmailsCache();
+
       await this.initializeScanProgress(integrationId, afterTimestamp);
       await this.processAllMessages(integrationId, options, afterTimestamp);
       await this.finalizeScan();
@@ -217,6 +239,86 @@ export class GmailScanService {
       this.handleScanError(error);
       throw error;
     }
+  }
+
+  /**
+   * Story 5.6 Task 2: Build a set of emails to skip during suggestion creation.
+   * Checks: existing KG contacts, pending suggestions, dismissed blocklist.
+   */
+  private async buildSkipEmailsCache(): Promise<void> {
+    this.skipEmailsCache.clear();
+
+    // 2.1: Check existing KG contacts with email entities
+    try {
+      const emailEntities = await this.entityService.queryEntities({
+        type: 'Email',
+      });
+      if (emailEntities.success && emailEntities.data) {
+        for (const entity of emailEntities.data.entities) {
+          const addr = entity.properties?.address;
+          if (addr && typeof addr === 'string') {
+            this.skipEmailsCache.set(addr.toLowerCase(), 'kg_contact');
+          }
+        }
+      }
+    } catch (error) {
+      logger.debug('Could not load KG email entities for duplicate check:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    // 2.2: Check pending suggestions
+    if (this.suggestionRepository) {
+      try {
+        const pending = await this.suggestionRepository.findWithOptions({
+          status: 'pending',
+          suggestionType: 'contact',
+          sourceContext: 'gmail_scan',
+          limit: 10000,
+        });
+        for (const suggestion of pending) {
+          const email = (suggestion.payload as any)?.email;
+          if (email && typeof email === 'string') {
+            this.skipEmailsCache.set(email.toLowerCase(), 'pending_suggestion');
+          }
+        }
+      } catch (error) {
+        logger.debug('Could not load pending suggestions for duplicate check:', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    // 2.3: Check dismissed email blocklist
+    if (this.dbService) {
+      try {
+        const db = (this.dbService as any).db;
+        if (db) {
+          const rows = db.prepare(
+            'SELECT email FROM dismissed_email_blocklist'
+          ).all() as Array<{ email: string }>;
+          for (const row of rows) {
+            this.skipEmailsCache.set(row.email.toLowerCase(), 'blocklist');
+          }
+        }
+      } catch (error) {
+        logger.debug('Could not load blocklist for duplicate check:', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    logger.info('Skip emails cache built for duplicate detection', {
+      total: this.skipEmailsCache.size,
+      kg_contacts: Array.from(this.skipEmailsCache.values()).filter(r => r === 'kg_contact').length,
+      pending_suggestions: Array.from(this.skipEmailsCache.values()).filter(r => r === 'pending_suggestion').length,
+      blocklist: Array.from(this.skipEmailsCache.values()).filter(r => r === 'blocklist').length,
+    });
+  }
+
+  /** Story 5.6 Task 2.5: Check if email should be skipped */
+  getSkipReason(email: string): SkipReason | null {
+    return this.skipEmailsCache.get(email.toLowerCase()) || null;
   }
 
   private async requireAccessToken(integrationId: string): Promise<string> {
@@ -354,6 +456,17 @@ export class GmailScanService {
     error: unknown,
     retryCount: number
   ): Promise<boolean> {
+    // Story 5.6 Task 3: Detect 401 auth errors and attempt token refresh
+    if (this.isAuthError(error)) {
+      logger.warn('Gmail API auth error (401), token may have expired');
+      if (this.scanProgress) {
+        this.scanProgress.error_message = 'Authentication expired. Please re-connect Gmail.';
+        this.scanProgress.status = 'error';
+        this.emitProgress();
+      }
+      return false; // Don't retry auth errors - surface to UI
+    }
+
     if (!isRateLimitError(error)) {
       return false;
     }
@@ -368,11 +481,36 @@ export class GmailScanService {
       RATE_LIMIT_CONFIG.max_backoff_ms
     );
 
+    // Story 5.6 Task 4.4: Show rate limit status in progress
+    if (this.scanProgress) {
+      this.scanProgress.rate_limited = true;
+      this.scanProgress.rate_limit_retry_in_seconds = Math.ceil(backoffMs / 1000);
+      this.emitProgress();
+    }
+
     logger.warn(
       `Gmail API rate limited, retrying in ${backoffMs}ms (attempt ${retryCount + 1}/${RATE_LIMIT_CONFIG.max_retries})`
     );
     await new Promise((resolve) => setTimeout(resolve, backoffMs));
+
+    // Clear rate limit status after backoff
+    if (this.scanProgress) {
+      this.scanProgress.rate_limited = false;
+      this.scanProgress.rate_limit_retry_in_seconds = undefined;
+      this.emitProgress();
+    }
+
     return true;
+  }
+
+  /** Story 5.6 Task 3: Check if error is a 401 Unauthorized */
+  private isAuthError(error: unknown): boolean {
+    return (
+      error instanceof Error &&
+      ((error as any).status === 401 ||
+        error.message.includes('401') ||
+        error.message.includes('Unauthorized'))
+    );
   }
 
   private async finalizeScan(): Promise<void> {
@@ -427,7 +565,19 @@ export class GmailScanService {
 
   private shouldSkipEmail(normalized: string): boolean {
     if (this.userEmail && normalized === this.userEmail) return true;
-    return !isHumanEmail(normalized);
+    if (!isHumanEmail(normalized)) return true;
+
+    // Story 5.6 Task 2.4: Skip duplicates found in cache
+    const skipReason = this.getSkipReason(normalized);
+    if (skipReason) {
+      logger.debug('Skipping email (duplicate)', { email: normalized, reason: skipReason });
+      if (this.scanProgress) {
+        this.scanProgress.duplicates_skipped++;
+      }
+      return true;
+    }
+
+    return false;
   }
 
   private upsertDiscoveredContact(

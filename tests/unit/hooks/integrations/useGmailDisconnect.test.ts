@@ -1,0 +1,236 @@
+/**
+ * Tests for useGmailDisconnect hook
+ * Story 5.5: Revoke Gmail Access
+ *
+ * Tests:
+ * - Initial state
+ * - Opening dialog fetches suggestions count and scan status
+ * - Closing dialog resets state
+ * - handleDisconnect cancels scan if scanning (AC #2)
+ * - handleDisconnect calls gmail:disconnect IPC (AC #2)
+ * - handleDisconnect calls onDisconnected callback on success
+ * - handleDisconnect throws on failure
+ * - Prevents closing dialog while disconnecting
+ */
+
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useGmailDisconnect } from '../../../../src/renderer/src/hooks/integrations/useGmailDisconnect';
+
+// Mock window.kg
+const mockInvoke = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  (window as any).kg = {
+    invoke: mockInvoke,
+  };
+});
+
+afterEach(() => {
+  delete (window as any).kg;
+});
+
+describe('useGmailDisconnect', () => {
+  it('has correct initial state', () => {
+    const { result } = renderHook(() => useGmailDisconnect());
+
+    expect(result.current.dialogOpen).toBe(false);
+    expect(result.current.disconnecting).toBe(false);
+    expect(result.current.pendingSuggestionsCount).toBe(0);
+    expect(result.current.isScanning).toBe(false);
+  });
+
+  it('opens dialog and fetches context data', async () => {
+    mockInvoke.mockImplementation((channel: string) => {
+      if (channel === 'gmail:getContactSuggestions') {
+        return Promise.resolve({
+          success: true,
+          data: [{ id: '1' }, { id: '2' }, { id: '3' }],
+        });
+      }
+      if (channel === 'gmail:scan:status') {
+        return Promise.resolve({
+          success: true,
+          data: { status: 'idle' },
+        });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { result } = renderHook(() => useGmailDisconnect());
+
+    await act(async () => {
+      await result.current.openDialog();
+    });
+
+    expect(result.current.dialogOpen).toBe(true);
+    expect(result.current.pendingSuggestionsCount).toBe(3);
+    expect(result.current.isScanning).toBe(false);
+  });
+
+  it('detects active scan when opening dialog', async () => {
+    mockInvoke.mockImplementation((channel: string) => {
+      if (channel === 'gmail:getContactSuggestions') {
+        return Promise.resolve({ success: true, data: [] });
+      }
+      if (channel === 'gmail:scan:status') {
+        return Promise.resolve({
+          success: true,
+          data: { status: 'scanning' },
+        });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { result } = renderHook(() => useGmailDisconnect());
+
+    await act(async () => {
+      await result.current.openDialog();
+    });
+
+    expect(result.current.isScanning).toBe(true);
+  });
+
+  it('closes dialog when not disconnecting', () => {
+    const { result } = renderHook(() => useGmailDisconnect());
+
+    act(() => {
+      result.current.closeDialog();
+    });
+
+    expect(result.current.dialogOpen).toBe(false);
+  });
+
+  it('calls gmail:disconnect IPC and onDisconnected on success', async () => {
+    const onDisconnected = vi.fn();
+    mockInvoke.mockImplementation((channel: string) => {
+      if (channel === 'gmail:disconnect') {
+        return Promise.resolve({
+          success: true,
+          data: {
+            disconnected: true,
+            integration_id: 'int-123',
+            suggestions_cleared: 5,
+            scan_cancelled: false,
+          },
+        });
+      }
+      if (channel === 'gmail:getContactSuggestions') {
+        return Promise.resolve({ success: true, data: [] });
+      }
+      if (channel === 'gmail:scan:status') {
+        return Promise.resolve({ success: true, data: { status: 'idle' } });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { result } = renderHook(() =>
+      useGmailDisconnect({ onDisconnected })
+    );
+
+    // Open dialog first
+    await act(async () => {
+      await result.current.openDialog();
+    });
+
+    // Disconnect
+    await act(async () => {
+      await result.current.handleDisconnect();
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('gmail:disconnect');
+    expect(onDisconnected).toHaveBeenCalledOnce();
+    expect(result.current.dialogOpen).toBe(false);
+    expect(result.current.disconnecting).toBe(false);
+  });
+
+  it('cancels scan before disconnecting when scanning', async () => {
+    mockInvoke.mockImplementation((channel: string) => {
+      if (channel === 'gmail:scan:cancel') {
+        return Promise.resolve({ success: true });
+      }
+      if (channel === 'gmail:disconnect') {
+        return Promise.resolve({
+          success: true,
+          data: { disconnected: true },
+        });
+      }
+      if (channel === 'gmail:getContactSuggestions') {
+        return Promise.resolve({ success: true, data: [] });
+      }
+      if (channel === 'gmail:scan:status') {
+        return Promise.resolve({
+          success: true,
+          data: { status: 'scanning' },
+        });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { result } = renderHook(() => useGmailDisconnect());
+
+    // Open dialog (sets isScanning = true)
+    await act(async () => {
+      await result.current.openDialog();
+    });
+
+    expect(result.current.isScanning).toBe(true);
+
+    // Disconnect
+    await act(async () => {
+      await result.current.handleDisconnect();
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('gmail:scan:cancel');
+    expect(mockInvoke).toHaveBeenCalledWith('gmail:disconnect');
+  });
+
+  it('throws error when disconnect fails', async () => {
+    mockInvoke.mockImplementation((channel: string) => {
+      if (channel === 'gmail:disconnect') {
+        return Promise.resolve({
+          success: false,
+          error: 'Disconnect failed',
+        });
+      }
+      if (channel === 'gmail:getContactSuggestions') {
+        return Promise.resolve({ success: true, data: [] });
+      }
+      if (channel === 'gmail:scan:status') {
+        return Promise.resolve({ success: true, data: { status: 'idle' } });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { result } = renderHook(() => useGmailDisconnect());
+
+    await act(async () => {
+      await result.current.openDialog();
+    });
+
+    await expect(
+      act(async () => {
+        await result.current.handleDisconnect();
+      })
+    ).rejects.toThrow();
+
+    // Dialog should still be open on failure
+    expect(result.current.disconnecting).toBe(false);
+  });
+
+  it('handles errors gracefully when fetching context', async () => {
+    mockInvoke.mockRejectedValue(new Error('IPC error'));
+
+    const { result } = renderHook(() => useGmailDisconnect());
+
+    await act(async () => {
+      await result.current.openDialog();
+    });
+
+    // Should still open the dialog with default values
+    expect(result.current.dialogOpen).toBe(true);
+    expect(result.current.pendingSuggestionsCount).toBe(0);
+    expect(result.current.isScanning).toBe(false);
+  });
+});

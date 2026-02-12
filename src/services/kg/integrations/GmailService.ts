@@ -19,10 +19,12 @@ export interface OAuthConfig {
   provider: 'gmail';
   client_id: string;
   /**
-   * RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
-   * PKCE (S256) provides sufficient security without client secrets
-   * client_secret parameter REMOVED to enforce RFC 8252 compliance
+   * Google-specific: Desktop app OAuth clients include client_secret
+   * While RFC 8252 Section 8.5 says native apps MUST NOT use client_secret,
+   * Google's implementation expects it even for Desktop app clients
+   * The client_secret is "optional" in Google's docs but practically required
    */
+  client_secret?: string;
   redirect_uri: string;
   scopes: string[];
   auth_url: string;
@@ -78,20 +80,20 @@ export class GmailService {
   }
 
   /**
-   * Start OAuth flow for Gmail (RFC 8252 Compliant)
+   * Start OAuth flow for Gmail using Google Desktop app OAuth
    *
-   * RFC 8252 Requirements:
-   * - Uses system browser via shell.openExternal (Section 8.12)
-   * - Uses PKCE with S256 (Section 8.1)
-   * - Uses custom URI scheme or loopback redirect (Section 7.1, 8.3)
-   * - Does not use client_secret (Section 8.5)
-   * - Secure state parameter (Section 5.3.5)
+   * Google OAuth Requirements:
+   * - Uses system browser via shell.openExternal (RFC 8252 Section 8.12)
+   * - Uses PKCE with S256 for additional security (RFC 8252 Section 8.1)
+   * - Uses loopback redirect (http://127.0.0.1:PORT)
+   * - Includes client_secret (required by Google Desktop app OAuth)
+   * - Secure state parameter (RFC 8252 Section 5.3.5)
    *
-   * @param credentials - OAuth credentials (client_id, redirect_uri)
+   * @param credentials - OAuth credentials (client_id, client_secret, redirect_uri)
    */
   async startOAuthFlow(credentials?: {
     client_id?: string;
-    /** client_secret removed - RFC 8252 Section 8.5 compliance */
+    client_secret?: string;
     redirect_uri?: string;
   }): Promise<
     ServiceResult<{
@@ -501,21 +503,20 @@ export class GmailService {
 
   private getOAuthConfig(credentials?: {
     client_id?: string;
-    /** client_secret removed - RFC 8252 Section 8.5 compliance */
+    client_secret?: string;
     redirect_uri?: string;
   }): OAuthConfig {
-    // RFC 8252 Compliant Configuration for Google OAuth
+    // Google Desktop app OAuth configuration
     // Google requires loopback interface (http://127.0.0.1:PORT)
     // Custom URI schemes are NOT supported by Google
-    // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
+    //
+    // Note: While RFC 8252 Section 8.5 says native apps MUST NOT use client_secret,
+    // Google's Desktop app OAuth clients expect it to be sent in token exchange
 
     return {
       provider: 'gmail',
       client_id: credentials?.client_id || process.env.GOOGLE_CLIENT_ID || '',
-      /**
-       * client_secret field REMOVED - RFC 8252 Section 8.5 compliance
-       * PKCE (S256) provides sufficient security without client secrets
-       */
+      client_secret: credentials?.client_secret || process.env.GOOGLE_CLIENT_SECRET || '',
       redirect_uri: credentials?.redirect_uri || '', // Will be set dynamically to http://127.0.0.1:PORT
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
@@ -667,8 +668,8 @@ export class GmailService {
     config: OAuthConfig,
     codeVerifier?: string
   ): Promise<OAuthTokens> {
-    // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
-    // Only send client_id and code_verifier (PKCE)
+    // Google Desktop app OAuth token exchange
+    // Includes client_secret even though RFC 8252 says native apps shouldn't use it
     const params = new URLSearchParams({
       code,
       client_id: config.client_id,
@@ -676,12 +677,27 @@ export class GmailService {
       grant_type: 'authorization_code',
     });
 
-    // RFC 8252 Section 8.1: PKCE code_verifier MUST be sent
+    // Add client_secret if provided (required by Google Desktop app OAuth)
+    if (config.client_secret) {
+      params.append('client_secret', config.client_secret);
+    }
+
+    // PKCE code_verifier for additional security
     if (codeVerifier) {
       params.append('code_verifier', codeVerifier);
     } else {
       throw new Error('PKCE code_verifier is required (RFC 8252)');
     }
+
+    // Debug: Log the token exchange request details
+    logger.debug('Token exchange request details', {
+      token_url: config.token_url,
+      client_id_prefix: config.client_id.substring(0, 20) + '...',
+      redirect_uri: config.redirect_uri,
+      has_code: !!code,
+      has_code_verifier: !!codeVerifier,
+      params_keys: Array.from(params.keys()),
+    });
 
     // eslint-disable-next-line no-undef
     const response = await fetch(config.token_url, {
@@ -692,8 +708,19 @@ export class GmailService {
       body: params.toString(),
     });
 
+    logger.debug('Token exchange response received', {
+      status: response.status,
+      ok: response.ok,
+      statusText: response.statusText,
+    });
+
     if (!response.ok) {
       const error = await response.text();
+      logger.error('Token exchange failed', {
+        status: response.status,
+        error_response: error,
+        client_id_prefix: config.client_id.substring(0, 20) + '...',
+      });
       throw new Error(`Token exchange failed: ${error}`);
     }
 
@@ -791,13 +818,17 @@ export class GmailService {
     refresh_token: string,
     config: OAuthConfig
   ): Promise<OAuthTokens> {
-    // RFC 8252 Section 8.5: Native apps MUST NOT use client_secret
-    // Only send client_id for token refresh
+    // Google Desktop app OAuth token refresh
     const params = new URLSearchParams({
       refresh_token,
       client_id: config.client_id,
       grant_type: 'refresh_token',
     });
+
+    // Add client_secret if provided (required by Google Desktop app OAuth)
+    if (config.client_secret) {
+      params.append('client_secret', config.client_secret);
+    }
 
     // eslint-disable-next-line no-undef
     const response = await fetch(config.token_url, {

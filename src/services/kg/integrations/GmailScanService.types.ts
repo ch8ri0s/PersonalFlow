@@ -26,6 +26,20 @@ export interface ScanProgress {
   scan_rate_per_minute?: number;
   /** Number of unique companies extracted (Story 5.3) */
   discovered_companies?: number;
+  /** Story 5.6: Rate limit status for UI display */
+  rate_limited?: boolean;
+  rate_limit_retry_in_seconds?: number;
+}
+
+/** Scan state for persistence/resume (Story 5.6) */
+export interface ScanState {
+  status: 'idle' | 'scanning' | 'paused' | 'completed';
+  started_at: string | null;
+  last_page_token: string | null;
+  emails_scanned: number;
+  contacts_found: number;
+  last_error: string | null;
+  updated_at: string;
 }
 
 /** A contact discovered from email headers */

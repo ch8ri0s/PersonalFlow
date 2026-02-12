@@ -41,6 +41,17 @@ function createTestDatabase(): Database.Database {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE dismissed_email_blocklist (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
+      dismissed_by TEXT,
+      suggestion_id TEXT
+    );
+
+    CREATE UNIQUE INDEX idx_dismissed_email_blocklist_email
+    ON dismissed_email_blocklist(email);
+
     CREATE INDEX idx_suggestions_status ON ai_suggestions(status);
     CREATE INDEX idx_suggestions_confidence ON ai_suggestions(confidence DESC);
   `);
@@ -74,18 +85,41 @@ function createMockEntityService() {
   };
 }
 
+// Mock RelationshipService
+function createMockRelationshipService() {
+  return {
+    createRelation: vi.fn().mockImplementation(async (options: any) => ({
+      success: true,
+      data: {
+        id: `relation-${Date.now()}`,
+        from_entity_id: options.from,
+        to_entity_id: options.to,
+        relation_type: options.type,
+        properties: options.properties,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    })),
+  };
+}
+
 describe('SuggestionApprovalService', () => {
   let db: Database.Database;
   let service: SuggestionApprovalService;
   let mockEntityService: ReturnType<typeof createMockEntityService>;
+  let mockRelationshipService: ReturnType<
+    typeof createMockRelationshipService
+  >;
 
   beforeEach(() => {
     db = createTestDatabase();
     mockEntityService = createMockEntityService();
+    mockRelationshipService = createMockRelationshipService();
     const mockDb = createMockDatabaseService(db);
 
     service = new SuggestionApprovalService(mockDb, {
       entityService: mockEntityService,
+      relationshipService: mockRelationshipService,
     });
   });
 
@@ -438,6 +472,207 @@ describe('SuggestionApprovalService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(3); // created, approved, entity_created
+    });
+  });
+
+  describe('company relationship on approval', () => {
+    it('should create company and works_at relationship when contact has company info', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: {
+          first_name: 'John',
+          last_name: 'Doe',
+          company: {
+            company_name: 'Acme Inc',
+            domain: 'acme.com',
+            confidence: 0.9,
+          },
+        },
+        confidence: 0.85,
+      });
+
+      const result = await service.approveSuggestion(
+        createResult.data!.id,
+        'user-123'
+      );
+
+      expect(result.success).toBe(true);
+      // Contact entity should be created without company sub-object
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        'Contact',
+        expect.not.objectContaining({ company: expect.anything() })
+      );
+      // Company entity should be created
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        'Company',
+        expect.objectContaining({ name: 'Acme Inc', domain: 'acme.com' })
+      );
+      // works_at relationship should be created
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'works_at',
+          confidence: 0.9,
+        })
+      );
+      expect(result.data?.companyEntity).toBeDefined();
+      expect(result.data?.relation).toBeDefined();
+    });
+
+    it('should use matched_company_id instead of creating new company', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: {
+          first_name: 'Jane',
+          last_name: 'Smith',
+          company: {
+            company_name: 'Existing Corp',
+            matched_company_id: 'existing-company-id',
+            confidence: 0.95,
+          },
+        },
+        confidence: 0.9,
+      });
+
+      const result = await service.approveSuggestion(
+        createResult.data!.id,
+        'user-123'
+      );
+
+      expect(result.success).toBe(true);
+      // Should NOT create a new company entity (only Contact)
+      expect(mockEntityService.createEntity).toHaveBeenCalledTimes(1);
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        'Contact',
+        expect.any(Object)
+      );
+      // Should create relationship to existing company
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'existing-company-id',
+          type: 'works_at',
+        })
+      );
+    });
+
+    it('should not create relationship for non-contact suggestions', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'company',
+        payload: {
+          name: 'Acme Inc',
+          company: { company_name: 'Nested' },
+        },
+        confidence: 0.9,
+      });
+
+      await service.approveSuggestion(createResult.data!.id, 'user-123');
+
+      expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
+    });
+
+    it('should not fail approval if relationship creation fails', async () => {
+      mockRelationshipService.createRelation.mockRejectedValueOnce(
+        new Error('Relationship creation failed')
+      );
+
+      const createResult = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: {
+          first_name: 'John',
+          company: { company_name: 'Failing Corp', confidence: 0.8 },
+        },
+        confidence: 0.85,
+      });
+
+      const result = await service.approveSuggestion(
+        createResult.data!.id,
+        'user-123'
+      );
+
+      // Approval should still succeed
+      expect(result.success).toBe(true);
+      expect(result.data?.suggestion.status).toBe('approved');
+      expect(result.data?.entity).toBeDefined();
+    });
+  });
+
+  describe('email blocklist', () => {
+    it('should add email to blocklist on dismissal of contact suggestion', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: { first_name: 'John', email: 'john@example.com' },
+        confidence: 0.8,
+      });
+
+      await service.dismissSuggestion(createResult.data!.id, 'user-123');
+
+      const isBlocked = await service.isEmailBlocked('john@example.com');
+      expect(isBlocked).toBe(true);
+    });
+
+    it('should add email to blocklist on dismissal of email suggestion', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'email',
+        payload: { address: 'spam@example.com' },
+        confidence: 0.5,
+      });
+
+      await service.dismissSuggestion(createResult.data!.id, 'user-123');
+
+      const isBlocked = await service.isEmailBlocked('spam@example.com');
+      expect(isBlocked).toBe(true);
+    });
+
+    it('should normalize email case in blocklist', async () => {
+      await service.addToBlocklist('John@Example.COM', 'user-1');
+
+      const isBlocked = await service.isEmailBlocked('john@example.com');
+      expect(isBlocked).toBe(true);
+    });
+
+    it('should return false for non-blocked emails', async () => {
+      const isBlocked = await service.isEmailBlocked('notblocked@example.com');
+      expect(isBlocked).toBe(false);
+    });
+
+    it('should return list of blocked emails', async () => {
+      await service.addToBlocklist('a@test.com', 'user-1');
+      await service.addToBlocklist('b@test.com', 'user-1');
+
+      const blocked = await service.getBlockedEmails();
+      expect(blocked).toHaveLength(2);
+      expect(blocked).toContain('a@test.com');
+      expect(blocked).toContain('b@test.com');
+    });
+
+    it('should remove email from blocklist', async () => {
+      await service.addToBlocklist('removeme@test.com', 'user-1');
+
+      const removed = await service.removeFromBlocklist('removeme@test.com');
+      expect(removed).toBe(true);
+
+      const isBlocked = await service.isEmailBlocked('removeme@test.com');
+      expect(isBlocked).toBe(false);
+    });
+
+    it('should not add duplicate emails to blocklist', async () => {
+      await service.addToBlocklist('dup@test.com', 'user-1');
+      await service.addToBlocklist('dup@test.com', 'user-2');
+
+      const blocked = await service.getBlockedEmails();
+      expect(blocked.filter((e) => e === 'dup@test.com')).toHaveLength(1);
+    });
+
+    it('should not add to blocklist if suggestion has no email', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'company',
+        payload: { name: 'No Email Corp' },
+        confidence: 0.8,
+      });
+
+      await service.dismissSuggestion(createResult.data!.id, 'user-123');
+
+      const blocked = await service.getBlockedEmails();
+      expect(blocked).toHaveLength(0);
     });
   });
 });

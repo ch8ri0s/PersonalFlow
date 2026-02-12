@@ -13,6 +13,33 @@ import {
   type SuggestionQueryOptions,
 } from '../../hooks/ai/useSuggestions';
 
+const STORAGE_KEY = 'personalflow:suggestions:filters';
+
+interface StoredFilters {
+  statusFilter: SuggestionStatus;
+  typeFilter: SuggestionType | 'all';
+  confidenceFilter: 'all' | 'high' | 'low';
+  sortOrder: 'confidence' | 'created_at';
+}
+
+function loadStoredFilters(): Partial<StoredFilters> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<StoredFilters>;
+  } catch {
+    return {};
+  }
+}
+
+function saveFilters(filters: StoredFilters): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
+  } catch {
+    // localStorage may be unavailable
+  }
+}
+
 export interface UseSuggestionsInboxReturn {
   // Filter state
   statusFilter: SuggestionStatus;
@@ -53,13 +80,18 @@ export interface UseSuggestionsInboxReturn {
 }
 
 export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
-  const [statusFilter, setStatusFilter] = useState<SuggestionStatus>('pending');
-  const [typeFilter, setTypeFilter] = useState<SuggestionType | 'all'>('all');
+  const stored = loadStoredFilters();
+  const [statusFilter, setStatusFilter] = useState<SuggestionStatus>(
+    stored.statusFilter ?? 'pending'
+  );
+  const [typeFilter, setTypeFilter] = useState<SuggestionType | 'all'>(
+    stored.typeFilter ?? 'all'
+  );
   const [confidenceFilter, setConfidenceFilter] = useState<
     'all' | 'high' | 'low'
-  >('all');
+  >(stored.confidenceFilter ?? 'all');
   const [sortOrder, setSortOrder] = useState<'confidence' | 'created_at'>(
-    'confidence'
+    stored.sortOrder ?? 'confidence'
   );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isProcessing, setIsProcessing] = useState(false);
@@ -67,6 +99,11 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
   const [bulkAction, setBulkAction] = useState<'approve' | 'dismiss'>(
     'approve'
   );
+
+  // Persist filter preferences to local storage
+  useEffect(() => {
+    saveFilters({ statusFilter, typeFilter, confidenceFilter, sortOrder });
+  }, [statusFilter, typeFilter, confidenceFilter, sortOrder]);
 
   const queryOptions = useMemo<SuggestionQueryOptions>(() => {
     const options: SuggestionQueryOptions = {

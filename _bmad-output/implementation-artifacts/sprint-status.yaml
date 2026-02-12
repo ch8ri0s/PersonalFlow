@@ -93,9 +93,9 @@ development_status:
   5-1-connect-gmail-via-oauth: done
   5-2-discover-contacts-from-gmail: in-progress
   5-3-extract-companies-from-gmail-data: review
-  5-4-review-gmail-suggestions: ready-for-dev
-  5-5-revoke-gmail-access: ready-for-dev
-  5-6-refresh-gmail-import: ready-for-dev
+  5-4-review-gmail-suggestions: review
+  5-5-revoke-gmail-access: review
+  5-6-refresh-gmail-import: in-progress
   epic-5-retrospective: optional
 
   # Epic 6: Privacy, Security & Data Sovereignty (11 stories)

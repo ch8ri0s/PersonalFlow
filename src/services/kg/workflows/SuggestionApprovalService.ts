@@ -8,6 +8,7 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult, DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
+import type { Relation } from '../RelationshipService.types';
 import {
   AISuggestionRepository,
   type AISuggestion,
@@ -16,6 +17,8 @@ import {
   type SuggestionType,
 } from '../../../repositories/AISuggestionRepository';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { logger } from '../../../utils/logger';
+import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Dependencies for SuggestionApprovalService
@@ -27,6 +30,17 @@ interface ServiceDependencies {
       properties: Record<string, unknown>
     ): Promise<ServiceResult<Entity>>;
   };
+  relationshipService?: {
+    createRelation(options: {
+      from: string;
+      to: string;
+      type: string;
+      properties?: Record<string, unknown>;
+      confidence?: number;
+      source?: string;
+      userId?: string;
+    }): Promise<ServiceResult<Relation>>;
+  };
 }
 
 /**
@@ -35,6 +49,8 @@ interface ServiceDependencies {
 export interface ApprovalResult {
   suggestion: AISuggestion;
   entity?: Entity;
+  companyEntity?: Entity;
+  relation?: Relation;
 }
 
 /**
@@ -61,11 +77,13 @@ export interface SuggestionCounts {
 export class SuggestionApprovalService extends BaseService {
   private readonly suggestionRepo: AISuggestionRepository;
   private readonly entityService: ServiceDependencies['entityService'];
+  private readonly relationshipService?: ServiceDependencies['relationshipService'];
 
   constructor(db: DatabaseService, dependencies: ServiceDependencies) {
     super('SuggestionApprovalService', db);
     this.suggestionRepo = new AISuggestionRepository(db);
     this.entityService = dependencies.entityService;
+    this.relationshipService = dependencies.relationshipService;
   }
 
   protected async initializeService(): Promise<void> {
@@ -185,10 +203,17 @@ export class SuggestionApprovalService extends BaseService {
           suggestion.suggestionType
         );
 
+        // Extract company info before creating the contact entity
+        const companyInfo = this.extractCompanyInfo(suggestion.payload);
+
+        // Remove company sub-object from contact payload before creating entity
+        const entityPayload = { ...suggestion.payload };
+        delete entityPayload.company;
+
         // Create the entity from the payload
         const entityResult = await this.entityService.createEntity(
           entityType,
-          suggestion.payload
+          entityPayload
         );
 
         if (!entityResult.success || !entityResult.data) {
@@ -215,10 +240,23 @@ export class SuggestionApprovalService extends BaseService {
           entityResult.data.id
         );
 
-        return {
+        const result: ApprovalResult = {
           suggestion: approvedSuggestion,
           entity: entityResult.data,
         };
+
+        // Create company and works_at relationship if applicable
+        if (companyInfo && suggestion.suggestionType === 'contact') {
+          await this.createCompanyRelationship(
+            result,
+            companyInfo,
+            entityResult.data.id,
+            userId,
+            suggestionId
+          );
+        }
+
+        return result;
       },
       {
         service: this.serviceName,
@@ -228,7 +266,8 @@ export class SuggestionApprovalService extends BaseService {
   }
 
   /**
-   * Dismiss a suggestion without creating an entity
+   * Dismiss a suggestion without creating an entity.
+   * Adds the email to the blocklist to prevent re-suggesting.
    */
   async dismissSuggestion(
     suggestionId: string,
@@ -236,6 +275,10 @@ export class SuggestionApprovalService extends BaseService {
   ): Promise<ServiceResult<AISuggestion>> {
     return safeExecute(
       async () => {
+        // Get suggestion details before dismissing to extract email
+        const suggestionBefore =
+          await this.suggestionRepo.findByIdAsEntity(suggestionId);
+
         const suggestion = await this.suggestionRepo.dismiss(
           suggestionId,
           userId
@@ -245,6 +288,18 @@ export class SuggestionApprovalService extends BaseService {
             `Suggestion not found or already processed: ${suggestionId}`
           );
         }
+
+        // Add email to blocklist if available in the payload
+        if (suggestionBefore) {
+          const email = this.extractEmailFromPayload(
+            suggestionBefore.payload,
+            suggestionBefore.suggestionType
+          );
+          if (email) {
+            await this.addToBlocklist(email, userId, suggestionId);
+          }
+        }
+
         return suggestion;
       },
       {
@@ -391,6 +446,189 @@ export class SuggestionApprovalService extends BaseService {
         operation: 'getAuditHistory',
       }
     );
+  }
+
+  /**
+   * Create company entity and works_at relationship on contact approval
+   */
+  private async createCompanyRelationship(
+    result: ApprovalResult,
+    companyInfo: NonNullable<ReturnType<typeof this.extractCompanyInfo>>,
+    contactEntityId: string,
+    userId: string,
+    suggestionId: string
+  ): Promise<void> {
+    if (!this.relationshipService) return;
+
+    try {
+      let companyId = companyInfo.matchedCompanyId;
+
+      // Create company entity if no existing match
+      if (!companyId && companyInfo.companyName) {
+        const companyResult = await this.entityService.createEntity('Company', {
+          name: companyInfo.companyName,
+          domain: companyInfo.domain,
+        });
+
+        if (companyResult.success && companyResult.data) {
+          companyId = companyResult.data.id;
+          result.companyEntity = companyResult.data;
+        }
+      }
+
+      if (!companyId) return;
+
+      // Create works_at relationship
+      const relationResult = await this.relationshipService.createRelation({
+        from: contactEntityId,
+        to: companyId,
+        type: 'works_at',
+        properties: { is_current: true, source: 'gmail_suggestion' },
+        confidence: companyInfo.confidence,
+        source: 'suggestion_approval',
+        userId,
+      });
+
+      if (relationResult.success && relationResult.data) {
+        result.relation = relationResult.data;
+      }
+    } catch (error) {
+      logger.warn('Failed to create company relationship during approval', {
+        suggestionId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
+
+  /**
+   * Add an email to the dismissed email blocklist
+   */
+  async addToBlocklist(
+    email: string,
+    userId?: string,
+    suggestionId?: string
+  ): Promise<void> {
+    const normalizedEmail = email.toLowerCase().trim();
+    const id = uuidv4();
+    const now = new Date().toISOString();
+
+    try {
+      this.db!.db
+        .prepare(
+          `INSERT OR IGNORE INTO dismissed_email_blocklist
+         (id, email, dismissed_at, dismissed_by, suggestion_id)
+         VALUES (?, ?, ?, ?, ?)`
+        )
+        .run(id, normalizedEmail, now, userId || null, suggestionId || null);
+    } catch (error) {
+      // Table may not exist yet if migration hasn't run
+      logger.warn('Failed to add email to blocklist', {
+        email: normalizedEmail,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
+
+  /**
+   * Check if an email is in the dismissed blocklist
+   */
+  async isEmailBlocked(email: string): Promise<boolean> {
+    const normalizedEmail = email.toLowerCase().trim();
+
+    try {
+      const row = this.db!.db
+        .prepare(
+          'SELECT 1 FROM dismissed_email_blocklist WHERE email = ? LIMIT 1'
+        )
+        .get(normalizedEmail);
+      return !!row;
+    } catch {
+      // Table may not exist yet
+      return false;
+    }
+  }
+
+  /**
+   * Get all blocked emails
+   */
+  async getBlockedEmails(): Promise<string[]> {
+    try {
+      const rows = this.db!.db
+        .prepare(
+          'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC'
+        )
+        .all() as Array<{ email: string }>;
+      return rows.map((r) => r.email);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Remove an email from the blocklist (for recovery)
+   */
+  async removeFromBlocklist(email: string): Promise<boolean> {
+    const normalizedEmail = email.toLowerCase().trim();
+
+    try {
+      const result = this.db!.db
+        .prepare('DELETE FROM dismissed_email_blocklist WHERE email = ?')
+        .run(normalizedEmail);
+      return result.changes > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Extract company info from suggestion payload
+   */
+  private extractCompanyInfo(payload: Record<string, unknown>): {
+    companyName?: string;
+    domain?: string;
+    confidence: number;
+    matchedCompanyId?: string;
+  } | null {
+    const company = payload.company as Record<string, unknown> | undefined;
+    if (!company) return null;
+
+    const companyName =
+      (company.company_name as string) ||
+      (company.companyName as string) ||
+      (company.name as string);
+
+    if (!companyName) return null;
+
+    return {
+      companyName,
+      domain: (company.domain as string) || undefined,
+      confidence: (company.confidence as number) || 0.5,
+      matchedCompanyId:
+        (company.matched_company_id as string) ||
+        (company.matchedCompanyId as string) ||
+        undefined,
+    };
+  }
+
+  /**
+   * Extract email address from suggestion payload
+   */
+  private extractEmailFromPayload(
+    payload: Record<string, unknown>,
+    suggestionType: SuggestionType
+  ): string | null {
+    if (suggestionType === 'email') {
+      return (payload.address as string) || null;
+    }
+    if (suggestionType === 'contact') {
+      return (
+        (payload.email as string) ||
+        (payload.primary_email as string) ||
+        (payload.primaryEmail as string) ||
+        null
+      );
+    }
+    return null;
   }
 
   /**

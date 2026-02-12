@@ -216,7 +216,12 @@ export class GmailService {
       }
       logger.debug('Integration entity loaded');
 
-      const config = this.getOAuthConfig();
+      // Retrieve OAuth config from Integration entity
+      const config = this.getOAuthConfig({
+        client_id: integration.data.attributes.client_id,
+        client_secret: integration.data.attributes.client_secret,
+        redirect_uri: integration.data.attributes.redirect_uri,
+      });
 
       // Exchange code for tokens
       logger.debug('Exchanging code for tokens...');
@@ -532,6 +537,7 @@ export class GmailService {
     const result = await this.entityService.createEntity('Integration', {
       integration_type: 'gmail',
       client_id: config.client_id,
+      client_secret: config.client_secret, // Store for token exchange/refresh
       redirect_uri: config.redirect_uri,
       scopes: config.scopes,
       status: 'pending',

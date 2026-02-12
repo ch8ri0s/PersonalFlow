@@ -50,7 +50,7 @@ export function registerGmailHandlers(
       });
 
       const hasIntegration =
-        integrationResult?.success && integrationResult.data?.length > 0;
+        integrationResult?.success && integrationResult.data?.entities?.length > 0;
 
       if (!hasIntegration) {
         return {
@@ -64,7 +64,7 @@ export function registerGmailHandlers(
       }
 
       // Check OAuth tokens validity from keychain
-      const integration = integrationResult.data[0];
+      const integration = integrationResult.data.entities[0];
       const isAuthenticated = await gmailService.isAuthenticated(
         integration.id
       );

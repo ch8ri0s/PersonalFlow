@@ -311,18 +311,21 @@ export class OAuthRedirectHandler {
 
       const handler = this.callbackHandlers.get(state);
       if (!handler) {
-        res.writeHead(400, { 'Content-Type': 'text/html' });
+        res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
-          '<html><body><h1>Error</h1><p>Invalid or expired OAuth state</p></body></html>'
+          '<html><head><meta charset="UTF-8"></head><body><h1>Error</h1><p>Invalid or expired OAuth state</p></body></html>'
         );
         return;
       }
 
       // Send success response to browser
-      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(`
         <html>
-          <head><title>Authorization Successful</title></head>
+          <head>
+            <meta charset="UTF-8">
+            <title>Authorization Successful</title>
+          </head>
           <body style="font-family: system-ui; text-align: center; padding: 50px;">
             <h1>✓ Authorization Successful</h1>
             <p>You can close this window and return to PersonalFlow.</p>

@@ -645,7 +645,7 @@ interface BookmarkOperations {
   }) => Promise<ServiceResult<SavedPathDetailResult>>;
 }
 
-// Gmail scan types (Story 5.2)
+// Gmail scan types (Story 5.2, enhanced Story 5.6)
 interface GmailScanProgress {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
   totalEmails: number;
@@ -656,6 +656,9 @@ interface GmailScanProgress {
   estimatedRemainingSeconds?: number;
   errorMessage?: string;
   scanRatePerMinute?: number;
+  /** Story 5.6: Rate limit status */
+  rateLimited?: boolean;
+  rateLimitRetryInSeconds?: number;
 }
 
 interface GmailScanOperations {

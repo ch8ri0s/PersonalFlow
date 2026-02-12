@@ -11,14 +11,7 @@ import {
   stopOAuthCallbackServer,
 } from '../../oauthCallbackServer';
 import { getMainWindow } from '../../windowManager';
-
-// Default scan status returned when service is unavailable
-const DEFAULT_SCAN_STATUS = {
-  status: 'idle' as const,
-  total_emails: 0,
-  scanned_emails: 0,
-  discovered_contacts: 0,
-};
+import { registerGmailScanHandlers } from './gmailScanSuggestions';
 
 export function registerGmailHandlers(
   factory: IPCHandlerFactory,
@@ -201,14 +194,14 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.length) {
+      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
         return {
           success: true,
           data: { disconnected: false, reason: 'No integration found' },
         };
       }
 
-      const integration = integrationResult.data[0];
+      const integration = integrationResult.data.entities[0];
       let suggestionsCleared = 0;
       let scanCancelled = false;
 
@@ -260,8 +253,8 @@ export function registerGmailHandlers(
           },
         });
 
-        if (tokenSettings?.success && tokenSettings.data?.length) {
-          for (const setting of tokenSettings.data) {
+        if (tokenSettings?.success && tokenSettings.data?.entities?.length) {
+          for (const setting of tokenSettings.data.entities) {
             await services.kgEntityService?.deleteEntity(setting.id);
           }
         }
@@ -302,14 +295,14 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.length) {
+      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
         return {
           success: false,
           error: 'No Gmail integration found',
         };
       }
 
-      const integration = integrationResult.data[0];
+      const integration = integrationResult.data.entities[0];
 
       return {
         success: true,
@@ -344,7 +337,7 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.length) {
+      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
         return {
           success: false,
           error: 'No Gmail integration found',
@@ -353,7 +346,7 @@ export function registerGmailHandlers(
 
       // Refresh token through Gmail service
       const refreshResult = await gmailService.refreshTokens(
-        integrationResult.data[0].id
+        integrationResult.data.entities[0].id
       );
 
       if (refreshResult.success) {
@@ -393,14 +386,14 @@ export function registerGmailHandlers(
         properties: { provider: 'gmail' },
       });
 
-      if (!integrationResult?.success || !integrationResult.data?.length) {
+      if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
         return {
           success: false,
           error: 'No Gmail integration found',
         };
       }
 
-      const integration = integrationResult.data[0];
+      const integration = integrationResult.data.entities[0];
 
       // Check if Gmail service has forceReloadCredentials method
       if (gmailService.forceReloadCredentials) {
@@ -501,168 +494,8 @@ export function registerGmailHandlers(
     },
   });
 
-  // Gmail: Start Scan (Story 5.2)
-  factory.register({
-    channel: 'gmail:scan:start',
-    schema: schemas.gmail.scanStart,
-    rateLimit: { maxRequests: 2, windowMs: 60000 }, // 2 per minute
-    handler: async (params) => {
-      const gmailScanService = services.gmailScanService;
-
-      if (!gmailScanService) {
-        return {
-          success: false,
-          error: 'Gmail scan service not available',
-        };
-      }
-
-      // Set up progress events to main window (replaces any previous callback)
-      const mainWindow = getMainWindow();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        gmailScanService.onProgress((progress) => {
-          if (!mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('gmail:scan:progress', progress);
-          }
-        });
-      }
-
-      return await gmailScanService.startScan({
-        incremental: params.incremental,
-        max_emails: params.max_emails,
-      });
-    },
-  });
-
-  // Gmail: Get Scan Progress (Story 5.2)
-  factory.register({
-    channel: 'gmail:scan:progress',
-    schema: schemas.gmail.scanProgress,
-    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute (polling)
-    handler: async () => {
-      const gmailScanService = services.gmailScanService;
-
-      if (!gmailScanService) {
-        return {
-          success: false,
-          error: 'Gmail scan service not available',
-        };
-      }
-
-      return gmailScanService.getProgress();
-    },
-  });
-
-  // Gmail: Cancel Scan (Story 5.2)
-  factory.register({
-    channel: 'gmail:scan:cancel',
-    schema: schemas.gmail.scanCancel,
-    rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async () => {
-      const gmailScanService = services.gmailScanService;
-
-      if (!gmailScanService) {
-        return {
-          success: false,
-          error: 'Gmail scan service not available',
-        };
-      }
-
-      return gmailScanService.cancelScan();
-    },
-  });
-
-  // Gmail: Get Scan Status (Story 5.2)
-  factory.register({
-    channel: 'gmail:scan:status',
-    schema: schemas.gmail.scanStatus,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async () => {
-      const gmailScanService = services.gmailScanService;
-
-      if (!gmailScanService) {
-        return {
-          success: true,
-          data: DEFAULT_SCAN_STATUS,
-        };
-      }
-
-      return gmailScanService.getProgress();
-    },
-  });
-
-  // Gmail: Create Suggestions from Scan (Story 5.2)
-  factory.register({
-    channel: 'gmail:scan:createSuggestions',
-    schema: schemas.gmail.scanCreateSuggestions,
-    rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async () => {
-      const gmailScanService = services.gmailScanService;
-      const suggestionRepo = services.suggestionRepository;
-
-      if (!gmailScanService || !suggestionRepo) {
-        return {
-          success: false,
-          error: 'Required services not available',
-        };
-      }
-
-      const contactsResult = gmailScanService.getDiscoveredContacts();
-      if (!contactsResult.success || !contactsResult.data) {
-        return { success: false, error: 'No discovered contacts available' };
-      }
-
-      const contacts = contactsResult.data;
-      let created = 0;
-      const BATCH_SIZE = 50;
-      // Normalize occurrence count to 0-1 range (10+ occurrences = max confidence)
-      const CONFIDENCE_NORMALIZATION_FACTOR = 10;
-
-      for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
-        const batch = contacts.slice(i, i + BATCH_SIZE);
-        const results = await Promise.allSettled(
-          batch.map((contact) =>
-            suggestionRepo.create({
-              suggestionType: 'contact',
-              payload: {
-                email: contact.email,
-                name: contact.name || null,
-                first_seen_at: contact.first_seen_at,
-                last_seen_at: contact.last_seen_at,
-                occurrence_count: contact.occurrence_count,
-              },
-              confidence: Math.min(contact.occurrence_count / CONFIDENCE_NORMALIZATION_FACTOR, 1.0),
-              sourceContext: 'gmail_scan',
-            })
-          )
-        );
-
-        for (let j = 0; j < results.length; j++) {
-          if (results[j].status === 'fulfilled') {
-            created++;
-          } else {
-            const rejected = results[j] as { status: 'rejected'; reason: unknown };
-            const errorMessage = rejected.reason instanceof Error
-              ? rejected.reason.message
-              : String(rejected.reason);
-            logger.debug('Failed to create suggestion for contact:', {
-              email: batch[j].email,
-              error: errorMessage,
-            });
-          }
-        }
-      }
-
-      logger.info(`Created ${created} contact suggestions from Gmail scan`);
-
-      return {
-        success: true,
-        data: {
-          total_discovered: contacts.length,
-          suggestions_created: created,
-        },
-      };
-    },
-  });
+  // Scan-related handlers are in gmailScanSuggestions.ts
+  registerGmailScanHandlers(factory, services);
 
   logger.info('Gmail handlers registered with factory');
 }

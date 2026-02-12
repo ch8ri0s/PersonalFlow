@@ -6,9 +6,20 @@
  * Shows progress bar, email count, estimated time, and cancel button.
  */
 
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Progress } from '../../../ui/shadcn/progress';
 import { Button } from '../../../ui/shadcn/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../../ui/shadcn/alert-dialog';
 import type { GmailScanProgress as ScanProgress } from '../../../hooks/integrations/useGmailScan';
 
 interface GmailScanProgressProps {
@@ -40,6 +51,7 @@ export const GmailScanProgress = ({
   onCancel,
 }: GmailScanProgressProps) => {
   const { t } = useTranslation();
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   const percentComplete =
     progress.totalEmails > 0
@@ -97,11 +109,34 @@ export const GmailScanProgress = ({
                 })}
               </span>
             )}
-          <Button variant="ghost" size="sm" onClick={onCancel}>
+          <Button variant="ghost" size="sm" onClick={() => setShowCancelConfirm(true)}>
             {t('gmail.scan.cancel', { defaultValue: 'Cancel' })}
           </Button>
         </div>
       </div>
+
+      <AlertDialog open={showCancelConfirm} onOpenChange={setShowCancelConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('gmail.scan.cancelConfirmTitle', { defaultValue: 'Cancel scan?' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('gmail.scan.cancelConfirmDescription', {
+                defaultValue: 'The scan is still in progress. Cancelling will discard any contacts discovered so far.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              {t('common.continueScan', { defaultValue: 'Continue scanning' })}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={onCancel}>
+              {t('common.cancelScan', { defaultValue: 'Cancel scan' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

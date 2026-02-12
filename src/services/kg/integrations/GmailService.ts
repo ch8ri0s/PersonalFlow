@@ -226,10 +226,14 @@ export class GmailService {
       logger.debug('Integration entity loaded');
 
       // Retrieve OAuth config from Integration entity
+      const props = integration.data.properties;
+      if (!props) {
+        throw new Error('Integration entity has no properties');
+      }
       const config = this.getOAuthConfig({
-        client_id: integration.data.properties.client_id,
-        client_secret: integration.data.properties.client_secret,
-        redirect_uri: integration.data.properties.redirect_uri,
+        client_id: props.client_id,
+        client_secret: props.client_secret,
+        redirect_uri: props.redirect_uri,
       });
 
       // Exchange code for tokens
@@ -904,7 +908,7 @@ export class GmailService {
     }
   }
 
-  private async getValidAccessToken(
+  async getValidAccessToken(
     integration_id: string
   ): Promise<ServiceResult<string>> {
     try {

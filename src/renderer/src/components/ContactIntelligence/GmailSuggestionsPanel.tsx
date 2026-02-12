@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent } from '../../ui';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 import { useGmailStatus } from './hooks/useGmailStatus';
 import { GmailPanelHeader } from './components/GmailPanelHeader';
 import { GmailPanelAlerts } from './components/GmailPanelAlerts';
 import { GmailPanelContent } from './components/GmailPanelContent';
+import { useGmailDisconnect } from '../../hooks/integrations/useGmailDisconnect';
+import { useGmailScan } from '../../hooks/integrations/useGmailScan';
+import { GmailDisconnectDialog } from '../integrations/GmailDisconnect';
 
 interface GmailSuggestionsPanelProps {
   suggestions: ContactSuggestion[];
@@ -44,6 +47,46 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
   onResetBlacklist,
 }) => {
   const { gmailStatus, handleConnectGmail } = useGmailStatus();
+  const {
+    refreshScan,
+    getLastScanTimestamp,
+    isScanning: scanIsScanning,
+    progress,
+  } = useGmailScan();
+  const {
+    dialogOpen,
+    disconnecting,
+    openDialog,
+    closeDialog,
+    handleDisconnect,
+    pendingSuggestionsCount,
+    pendingSuggestionsApproximate,
+    isScanning: disconnectIsScanning,
+  } = useGmailDisconnect({
+    onDisconnected: () => {
+      // Refresh status after disconnect
+      onLoadSuggestions(true);
+    },
+  });
+
+  const [lastScanAt, setLastScanAt] = useState<string | null>(null);
+
+  // Load last scan timestamp on mount
+  useEffect(() => {
+    getLastScanTimestamp().then(setLastScanAt);
+  }, [getLastScanTimestamp]);
+
+  // Auto-reload suggestions and refresh lastScanAt when scan completes
+  useEffect(() => {
+    if (progress.status === 'completed') {
+      onLoadSuggestions(true);
+      getLastScanTimestamp().then(setLastScanAt);
+    }
+  }, [progress.status, onLoadSuggestions, getLastScanTimestamp]);
+
+  const handleRefreshScan = useCallback(() => {
+    refreshScan();
+  }, [refreshScan]);
 
   return (
     <Card data-testid="gmail-suggestions-panel-container">
@@ -74,13 +117,30 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
           loadingMore={loadingMore}
           blacklistedIds={blacklistedIds}
           onConnect={handleConnectGmail}
+          onDisconnect={openDialog}
+          disconnecting={disconnecting}
           onContactClick={onContactClick}
           onAddContact={onAddContact}
           onRejectSuggestion={onRejectSuggestion}
           onLoadMore={onLoadMore}
           onResetBlacklist={onResetBlacklist}
+          onRefresh={handleRefreshScan}
+          isScanning={scanIsScanning}
+          lastScanAt={lastScanAt}
+          rateLimited={progress.rateLimited}
+          rateLimitRetryInSeconds={progress.rateLimitRetryInSeconds}
         />
       </CardContent>
+
+      <GmailDisconnectDialog
+        open={dialogOpen}
+        onOpenChange={closeDialog}
+        pendingSuggestionsCount={pendingSuggestionsCount}
+        pendingSuggestionsApproximate={pendingSuggestionsApproximate}
+        isScanning={disconnectIsScanning}
+        disconnecting={disconnecting}
+        onConfirm={handleDisconnect}
+      />
     </Card>
   );
 };

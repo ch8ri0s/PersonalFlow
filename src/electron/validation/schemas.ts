@@ -1728,6 +1728,8 @@ export const schemas = {
     scanCancel: gmailScanCancelSchema,
     scanStatus: gmailScanStatusSchema,
     scanCreateSuggestions: gmailScanCreateSuggestionsSchema,
+    refresh: gmailRefreshSchema,
+    scanLastTimestamp: gmailScanLastTimestampSchema,
   },
   macContacts: {
     getStatus: macContactsGetStatusSchema,

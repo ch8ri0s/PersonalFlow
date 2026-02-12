@@ -24,6 +24,8 @@ export interface GmailDisconnectDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pendingSuggestionsCount: number;
+  /** True when the count hit the fetch limit and the real total may be higher */
+  pendingSuggestionsApproximate?: boolean;
   isScanning: boolean;
   disconnecting: boolean;
   onConfirm: () => void;
@@ -33,6 +35,7 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
   open,
   onOpenChange,
   pendingSuggestionsCount,
+  pendingSuggestionsApproximate = false,
   isScanning,
   disconnecting,
   onConfirm,
@@ -73,7 +76,9 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-6">
               <li>{t('gmailAuthentication')}</li>
               <li data-testid="gmail-disconnect-suggestions-count">
-                {t('pendingSuggestionsCount', { count: pendingSuggestionsCount })}
+                {t('pendingSuggestionsCount', {
+                  count: pendingSuggestionsCount,
+                })}{pendingSuggestionsApproximate ? '+' : ''}
               </li>
             </ul>
           </div>

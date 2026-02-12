@@ -145,15 +145,12 @@ describe('useGmailDisconnect', () => {
     expect(result.current.disconnecting).toBe(false);
   });
 
-  it('cancels scan before disconnecting when scanning', async () => {
+  it('disconnects even when scan is active (handler cancels internally)', async () => {
     mockInvoke.mockImplementation((channel: string) => {
-      if (channel === 'gmail:scan:cancel') {
-        return Promise.resolve({ success: true });
-      }
       if (channel === 'gmail:disconnect') {
         return Promise.resolve({
           success: true,
-          data: { disconnected: true },
+          data: { disconnected: true, scan_cancelled: true },
         });
       }
       if (channel === 'gmail:getContactSuggestions') {
@@ -177,13 +174,14 @@ describe('useGmailDisconnect', () => {
 
     expect(result.current.isScanning).toBe(true);
 
-    // Disconnect
+    // Disconnect — handler cancels scan internally
     await act(async () => {
       await result.current.handleDisconnect();
     });
 
-    expect(mockInvoke).toHaveBeenCalledWith('gmail:scan:cancel');
     expect(mockInvoke).toHaveBeenCalledWith('gmail:disconnect');
+    // Scan cancellation is handled by the handler, not the hook
+    expect(mockInvoke).not.toHaveBeenCalledWith('gmail:scan:cancel');
   });
 
   it('throws error when disconnect fails', async () => {

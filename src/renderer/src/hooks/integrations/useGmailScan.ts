@@ -18,6 +18,9 @@ export interface GmailScanProgress {
   estimatedRemainingSeconds?: number;
   errorMessage?: string;
   scanRatePerMinute?: number;
+  /** Story 5.6: Rate limit status for UI display */
+  rateLimited?: boolean;
+  rateLimitRetryInSeconds?: number;
 }
 
 /**
@@ -36,6 +39,8 @@ function transformProgress(raw: Record<string, unknown>): GmailScanProgress {
       | undefined,
     errorMessage: raw.error_message as string | undefined,
     scanRatePerMinute: raw.scan_rate_per_minute as number | undefined,
+    rateLimited: raw.rate_limited as boolean | undefined,
+    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as number | undefined,
   };
 }
 
@@ -62,6 +67,10 @@ export interface UseGmailScanReturn {
     totalDiscovered: number;
     suggestionsCreated: number;
   } | null>;
+  /** Story 5.6: Start an incremental refresh scan */
+  refreshScan: (options?: { maxEmails?: number }) => Promise<void>;
+  /** Story 5.6: Get last scan timestamp */
+  getLastScanTimestamp: () => Promise<string | null>;
   error: string | null;
 }
 
@@ -131,6 +140,41 @@ export function useGmailScan(): UseGmailScanReturn {
     return null;
   }, []);
 
+  // Story 5.6: Incremental refresh
+  const refreshScan = useCallback(
+    async (options?: { maxEmails?: number }) => {
+      setError(null);
+      setProgress({
+        ...IDLE_PROGRESS,
+        status: 'scanning',
+        startedAt: new Date().toISOString(),
+      });
+
+      const result = await window.kg.invoke('gmail:refresh', {
+        max_emails: options?.maxEmails,
+      });
+
+      if (!result.success) {
+        setError(result.error || 'Failed to start refresh scan');
+        setProgress((prev) => ({
+          ...prev,
+          status: 'error',
+          errorMessage: result.error,
+        }));
+      }
+    },
+    []
+  );
+
+  // Story 5.6: Last scan timestamp
+  const getLastScanTimestamp = useCallback(async (): Promise<string | null> => {
+    const result = await window.kg.invoke('gmail:scan:last-timestamp', {});
+    if (result.success && result.data) {
+      return result.data.last_scan_at ?? null;
+    }
+    return null;
+  }, []);
+
   return {
     progress,
     isScanning: progress.status === 'scanning',
@@ -139,6 +183,8 @@ export function useGmailScan(): UseGmailScanReturn {
     startScan,
     cancelScan,
     createSuggestions,
+    refreshScan,
+    getLastScanTimestamp,
     error,
   };
 }

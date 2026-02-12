@@ -14,6 +14,8 @@ import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 
+const SUGGESTIONS_FETCH_LIMIT = 100;
+
 export interface UseGmailDisconnectReturn {
   dialogOpen: boolean;
   disconnecting: boolean;
@@ -21,6 +23,8 @@ export interface UseGmailDisconnectReturn {
   closeDialog: () => void;
   handleDisconnect: () => Promise<void>;
   pendingSuggestionsCount: number;
+  /** True when the count hit the fetch limit and the real total may be higher */
+  pendingSuggestionsApproximate: boolean;
   isScanning: boolean;
 }
 
@@ -31,27 +35,27 @@ export function useGmailDisconnect(options?: {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [pendingSuggestionsCount, setPendingSuggestionsCount] = useState(0);
+  const [pendingSuggestionsApproximate, setPendingSuggestionsApproximate] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
 
   const openDialog = useCallback(async () => {
     try {
-      const api = window.kg as any;
-
-      // Fetch pending suggestions count
-      const suggestionsResult = await api.invoke('gmail:getContactSuggestions', {
-        limit: 0,
+      // Fetch pending suggestions to check if any exist
+      const suggestionsResult = await window.kg.invoke('gmail:getContactSuggestions', {
+        limit: SUGGESTIONS_FETCH_LIMIT,
         offset: 0,
       });
 
       if (suggestionsResult?.success && Array.isArray(suggestionsResult.data)) {
         setPendingSuggestionsCount(suggestionsResult.data.length);
+        setPendingSuggestionsApproximate(suggestionsResult.data.length >= SUGGESTIONS_FETCH_LIMIT);
       } else {
-        // Fallback: try to count pending suggestions
         setPendingSuggestionsCount(0);
+        setPendingSuggestionsApproximate(false);
       }
 
       // Check if a scan is in progress
-      const scanResult = await api.invoke('gmail:scan:status');
+      const scanResult = await window.kg.invoke('gmail:scan:status');
       if (scanResult?.success && scanResult.data?.status === 'scanning') {
         setIsScanning(true);
       } else {
@@ -60,6 +64,7 @@ export function useGmailDisconnect(options?: {
     } catch (error) {
       logger.error('Error fetching disconnect context:', { error });
       setPendingSuggestionsCount(0);
+      setPendingSuggestionsApproximate(false);
       setIsScanning(false);
     }
 
@@ -75,20 +80,9 @@ export function useGmailDisconnect(options?: {
   const handleDisconnect = useCallback(async () => {
     setDisconnecting(true);
     try {
-      const api = window.kg as any;
-
-      // 1. Cancel any active scan first
-      if (isScanning) {
-        try {
-          await api.invoke('gmail:scan:cancel');
-          logger.info('Active scan cancelled before disconnect');
-        } catch (error) {
-          logger.warn('Failed to cancel scan, proceeding with disconnect:', { error });
-        }
-      }
-
-      // 2. Disconnect Gmail (handler takes care of token deletion, entity update, consent revocation)
-      const result = await api.invoke('gmail:disconnect');
+      // The handler already cancels active scans internally,
+      // so we just call disconnect directly
+      const result = await window.kg.invoke('gmail:disconnect');
 
       if (result?.success) {
         logger.info('Gmail disconnected successfully');
@@ -103,7 +97,7 @@ export function useGmailDisconnect(options?: {
     } finally {
       setDisconnecting(false);
     }
-  }, [isScanning, options, t]);
+  }, [options, t]);
 
   return {
     dialogOpen,
@@ -112,6 +106,7 @@ export function useGmailDisconnect(options?: {
     closeDialog,
     handleDisconnect,
     pendingSuggestionsCount,
+    pendingSuggestionsApproximate,
     isScanning,
   };
 }

@@ -468,6 +468,7 @@ describe('GmailScanService', () => {
   describe('last scan timestamp storage', () => {
     it('stores last scan timestamp after successful scan', async () => {
       mockEntityService.queryEntities
+        // 1st call: Integration query in startScan
         .mockResolvedValueOnce({
           success: true,
           data: {
@@ -484,6 +485,12 @@ describe('GmailScanService', () => {
             ],
           },
         })
+        // 2nd call: skipCache.build() queries Email entities
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [] },
+        })
+        // 3rd call: storeLastScanTimestamp checks for existing Setting
         .mockResolvedValueOnce({
           success: true,
           data: { entities: [] },

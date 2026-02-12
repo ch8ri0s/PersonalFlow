@@ -43,10 +43,15 @@ describe('Gmail Disconnect Handler Logic', () => {
     mockEntityService = {
       queryEntities: vi.fn().mockResolvedValue({
         success: true,
-        data: [{
-          id: 'int-123',
-          properties: { provider: 'gmail', status: 'connected' },
-        }],
+        data: {
+          entities: [{
+            id: 'int-123',
+            properties: { provider: 'gmail', status: 'connected' },
+          }],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        },
       }),
       updateEntity: vi.fn().mockResolvedValue({ success: true }),
       deleteEntity: vi.fn().mockResolvedValue({ success: true }),
@@ -67,11 +72,11 @@ describe('Gmail Disconnect Handler Logic', () => {
       properties: { provider: 'gmail' },
     });
 
-    if (!integrationResult?.success || !integrationResult.data?.length) {
+    if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
       return { success: true, data: { disconnected: false, reason: 'No integration found' } };
     }
 
-    const integration = integrationResult.data[0];
+    const integration = integrationResult.data.entities[0];
     let suggestionsCleared = 0;
     let scanCancelled = false;
 
@@ -146,7 +151,7 @@ describe('Gmail Disconnect Handler Logic', () => {
   it('returns not disconnected when no integration found', async () => {
     mockEntityService.queryEntities.mockResolvedValue({
       success: true,
-      data: [],
+      data: { entities: [], total: 0, limit: 50, offset: 0 },
     });
 
     const result = await simulateDisconnect({

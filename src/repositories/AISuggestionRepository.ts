@@ -531,24 +531,15 @@ export class AISuggestionRepository extends BaseRepository<
    * @returns Number of suggestions deleted
    */
   async clearBySource(sourceContext: string): Promise<number> {
-    // Count first for return value
-    const countSql = `
-      SELECT COUNT(*) as count FROM ai_suggestions
-      WHERE source_context = ? AND status = 'pending'
-    `;
-    const countResult = this.executeQueryOne<{ count: number }>(countSql, [sourceContext]);
-    const count = countResult?.count ?? 0;
-
-    if (count === 0) return 0;
-
-    // Delete pending suggestions for the given source
     const sql = `
       DELETE FROM ai_suggestions
       WHERE source_context = ? AND status = 'pending'
     `;
     const result = this.executeStatement(sql, [sourceContext]);
 
-    logger.info(`Cleared ${result.changes} pending suggestions for source: ${sourceContext}`);
+    if (result.changes > 0) {
+      logger.info(`Cleared ${result.changes} pending suggestions for source: ${sourceContext}`);
+    }
 
     return result.changes;
   }

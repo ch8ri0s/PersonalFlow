@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Plug, CheckCircle2, Unplug } from 'lucide-react';
+import { Loader2, Plug, CheckCircle2, Unplug, RefreshCw } from 'lucide-react';
 import { Button } from '../../../ui';
 
 interface GmailConnectionStatusProps {
@@ -11,6 +11,15 @@ interface GmailConnectionStatusProps {
   onConnect: () => void;
   onDisconnect?: () => void;
   disconnecting?: boolean;
+  /** Story 5.6: Refresh callback */
+  onRefresh?: () => void;
+  /** Story 5.6: Whether a scan/refresh is running */
+  isScanning?: boolean;
+  /** Story 5.6: Last scan timestamp (ISO string) */
+  lastScanAt?: string | null;
+  /** Story 5.6: Rate limit status */
+  rateLimited?: boolean;
+  rateLimitRetryInSeconds?: number;
 }
 
 export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
@@ -21,6 +30,11 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
   onConnect,
   onDisconnect,
   disconnecting = false,
+  onRefresh,
+  isScanning = false,
+  lastScanAt,
+  rateLimited = false,
+  rateLimitRetryInSeconds,
 }) => {
   const { t } = useTranslation();
 
@@ -48,25 +62,14 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         <p className="text-sm text-muted-foreground mb-4">
           {t('gmailNotConnected')}
         </p>
-        <div className="flex items-center justify-center gap-2">
-          <Button
-            onClick={onConnect}
-            disabled={loading}
-            className="flex items-center gap-2"
-            data-testid="gmail-suggestions-panel-connect-button"
-          >
-            {t('connectGmail')}
-          </Button>
-          {onDisconnect && (
-            <Button
-              variant="outline"
-              onClick={onConnect}
-              data-testid="gmail-reconnect-button"
-            >
-              {t('reconnect')}
-            </Button>
-          )}
-        </div>
+        <Button
+          onClick={onConnect}
+          disabled={loading}
+          className="flex items-center gap-2"
+          data-testid="gmail-suggestions-panel-connect-button"
+        >
+          {t('connectGmail')}
+        </Button>
         {error && (
           <p
             className="text-sm text-red-600 mt-2"
@@ -79,31 +82,65 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
     );
   }
 
-  // Connected state - show status with disconnect option
+  // Connected state - show status with refresh and disconnect options
   return (
     <div
-      className="flex items-center justify-between py-2"
+      className="space-y-2 py-2"
       data-testid="gmail-connection-status-connected"
     >
-      <div className="flex items-center gap-2">
-        <CheckCircle2 className="h-4 w-4 text-green-500" aria-hidden="true" />
-        <span className="text-sm text-muted-foreground">
-          {userEmail ? `${t('connected')}: ${userEmail}` : t('connected')}
-        </span>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-green-500" aria-hidden="true" />
+          <span className="text-sm text-muted-foreground">
+            {userEmail ? `${t('connected')}: ${userEmail}` : t('connected')}
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          {onRefresh && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onRefresh}
+              disabled={isScanning || disconnecting}
+              className="text-muted-foreground"
+              data-testid="gmail-refresh-button"
+              aria-label={t('gmailRefresh')}
+            >
+              <RefreshCw
+                className={`h-4 w-4 mr-1 ${isScanning ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {t('gmailRefresh')}
+            </Button>
+          )}
+          {onDisconnect && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onDisconnect}
+              disabled={disconnecting || isScanning}
+              className="text-muted-foreground hover:text-destructive"
+              data-testid="gmail-disconnect-button"
+              aria-label={t('disconnect')}
+            >
+              <Unplug className="h-4 w-4 mr-1" aria-hidden="true" />
+              {t('disconnect')}
+            </Button>
+          )}
+        </div>
       </div>
-      {onDisconnect && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onDisconnect}
-          disabled={disconnecting}
-          className="text-muted-foreground hover:text-destructive"
-          data-testid="gmail-disconnect-button"
-          aria-label={t('disconnect')}
+      {lastScanAt && (
+        <p className="text-xs text-muted-foreground" data-testid="gmail-last-scan">
+          {t('gmailLastScan')}: {new Date(lastScanAt).toLocaleString()}
+        </p>
+      )}
+      {rateLimited && (
+        <p
+          className="text-xs text-amber-600"
+          data-testid="gmail-rate-limit-status"
         >
-          <Unplug className="h-4 w-4 mr-1" aria-hidden="true" />
-          {t('disconnect')}
-        </Button>
+          {t('gmailRateLimited', { seconds: rateLimitRetryInSeconds ?? '...' })}
+        </p>
       )}
     </div>
   );

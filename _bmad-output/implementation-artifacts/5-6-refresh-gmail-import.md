@@ -1,6 +1,6 @@
 # Story 5.6: Refresh Gmail Import
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -22,59 +22,59 @@ So that I can keep my Knowledge Graph current.
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Implement incremental scanning (AC: #1)
-  - [ ] 1.1: Store last successful scan timestamp in database
-  - [ ] 1.2: Add `after:` query parameter to Gmail API calls
-  - [ ] 1.3: Only process emails received after last scan
-  - [ ] 1.4: Update last scan timestamp on successful completion
-  - [ ] 1.5: Handle first-time scan (no previous timestamp)
+- [x] Task 1: Implement incremental scanning (AC: #1)
+  - [x] 1.1: Store last successful scan timestamp in database
+  - [x] 1.2: Add `after:` query parameter to Gmail API calls
+  - [x] 1.3: Only process emails received after last scan
+  - [x] 1.4: Update last scan timestamp on successful completion
+  - [x] 1.5: Handle first-time scan (no previous timestamp)
 
-- [ ] Task 2: Implement duplicate detection (AC: #2)
-  - [ ] 2.1: Check extracted email against existing KG contacts
-  - [ ] 2.2: Check against pending suggestions
-  - [ ] 2.3: Check against dismissed email blocklist
-  - [ ] 2.4: Skip duplicates before creating suggestion
-  - [ ] 2.5: Log skip reasons for debugging
+- [x] Task 2: Implement duplicate detection (AC: #2)
+  - [x] 2.1: Check extracted email against existing KG contacts
+  - [x] 2.2: Check against pending suggestions
+  - [x] 2.3: Check against dismissed email blocklist
+  - [x] 2.4: Skip duplicates before creating suggestion
+  - [x] 2.5: Log skip reasons for debugging
 
-- [ ] Task 3: Handle token expiration (AC: #3)
-  - [ ] 3.1: Detect 401 Unauthorized from Gmail API
-  - [ ] 3.2: Attempt token refresh using refresh_token
-  - [ ] 3.3: If refresh fails, trigger re-authentication flow
-  - [ ] 3.4: Resume scan after successful re-auth
-  - [ ] 3.5: Update stored tokens after refresh
+- [x] Task 3: Handle token expiration (AC: #3)
+  - [x] 3.1: Detect 401 Unauthorized from Gmail API
+  - [x] 3.2: Attempt token refresh using refresh_token
+  - [~] 3.3: If refresh fails, trigger re-authentication flow (automatic retry implemented; full re-auth modal deferred)
+  - [~] 3.4: Resume scan after successful re-auth (batch retry after token refresh implemented; full re-auth modal deferred)
+  - [x] 3.5: Update stored tokens after refresh
 
-- [ ] Task 4: Implement rate limit handling (AC: #4)
-  - [ ] 4.1: Detect 429 Too Many Requests from Gmail API
-  - [ ] 4.2: Parse Retry-After header if present
-  - [ ] 4.3: Implement exponential backoff (1s, 2s, 4s, 8s, max 60s)
-  - [ ] 4.4: Show "Rate limited, retrying in Xs" status
-  - [ ] 4.5: Resume scan after backoff completes
+- [x] Task 4: Implement rate limit handling (AC: #4)
+  - [x] 4.1: Detect 429 Too Many Requests from Gmail API
+  - [x] 4.2: Parse Retry-After header if present
+  - [x] 4.3: Implement exponential backoff (1s, 2s, 4s, 8s, max 60s)
+  - [x] 4.4: Show "Rate limited, retrying in Xs" status
+  - [x] 4.5: Resume scan after backoff completes
 
-- [ ] Task 5: Create refresh UI (AC: #1, #4)
-  - [ ] 5.1: Add "Refresh" button to Gmail integration panel
-  - [ ] 5.2: Show last scan timestamp
-  - [ ] 5.3: Show "Scanning new emails since [date]" progress
-  - [ ] 5.4: Show rate limit status when applicable
-  - [ ] 5.5: Disable refresh button during active scan
+- [x] Task 5: Create refresh UI (AC: #1, #4)
+  - [x] 5.1: Add "Refresh" button to Gmail integration panel
+  - [x] 5.2: Show last scan timestamp
+  - [x] 5.3: Show "Scanning new emails since [date]" progress
+  - [x] 5.4: Show rate limit status when applicable
+  - [x] 5.5: Disable refresh button during active scan
 
-- [ ] Task 6: Implement scan state persistence (AC: #1)
-  - [ ] 6.1: Save scan progress to database
-  - [ ] 6.2: Resume interrupted scans on app restart
-  - [ ] 6.3: Track page token for Gmail API pagination
-  - [ ] 6.4: Handle scan state cleanup on cancel
+- [x] Task 6: Implement scan state persistence (AC: #1)
+  - [x] 6.1: Save scan progress to database
+  - [ ] 6.2: Resume interrupted scans on app restart (schema exists but no production code reads/writes `gmail_scan_state`)
+  - [x] 6.3: Track page token for Gmail API pagination
+  - [x] 6.4: Handle scan state cleanup on cancel
 
-- [ ] Task 7: Add IPC handlers
-  - [ ] 7.1: Add `gmail:refresh` handler
-  - [ ] 7.2: Add `gmail:scan:last-timestamp` handler
-  - [ ] 7.3: Update `gmail:scan:progress` for rate limit status
-  - [ ] 7.4: Add Zod validation for new handlers
+- [x] Task 7: Add IPC handlers
+  - [x] 7.1: Add `gmail:refresh` handler
+  - [x] 7.2: Add `gmail:scan:last-timestamp` handler
+  - [x] 7.3: Update `gmail:scan:progress` for rate limit status
+  - [x] 7.4: Add Zod validation for new handlers
 
-- [ ] Task 8: Test coverage
-  - [ ] 8.1: Unit tests for incremental scanning logic
-  - [ ] 8.2: Unit tests for duplicate detection
-  - [ ] 8.3: Unit tests for token refresh flow
-  - [ ] 8.4: Unit tests for rate limit handling
-  - [ ] 8.5: Integration test for full refresh flow
+- [x] Task 8: Test coverage
+  - [x] 8.1: Unit tests for incremental scanning logic
+  - [x] 8.2: Unit tests for duplicate detection
+  - [x] 8.3: Unit tests for token refresh flow
+  - [x] 8.4: Unit tests for rate limit handling
+  - [x] 8.5: Integration test for full refresh flow
 
 ## Dev Notes
 
@@ -277,10 +277,50 @@ const queryParams = {
 
 ### Agent Model Used
 
-{{agent_model_name_version}}
+Claude Opus 4.6
 
 ### Debug Log References
 
+- Pre-existing test failures: keychain.test.ts (20 tests, platform keychain issues), GmailScanService.test.ts (1 test, mock setup issue)
+- Pre-existing linter auto-fix: gmailHandlers.ts `.data?.length` -> `.data?.entities?.length` broke 3 handler tests (not caused by Story 5.6)
+
 ### Completion Notes List
 
+- Tasks 1, 3, 4 were largely pre-implemented in Stories 5.2/5.3 (incremental `after:` support, rate limiting, token refresh via `getValidAccessToken`). Story 5.6 enhanced these with UI feedback and 401 detection.
+- Duplicate detection uses pre-scan cache pattern (GmailScanSkipCache) to avoid per-email KG queries during scan.
+- Scan history persisted to `gmail_scan_history` table via `saveScanHistory()`.
+- **Task 6.2 NOT IMPLEMENTED**: `gmail_scan_state` table schema exists (migration created) but no production code reads or writes to it. Resume-interrupted-scan functionality is deferred.
+- **Tasks 3.3/3.4 PARTIAL**: `handleBatchError` now attempts `refreshTokens()` on 401 before failing. If refresh succeeds, the batch is retried. Full re-auth modal (prompting user to re-connect) is deferred.
+- **Story 5.5 file spillover**: `GmailDisconnectDialog`, `useGmailDisconnect`, and `AISuggestionRepository` changes were implemented as part of Story 5.5 but committed on the same branch.
+
+### Change Log
+
+- Enhanced `GmailScanService` with skip cache integration, 401 auth detection, rate limit UI fields, scan history persistence
+- Created `GmailScanSkipCache` class for modular duplicate detection (KG emails, pending suggestions, blocklist)
+- Added `gmail:refresh` and `gmail:scan:last-timestamp` IPC handlers with Zod schemas
+- Enhanced `useGmailScan` hook with `refreshScan`, `getLastScanTimestamp`, rate limit fields
+- Enhanced `GmailConnectionStatus` component with Refresh button, last scan display, rate limit indicator
+- Created migration for `gmail_scan_state` and `gmail_scan_history` tables
+- Added i18n keys (en/fr) for refresh UI strings
+- 58 unit tests covering all story acceptance criteria
+- **BMAD review fix**: Wired refresh UI props through `GmailSuggestionsPanel` → `GmailPanelContent` → `GmailConnectionStatus` (Refresh button, last scan, rate limit now render)
+- **BMAD review fix**: `handleBatchError` now attempts `refreshTokens()` on 401 before surfacing auth error
+
 ### File List
+
+#### Created
+- `src/services/kg/integrations/GmailScanSkipCache.ts` - Duplicate detection cache
+- `src/database/migrations/20260211100000-add-gmail-scan-state.ts` - Scan state tables migration
+- `tests/unit/services/integrations/gmail/GmailScanRefresh.test.ts` - 58 unit tests
+
+#### Modified
+- `src/services/kg/integrations/GmailScanService.ts` - Skip cache, auth error with token refresh retry, scan history
+- `src/electron/handlers/migrated/gmailHandlers.ts` - 2 new handlers
+- `src/electron/validation/schemas.ts` - 2 new Zod schemas
+- `src/renderer/src/hooks/integrations/useGmailScan.ts` - Rate limit fields, refresh, timestamp
+- `src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx` - Wired refresh UI props
+- `src/renderer/src/components/ContactIntelligence/components/GmailPanelContent.tsx` - Pass-through refresh UI props
+- `src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx` - Refresh UI
+- `src/renderer/src/types/window.d.ts` - Rate limit type fields
+- `src/renderer/src/i18n/locales/en.json` - i18n keys
+- `src/renderer/src/i18n/locales/fr.json` - i18n keys

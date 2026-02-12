@@ -1,6 +1,6 @@
 # Story 5.5: Revoke Gmail Access
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -244,6 +244,26 @@ Claude Opus 4.6
 - All i18n keys added to both en.json and fr.json
 - TypeScript and ESLint pass clean
 
+### Code Review Fixes Applied
+
+| # | Severity | Issue | Fix |
+|---|----------|-------|-----|
+| 1 | HIGH | `gmail:disconnect` handler used `integrationResult.data?.length` instead of `integrationResult.data?.entities?.length` — `queryEntities()` returns `EntityQueryResult`, not an array | Fixed to `data.entities.length` and `data.entities[0]` in both main and fallback sections |
+| 2 | HIGH | Handler test mock returned `data: [...]` (array) instead of `data: { entities: [...] }` (EntityQueryResult) — masked bug #1 | Fixed mock shape and `simulateDisconnect` to use correct `EntityQueryResult` structure |
+| 3 | MEDIUM | `useGmailDisconnect` hook and `GmailDisconnectDialog` were created but never wired into any parent component | Wired into `GmailSuggestionsPanel` via `GmailPanelContent` prop-drilling to `GmailConnectionStatus` |
+| 4 | MEDIUM | `openDialog` fetched suggestions with `limit: 0` which fails Zod validation (`.positive()` requires > 0) | Changed to `limit: 100` for reasonable count display in dialog |
+| 5 | MEDIUM | `clearBySource` performed redundant COUNT before DELETE when `result.changes` already provides the count | Simplified to single DELETE, using `result.changes` directly |
+| 6 | LOW | Stale closure over `isScanning` in `handleDisconnect` + redundant `gmail:scan:cancel` call (handler does it internally) | Removed client-side scan cancel — handler handles it; eliminated stale closure |
+
+### Code Review Fixes Applied (Round 2)
+
+| # | Severity | Issue | Fix |
+|---|----------|-------|-----|
+| 7 | HIGH | `getUserProfile`, `refreshToken`, `forceReloadCredentials` handlers used `.data?.length` / `.data[0]` instead of `.data?.entities?.length` / `.data.entities[0]` — same `queryEntities` structure bug fixed in round 1 for `disconnect`/`getStatus` | Fixed all 3 handlers to use `.data?.entities?.length` and `.data.entities[0]` |
+| 8 | HIGH | Redundant reconnect button in `GmailConnectionStatus` disconnected state — rendered an `onDisconnect &&` guarded button that called `onConnect`, duplicating the existing Connect button | Removed the redundant reconnect button; single Connect button remains |
+| 9 | MEDIUM | `GmailPanelContent` only rendered `GmailConnectionStatus` when `gmailLoading \|\| !isConnected` — the connected state with disconnect button was dead code | Refactored to always render `GmailConnectionStatus` as status bar when connected, above suggestions content |
+| 10 | MEDIUM | Suggestions count in disconnect dialog showed "100" when real count could be higher (limit-based fetch) | Added `SUGGESTIONS_FETCH_LIMIT` constant, `pendingSuggestionsApproximate` boolean state, and "100+" display when count hits limit |
+
 ### Change Log
 
 | Change | File | Description |
@@ -254,12 +274,20 @@ Claude Opus 4.6
 | Modified | `src/repositories/AISuggestionRepository.ts` | Added `clearBySource()` method |
 | Modified | `src/electron/handlers/migrated/gmailHandlers.ts` | Enhanced disconnect handler with scan cancel + suggestion clear |
 | Modified | `src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx` | Added connected state with disconnect button |
+| Modified | `src/renderer/src/components/ContactIntelligence/components/GmailPanelContent.tsx` | Added onDisconnect/disconnecting prop pass-through |
+| Modified | `src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx` | Wired useGmailDisconnect + GmailDisconnectDialog |
 | Modified | `src/renderer/src/i18n/locales/en.json` | Added 14 disconnect-related i18n keys |
 | Modified | `src/renderer/src/i18n/locales/fr.json` | Added French translations for disconnect keys |
 | Created | `tests/unit/components/integrations/GmailDisconnectDialog.test.tsx` | 12 component tests |
 | Created | `tests/unit/hooks/integrations/useGmailDisconnect.test.ts` | 8 hook tests |
 | Created | `tests/unit/handlers/gmailDisconnect.test.ts` | 6 handler logic tests |
 | Created | `tests/unit/repositories/AISuggestionRepository.clearBySource.test.ts` | 6 repository tests |
+| Fixed | `src/electron/handlers/migrated/gmailHandlers.ts` | Round 2: Fixed queryEntities structure in getUserProfile, refreshToken, forceReloadCredentials |
+| Fixed | `src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx` | Round 2: Removed redundant reconnect button in disconnected state |
+| Fixed | `src/renderer/src/components/ContactIntelligence/components/GmailPanelContent.tsx` | Round 2: Wired disconnect button into connected state via status bar |
+| Fixed | `src/renderer/src/hooks/integrations/useGmailDisconnect.ts` | Round 2: Added pendingSuggestionsApproximate, removed `as any` casts |
+| Fixed | `src/renderer/src/components/integrations/GmailDisconnect/GmailDisconnectDialog.tsx` | Round 2: Added "100+" display for approximate suggestion counts |
+| Fixed | `src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx` | Round 2: Wired pendingSuggestionsApproximate prop through |
 
 ### File List
 
@@ -275,6 +303,11 @@ Claude Opus 4.6
 **Modified:**
 - `src/repositories/AISuggestionRepository.ts`
 - `src/electron/handlers/migrated/gmailHandlers.ts`
+- `src/electron/validation/schemas.ts`
 - `src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx`
+- `src/renderer/src/components/ContactIntelligence/components/GmailPanelContent.tsx`
+- `src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx`
+- `src/renderer/src/hooks/integrations/useGmailScan.ts`
 - `src/renderer/src/i18n/locales/en.json`
 - `src/renderer/src/i18n/locales/fr.json`
+- `src/renderer/src/types/window.d.ts`

@@ -30,6 +30,10 @@ export async function fetchMessageList(
     afterTimestamp?: string | null;
   }
 ): Promise<MessageListResult> {
+  if (!accessToken || typeof accessToken !== 'string') {
+    throw new Error('Invalid access token: token must be a non-empty string');
+  }
+
   const params = new URLSearchParams({
     maxResults: String(options?.maxResults || GMAIL_SCAN_CONFIG.max_results),
   });
@@ -142,6 +146,10 @@ export async function fetchBatchMetadata(
     for (const result of batchResults) {
       if (result.status === 'fulfilled' && result.value) {
         results.push(result.value);
+      } else if (result.status === 'rejected') {
+        logger.debug('Failed to fetch message metadata in batch:', {
+          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+        });
       }
     }
   }

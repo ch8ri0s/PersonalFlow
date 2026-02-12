@@ -148,6 +148,15 @@ export class GmailService {
         redirect_uri: redirectUri,
       };
 
+      // Update Integration entity with actual redirect_uri for token exchange
+      await this.entityService.updateEntity(integration.id, {
+        redirect_uri: redirectUri,
+      });
+      logger.debug('Integration entity updated with redirect_uri', {
+        integration_id: integration.id.substring(0, 8) + '...',
+        redirect_uri: redirectUri,
+      });
+
       // Build OAuth URL with PKCE
       const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
 

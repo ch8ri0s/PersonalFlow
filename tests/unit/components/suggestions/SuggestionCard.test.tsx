@@ -54,7 +54,7 @@ describe('SuggestionCard', () => {
 
       expect(screen.getByText('John Doe')).toBeInTheDocument();
       expect(screen.getByText('Software Engineer')).toBeInTheDocument();
-      expect(screen.getByText('Source: gmail_import')).toBeInTheDocument();
+      expect(screen.getByText('suggestions.source: gmail_import')).toBeInTheDocument();
       expect(screen.getByText('Contact')).toBeInTheDocument();
     });
 

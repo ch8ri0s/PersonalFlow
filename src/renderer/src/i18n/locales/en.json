@@ -50,13 +50,21 @@
     "phone": "Phone",
     "primary": "Primary",
     "primaryContact": "Primary contact",
-    "saving": "Saving..."
+    "saving": "Saving...",
+    "undo": "Undo",
+    "clearFilter": "Clear filter",
+    "cancelScan": "Cancel scan",
+    "continueScan": "Continue scanning"
   },
   "notes": {
     "editNote": "Edit note",
     "editSuccess": "Note updated successfully",
     "editError": "Failed to update note",
-    "edited": "Edited"
+    "edited": "Edited",
+    "addSuccess": "Note added successfully",
+    "addError": "Failed to add note",
+    "deleteSuccess": "Note deleted successfully",
+    "deleteError": "Failed to delete note"
   },
   "accessibility": {
     "collapseSidebar": "Collapse sidebar",
@@ -66,6 +74,9 @@
     "closePanel": "Close panel",
     "closeDialog": "Close dialog",
     "clearSearch": "Clear search",
+    "searchPlaceholder": "Search contacts...",
+    "searchContacts": "Search contacts",
+    "companyFilterSelected": "Company filter: {{name}}",
     "noResultsFound": "No results found",
     "noResultsMatchSearch": "No results match your search",
     "createAsNewContact": "Create as new contact",
@@ -156,9 +167,10 @@
     "approved": "Approved",
     "dismissed": "Dismissed",
     "deferred": "Deferred",
+    "snoozed": "Snoozed",
     "approve": "Approve",
     "dismiss": "Dismiss",
-    "defer": "Defer",
+    "defer": "Snooze",
     "approveAll": "Approve All",
     "dismissAll": "Dismiss All",
     "noSuggestions": "No suggestions to review",
@@ -177,7 +189,7 @@
     "source": "Source",
     "approveSuccess": "Suggestion approved and entity created",
     "dismissSuccess": "Suggestion dismissed",
-    "deferSuccess": "Suggestion deferred for later review",
+    "deferSuccess": "Suggestion snoozed for later review",
     "bulkApproveSuccess": "{{count}} suggestions approved",
     "bulkDismissSuccess": "{{count}} suggestions dismissed",
     "selected": "{{count}} selected",
@@ -188,18 +200,20 @@
     "tryAgain": "Try again",
     "emptyPendingTitle": "No pending suggestions",
     "emptyPendingDescription": "AI suggestions will appear here when you import data or extract entities.",
-    "emptyDeferredTitle": "No deferred suggestions",
-    "emptyDeferredDescription": "Suggestions you defer for later review will appear here.",
+    "emptyDeferredTitle": "No snoozed suggestions",
+    "emptyDeferredDescription": "Suggestions you snooze for later review will appear here.",
     "emptyApprovedTitle": "No approved suggestions",
     "emptyApprovedDescription": "Your approval history will appear here.",
     "emptyDismissedTitle": "No dismissed suggestions",
     "emptyDismissedDescription": "Your dismissal history will appear here.",
+    "sortByRelevance": "Relevance",
     "sortByConfidence": "Confidence",
     "sortByDate": "Date",
     "allConfidence": "All Confidence",
     "status": "Status",
     "type": "Type",
-    "sortBy": "Sort by"
+    "sortBy": "Sort by",
+    "filterToolbar": "Filter suggestions"
   },
   "contacts": {
     "title": "Contacts",
@@ -256,6 +270,8 @@
     "previousContact": "Previous contact",
     "nextContact": "Next contact",
     "bio": "Bio",
+    "addBio": "Add a bio...",
+    "addLocation": "Add location...",
     "metadata": "Metadata",
     "created": "Created",
     "lastUpdated": "Last Updated",
@@ -430,7 +446,20 @@
       "restoreFailed": "Failed to restore contact",
       "unknown": "An unexpected error occurred"
     },
-    "connectionNetwork": "Connection Network"
+    "connectionNetwork": "Connection Network",
+    "editEmployment": "Edit Employment",
+    "editEmploymentDescription": "Update employment details",
+    "startDate": "Start Date",
+    "endDate": "End Date",
+    "currentlyWorking": "Currently working here",
+    "invalidDateRange": "End date must be after start date",
+    "employmentUpdated": "Employment updated",
+    "present": "Present",
+    "updateSuccess": "Contact updated successfully",
+    "updateError": "Failed to update contact",
+    "deleteSuccess": "Contact deleted successfully",
+    "deleteError": "Failed to delete contact",
+    "videoPlatforms": "Video Platforms"
   },
   "companies": {
     "title": "Company Tracking AI Agent",
@@ -607,6 +636,20 @@
     "scanInProgressWarning": "A scan is in progress and will be cancelled before disconnecting.",
     "connectionRefreshed": "{{service}} connection refreshed",
     "failedToRefresh": "Failed to refresh {{service}} connection",
+    "gmailSessionExpired": "Gmail session expired",
+    "gmailSessionExpiredDescription": "Could not refresh your token. Please reconnect.",
+    "integrationConnected": "{{service}} connected",
+    "integrationSetupSuccess": "Your integration has been set up successfully",
+    "integrationConnectionFailed": "Connection failed",
+    "integrationCredentialCheckFailed": "Please check your credentials and try again",
+    "integrationDisconnected": "{{service}} disconnected",
+    "integrationRemoved": "Your integration has been removed",
+    "integrationDisconnectionFailed": "Disconnection failed",
+    "integrationRefreshed": "{{service}} refreshed",
+    "integrationStatusUpdated": "Integration status has been updated",
+    "integrationRefreshFailed": "Refresh failed",
+    "unexpectedError": "An unexpected error occurred",
+    "integrationComingSoon": "{{name}} integration will be available in a future update",
     "foundContacts": "Found {{count}} contacts (see console)",
     "failedToView": "Failed to view {{service}} contacts",
     "analyze": "Analyze",
@@ -1328,7 +1371,11 @@
       "merging": "Merging...",
       "validationRequired": "Please select a value for {{field}}",
       "previewTitle": "Merge Preview",
-      "previewDescription": "This is how the merged contact will look"
+      "previewDescription": "This is how the merged contact will look",
+      "issues": "issues",
+      "name": "Name",
+      "noCompany": "No company",
+      "selectFields": "Select fields to see preview"
     }
   },
   "placeholders": {
@@ -1422,7 +1469,11 @@
     "alreadyAdded": "Tag already added",
     "noTagsAvailable": "No tags available",
     "createTag": "Create",
-    "removeTag": "Remove tag"
+    "removeTag": "Remove tag",
+    "addSuccess": "Tags added",
+    "removeSuccess": "Tags removed",
+    "updateSuccess": "Tags updated",
+    "updateError": "Failed to update tags"
   },
   "search": {
     "textMatchOnly": "Text match (semantic search unavailable)",
@@ -1525,6 +1576,7 @@
     "noCommandsFound": "No commands found.",
     "noContactsFound": "No contacts found.",
     "startTyping": "Start typing to search contacts...",
+    "commandsHeading": "Commands",
     "commands": {
       "newContact": "New Contact",
       "settings": "Settings",
@@ -1605,5 +1657,43 @@
       "loadError": "Failed to load merge history",
       "restoredContacts": "Restored {{count}} contact(s)"
     }
+  },
+  "gmail": {
+    "scan": {
+      "scanning": "Scanning {{count}} emails...",
+      "emailsScanned": "{{scanned}} / {{total}} emails",
+      "contactsFound": "{{count}} contacts found",
+      "rate": "{{rate}}/min",
+      "eta": "~{{time}} remaining",
+      "cancel": "Cancel",
+      "cancelConfirmTitle": "Cancel scan?",
+      "cancelConfirmDescription": "The scan is still in progress. Cancelling will discard any contacts discovered so far.",
+      "error": "Scan failed",
+      "retry": "Try Again",
+      "cancelled": "Scan cancelled",
+      "complete": "Scan complete",
+      "summary": {
+        "emailsScanned": "{{count}} emails scanned",
+        "contactsDiscovered": "{{count}} contacts discovered",
+        "duplicatesSkipped": "{{count}} duplicate entries skipped"
+      },
+      "suggestionsCreated": "{{count}} contact suggestions created",
+      "creatingSuggestions": "Creating suggestions...",
+      "addToSuggestions": "Add to Suggestions Inbox",
+      "scanAgain": "Scan Again"
+    }
+  },
+  "aiSettings": {
+    "gmailSyncPreview": "Gmail & Calendar Preview",
+    "gmailSyncPreviewDescription": "Preview recent contact suggestions discovered from your connected Gmail account",
+    "gmailNotConnectedHint": "Connect your Gmail account to preview AI-powered contact suggestions discovered from your email activity.",
+    "connecting": "Connecting...",
+    "loadingPreview": "Loading suggestions preview...",
+    "noSuggestionsYet": "No suggestions available yet",
+    "runScanHint": "Run a Gmail scan from the Contact Intelligence panel to discover contacts",
+    "showingTopSuggestions": "Showing top {{count}} suggestions",
+    "business": "Business",
+    "personal": "Personal",
+    "interactionCount": "{{count}}x"
   }
 }

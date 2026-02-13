@@ -50,13 +50,21 @@
     "notes": "Notes",
     "primary": "Principal",
     "primaryContact": "Contact principal",
-    "saving": "Enregistrement..."
+    "saving": "Enregistrement...",
+    "undo": "Annuler",
+    "clearFilter": "Effacer le filtre",
+    "cancelScan": "Annuler l'analyse",
+    "continueScan": "Continuer l'analyse"
   },
   "notes": {
     "editNote": "Modifier la note",
     "editSuccess": "Note mise à jour avec succès",
     "editError": "Échec de la mise à jour de la note",
-    "edited": "Modifié"
+    "edited": "Modifié",
+    "addSuccess": "Note ajoutée avec succès",
+    "addError": "Échec de l'ajout de la note",
+    "deleteSuccess": "Note supprimée avec succès",
+    "deleteError": "Échec de la suppression de la note"
   },
   "accessibility": {
     "collapseSidebar": "Réduire la barre latérale",
@@ -66,6 +74,9 @@
     "closePanel": "Fermer le panneau",
     "closeDialog": "Fermer le dialogue",
     "clearSearch": "Effacer la recherche",
+    "searchPlaceholder": "Rechercher des contacts...",
+    "searchContacts": "Rechercher des contacts",
+    "companyFilterSelected": "Filtre entreprise : {{name}}",
     "noResultsFound": "Aucun résultat trouvé",
     "noResultsMatchSearch": "Aucun résultat ne correspond à votre recherche",
     "createAsNewContact": "Créer comme nouveau contact",
@@ -156,9 +167,10 @@
     "approved": "Approuvé",
     "dismissed": "Rejeté",
     "deferred": "Différé",
+    "snoozed": "En veille",
     "approve": "Approuver",
     "dismiss": "Rejeter",
-    "defer": "Différer",
+    "defer": "Mettre en veille",
     "approveAll": "Tout approuver",
     "dismissAll": "Tout rejeter",
     "noSuggestions": "Aucune suggestion à examiner",
@@ -177,7 +189,7 @@
     "source": "Source",
     "approveSuccess": "Suggestion approuvée et entité créée",
     "dismissSuccess": "Suggestion rejetée",
-    "deferSuccess": "Suggestion différée pour examen ultérieur",
+    "deferSuccess": "Suggestion mise en veille pour examen ultérieur",
     "bulkApproveSuccess": "{{count}} suggestions approuvées",
     "bulkDismissSuccess": "{{count}} suggestions rejetées",
     "selected": "{{count}} sélectionné(s)",
@@ -188,18 +200,20 @@
     "tryAgain": "Réessayer",
     "emptyPendingTitle": "Aucune suggestion en attente",
     "emptyPendingDescription": "Les suggestions IA apparaîtront ici lorsque vous importerez des données ou extrairez des entités.",
-    "emptyDeferredTitle": "Aucune suggestion différée",
-    "emptyDeferredDescription": "Les suggestions que vous différez apparaîtront ici.",
+    "emptyDeferredTitle": "Aucune suggestion en veille",
+    "emptyDeferredDescription": "Les suggestions que vous mettez en veille apparaîtront ici.",
     "emptyApprovedTitle": "Aucune suggestion approuvée",
     "emptyApprovedDescription": "Votre historique d'approbation apparaîtra ici.",
     "emptyDismissedTitle": "Aucune suggestion rejetée",
     "emptyDismissedDescription": "Votre historique de rejet apparaîtra ici.",
+    "sortByRelevance": "Pertinence",
     "sortByConfidence": "Confiance",
     "sortByDate": "Date",
     "allConfidence": "Toute confiance",
     "status": "Statut",
     "type": "Type",
-    "sortBy": "Trier par"
+    "sortBy": "Trier par",
+    "filterToolbar": "Filtrer les suggestions"
   },
   "contacts": {
     "title": "Contacts",
@@ -218,6 +232,8 @@
     "previousContact": "Contact précédent",
     "nextContact": "Contact suivant",
     "bio": "Biographie",
+    "addBio": "Ajouter une bio...",
+    "addLocation": "Ajouter un lieu...",
     "metadata": "Métadonnées",
     "created": "Créé",
     "lastUpdated": "Dernière mise à jour",
@@ -429,7 +445,20 @@
       "undoExpired": "La fenêtre d'annulation a expiré",
       "restoreFailed": "Échec de la restauration du contact",
       "unknown": "Une erreur inattendue s'est produite"
-    }
+    },
+    "editEmployment": "Modifier l'emploi",
+    "editEmploymentDescription": "Mettre à jour les détails de l'emploi",
+    "startDate": "Date de début",
+    "endDate": "Date de fin",
+    "currentlyWorking": "Travaille actuellement ici",
+    "invalidDateRange": "La date de fin doit être après la date de début",
+    "employmentUpdated": "Emploi mis à jour",
+    "present": "Présent",
+    "updateSuccess": "Contact mis à jour avec succès",
+    "updateError": "Échec de la mise à jour du contact",
+    "deleteSuccess": "Contact supprimé avec succès",
+    "deleteError": "Échec de la suppression du contact",
+    "videoPlatforms": "Plateformes vidéo"
   },
   "settings": {
     "title": "Paramètres",
@@ -775,6 +804,20 @@
     "scanInProgressWarning": "Un scan est en cours et sera annulé avant la déconnexion.",
     "connectionRefreshed": "Connexion {{service}} actualisée",
     "failedToRefresh": "Échec de l'actualisation de la connexion {{service}}",
+    "gmailSessionExpired": "Session Gmail expirée",
+    "gmailSessionExpiredDescription": "Impossible de renouveler votre jeton. Veuillez vous reconnecter.",
+    "integrationConnected": "{{service}} connecté",
+    "integrationSetupSuccess": "Votre intégration a été configurée avec succès",
+    "integrationConnectionFailed": "Échec de la connexion",
+    "integrationCredentialCheckFailed": "Veuillez vérifier vos identifiants et réessayer",
+    "integrationDisconnected": "{{service}} déconnecté",
+    "integrationRemoved": "Votre intégration a été supprimée",
+    "integrationDisconnectionFailed": "Échec de la déconnexion",
+    "integrationRefreshed": "{{service}} actualisé",
+    "integrationStatusUpdated": "Le statut de l'intégration a été mis à jour",
+    "integrationRefreshFailed": "Échec de l'actualisation",
+    "unexpectedError": "Une erreur inattendue s'est produite",
+    "integrationComingSoon": "L'intégration {{name}} sera disponible dans une prochaine mise à jour",
     "foundContacts": "{{count}} contacts trouvés (voir console)",
     "failedToView": "Échec de l'affichage des contacts {{service}}",
     "analyze": "Analyser",
@@ -1245,7 +1288,11 @@
       "previewDescription": "Aperçu du contact fusionné résultant",
       "mergeButton": "Fusionner les Contacts",
       "merging": "Fusion en cours...",
-      "validationRequired": "Veuillez sélectionner une valeur pour {{field}}"
+      "validationRequired": "Veuillez sélectionner une valeur pour {{field}}",
+      "issues": "problèmes",
+      "name": "Nom",
+      "noCompany": "Aucune entreprise",
+      "selectFields": "Sélectionnez les champs pour voir l'aperçu"
     }
   },
   "placeholders": {
@@ -1344,7 +1391,11 @@
     "alreadyAdded": "Tag déjà ajouté",
     "noTagsAvailable": "Aucun tag disponible",
     "createTag": "Créer",
-    "removeTag": "Supprimer le tag"
+    "removeTag": "Supprimer le tag",
+    "addSuccess": "Tags ajoutés",
+    "removeSuccess": "Tags supprimés",
+    "updateSuccess": "Tags mis à jour",
+    "updateError": "Échec de la mise à jour des tags"
   },
   "search": {
     "textMatchOnly": "Correspondance textuelle (recherche sémantique non disponible)",
@@ -1447,6 +1498,7 @@
     "noCommandsFound": "Aucune commande trouvée.",
     "noContactsFound": "Aucun contact trouvé.",
     "startTyping": "Commencez à taper pour rechercher des contacts...",
+    "commandsHeading": "Commandes",
     "commands": {
       "newContact": "Nouveau contact",
       "settings": "Paramètres",
@@ -1500,5 +1552,43 @@
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
     }
+  },
+  "gmail": {
+    "scan": {
+      "scanning": "Analyse de {{count}} e-mails...",
+      "emailsScanned": "{{scanned}} / {{total}} e-mails",
+      "contactsFound": "{{count}} contacts trouvés",
+      "rate": "{{rate}}/min",
+      "eta": "~{{time}} restant",
+      "cancel": "Annuler",
+      "cancelConfirmTitle": "Annuler l'analyse ?",
+      "cancelConfirmDescription": "L'analyse est encore en cours. L'annulation supprimera tous les contacts découverts jusqu'à présent.",
+      "error": "Échec de l'analyse",
+      "retry": "Réessayer",
+      "cancelled": "Analyse annulée",
+      "complete": "Analyse terminée",
+      "summary": {
+        "emailsScanned": "{{count}} e-mails analysés",
+        "contactsDiscovered": "{{count}} contacts découverts",
+        "duplicatesSkipped": "{{count}} doublons ignorés"
+      },
+      "suggestionsCreated": "{{count}} suggestions de contacts créées",
+      "creatingSuggestions": "Création des suggestions...",
+      "addToSuggestions": "Ajouter à la boîte de suggestions",
+      "scanAgain": "Analyser à nouveau"
+    }
+  },
+  "aiSettings": {
+    "gmailSyncPreview": "Aperçu Gmail & Calendrier",
+    "gmailSyncPreviewDescription": "Aperçu des suggestions de contacts récentes découvertes depuis votre compte Gmail connecté",
+    "gmailNotConnectedHint": "Connectez votre compte Gmail pour prévisualiser les suggestions de contacts IA découvertes à partir de votre activité email.",
+    "connecting": "Connexion...",
+    "loadingPreview": "Chargement de l'aperçu...",
+    "noSuggestionsYet": "Aucune suggestion disponible pour le moment",
+    "runScanHint": "Lancez un scan Gmail depuis le panneau d'Intelligence Contact pour découvrir des contacts",
+    "showingTopSuggestions": "Affichage des {{count}} meilleures suggestions",
+    "business": "Professionnel",
+    "personal": "Personnel",
+    "interactionCount": "{{count}}x"
   }
 }

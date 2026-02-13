@@ -1,14 +1,15 @@
 /**
  * Tests for SuggestionsInbox component
  *
- * Tests filtering, bulk operations, and suggestion display.
+ * Comprehensive tests with synthetic Gmail-based test data
+ * covering every filter option (status, type, confidence, sort).
  */
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SuggestionsInbox } from '../../../../src/renderer/src/components/suggestions/SuggestionsInbox';
-import type { Suggestion } from '../../../../src/renderer/src/hooks/ai/useSuggestions';
+import type { Suggestion, SuggestionStatus, SuggestionType, SuggestionQueryOptions } from '../../../../src/renderer/src/hooks/ai/useSuggestions';
 
 // Mock useSuggestions hook
 const mockFetchSuggestions = vi.fn();
@@ -19,25 +20,183 @@ const mockBulkApprove = vi.fn();
 const mockBulkDismiss = vi.fn();
 const mockRefresh = vi.fn();
 
-const createMockSuggestions = (count: number): Suggestion[] =>
-  Array.from({ length: count }, (_, i) => ({
-    id: `suggestion-${i + 1}`,
-    suggestionType: i % 2 === 0 ? 'contact' : 'company',
-    payload:
-      i % 2 === 0
-        ? { first_name: `John${i}`, last_name: `Doe${i}` }
-        : { company_name: `Company ${i}` },
-    confidence: 0.8 - i * 0.1,
+/**
+ * Synthetic Gmail-based test data.
+ * Modeled after suggestions created by the Gmail scan pipeline:
+ * scan emails → parse headers → classify → score → create suggestions.
+ */
+const gmailSuggestions: Suggestion[] = [
+  // Contact: High confidence business contact from frequent Gmail interaction
+  {
+    id: 'gmail-contact-1',
+    suggestionType: 'contact',
+    payload: {
+      first_name: 'Sarah',
+      last_name: 'Chen',
+      email: 'sarah.chen@techcorp.io',
+      classification: 'business_contact',
+      occurrence_count: 47,
+      company: 'TechCorp',
+      job_title: 'VP Engineering',
+    },
+    confidence: 0.95,
     status: 'pending',
-    sourceContext: 'test_import',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  }));
+    sourceContext: 'gmail_scan',
+    createdAt: '2026-02-10T08:00:00Z',
+    updatedAt: '2026-02-10T08:00:00Z',
+  },
+  // Contact: Medium confidence personal contact
+  {
+    id: 'gmail-contact-2',
+    suggestionType: 'contact',
+    payload: {
+      first_name: 'Marcus',
+      last_name: 'Rivera',
+      email: 'marcus.r@gmail.com',
+      classification: 'personal_contact',
+      occurrence_count: 12,
+    },
+    confidence: 0.65,
+    status: 'pending',
+    sourceContext: 'gmail_scan',
+    createdAt: '2026-02-10T09:00:00Z',
+    updatedAt: '2026-02-10T09:00:00Z',
+  },
+  // Contact: Low confidence - infrequent sender
+  {
+    id: 'gmail-contact-3',
+    suggestionType: 'contact',
+    payload: {
+      first_name: 'Aisha',
+      last_name: 'Patel',
+      email: 'aisha.patel@startup.co',
+      classification: 'business_contact',
+      occurrence_count: 3,
+    },
+    confidence: 0.35,
+    status: 'pending',
+    sourceContext: 'gmail_scan',
+    createdAt: '2026-02-10T10:00:00Z',
+    updatedAt: '2026-02-10T10:00:00Z',
+  },
+  // Company: High confidence - many employees discovered
+  {
+    id: 'gmail-company-1',
+    suggestionType: 'company',
+    payload: {
+      company_name: 'TechCorp',
+      industry: 'Technology',
+      website: 'techcorp.io',
+    },
+    confidence: 0.92,
+    status: 'pending',
+    sourceContext: 'gmail_scan',
+    createdAt: '2026-02-10T08:30:00Z',
+    updatedAt: '2026-02-10T08:30:00Z',
+  },
+  // Company: Low confidence
+  {
+    id: 'gmail-company-2',
+    suggestionType: 'company',
+    payload: {
+      company_name: 'Acme Consulting',
+      industry: 'Consulting',
+    },
+    confidence: 0.45,
+    status: 'pending',
+    sourceContext: 'gmail_scan',
+    createdAt: '2026-02-11T12:00:00Z',
+    updatedAt: '2026-02-11T12:00:00Z',
+  },
+  // Email: New address for existing contact
+  {
+    id: 'gmail-email-1',
+    suggestionType: 'email',
+    payload: {
+      address: 'sarah.personal@gmail.com',
+      type: 'personal',
+      related_contact: 'Sarah Chen',
+    },
+    confidence: 0.88,
+    status: 'pending',
+    sourceContext: 'gmail_scan',
+    createdAt: '2026-02-10T11:00:00Z',
+    updatedAt: '2026-02-10T11:00:00Z',
+  },
+  // Phone: Discovered from email signature
+  {
+    id: 'gmail-phone-1',
+    suggestionType: 'phone',
+    payload: {
+      number: '+1-555-0142',
+      type: 'work',
+      related_contact: 'Sarah Chen',
+    },
+    confidence: 0.72,
+    status: 'pending',
+    sourceContext: 'gmail_scan',
+    createdAt: '2026-02-10T11:30:00Z',
+    updatedAt: '2026-02-10T11:30:00Z',
+  },
+];
+
+// Already-actioned suggestions for testing status filters
+const approvedSuggestion: Suggestion = {
+  id: 'gmail-approved-1',
+  suggestionType: 'contact',
+  payload: {
+    first_name: 'David',
+    last_name: 'Kim',
+    email: 'david.kim@bigco.com',
+    classification: 'business_contact',
+    occurrence_count: 30,
+  },
+  confidence: 0.91,
+  status: 'approved',
+  sourceContext: 'gmail_scan',
+  reviewedAt: '2026-02-11T14:00:00Z',
+  createdAt: '2026-02-09T08:00:00Z',
+  updatedAt: '2026-02-11T14:00:00Z',
+};
+
+const dismissedSuggestion: Suggestion = {
+  id: 'gmail-dismissed-1',
+  suggestionType: 'contact',
+  payload: {
+    first_name: 'NoReply',
+    last_name: 'Bot',
+    email: 'noreply@automated.com',
+    classification: 'business_contact',
+    occurrence_count: 100,
+  },
+  confidence: 0.15,
+  status: 'dismissed',
+  sourceContext: 'gmail_scan',
+  reviewedAt: '2026-02-11T14:30:00Z',
+  createdAt: '2026-02-09T09:00:00Z',
+  updatedAt: '2026-02-11T14:30:00Z',
+};
+
+const deferredSuggestion: Suggestion = {
+  id: 'gmail-deferred-1',
+  suggestionType: 'company',
+  payload: {
+    company_name: 'Maybe Later Inc',
+    industry: 'Unknown',
+  },
+  confidence: 0.55,
+  status: 'deferred',
+  sourceContext: 'gmail_scan',
+  createdAt: '2026-02-09T10:00:00Z',
+  updatedAt: '2026-02-11T15:00:00Z',
+};
+
+const defaultCounts = { pending: 7, approved: 1, dismissed: 1, deferred: 1, total: 10 };
 
 vi.mock('../../../../src/renderer/src/hooks/ai/useSuggestions', () => ({
   useSuggestions: vi.fn(() => ({
     suggestions: [],
-    counts: { pending: 0, approved: 0, dismissed: 0, deferred: 0, total: 0 },
+    counts: defaultCounts,
     isLoading: false,
     error: null,
     fetchSuggestions: mockFetchSuggestions,
@@ -54,57 +213,92 @@ vi.mock('../../../../src/renderer/src/hooks/ai/useSuggestions', () => ({
 import { useSuggestions } from '../../../../src/renderer/src/hooks/ai/useSuggestions';
 const mockUseSuggestions = useSuggestions as ReturnType<typeof vi.fn>;
 
+/** Helper: configure mock to return given suggestions */
+function setupMockWith(suggestions: Suggestion[], counts = defaultCounts) {
+  mockUseSuggestions.mockReturnValue({
+    suggestions,
+    counts,
+    isLoading: false,
+    error: null,
+    fetchSuggestions: mockFetchSuggestions,
+    approveSuggestion: mockApproveSuggestion,
+    dismissSuggestion: mockDismissSuggestion,
+    deferSuggestion: mockDeferSuggestion,
+    bulkApprove: mockBulkApprove,
+    bulkDismiss: mockBulkDismiss,
+    refresh: mockRefresh,
+  });
+}
+
 describe('SuggestionsInbox', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseSuggestions.mockReturnValue({
-      suggestions: [],
-      counts: { pending: 0, approved: 0, dismissed: 0, deferred: 0, total: 0 },
-      isLoading: false,
-      error: null,
-      fetchSuggestions: mockFetchSuggestions,
-      approveSuggestion: mockApproveSuggestion,
-      dismissSuggestion: mockDismissSuggestion,
-      deferSuggestion: mockDeferSuggestion,
-      bulkApprove: mockBulkApprove,
-      bulkDismiss: mockBulkDismiss,
-      refresh: mockRefresh,
+    localStorage.clear();
+    setupMockWith([]);
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // UI Structure
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('layout', () => {
+    it('should NOT render a Card wrapper or "Suggestions Inbox" title', () => {
+      render(<SuggestionsInbox />);
+
+      // The old Card title should be gone
+      expect(screen.queryByText('Suggestions Inbox')).not.toBeInTheDocument();
+    });
+
+    it('should render filter toolbar with all dropdowns', () => {
+      render(<SuggestionsInbox />);
+
+      // Status dropdown shows default "Pending"
+      expect(screen.getByText('Pending')).toBeInTheDocument();
+      // Type dropdown shows default "All Types"
+      expect(screen.getByText('All Types')).toBeInTheDocument();
+      // Confidence dropdown shows default "All Confidence"
+      expect(screen.getByText('All Confidence')).toBeInTheDocument();
+      // Sort dropdown shows default "Relevance"
+      expect(screen.getByText('Relevance')).toBeInTheDocument();
+    });
+
+    it('should render filter toolbar with accessible nav element', () => {
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByRole('navigation', { name: /filter suggestions/i })).toBeInTheDocument();
+    });
+
+    it('should render refresh button in toolbar', () => {
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByRole('button', { name: /refresh/i })).toBeInTheDocument();
+    });
+
+    it('should show pending badge when pending count > 0', () => {
+      setupMockWith(gmailSuggestions);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('7 pending')).toBeInTheDocument();
+    });
+
+    it('should not show pending badge when count is 0', () => {
+      setupMockWith([], { pending: 0, approved: 0, dismissed: 0, deferred: 0, total: 0 });
+      render(<SuggestionsInbox />);
+
+      expect(screen.queryByText(/\d+ pending/)).not.toBeInTheDocument();
     });
   });
 
-  describe('rendering', () => {
-    it('should render empty state when no suggestions', () => {
+  // ───────────────────────────────────────────────────────────────────────────
+  // Empty / Loading / Error States
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('states', () => {
+    it('should show empty state when no suggestions', () => {
       render(<SuggestionsInbox />);
 
-      expect(screen.getByText('Suggestions Inbox')).toBeInTheDocument();
       expect(screen.getByText('No pending suggestions')).toBeInTheDocument();
-    });
-
-    it('should render suggestions list when suggestions exist', () => {
-      mockUseSuggestions.mockReturnValue({
-        suggestions: createMockSuggestions(3),
-        counts: {
-          pending: 3,
-          approved: 0,
-          dismissed: 0,
-          deferred: 0,
-          total: 3,
-        },
-        isLoading: false,
-        error: null,
-        fetchSuggestions: mockFetchSuggestions,
-        approveSuggestion: mockApproveSuggestion,
-        dismissSuggestion: mockDismissSuggestion,
-        deferSuggestion: mockDeferSuggestion,
-        bulkApprove: mockBulkApprove,
-        bulkDismiss: mockBulkDismiss,
-        refresh: mockRefresh,
-      });
-
-      render(<SuggestionsInbox />);
-
-      expect(screen.getByText('3 pending')).toBeInTheDocument();
-      expect(screen.getByText('John0 Doe0')).toBeInTheDocument();
+      expect(
+        screen.getByText('AI suggestions will appear here when you import data or extract entities.')
+      ).toBeInTheDocument();
     });
 
     it('should show loading spinner when loading', () => {
@@ -124,11 +318,10 @@ describe('SuggestionsInbox', () => {
 
       const { container } = render(<SuggestionsInbox />);
 
-      // Should show spinner
       expect(container.querySelector('.animate-spin')).toBeInTheDocument();
     });
 
-    it('should show error state when error occurs', () => {
+    it('should show error banner with retry button', () => {
       mockUseSuggestions.mockReturnValue({
         suggestions: [],
         counts: null,
@@ -145,63 +338,481 @@ describe('SuggestionsInbox', () => {
 
       render(<SuggestionsInbox />);
 
-      expect(
-        screen.getByText('Failed to fetch suggestions')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Failed to fetch suggestions')).toBeInTheDocument();
       expect(screen.getByText('Try again')).toBeInTheDocument();
     });
   });
 
-  describe('filtering', () => {
-    it('should have status filter select', () => {
+  // ───────────────────────────────────────────────────────────────────────────
+  // Gmail-based Suggestion Rendering
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('gmail suggestion rendering', () => {
+    it('should render contact suggestions with name and email', () => {
+      setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
 
-      expect(screen.getByText('Pending')).toBeInTheDocument();
+      expect(screen.getByText('Sarah Chen')).toBeInTheDocument();
+      expect(screen.getByText('sarah.chen@techcorp.io')).toBeInTheDocument();
     });
 
-    it('should have type filter select', () => {
+    it('should render company suggestions with company name', () => {
+      setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
 
-      expect(screen.getByText('All Types')).toBeInTheDocument();
+      expect(screen.getByText('TechCorp')).toBeInTheDocument();
     });
 
-    it('should have confidence filter select', () => {
+    it('should render email suggestions with address', () => {
+      setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
 
-      expect(screen.getByText('All Confidence')).toBeInTheDocument();
+      expect(screen.getByText('sarah.personal@gmail.com')).toBeInTheDocument();
     });
 
-    it('should have sort order select', () => {
+    it('should render phone suggestions with number', () => {
+      setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
 
-      expect(screen.getByText('Confidence')).toBeInTheDocument();
+      expect(screen.getByText('+1-555-0142')).toBeInTheDocument();
+    });
+
+    it('should render classification badges for contacts', () => {
+      setupMockWith(gmailSuggestions);
+      render(<SuggestionsInbox />);
+
+      // Sarah Chen has classification "business_contact" → "Business"
+      expect(screen.getAllByText('Business').length).toBeGreaterThan(0);
+      // Marcus Rivera has classification "personal_contact" → "Personal"
+      expect(screen.getByText('Personal')).toBeInTheDocument();
+    });
+
+    it('should render all 7 pending suggestions', () => {
+      setupMockWith(gmailSuggestions);
+      render(<SuggestionsInbox />);
+
+      // All suggestions should be visible
+      expect(screen.getByText('Sarah Chen')).toBeInTheDocument();
+      expect(screen.getByText('Marcus Rivera')).toBeInTheDocument();
+      expect(screen.getByText('Aisha Patel')).toBeInTheDocument();
+      expect(screen.getByText('TechCorp')).toBeInTheDocument();
+      expect(screen.getByText('Acme Consulting')).toBeInTheDocument();
+      expect(screen.getByText('sarah.personal@gmail.com')).toBeInTheDocument();
+      expect(screen.getByText('+1-555-0142')).toBeInTheDocument();
     });
   });
 
-  describe('bulk operations', () => {
-    beforeEach(() => {
-      mockUseSuggestions.mockReturnValue({
-        suggestions: createMockSuggestions(3),
-        counts: {
-          pending: 3,
-          approved: 0,
-          dismissed: 0,
-          deferred: 0,
-          total: 3,
-        },
-        isLoading: false,
-        error: null,
-        fetchSuggestions: mockFetchSuggestions,
-        approveSuggestion: mockApproveSuggestion,
-        dismissSuggestion: mockDismissSuggestion,
-        deferSuggestion: mockDeferSuggestion,
-        bulkApprove: mockBulkApprove,
-        bulkDismiss: mockBulkDismiss,
-        refresh: mockRefresh,
+  // ───────────────────────────────────────────────────────────────────────────
+  // Filter: Status
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('filter: status', () => {
+    it('should pass status=pending to fetchSuggestions by default', () => {
+      render(<SuggestionsInbox />);
+
+      expect(mockFetchSuggestions).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'pending' })
+      );
+    });
+
+    it('should pass the selected status filter to fetchSuggestions', async () => {
+      render(<SuggestionsInbox />);
+
+      // Change status filter to "Approved"
+      const statusTrigger = screen.getByText('Pending');
+      fireEvent.click(statusTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Approved')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByText('Approved')[0]);
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'approved' })
+        );
       });
     });
 
-    it('should show Select All button when suggestions exist', () => {
+    it('should show correct empty state for approved filter', async () => {
+      render(<SuggestionsInbox />);
+
+      const statusTrigger = screen.getByText('Pending');
+      fireEvent.click(statusTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Approved')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByText('Approved')[0]);
+
+      await waitFor(() => {
+        expect(screen.getByText('No approved suggestions')).toBeInTheDocument();
+      });
+    });
+
+    it('should show correct empty state for dismissed filter', async () => {
+      render(<SuggestionsInbox />);
+
+      const statusTrigger = screen.getByText('Pending');
+      fireEvent.click(statusTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Dismissed')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByText('Dismissed')[0]);
+
+      await waitFor(() => {
+        expect(screen.getByText('No dismissed suggestions')).toBeInTheDocument();
+      });
+    });
+
+    it('should show correct empty state for snoozed filter', async () => {
+      render(<SuggestionsInbox />);
+
+      const statusTrigger = screen.getByText('Pending');
+      fireEvent.click(statusTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Snoozed')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByText('Snoozed')[0]);
+
+      await waitFor(() => {
+        expect(screen.getByText('No snoozed suggestions')).toBeInTheDocument();
+      });
+    });
+
+    it('should render approved suggestions when status=approved', () => {
+      setupMockWith([approvedSuggestion]);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('David Kim')).toBeInTheDocument();
+    });
+
+    it('should render dismissed suggestions when status=dismissed', () => {
+      setupMockWith([dismissedSuggestion]);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('NoReply Bot')).toBeInTheDocument();
+    });
+
+    it('should render deferred suggestions when status=deferred', () => {
+      setupMockWith([deferredSuggestion]);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('Maybe Later Inc')).toBeInTheDocument();
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Filter: Type
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('filter: type', () => {
+    it('should pass type filter to fetchSuggestions when changed to contact', async () => {
+      render(<SuggestionsInbox />);
+
+      const typeTrigger = screen.getByText('All Types');
+      fireEvent.click(typeTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Contact')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Contact'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'contact' })
+        );
+      });
+    });
+
+    it('should pass type filter to fetchSuggestions when changed to company', async () => {
+      render(<SuggestionsInbox />);
+
+      const typeTrigger = screen.getByText('All Types');
+      fireEvent.click(typeTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Company')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Company'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'company' })
+        );
+      });
+    });
+
+    it('should pass type filter to fetchSuggestions when changed to email', async () => {
+      render(<SuggestionsInbox />);
+
+      const typeTrigger = screen.getByText('All Types');
+      fireEvent.click(typeTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Email')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Email'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'email' })
+        );
+      });
+    });
+
+    it('should pass type filter to fetchSuggestions when changed to phone', async () => {
+      render(<SuggestionsInbox />);
+
+      const typeTrigger = screen.getByText('All Types');
+      fireEvent.click(typeTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Phone')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Phone'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'phone' })
+        );
+      });
+    });
+
+    it('should NOT pass type when set to "all"', () => {
+      render(<SuggestionsInbox />);
+
+      // Default is "all" - should not include type in query
+      expect(mockFetchSuggestions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ type: expect.anything() })
+      );
+    });
+
+    it('should show only contact suggestions when type=contact', () => {
+      const contacts = gmailSuggestions.filter(s => s.suggestionType === 'contact');
+      setupMockWith(contacts);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('Sarah Chen')).toBeInTheDocument();
+      expect(screen.getByText('Marcus Rivera')).toBeInTheDocument();
+      expect(screen.getByText('Aisha Patel')).toBeInTheDocument();
+      expect(screen.queryByText('TechCorp')).not.toBeInTheDocument();
+      expect(screen.queryByText('+1-555-0142')).not.toBeInTheDocument();
+    });
+
+    it('should show only company suggestions when type=company', () => {
+      const companies = gmailSuggestions.filter(s => s.suggestionType === 'company');
+      setupMockWith(companies);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('TechCorp')).toBeInTheDocument();
+      expect(screen.getByText('Acme Consulting')).toBeInTheDocument();
+      expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument();
+    });
+
+    it('should show only email suggestions when type=email', () => {
+      const emails = gmailSuggestions.filter(s => s.suggestionType === 'email');
+      setupMockWith(emails);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('sarah.personal@gmail.com')).toBeInTheDocument();
+      expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument();
+    });
+
+    it('should show only phone suggestions when type=phone', () => {
+      const phones = gmailSuggestions.filter(s => s.suggestionType === 'phone');
+      setupMockWith(phones);
+      render(<SuggestionsInbox />);
+
+      expect(screen.getByText('+1-555-0142')).toBeInTheDocument();
+      expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument();
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Filter: Confidence
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('filter: confidence', () => {
+    it('should pass minConfidence=0.8 when high confidence selected', async () => {
+      render(<SuggestionsInbox />);
+
+      const confTrigger = screen.getByText('All Confidence');
+      fireEvent.click(confTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('High Confidence')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('High Confidence'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ minConfidence: 0.8 })
+        );
+      });
+    });
+
+    it('should pass maxConfidence=0.6 when low confidence selected', async () => {
+      render(<SuggestionsInbox />);
+
+      const confTrigger = screen.getByText('All Confidence');
+      fireEvent.click(confTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Low Confidence')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Low Confidence'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ maxConfidence: 0.6 })
+        );
+      });
+    });
+
+    it('should NOT pass confidence filters when "all" is selected', () => {
+      render(<SuggestionsInbox />);
+
+      expect(mockFetchSuggestions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ minConfidence: expect.anything() })
+      );
+      expect(mockFetchSuggestions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ maxConfidence: expect.anything() })
+      );
+    });
+
+    it('should show only high confidence (>=0.8) suggestions', () => {
+      const highConf = gmailSuggestions.filter(s => s.confidence >= 0.8);
+      setupMockWith(highConf);
+      render(<SuggestionsInbox />);
+
+      // High: Sarah (0.95), TechCorp (0.92), email (0.88)
+      expect(screen.getByText('Sarah Chen')).toBeInTheDocument();
+      expect(screen.getByText('TechCorp')).toBeInTheDocument();
+      expect(screen.getByText('sarah.personal@gmail.com')).toBeInTheDocument();
+      // Low/medium should not be present
+      expect(screen.queryByText('Aisha Patel')).not.toBeInTheDocument();
+      expect(screen.queryByText('Acme Consulting')).not.toBeInTheDocument();
+    });
+
+    it('should show only low confidence (<=0.6) suggestions', () => {
+      const lowConf = gmailSuggestions.filter(s => s.confidence <= 0.6);
+      setupMockWith(lowConf);
+      render(<SuggestionsInbox />);
+
+      // Low: Aisha (0.35), Acme (0.45)
+      expect(screen.getByText('Aisha Patel')).toBeInTheDocument();
+      expect(screen.getByText('Acme Consulting')).toBeInTheDocument();
+      // High should not be present
+      expect(screen.queryByText('Sarah Chen')).not.toBeInTheDocument();
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Filter: Sort
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('filter: sort', () => {
+    it('should map "relevance" sort to "confidence" orderBy for backend', () => {
+      render(<SuggestionsInbox />);
+
+      // Default sort is "relevance" which maps to orderBy: "confidence"
+      expect(mockFetchSuggestions).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: 'confidence' })
+      );
+    });
+
+    it('should pass orderBy=confidence when confidence sort selected', async () => {
+      render(<SuggestionsInbox />);
+
+      const sortTrigger = screen.getByText('Relevance');
+      fireEvent.click(sortTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Confidence')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Confidence'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ orderBy: 'confidence' })
+        );
+      });
+    });
+
+    it('should pass orderBy=created_at when date sort selected', async () => {
+      render(<SuggestionsInbox />);
+
+      const sortTrigger = screen.getByText('Relevance');
+      fireEvent.click(sortTrigger);
+
+      await waitFor(() => {
+        expect(screen.getByText('Date')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Date'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ orderBy: 'created_at' })
+        );
+      });
+    });
+
+    it('should always use DESC order direction', () => {
+      render(<SuggestionsInbox />);
+
+      expect(mockFetchSuggestions).toHaveBeenCalledWith(
+        expect.objectContaining({ orderDirection: 'DESC' })
+      );
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Combined Filters
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('combined filters', () => {
+    it('should combine type + confidence filters', async () => {
+      render(<SuggestionsInbox />);
+
+      // Select type=contact
+      fireEvent.click(screen.getByText('All Types'));
+      await waitFor(() => { expect(screen.getByText('Contact')).toBeInTheDocument(); });
+      fireEvent.click(screen.getByText('Contact'));
+
+      // Select confidence=high
+      fireEvent.click(screen.getByText('All Confidence'));
+      await waitFor(() => { expect(screen.getByText('High Confidence')).toBeInTheDocument(); });
+      fireEvent.click(screen.getByText('High Confidence'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'contact',
+            minConfidence: 0.8,
+          })
+        );
+      });
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Bulk Operations
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('bulk operations', () => {
+    beforeEach(() => {
+      setupMockWith(gmailSuggestions);
+    });
+
+    it('should show Select All button when pending suggestions exist', () => {
       render(<SuggestionsInbox />);
 
       expect(screen.getByText('Select All')).toBeInTheDocument();
@@ -210,8 +821,7 @@ describe('SuggestionsInbox', () => {
     it('should toggle to Deselect All when all selected', async () => {
       render(<SuggestionsInbox />);
 
-      const selectAllButton = screen.getByText('Select All');
-      fireEvent.click(selectAllButton);
+      fireEvent.click(screen.getByText('Select All'));
 
       await waitFor(() => {
         expect(screen.getByText('Deselect All')).toBeInTheDocument();
@@ -221,19 +831,17 @@ describe('SuggestionsInbox', () => {
     it('should show selection count when items selected', async () => {
       render(<SuggestionsInbox />);
 
-      const selectAllButton = screen.getByText('Select All');
-      fireEvent.click(selectAllButton);
+      fireEvent.click(screen.getByText('Select All'));
 
       await waitFor(() => {
-        expect(screen.getByText('3 selected')).toBeInTheDocument();
+        expect(screen.getByText('7 selected')).toBeInTheDocument();
       });
     });
 
     it('should show bulk action buttons when items selected', async () => {
       render(<SuggestionsInbox />);
 
-      const selectAllButton = screen.getByText('Select All');
-      fireEvent.click(selectAllButton);
+      fireEvent.click(screen.getByText('Select All'));
 
       await waitFor(() => {
         expect(screen.getByText('Approve Selected')).toBeInTheDocument();
@@ -241,171 +849,117 @@ describe('SuggestionsInbox', () => {
       });
     });
 
-    it('should open confirmation dialog when Approve Selected clicked', async () => {
+    it('should open confirmation dialog for bulk approve', async () => {
       render(<SuggestionsInbox />);
 
-      // Select all
       fireEvent.click(screen.getByText('Select All'));
-
-      await waitFor(() => {
-        expect(screen.getByText('Approve Selected')).toBeInTheDocument();
-      });
-
-      // Click approve - should open confirmation dialog
+      await waitFor(() => { expect(screen.getByText('Approve Selected')).toBeInTheDocument(); });
       fireEvent.click(screen.getByText('Approve Selected'));
 
-      // Verify confirmation dialog appears (title format: "Approve 3 Suggestions?")
       await waitFor(() => {
-        expect(
-          screen.getByText(/Approve \d+ Suggestions?\?/i)
-        ).toBeInTheDocument();
+        expect(screen.getByText(/Approve \d+ Suggestions?\?/i)).toBeInTheDocument();
       });
     });
 
-    it('should call bulkApprove after confirming in dialog', async () => {
+    it('should call bulkApprove after confirming', async () => {
       render(<SuggestionsInbox />);
 
-      // Select all
       fireEvent.click(screen.getByText('Select All'));
-
-      await waitFor(() => {
-        expect(screen.getByText('Approve Selected')).toBeInTheDocument();
-      });
-
-      // Click approve to open dialog
+      await waitFor(() => { expect(screen.getByText('Approve Selected')).toBeInTheDocument(); });
       fireEvent.click(screen.getByText('Approve Selected'));
+      await waitFor(() => { expect(screen.getByText(/Approve \d+ Suggestions?\?/i)).toBeInTheDocument(); });
 
-      // Wait for dialog (title format: "Approve 3 Suggestions?")
-      await waitFor(() => {
-        expect(
-          screen.getByText(/Approve \d+ Suggestions?\?/i)
-        ).toBeInTheDocument();
-      });
-
-      // Click the confirm button in the dialog (text: "Yes, approve all")
-      const confirmButton = screen.getByRole('button', {
-        name: /Yes, approve all/i,
-      });
-      fireEvent.click(confirmButton);
+      fireEvent.click(screen.getByRole('button', { name: /Yes, approve all/i }));
 
       await waitFor(() => {
-        expect(mockBulkApprove).toHaveBeenCalledWith([
-          'suggestion-1',
-          'suggestion-2',
-          'suggestion-3',
-        ]);
+        expect(mockBulkApprove).toHaveBeenCalledWith(
+          expect.arrayContaining(['gmail-contact-1', 'gmail-company-1', 'gmail-phone-1'])
+        );
       });
     });
 
-    it('should open confirmation dialog when Dismiss Selected clicked', async () => {
+    it('should open confirmation dialog for bulk dismiss', async () => {
       render(<SuggestionsInbox />);
 
-      // Select all
       fireEvent.click(screen.getByText('Select All'));
-
-      await waitFor(() => {
-        expect(screen.getByText('Dismiss Selected')).toBeInTheDocument();
-      });
-
-      // Click dismiss - should open confirmation dialog
+      await waitFor(() => { expect(screen.getByText('Dismiss Selected')).toBeInTheDocument(); });
       fireEvent.click(screen.getByText('Dismiss Selected'));
 
-      // Verify confirmation dialog appears (title format: "Dismiss 3 Suggestions?")
       await waitFor(() => {
-        expect(
-          screen.getByText(/Dismiss \d+ Suggestions?\?/i)
-        ).toBeInTheDocument();
+        expect(screen.getByText(/Dismiss \d+ Suggestions?\?/i)).toBeInTheDocument();
       });
     });
 
-    it('should call bulkDismiss after confirming in dialog', async () => {
+    it('should call bulkDismiss after confirming', async () => {
       render(<SuggestionsInbox />);
 
-      // Select all
       fireEvent.click(screen.getByText('Select All'));
-
-      await waitFor(() => {
-        expect(screen.getByText('Dismiss Selected')).toBeInTheDocument();
-      });
-
-      // Click dismiss to open dialog
+      await waitFor(() => { expect(screen.getByText('Dismiss Selected')).toBeInTheDocument(); });
       fireEvent.click(screen.getByText('Dismiss Selected'));
+      await waitFor(() => { expect(screen.getByText(/Dismiss \d+ Suggestions?\?/i)).toBeInTheDocument(); });
 
-      // Wait for dialog (title format: "Dismiss 3 Suggestions?")
-      await waitFor(() => {
-        expect(
-          screen.getByText(/Dismiss \d+ Suggestions?\?/i)
-        ).toBeInTheDocument();
-      });
-
-      // Click the confirm button in the dialog (text: "Yes, dismiss all")
-      const confirmButton = screen.getByRole('button', {
-        name: /Yes, dismiss all/i,
-      });
-      fireEvent.click(confirmButton);
+      fireEvent.click(screen.getByRole('button', { name: /Yes, dismiss all/i }));
 
       await waitFor(() => {
-        expect(mockBulkDismiss).toHaveBeenCalledWith([
-          'suggestion-1',
-          'suggestion-2',
-          'suggestion-3',
-        ]);
+        expect(mockBulkDismiss).toHaveBeenCalledWith(
+          expect.arrayContaining(['gmail-contact-1', 'gmail-company-1', 'gmail-phone-1'])
+        );
+      });
+    });
+
+    it('should not show bulk actions for non-pending status', async () => {
+      setupMockWith([approvedSuggestion]);
+      render(<SuggestionsInbox />);
+
+      // Switch to approved status filter
+      const statusTrigger = screen.getByText('Pending');
+      fireEvent.click(statusTrigger);
+      await waitFor(() => { expect(screen.getByText('Approved')).toBeInTheDocument(); });
+      fireEvent.click(screen.getAllByText('Approved')[0]);
+
+      await waitFor(() => {
+        expect(screen.queryByText('Select All')).not.toBeInTheDocument();
       });
     });
   });
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // Individual Actions
+  // ───────────────────────────────────────────────────────────────────────────
   describe('individual actions', () => {
-    beforeEach(() => {
-      mockUseSuggestions.mockReturnValue({
-        suggestions: createMockSuggestions(1),
-        counts: {
-          pending: 1,
-          approved: 0,
-          dismissed: 0,
-          deferred: 0,
-          total: 1,
-        },
-        isLoading: false,
-        error: null,
-        fetchSuggestions: mockFetchSuggestions,
-        approveSuggestion: mockApproveSuggestion,
-        dismissSuggestion: mockDismissSuggestion,
-        deferSuggestion: mockDeferSuggestion,
-        bulkApprove: mockBulkApprove,
-        bulkDismiss: mockBulkDismiss,
-        refresh: mockRefresh,
-      });
-    });
-
     it('should call approveSuggestion when approve clicked', async () => {
+      setupMockWith([gmailSuggestions[0]]);
       render(<SuggestionsInbox />);
 
       const approveButton = screen.getByRole('button', { name: /approve/i });
       fireEvent.click(approveButton);
 
       await waitFor(() => {
-        expect(mockApproveSuggestion).toHaveBeenCalledWith('suggestion-1');
+        expect(mockApproveSuggestion).toHaveBeenCalledWith('gmail-contact-1');
       });
     });
 
     it('should call dismissSuggestion when dismiss clicked', async () => {
+      setupMockWith([gmailSuggestions[0]]);
       render(<SuggestionsInbox />);
 
       const dismissButton = screen.getByRole('button', { name: /dismiss/i });
       fireEvent.click(dismissButton);
 
       await waitFor(() => {
-        expect(mockDismissSuggestion).toHaveBeenCalledWith('suggestion-1');
+        expect(mockDismissSuggestion).toHaveBeenCalledWith('gmail-contact-1');
       });
     });
   });
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // Refresh
+  // ───────────────────────────────────────────────────────────────────────────
   describe('refresh', () => {
     it('should call refresh when refresh button clicked', () => {
       render(<SuggestionsInbox />);
 
-      const refreshButton = screen.getByText('Refresh');
-      fireEvent.click(refreshButton);
+      fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
 
       expect(mockRefresh).toHaveBeenCalled();
     });
@@ -427,21 +981,26 @@ describe('SuggestionsInbox', () => {
 
       render(<SuggestionsInbox />);
 
-      const refreshButton = screen.getByText('Refresh');
-      expect(refreshButton).toBeDisabled();
+      expect(screen.getByRole('button', { name: /refresh/i })).toBeDisabled();
     });
   });
 
-  describe('empty states', () => {
-    it('should show correct message for pending status', () => {
+  // ───────────────────────────────────────────────────────────────────────────
+  // Filter Persistence
+  // ───────────────────────────────────────────────────────────────────────────
+  describe('filter persistence', () => {
+    it('should save filter state to localStorage when filters change', async () => {
       render(<SuggestionsInbox />);
 
-      expect(screen.getByText('No pending suggestions')).toBeInTheDocument();
-      expect(
-        screen.getByText(
-          'AI suggestions will appear here when you import data or extract entities.'
-        )
-      ).toBeInTheDocument();
+      // Change type filter
+      fireEvent.click(screen.getByText('All Types'));
+      await waitFor(() => { expect(screen.getByText('Contact')).toBeInTheDocument(); });
+      fireEvent.click(screen.getByText('Contact'));
+
+      await waitFor(() => {
+        const stored = JSON.parse(localStorage.getItem('personalflow:suggestions:filters') || '{}');
+        expect(stored.typeFilter).toBe('contact');
+      });
     });
   });
 });

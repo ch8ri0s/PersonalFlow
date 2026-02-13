@@ -6,7 +6,6 @@
  */
 
 import * as React from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '../../ui/shadcn/card';
 import { Button } from '../../ui/shadcn/button';
 import { Badge } from '../../ui/shadcn/badge';
 import {
@@ -16,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../ui/shadcn/select';
+import { ChevronDown, ArrowUpDown } from 'lucide-react';
 import { SuggestionCard } from './SuggestionCard';
 import type {
   SuggestionStatus,
@@ -33,10 +33,11 @@ export interface SuggestionsInboxProps {
 
 const RefreshIcon = ({ isLoading }: { isLoading: boolean }) => (
   <svg
-    className={cn('h-4 w-4 mr-1', isLoading && 'animate-spin')}
+    className={cn('h-4 w-4', isLoading && 'animate-spin')}
     fill="none"
     stroke="currentColor"
     viewBox="0 0 24 24"
+    aria-hidden="true"
   >
     <path
       strokeLinecap="round"
@@ -53,6 +54,7 @@ const InboxIcon = () => (
     fill="none"
     stroke="currentColor"
     viewBox="0 0 24 24"
+    aria-hidden="true"
   >
     <path
       strokeLinecap="round"
@@ -96,8 +98,11 @@ interface FilterBarProps {
   setTypeFilter: (v: SuggestionType | 'all') => void;
   confidenceFilter: 'all' | 'high' | 'low';
   setConfidenceFilter: (v: 'all' | 'high' | 'low') => void;
-  sortOrder: 'confidence' | 'created_at';
-  setSortOrder: (v: 'confidence' | 'created_at') => void;
+  sortOrder: 'confidence' | 'created_at' | 'relevance';
+  setSortOrder: (v: 'confidence' | 'created_at' | 'relevance') => void;
+  pendingCount: number;
+  isLoading: boolean;
+  onRefresh: () => void;
 }
 
 const FilterBar = ({
@@ -109,31 +114,38 @@ const FilterBar = ({
   setConfidenceFilter,
   sortOrder,
   setSortOrder,
+  pendingCount,
+  isLoading,
+  onRefresh,
 }: FilterBarProps) => {
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-wrap gap-2 mb-4">
+    <nav className="flex items-center gap-2 pb-4 border-b" aria-label={t('suggestions.filterToolbar')}>
+      {/* Filter dropdowns: Select with ChevronDown to hint at filter options */}
       <Select
         value={statusFilter}
         onValueChange={(v) => setStatusFilter(v as SuggestionStatus)}
       >
-        <SelectTrigger className="w-[140px]">
-          <SelectValue placeholder={t('suggestions.status')} />
+        <SelectTrigger className="w-auto h-8 text-sm gap-1 border-dashed">
+          <ChevronDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />
+          <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="pending">{t('suggestions.pending')}</SelectItem>
-          <SelectItem value="deferred">{t('suggestions.deferred')}</SelectItem>
+          <SelectItem value="deferred">{t('suggestions.snoozed')}</SelectItem>
           <SelectItem value="approved">{t('suggestions.approved')}</SelectItem>
           <SelectItem value="dismissed">{t('suggestions.dismissed')}</SelectItem>
         </SelectContent>
       </Select>
+
       <Select
         value={typeFilter}
         onValueChange={(v) => setTypeFilter(v as SuggestionType | 'all')}
       >
-        <SelectTrigger className="w-[140px]">
-          <SelectValue placeholder={t('suggestions.type')} />
+        <SelectTrigger className="w-auto h-8 text-sm gap-1 border-dashed">
+          <ChevronDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />
+          <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">{t('suggestions.allTypes')}</SelectItem>
@@ -143,12 +155,14 @@ const FilterBar = ({
           <SelectItem value="phone">{t('suggestions.phone')}</SelectItem>
         </SelectContent>
       </Select>
+
       <Select
         value={confidenceFilter}
         onValueChange={(v) => setConfidenceFilter(v as 'all' | 'high' | 'low')}
       >
-        <SelectTrigger className="w-[160px]">
-          <SelectValue placeholder={t('suggestions.filterByConfidence')} />
+        <SelectTrigger className="w-auto h-8 text-sm gap-1 border-dashed">
+          <ChevronDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />
+          <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">{t('suggestions.allConfidence')}</SelectItem>
@@ -156,19 +170,41 @@ const FilterBar = ({
           <SelectItem value="low">{t('suggestions.lowConfidence')}</SelectItem>
         </SelectContent>
       </Select>
+
+      {/* Sort: visually distinct with ArrowUpDown icon and solid border */}
       <Select
         value={sortOrder}
-        onValueChange={(v) => setSortOrder(v as 'confidence' | 'created_at')}
+        onValueChange={(v) => setSortOrder(v as 'confidence' | 'created_at' | 'relevance')}
       >
-        <SelectTrigger className="w-[140px]">
+        <SelectTrigger className="w-[130px] h-8 text-sm">
+          <ArrowUpDown className="h-3.5 w-3.5 opacity-50 mr-1" aria-hidden="true" />
           <SelectValue placeholder={t('suggestions.sortBy')} />
         </SelectTrigger>
         <SelectContent>
+          <SelectItem value="relevance">{t('suggestions.sortByRelevance')}</SelectItem>
           <SelectItem value="confidence">{t('suggestions.sortByConfidence')}</SelectItem>
           <SelectItem value="created_at">{t('suggestions.sortByDate')}</SelectItem>
         </SelectContent>
       </Select>
-    </div>
+
+      {pendingCount > 0 && (
+        <Badge variant="secondary" className="ml-1">
+          {pendingCount} {t('suggestions.pending').toLowerCase()}
+        </Badge>
+      )}
+      <div className="ml-auto">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8"
+          onClick={onRefresh}
+          disabled={isLoading}
+          aria-label={t('common.refresh')}
+        >
+          <RefreshIcon isLoading={isLoading} />
+        </Button>
+      </div>
+    </nav>
   );
 };
 
@@ -194,10 +230,11 @@ const BulkActionsBar = ({
   const { t } = useTranslation();
 
   return (
-    <div className="flex items-center gap-2 pb-4 border-b">
+    <div className="flex items-center gap-2 py-3 border-b">
       <Button
         variant="outline"
         size="sm"
+        className="h-8"
         onClick={selectedCount === totalCount ? onClearSelection : onSelectAll}
       >
         {selectedCount === totalCount ? t('suggestions.deselectAll') : t('suggestions.selectAll')}
@@ -210,6 +247,7 @@ const BulkActionsBar = ({
           <Button
             variant="default"
             size="sm"
+            className="h-8"
             onClick={onBulkApprove}
             disabled={isProcessing}
           >
@@ -218,6 +256,7 @@ const BulkActionsBar = ({
           <Button
             variant="outline"
             size="sm"
+            className="h-8"
             onClick={onBulkDismiss}
             disabled={isProcessing}
           >
@@ -272,7 +311,6 @@ const ErrorBanner = ({
 };
 
 export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
-  const { t } = useTranslation();
   const inbox = useSuggestionsInbox();
 
   return (
@@ -287,52 +325,31 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         isProcessing={inbox.isProcessing}
       />
 
-      <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2">
-              {t('suggestions.inbox')}
-              {inbox.counts && inbox.counts.pending > 0 && (
-                <Badge variant="secondary">
-                  {inbox.counts.pending} {t('suggestions.pending').toLowerCase()}
-                </Badge>
-              )}
-            </CardTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={inbox.refresh}
-              disabled={inbox.isLoading}
-            >
-              <RefreshIcon isLoading={inbox.isLoading} />
-              {t('common.refresh')}
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <FilterBar
-            statusFilter={inbox.statusFilter}
-            setStatusFilter={inbox.setStatusFilter}
-            typeFilter={inbox.typeFilter}
-            setTypeFilter={inbox.setTypeFilter}
-            confidenceFilter={inbox.confidenceFilter}
-            setConfidenceFilter={inbox.setConfidenceFilter}
-            sortOrder={inbox.sortOrder}
-            setSortOrder={inbox.setSortOrder}
-          />
-          {inbox.statusFilter === 'pending' && inbox.suggestions.length > 0 && (
-            <BulkActionsBar
-              selectedCount={inbox.selectedIds.size}
-              totalCount={inbox.suggestions.length}
-              isProcessing={inbox.isProcessing}
-              onSelectAll={inbox.selectAll}
-              onClearSelection={inbox.clearSelection}
-              onBulkApprove={inbox.handleBulkApproveClick}
-              onBulkDismiss={inbox.handleBulkDismissClick}
-            />
-          )}
-        </CardContent>
-      </Card>
+      <FilterBar
+        statusFilter={inbox.statusFilter}
+        setStatusFilter={inbox.setStatusFilter}
+        typeFilter={inbox.typeFilter}
+        setTypeFilter={inbox.setTypeFilter}
+        confidenceFilter={inbox.confidenceFilter}
+        setConfidenceFilter={inbox.setConfidenceFilter}
+        sortOrder={inbox.sortOrder}
+        setSortOrder={inbox.setSortOrder}
+        pendingCount={inbox.counts?.pending ?? 0}
+        isLoading={inbox.isLoading}
+        onRefresh={inbox.refresh}
+      />
+
+      {inbox.statusFilter === 'pending' && inbox.suggestions.length > 0 && (
+        <BulkActionsBar
+          selectedCount={inbox.selectedIds.size}
+          totalCount={inbox.suggestions.length}
+          isProcessing={inbox.isProcessing}
+          onSelectAll={inbox.selectAll}
+          onClearSelection={inbox.clearSelection}
+          onBulkApprove={inbox.handleBulkApproveClick}
+          onBulkDismiss={inbox.handleBulkDismissClick}
+        />
+      )}
 
       {inbox.error && (
         <ErrorBanner error={inbox.error} onRetry={inbox.refresh} />
@@ -342,7 +359,7 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         <EmptyState status={inbox.statusFilter} />
       )}
       {inbox.suggestions.length > 0 && (
-        <div className="grid gap-4 overflow-auto flex-1">
+        <div className="grid gap-4 overflow-auto flex-1 mt-4">
           {inbox.suggestions.map((suggestion) => (
             <SuggestionCard
               key={suggestion.id}

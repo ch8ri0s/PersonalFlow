@@ -11,6 +11,7 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
     info: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),
+    debug: vi.fn(),
   },
 }));
 
@@ -44,7 +45,6 @@ describe('useSettings', () => {
               'ai.model': 'embedded',
               'privacy.debugTraces': false,
               'privacy.opikEnabled': false,
-              'integrations.gmailConnected': false,
             },
           });
         }
@@ -80,7 +80,6 @@ describe('useSettings', () => {
         aiModel: 'embedded',
         debugTraces: false,
         opikEnabled: false,
-        gmailConnected: false,
       });
     });
 
@@ -98,20 +97,23 @@ describe('useSettings', () => {
     });
 
     it('should map backend keys to UI keys correctly', async () => {
-      window.kg.invoke = vi.fn().mockImplementation((channel: string) => {
-        if (channel === 'kg:settings:get-all') {
-          return Promise.resolve({
-            success: true,
-            data: {
-              'app.language': 'fr',
-              'app.contactsPerPage': 50,
-              'integrations.gmailConnected': true,
-              'integrations.gmailEmail': 'test@gmail.com',
-            },
-          });
-        }
-        return Promise.resolve({ success: true, data: null });
-      });
+      window.kg = {
+        invoke: vi.fn().mockImplementation((channel: string) => {
+          if (channel === 'kg:settings:get-all') {
+            return Promise.resolve({
+              success: true,
+              data: {
+                'app.language': 'fr',
+                'app.contactsPerPage': 50,
+              },
+            });
+          }
+          return Promise.resolve({ success: true, data: null });
+        }),
+        settings: {
+          update: vi.fn().mockResolvedValue({ success: true }),
+        },
+      } as any;
 
       const { result } = renderHook(() => useSettings());
 
@@ -122,8 +124,6 @@ describe('useSettings', () => {
       // Verify UI keys are populated from backend dotted notation
       expect(result.current.settings.language).toBe('fr');
       expect(result.current.settings.contactsPerPage).toBe(50);
-      expect(result.current.settings.gmailConnected).toBe(true);
-      expect(result.current.settings.gmailEmail).toBe('test@gmail.com');
     });
 
     it('should handle empty backend response', async () => {
@@ -179,16 +179,12 @@ describe('useSettings', () => {
 
       await act(async () => {
         await result.current.saveSettings({
-          gmailConnected: true,
-          gmailEmail: 'test@gmail.com',
           contactsPerPage: 50,
         });
       });
 
       // Verify backend keys are sent
       expect(window.kg.settings.update).toHaveBeenCalledWith({
-        'integrations.gmailConnected': true,
-        'integrations.gmailEmail': 'test@gmail.com',
         'app.contactsPerPage': 50,
       });
     });
@@ -260,25 +256,6 @@ describe('useSettings', () => {
       });
     });
 
-    it('should work with Gmail settings fields', async () => {
-      const { result } = renderHook(() => useSettings());
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      await act(async () => {
-        result.current.updateSetting('gmailConnected', true);
-      });
-
-      expect(result.current.settings.gmailConnected).toBe(true);
-
-      await waitFor(() => {
-        expect(window.kg.settings.update).toHaveBeenCalledWith({
-          'integrations.gmailConnected': true,
-        });
-      });
-    });
   });
 
   describe('saveSettingsImmediate Function', () => {
@@ -392,61 +369,6 @@ describe('useSettings', () => {
         },
         { timeout: 5000 }
       );
-    });
-  });
-
-  describe('Gmail Integration as Settings Fields', () => {
-    it('should handle gmailConnected as a boolean setting', async () => {
-      // Override invoke while preserving settings.update
-      const origSettings = window.kg.settings;
-      window.kg = {
-        invoke: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            'integrations.gmailConnected': true,
-            'integrations.gmailEmail': 'user@gmail.com',
-          },
-        }),
-        settings: origSettings,
-      } as any;
-
-      const { result } = renderHook(() => useSettings());
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      // Gmail integration is just fields in settings object
-      expect(result.current.settings.gmailConnected).toBe(true);
-      expect(result.current.settings.gmailEmail).toBe('user@gmail.com');
-
-      // No separate gmailStatus object
-      expect((result.current as any).gmailStatus).toBeUndefined();
-
-      // No Gmail-specific functions
-      expect((result.current as any).handleGmailConnect).toBeUndefined();
-      expect((result.current as any).handleGmailDisconnect).toBeUndefined();
-      expect((result.current as any).refreshGmailStatus).toBeUndefined();
-    });
-
-    it('should save Gmail settings like any other setting', async () => {
-      const { result } = renderHook(() => useSettings());
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      await act(async () => {
-        await result.current.saveSettings({
-          gmailConnected: true,
-          gmailEmail: 'new@gmail.com',
-        });
-      });
-
-      expect(window.kg.settings.update).toHaveBeenCalledWith({
-        'integrations.gmailConnected': true,
-        'integrations.gmailEmail': 'new@gmail.com',
-      });
     });
   });
 

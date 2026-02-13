@@ -14,12 +14,12 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => {
       const translations: Record<string, string> = {
-        'contact.noInteractions': 'No interactions recorded',
+        'contacts.noInteractions': 'No interactions recorded',
         'common.note': 'Note',
-        'contact.meeting': 'Meeting',
-        'contact.call': 'Call',
-        'contact.interaction': 'Interaction',
-        'company.lastInteraction': 'Last interaction',
+        'contacts.meeting': 'Meeting',
+        'contacts.call': 'Call',
+        'contacts.interaction': 'Interaction',
+        'companies.lastInteraction': 'Last interaction',
       };
       return translations[key] || key;
     },

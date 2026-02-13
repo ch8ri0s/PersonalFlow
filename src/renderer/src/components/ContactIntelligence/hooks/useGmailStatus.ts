@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 
 interface GmailStatus {
@@ -13,39 +13,31 @@ export const useGmailStatus = () => {
     isConnected: false,
     loading: true,
   });
+  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const checkGmailStatus = async () => {
+  const checkGmailStatus = useCallback(async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
-      const api = window.kg as any;
 
-      const response = await api.invoke('gmail:getStatus');
+      const response = await window.kg.invoke('gmail:getStatus', {});
 
       if (response && response.success && response.data !== undefined) {
-        const hasEmail =
-          response.data.userEmail && response.data.userEmail !== undefined;
-        const isConnectedStatus = response.data.isConnected;
+        const data = response.data;
+        const isConnected = data.connected;
 
-        // Handle undefined connection status with email present
-        if (hasEmail && isConnectedStatus === undefined) {
-          setGmailStatus({
-            isConnected: true,
-            userEmail: response.data.userEmail,
-            loading: false,
-          });
-        } else {
-          setGmailStatus({
-            isConnected: response.data.isConnected || false,
-            userEmail: response.data.userEmail || undefined,
-            loading: false,
-          });
-        }
+        setGmailStatus({
+          isConnected,
+          userEmail: data.email || undefined,
+          loading: false,
+        });
+        return true;
       } else {
         setGmailStatus({
           isConnected: false,
           loading: false,
           error: response?.error || 'Failed to check Gmail status',
         });
+        return false;
       }
     } catch (error) {
       logger.error('Error checking Gmail status:', { error });
@@ -54,14 +46,14 @@ export const useGmailStatus = () => {
         loading: false,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
+      return false;
     }
-  };
+  }, []);
 
   const handleConnectGmail = async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
-      const api = window.kg as any;
-      const response = await api['gmail:startOAuth']();
+      const response = await window.kg.invoke('gmail:startOAuth', {});
 
       if (response.success) {
         setTimeout(() => {
@@ -85,21 +77,28 @@ export const useGmailStatus = () => {
   };
 
   useEffect(() => {
-    checkGmailStatus();
+    let cancelled = false;
 
-    const retryTimeout = setTimeout(() => {
-      checkGmailStatus();
-    }, 2000);
+    const checkWithRetry = async () => {
+      const success = await checkGmailStatus();
+      // Only retry if the initial check failed and component is still mounted
+      if (!success && !cancelled) {
+        retryTimeoutRef.current = setTimeout(async () => {
+          if (cancelled) return;
+          await checkGmailStatus();
+        }, 3000);
+      }
+    };
 
-    const longRetryTimeout = setTimeout(() => {
-      checkGmailStatus();
-    }, 5000);
+    checkWithRetry();
 
     return () => {
-      clearTimeout(retryTimeout);
-      clearTimeout(longRetryTimeout);
+      cancelled = true;
+      if (retryTimeoutRef.current) {
+        clearTimeout(retryTimeoutRef.current);
+      }
     };
-  }, []);
+  }, [checkGmailStatus]);
 
   return {
     gmailStatus,

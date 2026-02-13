@@ -64,10 +64,6 @@ interface SettingsData {
   // Privacy Settings
   debugTraces: boolean;
 
-  // Gmail Integration
-  gmailConnected: boolean;
-  gmailEmail?: string;
-
   // Analytics Settings (user preferences only)
   analyticsSettings: {
     enabled: boolean;

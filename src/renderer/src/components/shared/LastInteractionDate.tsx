@@ -56,11 +56,11 @@ function getInteractionTypeKey(type: LastInteraction['type']): string {
     case 'Note':
       return 'common.note';
     case 'Meeting':
-      return 'contact.meeting';
+      return 'contacts.meeting';
     case 'Call':
-      return 'contact.call';
+      return 'contacts.call';
     default:
-      return 'contact.interaction';
+      return 'contacts.interaction';
   }
 }
 
@@ -120,7 +120,7 @@ export const LastInteractionDate = ({
           className
         )}
       >
-        {t('contact.noInteractions')}
+        {t('contacts.noInteractions')}
       </span>
     );
   }
@@ -133,7 +133,7 @@ export const LastInteractionDate = ({
       <div className="font-medium">{fullDate}</div>
       {interactionLabel && (
         <div className="text-xs text-muted-foreground">
-          {t('company.lastInteraction')}: {interactionLabel}
+          {t('companies.lastInteraction')}: {interactionLabel}
         </div>
       )}
       {lastInteraction.summary && (
@@ -154,7 +154,7 @@ export const LastInteractionDate = ({
               compact ? 'text-xs' : 'text-sm',
               className
             )}
-            aria-label={t('contact.lastInteractionTooltip')}
+            aria-label={t('contacts.lastInteractionTooltip')}
           >
             {showIcon && (
               <Icon

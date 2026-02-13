@@ -1,5 +1,6 @@
 import React, { FC } from 'react';
 import { Loader2 } from 'lucide-react';
+import { logger } from '../../../utils/logger';
 import {
   Button,
   Card,
@@ -51,7 +52,7 @@ const IntegrationCard: FC<{
               {tCommon('comingSoon')}
             </p>
             <p className="text-sm text-muted-foreground">
-              {name} integration will be available in a future update
+              {tCompanies('integrationComingSoon', { name })}
             </p>
           </div>
         </CardContent>
@@ -232,8 +233,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     try {
       const result = await window.kg.invoke('macContacts:viewContacts', {});
       if (result.success) {
-        // eslint-disable-next-line no-console
-        console.log('Apple Contacts:', result.data);
+        logger.debug('Apple Contacts:', result.data);
         onShowMessage(
           'success',
           tCompanies('foundContacts', { count: result.data.contacts.length })

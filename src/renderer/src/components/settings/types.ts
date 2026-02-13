@@ -7,6 +7,7 @@ export interface Message {
 
 export interface IntegrationStatus {
   connected: boolean;
+  authenticated?: boolean;
   email?: string;
   lastSync?: Date;
   error?: string;

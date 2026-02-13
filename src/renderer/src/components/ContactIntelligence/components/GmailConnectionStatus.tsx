@@ -44,9 +44,9 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         className="flex items-center justify-center py-8"
         data-testid="gmail-suggestions-panel-connection-checking"
       >
-        <Loader2 className="h-6 w-6 animate-spin mr-2" />
+        <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
         <span className="text-muted-foreground">
-          {t('checkingGmailConnection')}
+          {t('intelligence.checkingGmailConnection')}
         </span>
       </div>
     );
@@ -58,9 +58,9 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
         className="text-center py-8"
         data-testid="gmail-suggestions-panel-not-connected"
       >
-        <Plug className="h-8 w-8 text-muted-foreground mx-auto mb-4" />
+        <Plug className="h-8 w-8 text-muted-foreground mx-auto mb-4" aria-hidden="true" />
         <p className="text-sm text-muted-foreground mb-4">
-          {t('gmailNotConnected')}
+          {t('intelligence.gmailNotConnected')}
         </p>
         <Button
           onClick={onConnect}
@@ -68,7 +68,7 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
           className="flex items-center gap-2"
           data-testid="gmail-suggestions-panel-connect-button"
         >
-          {t('connectGmail')}
+          {t('intelligence.connectGmail')}
         </Button>
         {error && (
           <p
@@ -104,13 +104,13 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
               disabled={isScanning || disconnecting}
               className="text-muted-foreground"
               data-testid="gmail-refresh-button"
-              aria-label={t('gmailRefresh')}
+              aria-label={t('intelligence.gmailRefresh')}
             >
               <RefreshCw
                 className={`h-4 w-4 mr-1 ${isScanning ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              {t('gmailRefresh')}
+              {t('intelligence.gmailRefresh')}
             </Button>
           )}
           {onDisconnect && (
@@ -131,7 +131,7 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
       </div>
       {lastScanAt && (
         <p className="text-xs text-muted-foreground" data-testid="gmail-last-scan">
-          {t('gmailLastScan')}: {new Date(lastScanAt).toLocaleString()}
+          {t('intelligence.gmailLastScan')}: {new Date(lastScanAt).toLocaleString()}
         </p>
       )}
       {rateLimited && (
@@ -139,7 +139,7 @@ export const GmailConnectionStatus: React.FC<GmailConnectionStatusProps> = ({
           className="text-xs text-amber-600"
           data-testid="gmail-rate-limit-status"
         >
-          {t('gmailRateLimited', { seconds: rateLimitRetryInSeconds ?? '...' })}
+          {t('intelligence.gmailRateLimited', { seconds: rateLimitRetryInSeconds ?? '...' })}
         </p>
       )}
     </div>

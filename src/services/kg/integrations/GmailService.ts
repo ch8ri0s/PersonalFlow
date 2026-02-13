@@ -106,8 +106,27 @@ export class GmailService {
       // Get OAuth config for Gmail
       const config = this.getOAuthConfig(credentials);
 
-      // Create or update Integration entity
-      const integration = await this.createIntegrationEntity(config);
+      // Reuse existing Integration entity or create a new one
+      let integration: Entity;
+      const existing = await this.entityService.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      });
+      if (existing.success && existing.data?.entities && existing.data.entities.length > 0) {
+        integration = existing.data.entities[0];
+        await this.entityService.updateEntity(integration.id, {
+          client_id: config.client_id,
+          client_secret: config.client_secret,
+          redirect_uri: config.redirect_uri,
+          scopes: config.scopes,
+          status: 'pending',
+        });
+        logger.info('Reusing existing Integration entity', {
+          integration_id: integration.id.substring(0, 8) + '...',
+        });
+      } else {
+        integration = await this.createIntegrationEntity(config);
+      }
 
       // Generate secure state and PKCE (RFC 8252 Section 8.1)
       const state = this.generateSecureToken();
@@ -539,6 +558,7 @@ export class GmailService {
       scopes: [
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/contacts.readonly',
+        'https://www.googleapis.com/auth/calendar.readonly',
         'https://www.googleapis.com/auth/userinfo.email',
       ],
       auth_url: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -808,6 +828,10 @@ export class GmailService {
 
     const tokenData = await keychain.getPassword(service, account);
     if (!tokenData) {
+      logger.warn('No tokens in keychain for integration', {
+        integration_id: integration_id.substring(0, 8) + '...',
+        service,
+      });
       return null;
     }
 

@@ -455,9 +455,10 @@ describe('AISuggestionRepository', () => {
 
       const audits = await repo.getAuditHistory(created.id);
 
-      expect(audits).toHaveLength(2); // created + deferred (approve fails on deferred)
+      expect(audits).toHaveLength(3); // created + deferred + approved
       expect(audits[0].action).toBe('created');
       expect(audits[1].action).toBe('deferred');
+      expect(audits[2].action).toBe('approved');
     });
   });
 

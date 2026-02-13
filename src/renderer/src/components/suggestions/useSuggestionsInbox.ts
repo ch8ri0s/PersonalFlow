@@ -5,7 +5,7 @@
  * Extracted to keep component file under size limits.
  */
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   useSuggestions,
   type SuggestionStatus,
@@ -15,11 +15,36 @@ import {
 
 const STORAGE_KEY = 'personalflow:suggestions:filters';
 
+/** Fire a Gmail scan via IPC. Polls for completion and calls onDone when finished. */
+async function fireGmailScan(
+  inProgressRef: { current: boolean },
+  onDone: () => void
+): Promise<void> {
+  if (inProgressRef.current) return;
+  inProgressRef.current = true;
+  try {
+    const result = await window.kg.invoke('gmail:refresh', { force: true });
+    if (!result.success) { inProgressRef.current = false; return; }
+    const pollInterval = setInterval(async () => {
+      const pr = await window.kg.invoke('gmail:scan:progress', {});
+      const s = pr?.data?.status;
+      if (s === 'completed' || s === 'error' || s === 'cancelled' || s === 'idle') {
+        clearInterval(pollInterval);
+        inProgressRef.current = false;
+        setTimeout(onDone, 1000);
+      }
+    }, 2000);
+    setTimeout(() => { clearInterval(pollInterval); inProgressRef.current = false; }, 300000);
+  } catch {
+    inProgressRef.current = false;
+  }
+}
+
 interface StoredFilters {
   statusFilter: SuggestionStatus;
   typeFilter: SuggestionType | 'all';
   confidenceFilter: 'all' | 'high' | 'low';
-  sortOrder: 'confidence' | 'created_at';
+  sortOrder: 'confidence' | 'created_at' | 'relevance';
 }
 
 function loadStoredFilters(): Partial<StoredFilters> {
@@ -35,9 +60,33 @@ function loadStoredFilters(): Partial<StoredFilters> {
 function saveFilters(filters: StoredFilters): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
-  } catch {
-    // localStorage may be unavailable
-  }
+  } catch { /* localStorage may be unavailable */ }
+}
+
+/** Selection + bulk action state, extracted to reduce main hook size. */
+function useSelectionState(suggestions: Array<{ id: string }>) {
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [bulkAction, setBulkAction] = useState<'approve' | 'dismiss'>('approve');
+
+  const toggleSelection = useCallback((id: string) => {
+    setSelectedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }, []);
+  const selectAll = useCallback(() => setSelectedIds(new Set(suggestions.map((s) => s.id))), [suggestions]);
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+
+  const handleBulkClick = useCallback((action: 'approve' | 'dismiss') => {
+    if (selectedIds.size > 0) { setBulkAction(action); setBulkConfirmOpen(true); }
+  }, [selectedIds.size]);
+
+  return {
+    selectedIds, setSelectedIds, isProcessing, setIsProcessing,
+    bulkConfirmOpen, setBulkConfirmOpen, bulkAction,
+    toggleSelection, selectAll, clearSelection,
+    handleBulkApproveClick: useCallback(() => handleBulkClick('approve'), [handleBulkClick]),
+    handleBulkDismissClick: useCallback(() => handleBulkClick('dismiss'), [handleBulkClick]),
+  };
 }
 
 export interface UseSuggestionsInboxReturn {
@@ -48,8 +97,8 @@ export interface UseSuggestionsInboxReturn {
   setTypeFilter: (v: SuggestionType | 'all') => void;
   confidenceFilter: 'all' | 'high' | 'low';
   setConfidenceFilter: (v: 'all' | 'high' | 'low') => void;
-  sortOrder: 'confidence' | 'created_at';
-  setSortOrder: (v: 'confidence' | 'created_at') => void;
+  sortOrder: 'confidence' | 'created_at' | 'relevance';
+  setSortOrder: (v: 'confidence' | 'created_at' | 'relevance') => void;
 
   // Selection state
   selectedIds: Set<string>;
@@ -80,35 +129,29 @@ export interface UseSuggestionsInboxReturn {
 }
 
 export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
-  const stored = loadStoredFilters();
   const [statusFilter, setStatusFilter] = useState<SuggestionStatus>(
-    stored.statusFilter ?? 'pending'
+    () => loadStoredFilters().statusFilter ?? 'pending'
   );
   const [typeFilter, setTypeFilter] = useState<SuggestionType | 'all'>(
-    stored.typeFilter ?? 'all'
+    () => loadStoredFilters().typeFilter ?? 'all'
   );
   const [confidenceFilter, setConfidenceFilter] = useState<
     'all' | 'high' | 'low'
-  >(stored.confidenceFilter ?? 'all');
-  const [sortOrder, setSortOrder] = useState<'confidence' | 'created_at'>(
-    stored.sortOrder ?? 'confidence'
+  >(() => loadStoredFilters().confidenceFilter ?? 'all');
+  const [sortOrder, setSortOrder] = useState<'confidence' | 'created_at' | 'relevance'>(
+    () => loadStoredFilters().sortOrder ?? 'relevance'
   );
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
-  const [bulkAction, setBulkAction] = useState<'approve' | 'dismiss'>(
-    'approve'
-  );
-
   // Persist filter preferences to local storage
   useEffect(() => {
     saveFilters({ statusFilter, typeFilter, confidenceFilter, sortOrder });
   }, [statusFilter, typeFilter, confidenceFilter, sortOrder]);
 
   const queryOptions = useMemo<SuggestionQueryOptions>(() => {
+    // 'relevance' maps to 'confidence' since composite score is stored as confidence
+    const effectiveSortOrder = sortOrder === 'relevance' ? 'confidence' : sortOrder;
     const options: SuggestionQueryOptions = {
       status: statusFilter,
-      orderBy: sortOrder,
+      orderBy: effectiveSortOrder,
       orderDirection: 'DESC',
       limit: 50,
     };
@@ -129,122 +172,73 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     deferSuggestion,
     bulkApprove,
     bulkDismiss,
-    refresh,
+    refresh: refreshSuggestions,
   } = useSuggestions({
     initialQueryOptions: queryOptions,
     autoRefresh: true,
     refreshIntervalMs: 60000,
   });
 
+  const scanTriggeredRef = useRef(false);
+  const scanInProgressRef = useRef(false);
+
+  const triggerGmailScan = useCallback(
+    () => fireGmailScan(scanInProgressRef, refreshSuggestions),
+    [refreshSuggestions],
+  );
+
   useEffect(() => {
     fetchSuggestions(queryOptions);
   }, [queryOptions, fetchSuggestions]);
 
-  const toggleSelection = useCallback((id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  }, []);
+  // Enhanced refresh: re-query DB, and if no pending suggestions, also trigger a Gmail scan
+  const refresh = useCallback(() => {
+    refreshSuggestions();
+    if ((counts?.pending ?? 0) === 0) triggerGmailScan();
+  }, [refreshSuggestions, counts?.pending, triggerGmailScan]);
 
-  const selectAll = useCallback(
-    () => setSelectedIds(new Set(suggestions.map((s) => s.id))),
-    [suggestions]
-  );
-
-  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
-
-  const handleAction = useCallback(
-    async (action: (id: string) => Promise<unknown>, id: string) => {
-      setIsProcessing(true);
-      await action(id);
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-      setIsProcessing(false);
-    },
-    []
-  );
-
-  const handleApprove = useCallback(
-    (id: string) => handleAction(approveSuggestion, id),
-    [handleAction, approveSuggestion]
-  );
-
-  const handleDismiss = useCallback(
-    (id: string) => handleAction(dismissSuggestion, id),
-    [handleAction, dismissSuggestion]
-  );
-
-  const handleDefer = useCallback(
-    (id: string) => handleAction(deferSuggestion, id),
-    [handleAction, deferSuggestion]
-  );
-
-  const handleBulkApproveClick = useCallback(() => {
-    if (selectedIds.size > 0) {
-      setBulkAction('approve');
-      setBulkConfirmOpen(true);
+  // Auto-trigger a Gmail scan on first load when there are no pending suggestions
+  useEffect(() => {
+    if (scanTriggeredRef.current || isLoading) return;
+    if (suggestions.length === 0) {
+      scanTriggeredRef.current = true;
+      triggerGmailScan();
     }
-  }, [selectedIds.size]);
+  }, [isLoading, suggestions.length, triggerGmailScan]);
 
-  const handleBulkDismissClick = useCallback(() => {
-    if (selectedIds.size > 0) {
-      setBulkAction('dismiss');
-      setBulkConfirmOpen(true);
-    }
-  }, [selectedIds.size]);
+  const sel = useSelectionState(suggestions);
+
+  const handleAction = useCallback(async (action: (id: string) => Promise<unknown>, id: string) => {
+    sel.setIsProcessing(true);
+    await action(id);
+    sel.setSelectedIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
+    sel.setIsProcessing(false);
+  }, [sel]);
+
+  const handleApprove = useCallback((id: string) => handleAction(approveSuggestion, id), [handleAction, approveSuggestion]);
+  const handleDismiss = useCallback((id: string) => handleAction(dismissSuggestion, id), [handleAction, dismissSuggestion]);
+  const handleDefer = useCallback((id: string) => handleAction(deferSuggestion, id), [handleAction, deferSuggestion]);
 
   const executeBulkOperation = useCallback(async () => {
-    if (selectedIds.size === 0) return;
-    setIsProcessing(true);
-    await (bulkAction === 'approve' ? bulkApprove : bulkDismiss)(
-      Array.from(selectedIds)
-    );
-    setSelectedIds(new Set());
-    setIsProcessing(false);
-    setBulkConfirmOpen(false);
-  }, [selectedIds, bulkAction, bulkApprove, bulkDismiss]);
+    if (sel.selectedIds.size === 0) return;
+    sel.setIsProcessing(true);
+    await (sel.bulkAction === 'approve' ? bulkApprove : bulkDismiss)(Array.from(sel.selectedIds));
+    sel.setSelectedIds(new Set());
+    sel.setIsProcessing(false);
+    sel.setBulkConfirmOpen(false);
+  }, [sel, bulkApprove, bulkDismiss]);
 
   return {
-    // Filter state
-    statusFilter,
-    setStatusFilter,
-    typeFilter,
-    setTypeFilter,
-    confidenceFilter,
-    setConfidenceFilter,
-    sortOrder,
-    setSortOrder,
-
-    // Selection state
-    selectedIds,
-    toggleSelection,
-    selectAll,
-    clearSelection,
-
-    // Bulk action state
-    isProcessing,
-    bulkConfirmOpen,
-    setBulkConfirmOpen,
-    bulkAction,
-
-    // Data
-    suggestions,
-    counts,
-    isLoading,
-    error,
-
-    // Actions
-    handleApprove,
-    handleDismiss,
-    handleDefer,
-    handleBulkApproveClick,
-    handleBulkDismissClick,
-    executeBulkOperation,
-    refresh,
+    statusFilter, setStatusFilter, typeFilter, setTypeFilter,
+    confidenceFilter, setConfidenceFilter, sortOrder, setSortOrder,
+    selectedIds: sel.selectedIds, toggleSelection: sel.toggleSelection,
+    selectAll: sel.selectAll, clearSelection: sel.clearSelection,
+    isProcessing: sel.isProcessing, bulkConfirmOpen: sel.bulkConfirmOpen,
+    setBulkConfirmOpen: sel.setBulkConfirmOpen, bulkAction: sel.bulkAction,
+    suggestions, counts, isLoading, error,
+    handleApprove, handleDismiss, handleDefer,
+    handleBulkApproveClick: sel.handleBulkApproveClick,
+    handleBulkDismissClick: sel.handleBulkDismissClick,
+    executeBulkOperation, refresh,
   };
 }

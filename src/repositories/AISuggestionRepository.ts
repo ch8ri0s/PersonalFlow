@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Suggestion repository requires comprehensive CRUD, audit, and blocklist operations */
 /**
  * AISuggestionRepository
  *
@@ -362,7 +363,7 @@ export class AISuggestionRepository extends BaseRepository<
     const sql = `
       UPDATE ai_suggestions
       SET status = 'approved', reviewed_at = ?, reviewed_by = ?, updated_at = ?
-      WHERE id = ? AND status = 'pending'
+      WHERE id = ? AND status IN ('pending', 'deferred')
     `;
 
     const result = this.executeStatement(sql, [now, userId, now, id]);
@@ -456,14 +457,20 @@ export class AISuggestionRepository extends BaseRepository<
     const sql = `
       UPDATE ai_suggestions
       SET status = 'approved', reviewed_at = ?, reviewed_by = ?, updated_at = ?
-      WHERE id IN (${placeholders}) AND status = 'pending'
+      WHERE id IN (${placeholders}) AND status IN ('pending', 'deferred')
     `;
 
     const result = this.executeStatement(sql, [now, userId, now, ...ids]);
 
-    // Create audit entries for each
-    for (const id of ids) {
-      await this.createAuditEntry(id, 'approved', userId);
+    // Only create audit entries for IDs that were actually updated
+    if (result.changes > 0) {
+      const updatedRows = this.executeQuery<{ id: string }>(
+        `SELECT id FROM ai_suggestions WHERE id IN (${placeholders}) AND status = 'approved' AND reviewed_at = ?`,
+        [...ids, now]
+      );
+      for (const row of updatedRows) {
+        await this.createAuditEntry(row.id, 'approved', userId);
+      }
     }
 
     return result.changes;
@@ -486,9 +493,15 @@ export class AISuggestionRepository extends BaseRepository<
 
     const result = this.executeStatement(sql, [now, userId, now, ...ids]);
 
-    // Create audit entries for each
-    for (const id of ids) {
-      await this.createAuditEntry(id, 'dismissed', userId);
+    // Only create audit entries for IDs that were actually updated
+    if (result.changes > 0) {
+      const updatedRows = this.executeQuery<{ id: string }>(
+        `SELECT id FROM ai_suggestions WHERE id IN (${placeholders}) AND status = 'dismissed' AND reviewed_at = ?`,
+        [...ids, now]
+      );
+      for (const row of updatedRows) {
+        await this.createAuditEntry(row.id, 'dismissed', userId);
+      }
     }
 
     return result.changes;
@@ -687,9 +700,18 @@ export class AISuggestionRepository extends BaseRepository<
       userId: row.user_id ?? undefined,
       entityId: row.entity_id ?? undefined,
       originalPayload: row.original_payload
-        ? JSON.parse(row.original_payload)
+        ? this.safeParseJson(row.original_payload, row.id)
         : undefined,
       createdAt: row.created_at,
     }));
+  }
+
+  private safeParseJson(json: string, contextId: string): Record<string, unknown> | undefined {
+    try {
+      return JSON.parse(json);
+    } catch {
+      logger.warn('Failed to parse audit original_payload', { contextId });
+      return undefined;
+    }
   }
 }

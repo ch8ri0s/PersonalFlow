@@ -1,12 +1,8 @@
 import { useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
-
-export interface IntegrationStatus {
-  connected: boolean;
-  email?: string;
-  lastSync?: Date;
-}
+import type { IntegrationStatus } from '../../components/settings/types';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -33,46 +29,55 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     useState<IntegrationStatus | null>(null);
 
   const toast = useToast();
+  const { t } = useTranslation();
 
   const loadGmailStatus = useCallback(async () => {
     try {
-      logger.info('Loading Gmail status...');
+      logger.debug('Loading Gmail status');
       const result = await window.kg.invoke('gmail:getStatus', {});
-      logger.info('Gmail status result:', result);
 
       if (result.success) {
-        const status = {
-          connected: result.data.connected,
-          email: result.data.email,
-          lastSync: result.data.lastSync
-            ? new Date(result.data.lastSync)
+        const data = result.data;
+        const status: IntegrationStatus = {
+          connected: data.connected,
+          authenticated: data.authenticated,
+          email: data.email,
+          lastSync: data.lastSync
+            ? new Date(data.lastSync)
             : undefined,
         };
-        logger.info('Setting Gmail status:', status);
+        logger.debug('Gmail status:', status);
         setGmailStatus(status);
+
+        if (data.connected && data.authenticated === false) {
+          toast.error(t('companies.gmailSessionExpired'), {
+            description: t('companies.gmailSessionExpiredDescription'),
+          });
+        }
       } else {
         logger.warn('Gmail status check failed:', result);
       }
     } catch (error) {
       logger.error('Gmail status not available:', error as any);
     }
-  }, []);
+  }, [toast, t]);
 
   const loadLinkedinStatus = useCallback(async () => {
     try {
-      logger.info('Loading LinkedIn status...');
+      logger.debug('Loading LinkedIn status');
       const result = await window.kg.invoke('linkedin:getStatus', {});
-      logger.info('LinkedIn status result:', result);
 
       if (result.success) {
-        const status = {
-          connected: result.data.connected,
-          email: result.data.email,
-          lastSync: result.data.lastSync
-            ? new Date(result.data.lastSync)
+        const data = result.data;
+        const status: IntegrationStatus = {
+          connected: data.connected,
+          authenticated: data.authenticated,
+          email: data.email,
+          lastSync: data.lastSync
+            ? new Date(data.lastSync)
             : undefined,
         };
-        logger.info('Setting LinkedIn status:', status);
+        logger.debug('LinkedIn status:', status);
         setLinkedinStatus(status);
       } else {
         logger.warn('LinkedIn status check failed:', result);
@@ -114,37 +119,20 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         let result;
 
         if (serviceId === 'gmail') {
-          logger.info('Starting Gmail OAuth connection flow...');
+          logger.debug('Starting Gmail OAuth flow');
           result = await window.kg.invoke('gmail:startOAuth', {});
-          logger.info('Gmail OAuth invoke result:', result);
-
-          if (result.success) {
-            logger.info('Gmail OAuth URL opened successfully');
-          } else {
+          if (!result.success) {
             logger.error('Gmail OAuth failed:', result);
           }
         } else if (serviceId === 'linkedin') {
-          logger.info('Starting LinkedIn OAuth connection flow...');
+          logger.debug('Starting LinkedIn OAuth flow');
           result = await window.kg.invoke('linkedin:startOAuth', {});
-          logger.info('LinkedIn OAuth invoke result:', result);
-
-          if (result.success) {
-            logger.info('LinkedIn OAuth URL opened successfully');
-          } else {
+          if (!result.success) {
             logger.error('LinkedIn OAuth failed:', result);
           }
         } else if (serviceId === 'macContacts') {
-          // Apple Contacts uses permission-based access, not OAuth
-          logger.info('[Frontend] Requesting Apple Contacts permission...');
+          logger.debug('Requesting Apple Contacts permission');
           result = await window.kg.invoke('macContacts:requestPermission', {});
-          logger.info('[Frontend] Apple Contacts permission result received:', {
-            hasResult: !!result,
-            success: result?.success,
-            hasData: !!result?.data,
-            data: result?.data,
-            error: result?.error,
-            fullResult: JSON.stringify(result),
-          });
         } else {
           result = await window.kg.invoke(`${serviceId}:connect`, {});
         }
@@ -158,30 +146,30 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             await loadMacContactsStatus();
           }
 
-          toast.success(`${serviceId} connected`, {
-            description: 'Your integration has been set up successfully',
+          toast.success(t('companies.integrationConnected', { service: serviceId }), {
+            description: t('companies.integrationSetupSuccess'),
           });
         } else {
-          throw new Error(result.error || 'Connection failed');
+          throw new Error(result.error || t('companies.integrationConnectionFailed'));
         }
       } catch (error) {
         logger.error(`Failed to connect ${serviceId}:`, error as any);
-        toast.error(`Failed to connect ${serviceId}`, {
+        toast.error(t('companies.failedToConnect', { service: serviceId }), {
           description:
             error instanceof Error
               ? error.message
-              : 'Please check your credentials and try again',
+              : t('companies.integrationCredentialCheckFailed'),
         });
         throw error;
       }
     },
-    [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast]
+    [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast, t]
   );
 
   const disconnectIntegration = useCallback(
     async (serviceId: string) => {
       try {
-        const result = await window.kg.invoke(`${serviceId}:disconnect`);
+        const result = await window.kg.invoke(`${serviceId}:disconnect`, {});
         if (result.success) {
           if (serviceId === 'gmail') {
             setGmailStatus({ connected: false });
@@ -191,24 +179,24 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             setMacContactsStatus({ connected: false });
           }
 
-          toast.success(`${serviceId} disconnected`, {
-            description: 'Your integration has been removed',
+          toast.success(t('companies.integrationDisconnected', { service: serviceId }), {
+            description: t('companies.integrationRemoved'),
           });
         } else {
-          throw new Error(result.error || 'Disconnection failed');
+          throw new Error(result.error || t('companies.integrationDisconnectionFailed'));
         }
       } catch (error) {
         logger.error(`Failed to disconnect ${serviceId}:`, error as any);
-        toast.error(`Failed to disconnect ${serviceId}`, {
+        toast.error(t('companies.failedToDisconnect', { service: serviceId }), {
           description:
             error instanceof Error
               ? error.message
-              : 'An unexpected error occurred',
+              : t('companies.unexpectedError'),
         });
         throw error;
       }
     },
-    [toast]
+    [toast, t]
   );
 
   const refreshIntegration = useCallback(
@@ -217,7 +205,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         let result;
 
         if (serviceId === 'gmail') {
-          logger.info('Forcing Gmail credential reload...');
+          logger.debug('Forcing Gmail credential reload');
           result = await window.kg.invoke('gmail:forceReloadCredentials', {});
         } else {
           result = await window.kg.invoke(`${serviceId}:refresh`);
@@ -232,24 +220,24 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             await loadMacContactsStatus();
           }
 
-          toast.success(`${serviceId} refreshed`, {
-            description: 'Integration status has been updated',
+          toast.success(t('companies.integrationRefreshed', { service: serviceId }), {
+            description: t('companies.integrationStatusUpdated'),
           });
         } else {
-          throw new Error(result.error || 'Refresh failed');
+          throw new Error(result.error || t('companies.integrationRefreshFailed'));
         }
       } catch (error) {
         logger.error(`Failed to refresh ${serviceId}:`, error as any);
-        toast.error(`Failed to refresh ${serviceId}`, {
+        toast.error(t('companies.failedToRefresh', { service: serviceId }), {
           description:
             error instanceof Error
               ? error.message
-              : 'An unexpected error occurred',
+              : t('companies.unexpectedError'),
         });
         throw error;
       }
     },
-    [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast]
+    [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast, t]
   );
 
   return {

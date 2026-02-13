@@ -30,9 +30,13 @@ setupI18n();
 
 // Mock window.kg API
 const mockInvoke = vi.fn();
+const mockOnProgress = vi.fn(() => vi.fn()); // returns unsubscribe fn
 (global as any).window = {
   kg: {
     invoke: mockInvoke,
+    gmailScan: {
+      onProgress: mockOnProgress,
+    },
   },
 };
 
@@ -121,7 +125,7 @@ describe('Accessibility Tests', () => {
     it('should have properly labeled action buttons', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, email: 'test@example.com' },
       });
 
       render(
@@ -138,7 +142,7 @@ describe('Accessibility Tests', () => {
     it('should use semantic button elements for actions', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, email: 'test@example.com' },
       });
 
       render(
@@ -158,7 +162,7 @@ describe('Accessibility Tests', () => {
     it('should have keyboard accessible connect button when not connected', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: false },
+        data: { connected: false },
       });
 
       render(
@@ -175,7 +179,7 @@ describe('Accessibility Tests', () => {
     it('should show loading state with proper indicators', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, email: 'test@example.com' },
       });
 
       render(
@@ -192,7 +196,7 @@ describe('Accessibility Tests', () => {
     it('should show error messages accessibly', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, email: 'test@example.com' },
       });
 
       render(

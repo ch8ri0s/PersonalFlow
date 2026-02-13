@@ -10,8 +10,7 @@
  * 6. Create audit log entry
  */
 
-import { useState, useCallback } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { logger } from '../../utils/logger';
 
 const SUGGESTIONS_FETCH_LIMIT = 100;
@@ -31,12 +30,16 @@ export interface UseGmailDisconnectReturn {
 export function useGmailDisconnect(options?: {
   onDisconnected?: () => void;
 }): UseGmailDisconnectReturn {
-  const { t } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [pendingSuggestionsCount, setPendingSuggestionsCount] = useState(0);
   const [pendingSuggestionsApproximate, setPendingSuggestionsApproximate] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
+
+  const onDisconnectedRef = useRef(options?.onDisconnected);
+  useEffect(() => {
+    onDisconnectedRef.current = options?.onDisconnected;
+  }, [options?.onDisconnected]);
 
   const openDialog = useCallback(async () => {
     try {
@@ -87,17 +90,16 @@ export function useGmailDisconnect(options?: {
       if (result?.success) {
         logger.info('Gmail disconnected successfully');
         setDialogOpen(false);
-        options?.onDisconnected?.();
+        onDisconnectedRef.current?.();
       } else {
-        throw new Error(result?.error || t('gmailDisconnectFailed'));
+        logger.error('Gmail disconnect failed:', { error: result?.error });
       }
     } catch (error) {
       logger.error('Gmail disconnect error:', { error });
-      throw error;
     } finally {
       setDisconnecting(false);
     }
-  }, [options, t]);
+  }, []);
 
   return {
     dialogOpen,

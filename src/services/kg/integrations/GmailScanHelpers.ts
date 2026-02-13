@@ -52,10 +52,7 @@ export async function saveScanHistory(
   if (!dbService || !scanProgress) return;
 
   try {
-    const db = (dbService as any).db;
-    if (!db) return;
-
-    db.prepare(`
+    dbService.prepare(`
       INSERT INTO gmail_scan_history
         (started_at, completed_at, emails_scanned, contacts_discovered, contacts_skipped_duplicate, status)
       VALUES (?, ?, ?, ?, ?, ?)

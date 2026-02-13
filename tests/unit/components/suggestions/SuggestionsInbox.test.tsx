@@ -380,10 +380,10 @@ describe('SuggestionsInbox', () => {
       setupMockWith(gmailSuggestions);
       render(<SuggestionsInbox />);
 
-      // Sarah Chen has classification "business_contact" → "Business"
-      expect(screen.getAllByText('Business').length).toBeGreaterThan(0);
-      // Marcus Rivera has classification "personal_contact" → "Personal"
-      expect(screen.getByText('Personal')).toBeInTheDocument();
+      // Sarah Chen has classification "business_contact" → i18n key
+      expect(screen.getAllByText('suggestions.classificationBusiness').length).toBeGreaterThan(0);
+      // Marcus Rivera has classification "personal_contact" → i18n key
+      expect(screen.getByText('suggestions.classificationPersonal')).toBeInTheDocument();
     });
 
     it('should render all 7 pending suggestions', () => {

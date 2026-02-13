@@ -1,4 +1,5 @@
-import React, { FC, useEffect, useState } from 'react';
+import React, { FC, useEffect, useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Eye,
   EyeOff,
@@ -7,6 +8,11 @@ import {
   Cpu,
   FileText,
   Settings,
+  Mail,
+  RefreshCw,
+  Plug,
+  User,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   Button,
@@ -25,6 +31,7 @@ import {
   Badge,
   Separator,
 } from '../../../ui';
+import type { IntegrationStatus } from '../types';
 
 export interface AISettings {
   aiModel: 'embedded' | 'openai';
@@ -32,20 +39,297 @@ export interface AISettings {
   customPrompts?: Record<string, any>;
 }
 
+interface SuggestionPreviewItem {
+  id: string;
+  name: string;
+  email: string;
+  frequency: number;
+  confidence: number;
+  classification?: string;
+}
+
 export interface AISettingsPanelProps {
   settings: AISettings;
   onSettingsChange: (newSettings: Partial<AISettings>) => void;
   onShowMessage: (type: 'success' | 'error' | 'info', text: string) => void;
   onManagePrompts: () => void;
+  gmailStatus?: IntegrationStatus | null;
+  onConnectGmail?: () => Promise<void>;
+  onRefreshGmail?: () => Promise<void>;
   'data-testid'?: string;
 }
 
- 
+const PREVIEW_LIMIT = 5;
+
+/* ─── Gmail Sync Preview (extracted to reduce cognitive complexity) ─── */
+
+interface GmailSyncPreviewProps {
+  gmailStatus?: IntegrationStatus | null;
+  onConnectGmail?: () => Promise<void>;
+  onRefreshGmail?: () => Promise<void>;
+  dataTestId?: string;
+}
+
+const GmailSyncPreview: FC<GmailSyncPreviewProps> = ({
+  gmailStatus,
+  onConnectGmail,
+  onRefreshGmail,
+  dataTestId,
+}) => {
+  const { t } = useTranslation();
+  const [previewSuggestions, setPreviewSuggestions] = useState<SuggestionPreviewItem[]>([]);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+
+  const isGmailConnected = gmailStatus?.connected === true;
+
+  const loadPreviewSuggestions = useCallback(async () => {
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const result = await window.kg.invoke('gmail:getContactSuggestions', {
+        limit: PREVIEW_LIMIT,
+        offset: 0,
+      });
+
+      if (result.success && result.data) {
+        const mapped: SuggestionPreviewItem[] = result.data.map((s: any) => ({
+          id: s.id,
+          name:
+            s.name ||
+            [s.payload?.first_name, s.payload?.last_name].filter(Boolean).join(' ') ||
+            s.email ||
+            'Unknown',
+          email: s.email || s.payload?.email || '',
+          frequency: s.frequency || s.payload?.occurrence_count || 0,
+          confidence: typeof s.confidence === 'number' ? s.confidence : 0,
+          classification: s.payload?.classification,
+        }));
+        setPreviewSuggestions(mapped);
+      } else {
+        setPreviewSuggestions([]);
+      }
+    } catch (err) {
+      setPreviewError(
+        err instanceof Error ? err.message : 'Failed to load preview'
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isGmailConnected) {
+      loadPreviewSuggestions();
+    } else {
+      setPreviewSuggestions([]);
+    }
+  }, [isGmailConnected, loadPreviewSuggestions]);
+
+  const handleConnectGmail = async () => {
+    if (!onConnectGmail) return;
+    setIsConnecting(true);
+    try {
+      await onConnectGmail();
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
+  const handleRefreshPreview = async () => {
+    if (onRefreshGmail) {
+      await onRefreshGmail();
+    }
+    await loadPreviewSuggestions();
+  };
+
+  return (
+    <Card
+      data-testid={
+        dataTestId
+          ? `${dataTestId}-gmail-preview-card`
+          : 'ai-settings-panel-gmail-preview-card'
+      }
+    >
+      <CardHeader>
+        <CardTitle className="text-foreground flex items-center gap-2">
+          <Mail className="h-5 w-5" />
+          {t('aiSettings.gmailSyncPreview')}
+        </CardTitle>
+        <CardDescription>
+          {t('aiSettings.gmailSyncPreviewDescription')}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!isGmailConnected ? (
+          <div
+            className="text-center py-6"
+            data-testid="ai-gmail-preview-not-connected"
+          >
+            <Plug className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground mb-4">
+              {t('aiSettings.gmailNotConnectedHint')}
+            </p>
+            {onConnectGmail && (
+              <Button
+                onClick={handleConnectGmail}
+                disabled={isConnecting}
+                variant="outline"
+                className="flex items-center gap-2"
+                data-testid="ai-gmail-preview-connect-button"
+              >
+                {isConnecting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {t('aiSettings.connecting')}
+                  </>
+                ) : (
+                  <>
+                    <Mail className="h-4 w-4" />
+                    {t('intelligence.connectGmail')}
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CheckCircle2
+                  className="h-4 w-4 text-green-500"
+                  aria-hidden="true"
+                />
+                <span className="text-sm text-muted-foreground">
+                  {gmailStatus?.email
+                    ? `${t('connected')}: ${gmailStatus.email}`
+                    : t('connected')}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleRefreshPreview}
+                disabled={previewLoading}
+                className="text-muted-foreground"
+                data-testid="ai-gmail-preview-refresh-button"
+                aria-label={t('intelligence.gmailRefresh')}
+              >
+                <RefreshCw
+                  className={`h-4 w-4 mr-1 ${previewLoading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                {t('intelligence.gmailRefresh')}
+              </Button>
+            </div>
+
+            <Separator />
+
+            {previewLoading && previewSuggestions.length === 0 ? (
+              <div
+                className="flex items-center justify-center py-6"
+                data-testid="ai-gmail-preview-loading"
+              >
+                <Loader2 className="h-5 w-5 animate-spin mr-2" />
+                <span className="text-sm text-muted-foreground">
+                  {t('aiSettings.loadingPreview')}
+                </span>
+              </div>
+            ) : previewError ? (
+              <div className="text-center py-4" data-testid="ai-gmail-preview-error">
+                <p className="text-sm text-red-600">{previewError}</p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={loadPreviewSuggestions}
+                  className="mt-2"
+                >
+                  {t('contacts.retry')}
+                </Button>
+              </div>
+            ) : previewSuggestions.length === 0 ? (
+              <div
+                className="text-center py-6"
+                data-testid="ai-gmail-preview-empty"
+              >
+                <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">
+                  {t('aiSettings.noSuggestionsYet')}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {t('aiSettings.runScanHint')}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2" data-testid="ai-gmail-preview-list">
+                <p className="text-xs text-muted-foreground">
+                  {t('aiSettings.showingTopSuggestions', {
+                    count: previewSuggestions.length,
+                  })}
+                </p>
+                {previewSuggestions.map((suggestion) => (
+                  <div
+                    key={suggestion.id}
+                    className="flex items-center justify-between p-3 border rounded-lg"
+                    data-testid={`ai-gmail-preview-item-${suggestion.id}`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <User className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground truncate">
+                          {suggestion.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {suggestion.email}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 ml-2">
+                      {suggestion.classification && (
+                        <Badge variant="secondary" className="text-xs">
+                          {suggestion.classification === 'business_contact'
+                            ? t('aiSettings.business')
+                            : t('aiSettings.personal')}
+                        </Badge>
+                      )}
+                      <Badge
+                        variant={
+                          suggestion.confidence >= 0.7 ? 'default' : 'outline'
+                        }
+                        className="text-xs"
+                      >
+                        {Math.round(suggestion.confidence * 100)}%
+                      </Badge>
+                      {suggestion.frequency > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          {t('aiSettings.interactionCount', {
+                            count: suggestion.frequency,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+/* ─── Main Panel ─── */
+
 const AISettingsPanel: FC<AISettingsPanelProps> = ({
   settings,
   onSettingsChange,
   onShowMessage,
   onManagePrompts,
+  gmailStatus,
+  onConnectGmail,
+  onRefreshGmail,
   'data-testid': dataTestId,
 }) => {
   const [showApiKey, setShowApiKey] = useState(false);
@@ -393,6 +677,14 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      {/* Gmail Sync Preview */}
+      <GmailSyncPreview
+        gmailStatus={gmailStatus}
+        onConnectGmail={onConnectGmail}
+        onRefreshGmail={onRefreshGmail}
+        dataTestId={dataTestId}
+      />
     </div>
   );
 };

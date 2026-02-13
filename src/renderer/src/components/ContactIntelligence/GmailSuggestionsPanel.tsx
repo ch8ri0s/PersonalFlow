@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent } from '../../ui';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 import { useGmailStatus } from './hooks/useGmailStatus';
@@ -70,6 +70,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
   });
 
   const [lastScanAt, setLastScanAt] = useState<string | null>(null);
+  const autoScanTriggered = useRef(false);
 
   // Load last scan timestamp on mount
   useEffect(() => {
@@ -84,8 +85,25 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
     }
   }, [progress.status, onLoadSuggestions, getLastScanTimestamp]);
 
+  // Auto-trigger scan when Gmail is connected but no suggestions exist.
+  // Covers first-time setup and cases where a prior scan produced zero results.
+  useEffect(() => {
+    if (
+      autoScanTriggered.current ||
+      gmailStatus.loading ||
+      !gmailStatus.isConnected ||
+      isLoading ||
+      scanIsScanning ||
+      suggestions.length > 0
+    ) {
+      return;
+    }
+    autoScanTriggered.current = true;
+    refreshScan({ force: true });
+  }, [gmailStatus.loading, gmailStatus.isConnected, isLoading, scanIsScanning, suggestions.length, refreshScan]);
+
   const handleRefreshScan = useCallback(() => {
-    refreshScan();
+    refreshScan({ force: true });
   }, [refreshScan]);
 
   return (

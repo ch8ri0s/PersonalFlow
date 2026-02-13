@@ -71,35 +71,28 @@ export function isValidEmail(email: string): boolean {
 }
 
 /**
- * Filter out common no-reply and system email addresses.
+ * Filter out obviously automated/machine-generated email addresses.
+ *
+ * Only blocks patterns that are clearly not a human sender.
+ * Role-based addresses (info@, team@, support@, etc.) are intentionally
+ * NOT filtered here — they pass through to ContactClassifier which
+ * properly categorises and counts them as noise_filtered.
  */
 export function isHumanEmail(email: string): boolean {
   const normalized = normalizeEmail(email);
 
-  const systemPatterns = [
+  const automatedPatterns = [
     'noreply@',
     'no-reply@',
+    'no.reply@',
     'donotreply@',
     'do-not-reply@',
     'mailer-daemon@',
     'postmaster@',
-    'notifications@',
-    'notification@',
-    'alert@',
-    'alerts@',
     'bounce@',
-    'auto-confirm@',
-    'feedback@',
-    'newsletter@',
-    'unsubscribe@',
-    'support@',
-    'info@',
-    'admin@',
-    'webmaster@',
-    'root@',
     'daemon@',
-    'system@',
+    'root@',
   ];
 
-  return !systemPatterns.some((pattern) => normalized.startsWith(pattern));
+  return !automatedPatterns.some((pattern) => normalized.startsWith(pattern));
 }

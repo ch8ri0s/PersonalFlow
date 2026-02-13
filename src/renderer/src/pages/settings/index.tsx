@@ -49,6 +49,8 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     handleSearch,
     integrationServices,
     integrationActions,
+    gmailStatus,
+    connectIntegration,
     availablePrompts,
     handleSavePrompt,
     handleResetPrompts,
@@ -80,6 +82,9 @@ export const SettingsPage: FC<SettingsPageProps> = ({
         setShowPromptModal={setShowPromptModal}
         integrationServices={integrationServices}
         integrationActions={integrationActions}
+        gmailStatus={gmailStatus}
+        connectIntegration={connectIntegration}
+        refreshIntegration={integrationActions.onRefresh}
       />
 
       {showPromptModal && (

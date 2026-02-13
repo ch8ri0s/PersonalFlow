@@ -88,7 +88,7 @@ development_status:
   4-4-undo-contact-merge: done
   epic-4-retrospective: done
 
-  # Epic 5: Gmail Integration (6 stories)
+  # Epic 5: Gmail Integration (7 stories)
   epic-5: in-progress
   5-1-connect-gmail-via-oauth: done
   5-2-discover-contacts-from-gmail: in-progress
@@ -96,6 +96,7 @@ development_status:
   5-4-review-gmail-suggestions: review
   5-5-revoke-gmail-access: done
   5-6-refresh-gmail-import: review
+  5-7-smart-gmail-suggestion-intelligence: review
   epic-5-retrospective: optional
 
   # Epic 6: Privacy, Security & Data Sovereignty (11 stories)

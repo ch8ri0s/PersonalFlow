@@ -184,7 +184,7 @@ describe('useGmailDisconnect', () => {
     expect(mockInvoke).not.toHaveBeenCalledWith('gmail:scan:cancel');
   });
 
-  it('throws error when disconnect fails', async () => {
+  it('logs error and recovers when disconnect fails', async () => {
     mockInvoke.mockImplementation((channel: string) => {
       if (channel === 'gmail:disconnect') {
         return Promise.resolve({
@@ -207,13 +207,12 @@ describe('useGmailDisconnect', () => {
       await result.current.openDialog();
     });
 
-    await expect(
-      act(async () => {
-        await result.current.handleDisconnect();
-      })
-    ).rejects.toThrow();
+    // Should not throw — errors are logged gracefully
+    await act(async () => {
+      await result.current.handleDisconnect();
+    });
 
-    // Dialog should still be open on failure
+    // Should recover from error state
     expect(result.current.disconnecting).toBe(false);
   });
 

@@ -29,6 +29,10 @@ export interface ScanProgress {
   /** Story 5.6: Rate limit status for UI display */
   rate_limited?: boolean;
   rate_limit_retry_in_seconds?: number;
+  /** Number of suggestions created after scan completion */
+  suggestions_created?: number;
+  /** Number of contacts filtered as noise by classifier */
+  noise_filtered?: number;
 }
 
 /** Scan state for persistence/resume (Story 5.6) */

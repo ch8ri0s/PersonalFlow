@@ -23,7 +23,7 @@ export class GmailScanSkipCache {
   ): Promise<void> {
     this.cache.clear();
 
-    await this.loadKgEmails(entityService);
+    await this.loadKgEmails(entityService, dbService);
     await this.loadPendingSuggestions(suggestionRepository);
     this.loadBlocklist(dbService);
 
@@ -43,8 +43,53 @@ export class GmailScanSkipCache {
     this.cache.clear();
   }
 
-  /** Load existing KG contact emails */
-  private async loadKgEmails(entityService: EntityService): Promise<void> {
+  /**
+   * Load emails that are already linked to a Contact via has_email relation.
+   * Only these should be skipped — orphaned Email entities (not linked to
+   * any Contact) should still be eligible for suggestion creation.
+   */
+  private async loadKgEmails(
+    entityService: EntityService,
+    dbService: DatabaseService | null,
+  ): Promise<void> {
+    // Prefer direct SQL to avoid N+1 queries
+    if (dbService && this.loadKgEmailsViaSql(dbService)) return;
+
+    // Fallback: use entityService (less efficient but functional)
+    await this.loadKgEmailsViaEntityService(entityService);
+  }
+
+  /** Load contact-linked emails using a direct SQL query. Returns true on success. */
+  private loadKgEmailsViaSql(dbService: DatabaseService): boolean {
+    try {
+      const rows = dbService.prepare(`
+        SELECT DISTINCT json_extract(e.properties, '$.address') AS address
+        FROM entities e
+        JOIN relations r ON e.id = r.to_entity_id
+        JOIN entities c ON r.from_entity_id = c.id
+        WHERE e.entity_type = 'Email'
+          AND r.relation_type = 'has_email'
+          AND r.is_current = 1
+          AND c.entity_type = 'Contact'
+          AND c.is_current = 1
+          AND e.is_current = 1
+      `).all() as Array<{ address: string | null }>;
+      for (const row of rows) {
+        if (row.address && typeof row.address === 'string') {
+          this.cache.set(row.address.toLowerCase(), 'kg_contact');
+        }
+      }
+      return true;
+    } catch (error) {
+      logger.debug('Direct SQL KG email load failed, falling back to entity query:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /** Fallback: load all Email entities via entityService. */
+  private async loadKgEmailsViaEntityService(entityService: EntityService): Promise<void> {
     try {
       const result = await entityService.queryEntities({ type: 'Email' });
       if (!result.success || !result.data) return;
@@ -90,9 +135,7 @@ export class GmailScanSkipCache {
   private loadBlocklist(dbService: DatabaseService | null): void {
     if (!dbService) return;
     try {
-      const db = (dbService as any).db;
-      if (!db) return;
-      const rows = db.prepare(
+      const rows = dbService.prepare(
         'SELECT email FROM dismissed_email_blocklist',
       ).all() as Array<{ email: string }>;
       for (const row of rows) {

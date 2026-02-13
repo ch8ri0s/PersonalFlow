@@ -146,7 +146,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             </Command.Empty>
 
             {isCommandMode && filteredCommands.length > 0 && (
-              <Command.Group heading={t('navigation.commands', 'Commands')}>
+              <Command.Group heading={t('navigation.commandsHeading', 'Commands')}>
                 {filteredCommands.map((command) => (
                   <CommandListItem
                     key={command.id}

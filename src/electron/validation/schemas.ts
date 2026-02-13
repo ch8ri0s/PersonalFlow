@@ -1020,9 +1020,19 @@ export const gmailScanCreateSuggestionsSchema = z.object({});
 // Story 5.6: Gmail refresh and scan history schemas
 export const gmailRefreshSchema = z.object({
   max_emails: z.number().int().positive().optional(),
+  force: z.boolean().optional(),
 });
 
 export const gmailScanLastTimestampSchema = z.object({});
+
+// Story 5.8: Gmail preview (recent emails + upcoming events)
+export const gmailGetRecentEmailsSchema = z.object({
+  limit: z.number().int().positive().max(10).optional().default(5),
+});
+
+export const gmailGetUpcomingEventsSchema = z.object({
+  limit: z.number().int().positive().max(10).optional().default(5),
+});
 
 // ===== MAC CONTACTS OPERATION SCHEMAS =====
 
@@ -1730,6 +1740,8 @@ export const schemas = {
     scanCreateSuggestions: gmailScanCreateSuggestionsSchema,
     refresh: gmailRefreshSchema,
     scanLastTimestamp: gmailScanLastTimestampSchema,
+    getRecentEmails: gmailGetRecentEmailsSchema,
+    getUpcomingEvents: gmailGetUpcomingEventsSchema,
   },
   macContacts: {
     getStatus: macContactsGetStatusSchema,

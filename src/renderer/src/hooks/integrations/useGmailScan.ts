@@ -21,6 +21,10 @@ export interface GmailScanProgress {
   /** Story 5.6: Rate limit status for UI display */
   rateLimited?: boolean;
   rateLimitRetryInSeconds?: number;
+  /** Number of suggestions created after scan completion */
+  suggestionsCreated?: number;
+  /** Number of contacts filtered as noise by classifier */
+  noiseFiltered?: number;
 }
 
 /**
@@ -41,6 +45,8 @@ function transformProgress(raw: Record<string, unknown>): GmailScanProgress {
     scanRatePerMinute: raw.scan_rate_per_minute as number | undefined,
     rateLimited: raw.rate_limited as boolean | undefined,
     rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as number | undefined,
+    suggestionsCreated: raw.suggestions_created as number | undefined,
+    noiseFiltered: raw.noise_filtered as number | undefined,
   };
 }
 
@@ -67,8 +73,8 @@ export interface UseGmailScanReturn {
     totalDiscovered: number;
     suggestionsCreated: number;
   } | null>;
-  /** Story 5.6: Start an incremental refresh scan */
-  refreshScan: (options?: { maxEmails?: number }) => Promise<void>;
+  /** Story 5.6: Start a refresh scan. Pass force=true for full rescan. */
+  refreshScan: (options?: { maxEmails?: number; force?: boolean }) => Promise<void>;
   /** Story 5.6: Get last scan timestamp */
   getLastScanTimestamp: () => Promise<string | null>;
   error: string | null;
@@ -140,9 +146,9 @@ export function useGmailScan(): UseGmailScanReturn {
     return null;
   }, []);
 
-  // Story 5.6: Incremental refresh
+  // Story 5.6: Incremental refresh (with optional force full rescan)
   const refreshScan = useCallback(
-    async (options?: { maxEmails?: number }) => {
+    async (options?: { maxEmails?: number; force?: boolean }) => {
       setError(null);
       setProgress({
         ...IDLE_PROGRESS,
@@ -150,16 +156,26 @@ export function useGmailScan(): UseGmailScanReturn {
         startedAt: new Date().toISOString(),
       });
 
-      const result = await window.kg.invoke('gmail:refresh', {
-        max_emails: options?.maxEmails,
-      });
+      try {
+        const result = await window.kg.invoke('gmail:refresh', {
+          max_emails: options?.maxEmails,
+          force: options?.force,
+        });
 
-      if (!result.success) {
-        setError(result.error || 'Failed to start refresh scan');
+        if (!result.success) {
+          setError(result.error || 'Failed to start refresh scan');
+          setProgress((prev) => ({
+            ...prev,
+            status: 'error',
+            errorMessage: result.error,
+          }));
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unknown error');
         setProgress((prev) => ({
           ...prev,
           status: 'error',
-          errorMessage: result.error,
+          errorMessage: err instanceof Error ? err.message : 'Unknown error',
         }));
       }
     },
@@ -168,9 +184,13 @@ export function useGmailScan(): UseGmailScanReturn {
 
   // Story 5.6: Last scan timestamp
   const getLastScanTimestamp = useCallback(async (): Promise<string | null> => {
-    const result = await window.kg.invoke('gmail:scan:last-timestamp', {});
-    if (result.success && result.data) {
-      return result.data.last_scan_at ?? null;
+    try {
+      const result = await window.kg.invoke('gmail:scan:last-timestamp', {});
+      if (result.success && result.data) {
+        return result.data.last_scan_at ?? null;
+      }
+    } catch {
+      // IPC failure — silently return null
     }
     return null;
   }, []);

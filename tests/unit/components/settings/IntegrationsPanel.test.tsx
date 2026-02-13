@@ -103,6 +103,7 @@ vi.mock('../../../../src/renderer/src/hooks/app/useTranslation', () => ({
         failedToView: `Failed to view contacts for ${params?.service}`,
         connectedServices: 'Connected Services',
         manageIntegrations: 'Manage your integrations with external services',
+        integrationComingSoon: `${params?.name} integration will be available in a future update`,
       };
       return map[key] || key;
     },

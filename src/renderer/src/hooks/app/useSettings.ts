@@ -21,9 +21,6 @@ export interface Settings {
   debugTraces: boolean;
   opikEnabled: boolean;
 
-  // Gmail Integration
-  gmailConnected: boolean;
-  gmailEmail?: string;
 }
 
 // Map UI setting keys to backend setting keys (dotted notation)
@@ -38,8 +35,6 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   customPrompts: 'ai.customPrompts',
   debugTraces: 'privacy.debugTraces',
   opikEnabled: 'privacy.opikEnabled',
-  gmailConnected: 'integrations.gmailConnected',
-  gmailEmail: 'integrations.gmailEmail',
 };
 
 // Reverse map for loading: backend key -> UI key
@@ -73,7 +68,6 @@ export const useSettings = (
     aiModel: 'embedded',
     debugTraces: false,
     opikEnabled: false,
-    gmailConnected: false,
   });
 
   const [isLoading, setIsLoading] = useState(true);
@@ -92,14 +86,6 @@ export const useSettings = (
         const uiKey = BACKEND_TO_UI_KEY_MAP[backendKey];
         if (uiKey) {
           (mapped as any)[uiKey] = value;
-          logger.info(
-            `[USE-SETTINGS] Mapped ${backendKey} -> ${uiKey} =`,
-            value
-          );
-        } else {
-          logger.warn(
-            `[USE-SETTINGS] No UI key mapping for backend key: ${backendKey}`
-          );
         }
       }
       return mapped;
@@ -147,21 +133,11 @@ export const useSettings = (
   const loadSettings = useCallback(async () => {
     try {
       setIsLoading(true);
-      logger.info('[USE-SETTINGS] Loading settings from backend...');
       const result = await window.kg.invoke('kg:settings:get-all');
-
-      logger.info('[USE-SETTINGS] Received settings result:', {
-        success: result.success,
-        dataKeys: result.data ? Object.keys(result.data) : [],
-        data: result.data,
-      });
 
       if (result.success && result.data) {
         const mappedSettings = mapBackendToUI(result.data);
-        logger.info(
-          '[USE-SETTINGS] Setting state with mapped settings:',
-          mappedSettings
-        );
+        logger.debug('Settings loaded:', mappedSettings);
         setSettings((prev) => ({ ...prev, ...mappedSettings }));
       }
     } catch (error) {
@@ -191,15 +167,7 @@ export const useSettings = (
           plainSettings[key] = value;
         }
 
-        logger.info('[USE-SETTINGS] Sending settings update to backend:', {
-          uiKeys: Object.keys(settingsToSave),
-          backendKeys: Object.keys(plainSettings),
-          backendSettings: plainSettings,
-        });
-
         const result = await window.kg.settings.update(plainSettings);
-
-        logger.info('[USE-SETTINGS] Received result from backend:', result);
 
         const isSuccess =
           result &&

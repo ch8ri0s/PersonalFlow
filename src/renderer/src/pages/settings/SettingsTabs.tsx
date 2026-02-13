@@ -34,6 +34,9 @@ interface SettingsTabsProps {
   setShowPromptModal: (show: boolean) => void;
   integrationServices: any[];
   integrationActions: any;
+  gmailStatus?: any;
+  connectIntegration?: (serviceId: string) => Promise<void>;
+  refreshIntegration?: (serviceId: string) => Promise<void>;
 }
 
  
@@ -48,6 +51,9 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   setShowPromptModal,
   integrationServices,
   integrationActions,
+  gmailStatus,
+  connectIntegration,
+  refreshIntegration,
 }) => {
   const { tSettings } = useTranslation();
 
@@ -159,6 +165,17 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             }}
             onShowMessage={showMessage}
             onManagePrompts={() => setShowPromptModal(true)}
+            gmailStatus={gmailStatus}
+            onConnectGmail={
+              connectIntegration
+                ? () => connectIntegration('gmail')
+                : undefined
+            }
+            onRefreshGmail={
+              refreshIntegration
+                ? () => refreshIntegration('gmail')
+                : undefined
+            }
           />
         </TabsContent>
 

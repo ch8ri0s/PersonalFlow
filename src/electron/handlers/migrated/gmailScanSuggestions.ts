@@ -1,6 +1,8 @@
 /**
  * Gmail scan handlers and suggestion creation logic, extracted from gmailHandlers.ts
  * to keep the main handler registration function within the max-lines lint limit.
+ *
+ * Story 5.7: Enhanced with smart scoring, name parsing, and contact classification.
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
@@ -8,6 +10,10 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
 import type { ScanProgress } from '../../../services/kg/integrations/GmailScanService.types';
+import {
+  ContactSuggestionPipeline,
+  type SuggestionCreationResult,
+} from '../../../services/kg/integrations/ContactSuggestionPipeline';
 
 const DEFAULT_SCAN_STATUS = {
   status: 'idle' as const,
@@ -16,93 +22,67 @@ const DEFAULT_SCAN_STATUS = {
   discovered_contacts: 0,
 };
 
+// Singleton pipeline instance
+const pipeline = new ContactSuggestionPipeline();
+
 /** Create contact suggestions from the most recent Gmail scan results. */
-async function createSuggestionsFromScan(
+export async function createSuggestionsFromScan(
   gmailScanService: NonNullable<Services['gmailScanService']>,
   suggestionRepo: NonNullable<Services['suggestionRepository']>
-): Promise<any> {
+): Promise<SuggestionCreationResult> {
   const contactsResult = gmailScanService.getDiscoveredContacts();
   if (!contactsResult.success || !contactsResult.data) {
     return { success: false, error: 'No discovered contacts available' };
   }
 
-  const contacts = contactsResult.data;
-  let created = 0;
-  let skippedDuplicates = 0;
-  const BATCH_SIZE = 50;
-  const CONFIDENCE_NORMALIZATION_FACTOR = 10;
+  return pipeline.processDiscoveredContacts(
+    contactsResult.data,
+    suggestionRepo,
+    'gmail_scan',
+  );
+}
 
-  const existingPending = new Set<string>();
-  try {
-    const pending = await suggestionRepo.findWithOptions({
-      status: 'pending',
-      suggestionType: 'contact',
-      sourceContext: 'gmail_scan',
-      limit: 10000,
-    });
-    for (const s of pending) {
-      const email = (s.payload as any)?.email;
-      if (email && typeof email === 'string') {
-        existingPending.add(email.toLowerCase());
-      }
-    }
-  } catch {
-    // Non-fatal: proceed without dedup guard
-  }
+/**
+ * Set up the progress callback for a scan, including auto-suggestion creation on completion.
+ * Uses a guard flag to prevent duplicate suggestion creation if the completed event
+ * is somehow emitted more than once for the same scan.
+ */
+function setupScanProgressListener(
+  gmailScanService: NonNullable<Services['gmailScanService']>,
+  services: Services
+): void {
+  const mainWindow = getMainWindow();
+  if (!mainWindow || mainWindow.isDestroyed()) return;
 
-  for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
-    const batch = contacts.slice(i, i + BATCH_SIZE)
-      .filter((c) => {
-        if (existingPending.has(c.email.toLowerCase())) {
-          skippedDuplicates++;
-          return false;
-        }
-        return true;
-      });
-    if (batch.length === 0) continue;
-    const results = await Promise.allSettled(
-      batch.map((contact) =>
-        suggestionRepo.create({
-          suggestionType: 'contact',
-          payload: {
-            email: contact.email,
-            name: contact.name || null,
-            first_seen_at: contact.first_seen_at,
-            last_seen_at: contact.last_seen_at,
-            occurrence_count: contact.occurrence_count,
-          },
-          confidence: Math.min(contact.occurrence_count / CONFIDENCE_NORMALIZATION_FACTOR, 1.0),
-          sourceContext: 'gmail_scan',
+  let suggestions_created_for_scan = false;
+
+  gmailScanService.onProgress((progress: ScanProgress) => {
+    if (mainWindow.isDestroyed()) return;
+
+    mainWindow.webContents.send('gmail:scan:progress', progress);
+
+    // Auto-create suggestions when scan completes (with guard against duplicates)
+    if (
+      progress.status === 'completed' &&
+      services.suggestionRepository &&
+      !suggestions_created_for_scan
+    ) {
+      suggestions_created_for_scan = true;
+      createSuggestionsFromScan(gmailScanService, services.suggestionRepository)
+        .then((result) => {
+          if (result.success && result.data && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('gmail:scan:suggestionsCreated', result.data);
+            // Send updated progress with suggestion stats
+            mainWindow.webContents.send('gmail:scan:progress', {
+              ...progress,
+              suggestions_created: result.data.suggestions_created,
+              noise_filtered: result.data.noise_filtered,
+            });
+          }
         })
-      )
-    );
-
-    for (let j = 0; j < results.length; j++) {
-      if (results[j].status === 'fulfilled') {
-        created++;
-      } else {
-        const rejected = results[j] as { status: 'rejected'; reason: unknown };
-        const errorMessage = rejected.reason instanceof Error
-          ? rejected.reason.message
-          : String(rejected.reason);
-        logger.debug('Failed to create suggestion for contact:', {
-          email: batch[j].email,
-          error: errorMessage,
-        });
-      }
+        .catch((err) => logger.warn('Auto-create suggestions failed:', err));
     }
-  }
-
-  logger.info(`Created ${created} contact suggestions from Gmail scan`, { skippedDuplicates });
-
-  return {
-    success: true,
-    data: {
-      total_discovered: contacts.length,
-      suggestions_created: created,
-      duplicates_skipped: skippedDuplicates,
-    },
-  };
+  });
 }
 
 /** Register Gmail scan-related IPC handlers (extracted from registerGmailHandlers). */
@@ -120,14 +100,7 @@ export function registerGmailScanHandlers(
         return { success: false, error: 'Gmail scan service not available' };
       }
 
-      const mainWindow = getMainWindow();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        gmailScanService.onProgress((progress) => {
-          if (!mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('gmail:scan:progress', progress);
-          }
-        });
-      }
+      setupScanProgressListener(gmailScanService, services);
 
       return await gmailScanService.startScan({
         incremental: params.incremental,
@@ -194,8 +167,11 @@ export function registerGmailScanHandlers(
     schema: schemas.gmail.refresh,
     rateLimit: { maxRequests: 2, windowMs: 60000 },
     handler: async (params) => {
+      logger.info('gmail:refresh handler called', { force: params.force, max_emails: params.max_emails });
+
       const gmailScanService = services.gmailScanService;
       if (!gmailScanService) {
+        logger.warn('gmail:refresh: gmailScanService is null');
         return { success: false, error: 'Gmail scan service not available' };
       }
 
@@ -206,19 +182,16 @@ export function registerGmailScanHandlers(
         });
       }
 
-      const mainWindow = getMainWindow();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        gmailScanService.onProgress((progress: ScanProgress) => {
-          if (!mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('gmail:scan:progress', progress);
-          }
-        });
-      }
+      setupScanProgressListener(gmailScanService, services);
 
-      return await gmailScanService.startScan({
-        incremental: true,
-        max_emails: params.max_emails,
+      const result = await gmailScanService.startScan({
+        incremental: !params.force,
+        max_emails: params.max_emails ?? (params.force ? 500 : undefined),
       });
+
+      logger.info('gmail:refresh startScan result', { success: result.success, error: result.error });
+
+      return result;
     },
   });
 

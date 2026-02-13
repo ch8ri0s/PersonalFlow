@@ -1082,13 +1082,6 @@ export class SettingsService extends BaseService {
         description: 'Enable automatic data backup',
         is_user_configurable: true,
       },
-      {
-        key: 'integrations.gmailConnected',
-        value: false,
-        category: 'integrations',
-        description: 'Gmail integration status',
-        is_user_configurable: false,
-      },
     ];
 
     for (const defaultSetting of defaultSettings) {

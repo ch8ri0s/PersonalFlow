@@ -158,6 +158,175 @@ export async function fetchBatchMetadata(
 }
 
 /**
+ * Email snippet returned by the recent emails preview
+ */
+export interface EmailSnippet {
+  id: string;
+  subject: string;
+  from: string;
+  date: string;
+}
+
+/**
+ * Calendar event returned by the upcoming events preview
+ */
+export interface CalendarEvent {
+  id: string;
+  summary: string;
+  start: string;
+  end: string;
+  location?: string;
+}
+
+/**
+ * Fetch recent emails with subject/from/date for connection preview.
+ * Uses snippet format to avoid fetching message bodies (privacy-first).
+ */
+export async function fetchRecentEmails(
+  accessToken: string,
+  limit: number = 5
+): Promise<EmailSnippet[]> {
+  if (!accessToken || typeof accessToken !== 'string') {
+    throw new Error('Invalid access token: token must be a non-empty string');
+  }
+
+  // 1. Get message IDs
+  const listParams = new URLSearchParams({
+    maxResults: String(limit),
+  });
+
+  const listResponse = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?${listParams.toString()}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  if (!listResponse.ok) {
+    if (listResponse.status === 429) {
+      throw Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+    }
+    throw new Error(
+      `Gmail API error: ${listResponse.status} ${listResponse.statusText}`
+    );
+  }
+
+  const listData = (await listResponse.json()) as {
+    messages?: Array<{ id: string }>;
+  };
+
+  if (!listData.messages || listData.messages.length === 0) {
+    return [];
+  }
+
+  // 2. Fetch metadata for each message (Subject, From, Date)
+  const emails: EmailSnippet[] = [];
+  const BATCH_SIZE = 5;
+
+  for (let i = 0; i < listData.messages.length; i += BATCH_SIZE) {
+    const batch = listData.messages.slice(i, i + BATCH_SIZE);
+    const promises = batch.map(async (msg) => {
+      const metaParams = new URLSearchParams({
+        format: 'metadata',
+      });
+      metaParams.append('metadataHeaders', 'Subject');
+      metaParams.append('metadataHeaders', 'From');
+      metaParams.append('metadataHeaders', 'Date');
+
+      const metaResponse = await fetch(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${msg.id}?${metaParams.toString()}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+
+      if (!metaResponse.ok) return null;
+
+      const data = (await metaResponse.json()) as Record<string, any>;
+      const headers: Array<{ name: string; value: string }> =
+        data.payload?.headers || [];
+
+      const getHeader = (name: string): string =>
+        headers.find((h) => h.name === name)?.value || '';
+
+      return {
+        id: data.id,
+        subject: getHeader('Subject') || '(No subject)',
+        from: getHeader('From'),
+        date: getHeader('Date') || (data.internalDate
+          ? new Date(parseInt(data.internalDate, 10)).toISOString()
+          : ''),
+      };
+    });
+
+    const results = await Promise.allSettled(promises);
+    for (const result of results) {
+      if (result.status === 'fulfilled' && result.value) {
+        emails.push(result.value);
+      }
+    }
+  }
+
+  return emails;
+}
+
+/**
+ * Fetch upcoming calendar events from Google Calendar API.
+ * Requires `calendar.readonly` OAuth scope.
+ */
+export async function fetchUpcomingEvents(
+  accessToken: string,
+  limit: number = 5
+): Promise<CalendarEvent[]> {
+  if (!accessToken || typeof accessToken !== 'string') {
+    throw new Error('Invalid access token: token must be a non-empty string');
+  }
+
+  const params = new URLSearchParams({
+    maxResults: String(limit),
+    timeMin: new Date().toISOString(),
+    singleEvents: 'true',
+    orderBy: 'startTime',
+  });
+
+  const response = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  if (!response.ok) {
+    if (response.status === 429) {
+      throw Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+    }
+    if (response.status === 403) {
+      throw Object.assign(
+        new Error('Calendar access not authorized. Re-connect Gmail to grant calendar permissions.'),
+        { status: 403 }
+      );
+    }
+    throw new Error(
+      `Calendar API error: ${response.status} ${response.statusText}`
+    );
+  }
+
+  const data = (await response.json()) as {
+    items?: Array<{
+      id: string;
+      summary?: string;
+      start?: { dateTime?: string; date?: string };
+      end?: { dateTime?: string; date?: string };
+      location?: string;
+    }>;
+  };
+
+  if (!data.items) return [];
+
+  return data.items.map((item) => ({
+    id: item.id,
+    summary: item.summary || '(No title)',
+    start: item.start?.dateTime || item.start?.date || '',
+    end: item.end?.dateTime || item.end?.date || '',
+    location: item.location,
+  }));
+}
+
+/**
  * Check if an error is a rate limit error
  */
 export function isRateLimitError(error: unknown): boolean {

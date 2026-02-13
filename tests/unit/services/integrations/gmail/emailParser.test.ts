@@ -119,11 +119,23 @@ describe('emailParser', () => {
       expect(isHumanEmail('donotreply@example.com')).toBe(false);
     });
 
-    it('returns false for system addresses', () => {
+    it('returns false for obviously automated addresses', () => {
+      expect(isHumanEmail('noreply@example.com')).toBe(false);
+      expect(isHumanEmail('no-reply@example.com')).toBe(false);
+      expect(isHumanEmail('donotreply@example.com')).toBe(false);
       expect(isHumanEmail('mailer-daemon@example.com')).toBe(false);
       expect(isHumanEmail('postmaster@example.com')).toBe(false);
-      expect(isHumanEmail('notifications@example.com')).toBe(false);
-      expect(isHumanEmail('newsletter@example.com')).toBe(false);
+      expect(isHumanEmail('bounce@example.com')).toBe(false);
+      expect(isHumanEmail('daemon@example.com')).toBe(false);
+      expect(isHumanEmail('root@example.com')).toBe(false);
+    });
+
+    it('returns true for role-based addresses (handled by ContactClassifier)', () => {
+      expect(isHumanEmail('notifications@example.com')).toBe(true);
+      expect(isHumanEmail('newsletter@example.com')).toBe(true);
+      expect(isHumanEmail('info@example.com')).toBe(true);
+      expect(isHumanEmail('support@example.com')).toBe(true);
+      expect(isHumanEmail('team@example.com')).toBe(true);
     });
 
     it('is case-insensitive', () => {

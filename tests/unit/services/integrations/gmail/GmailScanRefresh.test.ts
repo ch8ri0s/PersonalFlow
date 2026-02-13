@@ -120,9 +120,13 @@ function createMockSuggestionRepo() {
 function createMockDbService() {
   const allFn = vi.fn().mockReturnValue([]);
   const runFn = vi.fn();
+  const prepareFn = vi.fn().mockReturnValue({ all: allFn, run: runFn });
   return {
+    // Top-level prepare for DatabaseService interface (used by GmailScanSkipCache)
+    prepare: prepareFn,
+    // Nested db.prepare for legacy (dbService as any).db access (used by saveScanHistory)
     db: {
-      prepare: vi.fn().mockReturnValue({ all: allFn, run: runFn }),
+      prepare: prepareFn,
     },
     _allFn: allFn,
     _runFn: runFn,
@@ -272,14 +276,7 @@ describe('GmailScanSkipCache', () => {
 
     it('loads from all three sources in a single build call', async () => {
       const entityService = createMockEntityService();
-      entityService.queryEntities.mockResolvedValue({
-        success: true,
-        data: {
-          entities: [
-            { id: 'e1', type: 'Email', properties: { address: 'kg@example.com' } },
-          ],
-        },
-      });
+      // entityService is the fallback — won't be called when dbService is present
 
       const suggestionRepo = createMockSuggestionRepo();
       suggestionRepo.findWithOptions.mockResolvedValue([
@@ -287,7 +284,15 @@ describe('GmailScanSkipCache', () => {
       ]);
 
       const dbService = createMockDbService();
-      dbService._allFn.mockReturnValue([{ email: 'blocked@spam.com' }]);
+      // Differentiate SQL queries: KG emails query returns `address`, blocklist returns `email`
+      dbService.prepare.mockImplementation((sql: string) => ({
+        all: vi.fn().mockReturnValue(
+          sql.includes('has_email')
+            ? [{ address: 'kg@example.com' }]
+            : [{ email: 'blocked@spam.com' }]
+        ),
+        run: vi.fn(),
+      }));
 
       await cache.build(entityService as any, suggestionRepo as any, dbService as any);
 

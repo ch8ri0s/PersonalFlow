@@ -187,6 +187,8 @@
     "mediumConfidence": "Moyenne (50-80%)",
     "lowConfidence": "Faible (<50%)",
     "source": "Source",
+    "classificationBusiness": "Professionnel",
+    "classificationPersonal": "Personnel",
     "approveSuccess": "Suggestion approuvée et entité créée",
     "dismissSuccess": "Suggestion rejetée",
     "deferSuccess": "Suggestion mise en veille pour examen ultérieur",

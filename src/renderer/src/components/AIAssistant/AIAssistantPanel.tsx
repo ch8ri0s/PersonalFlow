@@ -36,52 +36,204 @@ import { createAIContext } from '../../types/aiContext';
 
 interface GmailConnectionStatus {
   connected: boolean;
+  authenticated?: boolean;
   email?: string;
-  lastSync?: Date;
   error?: string;
 }
 
-interface GmailMessage {
+interface EmailSnippet {
   id: string;
-  from: string;
   subject: string;
-  date: Date;
-  snippet: string;
+  from: string;
+  date: string;
 }
 
-interface GmailEvent {
+interface CalendarEventPreview {
   id: string;
   summary: string;
-  start: Date;
-  end: Date;
-  attendees: string[];
+  start: string;
+  end: string;
+  location?: string;
 }
+
+const PREVIEW_LIMIT = 5;
+
+/**
+ * Format a "From" header into a display name.
+ * "John Doe <john@example.com>" → "John Doe"
+ */
+function formatFrom(from: string): string {
+  const match = from.match(/^"?([^"<]+)"?\s*</);
+  return match ? match[1].trim() : from;
+}
+
+/**
+ * Format a date string for display (short relative-ish).
+ */
+function formatDate(dateStr: string): string {
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffDays === 0) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return d.toLocaleDateString([], { weekday: 'short' });
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  } catch {
+    return dateStr;
+  }
+}
+
+/**
+ * Format a calendar event time for display.
+ */
+function formatEventTime(dateStr: string): string {
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const now = new Date();
+    const isToday = d.toDateString() === now.toDateString();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const isTomorrow = d.toDateString() === tomorrow.toDateString();
+
+    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    if (isToday) return `Today ${time}`;
+    if (isTomorrow) return `Tomorrow ${time}`;
+    return `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`;
+  } catch {
+    return dateStr;
+  }
+}
+
+const RecentEmailsCard: React.FC<{
+  emails: EmailSnippet[];
+  loading: boolean;
+  error: string | null;
+}> = ({ emails, loading, error }) => (
+  <Card>
+    <CardHeader className="pb-2">
+      <CardTitle className="flex items-center gap-2 text-base">
+        <Mail className="h-4 w-4" />
+        Recent Emails ({emails.length})
+      </CardTitle>
+    </CardHeader>
+    <CardContent>
+      {loading ? (
+        <div className="flex items-center justify-center py-4">
+          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+          <span className="text-sm text-muted-foreground">Loading emails...</span>
+        </div>
+      ) : error ? (
+        <div className="text-center py-3">
+          <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+        </div>
+      ) : emails.length > 0 ? (
+        <div className="space-y-1">
+          {emails.map((email) => (
+            <div key={email.id} className="py-2 border-b border-border last:border-b-0">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-foreground truncate flex-1 mr-2">
+                  {formatFrom(email.from)}
+                </p>
+                <span className="text-[11px] text-muted-foreground shrink-0">
+                  {formatDate(email.date)}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground truncate mt-0.5">{email.subject}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-4">
+          <Mail className="h-6 w-6 text-muted-foreground mx-auto mb-2" />
+          <p className="text-sm text-muted-foreground">No recent emails found</p>
+        </div>
+      )}
+    </CardContent>
+  </Card>
+);
+
+const UpcomingEventsCard: React.FC<{
+  events: CalendarEventPreview[];
+  loading: boolean;
+  error: string | null;
+}> = ({ events, loading, error }) => (
+  <Card>
+    <CardHeader className="pb-2">
+      <CardTitle className="flex items-center gap-2 text-base">
+        <Calendar className="h-4 w-4" />
+        Upcoming Events ({events.length})
+      </CardTitle>
+    </CardHeader>
+    <CardContent>
+      {loading ? (
+        <div className="flex items-center justify-center py-4">
+          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+          <span className="text-sm text-muted-foreground">Loading events...</span>
+        </div>
+      ) : error ? (
+        <div className="text-center py-3">
+          <p className="text-sm text-amber-600 dark:text-amber-400">{error}</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            You may need to re-connect Gmail to grant calendar access
+          </p>
+        </div>
+      ) : events.length > 0 ? (
+        <div className="space-y-1">
+          {events.map((event) => (
+            <div key={event.id} className="py-2 border-b border-border last:border-b-0">
+              <p className="text-sm font-medium text-foreground truncate">{event.summary}</p>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span className="text-[11px] text-muted-foreground">
+                  {formatEventTime(event.start)}
+                </span>
+                {event.location && (
+                  <span className="text-[11px] text-muted-foreground truncate">
+                    · {event.location}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-4">
+          <Calendar className="h-6 w-6 text-muted-foreground mx-auto mb-2" />
+          <p className="text-sm text-muted-foreground">No upcoming events</p>
+        </div>
+      )}
+    </CardContent>
+  </Card>
+);
 
 const GmailSyncPanel: React.FC = () => {
   const [connectionStatus, setConnectionStatus] =
     React.useState<GmailConnectionStatus>({ connected: false });
   const [isLoading, setIsLoading] = React.useState(true);
-  const [recentMessages, setRecentMessages] = React.useState<GmailMessage[]>(
-    []
-  );
-  const [recentEvents, setRecentEvents] = React.useState<GmailEvent[]>([]);
-  const [isSyncing, setIsSyncing] = React.useState(false);
+  const [emails, setEmails] = React.useState<EmailSnippet[]>([]);
+  const [emailsLoading, setEmailsLoading] = React.useState(false);
+  const [emailsError, setEmailsError] = React.useState<string | null>(null);
+  const [events, setEvents] = React.useState<CalendarEventPreview[]>([]);
+  const [eventsLoading, setEventsLoading] = React.useState(false);
+  const [eventsError, setEventsError] = React.useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = React.useState(false);
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
 
   const checkConnectionStatus = React.useCallback(async () => {
     try {
       setIsLoading(true);
-      const api = window.kg as any;
-      const response = await api.invoke('gmail:getStatus');
+      const response = await window.kg.invoke('gmail:getStatus', {});
 
-      // Handle the wrapped response format
       if (response.success && response.data) {
         setConnectionStatus(response.data);
-
-        if (response.data.connected) {
-          await loadRecentData();
-        }
       } else {
-        // Handle error response
         setConnectionStatus({
           connected: false,
           error: response.error || 'Failed to get connection status',
@@ -100,61 +252,97 @@ const GmailSyncPanel: React.FC = () => {
     }
   }, []);
 
+  const loadRecentEmails = React.useCallback(async () => {
+    setEmailsLoading(true);
+    setEmailsError(null);
+    try {
+      const result = await window.kg.invoke('gmail:getRecentEmails', {
+        limit: PREVIEW_LIMIT,
+      });
+      if (result.success && result.data) {
+        setEmails(result.data);
+      } else {
+        setEmailsError(result.error || 'Failed to load emails');
+        setEmails([]);
+      }
+    } catch (error) {
+      logger.error('Error loading recent emails:', { error: String(error) });
+      setEmailsError('Failed to load recent emails');
+    } finally {
+      setEmailsLoading(false);
+    }
+  }, []);
+
+  const loadUpcomingEvents = React.useCallback(async () => {
+    setEventsLoading(true);
+    setEventsError(null);
+    try {
+      const result = await window.kg.invoke('gmail:getUpcomingEvents', {
+        limit: PREVIEW_LIMIT,
+      });
+      if (result.success && result.data) {
+        setEvents(result.data);
+      } else {
+        setEventsError(result.error || 'Failed to load events');
+        setEvents([]);
+      }
+    } catch (error) {
+      logger.error('Error loading upcoming events:', { error: String(error) });
+      setEventsError('Failed to load calendar events');
+    } finally {
+      setEventsLoading(false);
+    }
+  }, []);
+
   React.useEffect(() => {
     checkConnectionStatus();
   }, [checkConnectionStatus]);
 
-  const loadRecentData = async () => {
-    try {
-      const api = window.kg as any;
-      const response = await api.invoke('gmail:getSyncData', 10);
-
-      // Handle the wrapped response format
-      if (response.success && response.data) {
-        const data = response.data;
-        setRecentMessages(data.recentMessages || []);
-        setRecentEvents(data.recentEvents || []);
-        setConnectionStatus(data.connectionStatus);
-      } else {
-        logger.error('Failed to load Gmail sync data:', response.error);
-      }
-    } catch (error) {
-      logger.error('Error loading recent Gmail data:', {
-        error: String(error),
-      });
+  // Load emails and events when connected
+  React.useEffect(() => {
+    if (connectionStatus.connected && connectionStatus.authenticated !== false) {
+      loadRecentEmails();
+      loadUpcomingEvents();
+    } else {
+      setEmails([]);
+      setEvents([]);
     }
-  };
+  }, [connectionStatus.connected, connectionStatus.authenticated, loadRecentEmails, loadUpcomingEvents]);
 
-  const handleSync = async () => {
+  const handleConnect = async () => {
     try {
-      setIsSyncing(true);
-      const api = window.kg as any;
-      const response = await api.invoke('gmail:getSyncData', 10);
-
-      // Handle the wrapped response format
-      if (response.success && response.data) {
-        const data = response.data;
-        setRecentMessages(data.recentMessages || []);
-        setRecentEvents(data.recentEvents || []);
-        setConnectionStatus(data.connectionStatus);
-        logger.info('[Gmail Sync] Manual sync completed successfully');
+      setIsConnecting(true);
+      const response = await window.kg.invoke('gmail:startOAuth', {});
+      if (response.success) {
+        setTimeout(() => checkConnectionStatus(), 3000);
       } else {
-        logger.error('Manual sync failed:', response.error);
+        setConnectionStatus((prev) => ({
+          ...prev,
+          error: response.error || 'Failed to start Gmail OAuth',
+        }));
       }
     } catch (error) {
-      logger.error('Error during manual sync:', { error: String(error) });
+      logger.error('Error connecting to Gmail:', { error: String(error) });
+      setConnectionStatus((prev) => ({
+        ...prev,
+        error: 'Failed to connect to Gmail',
+      }));
     } finally {
-      setIsSyncing(false);
+      setIsConnecting(false);
     }
   };
 
-  const formatDate = (date: Date | string) => {
-    const d = new Date(date);
-    return (
-      d.toLocaleDateString() +
-      ' ' +
-      d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    );
+  const handleRefresh = async () => {
+    try {
+      setIsRefreshing(true);
+      await window.kg.invoke('gmail:forceReloadCredentials', {});
+      await checkConnectionStatus();
+      await Promise.all([loadRecentEmails(), loadUpcomingEvents()]);
+    } catch (error) {
+      logger.error('Error refreshing Gmail:', { error: String(error) });
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   if (isLoading) {
@@ -172,7 +360,7 @@ const GmailSyncPanel: React.FC = () => {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Mail className="h-5 w-5" />
-          <span className="font-medium">Gmail Integration</span>
+          <span className="font-medium">Gmail & Calendar</span>
           {connectionStatus.connected ? (
             <Badge
               variant="default"
@@ -190,14 +378,19 @@ const GmailSyncPanel: React.FC = () => {
         </div>
 
         {connectionStatus.connected && (
-          <Button onClick={handleSync} disabled={isSyncing} size="sm">
-            {isSyncing ? (
+          <Button
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            size="sm"
+            variant="ghost"
+          >
+            {isRefreshing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Syncing...
+                <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                Refreshing...
               </>
             ) : (
-              'Sync Now'
+              'Refresh'
             )}
           </Button>
         )}
@@ -212,80 +405,8 @@ const GmailSyncPanel: React.FC = () => {
             </p>
           )}
 
-          {/* Recent Messages */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Mail className="h-4 w-4" />
-                Recent Messages ({recentMessages.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {recentMessages.length > 0 ? (
-                <div className="space-y-3 max-h-40 overflow-y-auto">
-                  {recentMessages.slice(0, 5).map((message) => (
-                    <div
-                      key={message.id}
-                      className="border-b border-border pb-2 last:border-b-0"
-                    >
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {message.from}
-                      </p>
-                      <p className="text-sm text-muted-foreground truncate">
-                        {message.subject}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatDate(message.date)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No recent messages found
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Recent Calendar Events */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Calendar className="h-4 w-4" />
-                Recent Events ({recentEvents.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {recentEvents.length > 0 ? (
-                <div className="space-y-3 max-h-40 overflow-y-auto">
-                  {recentEvents.slice(0, 5).map((event) => (
-                    <div
-                      key={event.id}
-                      className="border-b border-border pb-2 last:border-b-0"
-                    >
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {event.summary}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatDate(event.start)}
-                      </p>
-                      {event.attendees.length > 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          {event.attendees.length} attendee
-                          {event.attendees.length !== 1 ? 's' : ''}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No recent events found
-                </p>
-              )}
-            </CardContent>
-          </Card>
+          <RecentEmailsCard emails={emails} loading={emailsLoading} error={emailsError} />
+          <UpcomingEventsCard events={events} loading={eventsLoading} error={eventsError} />
         </div>
       ) : (
         <div className="text-center p-6 space-y-4">
@@ -295,9 +416,28 @@ const GmailSyncPanel: React.FC = () => {
               Gmail Not Connected
             </p>
             <p className="text-sm text-muted-foreground">
-              Go to Settings → Integrations → Gmail to connect your account
+              Connect your Gmail account to see your recent emails and
+              upcoming calendar events
             </p>
           </div>
+          <Button
+            onClick={handleConnect}
+            disabled={isConnecting}
+            variant="outline"
+            className="flex items-center gap-2"
+          >
+            {isConnecting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Connecting...
+              </>
+            ) : (
+              <>
+                <Mail className="h-4 w-4" />
+                Connect Gmail
+              </>
+            )}
+          </Button>
           {connectionStatus.error && (
             <div className="bg-red-50 dark:bg-red-950 p-3 rounded-lg">
               <p className="text-sm text-red-700 dark:text-red-300">

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Approval service requires comprehensive approval, blocklist, and company extraction logic */
 /**
  * SuggestionApprovalService
  *
@@ -49,6 +50,8 @@ interface ServiceDependencies {
 export interface ApprovalResult {
   suggestion: AISuggestion;
   entity?: Entity;
+  emailEntity?: Entity;
+  emailRelation?: Relation;
   companyEntity?: Entity;
   relation?: Relation;
 }
@@ -244,6 +247,17 @@ export class SuggestionApprovalService extends BaseService {
           suggestion: approvedSuggestion,
           entity: entityResult.data,
         };
+
+        // Create Email entity + has_email relationship for contact suggestions
+        if (suggestion.suggestionType === 'contact') {
+          await this.createEmailRelationship(
+            result,
+            entityPayload,
+            entityResult.data.id,
+            userId,
+            suggestionId
+          );
+        }
 
         // Create company and works_at relationship if applicable
         if (companyInfo && suggestion.suggestionType === 'contact') {
@@ -449,6 +463,55 @@ export class SuggestionApprovalService extends BaseService {
   }
 
   /**
+   * Create Email entity + has_email relationship on contact approval
+   */
+  private async createEmailRelationship(
+    result: ApprovalResult,
+    payload: Record<string, unknown>,
+    contactEntityId: string,
+    userId: string,
+    suggestionId: string
+  ): Promise<void> {
+    if (!this.relationshipService) return;
+
+    const email = this.extractEmailFromPayload(payload, 'contact');
+    if (!email) return;
+
+    try {
+      // Create the Email entity
+      const emailResult = await this.entityService.createEntity('Email', {
+        address: email,
+        type: 'work',
+        is_verified: false,
+      });
+
+      if (!emailResult.success || !emailResult.data) return;
+
+      result.emailEntity = emailResult.data;
+
+      // Create has_email relationship: Contact -> Email
+      const relationResult = await this.relationshipService.createRelation({
+        from: contactEntityId,
+        to: emailResult.data.id,
+        type: 'has_email',
+        properties: { is_primary: true, type: 'work' },
+        source: 'suggestion_approval',
+        userId,
+      });
+
+      if (relationResult.success && relationResult.data) {
+        result.emailRelation = relationResult.data;
+      }
+    } catch (error) {
+      logger.warn('Failed to create email relationship during approval', {
+        suggestionId,
+        email,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
+
+  /**
    * Create company entity and works_at relationship on contact approval
    */
   private async createCompanyRelationship(
@@ -461,12 +524,12 @@ export class SuggestionApprovalService extends BaseService {
     if (!this.relationshipService) return;
 
     try {
-      let companyId = companyInfo.matchedCompanyId;
+      let companyId = companyInfo.matched_company_id;
 
       // Create company entity if no existing match
-      if (!companyId && companyInfo.companyName) {
+      if (!companyId && companyInfo.company_name) {
         const companyResult = await this.entityService.createEntity('Company', {
-          name: companyInfo.companyName,
+          name: companyInfo.company_name,
           domain: companyInfo.domain,
         });
 
@@ -508,12 +571,17 @@ export class SuggestionApprovalService extends BaseService {
     userId?: string,
     suggestionId?: string
   ): Promise<void> {
+    if (!this.db) {
+      logger.warn('Cannot add to blocklist: database not available');
+      return;
+    }
+
     const normalizedEmail = email.toLowerCase().trim();
     const id = uuidv4();
     const now = new Date().toISOString();
 
     try {
-      this.db!.db
+      this.db.db
         .prepare(
           `INSERT OR IGNORE INTO dismissed_email_blocklist
          (id, email, dismissed_at, dismissed_by, suggestion_id)
@@ -533,10 +601,12 @@ export class SuggestionApprovalService extends BaseService {
    * Check if an email is in the dismissed blocklist
    */
   async isEmailBlocked(email: string): Promise<boolean> {
+    if (!this.db) return false;
+
     const normalizedEmail = email.toLowerCase().trim();
 
     try {
-      const row = this.db!.db
+      const row = this.db.db
         .prepare(
           'SELECT 1 FROM dismissed_email_blocklist WHERE email = ? LIMIT 1'
         )
@@ -552,8 +622,10 @@ export class SuggestionApprovalService extends BaseService {
    * Get all blocked emails
    */
   async getBlockedEmails(): Promise<string[]> {
+    if (!this.db) return [];
+
     try {
-      const rows = this.db!.db
+      const rows = this.db.db
         .prepare(
           'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC'
         )
@@ -568,10 +640,12 @@ export class SuggestionApprovalService extends BaseService {
    * Remove an email from the blocklist (for recovery)
    */
   async removeFromBlocklist(email: string): Promise<boolean> {
+    if (!this.db) return false;
+
     const normalizedEmail = email.toLowerCase().trim();
 
     try {
-      const result = this.db!.db
+      const result = this.db.db
         .prepare('DELETE FROM dismissed_email_blocklist WHERE email = ?')
         .run(normalizedEmail);
       return result.changes > 0;
@@ -584,26 +658,26 @@ export class SuggestionApprovalService extends BaseService {
    * Extract company info from suggestion payload
    */
   private extractCompanyInfo(payload: Record<string, unknown>): {
-    companyName?: string;
+    company_name?: string;
     domain?: string;
     confidence: number;
-    matchedCompanyId?: string;
+    matched_company_id?: string;
   } | null {
     const company = payload.company as Record<string, unknown> | undefined;
     if (!company) return null;
 
-    const companyName =
+    const company_name =
       (company.company_name as string) ||
       (company.companyName as string) ||
       (company.name as string);
 
-    if (!companyName) return null;
+    if (!company_name) return null;
 
     return {
-      companyName,
+      company_name,
       domain: (company.domain as string) || undefined,
       confidence: (company.confidence as number) || 0.5,
-      matchedCompanyId:
+      matched_company_id:
         (company.matched_company_id as string) ||
         (company.matchedCompanyId as string) ||
         undefined,

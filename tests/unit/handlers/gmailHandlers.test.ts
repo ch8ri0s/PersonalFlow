@@ -134,7 +134,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     it('should return disconnected when no integration entity exists', async () => {
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:getStatus').handler;
@@ -160,7 +160,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [mockIntegration] });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
       mockServices.gmailService!.isAuthenticated = vi
         .fn()
@@ -194,7 +194,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [mockIntegration] });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
       mockServices.gmailService!.isAuthenticated = vi
         .fn()
@@ -320,7 +320,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     it('should return success when no integration found', async () => {
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:disconnect').handler;
@@ -332,38 +332,18 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.data.reason).toBe('No integration found');
     });
 
-    it('should disconnect and clean up tokens', async () => {
+    it('should disconnect via gmailService when available', async () => {
       const mockIntegration = {
         id: 'integration-to-disconnect',
         type: 'Integration',
         properties: { provider: 'gmail' },
       };
 
-      const mockTokenSettings = [
-        {
-          id: 'setting-access-token',
-          type: 'Setting',
-          properties: { integration_id: 'integration-to-disconnect', category: 'oauth' },
-        },
-        {
-          id: 'setting-refresh-token',
-          type: 'Setting',
-          properties: { integration_id: 'integration-to-disconnect', category: 'oauth' },
-        },
-      ];
-
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValueOnce({ success: true, data: [mockIntegration] })
-        .mockResolvedValueOnce({ success: true, data: mockTokenSettings });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
-      mockServices.kgEntityService!.deleteEntity = vi.fn().mockResolvedValue({
-        success: true,
-      });
-
-      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
-        success: true,
-      });
+      mockServices.gmailService!.disconnect = vi.fn().mockResolvedValue({ success: true });
 
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:disconnect').handler;
@@ -374,7 +354,60 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.data.disconnected).toBe(true);
       expect(result.data.integration_id).toBe('integration-to-disconnect');
 
-      // Verify tokens were deleted
+      // Verify gmailService.disconnect was called (handles keychain + entity cleanup)
+      expect(mockServices.gmailService!.disconnect).toHaveBeenCalledWith(
+        'integration-to-disconnect'
+      );
+    });
+
+    it('should fallback to manual cleanup when gmailService not available', async () => {
+      const mockIntegration = {
+        id: 'integration-to-disconnect',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      const mockTokenSettings = {
+        entities: [
+          {
+            id: 'setting-access-token',
+            type: 'Setting',
+            properties: { integration_id: 'integration-to-disconnect', category: 'oauth' },
+          },
+          {
+            id: 'setting-refresh-token',
+            type: 'Setting',
+            properties: { integration_id: 'integration-to-disconnect', category: 'oauth' },
+          },
+        ],
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: { entities: [mockIntegration] } })
+        .mockResolvedValueOnce({ success: true, data: mockTokenSettings });
+
+      mockServices.kgEntityService!.deleteEntity = vi.fn().mockResolvedValue({
+        success: true,
+      });
+
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
+      });
+
+      // Remove gmailService to trigger fallback path
+      mockServices.gmailService = undefined as any;
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:disconnect').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.disconnected).toBe(true);
+      expect(result.data.integration_id).toBe('integration-to-disconnect');
+
+      // Verify tokens were deleted manually
       expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
         'setting-access-token'
       );
@@ -382,7 +415,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         'setting-refresh-token'
       );
 
-      // Verify integration was updated
+      // Verify integration was updated directly
       expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
         'integration-to-disconnect',
         expect.objectContaining({
@@ -397,7 +430,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     it('should return error when no integration exists', async () => {
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [] });
+        .mockResolvedValue({ success: true, data: { entities: [] } });
 
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:getUserProfile').handler;
@@ -422,7 +455,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [mockIntegration] });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:getUserProfile').handler;
@@ -447,7 +480,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [mockIntegration] });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
       mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
         success: true,
@@ -478,7 +511,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [mockIntegration] });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
       mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
         success: false,
@@ -505,7 +538,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [mockIntegration] });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
       mockServices.gmailService!.forceReloadCredentials = vi
         .fn()
@@ -534,7 +567,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       mockServices.kgEntityService!.queryEntities = vi
         .fn()
-        .mockResolvedValue({ success: true, data: [mockIntegration] });
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
 
       // Remove forceReloadCredentials method
       const gmailServiceWithoutMethod = {

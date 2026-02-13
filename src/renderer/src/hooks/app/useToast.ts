@@ -12,7 +12,7 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { createElement, CSSProperties, ReactNode } from 'react';
+import { createElement, CSSProperties, ReactNode, useMemo } from 'react';
 
 // Toast configuration options
 export interface ToastConfig extends Omit<ToastOptions, 'id'> {
@@ -238,7 +238,10 @@ const createUndoToastContent = (
  * Provides type-safe toast notification API with accessibility support
  */
 export const useToast = () => {
-  return {
+  // Memoize the toast API object so consumers get a stable reference.
+  // All methods close over the module-level `toast` import which is already
+  // a singleton, so there are no reactive dependencies to track.
+  return useMemo(() => ({
     /**
      * Show success toast
      */
@@ -544,7 +547,7 @@ export const useToast = () => {
         ...options,
       });
     },
-  };
+  }), []);
 };
 
 // Export utilities for external use

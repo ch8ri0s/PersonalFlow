@@ -49,8 +49,10 @@ export class GmailScanService {
 
   /** Start a Gmail contact discovery scan (metadata headers only). */
   async startScan(options?: ScanOptions): Promise<ServiceResult<void>> {
+    logger.info('GmailScanService.startScan called', { options });
     try {
       if (this.scanProgress?.status === 'scanning') {
+        logger.warn('GmailScanService.startScan: scan already in progress');
         return { success: false, error: 'A scan is already in progress' };
       }
 
@@ -183,6 +185,11 @@ export class GmailScanService {
       ? await this.getLastScanTimestamp()
       : null;
 
+    logger.info('GmailScanService.executeScan', {
+      integrationId, incremental: options?.incremental, afterTimestamp,
+      hasSuggestionRepo: !!this.suggestionRepository, hasDbService: !!this.dbService,
+    });
+
     try {
       // Story 5.6 Task 2: Build skip cache for duplicate detection
       await this.skipCache.build(this.entityService, this.suggestionRepository, this.dbService);
@@ -275,8 +282,14 @@ export class GmailScanService {
     });
 
     if (!listResult.messages || listResult.messages.length === 0) {
+      logger.info('GmailScanService: no messages found in batch', { pageToken, afterTimestamp });
       return { count: 0 };
     }
+
+    logger.info('GmailScanService: processing batch', {
+      messageCount: listResult.messages.length,
+      nextPageToken: !!listResult.nextPageToken,
+    });
 
     const batchMetadata = await fetchBatchMetadata(
       accessToken,

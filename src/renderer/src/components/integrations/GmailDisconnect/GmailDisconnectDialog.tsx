@@ -49,11 +49,11 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
           <AlertDialogTitle data-testid="gmail-disconnect-title">
             <span className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden="true" />
-              {t('disconnectGmailTitle')}
+              {t('companies.disconnectGmailTitle')}
             </span>
           </AlertDialogTitle>
           <AlertDialogDescription data-testid="gmail-disconnect-description">
-            {t('disconnectGmailDescription')}
+            {t('companies.disconnectGmailDescription')}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -64,19 +64,19 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
               data-testid="gmail-disconnect-scan-warning"
             >
               <AlertTriangle className="inline h-4 w-4 mr-1" aria-hidden="true" />
-              {t('scanInProgressWarning')}
+              {t('companies.scanInProgressWarning')}
             </div>
           )}
 
           <div data-testid="gmail-disconnect-removed-section">
             <h4 className="flex items-center gap-2 text-sm font-medium text-destructive mb-2">
               <Trash2 className="h-4 w-4" aria-hidden="true" />
-              {t('willBeRemoved')}
+              {t('companies.willBeRemoved')}
             </h4>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-6">
-              <li>{t('gmailAuthentication')}</li>
+              <li>{t('companies.gmailAuthentication')}</li>
               <li data-testid="gmail-disconnect-suggestions-count">
-                {t('pendingSuggestionsCount', {
+                {t('companies.pendingSuggestionsCount', {
                   count: pendingSuggestionsCount,
                 })}{pendingSuggestionsApproximate ? '+' : ''}
               </li>
@@ -86,11 +86,11 @@ export const GmailDisconnectDialog: React.FC<GmailDisconnectDialogProps> = ({
           <div data-testid="gmail-disconnect-kept-section">
             <h4 className="flex items-center gap-2 text-sm font-medium text-green-600 dark:text-green-400 mb-2">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              {t('willBeKept')}
+              {t('companies.willBeKept')}
             </h4>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-6">
-              <li>{t('importedContactsKept')}</li>
-              <li>{t('companyRelationshipsKept')}</li>
+              <li>{t('companies.importedContactsKept')}</li>
+              <li>{t('companies.companyRelationshipsKept')}</li>
             </ul>
           </div>
         </div>

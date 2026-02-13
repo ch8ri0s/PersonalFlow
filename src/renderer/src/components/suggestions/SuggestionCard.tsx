@@ -5,6 +5,7 @@
  */
 
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Card,
   CardContent,
@@ -104,14 +105,14 @@ const typeIcons: Record<SuggestionType, React.ReactNode> = {
 };
 
 /**
- * Type labels for display
+ * i18n keys for suggestion type labels
  */
-const typeLabels: Record<SuggestionType, string> = {
-  contact: 'Contact',
-  company: 'Company',
-  email: 'Email',
-  phone: 'Phone',
-  relationship: 'Relationship',
+const typeLabelKeys: Record<SuggestionType, string> = {
+  contact: 'suggestions.contact',
+  company: 'suggestions.company',
+  email: 'suggestions.email',
+  phone: 'suggestions.phone',
+  relationship: 'suggestions.relationship',
 };
 
 export interface SuggestionCardProps {
@@ -128,7 +129,20 @@ export interface SuggestionCardProps {
 const getContactDisplayName = (payload: Record<string, unknown>): string => {
   const firstName = payload.first_name || payload.firstName || '';
   const lastName = payload.last_name || payload.lastName || '';
-  return `${firstName} ${lastName}`.trim() || 'Unknown Contact';
+  const fromParsed = `${firstName} ${lastName}`.trim();
+  if (fromParsed) return fromParsed;
+  // Fallback to raw name or email
+  return (payload.name as string) || (payload.email as string) || 'Unknown Contact';
+};
+
+/** Get classification badge label for contact suggestions (Story 5.7) */
+const getClassificationLabel = (
+  payload: Record<string, unknown>
+): string | null => {
+  const classification = payload.classification as string | undefined;
+  if (classification === 'business_contact') return 'suggestions.classificationBusiness';
+  if (classification === 'personal_contact') return 'suggestions.classificationPersonal';
+  return null;
 };
 
 const getCompanyDisplayName = (payload: Record<string, unknown>): string =>
@@ -163,6 +177,7 @@ function getSecondaryInfo(suggestion: Suggestion): string | null {
   switch (suggestionType) {
     case 'contact':
       return (
+        (payload.email as string) ||
         (payload.job_title as string) ||
         (payload.jobTitle as string) ||
         (payload.title as string) ||
@@ -196,10 +211,16 @@ export const SuggestionCard = ({
   isProcessing = false,
   className,
 }: SuggestionCardProps) => {
+  const { t } = useTranslation();
   const displayName = getDisplayName(suggestion);
   const secondaryInfo = getSecondaryInfo(suggestion);
   const icon = typeIcons[suggestion.suggestionType];
-  const typeLabel = typeLabels[suggestion.suggestionType];
+  const typeLabel = t(typeLabelKeys[suggestion.suggestionType]);
+  const classificationLabelKey =
+    suggestion.suggestionType === 'contact'
+      ? getClassificationLabel(suggestion.payload)
+      : null;
+  const classificationLabel = classificationLabelKey ? t(classificationLabelKey) : null;
 
   return (
     <Card
@@ -228,6 +249,14 @@ export const SuggestionCard = ({
               <Badge variant="outline" className="text-xs">
                 {typeLabel}
               </Badge>
+              {classificationLabel && (
+                <Badge
+                  variant="secondary"
+                  className="text-xs"
+                >
+                  {classificationLabel}
+                </Badge>
+              )}
             </div>
           </div>
           <ConfidenceBadge confidence={suggestion.confidence} size="sm" />
@@ -241,7 +270,7 @@ export const SuggestionCard = ({
         )}
         {suggestion.sourceContext && (
           <p className="text-xs text-muted-foreground mt-1">
-            Source: {suggestion.sourceContext}
+            {t('suggestions.source')}: {suggestion.sourceContext}
           </p>
         )}
       </CardContent>
@@ -259,6 +288,7 @@ export const SuggestionCard = ({
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"
@@ -267,7 +297,7 @@ export const SuggestionCard = ({
               d="M5 13l4 4L19 7"
             />
           </svg>
-          Approve
+          {t('suggestions.approve')}
         </Button>
         <Button
           variant="outline"
@@ -281,6 +311,7 @@ export const SuggestionCard = ({
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"
@@ -289,19 +320,21 @@ export const SuggestionCard = ({
               d="M6 18L18 6M6 6l12 12"
             />
           </svg>
-          Dismiss
+          {t('suggestions.dismiss')}
         </Button>
         <Button
           variant="ghost"
           size="sm"
           onClick={() => onDefer(suggestion.id)}
           disabled={isProcessing}
+          aria-label={t('suggestions.defer')}
         >
           <svg
             className="h-4 w-4"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"

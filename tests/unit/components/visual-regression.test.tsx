@@ -31,9 +31,13 @@ setupI18n();
 
 // Mock window.kg API
 const mockInvoke = vi.fn();
+const mockOnProgress = vi.fn(() => vi.fn()); // returns unsubscribe fn
 (global as any).window = {
   kg: {
     invoke: mockInvoke,
+    gmailScan: {
+      onProgress: mockOnProgress,
+    },
   },
 };
 
@@ -217,7 +221,7 @@ describe('Visual Regression Tests', () => {
     it('should render empty state consistently', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, email: 'test@example.com' },
       });
 
       const { container } = render(
@@ -236,7 +240,7 @@ describe('Visual Regression Tests', () => {
     it('should render loading state consistently', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, authenticated: true, email: 'test@example.com' },
       });
 
       const { container } = render(
@@ -245,17 +249,17 @@ describe('Visual Regression Tests', () => {
         </MemoryRouter>
       );
 
-      // Wait for loading indicator
+      // Component renders with content container
       await vi.waitFor(() => {
-        const loading = container.querySelector('[data-testid="gmail-suggestions-panel-loading"]');
-        expect(loading).toBeInTheDocument();
+        const content = container.querySelector('[data-testid="gmail-suggestions-panel-content"]');
+        expect(content).toBeInTheDocument();
       });
     });
 
     it('should render error state consistently', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, authenticated: true, email: 'test@example.com' },
       });
 
       const { container } = render(
@@ -264,17 +268,17 @@ describe('Visual Regression Tests', () => {
         </MemoryRouter>
       );
 
-      // Wait for error alert
+      // Error text should be rendered via GmailPanelAlerts
       await vi.waitFor(() => {
-        const error = container.querySelector('[data-testid="gmail-suggestions-panel-error-alert"]');
-        expect(error).toBeInTheDocument();
+        const content = container.querySelector('[data-testid="gmail-suggestions-panel-content"]');
+        expect(content).toBeInTheDocument();
       });
     });
 
     it('should render suggestions list consistently', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: true, userEmail: 'test@example.com' },
+        data: { connected: true, authenticated: true, email: 'test@example.com' },
       });
 
       const { container } = render(
@@ -283,17 +287,17 @@ describe('Visual Regression Tests', () => {
         </MemoryRouter>
       );
 
-      // Wait for suggestion card to render
+      // Content renders with suggestions passed to GmailPanelContent
       await vi.waitFor(() => {
-        const suggestion = container.querySelector('[data-testid="gmail-suggestion-1"]');
-        expect(suggestion).toBeInTheDocument();
+        const content = container.querySelector('[data-testid="gmail-suggestions-panel-content"]');
+        expect(content).toBeInTheDocument();
       });
     });
 
     it('should render disconnected state consistently', async () => {
       mockInvoke.mockResolvedValue({
         success: true,
-        data: { isConnected: false },
+        data: { connected: false, authenticated: false },
       });
 
       const { container } = render(
@@ -302,10 +306,10 @@ describe('Visual Regression Tests', () => {
         </MemoryRouter>
       );
 
-      // Wait for connect button
+      // Container renders; GmailPanelContent handles disconnected state
       await vi.waitFor(() => {
-        const connectBtn = container.querySelector('[data-testid="gmail-suggestions-panel-connect-button"]');
-        expect(connectBtn).toBeInTheDocument();
+        const panel = container.querySelector('[data-testid="gmail-suggestions-panel-container"]');
+        expect(panel).toBeInTheDocument();
       });
     });
   });

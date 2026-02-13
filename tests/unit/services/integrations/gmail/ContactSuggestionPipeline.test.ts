@@ -1,0 +1,194 @@
+/**
+ * Tests for ContactSuggestionPipeline
+ *
+ * Verifies source-agnostic classify → parse → score → create pipeline.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ContactSuggestionPipeline } from '../../../../../src/services/kg/integrations/ContactSuggestionPipeline';
+import type { DiscoveredContact } from '../../../../../src/services/kg/integrations/GmailScanService.types';
+
+function createMockSuggestionRepo() {
+  return {
+    create: vi.fn().mockResolvedValue({ id: 'new-id' }),
+    findWithOptions: vi.fn().mockResolvedValue([]),
+  };
+}
+
+function makeContact(overrides: Partial<DiscoveredContact> = {}): DiscoveredContact {
+  return {
+    email: 'john@company.com',
+    name: 'John Doe',
+    first_seen_at: '2025-01-01T00:00:00Z',
+    last_seen_at: '2025-02-01T00:00:00Z',
+    occurrence_count: 5,
+    ...overrides,
+  };
+}
+
+describe('ContactSuggestionPipeline', () => {
+  let pipeline: ContactSuggestionPipeline;
+  let repo: ReturnType<typeof createMockSuggestionRepo>;
+
+  beforeEach(() => {
+    pipeline = new ContactSuggestionPipeline();
+    repo = createMockSuggestionRepo();
+  });
+
+  describe('processDiscoveredContacts()', () => {
+    it('returns error when contacts array is empty', async () => {
+      const result = await pipeline.processDiscoveredContacts([], repo as any, 'gmail_scan');
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('No discovered contacts available');
+    });
+
+    it('creates suggestions for valid contacts', async () => {
+      const contacts = [
+        makeContact({ email: 'alice@corp.com', name: 'Alice Smith' }),
+        makeContact({ email: 'bob@company.com', name: 'Bob Jones' }),
+      ];
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.total_discovered).toBe(2);
+      expect(result.data?.suggestions_created).toBe(2);
+      expect(result.data?.noise_filtered).toBe(0);
+      expect(result.data?.duplicates_skipped).toBe(0);
+      expect(repo.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses the provided sourceContext', async () => {
+      const contacts = [makeContact()];
+
+      await pipeline.processDiscoveredContacts(contacts, repo as any, 'outlook_scan');
+
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceContext: 'outlook_scan' }),
+      );
+    });
+
+    it('skips contacts that already have pending suggestions', async () => {
+      repo.findWithOptions.mockResolvedValue([
+        { id: 's1', payload: { email: 'alice@corp.com' }, status: 'pending' },
+      ]);
+
+      const contacts = [
+        makeContact({ email: 'alice@corp.com', name: 'Alice Smith' }),
+        makeContact({ email: 'bob@company.com', name: 'Bob Jones' }),
+      ];
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(result.data?.suggestions_created).toBe(1);
+      expect(result.data?.duplicates_skipped).toBe(1);
+    });
+
+    it('filters noise contacts via ContactClassifier', async () => {
+      const contacts = [
+        makeContact({ email: 'noreply@system.com', name: '' }),
+        makeContact({ email: 'newsletter@marketing.com', name: '' }),
+        makeContact({ email: 'real.person@company.com', name: 'Real Person' }),
+      ];
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(result.data?.suggestions_created).toBe(1);
+      expect(result.data?.noise_filtered).toBe(2);
+    });
+
+    it('handles mixed contacts correctly (some noise, some duplicates, some valid)', async () => {
+      repo.findWithOptions.mockResolvedValue([
+        { id: 's1', payload: { email: 'existing@company.com' }, status: 'pending' },
+      ]);
+
+      const contacts = [
+        makeContact({ email: 'existing@company.com', name: 'Existing Contact' }),
+        makeContact({ email: 'newsletter@bulk.com', name: '' }),
+        makeContact({ email: 'valid@business.com', name: 'Valid Person' }),
+      ];
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(result.data?.total_discovered).toBe(3);
+      expect(result.data?.duplicates_skipped).toBe(1);
+      expect(result.data?.noise_filtered).toBe(1);
+      expect(result.data?.suggestions_created).toBe(1);
+    });
+
+    it('handles suggestion repo create failures gracefully', async () => {
+      repo.create
+        .mockRejectedValueOnce(new Error('UNIQUE constraint violated'))
+        .mockResolvedValueOnce({ id: 'ok' });
+
+      const contacts = [
+        makeContact({ email: 'fail@example.com', name: 'Fail' }),
+        makeContact({ email: 'ok@example.com', name: 'OK' }),
+      ];
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(result.data?.suggestions_created).toBe(1);
+    });
+
+    it('handles findWithOptions failure gracefully (proceeds without dedup)', async () => {
+      repo.findWithOptions.mockRejectedValue(new Error('DB error'));
+
+      const contacts = [makeContact()];
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.suggestions_created).toBe(1);
+    });
+
+    it('dedup comparison is case-insensitive', async () => {
+      repo.findWithOptions.mockResolvedValue([
+        { id: 's1', payload: { email: 'Alice@Corp.COM' }, status: 'pending' },
+      ]);
+
+      const contacts = [
+        makeContact({ email: 'alice@corp.com', name: 'Alice' }),
+      ];
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(result.data?.duplicates_skipped).toBe(1);
+      expect(result.data?.suggestions_created).toBe(0);
+    });
+
+    it('includes parsed name and classification in suggestion payload', async () => {
+      const contacts = [
+        makeContact({ email: 'jane.doe@corporate.com', name: 'Jane Doe' }),
+      ];
+
+      await pipeline.processDiscoveredContacts(contacts, repo as any, 'gmail_scan');
+
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          suggestionType: 'contact',
+          sourceContext: 'gmail_scan',
+          payload: expect.objectContaining({
+            email: 'jane.doe@corporate.com',
+            first_name: 'Jane',
+            last_name: 'Doe',
+            classification: 'business_contact',
+          }),
+          confidence: expect.any(Number),
+        }),
+      );
+    });
+
+    it('processes more than one batch of contacts', async () => {
+      // Create 75 contacts (exceeds BATCH_SIZE of 50)
+      const contacts = Array.from({ length: 75 }, (_, i) =>
+        makeContact({ email: `user${i}@company.com`, name: `User ${i}` }),
+      );
+
+      const result = await pipeline.processDiscoveredContacts(contacts, repo as any, 'csv_import');
+
+      expect(result.data?.total_discovered).toBe(75);
+      expect(result.data?.suggestions_created).toBe(75);
+      expect(repo.create).toHaveBeenCalledTimes(75);
+    });
+  });
+});

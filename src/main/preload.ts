@@ -78,6 +78,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'linkedin:profileCandidates',
   'kg:change',
   'gmail:scan:progress',
+  'gmail:scan:suggestionsCreated',
 ]);
 
 function isAllowedChannel(channel: string): boolean {

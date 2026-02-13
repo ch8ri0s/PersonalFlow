@@ -52,6 +52,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'gmail:*',
     'linkedin:*',
     'mac-contacts:*',
+    'macContacts:*',
     'analytics:*',
 
     // Navigation and bookmark channels (Story 3.8 & 3.9)
@@ -65,6 +66,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     // AI/Intelligence operations
     'intelligence:*',
     'ai:*',
+    'suggestion:*',
 
     // Update channels
     'update:*',

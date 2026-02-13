@@ -39,7 +39,7 @@ interface Keychain {
  */
 interface CredentialStore {
   [key: string]: {
-    encrypted: string; // Base64-encoded encrypted data
+    data: string; // Base64-encoded credential (store itself is encrypted via safeStorage)
     created_at: string;
     updated_at: string;
   };
@@ -157,8 +157,7 @@ class KeychainService implements Keychain {
         return null;
       }
 
-      // Decrypt the stored credential
-      const decrypted = Buffer.from(credential.encrypted, 'base64').toString('utf-8');
+      const decrypted = Buffer.from(credential.data, 'base64').toString('utf-8');
 
       logger.debug('Credential retrieved from store', {
         service,
@@ -193,9 +192,9 @@ class KeychainService implements Keychain {
       const key = this.getStoreKey(service, account);
       const now = new Date().toISOString();
 
-      // Store credential with base64 encoding (safeStorage encrypts the entire store)
+      // Store credential with base64 encoding (safeStorage encrypts the entire store file)
       store[key] = {
-        encrypted: Buffer.from(password, 'utf-8').toString('base64'),
+        data: Buffer.from(password, 'utf-8').toString('base64'),
         created_at: store[key]?.created_at || now,
         updated_at: now,
       };

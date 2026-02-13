@@ -15,31 +15,6 @@ import {
 
 const STORAGE_KEY = 'personalflow:suggestions:filters';
 
-/** Fire a Gmail scan via IPC. Polls for completion and calls onDone when finished. */
-async function fireGmailScan(
-  inProgressRef: { current: boolean },
-  onDone: () => void
-): Promise<void> {
-  if (inProgressRef.current) return;
-  inProgressRef.current = true;
-  try {
-    const result = await window.kg.invoke('gmail:refresh', { force: true });
-    if (!result.success) { inProgressRef.current = false; return; }
-    const pollInterval = setInterval(async () => {
-      const pr = await window.kg.invoke('gmail:scan:progress', {});
-      const s = pr?.data?.status;
-      if (s === 'completed' || s === 'error' || s === 'cancelled' || s === 'idle') {
-        clearInterval(pollInterval);
-        inProgressRef.current = false;
-        setTimeout(onDone, 1000);
-      }
-    }, 2000);
-    setTimeout(() => { clearInterval(pollInterval); inProgressRef.current = false; }, 300000);
-  } catch {
-    inProgressRef.current = false;
-  }
-}
-
 interface StoredFilters {
   statusFilter: SuggestionStatus;
   typeFilter: SuggestionType | 'all';
@@ -129,17 +104,20 @@ export interface UseSuggestionsInboxReturn {
 }
 
 export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
+  // H5 fix: Call loadStoredFilters() once and reuse the result
+  const [stored] = useState(() => loadStoredFilters());
+
   const [statusFilter, setStatusFilter] = useState<SuggestionStatus>(
-    () => loadStoredFilters().statusFilter ?? 'pending'
+    () => stored.statusFilter ?? 'pending'
   );
   const [typeFilter, setTypeFilter] = useState<SuggestionType | 'all'>(
-    () => loadStoredFilters().typeFilter ?? 'all'
+    () => stored.typeFilter ?? 'all'
   );
   const [confidenceFilter, setConfidenceFilter] = useState<
     'all' | 'high' | 'low'
-  >(() => loadStoredFilters().confidenceFilter ?? 'all');
+  >(() => stored.confidenceFilter ?? 'all');
   const [sortOrder, setSortOrder] = useState<'confidence' | 'created_at' | 'relevance'>(
-    () => loadStoredFilters().sortOrder ?? 'relevance'
+    () => stored.sortOrder ?? 'relevance'
   );
   // Persist filter preferences to local storage
   useEffect(() => {
@@ -181,9 +159,58 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
 
   const scanTriggeredRef = useRef(false);
   const scanInProgressRef = useRef(false);
+  // C2 fix: Track interval/timeout for cleanup on unmount
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const safetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // C2 fix: Clean up interval/timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (safetyTimeoutRef.current) clearTimeout(safetyTimeoutRef.current);
+    };
+  }, []);
 
   const triggerGmailScan = useCallback(
-    () => fireGmailScan(scanInProgressRef, refreshSuggestions),
+    async () => {
+      if (scanInProgressRef.current) return;
+      scanInProgressRef.current = true;
+      try {
+        const result = await window.kg.invoke('gmail:refresh', { force: true });
+        if (!result.success) { scanInProgressRef.current = false; return; }
+
+        // C3 fix: Wrap polling callback in try/catch
+        pollIntervalRef.current = setInterval(async () => {
+          try {
+            const pr = await window.kg.invoke('gmail:scan:progress', {});
+            const s = pr?.data?.status;
+            if (s === 'completed' || s === 'error' || s === 'cancelled' || s === 'idle') {
+              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+              scanInProgressRef.current = false;
+              setTimeout(refreshSuggestions, 1000);
+            }
+          } catch {
+            // IPC failure in polling — stop polling gracefully
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+            scanInProgressRef.current = false;
+          }
+        }, 2000);
+
+        // Safety timeout: also signal completion
+        safetyTimeoutRef.current = setTimeout(() => {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          if (scanInProgressRef.current) {
+            scanInProgressRef.current = false;
+            refreshSuggestions();
+          }
+        }, 300000);
+      } catch {
+        scanInProgressRef.current = false;
+      }
+    },
     [refreshSuggestions],
   );
 
@@ -208,25 +235,50 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
 
   const sel = useSelectionState(suggestions);
 
+  // H9 fix: Use refs for sel callbacks to avoid recreating on every render
+  const setIsProcessingRef = useRef(sel.setIsProcessing);
+  const setSelectedIdsRef = useRef(sel.setSelectedIds);
+  const setBulkConfirmOpenRef = useRef(sel.setBulkConfirmOpen);
+  setIsProcessingRef.current = sel.setIsProcessing;
+  setSelectedIdsRef.current = sel.setSelectedIds;
+  setBulkConfirmOpenRef.current = sel.setBulkConfirmOpen;
+
+  // C4 fix: Wrap handleAction in try/catch/finally
   const handleAction = useCallback(async (action: (id: string) => Promise<unknown>, id: string) => {
-    sel.setIsProcessing(true);
-    await action(id);
-    sel.setSelectedIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
-    sel.setIsProcessing(false);
-  }, [sel]);
+    setIsProcessingRef.current(true);
+    try {
+      await action(id);
+      setSelectedIdsRef.current((prev) => { const n = new Set(prev); n.delete(id); return n; });
+    } catch {
+      // Action failed — error is handled by useSuggestions internally
+    } finally {
+      setIsProcessingRef.current(false);
+    }
+  }, []);
 
   const handleApprove = useCallback((id: string) => handleAction(approveSuggestion, id), [handleAction, approveSuggestion]);
   const handleDismiss = useCallback((id: string) => handleAction(dismissSuggestion, id), [handleAction, dismissSuggestion]);
   const handleDefer = useCallback((id: string) => handleAction(deferSuggestion, id), [handleAction, deferSuggestion]);
 
+  // C4 fix: Wrap executeBulkOperation in try/catch/finally
+  const selectedIdsRef = useRef(sel.selectedIds);
+  const bulkActionRef = useRef(sel.bulkAction);
+  selectedIdsRef.current = sel.selectedIds;
+  bulkActionRef.current = sel.bulkAction;
+
   const executeBulkOperation = useCallback(async () => {
-    if (sel.selectedIds.size === 0) return;
-    sel.setIsProcessing(true);
-    await (sel.bulkAction === 'approve' ? bulkApprove : bulkDismiss)(Array.from(sel.selectedIds));
-    sel.setSelectedIds(new Set());
-    sel.setIsProcessing(false);
-    sel.setBulkConfirmOpen(false);
-  }, [sel, bulkApprove, bulkDismiss]);
+    if (selectedIdsRef.current.size === 0) return;
+    setIsProcessingRef.current(true);
+    try {
+      await (bulkActionRef.current === 'approve' ? bulkApprove : bulkDismiss)(Array.from(selectedIdsRef.current));
+      setSelectedIdsRef.current(new Set());
+      setBulkConfirmOpenRef.current(false);
+    } catch {
+      // Bulk operation failed — error handled by useSuggestions
+    } finally {
+      setIsProcessingRef.current(false);
+    }
+  }, [bulkApprove, bulkDismiss]);
 
   return {
     statusFilter, setStatusFilter, typeFilter, setTypeFilter,

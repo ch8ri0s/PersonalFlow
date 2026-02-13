@@ -502,7 +502,8 @@
       "privacy": "Confidentialité",
       "integrations": "Intégrations",
       "ai": "IA et automatisation",
-      "sync": "Synchronisation"
+      "sync": "Synchronisation",
+      "analytics": "Analytique"
     },
     "tablePagination": "Pagination des tableaux",
     "tablePaginationDescription": "Nombre d'éléments par page dans les tableaux",

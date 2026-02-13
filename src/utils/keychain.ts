@@ -48,6 +48,8 @@ interface CredentialStore {
 class KeychainService implements Keychain {
   private storePath: string;
   private storeCache: CredentialStore | null = null;
+  /** Serialize all write operations to prevent concurrent read-modify-write races */
+  private writeLock: Promise<void> = Promise.resolve();
 
   constructor() {
     // Store encrypted credentials in app userData directory
@@ -131,6 +133,21 @@ class KeychainService implements Keychain {
   }
 
   /**
+   * Serialize async operations to prevent concurrent read-modify-write races
+   */
+  private async withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.writeLock;
+    let releaseLock: () => void;
+    this.writeLock = new Promise<void>((resolve) => { releaseLock = resolve; });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      releaseLock!();
+    }
+  }
+
+  /**
    * Generate store key from service and account
    */
   private getStoreKey(service: string, account: string): string {
@@ -187,34 +204,38 @@ class KeychainService implements Keychain {
     account: string,
     password: string
   ): Promise<void> {
-    try {
-      const store = await this.loadStore();
-      const key = this.getStoreKey(service, account);
-      const now = new Date().toISOString();
+    return this.withWriteLock(async () => {
+      try {
+        // Invalidate cache to force fresh read inside lock
+        this.storeCache = null;
+        const store = await this.loadStore();
+        const key = this.getStoreKey(service, account);
+        const now = new Date().toISOString();
 
-      // Store credential with base64 encoding (safeStorage encrypts the entire store file)
-      store[key] = {
-        data: Buffer.from(password, 'utf-8').toString('base64'),
-        created_at: store[key]?.created_at || now,
-        updated_at: now,
-      };
+        // Store credential with base64 encoding (safeStorage encrypts the entire store file)
+        store[key] = {
+          data: Buffer.from(password, 'utf-8').toString('base64'),
+          created_at: store[key]?.created_at || now,
+          updated_at: now,
+        };
 
-      await this.saveStore(store);
+        await this.saveStore(store);
 
-      logger.info('Password saved to encrypted store', {
-        service,
-        account: account.substring(0, 3) + '***',
-        platform: process.platform,
-        backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
-      });
-    } catch (error) {
-      logger.error('Error setting password in keychain:', {
-        error: error instanceof Error ? error.message : String(error),
-        service,
-        account: account.substring(0, 3) + '***',
-      });
-      throw new Error('Failed to save password to keychain');
-    }
+        logger.info('Password saved to encrypted store', {
+          service,
+          account: account.substring(0, 3) + '***',
+          platform: process.platform,
+          backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
+        });
+      } catch (error) {
+        logger.error('Error setting password in keychain:', {
+          error: error instanceof Error ? error.message : String(error),
+          service,
+          account: account.substring(0, 3) + '***',
+        });
+        throw new Error('Failed to save password to keychain');
+      }
+    });
   }
 
   /**
@@ -224,36 +245,40 @@ class KeychainService implements Keychain {
    * @returns true if password existed and was deleted, false otherwise
    */
   async deletePassword(service: string, account: string): Promise<boolean> {
-    try {
-      const store = await this.loadStore();
-      const key = this.getStoreKey(service, account);
+    return this.withWriteLock(async () => {
+      try {
+        // Invalidate cache to force fresh read inside lock
+        this.storeCache = null;
+        const store = await this.loadStore();
+        const key = this.getStoreKey(service, account);
 
-      if (!store[key]) {
-        logger.debug('Password not found for deletion', {
+        if (!store[key]) {
+          logger.debug('Password not found for deletion', {
+            service,
+            account: account.substring(0, 3) + '***',
+          });
+          return false;
+        }
+
+        delete store[key];
+        await this.saveStore(store);
+
+        logger.info('Password deleted from encrypted store', {
+          service,
+          account: account.substring(0, 3) + '***',
+          platform: process.platform,
+        });
+
+        return true;
+      } catch (error) {
+        logger.error('Error deleting password from keychain:', {
+          error: error instanceof Error ? error.message : String(error),
           service,
           account: account.substring(0, 3) + '***',
         });
         return false;
       }
-
-      delete store[key];
-      await this.saveStore(store);
-
-      logger.info('Password deleted from encrypted store', {
-        service,
-        account: account.substring(0, 3) + '***',
-        platform: process.platform,
-      });
-
-      return true;
-    } catch (error) {
-      logger.error('Error deleting password from keychain:', {
-        error: error instanceof Error ? error.message : String(error),
-        service,
-        account: account.substring(0, 3) + '***',
-      });
-      return false;
-    }
+    });
   }
 }
 

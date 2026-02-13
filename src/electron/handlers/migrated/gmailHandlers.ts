@@ -199,12 +199,14 @@ export function registerGmailHandlers(
           }
           const mainWindow = getMainWindow();
           if (mainWindow && !mainWindow.isDestroyed()) {
+            let suggestionsCreatedForScan = false;
             services.gmailScanService.onProgress((progress) => {
               if (!mainWindow.isDestroyed()) {
                 mainWindow.webContents.send('gmail:scan:progress', progress);
               }
-              // Auto-create suggestions when scan completes
-              if (progress.status === 'completed' && services.suggestionRepository) {
+              // Auto-create suggestions when scan completes (with guard against duplicates)
+              if (progress.status === 'completed' && services.suggestionRepository && !suggestionsCreatedForScan) {
+                suggestionsCreatedForScan = true;
                 createSuggestionsFromScan(services.gmailScanService!, services.suggestionRepository)
                   .then((sugResult) => {
                     if (sugResult.success && !mainWindow.isDestroyed()) {

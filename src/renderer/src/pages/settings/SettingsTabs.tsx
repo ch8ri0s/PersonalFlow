@@ -61,7 +61,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
     { id: 'general', label: tSettings('tabs.general'), icon: SettingsIcon },
     { id: 'privacy', label: tSettings('tabs.privacy'), icon: Shield },
     { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'analytics', label: tSettings('tabs.analytics', 'Analytics'), icon: BarChart3 },
     { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
     { id: 'sync', label: tSettings('tabs.sync'), icon: Cloud },
   ];

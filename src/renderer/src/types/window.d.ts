@@ -664,13 +664,13 @@ interface GmailScanProgress {
 interface GmailScanOperations {
   start: (params?: {
     incremental?: boolean;
-    max_emails?: number;
+    max_emails?: number; // snake_case matches backend IPC schema
   }) => Promise<ServiceResult<void>>;
   getProgress: () => Promise<ServiceResult<GmailScanProgress>>;
   cancel: () => Promise<ServiceResult<void>>;
   getStatus: () => Promise<ServiceResult<GmailScanProgress>>;
   createSuggestions: () => Promise<
-    ServiceResult<{ total_discovered: number; suggestions_created: number }>
+    ServiceResult<{ total_discovered: number; suggestions_created: number }> // snake_case: raw IPC response
   >;
   getContactSuggestions: (params?: {
     limit?: number;

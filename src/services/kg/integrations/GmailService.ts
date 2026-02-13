@@ -116,11 +116,19 @@ export class GmailService {
         integration = existing.data.entities[0];
         await this.entityService.updateEntity(integration.id, {
           client_id: config.client_id,
-          client_secret: config.client_secret,
+          // client_secret stored in keychain, NOT in entity properties
           redirect_uri: config.redirect_uri,
           scopes: config.scopes,
           status: 'pending',
         });
+        // Update client_secret in keychain
+        if (config.client_secret) {
+          await keychain.setPassword(
+            'personalflow-gmail-client-secret',
+            integration.id,
+            config.client_secret
+          );
+        }
         logger.info('Reusing existing Integration entity', {
           integration_id: integration.id.substring(0, 8) + '...',
         });
@@ -244,14 +252,19 @@ export class GmailService {
       }
       logger.debug('Integration entity loaded');
 
-      // Retrieve OAuth config from Integration entity
+      // Retrieve OAuth config from Integration entity + keychain
       const props = integration.data.properties;
       if (!props) {
         throw new Error('Integration entity has no properties');
       }
+      // Retrieve client_secret from keychain (not stored in entity)
+      const clientSecret = await keychain.getPassword(
+        'personalflow-gmail-client-secret',
+        stateData.integration_id
+      );
       const config = this.getOAuthConfig({
         client_id: props.client_id,
-        client_secret: props.client_secret,
+        client_secret: clientSecret || undefined,
         redirect_uri: props.redirect_uri,
       });
 
@@ -570,12 +583,21 @@ export class GmailService {
     const result = await this.entityService.createEntity('Integration', {
       integration_type: 'gmail',
       client_id: config.client_id,
-      client_secret: config.client_secret, // Store for token exchange/refresh
+      // client_secret stored in keychain, NOT in entity properties
       redirect_uri: config.redirect_uri,
       scopes: config.scopes,
       status: 'pending',
       provider: 'gmail',
     });
+
+    // Store client_secret securely in keychain (not in plaintext SQLite)
+    if (config.client_secret && result.success && result.data) {
+      await keychain.setPassword(
+        'personalflow-gmail-client-secret',
+        result.data.id,
+        config.client_secret
+      );
+    }
 
     if (!result.success || !result.data) {
       throw new Error('Failed to create integration entity');
@@ -728,14 +750,12 @@ export class GmailService {
       throw new Error('PKCE code_verifier is required (RFC 8252)');
     }
 
-    // Debug: Log the token exchange request details
+    // Debug: Log non-sensitive token exchange metadata
     logger.debug('Token exchange request details', {
       token_url: config.token_url,
-      client_id_prefix: config.client_id.substring(0, 20) + '...',
-      redirect_uri: config.redirect_uri,
       has_code: !!code,
       has_code_verifier: !!codeVerifier,
-      params_keys: Array.from(params.keys()),
+      has_client_secret: !!config.client_secret,
     });
 
     // eslint-disable-next-line no-undef

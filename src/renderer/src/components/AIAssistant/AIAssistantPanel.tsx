@@ -120,14 +120,14 @@ const RecentEmailsCard: React.FC<{
   <Card>
     <CardHeader className="pb-2">
       <CardTitle className="flex items-center gap-2 text-base">
-        <Mail className="h-4 w-4" />
+        <Mail className="h-4 w-4" aria-hidden="true" />
         Recent Emails ({emails.length})
       </CardTitle>
     </CardHeader>
     <CardContent>
       {loading ? (
         <div className="flex items-center justify-center py-4">
-          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+          <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />
           <span className="text-sm text-muted-foreground">Loading emails...</span>
         </div>
       ) : error ? (
@@ -152,7 +152,7 @@ const RecentEmailsCard: React.FC<{
         </div>
       ) : (
         <div className="text-center py-4">
-          <Mail className="h-6 w-6 text-muted-foreground mx-auto mb-2" />
+          <Mail className="h-6 w-6 text-muted-foreground mx-auto mb-2" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">No recent emails found</p>
         </div>
       )}
@@ -168,14 +168,14 @@ const UpcomingEventsCard: React.FC<{
   <Card>
     <CardHeader className="pb-2">
       <CardTitle className="flex items-center gap-2 text-base">
-        <Calendar className="h-4 w-4" />
+        <Calendar className="h-4 w-4" aria-hidden="true" />
         Upcoming Events ({events.length})
       </CardTitle>
     </CardHeader>
     <CardContent>
       {loading ? (
         <div className="flex items-center justify-center py-4">
-          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+          <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />
           <span className="text-sm text-muted-foreground">Loading events...</span>
         </div>
       ) : error ? (
@@ -205,7 +205,7 @@ const UpcomingEventsCard: React.FC<{
         </div>
       ) : (
         <div className="text-center py-4">
-          <Calendar className="h-6 w-6 text-muted-foreground mx-auto mb-2" />
+          <Calendar className="h-6 w-6 text-muted-foreground mx-auto mb-2" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">No upcoming events</p>
         </div>
       )}
@@ -348,7 +348,7 @@ const GmailSyncPanel: React.FC = () => {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-6">
-        <Loader2 className="h-6 w-6 animate-spin mr-2" />
+        <Loader2 className="h-6 w-6 animate-spin mr-2" aria-hidden="true" />
         <span>Loading Gmail integration...</span>
       </div>
     );
@@ -359,19 +359,19 @@ const GmailSyncPanel: React.FC = () => {
       {/* Connection Status */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Mail className="h-5 w-5" />
+          <Mail className="h-5 w-5" aria-hidden="true" />
           <span className="font-medium">Gmail & Calendar</span>
           {connectionStatus.connected ? (
             <Badge
               variant="default"
               className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
             >
-              <CheckCircle className="h-3 w-3 mr-1" />
+              <CheckCircle className="h-3 w-3 mr-1" aria-hidden="true" />
               Connected
             </Badge>
           ) : (
             <Badge variant="outline" className="bg-muted text-muted-foreground">
-              <XCircle className="h-3 w-3 mr-1" />
+              <XCircle className="h-3 w-3 mr-1" aria-hidden="true" />
               Disconnected
             </Badge>
           )}
@@ -386,7 +386,7 @@ const GmailSyncPanel: React.FC = () => {
           >
             {isRefreshing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                <Loader2 className="h-4 w-4 animate-spin mr-1" aria-hidden="true" />
                 Refreshing...
               </>
             ) : (
@@ -410,7 +410,7 @@ const GmailSyncPanel: React.FC = () => {
         </div>
       ) : (
         <div className="text-center p-6 space-y-4">
-          <XCircle className="h-12 w-12 mx-auto text-muted-foreground" />
+          <XCircle className="h-12 w-12 mx-auto text-muted-foreground" aria-hidden="true" />
           <div>
             <p className="text-sm font-medium text-foreground">
               Gmail Not Connected
@@ -428,12 +428,12 @@ const GmailSyncPanel: React.FC = () => {
           >
             {isConnecting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 Connecting...
               </>
             ) : (
               <>
-                <Mail className="h-4 w-4" />
+                <Mail className="h-4 w-4" aria-hidden="true" />
                 Connect Gmail
               </>
             )}
@@ -513,15 +513,15 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     }
   };
 
+  const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout>>();
   const handleResize = (newWidth: number) => {
     setPanelWidth(newWidth);
     onWidthChange?.(newWidth);
     // Debounce the settings save to avoid too many writes
-    const debounceTimer = setTimeout(() => {
+    clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
       savePanelWidth(newWidth);
     }, 300);
-
-    return () => clearTimeout(debounceTimer);
   };
 
   // Determine panel behavior based on current page
@@ -601,10 +601,9 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   // Set default mode when page changes
   React.useEffect(() => {
-    if (config.availableModes.includes(config.defaultMode)) {
-      setActiveMode(config.defaultMode);
-    }
-  }, [currentPage, config.defaultMode, config.availableModes]);
+    setActiveMode(config.defaultMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only reset mode when page changes
+  }, [currentPage]);
 
   if (!isOpen) {
     return null;
@@ -700,7 +699,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         return (
           <div className="flex-1 flex items-center justify-center text-muted-foreground">
             <div className="text-center">
-              <BarChart3 className="w-12 h-12 mx-auto mb-2 opacity-50" />
+              <BarChart3 className="w-12 h-12 mx-auto mb-2 opacity-50" aria-hidden="true" />
               <p>Insights view coming soon</p>
             </div>
           </div>
@@ -726,16 +725,17 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       <div className="flex-shrink-0 border-b border-border p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <config.icon className="w-5 h-5 text-blue-primary" />
+            <config.icon className="w-5 h-5 text-blue-primary" aria-hidden="true" />
             <h2 className="text-lg font-semibold text-foreground">
               {config.title}
             </h2>
           </div>
           <button
             onClick={onClose}
+            aria-label="Close panel"
             className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-blue-accent/50 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 

@@ -116,7 +116,7 @@ export class GmailScanSkipCache {
         status: 'pending',
         suggestionType: 'contact',
         sourceContext: 'gmail_scan',
-        limit: 10000,
+        limit: 100000,
       });
       for (const suggestion of pending) {
         const email = (suggestion.payload as any)?.email;

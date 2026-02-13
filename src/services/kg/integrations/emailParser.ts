@@ -21,6 +21,36 @@ const BARE_EMAIL_REGEX =
   /^([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})$/;
 
 /**
+ * Split a header value on commas, respecting quoted strings.
+ * e.g. `"Doe, John" <john@example.com>, Jane <jane@example.com>`
+ * correctly produces two parts, not three.
+ */
+function splitHeaderAddresses(headerValue: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < headerValue.length; i++) {
+    const ch = headerValue[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      current += ch;
+    } else if (ch === ',' && !inQuotes) {
+      parts.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+
+  if (current) {
+    parts.push(current);
+  }
+
+  return parts;
+}
+
+/**
  * Parse a single email header value into an array of email addresses.
  * Multiple addresses may be comma-separated.
  */
@@ -30,7 +60,7 @@ export function parseEmailHeader(headerValue: string): ParsedEmailAddress[] {
   }
 
   const results: ParsedEmailAddress[] = [];
-  const parts = headerValue.split(',');
+  const parts = splitHeaderAddresses(headerValue);
 
   for (const part of parts) {
     const trimmed = part.trim();

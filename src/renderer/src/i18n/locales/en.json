@@ -724,7 +724,8 @@
       "privacy": "Privacy",
       "integrations": "Integrations",
       "ai": "AI & Automation",
-      "sync": "Synchronization"
+      "sync": "Synchronization",
+      "analytics": "Analytics"
     },
     "tablePagination": "Table Pagination",
     "tablePaginationDescription": "Number of items per page in tables",

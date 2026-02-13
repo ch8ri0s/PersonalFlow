@@ -123,6 +123,26 @@ export async function fetchMessageMetadata(
   }
 }
 
+/** Process settled promise results, collecting successes and re-throwing rate-limit errors. */
+function collectBatchResults(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- PromiseSettledResult not in ESLint env
+  settled: Array<{ status: string; value?: any; reason?: any }>,
+  out: GmailMessageMetadata[],
+): void {
+  for (const result of settled) {
+    if (result.status === 'fulfilled' && result.value) {
+      out.push(result.value);
+    } else if (result.status === 'rejected') {
+      if (isRateLimitError(result.reason)) {
+        throw result.reason;
+      }
+      logger.debug('Failed to fetch message metadata in batch:', {
+        error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
+    }
+  }
+}
+
 /**
  * Fetch metadata for a batch of message IDs with concurrency control
  */
@@ -142,16 +162,8 @@ export async function fetchBatchMetadata(
       fetchMessageMetadata(accessToken, id)
     );
 
-    const batchResults = await Promise.allSettled(promises);
-    for (const result of batchResults) {
-      if (result.status === 'fulfilled' && result.value) {
-        results.push(result.value);
-      } else if (result.status === 'rejected') {
-        logger.debug('Failed to fetch message metadata in batch:', {
-          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
-        });
-      }
-    }
+    const settled = await Promise.allSettled(promises);
+    collectBatchResults(settled, results);
   }
 
   return results;

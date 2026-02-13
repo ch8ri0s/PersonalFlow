@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 
@@ -75,6 +76,7 @@ export const useSettings = (
   const [saveMessage, setSaveMessage] = useState<Message | null>(null);
 
   const toast = useToast();
+  const { t } = useTranslation();
 
   /**
    * Map backend settings to UI settings format
@@ -142,11 +144,11 @@ export const useSettings = (
       }
     } catch (error) {
       logger.error('Failed to load settings:', error as any);
-      showMessage('error', 'Failed to load settings');
+      showMessage('error', t('settings.loadFailed', 'Failed to load settings'));
     } finally {
       setIsLoading(false);
     }
-  }, [mapBackendToUI, showMessage]);
+  }, [mapBackendToUI, showMessage, t]);
 
   /**
    * Save settings to backend
@@ -179,8 +181,8 @@ export const useSettings = (
           setSettings((prev) => ({ ...prev, ...settingsToSave }));
 
           if (showToast) {
-            toast.success('Settings saved', {
-              description: 'Your preferences have been updated successfully',
+            toast.success(t('settings.saved', 'Settings saved'), {
+              description: t('settings.savedDescription', 'Your preferences have been updated successfully'),
             });
           }
         } else {
@@ -197,11 +199,11 @@ export const useSettings = (
         logger.error('Failed to save settings:', error as any);
 
         if (showToast) {
-          toast.error('Failed to save settings', {
+          toast.error(t('settings.saveFailed', 'Failed to save settings'), {
             description:
               error instanceof Error
                 ? error.message
-                : 'An unexpected error occurred',
+                : t('settings.unexpectedError', 'An unexpected error occurred'),
           });
         }
         throw error;
@@ -209,7 +211,7 @@ export const useSettings = (
         setIsSaving(false);
       }
     },
-    [mapUIToBackend, toast]
+    [mapUIToBackend, toast, t]
   );
 
   /**

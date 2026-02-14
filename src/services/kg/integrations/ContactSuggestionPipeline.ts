@@ -164,6 +164,14 @@ export class ContactSuggestionPipeline {
             last_seen_at: contact.last_seen_at,
             occurrence_count: contact.occurrence_count,
             classification: classification.classification,
+            company: contact.company
+              ? {
+                  company_name: contact.company.company_name,
+                  domain: contact.company.domain,
+                  confidence: contact.company.confidence,
+                  matched_company_id: contact.company.matched_company_id,
+                }
+              : undefined,
           },
           confidence: score.composite_score,
           sourceContext,

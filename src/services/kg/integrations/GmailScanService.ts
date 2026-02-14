@@ -29,6 +29,7 @@ export class GmailScanService {
   private companyExtractionService: CompanyExtractionService;
   private scanProgress: ScanProgress | null = null;
   private cancelled = false;
+  private scanLock = false;
   private discoveredContacts = new Map<string, DiscoveredContact>();
   private progressCallback: ScanProgressCallback | null = null;
   private userEmail: string | null = null;
@@ -51,11 +52,12 @@ export class GmailScanService {
   async startScan(options?: ScanOptions): Promise<ServiceResult<void>> {
     logger.info('GmailScanService.startScan called', { options });
     try {
-      if (this.scanProgress?.status === 'scanning') {
+      if (this.scanLock || this.scanProgress?.status === 'scanning') {
         logger.warn('GmailScanService.startScan: scan already in progress');
         return { success: false, error: 'A scan is already in progress' };
       }
 
+      this.scanLock = true;
       this.cancelled = false;
       this.discoveredContacts.clear();
 
@@ -100,6 +102,8 @@ export class GmailScanService {
             error instanceof Error ? error.message : 'Scan failed';
           this.emitProgress();
         }
+      }).finally(() => {
+        this.scanLock = false;
       });
 
       return { success: true };

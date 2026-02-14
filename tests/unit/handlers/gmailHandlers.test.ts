@@ -609,7 +609,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:rejectSuggestion').handler;
 
-      const result = await handler({ suggestionId: 'suggest-123', reason: 'spam' });
+      const result = await handler({ suggestionId: '550e8400-e29b-41d4-a716-446655440000', reason: 'spam' });
 
       expect(result.success).toBe(true);
       expect(result.data.rejected).toBe(true);

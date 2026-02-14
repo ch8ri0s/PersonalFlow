@@ -201,82 +201,106 @@ export class SuggestionApprovalService extends BaseService {
           throw new Error(`Suggestion already processed: ${suggestion.status}`);
         }
 
-        // Map suggestion type to entity type
-        const entityType = this.mapSuggestionTypeToEntityType(
-          suggestion.suggestionType
-        );
-
-        // Extract company info before creating the contact entity
-        const companyInfo = this.extractCompanyInfo(suggestion.payload);
-
-        // Remove company sub-object from contact payload before creating entity
-        const entityPayload = { ...suggestion.payload };
-        delete entityPayload.company;
-
-        // Create the entity from the payload
-        const entityResult = await this.entityService.createEntity(
-          entityType,
-          entityPayload
-        );
-
-        if (!entityResult.success || !entityResult.data) {
-          throw new Error(
-            `Failed to create entity: ${entityResult.error || 'Unknown error'}`
+        // Wrap all mutations in a transaction to prevent partial data on failure
+        await this.db?.beginTransaction();
+        try {
+          const result = await this.executeApproval(
+            suggestion,
+            suggestionId,
+            userId
           );
+          await this.db?.commitTransaction();
+          return result;
+        } catch (error) {
+          await this.db?.rollbackTransaction();
+          throw error;
         }
-
-        // Update suggestion status to approved
-        const approvedSuggestion = await this.suggestionRepo.approve(
-          suggestionId,
-          userId
-        );
-
-        if (!approvedSuggestion) {
-          throw new Error('Failed to update suggestion status');
-        }
-
-        // Record entity creation in audit
-        await this.suggestionRepo.createAuditEntry(
-          suggestionId,
-          'entity_created',
-          userId,
-          entityResult.data.id
-        );
-
-        const result: ApprovalResult = {
-          suggestion: approvedSuggestion,
-          entity: entityResult.data,
-        };
-
-        // Create Email entity + has_email relationship for contact suggestions
-        if (suggestion.suggestionType === 'contact') {
-          await this.createEmailRelationship(
-            result,
-            entityPayload,
-            entityResult.data.id,
-            userId,
-            suggestionId
-          );
-        }
-
-        // Create company and works_at relationship if applicable
-        if (companyInfo && suggestion.suggestionType === 'contact') {
-          await this.createCompanyRelationship(
-            result,
-            companyInfo,
-            entityResult.data.id,
-            userId,
-            suggestionId
-          );
-        }
-
-        return result;
       },
       {
         service: this.serviceName,
         operation: 'approveSuggestion',
       }
     );
+  }
+
+  /**
+   * Execute the approval workflow within a transaction boundary
+   */
+  private async executeApproval(
+    suggestion: AISuggestion,
+    suggestionId: string,
+    userId: string
+  ): Promise<ApprovalResult> {
+    // Map suggestion type to entity type
+    const entityType = this.mapSuggestionTypeToEntityType(
+      suggestion.suggestionType
+    );
+
+    // Extract company info before creating the contact entity
+    const companyInfo = this.extractCompanyInfo(suggestion.payload);
+
+    // Remove company sub-object from contact payload before creating entity
+    const entityPayload = { ...suggestion.payload };
+    delete entityPayload.company;
+
+    // Create the entity from the payload
+    const entityResult = await this.entityService.createEntity(
+      entityType,
+      entityPayload
+    );
+
+    if (!entityResult.success || !entityResult.data) {
+      throw new Error(
+        `Failed to create entity: ${entityResult.error || 'Unknown error'}`
+      );
+    }
+
+    // Update suggestion status to approved
+    const approvedSuggestion = await this.suggestionRepo.approve(
+      suggestionId,
+      userId
+    );
+
+    if (!approvedSuggestion) {
+      throw new Error('Failed to update suggestion status');
+    }
+
+    // Record entity creation in audit
+    await this.suggestionRepo.createAuditEntry(
+      suggestionId,
+      'entity_created',
+      userId,
+      entityResult.data.id
+    );
+
+    const result: ApprovalResult = {
+      suggestion: approvedSuggestion,
+      entity: entityResult.data,
+    };
+
+    // Create Email entity + has_email relationship for contact suggestions
+    if (suggestion.suggestionType === 'contact') {
+      await this.createEmailRelationship(
+        result,
+        entityPayload,
+        entityResult.data.id,
+        userId,
+        suggestionId
+      );
+    }
+
+    // Create company and works_at relationship if applicable
+    if (companyInfo && suggestion.suggestionType === 'contact') {
+      await this.createCompanyRelationship(
+        result,
+        companyInfo,
+        entityResult.data.id,
+        userId,
+        suggestionId
+      );
+    }
+
+    return result;
   }
 
   /**

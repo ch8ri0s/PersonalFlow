@@ -14,6 +14,7 @@ export const useGmailStatus = () => {
     loading: true,
   });
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const connectTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   const checkGmailStatus = useCallback(async () => {
     try {
@@ -56,7 +57,7 @@ export const useGmailStatus = () => {
       const response = await window.kg.invoke('gmail:startOAuth', {});
 
       if (response.success) {
-        setTimeout(() => {
+        connectTimerRef.current = setTimeout(() => {
           checkGmailStatus();
         }, 2000);
       } else {
@@ -96,6 +97,9 @@ export const useGmailStatus = () => {
       cancelled = true;
       if (retryTimeoutRef.current) {
         clearTimeout(retryTimeoutRef.current);
+      }
+      if (connectTimerRef.current) {
+        clearTimeout(connectTimerRef.current);
       }
     };
   }, [checkGmailStatus]);

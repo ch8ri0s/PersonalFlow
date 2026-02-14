@@ -348,7 +348,7 @@ describe('SuggestionCard', () => {
       expect(screen.getByText('Doe')).toBeInTheDocument();
     });
 
-    it('should show "Unknown Contact" for empty payload', () => {
+    it('should show fallback for empty payload', () => {
       const suggestion = createMockSuggestion({
         payload: {},
       });
@@ -362,7 +362,7 @@ describe('SuggestionCard', () => {
         />
       );
 
-      expect(screen.getByText('Unknown Contact')).toBeInTheDocument();
+      expect(screen.getByText('suggestions.unknownContact')).toBeInTheDocument();
     });
   });
 });

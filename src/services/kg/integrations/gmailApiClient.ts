@@ -84,7 +84,7 @@ export async function fetchMessageMetadata(
     }
 
     const response = await fetch(
-      `https://gmail.googleapis.com/gmail/v1/users/${GMAIL_SCAN_CONFIG.user_id}/messages/${messageId}?${params.toString()}`,
+      `https://gmail.googleapis.com/gmail/v1/users/${GMAIL_SCAN_CONFIG.user_id}/messages/${encodeURIComponent(messageId)}?${params.toString()}`,
       {
         headers: { Authorization: `Bearer ${accessToken}` },
       }

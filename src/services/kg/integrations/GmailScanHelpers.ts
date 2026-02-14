@@ -71,28 +71,27 @@ export async function saveScanHistory(
   }
 }
 
-/** Store last successful scan timestamp as a Setting entity. */
+/** Store last successful scan timestamp as a Setting entity.
+ *  Uses query-then-upsert pattern; safe because scans are serialized via scanLock. */
 export async function storeLastScanTimestamp(
   entityService: EntityService
 ): Promise<void> {
+  const timestamp = new Date().toISOString();
+
   try {
     const existing = await entityService.queryEntities({
       type: 'Setting',
       properties: { key: 'gmail_last_scan_at' },
     });
 
-    const timestamp = new Date().toISOString();
-
     if (existing.success && existing.data && existing.data.entities.length > 0) {
-      const updates: Record<string, any> = { value: timestamp };
-      await entityService.updateEntity(existing.data.entities[0].id, updates);
+      await entityService.updateEntity(existing.data.entities[0].id, { value: timestamp });
     } else {
-      const properties: Record<string, any> = {
+      await entityService.createEntity('Setting', {
         key: 'gmail_last_scan_at',
         value: timestamp,
         category: 'gmail_scan',
-      };
-      await entityService.createEntity('Setting', properties);
+      });
     }
   } catch (error) {
     if (error instanceof Error) {

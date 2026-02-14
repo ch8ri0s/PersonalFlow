@@ -52,6 +52,7 @@ export class GmailService {
   private settingsService: SettingsService;
   private initialized: boolean = false;
   private redirectHandler: OAuthRedirectHandler;
+  private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> = new Map();
 
   constructor(entityService: EntityService, settingsService: SettingsService) {
     if (!entityService)
@@ -970,8 +971,15 @@ export class GmailService {
 
       // Check if token is expired
       if (tokens.expires_at && new Date() > new Date(tokens.expires_at)) {
-        // Refresh tokens
-        const refreshResult = await this.refreshTokens(integration_id);
+        // Deduplicate concurrent refresh calls for the same integration
+        let refreshPromise = this.refreshPromise.get(integration_id);
+        if (!refreshPromise) {
+          refreshPromise = this.refreshTokens(integration_id).finally(() => {
+            this.refreshPromise.delete(integration_id);
+          });
+          this.refreshPromise.set(integration_id, refreshPromise);
+        }
+        const refreshResult = await refreshPromise;
         if (!refreshResult.success || !refreshResult.data) {
           throw new Error('Failed to refresh tokens');
         }

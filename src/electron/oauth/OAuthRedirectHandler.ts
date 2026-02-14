@@ -318,23 +318,7 @@ export class OAuthRedirectHandler {
         return;
       }
 
-      // Send success response to browser
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(`
-        <html>
-          <head>
-            <meta charset="UTF-8">
-            <title>Authorization Successful</title>
-          </head>
-          <body style="font-family: system-ui; text-align: center; padding: 50px;">
-            <h1>✓ Authorization Successful</h1>
-            <p>You can close this window and return to PersonalFlow.</p>
-            <script>setTimeout(() => window.close(), 2000);</script>
-          </body>
-        </html>
-      `);
-
-      // Invoke handler
+      // Invoke handler before sending response so we can report actual success/failure
       const callbackData: OAuthCallbackData = {
         code: code || '',
         state,
@@ -347,11 +331,40 @@ export class OAuthRedirectHandler {
           logger.info('OAuth loopback callback handled successfully');
           this.unregisterCallback(state);
 
+          // Send success response to browser after handler completes
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(`
+            <html>
+              <head>
+                <meta charset="UTF-8">
+                <title>Authorization Successful</title>
+              </head>
+              <body style="font-family: system-ui; text-align: center; padding: 50px;">
+                <h1>Authorization Successful</h1>
+                <p>You can close this window and return to PersonalFlow.</p>
+                <script>setTimeout(() => window.close(), 2000);</script>
+              </body>
+            </html>
+          `);
+
           // Stop server after successful callback
           setTimeout(() => this.stopLoopbackServer(), 1000);
         })
         .catch((err) => {
           logger.error('OAuth loopback callback handler error:', err);
+          res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(`
+            <html>
+              <head>
+                <meta charset="UTF-8">
+                <title>Authorization Failed</title>
+              </head>
+              <body style="font-family: system-ui; text-align: center; padding: 50px;">
+                <h1>Authorization Failed</h1>
+                <p>Something went wrong. Please try again in PersonalFlow.</p>
+              </body>
+            </html>
+          `);
         });
     } catch (error) {
       logger.error('Error handling loopback callback:', error as Error);

@@ -135,7 +135,7 @@ export class AISuggestionRepository extends BaseRepository<
     return {
       id: row.id,
       suggestionType: row.suggestion_type,
-      payload: JSON.parse(row.payload),
+      payload: this.safeParseJson(row.payload, row.id) ?? {},
       confidence: row.confidence,
       status: row.status,
       sourceContext: row.source_context ?? undefined,
@@ -192,11 +192,44 @@ export class AISuggestionRepository extends BaseRepository<
   ): Promise<AISuggestionRow[]> {
     const results: AISuggestionRow[] = [];
 
-    for (const input of inputs) {
-      const row = await this.create(input);
-      results.push(row);
-    }
+    const db = (this.db as any).db;
+    const transaction = db.transaction(() => {
+      for (const input of inputs) {
+        // Inline create logic to stay within the synchronous transaction
+        const id = uuidv4();
+        const now = new Date().toISOString();
+        const sql = `
+          INSERT INTO ai_suggestions (
+            id, suggestion_type, payload, confidence, status,
+            source_context, parent_operation_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+        `;
+        this.executeStatement(sql, [
+          id,
+          input.suggestionType,
+          JSON.stringify(input.payload),
+          input.confidence,
+          input.sourceContext || null,
+          input.parentOperationId || null,
+          now,
+          now,
+        ]);
+        // Create audit entry synchronously
+        const auditId = uuidv4();
+        this.executeStatement(
+          `INSERT INTO ai_suggestion_audit (id, suggestion_id, action, user_id, entity_id, original_payload, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [auditId, id, 'created', null, null, null, now]
+        );
+        const row = this.executeQueryOne<AISuggestionRow>(
+          `SELECT * FROM ai_suggestions WHERE id = ?`,
+          [id]
+        );
+        if (row) results.push(row);
+      }
+    });
 
+    transaction();
     return results;
   }
 
@@ -333,13 +366,18 @@ export class AISuggestionRepository extends BaseRepository<
     const whereClause =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const orderBy = options.orderBy || 'confidence';
-    const orderDirection = options.orderDirection || 'DESC';
+    const ALLOWED_ORDER_BY: Record<string, string> = {
+      confidence: 'confidence',
+      created_at: 'created_at',
+      updated_at: 'updated_at',
+    };
+    const orderByColumn = ALLOWED_ORDER_BY[options.orderBy || 'confidence'] || 'confidence';
+    const orderDir = options.orderDirection === 'ASC' ? 'ASC' : 'DESC';
 
     const sql = `
       SELECT * FROM ai_suggestions
       ${whereClause}
-      ORDER BY ${orderBy} ${orderDirection}
+      ORDER BY ${orderByColumn} ${orderDir}
       LIMIT ? OFFSET ?
     `;
 

@@ -999,7 +999,7 @@ export const gmailGetContactSuggestionsSchema = z.object({
 });
 
 export const gmailRejectSuggestionSchema = z.object({
-  suggestionId: z.string().min(1),
+  suggestionId: z.string().uuid(),
   reason: z.string().optional(),
 });
 

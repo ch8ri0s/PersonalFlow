@@ -44,6 +44,13 @@ export function startOAuthCallbackServer(
     }
 
     server = createServer((req: IncomingMessage, res: ServerResponse) => {
+      // Only accept GET requests (RFC 8252: auth code delivered via GET redirect)
+      if (req.method !== 'GET') {
+        res.writeHead(405, { 'Content-Type': 'text/html', 'Allow': 'GET' });
+        res.end('<html><body><h1>405 Method Not Allowed</h1></body></html>');
+        return;
+      }
+
       const url = new URL(req.url || '', `http://localhost:${assignedPort}`);
 
       // Handle both /oauth/callback and /auth/google/callback paths
@@ -136,8 +143,23 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
       error: error || undefined,
     });
 
+    // Validate required parameters before forwarding
+    if (!state) {
+      logger.error('OAuth callback rejected: missing state parameter');
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
+      res.end('<html><body><h1>400 Bad Request</h1><p>Missing state parameter.</p></body></html>');
+      return;
+    }
+
+    if (!code && !error) {
+      logger.error('OAuth callback rejected: missing both code and error parameters');
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=UTF-8' });
+      res.end('<html><body><h1>400 Bad Request</h1><p>Missing authorization code.</p></body></html>');
+      return;
+    }
+
     // Send success response to browser
-    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
     res.end(`
       <!DOCTYPE html>
       <html>
@@ -190,17 +212,21 @@ function handleOAuthCallback(url: URL, res: ServerResponse): void {
       </html>
     `);
 
-    // Forward to Electron window
+    // Forward only code, state, and error params to Electron window (no extra params)
     if (mainWindow && !mainWindow.isDestroyed()) {
-      // Build the URL for the renderer
       const currentUrl = mainWindow.webContents.getURL();
       const baseUrl = currentUrl.split('#')[0];
-      const queryString = url.searchParams.toString();
-      const rendererUrl = `${baseUrl}#/oauth/callback?${queryString}`;
+      const safeParams = new URLSearchParams();
+      if (code) safeParams.set('code', code);
+      safeParams.set('state', state);
+      if (error) safeParams.set('error', error);
+      const errorDesc = url.searchParams.get('error_description');
+      if (errorDesc) safeParams.set('error_description', errorDesc);
+      const rendererUrl = `${baseUrl}#/oauth/callback?${safeParams.toString()}`;
 
-      logger.info('Redirecting Electron window to:', { rendererUrl });
-      mainWindow.loadURL(rendererUrl).catch((error) => {
-        logger.error('Failed to load OAuth callback URL:', error);
+      logger.info('Redirecting Electron window to OAuth callback');
+      mainWindow.loadURL(rendererUrl).catch((loadError) => {
+        logger.error('Failed to load OAuth callback URL:', loadError);
       });
       mainWindow.focus();
     } else {

@@ -533,7 +533,7 @@ export function registerGmailHandlers(
     channel: 'gmail:rejectSuggestion',
     schema: schemas.gmail.rejectSuggestion,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    handler: async (params, _event, context) => {
       logger.debug('Gmail suggestion rejected', {
         suggestionId: params.suggestionId,
         reason: params.reason,
@@ -545,7 +545,7 @@ export function registerGmailHandlers(
 
       const result = await services.suggestionRepository.dismiss(
         params.suggestionId,
-        'user'
+        context?.userId || 'system'
       );
 
       return {

@@ -233,6 +233,16 @@ const GmailSyncPanel: React.FC = () => {
   const [eventsError, setEventsError] = React.useState<string | null>(null);
   const [isConnecting, setIsConnecting] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const connectTimerRef = React.useRef<ReturnType<typeof setTimeout>>();
+
+  // Clean up connect timer on unmount
+  React.useEffect(() => {
+    return () => {
+      if (connectTimerRef.current) {
+        clearTimeout(connectTimerRef.current);
+      }
+    };
+  }, []);
 
   const checkConnectionStatus = React.useCallback(async () => {
     try {
@@ -322,7 +332,7 @@ const GmailSyncPanel: React.FC = () => {
       setIsConnecting(true);
       const response = await window.kg.invoke('gmail:startOAuth', {});
       if (response.success) {
-        setTimeout(() => checkConnectionStatus(), 3000);
+        connectTimerRef.current = setTimeout(() => checkConnectionStatus(), 3000);
       } else {
         setConnectionStatus((prev) => ({
           ...prev,
@@ -522,6 +532,16 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   };
 
   const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout>>();
+
+  // Clean up debounce timer on unmount
+  React.useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleResize = (newWidth: number) => {
     setPanelWidth(newWidth);
     onWidthChange?.(newWidth);

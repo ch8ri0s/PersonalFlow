@@ -294,7 +294,7 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
     it('should ACCEPT valid suggestionId', async () => {
       const config = registeredHandlers.get('gmail:rejectSuggestion')!;
       const result = await invokeWithValidation(config, {
-        suggestionId: 'suggestion-123',
+        suggestionId: '550e8400-e29b-41d4-a716-446655440000',
       });
 
       expect(result.success).toBe(true);
@@ -303,7 +303,7 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
     it('should ACCEPT suggestionId with optional reason', async () => {
       const config = registeredHandlers.get('gmail:rejectSuggestion')!;
       const result = await invokeWithValidation(config, {
-        suggestionId: 'suggestion-123',
+        suggestionId: '550e8400-e29b-41d4-a716-446655440000',
         reason: 'not relevant',
       });
 
@@ -467,7 +467,7 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
     it('gmailRejectSuggestionSchema requires suggestionId', () => {
       expect(schemas.gmail.rejectSuggestion.safeParse({}).success).toBe(false);
       expect(
-        schemas.gmail.rejectSuggestion.safeParse({ suggestionId: 'abc' }).success
+        schemas.gmail.rejectSuggestion.safeParse({ suggestionId: '550e8400-e29b-41d4-a716-446655440000' }).success
       ).toBe(true);
     });
   });

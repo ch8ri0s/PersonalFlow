@@ -88,22 +88,20 @@ export class GmailScanSkipCache {
     }
   }
 
-  /** Fallback: load all Email entities via entityService. */
-  private async loadKgEmailsViaEntityService(entityService: EntityService): Promise<void> {
-    try {
-      const result = await entityService.queryEntities({ type: 'Email' });
-      if (!result.success || !result.data) return;
-      for (const entity of result.data.entities) {
-        const addr = entity.properties?.address;
-        if (addr && typeof addr === 'string') {
-          this.cache.set(addr.toLowerCase(), 'kg_contact');
-        }
-      }
-    } catch (error) {
-      logger.debug('Could not load KG emails for duplicate check:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+  /**
+   * Fallback: skip KG email loading when direct SQL is unavailable.
+   *
+   * We intentionally do NOT load all Email entities here because we cannot
+   * determine which ones are linked to a Contact via has_email relation
+   * without the SQL JOIN. Loading all emails would incorrectly suppress
+   * suggestions for orphaned Email entities (those not yet linked to any
+   * Contact), violating the documented contract (see lines 47-49).
+   */
+  private async loadKgEmailsViaEntityService(_entityService: EntityService): Promise<void> {
+    logger.warn(
+      'GmailScanSkipCache: direct SQL unavailable, skipping KG email dedup. ' +
+      'Some existing contacts may appear as new suggestions.'
+    );
   }
 
   /** Load pending gmail suggestions */

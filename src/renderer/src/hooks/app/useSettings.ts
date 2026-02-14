@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
@@ -77,6 +77,16 @@ export const useSettings = (
 
   const toast = useToast();
   const { t } = useTranslation();
+  const messageTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  // Clean up message timer on unmount
+  useEffect(() => {
+    return () => {
+      if (messageTimerRef.current) {
+        clearTimeout(messageTimerRef.current);
+      }
+    };
+  }, []);
 
   /**
    * Map backend settings to UI settings format
@@ -118,7 +128,10 @@ export const useSettings = (
   const showMessage = useCallback((type: Message['type'], text: string) => {
     setSaveMessage({ type, text });
     if (type === 'success') {
-      setTimeout(() => setSaveMessage(null), 3000);
+      if (messageTimerRef.current) {
+        clearTimeout(messageTimerRef.current);
+      }
+      messageTimerRef.current = setTimeout(() => setSaveMessage(null), 3000);
     }
   }, []);
 

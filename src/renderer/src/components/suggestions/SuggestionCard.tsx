@@ -126,13 +126,13 @@ export interface SuggestionCardProps {
   className?: string;
 }
 
-const getContactDisplayName = (payload: Record<string, unknown>): string => {
+const getContactDisplayName = (payload: Record<string, unknown>, t: (key: string) => string): string => {
   const firstName = payload.first_name || payload.firstName || '';
   const lastName = payload.last_name || payload.lastName || '';
   const fromParsed = `${firstName} ${lastName}`.trim();
   if (fromParsed) return fromParsed;
   // Fallback to raw name or email
-  return (payload.name as string) || (payload.email as string) || 'Unknown Contact';
+  return (payload.name as string) || (payload.email as string) || t('suggestions.unknownContact');
 };
 
 /** Get classification badge label for contact suggestions (Story 5.7) */
@@ -145,27 +145,27 @@ const getClassificationLabel = (
   return null;
 };
 
-const getCompanyDisplayName = (payload: Record<string, unknown>): string =>
+const getCompanyDisplayName = (payload: Record<string, unknown>, t: (key: string) => string): string =>
   (payload.company_name as string) ||
   (payload.companyName as string) ||
   (payload.name as string) ||
-  'Unknown Company';
+  t('suggestions.unknownCompany');
 
 /**
  * Get display name from suggestion payload
  */
-const getDisplayName = (suggestion: Suggestion): string => {
+const getDisplayName = (suggestion: Suggestion, t: (key: string) => string): string => {
   const { payload, suggestionType } = suggestion;
 
   const handlers: Record<string, () => string> = {
-    contact: () => getContactDisplayName(payload),
-    company: () => getCompanyDisplayName(payload),
-    email: () => (payload.address as string) || 'Unknown Email',
-    phone: () => (payload.number as string) || 'Unknown Phone',
-    relationship: () => 'New Relationship',
+    contact: () => getContactDisplayName(payload, t),
+    company: () => getCompanyDisplayName(payload, t),
+    email: () => (payload.address as string) || t('suggestions.unknownEmail'),
+    phone: () => (payload.number as string) || t('suggestions.unknownPhone'),
+    relationship: () => t('suggestions.newRelationship'),
   };
 
-  return handlers[suggestionType]?.() ?? 'Unknown';
+  return handlers[suggestionType]?.() ?? t('suggestions.unknown');
 };
 
 /**
@@ -212,7 +212,7 @@ export const SuggestionCard = ({
   className,
 }: SuggestionCardProps) => {
   const { t } = useTranslation();
-  const displayName = getDisplayName(suggestion);
+  const displayName = getDisplayName(suggestion, t);
   const secondaryInfo = getSecondaryInfo(suggestion);
   const icon = typeIcons[suggestion.suggestionType];
   const typeLabel = t(typeLabelKeys[suggestion.suggestionType]);

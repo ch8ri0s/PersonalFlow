@@ -72,7 +72,7 @@ export const GmailScanProgress = ({
         </span>
       </div>
 
-      <Progress value={percentComplete} />
+      <Progress value={percentComplete} aria-label={t('gmail.scan.progress', { defaultValue: 'Scan progress' })} />
 
       <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
         <div className="flex gap-4">

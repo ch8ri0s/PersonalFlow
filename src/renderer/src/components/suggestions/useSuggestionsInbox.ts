@@ -162,12 +162,14 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
   // C2 fix: Track interval/timeout for cleanup on unmount
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const safetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // C2 fix: Clean up interval/timeout on unmount
   useEffect(() => {
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (safetyTimeoutRef.current) clearTimeout(safetyTimeoutRef.current);
+      if (refreshDelayRef.current) clearTimeout(refreshDelayRef.current);
     };
   }, []);
 
@@ -180,6 +182,8 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
         if (!result.success) { scanInProgressRef.current = false; return; }
 
         // C3 fix: Wrap polling callback in try/catch
+        // Clear any previous interval before starting a new one
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = setInterval(async () => {
           try {
             const pr = await window.kg.invoke('gmail:scan:progress', {});
@@ -188,7 +192,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
               if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
               pollIntervalRef.current = null;
               scanInProgressRef.current = false;
-              setTimeout(refreshSuggestions, 1000);
+              refreshDelayRef.current = setTimeout(refreshSuggestions, 1000);
             }
           } catch {
             // IPC failure in polling — stop polling gracefully

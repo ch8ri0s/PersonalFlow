@@ -64,6 +64,9 @@ function createMockDatabaseService(db: Database.Database): any {
   return {
     db,
     withTransaction: <T>(callback: () => T): T => callback(),
+    beginTransaction: vi.fn(),
+    commitTransaction: vi.fn(),
+    rollbackTransaction: vi.fn(),
   };
 }
 

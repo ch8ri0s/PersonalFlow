@@ -215,7 +215,13 @@
     "status": "Status",
     "type": "Type",
     "sortBy": "Sort by",
-    "filterToolbar": "Filter suggestions"
+    "filterToolbar": "Filter suggestions",
+    "unknownContact": "Unknown Contact",
+    "unknownCompany": "Unknown Company",
+    "unknownEmail": "Unknown Email",
+    "unknownPhone": "Unknown Phone",
+    "newRelationship": "New Relationship",
+    "unknown": "Unknown"
   },
   "contacts": {
     "title": "Contacts",

@@ -125,6 +125,9 @@ function createMockDatabaseService(db: Database.Database): any {
     initialize: vi.fn().mockResolvedValue(undefined),
     dbGet: vi.fn().mockResolvedValue({ '1': 1 }),
     withTransaction: <T>(callback: () => T): T => callback(),
+    beginTransaction: vi.fn(),
+    commitTransaction: vi.fn(),
+    rollbackTransaction: vi.fn(),
   };
 }
 

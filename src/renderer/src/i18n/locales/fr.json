@@ -215,7 +215,13 @@
     "status": "Statut",
     "type": "Type",
     "sortBy": "Trier par",
-    "filterToolbar": "Filtrer les suggestions"
+    "filterToolbar": "Filtrer les suggestions",
+    "unknownContact": "Contact inconnu",
+    "unknownCompany": "Entreprise inconnue",
+    "unknownEmail": "E-mail inconnu",
+    "unknownPhone": "Téléphone inconnu",
+    "newRelationship": "Nouvelle relation",
+    "unknown": "Inconnu"
   },
   "contacts": {
     "title": "Contacts",

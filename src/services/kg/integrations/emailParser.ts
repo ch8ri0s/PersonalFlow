@@ -101,28 +101,33 @@ export function isValidEmail(email: string): boolean {
 }
 
 /**
- * Filter out obviously automated/machine-generated email addresses.
+ * Strict subset of automated prefixes for early-stage pre-filtering.
+ * Only includes patterns that are unambiguously machine-generated senders.
  *
- * Only blocks patterns that are clearly not a human sender.
- * Role-based addresses (info@, team@, support@, etc.) are intentionally
- * NOT filtered here — they pass through to ContactClassifier which
- * properly categorises and counts them as noise_filtered.
+ * Role-based addresses (notifications, newsletter, info, support, team, etc.)
+ * are intentionally NOT included — they pass through to ContactClassifier
+ * which properly categorises and counts them as noise_filtered.
+ *
+ * See also: AUTO_PREFIXES in ContactClassifier.ts for the full classification list.
+ */
+const MACHINE_SENDER_PREFIXES = [
+  'noreply',
+  'no-reply',
+  'no.reply',
+  'donotreply',
+  'do-not-reply',
+  'mailer-daemon',
+  'postmaster',
+  'bounce',
+  'daemon',
+  'root',
+];
+
+/**
+ * Filter out obviously automated/machine-generated email addresses.
  */
 export function isHumanEmail(email: string): boolean {
   const normalized = normalizeEmail(email);
-
-  const automatedPatterns = [
-    'noreply@',
-    'no-reply@',
-    'no.reply@',
-    'donotreply@',
-    'do-not-reply@',
-    'mailer-daemon@',
-    'postmaster@',
-    'bounce@',
-    'daemon@',
-    'root@',
-  ];
-
-  return !automatedPatterns.some((pattern) => normalized.startsWith(pattern));
+  const prefix = normalized.split('@')[0] || '';
+  return !MACHINE_SENDER_PREFIXES.includes(prefix);
 }

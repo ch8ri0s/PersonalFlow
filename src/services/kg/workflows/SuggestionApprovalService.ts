@@ -619,17 +619,22 @@ export class SuggestionApprovalService extends BaseService {
   }
 
   /**
-   * Get all blocked emails
+   * Get blocked emails with optional pagination
    */
-  async getBlockedEmails(): Promise<string[]> {
+  async getBlockedEmails(options?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<string[]> {
     if (!this.db) return [];
 
     try {
+      const limit = options?.limit ?? 1000;
+      const offset = options?.offset ?? 0;
       const rows = this.db.db
         .prepare(
-          'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC'
+          'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC LIMIT ? OFFSET ?'
         )
-        .all() as Array<{ email: string }>;
+        .all(limit, offset) as Array<{ email: string }>;
       return rows.map((r) => r.email);
     } catch {
       return [];

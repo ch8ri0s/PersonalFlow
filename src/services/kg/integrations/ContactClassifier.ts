@@ -29,6 +29,10 @@ export interface ClassificationResult {
 /**
  * Automated service email prefixes.
  * These contacts are system-generated and should never become suggestions.
+ *
+ * Note: emailParser.ts has a strict subset (MACHINE_SENDER_PREFIXES) for
+ * early pre-filtering. If adding new automated prefixes, consider whether
+ * they should also be added there.
  */
 const AUTO_PREFIXES = [
   'noreply',

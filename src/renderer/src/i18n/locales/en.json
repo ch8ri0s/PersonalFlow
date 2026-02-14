@@ -1752,5 +1752,42 @@
     "modeInsights": "Insights",
     "insightsComingSoon": "Insights view coming soon",
     "closePanel": "Close panel"
+  },
+  "datasource": {
+    "gmail": {
+      "displayName": "Gmail",
+      "scanButton": "Scan Gmail",
+      "scanningLabel": "Scanning Gmail...",
+      "refreshButton": "Refresh",
+      "disconnectButton": "Disconnect Gmail",
+      "disconnectTitle": "Disconnect Gmail",
+      "disconnectDescription": "This will cancel any active scan and clear all pending Gmail suggestions.",
+      "disconnectConfirm": "Disconnect",
+      "disconnectCancel": "Cancel",
+      "disconnectWarning": "You have {{count}} pending suggestion(s) that will be cleared.",
+      "disconnectScanWarning": "A scan is currently in progress and will be cancelled.",
+      "connectionStatus": "Gmail Connection",
+      "connected": "Connected",
+      "disconnected": "Not Connected",
+      "scanProgress": "Scanning: {{scanned}}/{{total}} emails",
+      "discoveredContacts": "{{count}} contacts discovered",
+      "duplicatesSkipped": "{{count}} duplicates skipped",
+      "rateLimited": "Rate limited, retrying in {{seconds}}s",
+      "scanCompleted": "Scan completed",
+      "scanCancelled": "Scan cancelled",
+      "scanError": "Scan error: {{message}}",
+      "suggestionsCreated": "{{count}} suggestions created"
+    },
+    "common": {
+      "scanButton": "Scan",
+      "cancelButton": "Cancel Scan",
+      "refreshButton": "Refresh",
+      "disconnectButton": "Disconnect",
+      "idle": "Ready to scan",
+      "scanning": "Scanning...",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "error": "Error"
+    }
   }
 }

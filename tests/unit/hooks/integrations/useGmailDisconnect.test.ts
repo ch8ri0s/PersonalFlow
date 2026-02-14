@@ -1,13 +1,12 @@
 /**
  * Tests for useGmailDisconnect hook
- * Story 5.5: Revoke Gmail Access
+ * Story 5.5: Revoke Gmail Access (updated for Story 5.10 generic channels)
  *
  * Tests:
  * - Initial state
  * - Opening dialog fetches suggestions count and scan status
  * - Closing dialog resets state
- * - handleDisconnect cancels scan if scanning (AC #2)
- * - handleDisconnect calls gmail:disconnect IPC (AC #2)
+ * - handleDisconnect calls datasource:gmail:disconnect IPC (AC #2)
  * - handleDisconnect calls onDisconnected callback on success
  * - handleDisconnect throws on failure
  * - Prevents closing dialog while disconnecting
@@ -43,13 +42,13 @@ describe('useGmailDisconnect', () => {
 
   it('opens dialog and fetches context data', async () => {
     mockInvoke.mockImplementation((channel: string) => {
-      if (channel === 'gmail:getContactSuggestions') {
+      if (channel === 'suggestion:list') {
         return Promise.resolve({
           success: true,
           data: [{ id: '1' }, { id: '2' }, { id: '3' }],
         });
       }
-      if (channel === 'gmail:scan:status') {
+      if (channel === 'datasource:gmail:scan:status') {
         return Promise.resolve({
           success: true,
           data: { status: 'idle' },
@@ -71,10 +70,10 @@ describe('useGmailDisconnect', () => {
 
   it('detects active scan when opening dialog', async () => {
     mockInvoke.mockImplementation((channel: string) => {
-      if (channel === 'gmail:getContactSuggestions') {
+      if (channel === 'suggestion:list') {
         return Promise.resolve({ success: true, data: [] });
       }
-      if (channel === 'gmail:scan:status') {
+      if (channel === 'datasource:gmail:scan:status') {
         return Promise.resolve({
           success: true,
           data: { status: 'scanning' },
@@ -102,10 +101,10 @@ describe('useGmailDisconnect', () => {
     expect(result.current.dialogOpen).toBe(false);
   });
 
-  it('calls gmail:disconnect IPC and onDisconnected on success', async () => {
+  it('calls datasource:gmail:disconnect IPC and onDisconnected on success', async () => {
     const onDisconnected = vi.fn();
     mockInvoke.mockImplementation((channel: string) => {
-      if (channel === 'gmail:disconnect') {
+      if (channel === 'datasource:gmail:disconnect') {
         return Promise.resolve({
           success: true,
           data: {
@@ -116,10 +115,10 @@ describe('useGmailDisconnect', () => {
           },
         });
       }
-      if (channel === 'gmail:getContactSuggestions') {
+      if (channel === 'suggestion:list') {
         return Promise.resolve({ success: true, data: [] });
       }
-      if (channel === 'gmail:scan:status') {
+      if (channel === 'datasource:gmail:scan:status') {
         return Promise.resolve({ success: true, data: { status: 'idle' } });
       }
       return Promise.resolve({ success: true });
@@ -139,7 +138,7 @@ describe('useGmailDisconnect', () => {
       await result.current.handleDisconnect();
     });
 
-    expect(mockInvoke).toHaveBeenCalledWith('gmail:disconnect');
+    expect(mockInvoke).toHaveBeenCalledWith('datasource:gmail:disconnect', {});
     expect(onDisconnected).toHaveBeenCalledOnce();
     expect(result.current.dialogOpen).toBe(false);
     expect(result.current.disconnecting).toBe(false);
@@ -147,16 +146,16 @@ describe('useGmailDisconnect', () => {
 
   it('disconnects even when scan is active (handler cancels internally)', async () => {
     mockInvoke.mockImplementation((channel: string) => {
-      if (channel === 'gmail:disconnect') {
+      if (channel === 'datasource:gmail:disconnect') {
         return Promise.resolve({
           success: true,
           data: { disconnected: true, scan_cancelled: true },
         });
       }
-      if (channel === 'gmail:getContactSuggestions') {
+      if (channel === 'suggestion:list') {
         return Promise.resolve({ success: true, data: [] });
       }
-      if (channel === 'gmail:scan:status') {
+      if (channel === 'datasource:gmail:scan:status') {
         return Promise.resolve({
           success: true,
           data: { status: 'scanning' },
@@ -179,23 +178,23 @@ describe('useGmailDisconnect', () => {
       await result.current.handleDisconnect();
     });
 
-    expect(mockInvoke).toHaveBeenCalledWith('gmail:disconnect');
+    expect(mockInvoke).toHaveBeenCalledWith('datasource:gmail:disconnect', {});
     // Scan cancellation is handled by the handler, not the hook
-    expect(mockInvoke).not.toHaveBeenCalledWith('gmail:scan:cancel');
+    expect(mockInvoke).not.toHaveBeenCalledWith('datasource:gmail:scan:cancel', {});
   });
 
   it('logs error and recovers when disconnect fails', async () => {
     mockInvoke.mockImplementation((channel: string) => {
-      if (channel === 'gmail:disconnect') {
+      if (channel === 'datasource:gmail:disconnect') {
         return Promise.resolve({
           success: false,
           error: 'Disconnect failed',
         });
       }
-      if (channel === 'gmail:getContactSuggestions') {
+      if (channel === 'suggestion:list') {
         return Promise.resolve({ success: true, data: [] });
       }
-      if (channel === 'gmail:scan:status') {
+      if (channel === 'datasource:gmail:scan:status') {
         return Promise.resolve({ success: true, data: { status: 'idle' } });
       }
       return Promise.resolve({ success: true });

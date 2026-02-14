@@ -195,7 +195,7 @@ describe('CompanyExtractionService', () => {
       const mockSearchService = {
         findCompanyByDomain: vi.fn().mockResolvedValue({
           success: true,
-          data: [{ id: 'company-1', type: 'Company', properties: { name: 'Acme' } }],
+          data: { id: 'company-1', type: 'Company', properties: { name: 'Acme' } },
         }),
         fullTextSearch: vi.fn(),
       };
@@ -212,7 +212,7 @@ describe('CompanyExtractionService', () => {
       const mockSearchService = {
         findCompanyByDomain: vi.fn().mockResolvedValue({
           success: true,
-          data: [],
+          data: null,
         }),
         fullTextSearch: vi.fn().mockResolvedValue({
           success: true,
@@ -231,7 +231,7 @@ describe('CompanyExtractionService', () => {
       const mockSearchService = {
         findCompanyByDomain: vi.fn().mockResolvedValue({
           success: true,
-          data: [],
+          data: null,
         }),
         fullTextSearch: vi.fn().mockResolvedValue({
           success: true,
@@ -262,7 +262,7 @@ describe('CompanyExtractionService', () => {
       const mockSearchService = {
         findCompanyByDomain: vi.fn().mockResolvedValue({
           success: true,
-          data: [],
+          data: null,
         }),
         fullTextSearch: vi.fn().mockResolvedValue({
           success: true,

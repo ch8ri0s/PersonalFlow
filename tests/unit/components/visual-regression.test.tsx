@@ -31,12 +31,15 @@ setupI18n();
 
 // Mock window.kg API
 const mockInvoke = vi.fn();
-const mockOnProgress = vi.fn(() => vi.fn()); // returns unsubscribe fn
+const mockOn = vi.fn(() => vi.fn()); // returns unsubscribe fn
 (global as any).window = {
+  ...((global as any).window || {}),
   kg: {
     invoke: mockInvoke,
+    on: mockOn,
     gmailScan: {
-      onProgress: mockOnProgress,
+      onProgress: vi.fn(() => vi.fn()),
+      createSuggestions: vi.fn().mockResolvedValue({ success: true, data: { total_discovered: 0, suggestions_created: 0 } }),
     },
   },
 };

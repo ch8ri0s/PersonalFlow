@@ -52,12 +52,13 @@ export class GmailScanService {
   async startScan(options?: ScanOptions): Promise<ServiceResult<void>> {
     logger.info('GmailScanService.startScan called', { options });
     try {
-      if (this.scanLock || this.scanProgress?.status === 'scanning') {
+      // Atomic check-and-set: scanLock is the single source of truth
+      if (this.scanLock) {
         logger.warn('GmailScanService.startScan: scan already in progress');
         return { success: false, error: 'A scan is already in progress' };
       }
-
       this.scanLock = true;
+
       this.cancelled = false;
       this.discoveredContacts.clear();
 

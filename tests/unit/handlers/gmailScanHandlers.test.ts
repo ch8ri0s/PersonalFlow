@@ -1,7 +1,7 @@
 /**
  * Tests for Gmail Scan Handlers (Story 5.2)
  *
- * Tests the scan-related IPC handlers:
+ * Tests the actual scan-related IPC handlers from gmailScanSuggestions.ts:
  * - gmail:scan:start
  * - gmail:scan:progress
  * - gmail:scan:cancel
@@ -10,14 +10,60 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { registerGmailScanHandlers, createSuggestionsFromScan } from '../../../src/electron/handlers/migrated/gmailScanSuggestions';
+import type { Services } from '../../../src/types/serviceManager';
 
-describe('Gmail Scan Handler Logic', () => {
+// Mock dependencies
+vi.mock('../../../src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+vi.mock('../../../src/electron/windowManager', () => ({
+  getMainWindow: vi.fn(() => ({
+    isDestroyed: vi.fn().mockReturnValue(false),
+    webContents: { send: vi.fn() },
+  })),
+}));
+
+const { mockProcessDiscoveredContacts } = vi.hoisted(() => ({
+  mockProcessDiscoveredContacts: vi.fn().mockResolvedValue({
+    success: true,
+    data: {
+      total_discovered: 2,
+      suggestions_created: 2,
+      duplicates_skipped: 0,
+      noise_filtered: 0,
+    },
+  }),
+}));
+vi.mock('../../../src/services/kg/integrations/ContactSuggestionPipeline', () => {
+  const MockClass = vi.fn().mockImplementation(function (this: any) {
+    this.processDiscoveredContacts = mockProcessDiscoveredContacts;
+  });
+  return { ContactSuggestionPipeline: MockClass };
+});
+
+describe('Gmail Scan Handlers - Factory Pattern', () => {
+  let registeredHandlers: Map<string, any>;
+  let mockServices: Services;
   let mockScanService: any;
   let mockSuggestionRepo: any;
-  let mockMainWindow: any;
 
   beforeEach(() => {
     vi.clearAllMocks();
+
+    registeredHandlers = new Map();
+
+    const factory = {
+      register: vi.fn((config: any) => {
+        registeredHandlers.set(config.channel, config);
+      }),
+    } as any;
 
     mockScanService = {
       startScan: vi.fn().mockResolvedValue({
@@ -31,9 +77,11 @@ describe('Gmail Scan Handler Logic', () => {
           total_emails: 500,
           scanned_emails: 250,
           discovered_contacts: 12,
+          duplicates_skipped: 0,
+          started_at: '2024-01-01T00:00:00Z',
         },
       }),
-      cancelScan: vi.fn().mockReturnValue({
+      cancelScan: vi.fn().mockResolvedValue({
         success: true,
         data: { status: 'cancelled' },
       }),
@@ -57,6 +105,8 @@ describe('Gmail Scan Handler Logic', () => {
         ],
       }),
       onProgress: vi.fn(),
+      setDuplicateDetectionDeps: vi.fn(),
+      getLastScanTimestamp: vi.fn().mockResolvedValue(null),
     };
 
     mockSuggestionRepo = {
@@ -64,47 +114,38 @@ describe('Gmail Scan Handler Logic', () => {
       findWithOptions: vi.fn().mockResolvedValue([]),
     };
 
-    mockMainWindow = {
-      isDestroyed: vi.fn().mockReturnValue(false),
-      webContents: {
-        send: vi.fn(),
-      },
-    };
+    mockServices = {
+      gmailScanService: mockScanService,
+      suggestionRepository: mockSuggestionRepo,
+    } as any;
+
+    registerGmailScanHandlers(factory, mockServices);
+  });
+
+  function getHandler(channel: string) {
+    const config = registeredHandlers.get(channel);
+    if (!config) throw new Error(`Handler not registered: ${channel}`);
+    return config.handler;
+  }
+
+  describe('handler registration', () => {
+    it('registers all expected channels', () => {
+      expect(registeredHandlers.has('gmail:scan:start')).toBe(true);
+      expect(registeredHandlers.has('gmail:scan:progress')).toBe(true);
+      expect(registeredHandlers.has('gmail:scan:cancel')).toBe(true);
+      expect(registeredHandlers.has('gmail:scan:status')).toBe(true);
+      expect(registeredHandlers.has('gmail:scan:createSuggestions')).toBe(true);
+      expect(registeredHandlers.has('gmail:refresh')).toBe(true);
+      expect(registeredHandlers.has('gmail:scan:last-timestamp')).toBe(true);
+    });
   });
 
   // --- gmail:scan:start ---
 
   describe('gmail:scan:start', () => {
-    async function simulateScanStart(
-      services: { gmailScanService?: any },
-      params: { incremental?: boolean; max_emails?: number } = {},
-      mainWindow: any = mockMainWindow,
-    ) {
-      const { gmailScanService } = services;
-
-      if (!gmailScanService) {
-        return { success: false, error: 'Gmail scan service not available' };
-      }
-
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        gmailScanService.onProgress((progress: any) => {
-          if (!mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('gmail:scan:progress', progress);
-          }
-        });
-      }
-
-      return await gmailScanService.startScan({
-        incremental: params.incremental,
-        max_emails: params.max_emails,
-      });
-    }
-
     it('starts scan successfully', async () => {
-      const result = await simulateScanStart(
-        { gmailScanService: mockScanService },
-        { incremental: false },
-      );
+      const handler = getHandler('gmail:scan:start');
+      const result = await handler({ incremental: false });
 
       expect(result.success).toBe(true);
       expect(mockScanService.startScan).toHaveBeenCalledWith({
@@ -113,44 +154,32 @@ describe('Gmail Scan Handler Logic', () => {
       });
     });
 
-    it('sets up progress callback to main window', async () => {
-      await simulateScanStart({ gmailScanService: mockScanService });
+    it('sets up progress callback', async () => {
+      const handler = getHandler('gmail:scan:start');
+      await handler({ incremental: false });
 
       expect(mockScanService.onProgress).toHaveBeenCalledWith(expect.any(Function));
-
-      // Invoke the callback to verify it sends to main window
-      const progressCb = mockScanService.onProgress.mock.calls[0][0];
-      const fakeProgress = { status: 'scanning', scanned_emails: 100 };
-      progressCb(fakeProgress);
-
-      expect(mockMainWindow.webContents.send).toHaveBeenCalledWith(
-        'gmail:scan:progress',
-        fakeProgress,
-      );
-    });
-
-    it('does not send progress if window is destroyed', async () => {
-      await simulateScanStart({ gmailScanService: mockScanService });
-
-      const progressCb = mockScanService.onProgress.mock.calls[0][0];
-      mockMainWindow.isDestroyed.mockReturnValue(true);
-      progressCb({ status: 'scanning' });
-
-      expect(mockMainWindow.webContents.send).not.toHaveBeenCalled();
     });
 
     it('returns error when scan service unavailable', async () => {
-      const result = await simulateScanStart({ gmailScanService: null });
+      (mockServices as any).gmailScanService = null;
+      const factory = {
+        register: vi.fn((config: any) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+      registerGmailScanHandlers(factory, mockServices);
+
+      const handler = getHandler('gmail:scan:start');
+      const result = await handler({});
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Gmail scan service not available');
     });
 
     it('passes incremental and max_emails params', async () => {
-      await simulateScanStart(
-        { gmailScanService: mockScanService },
-        { incremental: true, max_emails: 1000 },
-      );
+      const handler = getHandler('gmail:scan:start');
+      await handler({ incremental: true, max_emails: 1000 });
 
       expect(mockScanService.startScan).toHaveBeenCalledWith({
         incremental: true,
@@ -162,20 +191,9 @@ describe('Gmail Scan Handler Logic', () => {
   // --- gmail:scan:progress ---
 
   describe('gmail:scan:progress', () => {
-    async function simulateGetProgress(services: { gmailScanService?: any }) {
-      const { gmailScanService } = services;
-
-      if (!gmailScanService) {
-        return { success: false, error: 'Gmail scan service not available' };
-      }
-
-      return gmailScanService.getProgress();
-    }
-
     it('returns scan progress successfully', async () => {
-      const result = await simulateGetProgress({
-        gmailScanService: mockScanService,
-      });
+      const handler = getHandler('gmail:scan:progress');
+      const result = await handler({});
 
       expect(result.success).toBe(true);
       expect(result.data.scanned_emails).toBe(250);
@@ -183,7 +201,16 @@ describe('Gmail Scan Handler Logic', () => {
     });
 
     it('returns error when service unavailable', async () => {
-      const result = await simulateGetProgress({ gmailScanService: null });
+      (mockServices as any).gmailScanService = null;
+      const factory = {
+        register: vi.fn((config: any) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+      registerGmailScanHandlers(factory, mockServices);
+
+      const handler = getHandler('gmail:scan:progress');
+      const result = await handler({});
 
       expect(result.success).toBe(false);
     });
@@ -192,27 +219,25 @@ describe('Gmail Scan Handler Logic', () => {
   // --- gmail:scan:cancel ---
 
   describe('gmail:scan:cancel', () => {
-    async function simulateCancelScan(services: { gmailScanService?: any }) {
-      const { gmailScanService } = services;
-
-      if (!gmailScanService) {
-        return { success: false, error: 'Gmail scan service not available' };
-      }
-
-      return gmailScanService.cancelScan();
-    }
-
     it('cancels scan successfully', async () => {
-      const result = await simulateCancelScan({
-        gmailScanService: mockScanService,
-      });
+      const handler = getHandler('gmail:scan:cancel');
+      const result = await handler({});
 
       expect(result.success).toBe(true);
       expect(mockScanService.cancelScan).toHaveBeenCalled();
     });
 
     it('returns error when service unavailable', async () => {
-      const result = await simulateCancelScan({ gmailScanService: null });
+      (mockServices as any).gmailScanService = null;
+      const factory = {
+        register: vi.fn((config: any) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+      registerGmailScanHandlers(factory, mockServices);
+
+      const handler = getHandler('gmail:scan:cancel');
+      const result = await handler({});
 
       expect(result.success).toBe(false);
     });
@@ -221,175 +246,71 @@ describe('Gmail Scan Handler Logic', () => {
   // --- gmail:scan:status ---
 
   describe('gmail:scan:status', () => {
-    const DEFAULT_SCAN_STATUS = {
-      status: 'idle' as const,
-      total_emails: 0,
-      scanned_emails: 0,
-      discovered_contacts: 0,
-    };
-
-    async function simulateGetStatus(services: { gmailScanService?: any }) {
-      const { gmailScanService } = services;
-
-      if (!gmailScanService) {
-        return { success: true, data: DEFAULT_SCAN_STATUS };
-      }
-
-      return gmailScanService.getProgress();
-    }
-
     it('returns progress when service available', async () => {
-      const result = await simulateGetStatus({
-        gmailScanService: mockScanService,
-      });
+      const handler = getHandler('gmail:scan:status');
+      const result = await handler({});
 
       expect(result.success).toBe(true);
       expect(result.data.status).toBe('scanning');
     });
 
     it('returns default idle status when service unavailable', async () => {
-      const result = await simulateGetStatus({ gmailScanService: null });
+      (mockServices as any).gmailScanService = null;
+      const factory = {
+        register: vi.fn((config: any) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+      registerGmailScanHandlers(factory, mockServices);
+
+      const handler = getHandler('gmail:scan:status');
+      const result = await handler({});
 
       expect(result.success).toBe(true);
-      expect(result.data).toEqual(DEFAULT_SCAN_STATUS);
       expect(result.data.status).toBe('idle');
+      expect(result.data.total_emails).toBe(0);
     });
   });
 
   // --- gmail:scan:createSuggestions ---
 
   describe('gmail:scan:createSuggestions', () => {
-    async function simulateCreateSuggestions(services: {
-      gmailScanService?: any;
-      suggestionRepository?: any;
-    }) {
-      const { gmailScanService, suggestionRepository: suggestionRepo } = services;
-
-      if (!gmailScanService || !suggestionRepo) {
-        return { success: false, error: 'Required services not available' };
-      }
-
-      const contactsResult = gmailScanService.getDiscoveredContacts();
-      if (!contactsResult.success || !contactsResult.data) {
-        return { success: false, error: 'No discovered contacts available' };
-      }
-
-      const contacts = contactsResult.data;
-      let created = 0;
-      let skippedDuplicates = 0;
-      const CONFIDENCE_NORMALIZATION_FACTOR = 10;
-
-      // Guard: load existing pending suggestions
-      const existingPending = new Set<string>();
-      try {
-        const pending = await suggestionRepo.findWithOptions({
-          status: 'pending',
-          suggestionType: 'contact',
-          sourceContext: 'gmail_scan',
-          limit: 10000,
-        });
-        for (const s of pending) {
-          const email = (s.payload as any)?.email;
-          if (email && typeof email === 'string') {
-            existingPending.add(email.toLowerCase());
-          }
-        }
-      } catch {
-        // Non-fatal
-      }
-
-      const filteredContacts = contacts.filter((c: any) => {
-        if (existingPending.has(c.email.toLowerCase())) {
-          skippedDuplicates++;
-          return false;
-        }
-        return true;
-      });
-
-      const results = await Promise.allSettled(
-        filteredContacts.map((contact: any) =>
-          suggestionRepo.create({
-            suggestionType: 'contact',
-            payload: {
-              email: contact.email,
-              name: contact.name || null,
-              first_seen_at: contact.first_seen_at,
-              last_seen_at: contact.last_seen_at,
-              occurrence_count: contact.occurrence_count,
-            },
-            confidence: Math.min(
-              contact.occurrence_count / CONFIDENCE_NORMALIZATION_FACTOR,
-              1.0,
-            ),
-            sourceContext: 'gmail_scan',
-          }),
-        ),
-      );
-
-      for (const result of results) {
-        if (result.status === 'fulfilled') created++;
-      }
-
-      return {
-        success: true,
-        data: {
-          total_discovered: contacts.length,
-          suggestions_created: created,
-          duplicates_skipped: skippedDuplicates,
-        },
-      };
-    }
-
-    it('creates suggestions from discovered contacts', async () => {
-      const result = await simulateCreateSuggestions({
-        gmailScanService: mockScanService,
-        suggestionRepository: mockSuggestionRepo,
-      });
+    it('creates suggestions from discovered contacts via pipeline', async () => {
+      const handler = getHandler('gmail:scan:createSuggestions');
+      const result = await handler({});
 
       expect(result.success).toBe(true);
       expect(result.data.total_discovered).toBe(2);
       expect(result.data.suggestions_created).toBe(2);
-      expect(mockSuggestionRepo.create).toHaveBeenCalledTimes(2);
-    });
-
-    it('calculates confidence correctly (capped at 1.0)', async () => {
-      await simulateCreateSuggestions({
-        gmailScanService: mockScanService,
-        suggestionRepository: mockSuggestionRepo,
-      });
-
-      // alice: 5/10 = 0.5
-      expect(mockSuggestionRepo.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          confidence: 0.5,
-          payload: expect.objectContaining({ email: 'alice@example.com' }),
-        }),
-      );
-
-      // bob: 15/10 = 1.5, capped at 1.0
-      expect(mockSuggestionRepo.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          confidence: 1.0,
-          payload: expect.objectContaining({ email: 'bob@example.com' }),
-        }),
-      );
     });
 
     it('returns error when scan service unavailable', async () => {
-      const result = await simulateCreateSuggestions({
-        gmailScanService: null,
-        suggestionRepository: mockSuggestionRepo,
-      });
+      (mockServices as any).gmailScanService = null;
+      const factory = {
+        register: vi.fn((config: any) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+      registerGmailScanHandlers(factory, mockServices);
+
+      const handler = getHandler('gmail:scan:createSuggestions');
+      const result = await handler({});
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Required services not available');
     });
 
     it('returns error when suggestion repo unavailable', async () => {
-      const result = await simulateCreateSuggestions({
-        gmailScanService: mockScanService,
-        suggestionRepository: null,
-      });
+      (mockServices as any).suggestionRepository = null;
+      const factory = {
+        register: vi.fn((config: any) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+      registerGmailScanHandlers(factory, mockServices);
+
+      const handler = getHandler('gmail:scan:createSuggestions');
+      const result = await handler({});
 
       expect(result.success).toBe(false);
     });
@@ -400,63 +321,62 @@ describe('Gmail Scan Handler Logic', () => {
         data: null,
       });
 
-      const result = await simulateCreateSuggestions({
-        gmailScanService: mockScanService,
-        suggestionRepository: mockSuggestionRepo,
-      });
+      const handler = getHandler('gmail:scan:createSuggestions');
+      const result = await handler({});
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('No discovered contacts available');
     });
+  });
 
-    it('skips contacts that already have pending suggestions (duplicate guard)', async () => {
-      mockSuggestionRepo.findWithOptions.mockResolvedValue([
-        { payload: { email: 'alice@example.com' } },
-      ]);
+  // --- createSuggestionsFromScan (exported function) ---
 
-      const result = await simulateCreateSuggestions({
-        gmailScanService: mockScanService,
-        suggestionRepository: mockSuggestionRepo,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.suggestions_created).toBe(1);
-      expect(result.data.duplicates_skipped).toBe(1);
-      // Only bob should have been created
-      expect(mockSuggestionRepo.create).toHaveBeenCalledTimes(1);
-      expect(mockSuggestionRepo.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({ email: 'bob@example.com' }),
-        }),
+  describe('createSuggestionsFromScan', () => {
+    it('delegates to ContactSuggestionPipeline.processDiscoveredContacts', async () => {
+      const result = await createSuggestionsFromScan(
+        mockScanService,
+        mockSuggestionRepo,
       );
-    });
-
-    it('handles findWithOptions failure gracefully (proceeds without dedup)', async () => {
-      mockSuggestionRepo.findWithOptions.mockRejectedValue(new Error('DB error'));
-
-      const result = await simulateCreateSuggestions({
-        gmailScanService: mockScanService,
-        suggestionRepository: mockSuggestionRepo,
-      });
 
       expect(result.success).toBe(true);
-      expect(result.data.suggestions_created).toBe(2);
-      expect(result.data.duplicates_skipped).toBe(0);
+      expect(mockScanService.getDiscoveredContacts).toHaveBeenCalled();
     });
 
-    it('handles partial create failures', async () => {
-      mockSuggestionRepo.create
-        .mockResolvedValueOnce({ id: 'sug-1' })
-        .mockRejectedValueOnce(new Error('Constraint violation'));
-
-      const result = await simulateCreateSuggestions({
-        gmailScanService: mockScanService,
-        suggestionRepository: mockSuggestionRepo,
+    it('returns error when getDiscoveredContacts fails', async () => {
+      mockScanService.getDiscoveredContacts.mockReturnValue({
+        success: false,
+        data: null,
       });
 
+      const result = await createSuggestionsFromScan(
+        mockScanService,
+        mockSuggestionRepo,
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('No discovered contacts available');
+    });
+  });
+
+  // --- gmail:scan:last-timestamp ---
+
+  describe('gmail:scan:last-timestamp', () => {
+    it('returns last scan timestamp', async () => {
+      mockScanService.getLastScanTimestamp.mockResolvedValue('2024-06-01T12:00:00Z');
+
+      const handler = getHandler('gmail:scan:last-timestamp');
+      const result = await handler({});
+
       expect(result.success).toBe(true);
-      expect(result.data.suggestions_created).toBe(1);
-      expect(result.data.total_discovered).toBe(2);
+      expect(result.data.last_scan_at).toBe('2024-06-01T12:00:00Z');
+    });
+
+    it('returns null when no previous scan', async () => {
+      const handler = getHandler('gmail:scan:last-timestamp');
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.last_scan_at).toBeNull();
     });
   });
 });

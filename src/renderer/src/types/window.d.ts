@@ -645,6 +645,29 @@ interface BookmarkOperations {
   }) => Promise<ServiceResult<SavedPathDetailResult>>;
 }
 
+// Generic Data Source operations (Story 5.10)
+// Uses dynamic IPC channel construction — no preload bridge changes needed for new sources
+interface DataSourceOperations {
+  scan: {
+    start: (params?: {
+      incremental?: boolean;
+      max_emails?: number;
+    }) => Promise<ServiceResult<void>>;
+    cancel: () => Promise<ServiceResult<void>>;
+    progress: () => Promise<ServiceResult>;
+    status: () => Promise<ServiceResult>;
+  };
+  refresh: (params?: {
+    max_emails?: number;
+    force?: boolean;
+  }) => Promise<ServiceResult<void>>;
+  disconnect: () => Promise<ServiceResult<{
+    disconnected: boolean;
+    source_id: string;
+    suggestions_cleared: number;
+  }>>;
+}
+
 // Gmail scan types (Story 5.2, enhanced Story 5.6)
 interface GmailScanProgress {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';

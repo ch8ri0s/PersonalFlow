@@ -1,63 +1,18 @@
 /**
- * useGmailScan Hook
- * Story 5.2: Discover Contacts from Gmail
+ * useGmailScan Hook - Thin wrapper around useDataSourceScan('gmail')
+ * Story 5.10 Task 3.5: Gmail-specific scan hook delegating to generic hook.
  *
- * Provides Gmail contact discovery scanning state and actions.
- * Handles progress tracking, cancellation, and suggestion creation.
+ * Preserves the original UseGmailScanReturn interface for backward compat.
+ * Gmail-specific methods (createSuggestions, getLastScanTimestamp) remain
+ * as they use legacy gmail:* channels not yet migrated to generic.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback } from 'react';
+import { useDataSourceScan } from './useDataSourceScan';
+import type { DataSourceScanProgress } from './useDataSourceScan';
 
-export interface GmailScanProgress {
-  status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
-  totalEmails: number;
-  scannedEmails: number;
-  discoveredContacts: number;
-  duplicatesSkipped: number;
-  startedAt: string;
-  estimatedRemainingSeconds?: number;
-  errorMessage?: string;
-  scanRatePerMinute?: number;
-  /** Story 5.6: Rate limit status for UI display */
-  rateLimited?: boolean;
-  rateLimitRetryInSeconds?: number;
-  /** Number of suggestions created after scan completion */
-  suggestionsCreated?: number;
-  /** Number of contacts filtered as noise by classifier */
-  noiseFiltered?: number;
-}
-
-/**
- * Transform backend snake_case progress to frontend camelCase
- */
-function transformProgress(raw: Record<string, unknown>): GmailScanProgress {
-  return {
-    status: (raw.status as GmailScanProgress['status']) || 'idle',
-    totalEmails: (raw.total_emails as number) || 0,
-    scannedEmails: (raw.scanned_emails as number) || 0,
-    discoveredContacts: (raw.discovered_contacts as number) || 0,
-    duplicatesSkipped: (raw.duplicates_skipped as number) || 0,
-    startedAt: (raw.started_at as string) || '',
-    estimatedRemainingSeconds: raw.estimated_remaining_seconds as
-      | number
-      | undefined,
-    errorMessage: raw.error_message as string | undefined,
-    scanRatePerMinute: raw.scan_rate_per_minute as number | undefined,
-    rateLimited: raw.rate_limited as boolean | undefined,
-    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as number | undefined,
-    suggestionsCreated: raw.suggestions_created as number | undefined,
-    noiseFiltered: raw.noise_filtered as number | undefined,
-  };
-}
-
-const IDLE_PROGRESS: GmailScanProgress = {
-  status: 'idle',
-  totalEmails: 0,
-  scannedEmails: 0,
-  discoveredContacts: 0,
-  duplicatesSkipped: 0,
-  startedAt: '',
-};
+/** Re-export progress type under the Gmail-specific name for backward compat */
+export type GmailScanProgress = DataSourceScanProgress;
 
 export interface UseGmailScanReturn {
   progress: GmailScanProgress;
@@ -81,59 +36,9 @@ export interface UseGmailScanReturn {
 }
 
 export function useGmailScan(): UseGmailScanReturn {
-  const [progress, setProgress] = useState<GmailScanProgress>(IDLE_PROGRESS);
-  const [error, setError] = useState<string | null>(null);
-  const unsubscribeRef = useRef<(() => void) | null>(null);
+  const scan = useDataSourceScan('gmail');
 
-  // Subscribe to progress events
-  useEffect(() => {
-    unsubscribeRef.current = window.kg.gmailScan.onProgress(
-      (rawProgress: any) => {
-        setProgress(transformProgress(rawProgress as Record<string, unknown>));
-      }
-    );
-
-    return () => {
-      if (unsubscribeRef.current) {
-        unsubscribeRef.current();
-        unsubscribeRef.current = null;
-      }
-    };
-  }, []);
-
-  const startScan = useCallback(
-    async (options?: { incremental?: boolean; maxEmails?: number }) => {
-      setError(null);
-      setProgress({
-        ...IDLE_PROGRESS,
-        status: 'scanning',
-        startedAt: new Date().toISOString(),
-      });
-
-      const result = await window.kg.gmailScan.start({
-        incremental: options?.incremental,
-        max_emails: options?.maxEmails,
-      });
-
-      if (!result.success) {
-        setError(result.error || 'Failed to start scan');
-        setProgress((prev) => ({
-          ...prev,
-          status: 'error',
-          errorMessage: result.error,
-        }));
-      }
-    },
-    []
-  );
-
-  const cancelScan = useCallback(async () => {
-    const result = await window.kg.gmailScan.cancel();
-    if (!result.success) {
-      setError(result.error || 'Failed to cancel scan');
-    }
-  }, []);
-
+  // Gmail-specific: create suggestions via legacy channel
   const createSuggestions = useCallback(async () => {
     const result = await window.kg.gmailScan.createSuggestions();
     if (result.success && result.data) {
@@ -142,47 +47,10 @@ export function useGmailScan(): UseGmailScanReturn {
         suggestionsCreated: result.data.suggestions_created,
       };
     }
-    setError(result.error || 'Failed to create suggestions');
     return null;
   }, []);
 
-  // Story 5.6: Incremental refresh (with optional force full rescan)
-  const refreshScan = useCallback(
-    async (options?: { maxEmails?: number; force?: boolean }) => {
-      setError(null);
-      setProgress({
-        ...IDLE_PROGRESS,
-        status: 'scanning',
-        startedAt: new Date().toISOString(),
-      });
-
-      try {
-        const result = await window.kg.invoke('gmail:refresh', {
-          max_emails: options?.maxEmails,
-          force: options?.force,
-        });
-
-        if (!result.success) {
-          setError(result.error || 'Failed to start refresh scan');
-          setProgress((prev) => ({
-            ...prev,
-            status: 'error',
-            errorMessage: result.error,
-          }));
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error');
-        setProgress((prev) => ({
-          ...prev,
-          status: 'error',
-          errorMessage: err instanceof Error ? err.message : 'Unknown error',
-        }));
-      }
-    },
-    []
-  );
-
-  // Story 5.6: Last scan timestamp
+  // Gmail-specific: last scan timestamp via legacy channel
   const getLastScanTimestamp = useCallback(async (): Promise<string | null> => {
     try {
       const result = await window.kg.invoke('gmail:scan:last-timestamp', {});
@@ -196,15 +64,8 @@ export function useGmailScan(): UseGmailScanReturn {
   }, []);
 
   return {
-    progress,
-    isScanning: progress.status === 'scanning',
-    isCompleted: progress.status === 'completed',
-    hasError: progress.status === 'error',
-    startScan,
-    cancelScan,
+    ...scan,
     createSuggestions,
-    refreshScan,
     getLastScanTimestamp,
-    error,
   };
 }

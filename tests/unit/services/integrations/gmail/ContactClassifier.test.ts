@@ -165,10 +165,10 @@ describe('ContactClassifier', () => {
       expect(result.should_create_suggestion).toBe(false);
     });
 
-    it('handles empty email gracefully', () => {
+    it('handles empty email gracefully (never creates suggestion)', () => {
       const result = classifier.classify('');
-      expect(result.classification).toBe('business_contact');
-      expect(result.should_create_suggestion).toBe(true);
+      expect(result.classification).toBe('automated_service');
+      expect(result.should_create_suggestion).toBe(false);
     });
 
     it('is case-insensitive for prefix matching', () => {

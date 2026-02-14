@@ -42,6 +42,7 @@ const KNOWN_COMPANIES: Record<string, string> = {
   'slack.com': 'Slack',
   'zoom.us': 'Zoom',
   'ibm.com': 'IBM',
+  'aws.com': 'AWS',
   'sap.com': 'SAP',
   'cisco.com': 'Cisco',
   'dell.com': 'Dell',
@@ -74,6 +75,20 @@ const TWO_PART_TLDS = new Set([
   'com.tr', 'org.tr',
   'com.de',
   'co.th', 'or.th',
+  // Additional common two-part TLDs
+  'com.ng', 'org.ng',
+  'com.ua', 'org.ua',
+  'com.vn', 'org.vn',
+  'com.my', 'org.my',
+  'com.pk', 'org.pk',
+  'com.ph', 'org.ph',
+  'com.eg', 'org.eg',
+  'com.co', 'org.co',
+  'com.pe', 'org.pe',
+  'co.ke', 'or.ke',
+  'com.sa', 'org.sa',
+  'com.bd', 'org.bd',
+  'co.tz',
 ]);
 
 export class CompanyExtractionService {
@@ -127,15 +142,16 @@ export class CompanyExtractionService {
     // Handle hyphens → spaces
     const words = namePart.split('-');
 
-    // If the entire name (no hyphens) is short (<=3 chars) and all letters,
-    // it's likely an abbreviation → uppercase (e.g., ibm, aws, sap)
-    if (words.length === 1 && namePart.length <= 3 && /^[a-zA-Z]+$/.test(namePart)) {
+    // If the entire name (no hyphens) is very short (<=2 chars) and all letters,
+    // it's likely an abbreviation → uppercase (e.g., hp)
+    // Note: 3-letter abbreviations (ibm, aws, sap) are handled by KNOWN_COMPANIES
+    if (words.length === 1 && namePart.length <= 2 && /^[a-zA-Z]+$/.test(namePart)) {
       return namePart.toUpperCase();
     }
 
     // If the name is short and contains numbers + letters, likely a brand
     // e.g., "3m" → "3M"
-    if (words.length === 1 && namePart.length <= 3 && /\d/.test(namePart)) {
+    if (words.length === 1 && namePart.length <= 2 && /\d/.test(namePart)) {
       return namePart.toUpperCase();
     }
 
@@ -164,7 +180,7 @@ export class CompanyExtractionService {
     if (!email || !email.includes('@')) return null;
 
     const domainPart = email.split('@')[1];
-    if (!domainPart) return null;
+    if (!domainPart || !domainPart.includes('.')) return null;
 
     const baseDomain = this.extractBaseDomain(domainPart);
 
@@ -215,17 +231,17 @@ export class CompanyExtractionService {
   async matchCompanyInKG(
     extraction: CompanyExtraction,
     searchService: {
-      findCompanyByDomain: (domain: string) => Promise<ServiceResult<Entity[]>>;
+      findCompanyByDomain: (domain: string) => Promise<ServiceResult<Entity | null>>;
       fullTextSearch: (query: string, entityTypes?: string[]) => Promise<ServiceResult<Array<{ entity: Entity }>>>;
     }
   ): Promise<CompanyExtraction> {
     try {
       // Strategy 1: Exact domain match
       const domainResult = await searchService.findCompanyByDomain(extraction.domain);
-      if (domainResult.success && domainResult.data && domainResult.data.length > 0) {
+      if (domainResult.success && domainResult.data) {
         return {
           ...extraction,
-          matched_company_id: domainResult.data[0].id,
+          matched_company_id: domainResult.data.id,
           confidence: Math.max(extraction.confidence, 0.95),
         };
       }
@@ -240,8 +256,13 @@ export class CompanyExtractionService {
         const matchedName = bestMatch.properties?.name?.toLowerCase() || '';
         const extractedName = extraction.company_name.toLowerCase();
 
-        // Only match if names are very similar
-        if (matchedName === extractedName || matchedName.includes(extractedName) || extractedName.includes(matchedName)) {
+        // Only match if names are very similar (exact or substring with min length guard)
+        const MIN_FUZZY_LENGTH = 4;
+        if (
+          matchedName === extractedName ||
+          (extractedName.length >= MIN_FUZZY_LENGTH && matchedName.includes(extractedName)) ||
+          (matchedName.length >= MIN_FUZZY_LENGTH && extractedName.includes(matchedName))
+        ) {
           return {
             ...extraction,
             matched_company_id: bestMatch.id,

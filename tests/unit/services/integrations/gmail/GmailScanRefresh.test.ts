@@ -47,6 +47,7 @@ vi.mock('../../../../../src/services/kg/integrations/gmailApiClient', () => ({
   fetchMessageList: vi.fn(),
   fetchBatchMetadata: vi.fn(),
   isRateLimitError: vi.fn().mockReturnValue(false),
+  isAuthError: vi.fn().mockReturnValue(false),
 }));
 
 vi.mock('../../../../../src/services/kg/integrations/CompanyExtractionService', () => {
@@ -66,11 +67,13 @@ import {
   fetchMessageList,
   fetchBatchMetadata,
   isRateLimitError,
+  isAuthError,
 } from '../../../../../src/services/kg/integrations/gmailApiClient';
 
 const mockFetchMessageList = vi.mocked(fetchMessageList);
 const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
 const mockIsRateLimitError = vi.mocked(isRateLimitError);
+const mockIsAuthError = vi.mocked(isAuthError);
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -198,8 +201,10 @@ function resetAllMocks() {
   mockFetchMessageList.mockReset();
   mockFetchBatchMetadata.mockReset();
   mockIsRateLimitError.mockReset();
-  // Restore isRateLimitError default
+  mockIsAuthError.mockReset();
+  // Restore defaults
   mockIsRateLimitError.mockReturnValue(false);
+  mockIsAuthError.mockReturnValue(false);
 }
 
 // =====================================================================
@@ -956,6 +961,7 @@ describe('GmailScanService - Rate limit handling', () => {
 
     it('detects 401 auth errors and returns false (no retry)', async () => {
       mockIsRateLimitError.mockReturnValue(false);
+      mockIsAuthError.mockReturnValue(true);
 
       (service as any).scanProgress = {
         status: 'scanning',

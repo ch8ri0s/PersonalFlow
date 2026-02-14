@@ -15,7 +15,7 @@ import {
   Building2,
   FileText,
 } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from '../../hooks';
 import AIContextBar from './ui/AIContextBar';
 import AIProcessingDashboard from './components/AIProcessingDashboard';
 import AIContextualChat from './components/AIContextualChat';
@@ -233,7 +233,7 @@ const GmailSyncPanel: React.FC = () => {
   const [eventsError, setEventsError] = React.useState<string | null>(null);
   const [isConnecting, setIsConnecting] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const connectTimerRef = React.useRef<ReturnType<typeof setTimeout>>();
+  const connectTimerRef = React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Clean up connect timer on unmount
   React.useEffect(() => {
@@ -531,7 +531,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     }
   };
 
-  const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout>>();
+  const debounceTimerRef = React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Clean up debounce timer on unmount
   React.useEffect(() => {

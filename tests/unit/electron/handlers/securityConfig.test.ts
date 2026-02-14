@@ -206,7 +206,9 @@ describe('securityConfig', () => {
       expect(auditChannels).toContain('settings:delete')
       expect(auditChannels).toContain('user:delete')
       expect(auditChannels).toContain('entity:batch-delete')
-      expect(auditChannels).toContain('gmail:send')
+      expect(auditChannels).toContain('gmail:disconnect')
+      expect(auditChannels).toContain('gmail:startOAuth')
+      expect(auditChannels).toContain('suggestion:approve')
     })
 
     it('should allow all standard workflow channels', () => {
@@ -223,6 +225,23 @@ describe('securityConfig', () => {
       expect(isChannelWhitelisted('gmail:connect', whitelist)).toBe(true)
       expect(isChannelWhitelisted('linkedin:sync', whitelist)).toBe(true)
       expect(isChannelWhitelisted('mac-contacts:import', whitelist)).toBe(true)
+    })
+
+    it('should allow generic data source channels', () => {
+      const whitelist = defaultIPCSecurityConfig.channelWhitelist
+
+      expect(isChannelWhitelisted('datasource:gmail:scan:start', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('datasource:gmail:scan:cancel', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('datasource:gmail:scan:progress', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('datasource:gmail:scan:status', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('datasource:gmail:refresh', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('datasource:gmail:disconnect', whitelist)).toBe(true)
+      expect(isChannelWhitelisted('datasource:outlook:scan:start', whitelist)).toBe(true)
+    })
+
+    it('should audit datasource disconnect', () => {
+      const auditChannels = defaultIPCSecurityConfig.auditSensitiveChannels
+      expect(auditChannels).toContain('datasource:gmail:disconnect')
     })
 
     it('should allow all Knowledge Graph channels with kg: prefix', () => {

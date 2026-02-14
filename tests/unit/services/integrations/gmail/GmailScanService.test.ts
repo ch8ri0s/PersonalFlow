@@ -115,13 +115,18 @@ describe('GmailScanService', () => {
     });
 
     it('returns error if a scan is already in progress', async () => {
-      // Set up a scan that completes with empty inbox
-      mockFetchMessageList.mockResolvedValue({
-        messages: [],
-        resultSizeEstimate: 0,
-      });
+      // Make fetchMessageList hang so the first scan stays in progress
+      mockFetchMessageList.mockImplementation(
+        () => new Promise(() => {/* never resolves */})
+      );
 
-      await service.startScan();
+      const firstResult = await service.startScan();
+      expect(firstResult.success).toBe(true);
+
+      // Second scan should be rejected because the lock is held
+      const secondResult = await service.startScan();
+      expect(secondResult.success).toBe(false);
+      expect(secondResult.error).toContain('already in progress');
     });
 
     it('initializes progress with scanning status', async () => {

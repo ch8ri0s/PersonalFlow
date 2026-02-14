@@ -27,6 +27,16 @@ vi.mock('../../../src/electron/windowManager', () => ({
   getMainWindow: vi.fn(() => ({ id: 1, webContents: {} })),
 }));
 
+const { mockDismissSuggestion } = vi.hoisted(() => ({
+  mockDismissSuggestion: vi.fn().mockResolvedValue({ success: true, data: { dismissed: true } }),
+}));
+vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
+  const MockClass = vi.fn().mockImplementation(function (this: any) {
+    this.dismissSuggestion = mockDismissSuggestion;
+  });
+  return { SuggestionApprovalService: MockClass };
+});
+
 describe('Gmail IPC Handlers - Factory Pattern', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Services;
@@ -606,13 +616,23 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should return success for reject suggestion', async () => {
+      // Handler now requires db and kgEntityService for SuggestionApprovalService
+      mockServices.db = { db: {} } as any;
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:rejectSuggestion').handler;
+      const mockContext = { userId: 'test-user' };
 
-      const result = await handler({ suggestionId: '550e8400-e29b-41d4-a716-446655440000', reason: 'spam' });
+      const result = await handler(
+        { suggestionId: '550e8400-e29b-41d4-a716-446655440000', reason: 'spam' },
+        {} as any,
+        mockContext
+      );
 
       expect(result.success).toBe(true);
-      expect(result.data.rejected).toBe(true);
+      expect(mockDismissSuggestion).toHaveBeenCalledWith(
+        '550e8400-e29b-41d4-a716-446655440000',
+        'test-user'
+      );
     });
   });
 });

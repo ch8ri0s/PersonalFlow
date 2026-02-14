@@ -129,7 +129,7 @@ export interface UseSettingsLogicReturn {
   setShowPromptModal: (show: boolean) => void;
   setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: string, value: any) => void;
-  connectIntegration: (service: string) => void;
+  connectIntegration: (service: string) => Promise<void>;
   disconnectIntegration: (service: string) => void;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
 

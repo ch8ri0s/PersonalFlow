@@ -522,6 +522,9 @@ export class GmailService {
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
+      // Revoke token at Google (best-effort, don't block disconnect)
+      await this.revokeGoogleToken(integration_id);
+
       // Delete tokens from keychain
       const service = 'personalflow-gmail-oauth';
       const account = integration_id;
@@ -551,6 +554,39 @@ export class GmailService {
   }
 
   // Private helper methods
+
+  /**
+   * Revoke Google OAuth token (best-effort).
+   * Called before deleting local tokens on disconnect.
+   */
+  private async revokeGoogleToken(integration_id: string): Promise<void> {
+    try {
+      const tokens = await this.getTokensFromKeychain(integration_id);
+      if (!tokens?.access_token) return;
+
+      const token = tokens.refresh_token || tokens.access_token;
+      // eslint-disable-next-line no-undef
+      const response = await fetch(
+        `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        }
+      );
+
+      if (response.ok) {
+        logger.info('Google OAuth token revoked successfully');
+      } else {
+        logger.warn('Google token revocation returned non-OK status', {
+          status: response.status,
+        });
+      }
+    } catch (error) {
+      logger.warn('Google token revocation failed (proceeding with disconnect)', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   private getOAuthConfig(credentials?: {
     client_id?: string;
@@ -969,8 +1005,11 @@ export class GmailService {
         throw new Error('No tokens found in keychain');
       }
 
-      // Check if token is expired
-      if (tokens.expires_at && new Date() > new Date(tokens.expires_at)) {
+      // Check if token needs refresh: expired, or no expiry info but refresh_token available
+      const needsRefresh = tokens.expires_at
+        ? new Date() > new Date(tokens.expires_at)
+        : !!tokens.refresh_token;
+      if (needsRefresh) {
         // Deduplicate concurrent refresh calls for the same integration
         let refreshPromise = this.refreshPromise.get(integration_id);
         if (!refreshPromise) {

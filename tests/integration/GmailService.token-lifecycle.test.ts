@@ -890,16 +890,34 @@ describe('GmailService - Token Lifecycle Integration', () => {
         expires_in: undefined,
       });
 
+      // First call: getTokensFromKeychain
+      (keychain.getPassword as any).mockResolvedValueOnce(
+        JSON.stringify(tokensNoExpiry)
+      );
+      // Second call: refreshTokens also reads from keychain
       (keychain.getPassword as any).mockResolvedValueOnce(
         JSON.stringify(tokensNoExpiry)
       );
 
+      // Mock the token refresh endpoint
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'ya29.refreshed-token',
+          refresh_token: tokensNoExpiry.refresh_token,
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      // Mock keychain.setPassword for storing refreshed tokens
+      (keychain.setPassword as any).mockResolvedValueOnce(undefined);
+
       const result = await gmailService.getValidAccessToken(INTEGRATION_ID);
 
-      // No expires_at means token is treated as valid (no refresh needed)
+      // No expires_at with refresh_token triggers proactive refresh
       expect(result.success).toBe(true);
-      expect(result.data).toBe(tokensNoExpiry.access_token);
-      expect(global.fetch).not.toHaveBeenCalled();
+      expect(result.data).toBe('ya29.refreshed-token');
     });
   });
 });

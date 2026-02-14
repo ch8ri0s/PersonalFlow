@@ -1647,5 +1647,42 @@
     "modeInsights": "Analyses",
     "insightsComingSoon": "Vue des analyses bientôt disponible",
     "closePanel": "Fermer le panneau"
+  },
+  "datasource": {
+    "gmail": {
+      "displayName": "Gmail",
+      "scanButton": "Scanner Gmail",
+      "scanningLabel": "Analyse de Gmail...",
+      "refreshButton": "Actualiser",
+      "disconnectButton": "Déconnecter Gmail",
+      "disconnectTitle": "Déconnecter Gmail",
+      "disconnectDescription": "Cela annulera tout scan actif et supprimera toutes les suggestions Gmail en attente.",
+      "disconnectConfirm": "Déconnecter",
+      "disconnectCancel": "Annuler",
+      "disconnectWarning": "Vous avez {{count}} suggestion(s) en attente qui seront supprimées.",
+      "disconnectScanWarning": "Un scan est en cours et sera annulé.",
+      "connectionStatus": "Connexion Gmail",
+      "connected": "Connecté",
+      "disconnected": "Non connecté",
+      "scanProgress": "Analyse : {{scanned}}/{{total}} emails",
+      "discoveredContacts": "{{count}} contacts découverts",
+      "duplicatesSkipped": "{{count}} doublons ignorés",
+      "rateLimited": "Limite de débit atteinte, nouvelle tentative dans {{seconds}}s",
+      "scanCompleted": "Analyse terminée",
+      "scanCancelled": "Analyse annulée",
+      "scanError": "Erreur d'analyse : {{message}}",
+      "suggestionsCreated": "{{count}} suggestions créées"
+    },
+    "common": {
+      "scanButton": "Scanner",
+      "cancelButton": "Annuler le scan",
+      "refreshButton": "Actualiser",
+      "disconnectButton": "Déconnecter",
+      "idle": "Prêt à scanner",
+      "scanning": "Analyse en cours...",
+      "completed": "Terminé",
+      "cancelled": "Annulé",
+      "error": "Erreur"
+    }
   }
 }

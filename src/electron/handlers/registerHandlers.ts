@@ -43,8 +43,12 @@ import {
 import { registerSuggestionHandlers } from './migrated/suggestionHandlers';
 import { registerBookmarkHandlers } from './migrated/bookmarkHandlers';
 import { registerNavigationHandlers } from './migrated/navigationHandlers';
+import { registerDataSourceHandlers } from './migrated/dataSourceHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
+import { DataSourceScanOrchestrator } from '../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
+import { GmailScanAdapter } from '../../services/kg/integrations/scanning/adapters/GmailScanAdapter';
+import { ScanSkipCache } from '../../services/kg/integrations/scanning/ScanSkipCache';
 
 let factory: IPCHandlerFactory | null = null;
 let systemHandlersRegistered = false;
@@ -161,6 +165,26 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Gmail handlers', factory, registerGmailHandlers, services);
+
+  // Register generic data source handlers for Gmail (Story 5.10)
+  if (services.gmailService && services.kgEntityService) {
+    try {
+      const gmailAdapter = new GmailScanAdapter(services.gmailService, services.kgEntityService);
+      const skipCache = new ScanSkipCache({
+        entityService: services.kgEntityService,
+        suggestionRepository: services.suggestionRepository,
+        dbService: services.db,
+      });
+      const gmailOrchestrator = new DataSourceScanOrchestrator(gmailAdapter, { skipCache });
+      const beforeCount = factory.getMetrics().totalHandlers;
+      registerDataSourceHandlers(factory, services, 'gmail', gmailOrchestrator);
+      const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
+      logger.info(`  ✓ Data source handlers (gmail): ${handlerCount} channels registered`);
+    } catch (error) {
+      logger.warn('Failed to register generic data source handlers for gmail:', error as Error);
+    }
+  }
+
   registerAndLog(
     'Mac Contact handlers',
     factory,

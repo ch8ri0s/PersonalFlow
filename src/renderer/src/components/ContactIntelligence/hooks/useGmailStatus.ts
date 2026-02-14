@@ -13,8 +13,8 @@ export const useGmailStatus = () => {
     isConnected: false,
     loading: true,
   });
-  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  const connectTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const connectTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const checkGmailStatus = useCallback(async () => {
     try {

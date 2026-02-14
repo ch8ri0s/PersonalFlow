@@ -13,6 +13,7 @@ import {
 import { getMainWindow } from '../../windowManager';
 import { registerGmailScanHandlers, createSuggestionsFromScan } from './gmailScanSuggestions';
 import { fetchRecentEmails, fetchUpcomingEvents } from '../../../services/kg/integrations/gmailApiClient';
+import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 
 interface GmailStatusData {
   connected: boolean;
@@ -528,7 +529,7 @@ export function registerGmailHandlers(
     },
   });
 
-  // Gmail: Reject Suggestion
+  // Gmail: Reject Suggestion (routes through SuggestionApprovalService for blocklist)
   factory.register({
     channel: 'gmail:rejectSuggestion',
     schema: schemas.gmail.rejectSuggestion,
@@ -539,19 +540,19 @@ export function registerGmailHandlers(
         reason: params.reason,
       });
 
-      if (!services.suggestionRepository) {
+      if (!services.db || !services.kgEntityService) {
         return { success: false, error: 'Suggestion service not available' };
       }
 
-      const result = await services.suggestionRepository.dismiss(
+      const approvalService = new SuggestionApprovalService(services.db, {
+        entityService: services.kgEntityService,
+        relationshipService: services.kgRelationshipService ?? undefined,
+      });
+
+      return await approvalService.dismissSuggestion(
         params.suggestionId,
         context?.userId || 'system'
       );
-
-      return {
-        success: true,
-        data: { rejected: !!result },
-      };
     },
   });
 

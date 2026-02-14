@@ -41,6 +41,13 @@ vi.mock('../../../src/electron/windowManager', () => ({
   })),
 }));
 
+vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
+  const MockClass = vi.fn().mockImplementation(function (this: any) {
+    this.dismissSuggestion = vi.fn().mockResolvedValue({ success: true, data: { dismissed: true } });
+  });
+  return { SuggestionApprovalService: MockClass };
+});
+
 /**
  * Simulate the IPCHandlerFactory's validation + handler execution pipeline.
  * This is what ipcHandlerFactory.ts does at lines 213-237 before calling the handler.
@@ -88,6 +95,7 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
     } as any;
 
     mockServices = {
+      db: { db: {} } as any,
       gmailService: {
         startOAuthFlow: vi.fn().mockResolvedValue({
           success: true,

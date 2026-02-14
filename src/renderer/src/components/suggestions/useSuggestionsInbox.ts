@@ -103,6 +103,66 @@ export interface UseSuggestionsInboxReturn {
   refresh: () => void;
 }
 
+/** Gmail scan trigger + polling, extracted to reduce main hook size. */
+function useGmailScanTrigger(refreshSuggestions: () => void) {
+  const scanTriggeredRef = useRef(false);
+  const scanInProgressRef = useRef(false);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const safetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (safetyTimeoutRef.current) clearTimeout(safetyTimeoutRef.current);
+      if (refreshDelayRef.current) clearTimeout(refreshDelayRef.current);
+    };
+  }, []);
+
+  const triggerGmailScan = useCallback(
+    async () => {
+      if (scanInProgressRef.current) return;
+      scanInProgressRef.current = true;
+      try {
+        const result = await window.kg.invoke('gmail:refresh', { force: true });
+        if (!result.success) { scanInProgressRef.current = false; return; }
+
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = setInterval(async () => {
+          try {
+            const pr = await window.kg.invoke('gmail:scan:progress', {});
+            const s = pr?.data?.status;
+            if (s === 'completed' || s === 'error' || s === 'cancelled' || s === 'idle') {
+              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+              scanInProgressRef.current = false;
+              refreshDelayRef.current = setTimeout(refreshSuggestions, 1000);
+            }
+          } catch {
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+            scanInProgressRef.current = false;
+          }
+        }, 2000);
+
+        safetyTimeoutRef.current = setTimeout(() => {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          if (scanInProgressRef.current) {
+            scanInProgressRef.current = false;
+            refreshSuggestions();
+          }
+        }, 300000);
+      } catch {
+        scanInProgressRef.current = false;
+      }
+    },
+    [refreshSuggestions],
+  );
+
+  return { scanTriggeredRef, triggerGmailScan };
+}
+
 export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
   // H5 fix: Call loadStoredFilters() once and reuse the result
   const [stored] = useState(() => loadStoredFilters());
@@ -157,66 +217,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     refreshIntervalMs: 60000,
   });
 
-  const scanTriggeredRef = useRef(false);
-  const scanInProgressRef = useRef(false);
-  // C2 fix: Track interval/timeout for cleanup on unmount
-  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const safetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const refreshDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // C2 fix: Clean up interval/timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-      if (safetyTimeoutRef.current) clearTimeout(safetyTimeoutRef.current);
-      if (refreshDelayRef.current) clearTimeout(refreshDelayRef.current);
-    };
-  }, []);
-
-  const triggerGmailScan = useCallback(
-    async () => {
-      if (scanInProgressRef.current) return;
-      scanInProgressRef.current = true;
-      try {
-        const result = await window.kg.invoke('gmail:refresh', { force: true });
-        if (!result.success) { scanInProgressRef.current = false; return; }
-
-        // C3 fix: Wrap polling callback in try/catch
-        // Clear any previous interval before starting a new one
-        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = setInterval(async () => {
-          try {
-            const pr = await window.kg.invoke('gmail:scan:progress', {});
-            const s = pr?.data?.status;
-            if (s === 'completed' || s === 'error' || s === 'cancelled' || s === 'idle') {
-              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-              pollIntervalRef.current = null;
-              scanInProgressRef.current = false;
-              refreshDelayRef.current = setTimeout(refreshSuggestions, 1000);
-            }
-          } catch {
-            // IPC failure in polling — stop polling gracefully
-            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-            pollIntervalRef.current = null;
-            scanInProgressRef.current = false;
-          }
-        }, 2000);
-
-        // Safety timeout: also signal completion
-        safetyTimeoutRef.current = setTimeout(() => {
-          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
-          if (scanInProgressRef.current) {
-            scanInProgressRef.current = false;
-            refreshSuggestions();
-          }
-        }, 300000);
-      } catch {
-        scanInProgressRef.current = false;
-      }
-    },
-    [refreshSuggestions],
-  );
+  const { scanTriggeredRef, triggerGmailScan } = useGmailScanTrigger(refreshSuggestions);
 
   useEffect(() => {
     fetchSuggestions(queryOptions);

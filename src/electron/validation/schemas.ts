@@ -1025,6 +1025,20 @@ export const gmailRefreshSchema = z.object({
 
 export const gmailScanLastTimestampSchema = z.object({});
 
+// Story 5.10: Generic data source scan schemas
+export const dataSourceScanStartSchema = z.object({
+  incremental: z.boolean().optional().default(false),
+  max_emails: z.number().int().positive().optional(),
+});
+export const dataSourceScanCancelSchema = z.object({});
+export const dataSourceScanProgressSchema = z.object({});
+export const dataSourceScanStatusSchema = z.object({});
+export const dataSourceRefreshSchema = z.object({
+  max_emails: z.number().int().positive().optional(),
+  force: z.boolean().optional(),
+});
+export const dataSourceDisconnectSchema = z.object({});
+
 // Story 5.8: Gmail preview (recent emails + upcoming events)
 export const gmailGetRecentEmailsSchema = z.object({
   limit: z.number().int().positive().max(10).optional().default(5),
@@ -1856,5 +1870,13 @@ export const schemas = {
     deletePath: bookmarkDeletePathSchema,
     validatePath: bookmarkValidatePathSchema,
     updatePath: bookmarkUpdatePathSchema,
+  },
+  dataSource: {
+    scanStart: dataSourceScanStartSchema,
+    scanCancel: dataSourceScanCancelSchema,
+    scanProgress: dataSourceScanProgressSchema,
+    scanStatus: dataSourceScanStatusSchema,
+    refresh: dataSourceRefreshSchema,
+    disconnect: dataSourceDisconnectSchema,
   },
 };

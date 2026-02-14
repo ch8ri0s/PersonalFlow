@@ -77,7 +77,7 @@ export const useSettings = (
 
   const toast = useToast();
   const { t } = useTranslation();
-  const messageTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const messageTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Clean up message timer on unmount
   useEffect(() => {

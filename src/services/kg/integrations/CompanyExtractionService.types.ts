@@ -13,9 +13,3 @@ export interface CompanyExtraction {
   source: 'domain';
   matched_company_id?: string; // If matched to existing KG entity
 }
-
-/** Options for company extraction */
-export interface CompanyExtractionOptions {
-  /** Skip public email provider filtering (for testing) */
-  skip_public_filter?: boolean;
-}

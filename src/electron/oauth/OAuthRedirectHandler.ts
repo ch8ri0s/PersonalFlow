@@ -46,6 +46,7 @@ export class OAuthRedirectHandler {
   private callbackHandlers: Map<string, OAuthCallbackHandler> = new Map();
   private loopbackServer: http.Server | null = null;
   private currentPort: number | null = null;
+  private serverTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
 
   private constructor() {
     this.registerCustomScheme();
@@ -162,7 +163,8 @@ export class OAuthRedirectHandler {
         });
 
         // Auto-shutdown after timeout
-        setTimeout(() => {
+        this.serverTimeoutHandle = setTimeout(() => {
+          this.serverTimeoutHandle = null;
           this.stopLoopbackServer();
         }, timeout);
 
@@ -175,6 +177,10 @@ export class OAuthRedirectHandler {
    * Stop the loopback HTTP server
    */
   stopLoopbackServer(): void {
+    if (this.serverTimeoutHandle) {
+      clearTimeout(this.serverTimeoutHandle);
+      this.serverTimeoutHandle = null;
+    }
     if (this.loopbackServer) {
       this.loopbackServer.close();
       this.loopbackServer = null;

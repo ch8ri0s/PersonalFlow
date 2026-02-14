@@ -95,6 +95,16 @@ export class ContactClassifier {
    */
   classify(email: string, _displayName?: string): ClassificationResult {
     const normalized = (email || '').toLowerCase().trim();
+
+    // Invalid or empty email — treat as automated (never create suggestion)
+    if (!normalized || !normalized.includes('@')) {
+      return {
+        classification: 'automated_service',
+        confidence: 1.0,
+        should_create_suggestion: false,
+      };
+    }
+
     const prefix = normalized.split('@')[0] || '';
     const domain = normalized.split('@')[1] || '';
 

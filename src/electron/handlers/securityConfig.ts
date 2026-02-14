@@ -49,6 +49,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'merge:*',
 
     // Integration channels
+    'datasource:*',
     'gmail:*',
     'linkedin:*',
     'mac-contacts:*',
@@ -89,7 +90,14 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'entity:delete',
     'entity:batch-delete',
     'relation:delete',
-    'gmail:send',
+    'datasource:gmail:disconnect',
+    'gmail:startOAuth',
+    'gmail:completeOAuth',
+    'gmail:disconnect',
+    'gmail:forceReloadCredentials',
+    'suggestion:approve',
+    'suggestion:bulkApprove',
+    'suggestion:bulkDismiss',
     'linkedin:connect',
     'mac-contacts:sync',
     'analytics:track-event',

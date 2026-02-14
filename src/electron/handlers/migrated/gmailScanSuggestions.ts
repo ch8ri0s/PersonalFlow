@@ -20,6 +20,8 @@ const DEFAULT_SCAN_STATUS = {
   total_emails: 0,
   scanned_emails: 0,
   discovered_contacts: 0,
+  duplicates_skipped: 0,
+  started_at: '',
 };
 
 // Singleton pipeline instance

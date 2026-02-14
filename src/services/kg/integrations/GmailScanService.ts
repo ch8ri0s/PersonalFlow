@@ -9,7 +9,7 @@ import type {
 } from './GmailScanService.types';
 import { GMAIL_SCAN_CONFIG, RATE_LIMIT_CONFIG } from './GmailScanService.types';
 import { parseEmailHeader, isHumanEmail, normalizeEmail } from './emailParser';
-import { fetchMessageList, fetchBatchMetadata, isRateLimitError } from './gmailApiClient';
+import { fetchMessageList, fetchBatchMetadata, isRateLimitError, isAuthError as isAuthErrorCheck } from './gmailApiClient';
 import { CompanyExtractionService } from './CompanyExtractionService';
 import { GmailScanSkipCache, type SkipReason } from './GmailScanSkipCache';
 import {
@@ -72,6 +72,7 @@ export class GmailScanService {
         !integrationResult.data ||
         integrationResult.data.entities.length === 0
       ) {
+        this.scanLock = false;
         return {
           success: false,
           error: 'Gmail is not connected. Please connect Gmail first.',
@@ -108,6 +109,7 @@ export class GmailScanService {
 
       return { success: true };
     } catch (error) {
+      this.scanLock = false;
       logError('Failed to start Gmail scan:', error);
       return {
         success: false,
@@ -386,12 +388,7 @@ export class GmailScanService {
 
   /** Story 5.6 Task 3: Check if error is a 401 Unauthorized */
   private isAuthError(error: unknown): boolean {
-    return (
-      error instanceof Error &&
-      ((error as any).status === 401 ||
-        error.message.includes('401') ||
-        error.message.includes('Unauthorized'))
-    );
+    return isAuthErrorCheck(error);
   }
 
   private async finalizeScan(): Promise<void> {

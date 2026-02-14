@@ -56,11 +56,13 @@ export async function fetchMessageList(
   );
 
   if (!response.ok) {
-    if (response.status === 429) {
-      throw Object.assign(new Error('Rate limit exceeded'), { status: 429 });
-    }
-    throw new Error(
-      `Gmail API error: ${response.status} ${response.statusText}`
+    throw Object.assign(
+      new Error(
+        response.status === 429
+          ? 'Rate limit exceeded'
+          : `Gmail API error: ${response.status} ${response.statusText}`
+      ),
+      { status: response.status }
     );
   }
 
@@ -91,8 +93,11 @@ export async function fetchMessageMetadata(
     );
 
     if (!response.ok) {
-      if (response.status === 429) {
-        throw Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+      if (response.status === 429 || response.status === 401) {
+        throw Object.assign(
+          new Error(response.status === 429 ? 'Rate limit exceeded' : 'Authentication expired'),
+          { status: response.status }
+        );
       }
       return null;
     }
@@ -132,7 +137,7 @@ function collectBatchResults(
     if (result.status === 'fulfilled' && result.value) {
       out.push(result.value);
     } else if (result.status === 'rejected') {
-      if (isRateLimitError(result.reason)) {
+      if (isRateLimitError(result.reason) || isAuthError(result.reason)) {
         throw result.reason;
       }
       logger.debug('Failed to fetch message metadata in batch:', {
@@ -341,10 +346,12 @@ export async function fetchUpcomingEvents(
  * Check if an error is a rate limit error
  */
 export function isRateLimitError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    ((error as any).status === 429 ||
-      error.message.includes('Rate limit') ||
-      error.message.includes('429'))
-  );
+  return error instanceof Error && (error as any).status === 429;
+}
+
+/**
+ * Check if an error is an authentication error (401)
+ */
+export function isAuthError(error: unknown): boolean {
+  return error instanceof Error && (error as any).status === 401;
 }

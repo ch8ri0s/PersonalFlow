@@ -452,8 +452,8 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
       const result = await approvalService.approveSuggestion(row.id, 'user-1');
 
       expect(result.success).toBe(true);
-      // Should have created contact entity (first call) and company entity (second call)
-      expect(mockEntityService.createEntity).toHaveBeenCalledTimes(2);
+      // Should have created contact entity, email entity, and company entity
+      expect(mockEntityService.createEntity).toHaveBeenCalledTimes(3);
       expect(mockEntityService.createEntity).toHaveBeenCalledWith(
         'Company',
         expect.objectContaining({ name: 'BigCorp', domain: 'bigcorp.com' })
@@ -604,8 +604,8 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
       expect(result.data!.succeeded).toBe(3);
       expect(result.data!.failed).toBe(0);
 
-      // Each approval should have created an entity
-      expect(mockEntityService.createEntity).toHaveBeenCalledTimes(3);
+      // Each approval creates a Contact entity + an Email entity = 2 per suggestion
+      expect(mockEntityService.createEntity).toHaveBeenCalledTimes(6);
     });
 
     it('should bulk dismiss remaining suggestions', async () => {

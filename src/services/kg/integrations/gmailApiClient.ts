@@ -125,7 +125,6 @@ export async function fetchMessageMetadata(
 
 /** Process settled promise results, collecting successes and re-throwing rate-limit errors. */
 function collectBatchResults(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- PromiseSettledResult not in ESLint env
   settled: Array<{ status: string; value?: any; reason?: any }>,
   out: GmailMessageMetadata[],
 ): void {

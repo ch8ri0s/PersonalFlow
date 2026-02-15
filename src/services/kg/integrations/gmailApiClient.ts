@@ -194,6 +194,69 @@ export interface CalendarEvent {
   location?: string;
 }
 
+/** Throw a typed API error for critical HTTP status codes (429, 401). */
+function throwIfCriticalStatus(status: number): void {
+  if (status === 429) {
+    throw Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+  }
+  if (status === 401) {
+    throw Object.assign(new Error('Authentication expired'), { status: 401 });
+  }
+}
+
+/** Fetch email snippet metadata for a single message ID. */
+async function fetchEmailSnippet(
+  accessToken: string,
+  messageId: string
+): Promise<EmailSnippet | null> {
+  const metaParams = new URLSearchParams({ format: 'metadata' });
+  metaParams.append('metadataHeaders', 'Subject');
+  metaParams.append('metadataHeaders', 'From');
+  metaParams.append('metadataHeaders', 'Date');
+
+  const metaResponse = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/${GMAIL_SCAN_CONFIG.user_id}/messages/${messageId}?${metaParams.toString()}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  if (!metaResponse.ok) {
+    throwIfCriticalStatus(metaResponse.status);
+    return null;
+  }
+
+  const data = (await metaResponse.json()) as Record<string, any>;
+  const headers: Array<{ name: string; value: string }> =
+    data.payload?.headers || [];
+
+  const getHeader = (name: string): string =>
+    headers.find((h) => h.name === name)?.value || '';
+
+  return {
+    id: data.id,
+    subject: getHeader('Subject') || '(No subject)',
+    from: getHeader('From'),
+    date: getHeader('Date') || (data.internalDate
+      ? new Date(parseInt(data.internalDate, 10)).toISOString()
+      : ''),
+  };
+}
+
+/** Collect EmailSnippet results from allSettled, re-throwing critical errors. */
+function collectSnippetResults(
+  settled: Array<{ status: string; value?: EmailSnippet | null; reason?: any }>,
+  out: EmailSnippet[],
+): void {
+  for (const result of settled) {
+    if (result.status === 'fulfilled' && result.value) {
+      out.push(result.value);
+    } else if (result.status === 'rejected') {
+      if (isRateLimitError(result.reason) || isAuthError(result.reason)) {
+        throw result.reason;
+      }
+    }
+  }
+}
+
 /**
  * Fetch recent emails with subject/from/date for connection preview.
  * Uses snippet format to avoid fetching message bodies (privacy-first).
@@ -212,14 +275,12 @@ export async function fetchRecentEmails(
   });
 
   const listResponse = await fetch(
-    `https://gmail.googleapis.com/gmail/v1/users/me/messages?${listParams.toString()}`,
+    `https://gmail.googleapis.com/gmail/v1/users/${GMAIL_SCAN_CONFIG.user_id}/messages?${listParams.toString()}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
 
   if (!listResponse.ok) {
-    if (listResponse.status === 429) {
-      throw Object.assign(new Error('Rate limit exceeded'), { status: 429 });
-    }
+    throwIfCriticalStatus(listResponse.status);
     throw new Error(
       `Gmail API error: ${listResponse.status} ${listResponse.statusText}`
     );
@@ -239,44 +300,10 @@ export async function fetchRecentEmails(
 
   for (let i = 0; i < listData.messages.length; i += BATCH_SIZE) {
     const batch = listData.messages.slice(i, i + BATCH_SIZE);
-    const promises = batch.map(async (msg) => {
-      const metaParams = new URLSearchParams({
-        format: 'metadata',
-      });
-      metaParams.append('metadataHeaders', 'Subject');
-      metaParams.append('metadataHeaders', 'From');
-      metaParams.append('metadataHeaders', 'Date');
-
-      const metaResponse = await fetch(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${msg.id}?${metaParams.toString()}`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-
-      if (!metaResponse.ok) return null;
-
-      const data = (await metaResponse.json()) as Record<string, any>;
-      const headers: Array<{ name: string; value: string }> =
-        data.payload?.headers || [];
-
-      const getHeader = (name: string): string =>
-        headers.find((h) => h.name === name)?.value || '';
-
-      return {
-        id: data.id,
-        subject: getHeader('Subject') || '(No subject)',
-        from: getHeader('From'),
-        date: getHeader('Date') || (data.internalDate
-          ? new Date(parseInt(data.internalDate, 10)).toISOString()
-          : ''),
-      };
-    });
-
-    const results = await Promise.allSettled(promises);
-    for (const result of results) {
-      if (result.status === 'fulfilled' && result.value) {
-        emails.push(result.value);
-      }
-    }
+    const settled = await Promise.allSettled(
+      batch.map((msg) => fetchEmailSnippet(accessToken, msg.id))
+    );
+    collectSnippetResults(settled, emails);
   }
 
   return emails;

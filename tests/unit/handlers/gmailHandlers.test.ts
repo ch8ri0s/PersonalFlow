@@ -27,8 +27,15 @@ vi.mock('../../../src/electron/windowManager', () => ({
   getMainWindow: vi.fn(() => ({ id: 1, webContents: {} })),
 }));
 
-const { mockDismissSuggestion } = vi.hoisted(() => ({
+const { mockDismissSuggestion, mockFetchRecentEmails, mockFetchUpcomingEvents } = vi.hoisted(() => ({
   mockDismissSuggestion: vi.fn().mockResolvedValue({ success: true, data: { dismissed: true } }),
+  mockFetchRecentEmails: vi.fn(),
+  mockFetchUpcomingEvents: vi.fn(),
+}));
+
+vi.mock('../../../src/services/kg/integrations/gmailApiClient', () => ({
+  fetchRecentEmails: mockFetchRecentEmails,
+  fetchUpcomingEvents: mockFetchUpcomingEvents,
 }));
 vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
   const MockClass = vi.fn().mockImplementation(function (this: any) {
@@ -63,6 +70,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         isAuthenticated: vi.fn(),
         refreshTokens: vi.fn(),
         forceReloadCredentials: vi.fn(),
+        getValidAccessToken: vi.fn(),
       } as any,
       kgEntityService: {
         queryEntities: vi.fn(),
@@ -97,6 +105,8 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(registeredHandlers.has('gmail:forceReloadCredentials')).toBe(true);
       expect(registeredHandlers.has('gmail:getContactSuggestions')).toBe(true);
       expect(registeredHandlers.has('gmail:rejectSuggestion')).toBe(true);
+      expect(registeredHandlers.has('gmail:getRecentEmails')).toBe(true);
+      expect(registeredHandlers.has('gmail:getUpcomingEvents')).toBe(true);
     });
 
     it('should configure rate limiting for all handlers', () => {
@@ -633,6 +643,278 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         '550e8400-e29b-41d4-a716-446655440000',
         'test-user'
       );
+    });
+  });
+
+  describe('gmail:getRecentEmails handler', () => {
+    const mockIntegration = {
+      id: 'integration-emails',
+      type: 'Integration',
+      properties: { provider: 'gmail' },
+    };
+
+    it('should return error when gmail service not available', async () => {
+      mockServices.gmailService = undefined as any;
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getRecentEmails').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Gmail service not available');
+    });
+
+    it('should return error when no integration found', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [] } });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getRecentEmails').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('No Gmail integration found');
+    });
+
+    it('should return error when access token retrieval fails', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: false });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getRecentEmails').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Failed to get access token');
+    });
+
+    it('should return recent emails on success', async () => {
+      const mockEmails = [
+        { id: 'msg-1', subject: 'Hello', from: 'alice@example.com', date: '2026-02-15' },
+        { id: 'msg-2', subject: 'Hi', from: 'bob@example.com', date: '2026-02-14' },
+      ];
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'mock-access-token' });
+
+      mockFetchRecentEmails.mockResolvedValue(mockEmails);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getRecentEmails').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual(mockEmails);
+      expect(mockFetchRecentEmails).toHaveBeenCalledWith('mock-access-token', 5);
+    });
+
+    it('should pass limit parameter to fetchRecentEmails', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'token' });
+
+      mockFetchRecentEmails.mockResolvedValue([]);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getRecentEmails').handler;
+
+      await handler({ limit: 3 });
+
+      expect(mockFetchRecentEmails).toHaveBeenCalledWith('token', 3);
+    });
+
+    it('should return error message when fetchRecentEmails throws', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'token' });
+
+      mockFetchRecentEmails.mockRejectedValue(new Error('Rate limit exceeded'));
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getRecentEmails').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Rate limit exceeded');
+    });
+
+    it('should have rate limiting configured at 10 per minute', async () => {
+      registerGmailHandlers(factory, mockServices);
+
+      const config = registeredHandlers.get('gmail:getRecentEmails');
+      expect(config.rateLimit.maxRequests).toBe(10);
+      expect(config.rateLimit.windowMs).toBe(60000);
+    });
+  });
+
+  describe('gmail:getUpcomingEvents handler', () => {
+    const mockIntegration = {
+      id: 'integration-events',
+      type: 'Integration',
+      properties: { provider: 'gmail' },
+    };
+
+    it('should return error when gmail service not available', async () => {
+      mockServices.gmailService = undefined as any;
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUpcomingEvents').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Gmail service not available');
+    });
+
+    it('should return error when no integration found', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [] } });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUpcomingEvents').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('No Gmail integration found');
+    });
+
+    it('should return error when access token retrieval fails', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: false });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUpcomingEvents').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Failed to get access token');
+    });
+
+    it('should return upcoming events on success', async () => {
+      const mockEvents = [
+        { id: 'ev-1', summary: 'Standup', start: '2026-02-16T09:00:00Z', end: '2026-02-16T09:15:00Z', location: 'Room A' },
+        { id: 'ev-2', summary: 'Lunch', start: '2026-02-16T12:00:00Z', end: '2026-02-16T13:00:00Z' },
+      ];
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'mock-access-token' });
+
+      mockFetchUpcomingEvents.mockResolvedValue(mockEvents);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUpcomingEvents').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual(mockEvents);
+      expect(mockFetchUpcomingEvents).toHaveBeenCalledWith('mock-access-token', 5);
+    });
+
+    it('should pass limit parameter to fetchUpcomingEvents', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'token' });
+
+      mockFetchUpcomingEvents.mockResolvedValue([]);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUpcomingEvents').handler;
+
+      await handler({ limit: 10 });
+
+      expect(mockFetchUpcomingEvents).toHaveBeenCalledWith('token', 10);
+    });
+
+    it('should return error message when fetchUpcomingEvents throws', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'token' });
+
+      mockFetchUpcomingEvents.mockRejectedValue(
+        Object.assign(new Error('Calendar access not authorized. Re-connect Gmail to grant calendar permissions.'), { status: 403 })
+      );
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUpcomingEvents').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Calendar access not authorized. Re-connect Gmail to grant calendar permissions.');
+    });
+
+    it('should return generic error for non-Error throws', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [mockIntegration] } });
+
+      mockServices.gmailService!.getValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'token' });
+
+      mockFetchUpcomingEvents.mockRejectedValue('string error');
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getUpcomingEvents').handler;
+
+      const result = await handler({ limit: 5 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Failed to fetch calendar events');
+    });
+
+    it('should have rate limiting configured at 10 per minute', async () => {
+      registerGmailHandlers(factory, mockServices);
+
+      const config = registeredHandlers.get('gmail:getUpcomingEvents');
+      expect(config.rateLimit.maxRequests).toBe(10);
+      expect(config.rateLimit.windowMs).toBe(60000);
     });
   });
 });

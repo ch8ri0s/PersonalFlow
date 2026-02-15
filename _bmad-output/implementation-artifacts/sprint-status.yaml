@@ -100,7 +100,7 @@ development_status:
   5-8-gmail-calendar-connection-preview: ready-for-dev
   5-9-data-source-scan-adapter-backend: done
   5-10-generic-ipc-and-frontend: ready-for-dev
-  5-11-validate-with-csv-adapter: ready-for-dev
+  5-11-validate-with-csv-adapter: review
   epic-5-retrospective: optional
 
   # Epic 6: Privacy, Security & Data Sovereignty (11 stories)

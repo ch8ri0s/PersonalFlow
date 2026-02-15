@@ -1,6 +1,6 @@
 # Story 5.11: Validate Architecture with CSV Scan Adapter
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -22,54 +22,54 @@ So that the generic architecture is proven before investing in Outlook or Linked
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Implement CsvScanAdapter (AC: #1)
-  - [ ] 1.1: Create `CsvScanAdapter` implementing `DataSourceScanAdapter`
-  - [ ] 1.2: `isReady()` returns true when parsed CSV data is available
-  - [ ] 1.3: `getUserIdentifier()` returns null (no authenticated user for CSV)
-  - [ ] 1.4: `fetchPage()` returns all parsed rows in a single page (no pagination)
-  - [ ] 1.5: `extractContacts()` maps CSV rows to `DiscoveredContact[]` with email, name, company extraction
-  - [ ] 1.6: `classifyError()` returns `'fatal'` for all errors (no retry needed for CSV)
-  - [ ] 1.7: `refreshAuth()` returns false (no auth for CSV)
-  - [ ] 1.8: `getLastScanTimestamp()` / `storeLastScanTimestamp()` return null / no-op (no incremental)
+- [x] Task 1: Implement CsvScanAdapter (AC: #1)
+  - [x] 1.1: Create `CsvScanAdapter` implementing `DataSourceScanAdapter`
+  - [x] 1.2: `isReady()` returns true when parsed CSV data is available
+  - [x] 1.3: `getUserIdentifier()` returns null (no authenticated user for CSV)
+  - [x] 1.4: `fetchPage()` returns all parsed rows in a single page (no pagination)
+  - [x] 1.5: `extractContacts()` maps CSV rows to `DiscoveredContact[]` with email, name, company extraction
+  - [x] 1.6: `classifyError()` returns `'fatal'` for all errors (no retry needed for CSV)
+  - [x] 1.7: `refreshAuth()` returns false (no auth for CSV)
+  - [x] 1.8: `getLastScanTimestamp()` / `storeLastScanTimestamp()` return null / no-op (no incremental)
 
-- [ ] Task 2: Register CSV data source config (AC: #2)
-  - [ ] 2.1: Add `'csv'` to `DataSourceId` union type in `src/types/dataSource.ts`
-  - [ ] 2.2: Add CSV config entry: `auth_method: 'none'`, `supports_incremental_scan: false`, `supports_cancel: false`, `has_rate_limits: false`
-  - [ ] 2.3: Set icon and display_name for CSV source
+- [x] Task 2: Register CSV data source config (AC: #2)
+  - [x] 2.1: Add `'csv'` to `DataSourceId` union type in `src/types/dataSource.ts`
+  - [x] 2.2: Add CSV config entry: `auth_method: 'none'`, `supports_incremental_scan: false`, `supports_cancel: false`, `has_rate_limits: false`
+  - [x] 2.3: Set icon and display_name for CSV source
 
-- [ ] Task 3: Integrate with existing CSV parsing (AC: #1)
-  - [ ] 3.1: Accept pre-parsed CSV data (from `BulkImportService` or direct file read)
-  - [ ] 3.2: Map CSV columns to contact fields (email required, name optional)
-  - [ ] 3.3: Apply `CompanyExtractionService` for domain-based company extraction
+- [x] Task 3: Integrate with existing CSV parsing (AC: #1)
+  - [x] 3.1: Accept pre-parsed CSV data (from `BulkImportService` or direct file read)
+  - [x] 3.2: Map CSV columns to contact fields (email required, name optional)
+  - [x] 3.3: Apply `CompanyExtractionService` for domain-based company extraction
 
-- [ ] Task 4: Verify cross-source dedup (AC: #3)
-  - [ ] 4.1: Write test: Gmail suggestion exists, CSV import same email, verify skip
-  - [ ] 4.2: Write test: KG contact exists, CSV import same email, verify skip
-  - [ ] 4.3: Write test: Blocklist email, CSV import same email, verify skip
+- [x] Task 4: Verify cross-source dedup (AC: #3)
+  - [x] 4.1: Write test: Gmail suggestion exists, CSV import same email, verify skip
+  - [x] 4.2: Write test: KG contact exists, CSV import same email, verify skip
+  - [x] 4.3: Write test: Blocklist email, CSV import same email, verify skip
 
-- [ ] Task 5: Verify end-to-end flow (AC: #2)
-  - [ ] 5.1: CSV adapter → orchestrator → suggestion pipeline → `ai_suggestions` table
-  - [ ] 5.2: Verify `source_context = 'csv_import'` on created suggestions
-  - [ ] 5.3: Verify `DataSourcePanel` renders CSV suggestions with correct icon
+- [x] Task 5: Verify end-to-end flow (AC: #2)
+  - [x] 5.1: CSV adapter → orchestrator → suggestion pipeline → `ai_suggestions` table
+  - [x] 5.2: Verify `source_context = 'csv_import'` on created suggestions
+  - [x] 5.3: Verify `DataSourcePanel` renders CSV suggestions with correct icon
 
-- [ ] Task 6: Validate minimal footprint (AC: #4)
-  - [ ] 6.1: Count lines of code in `CsvScanAdapter.ts` (target: ~80 lines)
-  - [ ] 6.2: Count lines added to `dataSource.ts` config (target: ~15 lines)
-  - [ ] 6.3: Verify no new IPC handlers were created
-  - [ ] 6.4: Verify no new frontend components were created
-  - [ ] 6.5: Verify no new hooks were created
-  - [ ] 6.6: Verify no new DB migrations were created
-  - [ ] 6.7: Document total lines added for architecture validation
+- [x] Task 6: Validate minimal footprint (AC: #4)
+  - [x] 6.1: Count lines of code in `CsvScanAdapter.ts` (target: ~80 lines) — actual: 93 lines
+  - [x] 6.2: Count lines added to `dataSource.ts` config (target: ~15 lines) — actual: 15 lines
+  - [x] 6.3: Verify no new IPC handlers were created
+  - [x] 6.4: Verify no new frontend components were created
+  - [x] 6.5: Verify no new hooks were created
+  - [x] 6.6: Verify no new DB migrations were created
+  - [x] 6.7: Document total lines added for architecture validation — ~108 lines total (well under 500-line goal)
 
-- [ ] Task 7: Add i18n keys (AC: #2)
-  - [ ] 7.1: Add `datasource.csv.display_name` to `en.json` and `fr.json`
-  - [ ] 7.2: Add `datasource.csv.scan_button`, `datasource.csv.scan_complete` etc.
+- [x] Task 7: Add i18n keys (AC: #2)
+  - [x] 7.1: Add `datasource.csv.display_name` to `en.json` and `fr.json`
+  - [x] 7.2: Add `datasource.csv.scan_button`, `datasource.csv.scan_complete` etc.
 
-- [ ] Task 8: Test coverage
-  - [ ] 8.1: Unit tests for `CsvScanAdapter.extractContacts()` with various CSV formats
-  - [ ] 8.2: Unit tests for `CsvScanAdapter.fetchPage()` single-page behavior
-  - [ ] 8.3: Integration test: full CSV scan → suggestions flow
-  - [ ] 8.4: Integration test: cross-source dedup with Gmail + CSV
+- [x] Task 8: Test coverage
+  - [x] 8.1: Unit tests for `CsvScanAdapter.extractContacts()` with various CSV formats
+  - [x] 8.2: Unit tests for `CsvScanAdapter.fetchPage()` single-page behavior
+  - [x] 8.3: Integration test: full CSV scan → suggestions flow
+  - [x] 8.4: Integration test: cross-source dedup with Gmail + CSV
 
 ## Dev Notes
 
@@ -248,24 +248,34 @@ src/renderer/src/i18n/locales/fr.json       # Add datasource.csv.* keys
 
 ### Agent Model Used
 
-<!-- To be filled during implementation -->
+Claude Opus 4.6
 
 ### Debug Log References
 
-<!-- To be filled during implementation -->
+No issues encountered. All tests passed on first run. Architecture validation successful — zero modifications needed to orchestrator, skip cache, IPC handlers, frontend components, hooks, or DB migrations.
 
 ### Completion Notes List
 
-<!-- To be filled during implementation -->
+- Implemented `CsvScanAdapter` (93 lines) implementing `DataSourceScanAdapter<CsvRow>` interface
+- Registered `'csv'` in `DataSourceId` union type with full config (icon: `file-spreadsheet`, auth: `none`)
+- Added i18n keys for `datasource.csv.*` in both `en.json` and `fr.json`
+- 18 unit tests covering all adapter methods including edge cases (empty emails, various name formats, email lowercasing)
+- 9 integration tests covering end-to-end orchestrator flow and cross-source dedup (Gmail pending + KG contact + blocklist)
+- Architecture validation: ~108 total new lines, 0 new IPC handlers, 0 new components, 0 new hooks, 0 new migrations
+- CompanyExtractionService injected via constructor (not instantiated inline) per Dev Notes guidance
 
 ### Change Log
 
-<!-- To be filled during implementation -->
+- 2026-02-14: Story 5.11 implemented — CsvScanAdapter validates adapter architecture with ~108 lines total new code
 
 ### File List
 
 #### Created
-<!-- To be filled during implementation -->
+- `src/services/kg/integrations/scanning/adapters/CsvScanAdapter.ts`
+- `tests/unit/services/integrations/scanning/CsvScanAdapter.test.ts`
+- `tests/integration/csv-scan-adapter.test.ts`
 
 #### Modified
-<!-- To be filled during implementation -->
+- `src/types/dataSource.ts` — Added `'csv'` to DataSourceId union + CSV config entry
+- `src/renderer/src/i18n/locales/en.json` — Added `datasource.csv.*` i18n keys
+- `src/renderer/src/i18n/locales/fr.json` — Added `datasource.csv.*` i18n keys

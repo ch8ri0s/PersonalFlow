@@ -6,7 +6,7 @@
  */
 
 /** Union of all registered data source identifiers */
-export type DataSourceId = 'gmail';
+export type DataSourceId = 'gmail' | 'csv';
 
 /** Authentication method for a data source */
 export type DataSourceAuthMethod = 'oauth2' | 'api_key' | 'manual_import' | 'none';
@@ -46,6 +46,20 @@ const DATA_SOURCE_CONFIGS: Record<DataSourceId, DataSourceConfig> = {
       auth_method: 'oauth2',
     },
     source_context: 'gmail_scan',
+  },
+  csv: {
+    id: 'csv',
+    display_name: 'CSV Import',
+    icon: 'file-spreadsheet',
+    source_type: 'file',
+    auth_method: 'none',
+    capabilities: {
+      supports_incremental_scan: false,
+      supports_cancel: false,
+      has_rate_limits: false,
+      auth_method: 'none',
+    },
+    source_context: 'csv_import',
   },
 };
 

@@ -1778,6 +1778,15 @@
       "scanError": "Scan error: {{message}}",
       "suggestionsCreated": "{{count}} suggestions created"
     },
+    "csv": {
+      "displayName": "CSV Import",
+      "scanButton": "Import CSV",
+      "scanningLabel": "Importing CSV...",
+      "scanCompleted": "CSV import completed",
+      "scanError": "CSV import error: {{message}}",
+      "discoveredContacts": "{{count}} contacts discovered",
+      "suggestionsCreated": "{{count}} suggestions created"
+    },
     "common": {
       "scanButton": "Scan",
       "cancelButton": "Cancel Scan",

@@ -29,7 +29,7 @@ export interface EntityServiceLike {
     idOrOptions: string | { id: string; data: Record<string, unknown>; userId?: string },
     updates?: Record<string, any>
   ): Promise<ServiceResult<Entity>>;
-  deleteEntity(id: string, userId?: string): Promise<ServiceResult<any>>;
+  deleteEntity(id: string, userId?: string): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
 }
 
 /** Minimal interface for RelationshipService dependency */

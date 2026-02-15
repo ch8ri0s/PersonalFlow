@@ -7,6 +7,17 @@ import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { ServiceResult } from '../../../../types/services';
 import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem, BulkImportOptions } from './types';
+import type { BulkImportResult } from '../BulkImportService';
+
+export interface CSVImportSummary {
+  session_id: string;
+  total_processed: number;
+  created: number;
+  updated: number;
+  merged: number;
+  errors: number;
+  processing_time_ms: number;
+}
 
 export class BulkImportCSV {
   constructor(
@@ -14,7 +25,7 @@ export class BulkImportCSV {
     private entityService: any,
     private bulkImportFn: (
       options: BulkImportOptions
-    ) => Promise<ServiceResult<any>>
+    ) => Promise<ServiceResult<BulkImportResult>>
   ) {}
 
   /**
@@ -242,7 +253,7 @@ export class BulkImportCSV {
       user_id?: string;
     };
     csvParser: any;
-  }): Promise<ServiceResult<any>> {
+  }): Promise<ServiceResult<CSVImportSummary>> {
     return safeExecute(
       async () => {
         const { sessionId, filePath, mappings, importOptions, csvParser } =

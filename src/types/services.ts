@@ -210,7 +210,7 @@ export interface UserService extends BaseService {
     preferences: Record<string, any>
   ): Promise<ServiceResult<User>>;
   getPreferences(): Promise<ServiceResult<Record<string, any>>>;
-  getPreference(key: string, defaultValue?: any): Promise<ServiceResult<any>>;
+  getPreference(key: string, defaultValue?: any): Promise<ServiceResult<unknown>>;
   setPreference(key: string, value: any): Promise<ServiceResult<User>>;
   completeOnboarding(): Promise<ServiceResult<User>>;
   shutdown(): Promise<ServiceResult<void>>;
@@ -346,7 +346,7 @@ export interface AIService extends BaseService {
   summarize(content: string, options?: any): Promise<{ summary: string }>;
   // Opik integration
   setOpikService(opikService: OpikService | null): void;
-  generateResponse(prompt: string, options?: any): Promise<ServiceResult<any>>;
+  generateResponse(prompt: string, options?: any): Promise<ServiceResult<{ text: string }>>;
 }
 
 // Sync service types
@@ -404,11 +404,11 @@ export interface LinkedInScraperService
     showBrowser?: boolean,
     debugCallback?: (debugInfo: any) => void
   ): Promise<ServiceResult<Record<string, any>>>;
-  scrapeCompany(companyUrl: string): Promise<ServiceResult<any>>;
+  scrapeCompany(companyUrl: string): Promise<ServiceResult<Record<string, unknown>>>;
   logout(): Promise<ServiceResult<void>>;
   shutdown(): Promise<void>;
   isInitialized: boolean;
-  getCredentials(): Promise<ServiceResult<any>>;
+  getCredentials(): Promise<ServiceResult<Record<string, unknown>>>;
   testBrowserVisibility(): Promise<ServiceResult<boolean>>;
 }
 
@@ -526,7 +526,7 @@ export interface BiometricAuthenticationService extends BaseService {
 
   // Session management
   isAuthenticated(): Promise<ServiceResult<boolean>>;
-  getSettings(): Promise<ServiceResult<any>>;
+  getSettings(): Promise<ServiceResult<Record<string, unknown>>>;
 
   // Testing and availability
   testAvailability(): Promise<
@@ -606,7 +606,7 @@ export interface OpikService extends BaseService {
     reason?: string
   ): Promise<ServiceResult<void>>;
   setEnabled(enabled: boolean): Promise<ServiceResult<boolean>>;
-  updateConfiguration(config: any): Promise<ServiceResult<any>>;
+  updateConfiguration(config: any): Promise<ServiceResult<void>>;
   getTrackingDecorator(): any;
   flush(): Promise<void>;
 }
@@ -923,7 +923,7 @@ export interface PerformanceMonitoringService extends BaseService {
   getRecentAlerts(count?: number): ServiceResult<any[]>;
   getCurrentMetrics(): ServiceResult<any | null>;
   updateThresholds(newThresholds: any): ServiceResult<void>;
-  getThresholds(): ServiceResult<any>;
+  getThresholds(): ServiceResult<Record<string, number>>;
   shutdown(): Promise<ServiceResult<void>>;
 }
 

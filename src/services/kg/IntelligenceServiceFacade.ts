@@ -170,7 +170,9 @@ export class IntelligenceServiceFacade extends BaseService {
    * Process LinkedIn profile HTML
    * Delegates to: EntityExtractionService
    */
-  async processLinkedInProfile(html: string): Promise<ServiceResult<any>> {
+  async processLinkedInProfile(
+    html: string
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
     return this.entityExtractionService.processLinkedInProfile(html);
   }
 
@@ -178,7 +180,9 @@ export class IntelligenceServiceFacade extends BaseService {
    * Process company website HTML
    * Delegates to: EntityExtractionService
    */
-  async processCompanyWebsite(html: string): Promise<ServiceResult<any>> {
+  async processCompanyWebsite(
+    html: string
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
     return this.entityExtractionService.processCompanyWebsite(html);
   }
 

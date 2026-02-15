@@ -114,7 +114,10 @@ export class SettingsService extends BaseService {
   /**
    * Get a setting value by key
    */
-  async getSetting(key: string, userId?: string): Promise<ServiceResult<any>> {
+  async getSetting(
+    key: string,
+    userId?: string
+  ): Promise<ServiceResult<unknown>> {
     return safeExecute(
       async () => {
         // Build properties filter - only include user_id if provided

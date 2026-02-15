@@ -25,7 +25,12 @@ import type {
 } from '../../types/kg';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
-import { EntityBatchService } from './batch/EntityBatchService';
+import {
+  EntityBatchService,
+  BatchCreateResult,
+  BatchUpdateResult,
+  BatchDeleteResult,
+} from './batch/EntityBatchService';
 import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
 import { ContactListService } from './contacts/ContactListService';
@@ -213,24 +218,28 @@ export class EntityServiceFacade extends BaseService {
 
   // ==================== Batch Operations ====================
 
-  async batchCreate(entities: any[]): Promise<ServiceResult<any>> {
+  async batchCreate(
+    entities: any[]
+  ): Promise<ServiceResult<BatchCreateResult>> {
     return this.entityBatch.batchCreate(entities as any);
   }
 
-  async batchUpdate(updates: any[]): Promise<ServiceResult<any>> {
+  async batchUpdate(
+    updates: any[]
+  ): Promise<ServiceResult<BatchUpdateResult>> {
     return this.entityBatch.batchUpdate(updates as any);
   }
 
-  async batchDelete(ids: string[]): Promise<ServiceResult<any>> {
+  async batchDelete(ids: string[]): Promise<ServiceResult<BatchDeleteResult>> {
     return this.entityBatch.batchDelete(ids);
   }
 
-  async batchGet(ids: string[]): Promise<ServiceResult<any>> {
+  async batchGet(ids: string[]): Promise<ServiceResult<Entity[]>> {
     return this.entityBatch.batchGet(ids);
   }
 
   // Alias for batchGet - used by IPC handlers
-  async getEntitiesByIds(ids: string[]): Promise<ServiceResult<any>> {
+  async getEntitiesByIds(ids: string[]): Promise<ServiceResult<Entity[]>> {
     return this.entityBatch.batchGet(ids);
   }
 

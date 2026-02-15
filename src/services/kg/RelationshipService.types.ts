@@ -182,7 +182,7 @@ export interface RelationshipService {
   getEntityNetwork(
     entityId: string,
     depth?: number
-  ): Promise<ServiceResult<any>>;
+  ): Promise<ServiceResult<NetworkGraph>>;
   findPath(
     fromId: string,
     toId: string,
@@ -196,7 +196,7 @@ export interface RelationshipService {
     relationId: string,
     newFromEntityId: string
   ): Promise<ServiceResult<Relation>>;
-  mergeRelationships(options: any): Promise<ServiceResult<any>>;
+  mergeRelationships(options: any): Promise<ServiceResult<Relation[]>>;
 
   // Contact helper methods
   addEmailToContact(
@@ -229,7 +229,14 @@ export interface RelationshipService {
   ): Promise<ServiceResult<Relation>>;
 
   // Statistics and analysis
-  getRelationshipStats(entityId: string): Promise<ServiceResult<any>>;
+  getRelationshipStats(entityId: string): Promise<
+    ServiceResult<{
+      total: number;
+      byType: Record<string, number>;
+      incoming: number;
+      outgoing: number;
+    }>
+  >;
   findOrphanedEntities(entityType?: string): Promise<ServiceResult<any[]>>;
   findCommonConnections(
     entity1Id: string,

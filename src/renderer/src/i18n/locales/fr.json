@@ -466,7 +466,8 @@
     "updateError": "Échec de la mise à jour du contact",
     "deleteSuccess": "Contact supprimé avec succès",
     "deleteError": "Échec de la suppression du contact",
-    "videoPlatforms": "Plateformes vidéo"
+    "videoPlatforms": "Plateformes vidéo",
+    "connectionNetwork": "Réseau de connexions"
   },
   "settings": {
     "title": "Paramètres",
@@ -1222,7 +1223,9 @@
       "reasonDescription": "Fournissez optionnellement une raison pour annuler cette opération de fusion. Cela sera enregistré dans l'historique des fusions.",
       "cancel": "Annuler",
       "undoMerge": "Annuler la Fusion",
-      "undoing": "Annulation en cours..."
+      "undoing": "Annulation en cours...",
+      "postMergeWarningTitle": "Modifications post-fusion détectées",
+      "postMergeWarningDescription": "Le contact fusionné a été modifié depuis la fusion. L'annulation supprimera ces modifications post-fusion et restaurera les contacts originaux."
     },
     "preview": {
       "title": "Aperçu de la Fusion",
@@ -1260,6 +1263,79 @@
       "bio": "Biographie",
       "location": "Localisation",
       "website": "Site Web"
+    },
+    "warning": {
+      "title": "Doublons potentiels détectés",
+      "overallConfidence": "Confiance globale : {{percent}}%",
+      "matchTypeExact": "Exact",
+      "matchTypeSimilar": "Similaire",
+      "matchTypePossible": "Possible",
+      "foundOneSimilar": "Nous avons trouvé un contact existant qui semble être la même personne.",
+      "foundManySimilar": "Nous avons trouvé {{count}} contacts existants qui pourraient être la même personne.",
+      "recommendMerge": "Nous recommandons de fusionner avec le contact existant pour éviter les doublons.",
+      "reviewMatches": "Veuillez examiner les correspondances ci-dessous et décider comment procéder.",
+      "similarContacts": "Contacts similaires ({{count}})",
+      "selected": "Sélectionné : {{name}}",
+      "mergeHint": "Cliquez sur « Fusionner avec l'existant » pour combiner ces contacts.",
+      "createAnyway": "Créer quand même",
+      "merging": "Fusion en cours...",
+      "mergeWithExisting": "Fusionner avec l'existant"
+    },
+    "review": {
+      "title": "Vérification de la détection des doublons",
+      "noDuplicates": "Aucun doublon détecté",
+      "contactIsUnique": "Ce contact semble être unique dans votre base de données.",
+      "potentialDuplicates": "{{count}} doublon potentiel",
+      "potentialDuplicates_one": "{{count}} doublon potentiel",
+      "potentialDuplicates_other": "{{count}} doublons potentiels",
+      "reviewProgress": "Progression de l'examen",
+      "reviewedCount": "{{reviewed}} sur {{total}} examinés",
+      "newContactBeingAdded": "Nouveau contact en cours d'ajout",
+      "fieldName": "Nom",
+      "fieldEmail": "Email",
+      "fieldPhone": "Téléphone",
+      "fieldCompany": "Entreprise",
+      "fieldTitle": "Titre",
+      "fieldCreated": "Créé",
+      "fieldInteractions": "Interactions",
+      "matchPercent": "{{percent}}% de correspondance",
+      "willMerge": "Sera fusionné",
+      "skipped": "Passé",
+      "manualReview": "Examen manuel",
+      "fieldComparison": "Comparaison des champs",
+      "existing": "Existant",
+      "new": "Nouveau",
+      "aiAnalysis": "Analyse IA",
+      "embeddingSimilarity": "Similarité d'embedding",
+      "semanticCloseness": "Proximité sémantique",
+      "contextMatch": "Correspondance de contexte",
+      "mergeConflicts": "Conflits de fusion",
+      "recommends": "Recommande :",
+      "hideDetails": "Masquer les détails",
+      "viewDetails": "Voir les détails",
+      "viewContact": "Voir le contact",
+      "merge": "Fusionner",
+      "allReviewed": "Tous les doublons examinés",
+      "summary": "{{merges}} fusions, {{skipped}} passés",
+      "empty": "(vide)"
+    },
+    "mergeDialog": {
+      "title": "Doublon de contact potentiel détecté",
+      "description": "Nous avons trouvé {{count}} contact(s) existant(s) qui pourrai(en)t être la même personne que vous essayez d'ajouter. Examinez les détails ci-dessous et choisissez comment procéder.",
+      "newContact": "Nouveau contact (à créer)",
+      "existingSimilarContacts": "Contacts similaires existants :",
+      "existingContact": "Contact existant #{{number}}",
+      "match": "Correspondance",
+      "matches": "Correspondances",
+      "mergeWithThis": "Fusionner avec ce contact",
+      "confidenceVeryHigh": "Très élevée",
+      "confidenceHigh": "Élevée",
+      "confidenceMedium": "Moyenne",
+      "confidenceLow": "Faible",
+      "veryHighSimilarity": "Similarité très élevée détectée ({{percent}}%)",
+      "reviewCarefully": "Examinez attentivement pour éviter les contacts en double",
+      "cannotProceed": "Impossible de continuer (trop similaire)",
+      "createAnyway": "Créer quand même"
     },
     "fieldSelection": {
       "title": "Fusionner les Contacts",
@@ -1560,6 +1636,33 @@
       "fetchFailed": "Échec du chargement de l'historique de navigation",
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
+    }
+  },
+  "merge": {
+    "success": {
+      "message": "{{count}} contact(s) fusionné(s) avec succès",
+      "undo": "Annuler",
+      "description": "Vous pouvez annuler cette action dans les 30 secondes"
+    },
+    "error": {
+      "message": "Échec de la fusion",
+      "undo": "Échec de l'annulation de la fusion"
+    },
+    "undo": {
+      "success": "Fusion annulée avec succès",
+      "error": "Échec de l'annulation de la fusion",
+      "warningTitle": "Annuler la fusion — Modifications post-fusion détectées",
+      "warningDescription": "Le contact fusionné a été modifié depuis la fusion. {{count}} champ(s) ont été modifiés après {{lastModified}}.",
+      "warningProceed": "Annuler quand même",
+      "warningCancel": "Conserver la fusion",
+      "warningNote": "L'annulation de cette fusion supprimera les modifications post-fusion et restaurera les contacts originaux."
+    },
+    "history": {
+      "title": "Historique des fusions",
+      "recentTitle": "Fusions récentes",
+      "empty": "Aucun historique de fusion trouvé",
+      "loadError": "Échec du chargement de l'historique des fusions",
+      "restoredContacts": "{{count}} contact(s) restauré(s)"
     }
   },
   "gmail": {

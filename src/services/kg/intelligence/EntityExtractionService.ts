@@ -448,7 +448,7 @@ export class EntityExtractionService extends BaseService {
   async processLinkedInProfile(
     html: string,
     options: { stageSuggestion?: boolean } = {}
-  ): Promise<ServiceResult<any>> {
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
     return safeExecute(
       async () => {
         if (!this.htmlParserService) {
@@ -494,7 +494,7 @@ export class EntityExtractionService extends BaseService {
   async processCompanyWebsite(
     html: string,
     options: { stageSuggestion?: boolean } = {}
-  ): Promise<ServiceResult<any>> {
+  ): Promise<ServiceResult<ExtractedEntity[]>> {
     return safeExecute(
       async () => {
         if (!this.htmlParserService) {

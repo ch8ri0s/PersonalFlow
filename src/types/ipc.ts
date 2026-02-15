@@ -225,7 +225,7 @@ export interface IpcCommands {
   }) => Promise<ServiceResult<string>>;
   'company:getJobProgress': (params: {
     jobId: string;
-  }) => Promise<ServiceResult<any>>;
+  }) => Promise<ServiceResult<Record<string, unknown>>>;
   'company:getActiveJobs': () => Promise<ServiceResult<any[]>>;
   'company:cancelJob': (params: {
     jobId: string;

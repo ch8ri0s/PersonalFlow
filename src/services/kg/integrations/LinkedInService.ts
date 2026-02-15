@@ -214,7 +214,7 @@ export class LinkedInService {
     }
   }
 
-  async getProfile(integration_id: string): Promise<ServiceResult<any>> {
+  async getProfile(integration_id: string): Promise<ServiceResult<Record<string, unknown>>> {
     try {
       const tokenResult = await this.getValidAccessToken(integration_id);
       if (!tokenResult.success || !tokenResult.data)

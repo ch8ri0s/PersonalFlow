@@ -113,8 +113,11 @@ export interface IntelligenceService {
   processLinkedInProfile(
     html: string,
     url: string
-  ): Promise<ServiceResult<any>>;
-  processCompanyWebsite(html: string, url: string): Promise<ServiceResult<any>>;
+  ): Promise<ServiceResult<ExtractedEntity[]>>;
+  processCompanyWebsite(
+    html: string,
+    url: string
+  ): Promise<ServiceResult<ExtractedEntity[]>>;
 
   // Relationship inference
   inferRelationships(

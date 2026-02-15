@@ -51,8 +51,10 @@ interface IRelationshipService {
     toId: string,
     relationType: string,
     properties?: Record<string, any>
-  ): Promise<ServiceResult<any>>;
-  deleteRelation(relationId: string): Promise<ServiceResult<any>>;
+  ): Promise<ServiceResult<Record<string, unknown>>>;
+  deleteRelation(
+    relationId: string
+  ): Promise<ServiceResult<Record<string, unknown>>>;
   getRelationsByEntity(
     entityId: string,
     options?: { direction?: string }

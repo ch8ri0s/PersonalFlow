@@ -14,10 +14,11 @@ import { logger } from '../../../utils/logger';
 import { ValidationError } from '../../../utils/errors';
 import { BulkImportDuplication } from './helpers/BulkImportDuplication';
 import { BulkImportCSV } from './helpers/BulkImportCSV';
+import type { CSVImportSummary } from './helpers/BulkImportCSV';
 import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 
 // Re-export types for convenience
-export type { BulkImportItem, BulkImportOptions };
+export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
 
 export interface BulkImportResult {
   total_processed: number;
@@ -541,7 +542,7 @@ export class BulkImportService extends BaseService {
       user_id?: string;
     };
     csvParser: any;
-  }): Promise<ServiceResult<any>> {
+  }): Promise<ServiceResult<CSVImportSummary>> {
     return this.csvHelper.importFromCSV(options);
   }
 }

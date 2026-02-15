@@ -1,6 +1,6 @@
 # Story 5.2: Discover Contacts from Gmail
 
-Status: dev-complete
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

@@ -1,6 +1,6 @@
 # Story 5.10: Generic Data Source IPC Handlers and Frontend Components
 
-Status: complete
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

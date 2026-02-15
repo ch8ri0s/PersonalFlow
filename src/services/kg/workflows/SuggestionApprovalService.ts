@@ -570,7 +570,7 @@ export class SuggestionApprovalService extends BaseService {
         from: contactEntityId,
         to: companyId,
         type: 'works_at',
-        properties: { is_current: true, source: 'gmail_suggestion' },
+        properties: { is_current: true, source: 'suggestion_approval' },
         confidence: companyInfo.confidence,
         source: 'suggestion_approval',
         userId,
@@ -705,7 +705,7 @@ export class SuggestionApprovalService extends BaseService {
     return {
       company_name,
       domain: (company.domain as string) || undefined,
-      confidence: (company.confidence as number) || 0.5,
+      confidence: (company.confidence as number) ?? 0.5,
       matched_company_id:
         (company.matched_company_id as string) ||
         (company.matchedCompanyId as string) ||

@@ -39,7 +39,7 @@ export class RelationBuilderHelper {
       relation_type: options.type,
       properties,
       strength: options.strength,
-      confidence: options.confidence || 1.0,
+      confidence: options.confidence ?? 1.0,
       source: options.source || 'manual',
       created_at: now,
       updated_at: now,

@@ -236,6 +236,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
       scanTriggeredRef.current = true;
       triggerGmailScan();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- scanTriggeredRef is a stable ref, not a reactive dependency
   }, [isLoading, suggestions.length, triggerGmailScan]);
 
   const sel = useSelectionState(suggestions);

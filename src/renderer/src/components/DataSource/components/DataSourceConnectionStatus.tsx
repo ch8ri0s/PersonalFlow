@@ -75,6 +75,34 @@ export const DataSourceConnectionStatus: React.FC<DataSourceConnectionStatusProp
     );
   }
 
+  return <ConnectedState
+    sourceId={sourceId}
+    userEmail={userEmail}
+    onRefresh={onRefresh}
+    isScanning={isScanning}
+    disconnecting={disconnecting}
+    onDisconnect={onDisconnect}
+    lastScanAt={lastScanAt}
+    rateLimited={rateLimited}
+    rateLimitRetryInSeconds={rateLimitRetryInSeconds}
+  />;
+};
+
+const ConnectedState: React.FC<Pick<DataSourceConnectionStatusProps,
+  'sourceId' | 'userEmail' | 'onRefresh' | 'isScanning' | 'disconnecting' | 'onDisconnect' | 'lastScanAt' | 'rateLimited' | 'rateLimitRetryInSeconds'
+>> = ({
+  sourceId,
+  userEmail,
+  onRefresh,
+  isScanning = false,
+  disconnecting = false,
+  onDisconnect,
+  lastScanAt,
+  rateLimited = false,
+  rateLimitRetryInSeconds,
+}) => {
+  const { t } = useTranslation();
+
   return (
     <div className="space-y-2 py-2" data-testid={`datasource-${sourceId}-connected`}>
       <div className="flex items-center justify-between">

@@ -247,29 +247,8 @@ export class CompanyExtractionService {
       }
 
       // Strategy 2: Fuzzy name search
-      const nameResult = await searchService.fullTextSearch(
-        extraction.company_name,
-        ['Company']
-      );
-      if (nameResult.success && nameResult.data && nameResult.data.length > 0) {
-        const bestMatch = nameResult.data[0].entity;
-        const matchedName = bestMatch.properties?.name?.toLowerCase() || '';
-        const extractedName = extraction.company_name.toLowerCase();
-
-        // Only match if names are very similar (exact or substring with min length guard)
-        const MIN_FUZZY_LENGTH = 4;
-        if (
-          matchedName === extractedName ||
-          (extractedName.length >= MIN_FUZZY_LENGTH && matchedName.includes(extractedName)) ||
-          (matchedName.length >= MIN_FUZZY_LENGTH && extractedName.includes(matchedName))
-        ) {
-          return {
-            ...extraction,
-            matched_company_id: bestMatch.id,
-            confidence: Math.max(extraction.confidence, 0.8),
-          };
-        }
-      }
+      const fuzzyMatch = await this.findFuzzyNameMatch(extraction, searchService);
+      if (fuzzyMatch) return fuzzyMatch;
     } catch (error) {
       logger.warn('Company matching failed, returning unmatched extraction', {
         domain: extraction.domain,
@@ -278,5 +257,42 @@ export class CompanyExtractionService {
     }
 
     return extraction;
+  }
+
+  /** @internal Fuzzy name matching against existing KG companies */
+  private async findFuzzyNameMatch(
+    extraction: CompanyExtraction,
+    searchService: {
+      fullTextSearch: (query: string, entityTypes?: string[]) => Promise<ServiceResult<Array<{ entity: Entity }>>>;
+    }
+  ): Promise<CompanyExtraction | null> {
+    const nameResult = await searchService.fullTextSearch(
+      extraction.company_name,
+      ['Company']
+    );
+    if (!nameResult.success || !nameResult.data || nameResult.data.length === 0) {
+      return null;
+    }
+
+    const bestMatch = nameResult.data[0].entity;
+    const matchedName = bestMatch.properties?.name?.toLowerCase() || '';
+    const extractedName = extraction.company_name.toLowerCase();
+
+    // Only match if names are very similar (exact or substring with min length guard)
+    const MIN_FUZZY_LENGTH = 4;
+    const isMatch =
+      matchedName === extractedName ||
+      (extractedName.length >= MIN_FUZZY_LENGTH && matchedName.includes(extractedName)) ||
+      (matchedName.length >= MIN_FUZZY_LENGTH && extractedName.includes(matchedName));
+
+    if (isMatch) {
+      return {
+        ...extraction,
+        matched_company_id: bestMatch.id,
+        confidence: Math.max(extraction.confidence, 0.8),
+      };
+    }
+
+    return null;
   }
 }

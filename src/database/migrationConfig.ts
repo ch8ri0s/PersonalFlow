@@ -132,17 +132,33 @@ export function createMigrator(db: Database) {
               const migrationUrl = `file://${migrationPath}`;
               const migration = await import(migrationUrl);
 
-              if (typeof migration.up === 'function') {
-                return migration.up(db);
+              const upFn =
+                typeof migration.up === 'function'
+                  ? migration.up
+                  : typeof migration.default?.up === 'function'
+                    ? migration.default.up
+                    : null;
+
+              if (!upFn) {
+                const error = new Error(
+                  `Migration ${params.name} does not have an up function`
+                );
+                simpleLogger.error(
+                  'Migration validation failed:',
+                  error.message
+                );
+                throw error;
               }
-              if (typeof migration.default?.up === 'function') {
-                return migration.default.up(db);
+
+              // Wrap in transaction for atomicity
+              db.exec('BEGIN');
+              try {
+                await upFn(db);
+                db.exec('COMMIT');
+              } catch (txError) {
+                db.exec('ROLLBACK');
+                throw txError;
               }
-              const error = new Error(
-                `Migration ${params.name} does not have an up function`
-              );
-              simpleLogger.error('Migration validation failed:', error.message);
-              throw error;
             } catch (error) {
               const errorMessage =
                 error instanceof Error ? error.message : String(error);
@@ -162,17 +178,33 @@ export function createMigrator(db: Database) {
               const migrationUrl = `file://${migrationPath}`;
               const migration = await import(migrationUrl);
 
-              if (typeof migration.down === 'function') {
-                return migration.down(db);
+              const downFn =
+                typeof migration.down === 'function'
+                  ? migration.down
+                  : typeof migration.default?.down === 'function'
+                    ? migration.default.down
+                    : null;
+
+              if (!downFn) {
+                const error = new Error(
+                  `Migration ${params.name} does not have a down function`
+                );
+                simpleLogger.error(
+                  'Migration validation failed:',
+                  error.message
+                );
+                throw error;
               }
-              if (typeof migration.default?.down === 'function') {
-                return migration.default.down(db);
+
+              // Wrap in transaction for atomicity
+              db.exec('BEGIN');
+              try {
+                await downFn(db);
+                db.exec('COMMIT');
+              } catch (txError) {
+                db.exec('ROLLBACK');
+                throw txError;
               }
-              const error = new Error(
-                `Migration ${params.name} does not have a down function`
-              );
-              simpleLogger.error('Migration validation failed:', error.message);
-              throw error;
             } catch (error) {
               const errorMessage =
                 error instanceof Error ? error.message : String(error);
@@ -255,6 +287,10 @@ export function createMigrationFile(name: string): string {
   const template = `/**
  * Migration: ${name}
  * Created at: ${new Date().toISOString()}
+ *
+ * IMPORTANT: Never use SELECT * in data migration queries.
+ * Always list columns explicitly to prevent column count mismatches.
+ * For table recreation, prefer the safeTableRecreate helper from migrationHelpers.ts.
  */
 import type BetterSqlite3 from 'better-sqlite3';
 

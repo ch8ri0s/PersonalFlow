@@ -1845,6 +1845,272 @@ describe('Migration: 20251219000000-add-dedupe-key-index', () => {
 });
 
 // =============================================================================
+// Migration 18: Add Data Source Scan Tables
+// (Tested implicitly via Full Migration Chain)
+// =============================================================================
+
+// =============================================================================
+// Migration 19: Add CHECK Constraints and Indexes
+// =============================================================================
+
+describe('Migration: 20260214100000-add-check-constraints-and-indexes', () => {
+  /**
+   * Helper to run all prerequisite migrations up to 20260211100000
+   * (the last migration before 20260214100000).
+   */
+  async function runPrerequisites(db: DatabaseInstance): Promise<void> {
+    const coreMigration = await import(
+      '../../../src/database/migrations/20251001000000-create-kg-core-tables'
+    );
+    const isCurrentMigration = await import(
+      '../../../src/database/migrations/20251004000000-add-missing-is-current-column'
+    );
+    const aiSuggestionsMigration = await import(
+      '../../../src/database/migrations/20260210000000-add-ai-suggestions-tables'
+    );
+    const dismissedBlocklistMigration = await import(
+      '../../../src/database/migrations/20260211000000-add-dismissed-email-blocklist'
+    );
+    const gmailScanStateMigration = await import(
+      '../../../src/database/migrations/20260211100000-add-gmail-scan-state'
+    );
+
+    await coreMigration.up(db);
+    await isCurrentMigration.up(db);
+    await aiSuggestionsMigration.up(db);
+    await dismissedBlocklistMigration.up(db);
+    await gmailScanStateMigration.up(db);
+  }
+
+  it('should add CHECK constraint on ai_suggestions.suggestion_type', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      // Valid suggestion_type should work
+      db.prepare(
+        `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
+         VALUES ('s1', 'new_contact', 'pending', 0.8, datetime('now'), datetime('now'))`
+      ).run();
+
+      // Invalid suggestion_type should fail
+      expect(() => {
+        db.prepare(
+          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
+           VALUES ('s2', 'invalid_type', 'pending', 0.8, datetime('now'), datetime('now'))`
+        ).run();
+      }).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should add CHECK constraint on ai_suggestions.status', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      // Invalid status should fail
+      expect(() => {
+        db.prepare(
+          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
+           VALUES ('s1', 'new_contact', 'bad_status', 0.8, datetime('now'), datetime('now'))`
+        ).run();
+      }).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should add CHECK constraint on ai_suggestions.confidence (0.0 to 1.0)', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      // confidence > 1.0 should fail
+      expect(() => {
+        db.prepare(
+          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
+           VALUES ('s1', 'new_contact', 'pending', 1.5, datetime('now'), datetime('now'))`
+        ).run();
+      }).toThrow();
+
+      // confidence < 0.0 should fail
+      expect(() => {
+        db.prepare(
+          `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
+           VALUES ('s2', 'new_contact', 'pending', -0.1, datetime('now'), datetime('now'))`
+        ).run();
+      }).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should add CHECK constraint on gmail_scan_state.status', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      // Delete the default row to test constraint
+      db.exec(`DELETE FROM gmail_scan_state;`);
+
+      // Valid status should work
+      db.prepare(
+        `INSERT INTO gmail_scan_state (id, status, updated_at)
+         VALUES (1, 'scanning', datetime('now'))`
+      ).run();
+
+      db.exec(`DELETE FROM gmail_scan_state;`);
+
+      // Invalid status should fail
+      expect(() => {
+        db.prepare(
+          `INSERT INTO gmail_scan_state (id, status, updated_at)
+           VALUES (1, 'invalid_status', datetime('now'))`
+        ).run();
+      }).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should enforce singleton constraint on gmail_scan_state (id = 1)', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      // id != 1 should fail
+      expect(() => {
+        db.prepare(
+          `INSERT INTO gmail_scan_state (id, status, updated_at)
+           VALUES (2, 'idle', datetime('now'))`
+        ).run();
+      }).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should create performance indexes', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      expect(indexExists(db, 'idx_ai_suggestions_status_source')).toBe(true);
+      expect(indexExists(db, 'idx_dismissed_blocklist_email')).toBe(true);
+      expect(indexExists(db, 'idx_gmail_scan_history_started_at')).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should preserve existing data during migration', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+
+      // Insert data using original schema
+      db.prepare(
+        `INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, status, source_context, created_at, updated_at)
+         VALUES ('s1', 'new_contact', '{"name": "John"}', 0.9, 'pending', 'gmail', datetime('now'), datetime('now'))`
+      ).run();
+
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      const row = db
+        .prepare(`SELECT * FROM ai_suggestions WHERE id = 's1'`)
+        .get() as {
+        id: string;
+        suggested_data: string;
+        confidence: number;
+        status: string;
+      };
+      expect(row).toBeDefined();
+      expect(row.suggested_data).toBe('{"name": "John"}');
+      expect(row.confidence).toBe(0.9);
+      expect(row.status).toBe('pending');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should remove CHECK constraints and indexes on down', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+
+      // Verify indexes exist
+      expect(indexExists(db, 'idx_ai_suggestions_status_source')).toBe(true);
+
+      migration.down(db);
+
+      // Indexes should be removed
+      expect(indexExists(db, 'idx_ai_suggestions_status_source')).toBe(false);
+      expect(indexExists(db, 'idx_dismissed_blocklist_email')).toBe(false);
+      expect(indexExists(db, 'idx_gmail_scan_history_started_at')).toBe(false);
+
+      // After down, invalid values should be accepted (no CHECK)
+      db.prepare(
+        `INSERT INTO ai_suggestions (id, suggestion_type, status, confidence, created_at, updated_at)
+         VALUES ('s-any', 'any_type', 'any_status', 99.0, datetime('now'), datetime('now'))`
+      ).run();
+      const row = db
+        .prepare(`SELECT * FROM ai_suggestions WHERE id = 's-any'`)
+        .get();
+      expect(row).toBeDefined();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should be idempotent (running up twice should not error)', async () => {
+    const db = createTestDatabase();
+    try {
+      await runPrerequisites(db);
+      const migration = await import(
+        '../../../src/database/migrations/20260214100000-add-check-constraints-and-indexes'
+      );
+      migration.up(db);
+      expect(() => migration.up(db)).not.toThrow();
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// =============================================================================
 // Migration Runner Tests
 // =============================================================================
 

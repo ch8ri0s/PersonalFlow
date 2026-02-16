@@ -2,6 +2,7 @@
  * Privacy IPC Handlers Unit Tests
  * Story 6-4: Manage Consent Per Integration
  * Story 6-5: View Integration Data Access Descriptions
+ * Story 6-6: View Audit Log
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated/privacyHandlers';
@@ -56,8 +57,8 @@ describe('Privacy IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 8 privacy handlers', () => {
-      expect(mockFactory.register).toHaveBeenCalledTimes(8);
+    it('should register all 10 privacy handlers', () => {
+      expect(mockFactory.register).toHaveBeenCalledTimes(10);
     });
 
     it('should register kg:privacy:getConsents handler', () => {
@@ -90,6 +91,14 @@ describe('Privacy IPC Handlers', () => {
 
     it('should register kg:privacy:getIntegrationManifests handler', () => {
       expect(registeredHandlers.has('kg:privacy:getIntegrationManifests')).toBe(true);
+    });
+
+    it('should register kg:privacy:getAuditLog handler', () => {
+      expect(registeredHandlers.has('kg:privacy:getAuditLog')).toBe(true);
+    });
+
+    it('should register kg:privacy:exportAuditLog handler', () => {
+      expect(registeredHandlers.has('kg:privacy:exportAuditLog')).toBe(true);
     });
   });
 
@@ -213,6 +222,16 @@ describe('Privacy IPC Handlers', () => {
       const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
       expect(handler.schema).toBeDefined();
     });
+
+    it('should have schema on getAuditLog', () => {
+      const handler = registeredHandlers.get('kg:privacy:getAuditLog');
+      expect(handler.schema).toBeDefined();
+    });
+
+    it('should have schema on exportAuditLog', () => {
+      const handler = registeredHandlers.get('kg:privacy:exportAuditLog');
+      expect(handler.schema).toBeDefined();
+    });
   });
 
   describe('Integration Manifest Handlers (Story 6-5)', () => {
@@ -262,6 +281,79 @@ describe('Privacy IPC Handlers', () => {
       expect(types).toContain('gmail');
       expect(types).toContain('mac_contacts');
       expect(types).toContain('linkedin');
+    });
+  });
+
+  describe('Audit Log Handlers (Story 6-6)', () => {
+    it('should return audit log entries on getAuditLog handler', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getAuditLog');
+
+      // Mock entity service for audit log queries
+      const mockEntity = mockServices.kgEntityService as any;
+      mockEntity.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: { entities: [], total: 0, limit: 51, offset: 0 },
+      });
+      mockEntity.countEntities = vi.fn().mockResolvedValueOnce({
+        success: true,
+        data: 0,
+      });
+
+      const result = await handler.handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.entries).toEqual([]);
+      expect(result.data.total).toBe(0);
+    });
+
+    it('should pass filters to getAuditLog handler', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getAuditLog');
+
+      const mockEntity = mockServices.kgEntityService as any;
+      mockEntity.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: { entities: [], total: 0, limit: 51, offset: 0 },
+      });
+      mockEntity.countEntities = vi.fn().mockResolvedValueOnce({
+        success: true,
+        data: 0,
+      });
+
+      const result = await handler.handler({
+        filters: { event_type: 'import' },
+        pagination: { limit: 10, offset: 0 },
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('should rate-limit getAuditLog at 100 req/min', () => {
+      const handler = registeredHandlers.get('kg:privacy:getAuditLog');
+      expect(handler.rateLimit).toEqual({ maxRequests: 100, windowMs: 60000 });
+    });
+
+    it('should rate-limit exportAuditLog at 10 req/min', () => {
+      const handler = registeredHandlers.get('kg:privacy:exportAuditLog');
+      expect(handler.rateLimit).toEqual({ maxRequests: 10, windowMs: 60000 });
+    });
+
+    it('should export audit log as JSON on exportAuditLog handler', async () => {
+      const handler = registeredHandlers.get('kg:privacy:exportAuditLog');
+
+      const mockEntity = mockServices.kgEntityService as any;
+      mockEntity.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: { entities: [], total: 0, limit: 10001, offset: 0 },
+      });
+      mockEntity.countEntities = vi.fn().mockResolvedValueOnce({
+        success: true,
+        data: 0,
+      });
+
+      const result = await handler.handler({ format: 'json' });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('[]');
     });
   });
 });

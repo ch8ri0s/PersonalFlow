@@ -1656,7 +1656,44 @@ export const privacyGetIntegrationManifestSchema = z.object({
   integration_type: integrationTypeSchema,
 });
 
-export const privacyGetIntegrationManifestsSchema = z.object({}).optional();
+export const privacyGetIntegrationManifestsSchema = z.object({});
+
+// ===== PRIVACY/AUDIT LOG SCHEMAS (Story 6-6) =====
+const auditEventTypeSchema = z.enum([
+  'import',
+  'export',
+  'sync',
+  'ai_processing',
+  'consent_change',
+  'data_access',
+]);
+
+export const privacyGetAuditLogSchema = z.object({
+  filters: z
+    .object({
+      event_type: auditEventTypeSchema.optional(),
+      integration: z.string().optional(),
+      date_from: z.string().optional(),
+      date_to: z.string().optional(),
+    })
+    .optional(),
+  pagination: z
+    .object({
+      limit: z.number().int().positive().max(500).optional().default(50),
+      offset: z.number().int().nonnegative().optional().default(0),
+    })
+    .optional(),
+});
+
+export const privacyExportAuditLogSchema = z.object({
+  format: z.enum(['csv', 'json']),
+  date_range: z
+    .object({
+      from: z.string().optional(),
+      to: z.string().optional(),
+    })
+    .optional(),
+});
 
 // Export all schemas for use in handlers
 export const schemas = {
@@ -1922,5 +1959,7 @@ export const schemas = {
     hasConsent: privacyHasConsentSchema,
     getIntegrationManifest: privacyGetIntegrationManifestSchema,
     getIntegrationManifests: privacyGetIntegrationManifestsSchema,
+    getAuditLog: privacyGetAuditLogSchema,
+    exportAuditLog: privacyExportAuditLogSchema,
   },
 };

@@ -2,14 +2,16 @@
  * Privacy IPC Handlers using Factory Pattern
  * Story 6-4: Manage Consent Per Integration
  * Story 6-5: View Integration Data Access Descriptions
+ * Story 6-6: View Audit Log
  *
- * Handles consent management and integration manifest queries
+ * Handles consent management, integration manifest queries, and audit log
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
 import {
   getIntegrationManifest,
   getAllIntegrationManifests,
@@ -21,6 +23,7 @@ export function registerPrivacyHandlers(
 ): void {
   // Lazily create ConsentService from available services
   let consentService: ConsentService | null = null;
+  let auditLogService: AuditLogService | null = null;
 
   function getConsentService(): ConsentService {
     if (!consentService && services.db && services.kgEntityService) {
@@ -30,6 +33,16 @@ export function registerPrivacyHandlers(
       throw new Error('ConsentService not available: database or entity service not initialized');
     }
     return consentService;
+  }
+
+  function getAuditLogService(): AuditLogService {
+    if (!auditLogService && services.db && services.kgEntityService) {
+      auditLogService = new AuditLogService(services.db, services.kgEntityService);
+    }
+    if (!auditLogService) {
+      throw new Error('AuditLogService not available: database or entity service not initialized');
+    }
+    return auditLogService;
   }
 
   // Get all integration consent states
@@ -152,6 +165,40 @@ export function registerPrivacyHandlers(
     handler: async () => {
       const manifests = getAllIntegrationManifests();
       return { success: true, data: manifests };
+    },
+  });
+
+  // Get audit log with filters and pagination (Story 6-6)
+  factory.register({
+    channel: 'kg:privacy:getAuditLog',
+    schema: schemas.privacy.getAuditLog,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      const result = await getAuditLogService().getAuditLog(
+        params?.filters,
+        params?.pagination
+      );
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to get audit log');
+      }
+      return result;
+    },
+  });
+
+  // Export audit log for compliance (Story 6-6)
+  factory.register({
+    channel: 'kg:privacy:exportAuditLog',
+    schema: schemas.privacy.exportAuditLog,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      const result = await getAuditLogService().exportAuditLog(
+        params.format,
+        params.date_range
+      );
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to export audit log');
+      }
+      return result;
     },
   });
 

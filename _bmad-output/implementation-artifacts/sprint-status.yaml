@@ -111,7 +111,7 @@ development_status:
   6-3-secure-local-storage: done
   6-4-manage-consent-per-integration: done
   6-5-view-integration-data-access-descriptions: done
-  6-6-view-audit-log: ready-for-dev
+  6-6-view-audit-log: review
   6-7-export-contact-graph: ready-for-dev
   6-8-offline-operation: ready-for-dev
   6-9-no-account-required: ready-for-dev

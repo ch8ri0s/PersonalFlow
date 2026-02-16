@@ -1,0 +1,320 @@
+/**
+ * AuditLogService - Manages audit log entries in the Knowledge Graph
+ *
+ * Stores AuditLog entities for tracking data flow events including
+ * imports, exports, syncs, AI processing, and consent changes.
+ *
+ * Story 6-6: View Audit Log
+ */
+import { BaseService } from '../../BaseService';
+import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { Entity } from '../EntityService.types';
+import { logger } from '../../../utils/logger';
+import { safeExecute } from '../../../utils/modernErrorHandling';
+
+/** Audit event types */
+export type AuditEventType =
+  | 'import'
+  | 'export'
+  | 'sync'
+  | 'ai_processing'
+  | 'consent_change'
+  | 'data_access';
+
+/** Audit log entry as returned by the service */
+export interface AuditLogEntry {
+  id: string;
+  event_type: AuditEventType;
+  description: string;
+  integration: string | null;
+  processed_locally: boolean;
+  metadata_json: string | null;
+  timestamp: string;
+}
+
+/** Filters for querying audit log */
+export interface AuditLogFilters {
+  event_type?: AuditEventType;
+  integration?: string;
+  date_from?: string;
+  date_to?: string;
+}
+
+/** Pagination options */
+export interface AuditLogPagination {
+  limit?: number;
+  offset?: number;
+}
+
+/** Paginated audit log result */
+export interface AuditLogResult {
+  entries: AuditLogEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Export format */
+export type AuditExportFormat = 'csv' | 'json';
+
+/** Retention policy: 90 days */
+const RETENTION_DAYS = 90;
+
+export class AuditLogService extends BaseService {
+  constructor(
+    db: DatabaseService,
+    private entityService: any
+  ) {
+    super('AuditLogService', db);
+  }
+
+  protected async initializeService(): Promise<void> {
+    // No initialization required
+  }
+
+  /**
+   * Log an audit event
+   */
+  async logEvent(
+    eventType: AuditEventType,
+    description: string,
+    metadata?: {
+      integration?: string;
+      processed_locally?: boolean;
+      metadata_json?: string;
+    }
+  ): Promise<ServiceResult<AuditLogEntry>> {
+    return safeExecute(
+      async () => {
+        const now = new Date().toISOString();
+
+        const createResult = await this.entityService.createEntity('AuditLog', {
+          event_type: eventType,
+          description,
+          integration: metadata?.integration || null,
+          processed_locally: metadata?.processed_locally || false,
+          metadata_json: metadata?.metadata_json || null,
+          timestamp: now,
+        });
+
+        if (!createResult.success) {
+          throw new Error(createResult.error || 'Failed to create audit log entry');
+        }
+
+        const entity = createResult.data as Entity;
+
+        return {
+          id: entity.id,
+          event_type: eventType,
+          description,
+          integration: metadata?.integration || null,
+          processed_locally: metadata?.processed_locally || false,
+          metadata_json: metadata?.metadata_json || null,
+          timestamp: now,
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'logEvent',
+      }
+    );
+  }
+
+  /**
+   * Get audit log entries with optional filtering and pagination
+   */
+  async getAuditLog(
+    filters?: AuditLogFilters,
+    pagination?: AuditLogPagination
+  ): Promise<ServiceResult<AuditLogResult>> {
+    return safeExecute(
+      async () => {
+        const limit = pagination?.limit || 50;
+        const offset = pagination?.offset || 0;
+        const queryFilter = this.buildQueryFilter(filters);
+        const properties = Object.keys(queryFilter).length > 0 ? queryFilter : undefined;
+
+        const queryResult = await this.entityService.queryEntities(
+          { type: 'AuditLog', properties },
+          { limit: limit + 1, offset }
+        );
+
+        const entities = this.extractEntities(queryResult);
+        const filtered = this.applyDateFilter(entities, filters);
+        filtered.sort(this.sortByTimestampDesc);
+
+        const countResult = await this.entityService.countEntities({ type: 'AuditLog', properties });
+        const total = countResult.success && countResult.data != null ? countResult.data : filtered.length;
+
+        const entries = filtered.slice(0, limit).map(this.entityToAuditEntry);
+
+        return { entries, total, limit, offset };
+      },
+      { service: this.serviceName, operation: 'getAuditLog' }
+    );
+  }
+
+  /**
+   * Export audit log entries as CSV or JSON string
+   */
+  async exportAuditLog(
+    format: AuditExportFormat,
+    dateRange?: { from?: string; to?: string }
+  ): Promise<ServiceResult<string>> {
+    return safeExecute(
+      async () => {
+        // Fetch all entries within the date range
+        const result = await this.getAuditLog(
+          {
+            date_from: dateRange?.from,
+            date_to: dateRange?.to,
+          },
+          { limit: 10000, offset: 0 }
+        );
+
+        if (!result.success || !result.data) {
+          throw new Error(result.error || 'Failed to fetch audit log');
+        }
+
+        const entries = result.data.entries;
+
+        if (format === 'json') {
+          return JSON.stringify(entries, null, 2);
+        }
+
+        // CSV export
+        const headers = ['id', 'event_type', 'description', 'integration', 'processed_locally', 'timestamp', 'metadata_json'];
+        const csvLines = [headers.join(',')];
+
+        for (const entry of entries) {
+          const row = [
+            this.escapeCSV(entry.id),
+            this.escapeCSV(entry.event_type),
+            this.escapeCSV(entry.description),
+            this.escapeCSV(entry.integration || ''),
+            entry.processed_locally ? 'true' : 'false',
+            this.escapeCSV(entry.timestamp),
+            this.escapeCSV(entry.metadata_json || ''),
+          ];
+          csvLines.push(row.join(','));
+        }
+
+        return csvLines.join('\n');
+      },
+      {
+        service: this.serviceName,
+        operation: 'exportAuditLog',
+      }
+    );
+  }
+
+  /**
+   * Clean up entries older than retention period (90 days)
+   */
+  async cleanupOldEntries(): Promise<ServiceResult<number>> {
+    return safeExecute(
+      async () => {
+        const cutoffDate = new Date();
+        cutoffDate.setDate(cutoffDate.getDate() - RETENTION_DAYS);
+        const cutoffISO = cutoffDate.toISOString();
+
+        // Query all AuditLog entities
+        const queryResult = await this.entityService.queryEntities(
+          { type: 'AuditLog' },
+          { limit: 10000 }
+        );
+
+        const entities = this.extractEntities(queryResult);
+
+        // Filter entities older than cutoff
+        const oldEntities = entities.filter((entity: Entity) => {
+          const timestamp = entity.properties?.timestamp || entity.created_at;
+          return timestamp < cutoffISO;
+        });
+
+        let deletedCount = 0;
+        for (const entity of oldEntities) {
+          const deleteResult = await this.entityService.deleteEntity(entity.id);
+          if (deleteResult.success) {
+            deletedCount++;
+          }
+        }
+
+        if (deletedCount > 0) {
+          logger.info(`AuditLogService: cleaned up ${deletedCount} entries older than ${RETENTION_DAYS} days`);
+        }
+
+        return deletedCount;
+      },
+      {
+        service: this.serviceName,
+        operation: 'cleanupOldEntries',
+      }
+    );
+  }
+
+  // ==================== Private Helpers ====================
+
+  private buildQueryFilter(filters?: AuditLogFilters): Record<string, any> {
+    const queryFilter: Record<string, any> = {};
+    if (filters?.event_type) queryFilter.event_type = filters.event_type;
+    if (filters?.integration) queryFilter.integration = filters.integration;
+    return queryFilter;
+  }
+
+  private applyDateFilter(entities: Entity[], filters?: AuditLogFilters): Entity[] {
+    if (!filters?.date_from && !filters?.date_to) return entities;
+    return entities.filter((entity: Entity) => {
+      const timestamp = entity.properties?.timestamp || entity.created_at;
+      if (filters?.date_from && timestamp < filters.date_from) return false;
+      if (filters?.date_to && timestamp > filters.date_to) return false;
+      return true;
+    });
+  }
+
+  private sortByTimestampDesc(a: Entity, b: Entity): number {
+    const tsA = a.properties?.timestamp || a.created_at || '';
+    const tsB = b.properties?.timestamp || b.created_at || '';
+    return tsB.localeCompare(tsA);
+  }
+
+  private entityToAuditEntry(entity: Entity): AuditLogEntry {
+    return {
+      id: entity.id,
+      event_type: (entity.properties?.event_type || 'data_access') as AuditEventType,
+      description: entity.properties?.description || '',
+      integration: entity.properties?.integration || null,
+      processed_locally: entity.properties?.processed_locally === true ||
+        entity.properties?.processed_locally === 'true',
+      metadata_json: entity.properties?.metadata_json || null,
+      timestamp: entity.properties?.timestamp || entity.created_at || '',
+    };
+  }
+
+  /**
+   * Escape a value for CSV output
+   */
+  private escapeCSV(value: string): string {
+    if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+      return `"${value.replace(/"/g, '""')}"`;
+    }
+    return value;
+  }
+
+  /**
+   * Extract entities from EntityQueryResult
+   */
+  private extractEntities(result: any): Entity[] {
+    if (!result || !result.data) return [];
+
+    if (result.data.entities && Array.isArray(result.data.entities)) {
+      return result.data.entities;
+    }
+
+    if (Array.isArray(result.data)) {
+      return result.data;
+    }
+
+    return [];
+  }
+}

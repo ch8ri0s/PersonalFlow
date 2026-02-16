@@ -234,7 +234,7 @@ export const ConnectorAnalyticsDashboard: FC = () => {
         !electronAPI ||
         typeof (window as any).electron?.invoke !== 'function'
       ) {
-        logger.warn(
+        logger.debug(
           '[Analytics Dashboard] Connector analytics IPC not available - feature pending implementation'
         );
         setIsLoading(false);

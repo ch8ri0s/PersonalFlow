@@ -1943,5 +1943,12 @@
       "employment": "Employment",
       "metadata": "Metadata"
     }
+  },
+  "offline": {
+    "indicator": "Offline",
+    "connectivityRequired": "This feature requires an internet connection",
+    "operationQueued": "Your request has been queued and will process when you are back online",
+    "syncResuming": "Connection restored — syncing queued operations",
+    "queuedOperations": "{{count}} operation(s) queued"
   }
 }

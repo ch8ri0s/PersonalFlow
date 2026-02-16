@@ -1915,5 +1915,12 @@
       "cancelled": "Annulé",
       "error": "Erreur"
     }
+  },
+  "offline": {
+    "indicator": "Hors ligne",
+    "connectivityRequired": "Cette fonctionnalité nécessite une connexion internet",
+    "operationQueued": "Votre demande a été mise en file d'attente et sera traitée lorsque vous serez de nouveau en ligne",
+    "syncResuming": "Connexion rétablie — synchronisation des opérations en attente",
+    "queuedOperations": "{{count}} opération(s) en attente"
   }
 }

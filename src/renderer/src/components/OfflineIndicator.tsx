@@ -1,0 +1,32 @@
+/**
+ * OfflineIndicator
+ * Subtle badge shown in the sidebar footer when the app is offline.
+ *
+ * Story 6-8: Offline Operation
+ */
+
+import React from 'react';
+import { WifiOff } from 'lucide-react';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { useTranslation } from '../hooks/app/useTranslation';
+
+export const OfflineIndicator: React.FC = () => {
+  const { isOnline, isLoading } = useNetworkStatus();
+  const { tOffline } = useTranslation();
+
+  if (isLoading || isOnline) {
+    return null;
+  }
+
+  return (
+    <div
+      data-testid="offline-indicator"
+      className="flex items-center gap-1.5 px-2 py-1 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-md"
+      role="status"
+      aria-live="polite"
+    >
+      <WifiOff size={14} aria-hidden="true" />
+      <span>{tOffline('indicator')}</span>
+    </div>
+  );
+};

@@ -103,6 +103,8 @@ export const useTranslation = () => {
     t(`notFound.${key}`, params);
   const tSuggestions: NamespacedTranslationFn = (key, params) =>
     t(`suggestions.${key}`, params);
+  const tOffline: NamespacedTranslationFn = (key, params) =>
+    t(`offline.${key}`, params);
 
   return {
     t,
@@ -129,6 +131,7 @@ export const useTranslation = () => {
     tToasts,
     tNotFound,
     tSuggestions,
+    tOffline,
     setLanguage,
     currentLanguage,
     supportedLanguages,

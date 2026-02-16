@@ -81,6 +81,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',
   'export:progress',
+  'app:networkStatusChanged',
 ]);
 
 function isAllowedChannel(channel: string): boolean {

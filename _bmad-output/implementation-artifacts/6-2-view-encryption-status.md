@@ -1,6 +1,6 @@
 # Story 6.2: View Encryption Status
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -269,14 +269,25 @@ Claude Opus 4.6 (claude-opus-4-6)
 - Updated handler registration count test (7 → 8)
 - Full regression: 0 typecheck errors, 0 lint issues, 10,584 tests passing
 
+**Code Review Fixes Applied (2026-02-16):**
+- ✅ Fixed AC1/AC2/AC3: Integrated EncryptionStatusPanel into PrivacySettingsPanel (CRITICAL - component now actually renders in UI)
+- ✅ Fixed i18n violation: Replaced hardcoded aria-label="Refresh" with tSettings('refresh')
+- ✅ Fixed missing cipher_version display: Now shows "AES-256 (SQLCipher) (v4.5.6)" in UI
+- ✅ Added transformation pattern documentation in IPC handler (explains why hook transforms vs handler)
+- ✅ Added useEffect dependency safety comment in useEncryption hook
+- ✅ Improved error handling: Added logger.debug for encryption detection failures (distinguishes "not encrypted" from "detection failed")
+- ✅ Added component test for cipher_version display (1 new test, now 13 total)
+
 ### Change Log
 
 | Date | Change |
 |------|--------|
 | 2026-02-15 | Story 6.2 implementation complete - all tasks done |
+| 2026-02-16 | Code review fixes applied - 7 issues resolved (4 HIGH, 3 MEDIUM) |
 
 ### File List
 
+**Original Implementation:**
 - `src/services/kg/SettingsService.ts` (modified: added `EncryptionStatus` interface, `getEncryptionStatus()` method)
 - `src/electron/handlers/migrated/settingsHandlers.ts` (modified: added `kg:settings:get-encryption-status` IPC handler)
 - `src/renderer/src/components/settings/panels/EncryptionStatusPanel.tsx` (new)
@@ -287,3 +298,11 @@ Claude Opus 4.6 (claude-opus-4-6)
 - `tests/unit/handlers/settingsHandlers.database.test.ts` (modified: added 2 encryption handler tests)
 - `tests/unit/components/settings/EncryptionStatusPanel.test.tsx` (new: 12 tests)
 - `tests/unit/handlers/settingsHandlers.test.ts` (modified: handler count 7 → 8)
+
+**Code Review Fixes (2026-02-16):**
+- `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` (modified: integrated DataStoragePanel + EncryptionStatusPanel)
+- `src/renderer/src/components/settings/panels/EncryptionStatusPanel.tsx` (modified: fixed aria-label i18n, added cipher_version display)
+- `src/services/kg/SettingsService.ts` (modified: improved error logging in getEncryptionStatus)
+- `src/electron/handlers/migrated/settingsHandlers.ts` (modified: added transformation pattern documentation)
+- `src/renderer/src/hooks/useEncryption.ts` (modified: added useEffect safety comment)
+- `tests/unit/components/settings/EncryptionStatusPanel.test.tsx` (modified: updated test for cipher_version display, added 1 new test)

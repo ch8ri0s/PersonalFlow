@@ -107,7 +107,7 @@ development_status:
   epic-6: in-progress
   6-0-technical-foundation-gate: done
   6-1-view-data-storage-location: done
-  6-2-view-encryption-status: review
+  6-2-view-encryption-status: done
   6-3-secure-local-storage: ready-for-dev
   6-4-manage-consent-per-integration: ready-for-dev
   6-5-view-integration-data-access-descriptions: ready-for-dev

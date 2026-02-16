@@ -20,6 +20,8 @@ import {
   DialogTitle,
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
+import DataStoragePanel from './DataStoragePanel';
+import EncryptionStatusPanel from './EncryptionStatusPanel';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -140,7 +142,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   };
 
   return (
-    <>
+    <div className="space-y-6">
+      {/* Data Storage Location Panel (Story 6.1) */}
+      <DataStoragePanel />
+
+      {/* Encryption Status Panel (Story 6.2) */}
+      <EncryptionStatusPanel />
+
+      {/* Privacy Settings Card */}
       <Card data-testid={dataTestId || 'privacy-settings-panel'}>
         <CardHeader
           data-testid={
@@ -445,7 +454,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
           )}
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 };
 

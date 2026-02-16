@@ -167,6 +167,11 @@ export function registerSettingsHandlers(
   });
 
   // Get Encryption Status
+  // Note: Returns raw snake_case from service. Transformation to camelCase
+  // happens in useEncryption hook (frontend) per PersonalFlow pattern:
+  // - Simple data: transform in hook for flexibility
+  // - Complex nested data: transform in handler for consistency
+  // See: DataStoragePanel (handler transform) vs EncryptionStatusPanel (hook transform)
   factory.register({
     channel: 'kg:settings:get-encryption-status',
     schema: schemas.settings.getAll, // No params needed

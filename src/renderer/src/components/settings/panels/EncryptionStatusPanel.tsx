@@ -102,6 +102,11 @@ const EncryptionStatusPanel: React.FC<EncryptionStatusPanelProps> = ({
                   data-testid={`${testId}-method`}
                 >
                   {encryptionInfo.encryptionMethod}
+                  {encryptionInfo.cipherVersion && (
+                    <span className="ml-2 text-xs">
+                      (v{encryptionInfo.cipherVersion})
+                    </span>
+                  )}
                 </span>
               </div>
             )}
@@ -158,7 +163,7 @@ const EncryptionStatusPanel: React.FC<EncryptionStatusPanelProps> = ({
                 variant="ghost"
                 size="sm"
                 onClick={refresh}
-                aria-label="Refresh"
+                aria-label={tSettings('refresh')}
                 data-testid={`${testId}-refresh-button`}
               >
                 <RefreshCw className="h-4 w-4" />

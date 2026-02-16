@@ -52,6 +52,8 @@ export function useEncryption(): UseEncryptionReturn {
 
   useEffect(() => {
     fetchEncryptionStatus();
+    // Safe: fetchEncryptionStatus is memoized with useCallback and has no dependencies
+    // so it's stable across renders and won't cause infinite loops
   }, [fetchEncryptionStatus]);
 
   return {

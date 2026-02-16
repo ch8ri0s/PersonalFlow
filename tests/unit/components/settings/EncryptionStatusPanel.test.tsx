@@ -71,9 +71,9 @@ describe('EncryptionStatusPanel', () => {
 
     render(<EncryptionStatusPanel />);
 
-    expect(screen.getByTestId('encryption-status-panel-method').textContent).toBe(
-      'AES-256 (SQLCipher)'
-    );
+    const methodElement = screen.getByTestId('encryption-status-panel-method');
+    expect(methodElement.textContent).toContain('AES-256 (SQLCipher)');
+    expect(methodElement.textContent).toContain('(v4.5.6)');
   });
 
   it('should display enabled date for encrypted database', () => {
@@ -189,5 +189,20 @@ describe('EncryptionStatusPanel', () => {
     render(<EncryptionStatusPanel data-testid="custom-encryption" />);
 
     expect(screen.getByTestId('custom-encryption')).toBeInTheDocument();
+  });
+
+  it('should display encryption method without cipher version when not available', () => {
+    mockEncryptionInfo = {
+      isEncrypted: true,
+      encryptionMethod: 'AES-256 (SQLCipher)',
+      cipherVersion: null,
+      enabledDate: '2026-01-15T10:00:00.000Z',
+    };
+
+    render(<EncryptionStatusPanel />);
+
+    const methodElement = screen.getByTestId('encryption-status-panel-method');
+    expect(methodElement.textContent).toBe('AES-256 (SQLCipher)');
+    expect(methodElement.textContent).not.toContain('(v');
   });
 });

@@ -1144,6 +1144,7 @@ export class SettingsService extends BaseService {
         try {
           const rawDb = (this.db as any)?.db;
           if (!rawDb) {
+            logger.debug('Database instance not available for encryption status check');
             return {
               is_encrypted: false,
               encryption_method: null,
@@ -1174,8 +1175,10 @@ export class SettingsService extends BaseService {
             cipher_version: null,
             enabled_date: null,
           };
-        } catch {
-          // If PRAGMA fails, database is not encrypted
+        } catch (error) {
+          // If PRAGMA fails, database is not encrypted OR detection failed
+          // Log the error for debugging but return unencrypted status
+          logger.debug('PRAGMA cipher_version failed - database likely not encrypted', { error });
           return {
             is_encrypted: false,
             encryption_method: null,

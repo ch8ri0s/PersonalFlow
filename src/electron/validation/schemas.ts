@@ -31,6 +31,7 @@ export const entityTypeSchema = z.enum([
   'EmailProvider',
   'SyncState', // Apple Contacts sync state tracking
   'SyncConfig', // Integration sync configuration
+  'AuditLog', // Audit trail entities (Story 6-4)
 ]);
 
 // ===== ENTITY OPERATION SCHEMAS =====
@@ -1624,6 +1625,32 @@ export function validateInput<T>(schema: z.ZodSchema<T>, input: unknown): T {
   return result.data;
 }
 
+// ===== PRIVACY/CONSENT SCHEMAS (Story 6-4) =====
+const integrationTypeSchema = z.enum(['gmail', 'mac_contacts', 'linkedin']);
+
+export const privacyGetConsentsSchema = z.object({}).optional();
+
+export const privacyGrantConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+  scopes: z.array(z.string()).optional(),
+});
+
+export const privacyRevokeConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyGetConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyGetConsentHistorySchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyHasConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
 // Export all schemas for use in handlers
 export const schemas = {
   entity: {
@@ -1878,5 +1905,13 @@ export const schemas = {
     scanStatus: dataSourceScanStatusSchema,
     refresh: dataSourceRefreshSchema,
     disconnect: dataSourceDisconnectSchema,
+  },
+  privacy: {
+    getConsents: privacyGetConsentsSchema,
+    grantConsent: privacyGrantConsentSchema,
+    revokeConsent: privacyRevokeConsentSchema,
+    getConsent: privacyGetConsentSchema,
+    getConsentHistory: privacyGetConsentHistorySchema,
+    hasConsent: privacyHasConsentSchema,
   },
 };

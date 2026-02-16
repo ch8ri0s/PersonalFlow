@@ -31,7 +31,9 @@ export type EntityType =
   | 'VideoConferencePlatform'
   | 'EmailProvider'
   // Bookmark entities (Story 3-9)
-  | 'SavedPath';
+  | 'SavedPath'
+  // Audit entities (Story 6-4)
+  | 'AuditLog';
 
 export interface Entity {
   id: string;

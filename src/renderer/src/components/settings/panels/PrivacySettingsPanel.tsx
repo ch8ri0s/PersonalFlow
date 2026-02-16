@@ -22,6 +22,7 @@ import {
 import { useTranslation } from '../../../hooks';
 import DataStoragePanel from './DataStoragePanel';
 import EncryptionStatusPanel from './EncryptionStatusPanel';
+import ConsentToggle from '../privacy/ConsentToggle';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -148,6 +149,9 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
       {/* Encryption Status Panel (Story 6.2) */}
       <EncryptionStatusPanel />
+
+      {/* Integration Consent Management (Story 6.4) */}
+      <ConsentToggle />
 
       {/* Privacy Settings Card */}
       <Card data-testid={dataTestId || 'privacy-settings-panel'}>

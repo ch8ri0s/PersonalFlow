@@ -101,6 +101,8 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'linkedin:connect',
     'mac-contacts:sync',
     'analytics:track-event',
+    'kg:privacy:grantConsent',
+    'kg:privacy:revokeConsent',
   ],
 };
 

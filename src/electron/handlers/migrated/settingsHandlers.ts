@@ -2,12 +2,52 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell } from 'electron';
+import { shell, dialog } from 'electron';
+import * as fs from 'fs';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
+
+async function exportEncryptedDatabase(): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
+  const dbPath = paths.dbPath;
+
+  // Note: @types/electron@1.4.38 types showSaveDialog as returning string;
+  // the real Electron 38+ API returns SaveDialogReturnValue. Cast to any to work around.
+  const dialogResult = (await (dialog.showSaveDialog as any)({
+    title: 'Export Encrypted Database',
+    defaultPath: `personalflow-backup-${new Date().toISOString().slice(0, 10)}.db`,
+    filters: [{ name: 'SQLite Database', extensions: ['db'] }],
+  })) as { canceled: boolean; filePath?: string };
+
+  if (dialogResult.canceled || !dialogResult.filePath) {
+    return { success: false, error: 'Export cancelled by user' };
+  }
+
+  const exportPath = dialogResult.filePath;
+
+  try {
+    // Copy database file — encryption is preserved since the file is encrypted at rest
+    fs.copyFileSync(dbPath, exportPath);
+
+    // Also copy WAL file if it exists (for consistency)
+    const walPath = `${dbPath}-wal`;
+    if (fs.existsSync(walPath)) {
+      fs.copyFileSync(walPath, `${exportPath}-wal`);
+    }
+
+    logger.info('Encrypted database exported', { destination: exportPath });
+
+    return { success: true, data: { path: exportPath } };
+  } catch (error) {
+    logger.error('Failed to export database', error as Error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Export failed',
+    };
+  }
+}
 
 export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
@@ -183,6 +223,14 @@ export function registerSettingsHandlers(
       }
       return result;
     },
+  });
+
+  // Export Encrypted Database Backup (AC4)
+  factory.register({
+    channel: 'kg:settings:export-database',
+    schema: schemas.settings.getAll, // No params needed
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async () => exportEncryptedDatabase(),
   });
 
   logger.info('Settings handlers registered with factory');

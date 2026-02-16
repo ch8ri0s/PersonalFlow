@@ -363,13 +363,12 @@ export class DatabaseEncryptionService {
   }
 
   /**
-   * Check if encryption is enabled via environment variable
+   * Check if encryption is enabled.
+   * Encryption is ON by default for data-at-rest security (AC1).
+   * Can be disabled via environment variable for testing only.
    */
   static isEncryptionEnabled(): boolean {
-    return (
-      process.env.DATABASE_ENCRYPTION === 'true' ||
-      process.env.ENABLE_DATABASE_ENCRYPTION === 'true'
-    );
+    return process.env.DATABASE_ENCRYPTION !== 'false';
   }
 
   /**

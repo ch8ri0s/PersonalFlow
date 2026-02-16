@@ -13,7 +13,6 @@ module.exports = {
     'better-sqlite3-multiple-ciphers',
     'better-sqlite3',
     'bcrypt',
-    'keytar'
   ],
 
   // Force rebuild even if cached versions exist
@@ -78,10 +77,5 @@ module.exports = {
       prebuild: true,
       buildFromSource: false
     },
-    'keytar': {
-      // Keytar needs special handling on some platforms
-      prebuild: true,
-      buildFromSource: false
-    }
   }
 };

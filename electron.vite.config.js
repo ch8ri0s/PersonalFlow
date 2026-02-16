@@ -67,7 +67,6 @@ export default defineConfig({
           'cheerio',
           'bcrypt',
           'ollama',
-          'keytar',
         ],
         output: {
           format: 'es',
@@ -108,7 +107,6 @@ export default defineConfig({
           'googleapis',
           'google-auth-library',
           'gcp-metadata',
-          'keytar',
           'electron-store',
         ],
       },
@@ -128,7 +126,6 @@ export default defineConfig({
         '@xenova/transformers',
         'onnxruntime-node',
         'googleapis',
-        'keytar',
       ],
     },
     esbuild: {
@@ -309,7 +306,6 @@ export default defineConfig({
         '@testing-library/jest-dom',
 
         // Electron-specific modules
-        'keytar',
         'electron-store',
         'electron-updater',
       ],

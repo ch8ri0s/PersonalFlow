@@ -241,8 +241,6 @@ export default defineConfig({
       '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
       // Mock electron-store
       'electron-store': resolve(__dirname, './src/__mocks__/electron-store.js'),
-      // Mock keytar
-      keytar: resolve(__dirname, './tests/__mocks__/keytar.js'),
     },
   },
 

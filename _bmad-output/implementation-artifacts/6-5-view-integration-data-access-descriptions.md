@@ -1,6 +1,6 @@
 # Story 6.5: View Integration Data Access Descriptions
 
-Status: review
+Status: done
 
 ## Story
 

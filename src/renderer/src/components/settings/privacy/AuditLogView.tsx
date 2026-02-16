@@ -19,6 +19,8 @@ import {
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { useAuditLog } from '../../../hooks/privacy/useAuditLog';
+import { toast } from 'react-hot-toast';
+import { logger } from '../../../utils/logger';
 import AuditLogRow from './AuditLogRow';
 import AuditLogFilterBar from './AuditLogFilterBar';
 
@@ -47,18 +49,31 @@ export const AuditLogView: React.FC = () => {
     try {
       const data = await exportLog(format);
       if (data) {
-        const blob = new Blob([data], {
-          type: format === 'csv' ? 'text/csv' : 'application/json',
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `audit-log-${new Date().toISOString().split('T')[0]}.${format}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        try {
+          const blob = new Blob([data], {
+            type: format === 'csv' ? 'text/csv' : 'application/json',
+          });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `audit-log-${new Date().toISOString().split('T')[0]}.${format}`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+
+          // Accessibility: Announce successful export
+          toast.success(`Audit log exported as ${format.toUpperCase()}`);
+        } catch (blobError) {
+          toast.error('Failed to create export file. Please try again.');
+          logger.error('Blob creation error:', blobError as Record<string, any>);
+        }
+      } else {
+        toast.error('Failed to export audit log. Please try again.');
       }
+    } catch (error) {
+      toast.error('Failed to export audit log. Please try again.');
+      logger.error('Export error:', error as Record<string, any>);
     } finally {
       setIsExporting(false);
     }

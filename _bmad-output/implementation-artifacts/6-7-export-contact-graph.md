@@ -1,6 +1,6 @@
 # Story 6.7: Export Contact Graph
 
-Status: review
+Status: done
 
 ## Story
 
@@ -106,6 +106,27 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 - Fixed `fs` mock for vitest ESM compatibility: used `importOriginal` pattern to properly mock `writeFileSync` with `import * as fs from 'fs'`
 - Fixed 3 ESLint warnings: unused `useState` import, unused `err` catch variable, unused `Entity` type import
+
+### Code Review Fixes (2026-02-16)
+
+**Critical Issues Fixed:**
+1. TypeScript error in `getContactRelations()` - Changed from passing options object to direction string 'both', then filtering for `is_current` relations
+2. CSV formula injection vulnerability - Added OWASP protection against `=`, `+`, `-`, `@`, `\t`, `\r` prefixes by prepending single quote
+
+**High Priority Fixes:**
+3. Added 'processing' phase progress reporting for vCard and CSV generation (was jumping from 'fetching' to 'writing')
+4. Added fallback to Documents folder when `paths.exportsPath` is undefined in export handlers
+5. Fixed TypeScript error in useExport hook - removed unused `_event` parameter from progress listener
+
+**Test Coverage:**
+- Added CSV formula injection protection test (29 total service tests now)
+- All tests passing: 29 ExportService + 4 exportHandlers = 33 tests
+- TypeScript compilation: ✅ PASSES (was failing)
+- ESLint: ✅ PASSES (0 errors, 0 warnings)
+
+**Known Limitations (Medium Priority - Deferred):**
+- N+1 query pattern in contact assembly (sequential fetches) - optimization opportunity for future performance work
+- AC #5 (contact filtering UI) deferred to parent component - ExportDialog accepts pre-filtered contactIds
 
 ### Completion Notes List
 

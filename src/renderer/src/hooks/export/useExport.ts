@@ -66,7 +66,7 @@ export function useExport(): UseExportReturn {
 
   // Listen for progress events
   useEffect(() => {
-    const cleanup = window.kg.on('export:progress', (_event: any, data: ExportProgress) => {
+    const cleanup = window.kg.on('export:progress', (data: ExportProgress) => {
       setProgress(data);
     });
     return () => {

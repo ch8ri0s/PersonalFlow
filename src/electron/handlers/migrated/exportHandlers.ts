@@ -4,7 +4,7 @@
  *
  * Handles contact export to vCard and CSV formats with file dialog integration.
  */
-import { dialog, BrowserWindow } from 'electron';
+import { dialog, BrowserWindow, app } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
@@ -61,7 +61,8 @@ export function registerExportHandlers(
     schema: schemas.export.toVCard,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
-      const defaultPath = `${paths.exportsPath}/contacts-${new Date().toISOString().slice(0, 10)}.vcf`;
+      const exportDir = paths.exportsPath || app.getPath('documents');
+      const defaultPath = `${exportDir}/contacts-${new Date().toISOString().slice(0, 10)}.vcf`;
 
       const dialogResult = (await (dialog.showSaveDialog as any)({
         title: 'Export Contacts as vCard',
@@ -96,7 +97,8 @@ export function registerExportHandlers(
     schema: schemas.export.toCsv,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
-      const defaultPath = `${paths.exportsPath}/contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+      const exportDir = paths.exportsPath || app.getPath('documents');
+      const defaultPath = `${exportDir}/contacts-${new Date().toISOString().slice(0, 10)}.csv`;
 
       const dialogResult = (await (dialog.showSaveDialog as any)({
         title: 'Export Contacts as CSV',

@@ -369,6 +369,30 @@ describe('ExportService', () => {
       expect(dataLine).toBe('"John, Jr."');
     });
 
+    it('should protect against CSV formula injection', async () => {
+      mockEntityService.getEntity.mockImplementation(async (id: string) => {
+        if (id === 'c1') {
+          return {
+            success: true,
+            data: {
+              ...contact1,
+              properties: { first_name: '=1+1', last_name: '@SUM(A1:A10)', bio: '+cmd|/c calc' },
+            },
+          };
+        }
+        return { success: true, data: null };
+      });
+      mockRelationshipService.getEntityRelations.mockResolvedValue({ success: true, data: [] });
+
+      await exportService.exportToCsv(['c1'], ['first_name', 'last_name', 'bio'], '/tmp/export.csv');
+
+      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const dataLine = content.split('\n')[1];
+      expect(dataLine).toContain("'=1+1");
+      expect(dataLine).toContain("'@SUM(A1:A10)");
+      expect(dataLine).toContain("'+cmd|/c calc");
+    });
+
     it('should fail with error when no valid fields selected', async () => {
       const result = await exportService.exportToCsv(
         ['c1'],

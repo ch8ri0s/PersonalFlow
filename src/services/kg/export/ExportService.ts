@@ -91,6 +91,8 @@ export class ExportService extends BaseService {
     return safeExecute(
       async () => {
         const contacts = await this.fetchContactData(contactIds, onProgress);
+
+        this.reportProgress(onProgress, 0, contacts.length, 'processing');
         const vcardContent = contacts
           .map((c) => this.contactToVCard(c))
           .join('\n');
@@ -123,6 +125,8 @@ export class ExportService extends BaseService {
         }
 
         const contacts = await this.fetchContactData(contactIds, onProgress);
+
+        this.reportProgress(onProgress, 0, contacts.length, 'processing');
         const csvContent = this.buildCsvContent(contacts, fields);
 
         this.reportProgress(onProgress, contacts.length, contacts.length, 'writing');
@@ -206,11 +210,10 @@ export class ExportService extends BaseService {
    * Get all relations for a contact
    */
   private async getContactRelations(contactId: string): Promise<Relation[]> {
-    const result = await this.relationshipService.getEntityRelations(contactId, {
-      is_current: true,
-    });
+    const result = await this.relationshipService.getEntityRelations(contactId, 'both');
     if (!result.success || !result.data) return [];
-    return result.data;
+    // Filter for current relations only
+    return result.data.filter((r) => r.is_current !== false);
   }
 
   /**
@@ -383,9 +386,14 @@ export class ExportService extends BaseService {
   }
 
   /**
-   * Escape a value for CSV output
+   * Escape a value for CSV output with formula injection protection
    */
   private escapeCsvValue(value: string): string {
+    // Protect against CSV formula injection (OWASP)
+    if (value.length > 0 && /^[=+\-@\t\r]/.test(value)) {
+      value = `'${value}`;
+    }
+
     if (value.includes(',') || value.includes('"') || value.includes('\n')) {
       return `"${value.replace(/"/g, '""')}"`;
     }

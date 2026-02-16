@@ -1,6 +1,7 @@
 /**
  * Privacy IPC Handlers Unit Tests
  * Story 6-4: Manage Consent Per Integration
+ * Story 6-5: View Integration Data Access Descriptions
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated/privacyHandlers';
@@ -55,8 +56,8 @@ describe('Privacy IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 6 privacy handlers', () => {
-      expect(mockFactory.register).toHaveBeenCalledTimes(6);
+    it('should register all 8 privacy handlers', () => {
+      expect(mockFactory.register).toHaveBeenCalledTimes(8);
     });
 
     it('should register kg:privacy:getConsents handler', () => {
@@ -81,6 +82,14 @@ describe('Privacy IPC Handlers', () => {
 
     it('should register kg:privacy:hasConsent handler', () => {
       expect(registeredHandlers.has('kg:privacy:hasConsent')).toBe(true);
+    });
+
+    it('should register kg:privacy:getIntegrationManifest handler', () => {
+      expect(registeredHandlers.has('kg:privacy:getIntegrationManifest')).toBe(true);
+    });
+
+    it('should register kg:privacy:getIntegrationManifests handler', () => {
+      expect(registeredHandlers.has('kg:privacy:getIntegrationManifests')).toBe(true);
     });
   });
 
@@ -198,6 +207,61 @@ describe('Privacy IPC Handlers', () => {
     it('should have schema on getConsentHistory', () => {
       const handler = registeredHandlers.get('kg:privacy:getConsentHistory');
       expect(handler.schema).toBeDefined();
+    });
+
+    it('should have schema on getIntegrationManifest', () => {
+      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      expect(handler.schema).toBeDefined();
+    });
+  });
+
+  describe('Integration Manifest Handlers (Story 6-5)', () => {
+    it('should return manifest for gmail', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      const result = await handler.handler({ integration_type: 'gmail' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_type).toBe('gmail');
+      expect(result.data.accessed_data).toBeDefined();
+      expect(result.data.not_accessed_data).toBeDefined();
+      expect(result.data.sync_direction).toBe('read_only');
+    });
+
+    it('should return manifest for mac_contacts', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      const result = await handler.handler({ integration_type: 'mac_contacts' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_type).toBe('mac_contacts');
+      expect(result.data.sync_direction).toBe('read_write');
+    });
+
+    it('should return manifest for linkedin', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      const result = await handler.handler({ integration_type: 'linkedin' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_type).toBe('linkedin');
+    });
+
+    it('should return error for unknown integration type', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      const result = await handler.handler({ integration_type: 'unknown' as any });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Unknown integration type');
+    });
+
+    it('should return all manifests', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifests');
+      const result = await handler.handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(3);
+      const types = result.data.map((m: any) => m.integration_type);
+      expect(types).toContain('gmail');
+      expect(types).toContain('mac_contacts');
+      expect(types).toContain('linkedin');
     });
   });
 });

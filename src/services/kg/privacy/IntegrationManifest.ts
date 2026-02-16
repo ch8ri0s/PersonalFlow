@@ -1,0 +1,174 @@
+/**
+ * IntegrationManifest - Static typed manifest of integration data access
+ * Story 6-5: View Integration Data Access Descriptions
+ *
+ * Defines what each integration accesses and does NOT access,
+ * providing plain-language descriptions for informed consent decisions.
+ * All user-facing text uses i18n keys for localization.
+ */
+
+/** Sync direction for an integration */
+export type SyncDirection = 'read_only' | 'read_write' | 'write_only';
+
+/** A single data access field descriptor */
+export interface DataAccessField {
+  /** i18n key for the field label */
+  label_key: string;
+  /** i18n key for the field description */
+  description_key: string;
+}
+
+/** Complete manifest for a single integration */
+export interface IntegrationManifestEntry {
+  /** Integration identifier (matches IntegrationType from ConsentService) */
+  integration_type: string;
+  /** i18n key for the integration display name */
+  display_name_key: string;
+  /** i18n key for one-line summary */
+  summary_key: string;
+  /** Direction of data flow */
+  sync_direction: SyncDirection;
+  /** i18n key for sync direction label */
+  sync_direction_key: string;
+  /** Fields/data the integration accesses */
+  accessed_data: DataAccessField[];
+  /** Fields/data the integration does NOT access */
+  not_accessed_data: DataAccessField[];
+  /** i18n key for data flow description */
+  data_flow_description_key: string;
+  /** i18n key for expanded learn-more content */
+  learn_more_content_key: string;
+}
+
+/** Gmail integration manifest */
+const GMAIL_MANIFEST: IntegrationManifestEntry = {
+  integration_type: 'gmail',
+  display_name_key: 'manifest.gmail.displayName',
+  summary_key: 'manifest.gmail.summary',
+  sync_direction: 'read_only',
+  sync_direction_key: 'manifest.syncDirection.readOnly',
+  accessed_data: [
+    {
+      label_key: 'manifest.gmail.accessed.emailHeaders',
+      description_key: 'manifest.gmail.accessed.emailHeadersDesc',
+    },
+    {
+      label_key: 'manifest.gmail.accessed.contactNames',
+      description_key: 'manifest.gmail.accessed.contactNamesDesc',
+    },
+    {
+      label_key: 'manifest.gmail.accessed.calendarEvents',
+      description_key: 'manifest.gmail.accessed.calendarEventsDesc',
+    },
+  ],
+  not_accessed_data: [
+    {
+      label_key: 'manifest.gmail.notAccessed.emailBody',
+      description_key: 'manifest.gmail.notAccessed.emailBodyDesc',
+    },
+    {
+      label_key: 'manifest.gmail.notAccessed.attachments',
+      description_key: 'manifest.gmail.notAccessed.attachmentsDesc',
+    },
+    {
+      label_key: 'manifest.gmail.notAccessed.drafts',
+      description_key: 'manifest.gmail.notAccessed.draftsDesc',
+    },
+  ],
+  data_flow_description_key: 'manifest.gmail.dataFlow',
+  learn_more_content_key: 'manifest.gmail.learnMore',
+};
+
+/** Mac Contacts integration manifest */
+const MAC_CONTACTS_MANIFEST: IntegrationManifestEntry = {
+  integration_type: 'mac_contacts',
+  display_name_key: 'manifest.macContacts.displayName',
+  summary_key: 'manifest.macContacts.summary',
+  sync_direction: 'read_write',
+  sync_direction_key: 'manifest.syncDirection.readWrite',
+  accessed_data: [
+    {
+      label_key: 'manifest.macContacts.accessed.contactNames',
+      description_key: 'manifest.macContacts.accessed.contactNamesDesc',
+    },
+    {
+      label_key: 'manifest.macContacts.accessed.emailAddresses',
+      description_key: 'manifest.macContacts.accessed.emailAddressesDesc',
+    },
+    {
+      label_key: 'manifest.macContacts.accessed.phoneNumbers',
+      description_key: 'manifest.macContacts.accessed.phoneNumbersDesc',
+    },
+    {
+      label_key: 'manifest.macContacts.accessed.companyInfo',
+      description_key: 'manifest.macContacts.accessed.companyInfoDesc',
+    },
+  ],
+  not_accessed_data: [
+    {
+      label_key: 'manifest.macContacts.notAccessed.photos',
+      description_key: 'manifest.macContacts.notAccessed.photosDesc',
+    },
+    {
+      label_key: 'manifest.macContacts.notAccessed.notes',
+      description_key: 'manifest.macContacts.notAccessed.notesDesc',
+    },
+  ],
+  data_flow_description_key: 'manifest.macContacts.dataFlow',
+  learn_more_content_key: 'manifest.macContacts.learnMore',
+};
+
+/** LinkedIn integration manifest (placeholder for future) */
+const LINKEDIN_MANIFEST: IntegrationManifestEntry = {
+  integration_type: 'linkedin',
+  display_name_key: 'manifest.linkedin.displayName',
+  summary_key: 'manifest.linkedin.summary',
+  sync_direction: 'read_only',
+  sync_direction_key: 'manifest.syncDirection.readOnly',
+  accessed_data: [
+    {
+      label_key: 'manifest.linkedin.accessed.publicProfile',
+      description_key: 'manifest.linkedin.accessed.publicProfileDesc',
+    },
+    {
+      label_key: 'manifest.linkedin.accessed.connections',
+      description_key: 'manifest.linkedin.accessed.connectionsDesc',
+    },
+  ],
+  not_accessed_data: [
+    {
+      label_key: 'manifest.linkedin.notAccessed.messages',
+      description_key: 'manifest.linkedin.notAccessed.messagesDesc',
+    },
+    {
+      label_key: 'manifest.linkedin.notAccessed.activityFeed',
+      description_key: 'manifest.linkedin.notAccessed.activityFeedDesc',
+    },
+  ],
+  data_flow_description_key: 'manifest.linkedin.dataFlow',
+  learn_more_content_key: 'manifest.linkedin.learnMore',
+};
+
+/** Registry of all integration manifests indexed by integration type */
+export const INTEGRATION_MANIFESTS: Record<string, IntegrationManifestEntry> = {
+  gmail: GMAIL_MANIFEST,
+  mac_contacts: MAC_CONTACTS_MANIFEST,
+  linkedin: LINKEDIN_MANIFEST,
+};
+
+/**
+ * Get manifest for a specific integration
+ * Returns null if integration type is unknown
+ */
+export function getIntegrationManifest(
+  integrationType: string
+): IntegrationManifestEntry | null {
+  return INTEGRATION_MANIFESTS[integrationType] || null;
+}
+
+/**
+ * Get all integration manifests
+ */
+export function getAllIntegrationManifests(): IntegrationManifestEntry[] {
+  return Object.values(INTEGRATION_MANIFESTS);
+}

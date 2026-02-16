@@ -1,8 +1,10 @@
 /**
  * ConsentToggle - Per-integration consent management component
  * Story 6-4: Manage Consent Per Integration (AC #1, #3, #4)
+ * Story 6-5: Displays integration data access descriptions inline
  *
  * Displays a toggle per integration with description.
+ * Shows data access details before enabling consent.
  * Confirms before disabling (destructive action).
  */
 import React, { FC, useState } from 'react';
@@ -32,6 +34,7 @@ import {
   type IntegrationType,
   type IntegrationConsent,
 } from '../../../hooks/useConsent';
+import IntegrationDataAccess from './IntegrationDataAccess';
 
 /** Integration metadata for display purposes */
 interface IntegrationMeta {
@@ -80,33 +83,42 @@ const IntegrationRow: FC<{
 
   return (
     <div
-      className="flex items-center justify-between py-2"
+      className="space-y-2 py-2"
       data-testid={`${testId}-${meta.type}`}
     >
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 text-muted-foreground">{meta.icon}</div>
-        <div className="space-y-1">
-          <Label className="text-sm font-medium">
-            {tSettings(meta.labelKey)}
-          </Label>
-          <p className="text-sm text-muted-foreground">
-            {tSettings(meta.descriptionKey)}
-          </p>
-          {isGranted && consent?.grantedAt && (
-            <p className="text-xs text-muted-foreground">
-              {tSettings('consentGrantedAt', {
-                date: formatDate(consent.grantedAt),
-              })}
+      <div className="flex items-center justify-between">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 text-muted-foreground">{meta.icon}</div>
+          <div className="space-y-1">
+            <Label className="text-sm font-medium">
+              {tSettings(meta.labelKey)}
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              {tSettings(meta.descriptionKey)}
             </p>
-          )}
+            {isGranted && consent?.grantedAt && (
+              <p className="text-xs text-muted-foreground">
+                {tSettings('consentGrantedAt', {
+                  date: formatDate(consent.grantedAt),
+                })}
+              </p>
+            )}
+          </div>
         </div>
+        <Switch
+          checked={isGranted}
+          onCheckedChange={(checked) => onToggle(meta.type, checked)}
+          disabled={isProcessing}
+          data-testid={`${testId}-${meta.type}-switch`}
+        />
       </div>
-      <Switch
-        checked={isGranted}
-        onCheckedChange={(checked) => onToggle(meta.type, checked)}
-        disabled={isProcessing}
-        data-testid={`${testId}-${meta.type}-switch`}
-      />
+      {/* Story 6-5: Show data access descriptions inline */}
+      <div className="ml-7">
+        <IntegrationDataAccess
+          integrationType={meta.type}
+          data-testid={`${testId}-${meta.type}-data-access`}
+        />
+      </div>
     </div>
   );
 };

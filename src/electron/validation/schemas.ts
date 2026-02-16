@@ -1651,6 +1651,13 @@ export const privacyHasConsentSchema = z.object({
   integration_type: integrationTypeSchema,
 });
 
+// ===== PRIVACY/MANIFEST SCHEMAS (Story 6-5) =====
+export const privacyGetIntegrationManifestSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyGetIntegrationManifestsSchema = z.object({}).optional();
+
 // Export all schemas for use in handlers
 export const schemas = {
   entity: {
@@ -1913,5 +1920,7 @@ export const schemas = {
     getConsent: privacyGetConsentSchema,
     getConsentHistory: privacyGetConsentHistorySchema,
     hasConsent: privacyHasConsentSchema,
+    getIntegrationManifest: privacyGetIntegrationManifestSchema,
+    getIntegrationManifests: privacyGetIntegrationManifestsSchema,
   },
 };

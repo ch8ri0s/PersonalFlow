@@ -1,14 +1,19 @@
 /**
  * Privacy IPC Handlers using Factory Pattern
  * Story 6-4: Manage Consent Per Integration
+ * Story 6-5: View Integration Data Access Descriptions
  *
- * Handles consent management for integrations (Gmail, Mac Contacts, LinkedIn)
+ * Handles consent management and integration manifest queries
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import {
+  getIntegrationManifest,
+  getAllIntegrationManifests,
+} from '../../../services/kg/privacy/IntegrationManifest';
 
 export function registerPrivacyHandlers(
   factory: IPCHandlerFactory,
@@ -119,6 +124,34 @@ export function registerPrivacyHandlers(
         throw new Error(result.error || 'Failed to check consent');
       }
       return result;
+    },
+  });
+
+  // Get manifest for a single integration (Story 6-5)
+  factory.register({
+    channel: 'kg:privacy:getIntegrationManifest',
+    schema: schemas.privacy.getIntegrationManifest,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      const manifest = getIntegrationManifest(params.integration_type);
+      if (!manifest) {
+        return {
+          success: false,
+          error: `Unknown integration type: ${params.integration_type}`,
+        };
+      }
+      return { success: true, data: manifest };
+    },
+  });
+
+  // Get all integration manifests (Story 6-5)
+  factory.register({
+    channel: 'kg:privacy:getIntegrationManifests',
+    schema: schemas.privacy.getIntegrationManifests,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async () => {
+      const manifests = getAllIntegrationManifests();
+      return { success: true, data: manifests };
     },
   });
 

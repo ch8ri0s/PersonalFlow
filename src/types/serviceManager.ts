@@ -52,6 +52,10 @@ export interface Services {
   // NAVIGATION TRACKING SERVICE (Story 3.8)
   navigationTrackingService: NavigationTrackingService | null;
 
+  // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
+  networkStatusService: any | null; // NetworkStatusService - network connectivity detection
+  offlineQueueService: any | null; // OfflineQueueService - queues operations when offline
+
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service
   settingsService: any | null; // Legacy settings service (use kgSettingsService)

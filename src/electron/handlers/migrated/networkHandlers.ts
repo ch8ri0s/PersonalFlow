@@ -4,16 +4,20 @@
  *
  * Exposes network status to the renderer process via IPC.
  */
-import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { NetworkStatusService } from '../../../services/NetworkStatusService';
+import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
+import { getMainWindow } from '../../windowManager';
 
 export function registerNetworkHandlers(
   factory: IPCHandlerFactory,
-  networkStatusService: NetworkStatusService,
-  getMainWindow: () => BrowserWindow | null
+  services: Services
 ): void {
+  const networkStatusService = services.networkStatusService;
+  if (!networkStatusService) {
+    logger.warn('NetworkStatusService not available, skipping network handlers');
+    return;
+  }
   // ===== GET NETWORK STATUS =====
   factory.register({
     channel: 'app:getNetworkStatus',

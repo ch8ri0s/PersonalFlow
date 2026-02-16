@@ -47,6 +47,8 @@ import { PostHogService } from '../services/kg/integrations/PostHogService';
 import { AppleContactsSyncService } from '../services/kg/integrations/AppleContactsSyncService';
 import { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
 import type { AIProcessManager } from '../services/ai/AIProcessManager';
+import { NetworkStatusService } from '../services/NetworkStatusService';
+import { OfflineQueueService } from '../services/OfflineQueueService';
 
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
@@ -220,6 +222,8 @@ export function createServicesObject(
     validationService: ValidationService;
     aiProcessManager: AIProcessManager;
     navigationTrackingService: NavigationTrackingService;
+    networkStatusService: NetworkStatusService;
+    offlineQueueService: OfflineQueueService;
   }
 ): Services {
   const {
@@ -248,6 +252,8 @@ export function createServicesObject(
     validationService,
     aiProcessManager,
     navigationTrackingService,
+    networkStatusService,
+    offlineQueueService,
   } = services;
   return {
     // Core Infrastructure
@@ -293,5 +299,9 @@ export function createServicesObject(
 
     // NAVIGATION TRACKING SERVICE (Story 3.8)
     navigationTrackingService: navigationTrackingService as any,
+
+    // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
+    networkStatusService: networkStatusService as any,
+    offlineQueueService: offlineQueueService as any,
   } as Services;
 }

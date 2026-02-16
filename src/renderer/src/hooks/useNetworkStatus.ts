@@ -5,7 +5,9 @@
  * Story 6-8: Offline Operation
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { toast } from 'sonner';
+import { useTranslation } from './app/useTranslation';
 
 export interface UseNetworkStatusReturn {
   isOnline: boolean;
@@ -15,6 +17,8 @@ export interface UseNetworkStatusReturn {
 export function useNetworkStatus(): UseNetworkStatusReturn {
   const [isOnline, setIsOnline] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
+  const { tOffline } = useTranslation();
+  const wasOfflineRef = useRef(false);
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -39,7 +43,18 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
       'app:networkStatusChanged',
       (data?: { is_online: boolean }) => {
         if (data) {
-          setIsOnline(data.is_online);
+          const newStatus = data.is_online;
+          const wasOffline = wasOfflineRef.current;
+
+          setIsOnline(newStatus);
+          wasOfflineRef.current = !newStatus;
+
+          // Show toast when coming back online after being offline (AC #3)
+          if (newStatus && wasOffline) {
+            toast.info(tOffline('syncResuming'), {
+              duration: 3000,
+            });
+          }
         }
       }
     );
@@ -49,7 +64,7 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
         unsubscribe();
       }
     };
-  }, []);
+  }, [tOffline]);
 
   return { isOnline, isLoading };
 }

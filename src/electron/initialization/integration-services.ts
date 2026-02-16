@@ -19,6 +19,8 @@ import { AppleContactsSyncService } from '../../services/kg/integrations/AppleCo
 import { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { PlatformChecker } from '../../utils/PlatformChecker';
+import { NetworkStatusService } from '../../services/NetworkStatusService';
+import { OfflineQueueService } from '../../services/OfflineQueueService';
 
 /**
  * Initialize integration services
@@ -40,6 +42,8 @@ export async function initializeIntegrationServices(
   postHogService: PostHogService;
   appleSyncService: AppleContactsSyncService;
   navigationTrackingService: NavigationTrackingService;
+  networkStatusService: NetworkStatusService;
+  offlineQueueService: OfflineQueueService;
 }> {
   const {
     kgEntityService,
@@ -68,6 +72,10 @@ export async function initializeIntegrationServices(
   );
   const navigationTrackingService = new NavigationTrackingService(db as any);
 
+  // Story 6-8: Network status and offline queue services
+  const networkStatusService = new NetworkStatusService();
+  const offlineQueueService = new OfflineQueueService(networkStatusService);
+
   await Promise.all([
     gmailService.initialize(),
     linkedinService.initialize(),
@@ -76,8 +84,13 @@ export async function initializeIntegrationServices(
     appleSyncService.initialize(),
     navigationTrackingService.initialize(),
   ]);
+
+  // Story 6-8: Start network monitoring and queue processing
+  networkStatusService.start();
+  offlineQueueService.start();
+
   logger.info(
-    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, NavigationTracking'
+    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, NavigationTracking, NetworkStatus, OfflineQueue'
   );
 
   return {
@@ -88,5 +101,7 @@ export async function initializeIntegrationServices(
     postHogService,
     appleSyncService,
     navigationTrackingService,
+    networkStatusService,
+    offlineQueueService,
   };
 }

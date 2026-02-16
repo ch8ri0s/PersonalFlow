@@ -30,8 +30,16 @@ vi.mock('../../../src/utils/metrics', () => ({
   trackIPCRequest: vi.fn(),
 }));
 
+vi.mock('../../../src/electron/windowManager', () => ({
+  getMainWindow: vi.fn().mockReturnValue({
+    isDestroyed: () => false,
+    webContents: { send: vi.fn() },
+  }),
+}));
+
 import { registerNetworkHandlers } from '../../../src/electron/handlers/migrated/networkHandlers';
 import { NetworkStatusService } from '../../../src/services/NetworkStatusService';
+import type { Services } from '../../../src/types/serviceManager';
 
 describe('networkHandlers', () => {
   let registeredHandlers: Map<string, (params: any) => Promise<any>>;
@@ -59,12 +67,11 @@ describe('networkHandlers', () => {
       }),
     };
 
-    const getMainWindow = vi.fn().mockReturnValue({
-      isDestroyed: () => false,
-      webContents: { send: vi.fn() },
-    });
+    const mockServices: Services = {
+      networkStatusService: mockNetworkService,
+    } as Services;
 
-    registerNetworkHandlers(mockFactory as any, mockNetworkService, getMainWindow);
+    registerNetworkHandlers(mockFactory as any, mockServices);
   });
 
   describe('app:getNetworkStatus', () => {

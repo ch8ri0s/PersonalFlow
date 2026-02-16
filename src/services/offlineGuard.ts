@@ -24,8 +24,8 @@ export function checkConnectivityOrFail<T>(
   return {
     success: false,
     error: `${feature_name} requires network connectivity. The operation will be queued and retried when you are back online.`,
-    code: 'offline',
-  } as ServiceResult<T>;
+    code: 503, // Service Unavailable - network offline
+  };
 }
 
 /**
@@ -51,6 +51,6 @@ export function checkConnectivityOrEnqueue<T>(options: {
   return {
     success: false,
     error: `${options.feature_name} requires network connectivity. Your request has been queued and will be processed when connectivity returns.`,
-    code: 'offline',
-  } as ServiceResult<T>;
+    code: 503, // Service Unavailable - network offline
+  };
 }

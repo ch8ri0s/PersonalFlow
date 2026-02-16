@@ -51,7 +51,7 @@ describe('offlineGuard', () => {
 
       expect(result).not.toBeNull();
       expect(result!.success).toBe(false);
-      expect(result!.code).toBe('offline');
+      expect(result!.code).toBe(503); // HTTP 503 Service Unavailable
       expect(result!.error).toContain('Gmail sync');
       expect(result!.error).toContain('network connectivity');
     });
@@ -88,7 +88,7 @@ describe('offlineGuard', () => {
 
       expect(result).not.toBeNull();
       expect(result!.success).toBe(false);
-      expect(result!.code).toBe('offline');
+      expect(result!.code).toBe(503); // HTTP 503 Service Unavailable
       expect(queue.enqueue).toHaveBeenCalledWith({
         type: 'gmail_sync',
         payload: { account_id: '123' },

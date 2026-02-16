@@ -5,6 +5,20 @@ import type { DatabaseService } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
+import fs from 'fs';
+
+export interface DatabaseInfo {
+  database_path: string;
+  file_size_bytes: number;
+  last_modified: string;
+}
+
+export interface EncryptionStatus {
+  is_encrypted: boolean;
+  encryption_method: string | null;
+  cipher_version: string | null;
+  enabled_date: string | null;
+}
 
 export interface SettingOptions {
   key: string;
@@ -1101,6 +1115,77 @@ export class SettingsService extends BaseService {
         });
       }
     }
+  }
+
+  /**
+   * Get database file path and size information
+   */
+  async getDatabaseInfo(dbPath: string): Promise<ServiceResult<DatabaseInfo>> {
+    return safeExecute(
+      async () => {
+        const stats = await fs.promises.stat(dbPath);
+        return {
+          database_path: dbPath,
+          file_size_bytes: stats.size,
+          last_modified: stats.mtime.toISOString(),
+        };
+      },
+      { service: this.serviceName, operation: 'getDatabaseInfo' }
+    );
+  }
+
+  /**
+   * Get encryption status of the database
+   * Checks if SQLCipher encryption is active via PRAGMA cipher_version
+   */
+  async getEncryptionStatus(): Promise<ServiceResult<EncryptionStatus>> {
+    return safeExecute(
+      async () => {
+        try {
+          const rawDb = (this.db as any)?.db;
+          if (!rawDb) {
+            return {
+              is_encrypted: false,
+              encryption_method: null,
+              cipher_version: null,
+              enabled_date: null,
+            };
+          }
+
+          const stmt = rawDb.prepare('PRAGMA cipher_version');
+          const result = stmt.get();
+
+          if (result?.cipher_version) {
+            // Database is encrypted - get the enabled date from settings
+            const dateResult = await this.getSetting('encryption_enabled_date');
+            const enabledDate = dateResult.success && dateResult.data ? String(dateResult.data) : null;
+
+            return {
+              is_encrypted: true,
+              encryption_method: 'AES-256 (SQLCipher)',
+              cipher_version: result.cipher_version,
+              enabled_date: enabledDate,
+            };
+          }
+
+          return {
+            is_encrypted: false,
+            encryption_method: null,
+            cipher_version: null,
+            enabled_date: null,
+          };
+        } catch {
+          // If PRAGMA fails, database is not encrypted
+          return {
+            is_encrypted: false,
+            encryption_method: null,
+            cipher_version: null,
+            enabled_date: null,
+          };
+        }
+      },
+      { service: this.serviceName, operation: 'getEncryptionStatus' }
+    );
   }
 
   protected async execute<T>(

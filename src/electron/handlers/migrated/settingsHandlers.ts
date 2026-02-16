@@ -2,10 +2,12 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
+import { shell } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { paths } from '../../appSetup';
 
 export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
@@ -128,6 +130,49 @@ export function registerSettingsHandlers(
       const result = await services.kgSettingsService?.getAllSettings(
         params?.user_id
       );
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    },
+  });
+
+  // Get Database Info (path, size, last modified)
+  factory.register({
+    channel: 'kg:settings:get-database-info',
+    schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => {
+      const result = await services.kgSettingsService?.getDatabaseInfo(
+        paths.dbPath
+      );
+      if (!result) {
+        throw new Error('Settings service not available');
+      }
+      return result;
+    },
+  });
+
+  // Show Database Folder in System File Manager
+  factory.register({
+    channel: 'kg:settings:show-database-folder',
+    schema: schemas.settings.getAll,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      const dbPath = paths.dbPath;
+      logger.info('Opening database folder', { dbPath });
+      shell.showItemInFolder(dbPath);
+      return { success: true, data: true };
+    },
+  });
+
+  // Get Encryption Status
+  factory.register({
+    channel: 'kg:settings:get-encryption-status',
+    schema: schemas.settings.getAll, // No params needed
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => {
+      const result = await services.kgSettingsService?.getEncryptionStatus();
       if (!result) {
         throw new Error('Settings service not available');
       }

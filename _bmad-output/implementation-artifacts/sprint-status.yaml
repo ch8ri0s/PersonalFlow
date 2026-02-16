@@ -103,10 +103,11 @@ development_status:
   5-11-validate-with-csv-adapter: done
   epic-5-retrospective: done
 
-  # Epic 6: Privacy, Security & Data Sovereignty (11 stories)
+  # Epic 6: Privacy, Security & Data Sovereignty (12 stories, gate story + 11 feature stories)
   epic-6: in-progress
-  6-1-view-data-storage-location: ready-for-dev
-  6-2-view-encryption-status: ready-for-dev
+  6-0-technical-foundation-gate: done
+  6-1-view-data-storage-location: done
+  6-2-view-encryption-status: review
   6-3-secure-local-storage: ready-for-dev
   6-4-manage-consent-per-integration: ready-for-dev
   6-5-view-integration-data-access-descriptions: ready-for-dev

@@ -44,8 +44,8 @@ describe('Settings IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 5 settings handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(5);
+    it('should register all 8 settings handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(8);
     });
 
     it('should register kg:settings:get handler', () => {

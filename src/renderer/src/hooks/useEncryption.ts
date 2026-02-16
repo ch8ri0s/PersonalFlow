@@ -1,0 +1,63 @@
+import { useState, useEffect, useCallback } from 'react';
+
+export interface EncryptionInfo {
+  isEncrypted: boolean;
+  encryptionMethod: string | null;
+  cipherVersion: string | null;
+  enabledDate: string | null;
+}
+
+export interface UseEncryptionReturn {
+  encryptionInfo: EncryptionInfo | null;
+  isLoading: boolean;
+  error: string | null;
+  refresh: () => Promise<void>;
+}
+
+function formatCamelCase(data: {
+  is_encrypted: boolean;
+  encryption_method: string | null;
+  cipher_version: string | null;
+  enabled_date: string | null;
+}): EncryptionInfo {
+  return {
+    isEncrypted: data.is_encrypted,
+    encryptionMethod: data.encryption_method,
+    cipherVersion: data.cipher_version,
+    enabledDate: data.enabled_date,
+  };
+}
+
+export function useEncryption(): UseEncryptionReturn {
+  const [encryptionInfo, setEncryptionInfo] = useState<EncryptionInfo | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchEncryptionStatus = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const result = await window.kg.invoke('kg:settings:get-encryption-status');
+      if (result?.success && result.data) {
+        setEncryptionInfo(formatCamelCase(result.data));
+      } else {
+        setError(result?.error || 'Failed to get encryption status');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchEncryptionStatus();
+  }, [fetchEncryptionStatus]);
+
+  return {
+    encryptionInfo,
+    isLoading,
+    error,
+    refresh: fetchEncryptionStatus,
+  };
+}

@@ -57,23 +57,23 @@ export class ConsentService extends BaseService {
    * Creates or updates Consent entity and creates AuditLog entity
    */
   async grantConsent(
-    integrationtype: IntegrationType,
+    integrationType: IntegrationType,
     scopes?: string[]
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
       async () => {
-        const resolvedScopes = scopes || DEFAULT_SCOPES[integrationtype] || [];
+        const resolvedScopes = scopes || DEFAULT_SCOPES[integrationType] || [];
         const now = new Date().toISOString();
 
         // Check for existing consent
-        const existing = await this.findConsentEntity(integrationtype);
+        const existing = await this.findConsentEntity(integrationType);
 
         if (existing) {
           // Update existing consent
           const updateResult = await this.entityService.updateEntity(
             existing.id,
             {
-              integration_type: integrationtype,
+              integration_type: integrationType,
               granted: true,
               scopes: resolvedScopes,
               granted_at: now,
@@ -86,7 +86,7 @@ export class ConsentService extends BaseService {
         } else {
           // Create new consent entity
           const createResult = await this.entityService.createEntity('Consent', {
-            integration_type: integrationtype,
+            integration_type: integrationType,
             granted: true,
             scopes: resolvedScopes,
             granted_at: now,
@@ -98,10 +98,10 @@ export class ConsentService extends BaseService {
         }
 
         // Create audit log entry
-        await this.createAuditEntry(integrationtype, 'grant', resolvedScopes);
+        await this.createAuditEntry(integrationType, 'grant', resolvedScopes);
 
         return {
-          integration_type: integrationtype,
+          integration_type: integrationType,
           granted: true,
           scopes: resolvedScopes,
           granted_at: now,
@@ -120,17 +120,17 @@ export class ConsentService extends BaseService {
    * Updates Consent entity and creates AuditLog entity
    */
   async revokeConsent(
-    integrationtype: IntegrationType
+    integrationType: IntegrationType
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
       async () => {
         const now = new Date().toISOString();
-        const existing = await this.findConsentEntity(integrationtype);
+        const existing = await this.findConsentEntity(integrationType);
 
         if (!existing) {
           // No consent to revoke, return default state
           return {
-            integration_type: integrationtype,
+            integration_type: integrationType,
             granted: false,
             scopes: [],
             granted_at: null,
@@ -144,7 +144,7 @@ export class ConsentService extends BaseService {
         const updateResult = await this.entityService.updateEntity(
           existing.id,
           {
-            integration_type: integrationtype,
+            integration_type: integrationType,
             granted: false,
             scopes: [],
             revoked_at: now,
@@ -155,10 +155,10 @@ export class ConsentService extends BaseService {
         }
 
         // Create audit log entry
-        await this.createAuditEntry(integrationtype, 'revoke', previousScopes);
+        await this.createAuditEntry(integrationType, 'revoke', previousScopes);
 
         return {
-          integration_type: integrationtype,
+          integration_type: integrationType,
           granted: false,
           scopes: [],
           granted_at: existing.properties?.granted_at || null,
@@ -176,15 +176,15 @@ export class ConsentService extends BaseService {
    * Get current consent state for a specific integration
    */
   async getConsent(
-    integrationtype: IntegrationType
+    integrationType: IntegrationType
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
       async () => {
-        const existing = await this.findConsentEntity(integrationtype);
+        const existing = await this.findConsentEntity(integrationType);
 
         if (!existing) {
           return {
-            integration_type: integrationtype,
+            integration_type: integrationType,
             granted: false,
             scopes: [],
             granted_at: null,
@@ -193,7 +193,7 @@ export class ConsentService extends BaseService {
         }
 
         return {
-          integration_type: existing.properties?.integration_type || integrationtype,
+          integration_type: existing.properties?.integration_type || integrationType,
           granted: existing.properties?.granted === true,
           scopes: existing.properties?.scopes || [],
           granted_at: existing.properties?.granted_at || null,
@@ -236,7 +236,7 @@ export class ConsentService extends BaseService {
    * Get consent change history for an integration (audit trail)
    */
   async getConsentHistory(
-    integrationtype: IntegrationType
+    integrationType: IntegrationType
   ): Promise<ServiceResult<ConsentAuditEntry[]>> {
     return safeExecute(
       async () => {
@@ -244,7 +244,7 @@ export class ConsentService extends BaseService {
           type: 'AuditLog',
           properties: {
             audit_category: 'consent',
-            integration_type: integrationtype,
+            integration_type: integrationType,
           },
         });
 
@@ -252,7 +252,7 @@ export class ConsentService extends BaseService {
 
         return entities.map((entity: Entity) => ({
           id: entity.id,
-          integration_type: entity.properties?.integration_type || integrationtype,
+          integration_type: entity.properties?.integration_type || integrationType,
           action: entity.properties?.action || 'grant',
           scopes: entity.properties?.scopes || [],
           timestamp: entity.properties?.timestamp || entity.created_at,
@@ -269,11 +269,11 @@ export class ConsentService extends BaseService {
    * Check if consent is granted for a specific integration
    */
   async hasConsent(
-    integrationtype: IntegrationType
+    integrationType: IntegrationType
   ): Promise<ServiceResult<boolean>> {
     return safeExecute(
       async () => {
-        const result = await this.getConsent(integrationtype);
+        const result = await this.getConsent(integrationType);
         return result.success && result.data?.granted === true;
       },
       {
@@ -289,11 +289,11 @@ export class ConsentService extends BaseService {
    * Find existing consent entity for an integration
    */
   private async findConsentEntity(
-    integrationtype: IntegrationType
+    integrationType: IntegrationType
   ): Promise<Entity | null> {
     const queryResult = await this.entityService.queryEntities({
       type: 'Consent',
-      properties: { integration_type: integrationtype },
+      properties: { integration_type: integrationType },
       limit: 1,
     });
 
@@ -305,7 +305,7 @@ export class ConsentService extends BaseService {
    * Create an AuditLog entity for a consent change
    */
   private async createAuditEntry(
-    integrationtype: IntegrationType,
+    integrationType: IntegrationType,
     action: 'grant' | 'revoke',
     scopes: string[]
   ): Promise<void> {
@@ -313,17 +313,17 @@ export class ConsentService extends BaseService {
 
     const createResult = await this.entityService.createEntity('AuditLog', {
       audit_category: 'consent',
-      integration_type: integrationtype,
+      integration_type: integrationType,
       action,
       scopes,
       timestamp: now,
-      description: `Consent ${action}ed for ${integrationtype}`,
+      description: `Consent ${action}ed for ${integrationType}`,
     });
 
     if (!createResult.success) {
       // Log but don't fail the main operation if audit logging fails
       logger.warn('Failed to create consent audit entry', {
-        integration_type: integrationtype,
+        integration_type: integrationType,
         action,
         error: createResult.error,
       });

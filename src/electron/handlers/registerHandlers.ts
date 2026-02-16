@@ -45,6 +45,7 @@ import { registerBookmarkHandlers } from './migrated/bookmarkHandlers';
 import { registerNavigationHandlers } from './migrated/navigationHandlers';
 import { registerDataSourceHandlers } from './migrated/dataSourceHandlers';
 import { registerPrivacyHandlers } from './migrated/privacyHandlers';
+import { registerExportHandlers } from './migrated/exportHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { DataSourceScanOrchestrator } from '../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
@@ -273,6 +274,12 @@ function registerIntegrationHandlers(
     'Privacy handlers',
     factory,
     registerPrivacyHandlers,
+    services
+  );
+  registerAndLog(
+    'Export handlers',
+    factory,
+    registerExportHandlers,
     services
   );
 

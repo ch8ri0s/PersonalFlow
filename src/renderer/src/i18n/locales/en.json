@@ -1917,5 +1917,31 @@
       "cancelled": "Cancelled",
       "error": "Error"
     }
+  },
+  "export": {
+    "title": "Export Contacts",
+    "description": "Export {{count}} contact(s) to a file.",
+    "formatLabel": "Export Format",
+    "vcard": "vCard (.vcf)",
+    "vcardDesc": "Compatible with Apple Contacts, Outlook, Google Contacts",
+    "csv": "CSV (.csv)",
+    "csvDesc": "Compatible with Excel, Google Sheets, and other tools",
+    "fieldsLabel": "Select Fields",
+    "selectAll": "Select All",
+    "deselectAll": "Deselect All",
+    "fieldsSelected": "{{count}} of {{total}} fields selected",
+    "exportButton": "Export {{count}} contact(s)",
+    "exporting": "Exporting contacts...",
+    "progressDetail": "{{current}} of {{total}} contacts",
+    "successTitle": "Export Complete",
+    "successDetail": "Successfully exported {{count}} contact(s) as {{format}}.",
+    "errorTitle": "Export Failed",
+    "retry": "Retry",
+    "category": {
+      "basic": "Basic Info",
+      "contact": "Contact Details",
+      "employment": "Employment",
+      "metadata": "Metadata"
+    }
   }
 }

@@ -1695,6 +1695,18 @@ export const privacyExportAuditLogSchema = z.object({
     .optional(),
 });
 
+// ===== EXPORT SCHEMAS (Story 6-7) =====
+export const exportToVCardSchema = z.object({
+  contact_ids: z.array(z.string()).min(1),
+});
+
+export const exportToCsvSchema = z.object({
+  contact_ids: z.array(z.string()).min(1),
+  selected_fields: z.array(z.string()).min(1),
+});
+
+export const exportGetFieldsSchema = z.object({}).optional();
+
 // Export all schemas for use in handlers
 export const schemas = {
   entity: {
@@ -1961,5 +1973,10 @@ export const schemas = {
     getIntegrationManifests: privacyGetIntegrationManifestsSchema,
     getAuditLog: privacyGetAuditLogSchema,
     exportAuditLog: privacyExportAuditLogSchema,
+  },
+  export: {
+    toVCard: exportToVCardSchema,
+    toCsv: exportToCsvSchema,
+    getFields: exportGetFieldsSchema,
   },
 };

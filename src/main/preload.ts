@@ -53,6 +53,7 @@ const ALLOWED_CHANNEL_PREFIXES = [
   'suggestion:',
   'bookmark:',
   'navigation:',
+  'export:',
 ] as const;
 
 const ALLOWED_EXACT_CHANNELS = new Set<string>([
@@ -79,6 +80,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'kg:change',
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',
+  'export:progress',
 ]);
 
 function isAllowedChannel(channel: string): boolean {

@@ -115,6 +115,13 @@ export interface UserProfile {
   };
 }
 
+/**
+ * ARCHITECTURAL POLICY: NO ACCOUNT REQUIRED
+ * UserService auto-provisions a local-only user via initializeDefaultAdminUser().
+ * No external authentication (Auth0, Firebase, etc.) is used. The authenticate()
+ * method exists for internal session management only and is never exposed to the
+ * user. Core app features must remain accessible without any sign-up or login.
+ */
 export class UserService extends BaseService {
   private activeSessions = new Map<string, SessionEntity>();
 

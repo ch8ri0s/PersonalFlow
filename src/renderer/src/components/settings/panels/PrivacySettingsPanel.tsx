@@ -1,6 +1,6 @@
  
 import React, { FC, useState, useEffect } from 'react';
-import { Shield, Info, Trash2, Activity, AlertTriangle } from 'lucide-react';
+import { Shield, Info, Trash2, Activity, AlertTriangle, UserX } from 'lucide-react';
 import {
   Button,
   Switch,
@@ -156,6 +156,27 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
       {/* Audit Log (Story 6.6) */}
       <AuditLogView />
+
+      {/* No Account Required Assurance (Story 6.9) */}
+      <Card data-testid="privacy-no-account-assurance">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <UserX className="h-5 w-5" />
+            {tSettings('noAccountRequired')}
+          </CardTitle>
+          <CardDescription>
+            {tSettings('noAccountRequiredDesc')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Alert>
+            <Shield className="h-4 w-4" />
+            <AlertDescription>
+              {tSettings('privacyAssuranceDesc')}
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+      </Card>
 
       {/* Privacy Settings Card */}
       <Card data-testid={dataTestId || 'privacy-settings-panel'}>

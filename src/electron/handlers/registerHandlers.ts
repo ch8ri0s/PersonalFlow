@@ -1,6 +1,13 @@
 /**
  * Main Handler Registration using Factory Pattern
  * Centralizes all IPC handler registration with validation and rate limiting
+ *
+ * ARCHITECTURAL POLICY: NO ACCOUNT REQUIRED
+ * PersonalFlow is a local-first desktop CRM. No IPC handler should ever require
+ * external authentication, account creation, or login. The UserSessionManager
+ * auto-provisions a local-only user on first launch. OAuth tokens for optional
+ * integrations (Gmail, LinkedIn) are separate from "user accounts" and do not
+ * gate core functionality. Any future cloud features must be strictly opt-in.
  */
 import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';

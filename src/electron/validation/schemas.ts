@@ -1708,7 +1708,7 @@ export const privacyGetTelemetryDataDescriptionSchema = z.object({}).optional();
 export const privacyGetNetworkAllowlistSchema = z.object({}).optional();
 
 export const privacyVerifyRequestSchema = z.object({
-  url: z.string().min(1),
+  url: z.string().url(),
 });
 
 // ===== EXPORT SCHEMAS (Story 6-7) =====

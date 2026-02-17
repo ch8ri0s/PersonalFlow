@@ -167,10 +167,7 @@ describe('NetworkAllowlistService', () => {
         const matches = depNames.filter(
           (dep) => dep.toLowerCase().includes(pattern.toLowerCase())
         );
-        // posthog-node is used but as an OPTIONAL telemetry provider that is disabled by default (Story 6-10)
-        // It is NOT an ad network or data broker - it's a self-hostable analytics platform
-        const filteredMatches = matches.filter((m) => !m.includes('posthog'));
-        expect(filteredMatches).toEqual([]);
+        expect(matches).toEqual([]);
       }
     });
   });

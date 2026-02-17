@@ -136,7 +136,7 @@ const PrivacyCommitments: FC = () => {
           </p>
 
           {loading ? (
-            <p className="text-sm text-muted-foreground">Loading...</p>
+            <p className="text-sm text-muted-foreground">{tSettings('privacy.commitments.loading')}</p>
           ) : (
             <div className="border rounded-md p-3" data-testid="network-allowlist">
               {domains.map((entry) => (

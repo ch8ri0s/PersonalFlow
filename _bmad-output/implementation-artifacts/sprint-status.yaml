@@ -104,7 +104,7 @@ development_status:
   epic-5-retrospective: done
 
   # Epic 6: Privacy, Security & Data Sovereignty (12 stories, gate story + 11 feature stories)
-  epic-6: in-progress
+  epic-6: done
   6-0-technical-foundation-gate: done
   6-1-view-data-storage-location: done
   6-2-view-encryption-status: done
@@ -116,7 +116,7 @@ development_status:
   6-8-offline-operation: done
   6-9-no-account-required: done
   6-10-no-telemetry-by-default: done
-  6-11-no-third-party-data-transmission: review
+  6-11-no-third-party-data-transmission: done
   epic-6-retrospective: optional
 
   # Epic 7: Settings, Preferences & Updates (7 stories)

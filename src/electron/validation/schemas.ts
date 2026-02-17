@@ -1704,6 +1704,13 @@ export const privacySetTelemetryEnabledSchema = z.object({
 
 export const privacyGetTelemetryDataDescriptionSchema = z.object({}).optional();
 
+// ===== PRIVACY/NETWORK ALLOWLIST SCHEMAS (Story 6-11) =====
+export const privacyGetNetworkAllowlistSchema = z.object({}).optional();
+
+export const privacyVerifyRequestSchema = z.object({
+  url: z.string().min(1),
+});
+
 // ===== EXPORT SCHEMAS (Story 6-7) =====
 export const exportToVCardSchema = z.object({
   contact_ids: z.array(z.string()).min(1),
@@ -1985,6 +1992,8 @@ export const schemas = {
     getTelemetryStatus: privacyGetTelemetryStatusSchema,
     setTelemetryEnabled: privacySetTelemetryEnabledSchema,
     getTelemetryDataDescription: privacyGetTelemetryDataDescriptionSchema,
+    getNetworkAllowlist: privacyGetNetworkAllowlistSchema,
+    verifyRequest: privacyVerifyRequestSchema,
   },
   export: {
     toVCard: exportToVCardSchema,

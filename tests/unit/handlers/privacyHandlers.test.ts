@@ -3,6 +3,7 @@
  * Story 6-4: Manage Consent Per Integration
  * Story 6-5: View Integration Data Access Descriptions
  * Story 6-6: View Audit Log
+ * Story 6-11: No Third-Party Data Transmission
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated/privacyHandlers';
@@ -57,8 +58,8 @@ describe('Privacy IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 10 privacy handlers', () => {
-      expect(mockFactory.register).toHaveBeenCalledTimes(10);
+    it('should register all 15 privacy handlers', () => {
+      expect(mockFactory.register).toHaveBeenCalledTimes(15);
     });
 
     it('should register kg:privacy:getConsents handler', () => {
@@ -99,6 +100,26 @@ describe('Privacy IPC Handlers', () => {
 
     it('should register kg:privacy:exportAuditLog handler', () => {
       expect(registeredHandlers.has('kg:privacy:exportAuditLog')).toBe(true);
+    });
+
+    it('should register kg:privacy:getTelemetryStatus handler', () => {
+      expect(registeredHandlers.has('kg:privacy:getTelemetryStatus')).toBe(true);
+    });
+
+    it('should register kg:privacy:setTelemetryEnabled handler', () => {
+      expect(registeredHandlers.has('kg:privacy:setTelemetryEnabled')).toBe(true);
+    });
+
+    it('should register kg:privacy:getTelemetryDataDescription handler', () => {
+      expect(registeredHandlers.has('kg:privacy:getTelemetryDataDescription')).toBe(true);
+    });
+
+    it('should register kg:privacy:getNetworkAllowlist handler', () => {
+      expect(registeredHandlers.has('kg:privacy:getNetworkAllowlist')).toBe(true);
+    });
+
+    it('should register kg:privacy:verifyRequest handler', () => {
+      expect(registeredHandlers.has('kg:privacy:verifyRequest')).toBe(true);
     });
   });
 
@@ -354,6 +375,52 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe('[]');
+    });
+  });
+
+  describe('Network Allowlist Handlers (Story 6-11)', () => {
+    it('should return allowed domains on getNetworkAllowlist handler', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getNetworkAllowlist');
+      const result = await handler.handler({});
+
+      expect(result.success).toBe(true);
+      expect(Array.isArray(result.data)).toBe(true);
+      expect(result.data.length).toBeGreaterThan(0);
+    });
+
+    it('should return frozen allowlist data', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getNetworkAllowlist');
+      const result = await handler.handler({});
+
+      expect(result.success).toBe(true);
+      expect(Object.isFrozen(result.data)).toBe(true);
+    });
+
+    it('should verify allowed URLs on verifyRequest handler', async () => {
+      const handler = registeredHandlers.get('kg:privacy:verifyRequest');
+      const result = await handler.handler({ url: 'https://gmail.googleapis.com/api' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.url).toBe('https://gmail.googleapis.com/api');
+      expect(result.data.allowed).toBe(true);
+    });
+
+    it('should reject blocked URLs on verifyRequest handler', async () => {
+      const handler = registeredHandlers.get('kg:privacy:verifyRequest');
+      const result = await handler.handler({ url: 'https://evil.example.com/steal' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.allowed).toBe(false);
+    });
+
+    it('should rate-limit getNetworkAllowlist at 200 req/min', () => {
+      const handler = registeredHandlers.get('kg:privacy:getNetworkAllowlist');
+      expect(handler.rateLimit).toEqual({ maxRequests: 200, windowMs: 60000 });
+    });
+
+    it('should rate-limit verifyRequest at 500 req/min', () => {
+      const handler = registeredHandlers.get('kg:privacy:verifyRequest');
+      expect(handler.rateLimit).toEqual({ maxRequests: 500, windowMs: 60000 });
     });
   });
 });

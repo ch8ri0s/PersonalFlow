@@ -4,8 +4,10 @@
  * Story 6-5: View Integration Data Access Descriptions
  * Story 6-6: View Audit Log
  * Story 6-10: No Telemetry by Default
+ * Story 6-11: No Third-Party Data Transmission
  *
- * Handles consent management, integration manifest queries, audit log, and telemetry
+ * Handles consent management, integration manifest queries, audit log, telemetry,
+ * and network allowlist verification.
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
@@ -18,6 +20,10 @@ import {
   getIntegrationManifest,
   getAllIntegrationManifests,
 } from '../../../services/kg/privacy/IntegrationManifest';
+import {
+  getAllowedDomains,
+  verifyRequest,
+} from '../../../services/kg/privacy/NetworkAllowlistService';
 
 export function registerPrivacyHandlers(
   factory: IPCHandlerFactory,
@@ -257,6 +263,28 @@ export function registerPrivacyHandlers(
     handler: async () => {
       const description = getTelemetryService().getTelemetryDataDescription();
       return { success: true, data: description };
+    },
+  });
+
+  // Get network allowlist (Story 6-11)
+  factory.register({
+    channel: 'kg:privacy:getNetworkAllowlist',
+    schema: schemas.privacy.getNetworkAllowlist,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async () => {
+      const domains = getAllowedDomains();
+      return { success: true, data: domains };
+    },
+  });
+
+  // Verify a URL against the network allowlist (Story 6-11)
+  factory.register({
+    channel: 'kg:privacy:verifyRequest',
+    schema: schemas.privacy.verifyRequest,
+    rateLimit: { maxRequests: 500, windowMs: 60000 },
+    handler: async (params) => {
+      const allowed = verifyRequest(params.url);
+      return { success: true, data: { url: params.url, allowed } };
     },
   });
 

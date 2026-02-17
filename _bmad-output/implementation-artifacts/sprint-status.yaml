@@ -116,7 +116,7 @@ development_status:
   6-8-offline-operation: done
   6-9-no-account-required: done
   6-10-no-telemetry-by-default: done
-  6-11-no-third-party-data-transmission: ready-for-dev
+  6-11-no-third-party-data-transmission: review
   epic-6-retrospective: optional
 
   # Epic 7: Settings, Preferences & Updates (7 stories)

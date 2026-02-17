@@ -25,6 +25,7 @@ import EncryptionStatusPanel from './EncryptionStatusPanel';
 import ConsentToggle from '../privacy/ConsentToggle';
 import AuditLogView from '../privacy/AuditLogView';
 import TelemetrySettings from '../privacy/TelemetrySettings';
+import PrivacyCommitments from '../privacy/PrivacyCommitments';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -160,6 +161,9 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
       {/* Audit Log (Story 6.6) */}
       <AuditLogView />
+
+      {/* Privacy Commitments & Network Allowlist (Story 6.11) */}
+      <PrivacyCommitments />
 
       {/* No Account Required Assurance (Story 6.9) */}
       <Card data-testid="privacy-no-account-assurance">

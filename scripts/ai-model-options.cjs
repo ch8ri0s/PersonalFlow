@@ -2,7 +2,7 @@
 
 /**
  * AI Model Options for PersonalFlow - "Compile Once" Approach
- * Shows available models that work with @xenova/transformers
+ * Shows available models that work with @huggingface/transformers
  */
 
 console.log('🤖 AI Model Options for PersonalFlow\n');

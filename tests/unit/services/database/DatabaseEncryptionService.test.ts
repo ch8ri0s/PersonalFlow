@@ -171,14 +171,15 @@ describe('DatabaseEncryptionService', () => {
 
       expect(pragmas.length).toBeGreaterThan(0);
       expect(pragmas.some(p => p.includes('PRAGMA key'))).toBe(true);
-      expect(pragmas.some(p => p.includes('kdf_iter'))).toBe(true);
-      expect(pragmas.some(p => p.includes('cipher_use_hmac'))).toBe(true);
+      expect(pragmas.some(p => p.includes("cipher = 'aes256cbc'"))).toBe(true);
     });
 
-    it('should set kdf_iter to 256000', async () => {
+    it('should set cipher before key', async () => {
       await service.initialize();
       const pragmas = service.getEncryptionPragmas();
-      expect(pragmas.some(p => p.includes('256000'))).toBe(true);
+      const cipherIdx = pragmas.findIndex(p => p.includes('cipher'));
+      const keyIdx = pragmas.findIndex(p => p.includes('PRAGMA key'));
+      expect(cipherIdx).toBeLessThan(keyIdx);
     });
 
     it('should use hex key format', async () => {

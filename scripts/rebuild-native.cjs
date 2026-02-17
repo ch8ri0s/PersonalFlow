@@ -5,20 +5,18 @@ const path = require('path');
 const fs = require('fs');
 
 // List of native modules that need rebuilding for Electron runtime
-// Note: sharp is excluded as it's a nested dependency of @xenova/transformers
+// Note: sharp is excluded as it's a nested dependency of @huggingface/transformers
 // Note: better-sqlite3 is only used in tests (devDependency), not runtime
 const NATIVE_MODULES = [
   'better-sqlite3-multiple-ciphers',
-  'bcrypt',
-  'keytar'
+  'bcrypt'
 ];
 
 // Modules needed for testing with Node.js
 const TEST_MODULES = [
   'better-sqlite3',
   'better-sqlite3-multiple-ciphers',
-  'bcrypt',
-  'keytar'
+  'bcrypt'
 ];
 
 function log(message) {

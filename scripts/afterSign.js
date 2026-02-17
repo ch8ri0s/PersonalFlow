@@ -22,7 +22,7 @@ exports.default = async function(context) {
   // Find onnxruntime binaries
   const onnxPaths = [
     'node_modules/onnxruntime-node/bin',
-    'node_modules/@xenova/transformers/node_modules/onnxruntime-node/bin'
+    'node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin'
   ];
   
   for (const onnxPath of onnxPaths) {

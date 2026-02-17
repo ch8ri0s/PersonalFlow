@@ -5,14 +5,14 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-// Mock @xenova/transformers before importing ai-worker
+// Mock @huggingface/transformers before importing ai-worker
 const mockEmbeddingPipeline = vi.fn().mockResolvedValue({
   data: new Float32Array(384).fill(0.5),
 });
 
 const mockTextPipeline = vi.fn().mockResolvedValue([{ generated_text: '[]' }]);
 
-vi.mock('@xenova/transformers', () => ({
+vi.mock('@huggingface/transformers', () => ({
   pipeline: vi.fn().mockImplementation(async (task: string) => {
     if (task === 'feature-extraction') {
       return mockEmbeddingPipeline;

@@ -45,7 +45,7 @@ function optimizedRebuildForElectron() {
   
   try {
     // Only rebuild essential modules that commonly fail
-    const criticalModules = ['better-sqlite3', 'keytar'];
+    const criticalModules = ['better-sqlite3'];
     
     for (const module of criticalModules) {
       log(`Rebuilding ${module}...`);
@@ -65,8 +65,7 @@ function optimizedRebuildForElectron() {
 
 function checkHeavyModules() {
   const heavyModules = [
-    { name: 'better-sqlite3', file: 'better_sqlite3.node' },
-    { name: 'keytar', file: 'keytar.node' }
+    { name: 'better-sqlite3', file: 'better_sqlite3.node' }
   ];
   
   const missing = [];

@@ -42,13 +42,12 @@ function fastRebuildNative() {
   
   // Critical native modules that need to work
   const criticalModules = [
-    'better-sqlite3',
-    'keytar'
+    'better-sqlite3'
   ];
   
   // Heavy modules to check but not rebuild unless missing
   const heavyModules = [
-    '@xenova/transformers',
+    '@huggingface/transformers',
     'onnxruntime-node'
   ];
   

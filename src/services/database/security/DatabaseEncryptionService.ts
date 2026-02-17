@@ -7,6 +7,7 @@
 import { randomBytes, pbkdf2Sync } from 'crypto';
 import { logger } from '../../../utils/logger';
 import { SecureStorageService } from '../../SecureStorageService';
+import { getDatabaseConstructor } from '../../../database/sqliteLoader';
 import * as MigrationHelper from './helpers/DatabaseMigrationHelper';
 
 export interface EncryptionConfig {
@@ -67,8 +68,9 @@ export class DatabaseEncryptionService {
   }
 
   /**
-   * Get SQLCipher PRAGMA statements for database initialization
+   * Get SQLite3MultipleCiphers PRAGMA statements for database initialization
    * These must be executed immediately after opening the database
+   * Cipher must be set before key. See: https://utelle.github.io/SQLite3MultipleCiphers/
    */
   getEncryptionPragmas(): string[] {
     if (!this.encryptionKey) {
@@ -78,17 +80,11 @@ export class DatabaseEncryptionService {
     const key = this.getKeyAsHex();
     const pragmas: string[] = [];
 
-    // Set the encryption key (must be first)
+    // Select cipher algorithm (must be set before key)
+    // Valid names: aes128cbc, aes256cbc, chacha20, sqlcipher, rc4, ascon128, aegis
+    pragmas.push("PRAGMA cipher = 'aes256cbc'");
+    // Set the encryption key
     pragmas.push(`PRAGMA key = "x'${key}'"`);
-
-    // SQLCipher 4 configuration (default for better-sqlite3-multiple-ciphers)
-    pragmas.push('PRAGMA cipher = "aes-256-cbc"'); // Cipher algorithm
-    pragmas.push('PRAGMA kdf_iter = 256000'); // Key derivation iterations
-    pragmas.push('PRAGMA cipher_page_size = 4096'); // Page size
-    pragmas.push('PRAGMA cipher_use_hmac = ON'); // HMAC authentication
-    pragmas.push('PRAGMA cipher_plaintext_header_size = 0'); // No plaintext header
-    pragmas.push('PRAGMA cipher_hmac_algorithm = HMAC_SHA512'); // HMAC algorithm
-    pragmas.push('PRAGMA cipher_kdf_algorithm = PBKDF2_HMAC_SHA512'); // KDF algorithm
 
     return pragmas;
   }
@@ -105,12 +101,9 @@ export class DatabaseEncryptionService {
     const key = this.getKeyAsHex();
     const pragmas: string[] = [];
 
-    // Set encryption parameters for attached database
+    // Set encryption parameters for attached database (cipher before key)
+    pragmas.push(`PRAGMA ${attachedDbAlias}.cipher = 'aes256cbc'`);
     pragmas.push(`PRAGMA ${attachedDbAlias}.key = "x'${key}'"`);
-    pragmas.push(`PRAGMA ${attachedDbAlias}.cipher = "aes-256-cbc"`);
-    pragmas.push(`PRAGMA ${attachedDbAlias}.kdf_iter = 256000`);
-    pragmas.push(`PRAGMA ${attachedDbAlias}.cipher_page_size = 4096`);
-    pragmas.push(`PRAGMA ${attachedDbAlias}.cipher_use_hmac = ON`);
 
     return pragmas;
   }
@@ -160,9 +153,6 @@ export class DatabaseEncryptionService {
     targetPath: string,
     progressCallback?: (percent: number, message: string) => void
   ): Promise<void> {
-    const {
-      getDatabaseConstructor,
-    } = require('../../../database/sqliteLoader');
     const DatabaseConstructor = getDatabaseConstructor();
     const fs = require('fs').promises;
 
@@ -243,6 +233,9 @@ export class DatabaseEncryptionService {
       const tables = MigrationHelper.getAllTables(sourceDb);
       MigrationHelper.copyTables(sourceDb, targetDb, tables, progressCallback);
 
+      progressCallback?.(85, 'Copying virtual tables');
+      MigrationHelper.copyVirtualTables(sourceDb, targetDb);
+
       progressCallback?.(90, 'Copying indexes and triggers');
       MigrationHelper.copyIndexes(sourceDb, targetDb);
       MigrationHelper.copyTriggers(sourceDb, targetDb);
@@ -281,9 +274,6 @@ export class DatabaseEncryptionService {
    * Uses SQLCipher's PRAGMA rekey command
    */
   async rekeyDatabase(dbPath: string, newKey?: Buffer): Promise<void> {
-    const {
-      getDatabaseConstructor,
-    } = require('../../../database/sqliteLoader');
     const DatabaseConstructor = getDatabaseConstructor();
 
     try {
@@ -304,7 +294,7 @@ export class DatabaseEncryptionService {
       db.pragma(`rekey = "x'${newKeyHex}'"`);
 
       // Verify the rekey operation
-      const integrityCheck = db.pragma('integrity_check');
+      const integrityCheck = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
       if (integrityCheck[0]?.integrity_check !== 'ok') {
         throw new Error('Database rekey failed - integrity check failed');
       }
@@ -337,9 +327,6 @@ export class DatabaseEncryptionService {
    * Validate that the encryption key works with the database
    */
   async validateKey(dbPath: string): Promise<boolean> {
-    const {
-      getDatabaseConstructor,
-    } = require('../../../database/sqliteLoader');
     const DatabaseConstructor = getDatabaseConstructor();
 
     try {

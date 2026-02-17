@@ -54,7 +54,7 @@ const config = {
   // Global ASAR unpacking (for all platforms)
   asarUnpack: [
     '**/*.node',
-    '**/node_modules/@xenova/transformers/**/*',
+    '**/node_modules/@huggingface/transformers/**/*',
     '**/database/migrations/**/*'
   ],
 
@@ -95,13 +95,13 @@ const config = {
     asarUnpack: [
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
-      '**/node_modules/@xenova/transformers/**/*',
+      '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
     ],
 
     // Extended info.plist properties
     extendInfo: {
-      LSMinimumSystemVersion: '10.15.0',
+      LSMinimumSystemVersion: '12.0',
       NSCameraUsageDescription: 'This app does not use the camera.',
       NSMicrophoneUsageDescription: 'This app does not use the microphone.',
       NSLocationUsageDescription: 'This app does not use location services.',
@@ -142,7 +142,7 @@ const config = {
     asarUnpack: [
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
-      '**/node_modules/@xenova/transformers/**/*',
+      '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
     ],
     
@@ -172,7 +172,7 @@ const config = {
     asarUnpack: [
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
-      '**/node_modules/@xenova/transformers/**/*',
+      '**/node_modules/@huggingface/transformers/**/*',
       '**/database/migrations/**/*'
     ],
     category: 'Office'

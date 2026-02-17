@@ -29,27 +29,59 @@ describe('DatabaseMigrationHelper', () => {
   });
 
   describe('getAllTables', () => {
-    it('should return all non-sqlite tables', () => {
-      mockSourceDb.prepare.mockReturnValue({
-        all: vi.fn().mockReturnValue([
-          { name: 'entities' },
-          { name: 'relations' },
-          { name: 'observations' },
-        ]),
+    it('should return all non-sqlite, non-virtual tables', () => {
+      mockSourceDb.prepare.mockImplementation((sql: string) => {
+        if (sql.includes('CREATE VIRTUAL TABLE')) {
+          // Virtual tables query
+          return { all: vi.fn().mockReturnValue([]) };
+        }
+        // All tables query
+        return {
+          all: vi.fn().mockReturnValue([
+            { name: 'entities', sql: 'CREATE TABLE entities (id TEXT)' },
+            { name: 'relations', sql: 'CREATE TABLE relations (id TEXT)' },
+            { name: 'observations', sql: 'CREATE TABLE observations (id TEXT)' },
+          ]),
+        };
       });
 
       const tables = MigrationHelper.getAllTables(mockSourceDb);
 
       expect(tables).toEqual([
-        { name: 'entities' },
-        { name: 'relations' },
-        { name: 'observations' },
+        { name: 'entities', sql: 'CREATE TABLE entities (id TEXT)' },
+        { name: 'relations', sql: 'CREATE TABLE relations (id TEXT)' },
+        { name: 'observations', sql: 'CREATE TABLE observations (id TEXT)' },
+      ]);
+    });
+
+    it('should exclude virtual tables and their shadow tables', () => {
+      mockSourceDb.prepare.mockImplementation((sql: string) => {
+        if (sql.includes('CREATE VIRTUAL TABLE')) {
+          return { all: vi.fn().mockReturnValue([{ name: 'entities_fts' }]) };
+        }
+        return {
+          all: vi.fn().mockReturnValue([
+            { name: 'entities', sql: 'CREATE TABLE entities (id TEXT)' },
+            { name: 'entities_fts', sql: 'CREATE VIRTUAL TABLE entities_fts USING fts5(...)' },
+            { name: 'entities_fts_data', sql: 'CREATE TABLE entities_fts_data (id INTEGER)' },
+            { name: 'entities_fts_idx', sql: 'CREATE TABLE entities_fts_idx (segid INTEGER)' },
+          ]),
+        };
+      });
+
+      const tables = MigrationHelper.getAllTables(mockSourceDb);
+
+      expect(tables).toEqual([
+        { name: 'entities', sql: 'CREATE TABLE entities (id TEXT)' },
       ]);
     });
 
     it('should exclude sqlite internal tables', () => {
-      mockSourceDb.prepare.mockReturnValue({
-        all: vi.fn().mockReturnValue([]),
+      mockSourceDb.prepare.mockImplementation((sql: string) => {
+        if (sql.includes('CREATE VIRTUAL TABLE')) {
+          return { all: vi.fn().mockReturnValue([]) };
+        }
+        return { all: vi.fn().mockReturnValue([]) };
       });
 
       const tables = MigrationHelper.getAllTables(mockSourceDb);
@@ -62,26 +94,37 @@ describe('DatabaseMigrationHelper', () => {
   });
 
   describe('copyTables', () => {
-    it('should copy table schema and data from source to target', () => {
-      const tables = [{ name: 'entities' }];
-
-      // Mock source: get schema
+    function mockSourceWithSchema(schemas: Record<string, { sql: string; columns: Array<{ name: string; hidden: number }>; rows: any[] }>) {
       mockSourceDb.prepare.mockImplementation((sql: string) => {
         if (sql.includes('sqlite_master')) {
           return {
-            get: vi.fn().mockReturnValue({ sql: 'CREATE TABLE entities (id TEXT, name TEXT)' }),
+            get: vi.fn().mockImplementation((tableName: string) => {
+              const schema = schemas[tableName];
+              return schema ? { sql: schema.sql } : undefined;
+            }),
           };
         }
-        // SELECT * FROM entities
-        return {
-          all: vi.fn().mockReturnValue([
-            { id: '1', name: 'John' },
-            { id: '2', name: 'Jane' },
-          ]),
-        };
+        if (sql.includes('pragma_table_xinfo')) {
+          const tableName = sql.match(/'(\w+)'/)?.[1] || '';
+          return { all: vi.fn().mockReturnValue(schemas[tableName]?.columns || []) };
+        }
+        // SELECT columns FROM table
+        const tableName = sql.replace(/^SELECT .+ FROM /, '');
+        return { all: vi.fn().mockReturnValue(schemas[tableName]?.rows || []) };
+      });
+    }
+
+    it('should copy table schema and data from source to target', () => {
+      const tables = [{ name: 'entities' }];
+
+      mockSourceWithSchema({
+        entities: {
+          sql: 'CREATE TABLE entities (id TEXT, name TEXT)',
+          columns: [{ name: 'id', hidden: 0 }, { name: 'name', hidden: 0 }],
+          rows: [{ id: '1', name: 'John' }, { id: '2', name: 'Jane' }],
+        },
       });
 
-      // Mock target: create table and insert
       const mockInsertStmt = { run: vi.fn() };
       mockTargetDb.prepare.mockReturnValue(mockInsertStmt);
       mockTargetDb.transaction.mockImplementation((fn: Function) => {
@@ -90,31 +133,54 @@ describe('DatabaseMigrationHelper', () => {
 
       MigrationHelper.copyTables(mockSourceDb, mockTargetDb, tables);
 
-      // Should create table in target
       expect(mockTargetDb.exec).toHaveBeenCalledWith(
         'CREATE TABLE entities (id TEXT, name TEXT)'
       );
-      // Should insert rows
       expect(mockInsertStmt.run).toHaveBeenCalledTimes(2);
+    });
+
+    it('should skip generated columns during data copy', () => {
+      const tables = [{ name: 'entities' }];
+
+      mockSourceWithSchema({
+        entities: {
+          sql: 'CREATE TABLE entities (id TEXT, name TEXT, email_extracted TEXT GENERATED ALWAYS AS (...))',
+          columns: [
+            { name: 'id', hidden: 0 },
+            { name: 'name', hidden: 0 },
+            { name: 'email_extracted', hidden: 2 },
+          ],
+          rows: [{ id: '1', name: 'John' }],
+        },
+      });
+
+      const mockInsertStmt = { run: vi.fn() };
+      mockTargetDb.prepare.mockReturnValue(mockInsertStmt);
+      mockTargetDb.transaction.mockImplementation((fn: Function) => {
+        return (rows: any[]) => fn(rows);
+      });
+
+      MigrationHelper.copyTables(mockSourceDb, mockTargetDb, tables);
+
+      // Should use only non-generated columns in INSERT
+      expect(mockTargetDb.prepare).toHaveBeenCalledWith(
+        'INSERT INTO entities (id,name) VALUES (?,?)'
+      );
     });
 
     it('should handle empty tables', () => {
       const tables = [{ name: 'empty_table' }];
 
-      mockSourceDb.prepare.mockImplementation((sql: string) => {
-        if (sql.includes('sqlite_master')) {
-          return {
-            get: vi.fn().mockReturnValue({ sql: 'CREATE TABLE empty_table (id TEXT)' }),
-          };
-        }
-        return {
-          all: vi.fn().mockReturnValue([]),
-        };
+      mockSourceWithSchema({
+        empty_table: {
+          sql: 'CREATE TABLE empty_table (id TEXT)',
+          columns: [{ name: 'id', hidden: 0 }],
+          rows: [],
+        },
       });
 
       MigrationHelper.copyTables(mockSourceDb, mockTargetDb, tables);
 
-      // Should create table but not attempt to insert
       expect(mockTargetDb.exec).toHaveBeenCalledWith('CREATE TABLE empty_table (id TEXT)');
       expect(mockTargetDb.transaction).not.toHaveBeenCalled();
     });
@@ -123,17 +189,22 @@ describe('DatabaseMigrationHelper', () => {
       const tables = [{ name: 'entities' }, { name: 'relations' }];
       const progressCallback = vi.fn();
 
-      mockSourceDb.prepare.mockImplementation((sql: string) => {
-        if (sql.includes('sqlite_master')) {
-          return { get: vi.fn().mockReturnValue({ sql: 'CREATE TABLE t (id TEXT)' }) };
-        }
-        return { all: vi.fn().mockReturnValue([]) };
+      mockSourceWithSchema({
+        entities: {
+          sql: 'CREATE TABLE entities (id TEXT)',
+          columns: [{ name: 'id', hidden: 0 }],
+          rows: [],
+        },
+        relations: {
+          sql: 'CREATE TABLE relations (id TEXT)',
+          columns: [{ name: 'id', hidden: 0 }],
+          rows: [],
+        },
       });
 
       MigrationHelper.copyTables(mockSourceDb, mockTargetDb, tables, progressCallback);
 
       expect(progressCallback).toHaveBeenCalled();
-      // Should report progress for each table
       const progressCalls = progressCallback.mock.calls;
       expect(progressCalls.length).toBeGreaterThanOrEqual(2);
     });

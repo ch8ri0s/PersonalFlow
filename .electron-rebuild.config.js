@@ -7,7 +7,7 @@
 
 module.exports = {
   // Modules that always need rebuilding for Electron
-  // Note: sharp is excluded as it's a nested dependency of @xenova/transformers
+  // Note: sharp is excluded as it's a nested dependency of @huggingface/transformers
   // and not directly used by PersonalFlow (Transformers.js uses ONNX Runtime)
   modules: [
     'better-sqlite3-multiple-ciphers',

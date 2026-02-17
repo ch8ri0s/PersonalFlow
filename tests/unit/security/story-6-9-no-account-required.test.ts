@@ -277,9 +277,6 @@ describe('Story 6-9: No Account Required', () => {
 
       expect(en.settings.noAccountRequired).toBeDefined();
       expect(en.settings.noAccountRequiredDesc).toBeDefined();
-      expect(en.settings.dataStaysLocal).toBeDefined();
-      expect(en.settings.optionalCloudFeatures).toBeDefined();
-      expect(en.settings.privacyAssuranceTitle).toBeDefined();
       expect(en.settings.privacyAssuranceDesc).toBeDefined();
     });
 

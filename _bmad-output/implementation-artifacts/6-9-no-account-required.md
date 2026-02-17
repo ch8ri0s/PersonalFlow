@@ -1,6 +1,6 @@
 # Story 6.9: No Account Required
 
-Status: review
+Status: done
 
 ## Story
 
@@ -100,8 +100,8 @@ N/A
 
 **Modified:**
 - `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` - Added "No Account Required" assurance card (Story 6.9)
-- `src/renderer/src/i18n/locales/en.json` - Added 6 privacy assurance i18n keys
-- `src/renderer/src/i18n/locales/fr.json` - Added 6 French translation keys
+- `src/renderer/src/i18n/locales/en.json` - Added 3 privacy assurance i18n keys (3 unused keys removed in review)
+- `src/renderer/src/i18n/locales/fr.json` - Added 3 French translation keys with corrected accents
 - `src/electron/handlers/registerHandlers.ts` - Added NO ACCOUNT REQUIRED architectural guard comment
 - `src/services/kg/UserService.ts` - Added NO ACCOUNT REQUIRED architectural guard comment
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` - Updated 6-9 status
@@ -109,3 +109,27 @@ N/A
 
 **Created:**
 - `tests/unit/security/story-6-9-no-account-required.test.ts` - 18 tests across 9 describe blocks
+
+## Senior Developer Review (AI)
+
+**Reviewer:** AI Code Review
+**Date:** 2026-02-17
+**Status:** APPROVED with fixes applied
+
+### Review Summary
+
+This is primarily an audit/verification story. The implementation correctly audits all authentication gates, adds privacy assurance UI with proper i18n, and creates a comprehensive test suite. All 18 tests pass.
+
+### Issues Fixed
+
+**MEDIUM - Dead i18n keys removed** (`en.json`, `fr.json`)
+3 of 6 added i18n keys were never used in any component: `dataStaysLocal`, `optionalCloudFeatures`, `privacyAssuranceTitle`. Removed from both locale files. Test updated to check only the 3 keys that are actually used.
+
+**MEDIUM - French translation accents corrected** (`fr.json`)
+New French keys were missing proper accented characters: `entierement` → `entièrement`, `necessaire` → `nécessaire`, `donnees` → `données`. Also fixed `--` em-dash to proper `—` in `privacyAssuranceDesc`.
+
+### Remaining Observations (No Action Required)
+
+- `bulkImportHandlers` uses `ipcMain` directly (not factory pattern) so is not covered by the factory audit tests — this is correct behavior, and the handler has no auth requirements.
+- `UserX` icon is semantically acceptable for "no account" context.
+- Pre-existing typecheck error in `useNetworkStatus.ts` (sonner module) confirmed unrelated.

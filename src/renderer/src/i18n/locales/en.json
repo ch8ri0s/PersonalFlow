@@ -969,7 +969,7 @@
     "telemetry.description": "Control anonymous usage data collection",
     "telemetry.toggleLabel": "Share anonymous usage analytics",
     "telemetry.toggleDescription": "Help improve PersonalFlow by sharing anonymous usage data. This is completely optional and disabled by default.",
-    "telemetry.offByDefault": "Off by default",
+
     "telemetry.changeAnytime": "You can change this setting at any time.",
     "telemetry.whatIsCollected": "What data is collected",
     "telemetry.enableConfirmTitle": "Enable Usage Analytics",

@@ -1,6 +1,6 @@
 # Story 6.10: No Telemetry by Default
 
-Status: review
+Status: done
 
 ## Story
 
@@ -125,3 +125,30 @@ None
 - `tests/unit/services/kg/TelemetryService.test.ts` (NEW) - 17 unit tests
 - `tests/unit/handlers/privacyHandlers.telemetry.test.ts` (NEW) - 5 handler tests
 - `tests/unit/components/settings/TelemetrySettings.test.tsx` (NEW) - 16 component tests
+- `tests/unit/hooks/privacy/useTelemetry.test.ts` (NEW) - 14 hook unit tests (added in code review)
+
+## Senior Developer Review (AI)
+
+**Reviewer:** Olivier (AI) on 2026-02-17
+**Outcome:** APPROVED with fixes
+
+### Findings Fixed
+
+**MEDIUM: Missing unit tests for `useTelemetry` hook**
+- `useTelemetry.ts` had no tests; component tests mocked it entirely
+- Added `tests/unit/hooks/privacy/useTelemetry.test.ts` with 14 tests covering: initial state (default disabled), `transformStatus` snake_case→camelCase conversion, `fetchStatus` IPC calls, `fetchDataDescription` silent error handling, `setTelemetryEnabled` state updates, and behavior without `window.kg`
+
+**LOW: Unused i18n key `telemetry.offByDefault`**
+- Key existed in `en.json` and `fr.json` but was never used in `TelemetrySettings.tsx`
+- Removed from both locale files
+
+### Observations (No Action Required)
+
+- **`any` types in TelemetryService constructor** - matches established ConsentService pattern; acceptable as-is
+- **PostHog codebase audit confirmed** - `usePostHogAnalytics` checks `isReady && isEnabled` before every call, which gates on `posthogGetStatus` consent check. No unguarded outbound requests.
+- **Handler test worker timeout** - pre-existing vitest forks pool infra issue; all 38 tests pass when run individually or in smaller batches
+- **38 tests total (now 52 with hook tests)** - all ACs implemented, telemetry defaults to OFF, audit log integration confirmed
+
+### Change Log
+
+- 2026-02-17: Code review by AI (review-6-10) - Added hook tests, removed unused i18n key, status → done

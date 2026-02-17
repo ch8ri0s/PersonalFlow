@@ -115,7 +115,7 @@ development_status:
   6-7-export-contact-graph: done
   6-8-offline-operation: done
   6-9-no-account-required: done
-  6-10-no-telemetry-by-default: review
+  6-10-no-telemetry-by-default: done
   6-11-no-third-party-data-transmission: ready-for-dev
   epic-6-retrospective: optional
 

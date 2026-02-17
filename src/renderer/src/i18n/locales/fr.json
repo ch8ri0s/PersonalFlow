@@ -747,7 +747,7 @@
     "telemetry.description": "Contrôlez la collecte anonyme de données d'utilisation",
     "telemetry.toggleLabel": "Partager des analytiques d'utilisation anonymes",
     "telemetry.toggleDescription": "Aidez à améliorer PersonalFlow en partageant des données d'utilisation anonymes. C'est complètement optionnel et désactivé par défaut.",
-    "telemetry.offByDefault": "Désactivé par défaut",
+
     "telemetry.changeAnytime": "Vous pouvez modifier ce paramètre à tout moment.",
     "telemetry.whatIsCollected": "Quelles données sont collectées",
     "telemetry.enableConfirmTitle": "Activer les analytiques d'utilisation",

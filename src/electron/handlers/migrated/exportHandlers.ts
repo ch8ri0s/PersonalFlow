@@ -4,11 +4,13 @@
  *
  * Handles contact export to vCard and CSV formats with file dialog integration.
  */
-import { dialog, BrowserWindow, app } from 'electron';
+import * as path from 'path';
+import { dialog, app } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { getMainWindow } from '../../windowManager';
 import { ExportService } from '../../../services/kg/export/ExportService';
 import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
 import { paths } from '../../appSetup';
@@ -133,8 +135,8 @@ export function registerExportHandlers(
    */
   function emitProgress(current: number, total: number, phase: string): void {
     try {
-      const win = BrowserWindow.getAllWindows()[0];
-      if (win) {
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) {
         win.webContents.send('export:progress', {
           current,
           total,
@@ -150,12 +152,12 @@ export function registerExportHandlers(
   /**
    * Log export event to audit log
    */
-  async function logExportEvent(format: string, count: number, path: string): Promise<void> {
+  async function logExportEvent(format: string, count: number, filePath: string): Promise<void> {
     try {
       const audit = getAuditLogService();
       await audit.logEvent('export', `Exported ${count} contacts to ${format.toUpperCase()}`, {
         processed_locally: true,
-        metadata_json: JSON.stringify({ format, count, path }),
+        metadata_json: JSON.stringify({ format, count, filename: path.basename(filePath) }),
       });
     } catch (error) {
       logger.warn('Failed to log export audit event', { error });

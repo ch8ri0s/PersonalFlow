@@ -8,6 +8,7 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
+import { schemas } from '../../validation/schemas';
 
 export function registerNetworkHandlers(
   factory: IPCHandlerFactory,
@@ -21,7 +22,8 @@ export function registerNetworkHandlers(
   // ===== GET NETWORK STATUS =====
   factory.register({
     channel: 'app:getNetworkStatus',
-    schema: undefined,
+    schema: schemas.network.getStatus,
+    rateLimit: { maxRequests: 300, windowMs: 60000 },
     handler: async () => {
       try {
         const is_online = networkStatusService.isOnline();

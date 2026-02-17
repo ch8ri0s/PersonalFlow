@@ -27,7 +27,7 @@ const CommitmentItem: FC<{ title: string; description: string }> = ({
   description,
 }) => (
   <div className="flex items-start gap-3 py-2">
-    <ShieldCheck className="h-5 w-5 text-green-600 mt-0.5 shrink-0" />
+    <ShieldCheck className="h-5 w-5 text-green-600 mt-0.5 shrink-0" aria-hidden="true" />
     <div>
       <p className="text-sm font-medium">{title}</p>
       <p className="text-sm text-muted-foreground">{description}</p>
@@ -63,7 +63,7 @@ const AllowedDomainRow: FC<{ entry: AllowedDomainFrontend }> = ({ entry }) => {
       data-testid={`allowlist-domain-${entry.domain}`}
     >
       <div className="flex items-center gap-2">
-        <Globe className="h-4 w-4 text-muted-foreground shrink-0" />
+        <Globe className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
         <div>
           <code className="text-sm font-mono">{entry.domain}</code>
           <p className="text-xs text-muted-foreground">
@@ -75,7 +75,7 @@ const AllowedDomainRow: FC<{ entry: AllowedDomainFrontend }> = ({ entry }) => {
         <CategoryBadge category={entry.category} />
         {entry.requiresConsent && (
           <Badge variant="outline" className="text-xs">
-            <Lock className="h-3 w-3 mr-1" />
+            <Lock className="h-3 w-3 mr-1" aria-hidden="true" />
             {tSettings('privacy.commitments.requiresConsent')}
           </Badge>
         )}
@@ -92,7 +92,7 @@ const PrivacyCommitments: FC = () => {
     <Card data-testid="privacy-commitments">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5" />
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           {tSettings('privacy.commitments.title')}
         </CardTitle>
         <CardDescription>
@@ -128,7 +128,7 @@ const PrivacyCommitments: FC = () => {
         {/* Network allowlist */}
         <div className="border-t pt-4" data-testid="network-allowlist-section">
           <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
-            <Globe className="h-4 w-4" />
+            <Globe className="h-4 w-4" aria-hidden="true" />
             {tSettings('privacy.commitments.networkAllowlistTitle')}
           </h4>
           <p className="text-sm text-muted-foreground mb-3">

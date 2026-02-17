@@ -12,6 +12,7 @@ import type { Entity } from '../EntityService.types';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 
 /** Audit event types */
 export type AuditEventType =
@@ -282,12 +283,11 @@ export class AuditLogService extends BaseService {
   private async deleteBatchesOfOldEntries(cutoffISO: string): Promise<number> {
     let totalDeleted = 0;
     let hasMore = true;
-    let offset = 0;
 
     while (hasMore) {
       const queryResult = await this.entityService.queryEntities(
         { type: 'AuditLog' },
-        { limit: CLEANUP_BATCH_SIZE, offset }
+        { limit: CLEANUP_BATCH_SIZE, offset: 0 }
       );
 
       const entities = this.extractEntities(queryResult);
@@ -299,10 +299,9 @@ export class AuditLogService extends BaseService {
       const batchDeleted = await this.deleteOldEntitiesFromBatch(entities, cutoffISO);
       totalDeleted += batchDeleted;
 
+      // If nothing was deleted in this batch, all remaining entries are within retention
+      if (batchDeleted === 0) break;
       hasMore = entities.length >= CLEANUP_BATCH_SIZE;
-      if (hasMore) {
-        offset += CLEANUP_BATCH_SIZE;
-      }
     }
 
     return totalDeleted;
@@ -330,8 +329,8 @@ export class AuditLogService extends BaseService {
 
   // ==================== Private Helpers ====================
 
-  private buildQueryFilter(filters?: AuditLogFilters): Record<string, any> {
-    const queryFilter: Record<string, any> = {};
+  private buildQueryFilter(filters?: AuditLogFilters): Record<string, unknown> {
+    const queryFilter: Record<string, unknown> = {};
     if (filters?.event_type) queryFilter.event_type = filters.event_type;
     if (filters?.integration) queryFilter.integration = filters.integration;
     return queryFilter;
@@ -370,6 +369,10 @@ export class AuditLogService extends BaseService {
    * Escape a value for CSV output
    */
   private escapeCSV(value: string): string {
+    // Protect against CSV formula injection (OWASP)
+    if (value.length > 0 && /^[=+\-@\t\r]/.test(value)) {
+      value = `'${value}`;
+    }
     if (value.includes(',') || value.includes('"') || value.includes('\n')) {
       return `"${value.replace(/"/g, '""')}"`;
     }
@@ -380,16 +383,6 @@ export class AuditLogService extends BaseService {
    * Extract entities from EntityQueryResult
    */
   private extractEntities(result: any): Entity[] {
-    if (!result || !result.data) return [];
-
-    if (result.data.entities && Array.isArray(result.data.entities)) {
-      return result.data.entities;
-    }
-
-    if (Array.isArray(result.data)) {
-      return result.data;
-    }
-
-    return [];
+    return extractEntitiesFromResult(result);
   }
 }

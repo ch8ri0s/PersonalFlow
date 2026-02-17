@@ -103,27 +103,38 @@ describe('Settings Export Database Handler (AC4)', () => {
       );
     });
 
-    it('should also copy WAL file if it exists', async () => {
+    it('should checkpoint WAL before copying (no separate WAL copy needed)', async () => {
       vi.mocked(dialog.showSaveDialog).mockResolvedValue({
         canceled: false,
         filePath: '/Users/test/Desktop/backup.db',
       });
-      vi.mocked(fs.existsSync).mockReturnValue(true); // WAL file exists
       vi.mocked(fs.copyFileSync).mockReturnValue(undefined);
+
+      const mockDb = { pragma: vi.fn() };
+      mockServices.db = { getDb: () => mockDb } as any;
+      // Re-register handlers with updated services
+      const factory = {
+        register: vi.fn((config: any) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+        handle: vi.fn(),
+        unregister: vi.fn(),
+        unregisterAll: vi.fn(),
+        getMetrics: vi.fn(),
+        resetMetrics: vi.fn(),
+      } as unknown as IPCHandlerFactory;
+      registerSettingsHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('kg:settings:export-database');
       const result = await handler.handler();
 
       expect(result.success).toBe(true);
-      // Should copy both the DB and WAL file
-      expect(fs.copyFileSync).toHaveBeenCalledTimes(2);
+      // WAL checkpoint flushes WAL into the main DB, so only one copy is needed
+      expect(mockDb.pragma).toHaveBeenCalledWith('wal_checkpoint(TRUNCATE)');
+      expect(fs.copyFileSync).toHaveBeenCalledTimes(1);
       expect(fs.copyFileSync).toHaveBeenCalledWith(
         '/mock/userData/database-dev.db',
         '/Users/test/Desktop/backup.db'
-      );
-      expect(fs.copyFileSync).toHaveBeenCalledWith(
-        '/mock/userData/database-dev.db-wal',
-        '/Users/test/Desktop/backup.db-wal'
       );
     });
 

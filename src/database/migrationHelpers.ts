@@ -27,10 +27,16 @@ type Database = BetterSqlite3.Database;
  */
 export type ColumnMapping = Record<string, string>;
 
+/** Only allow valid SQL identifiers to prevent injection */
+const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
 /**
  * Get column names for a table via PRAGMA table_info.
  */
 export function getColumns(db: Database, table: string): string[] {
+  if (!SAFE_IDENTIFIER.test(table)) {
+    throw new Error(`Invalid table name: ${table}`);
+  }
   const rows = db.pragma(`table_info("${table}")`) as Array<{ name: string }>;
   return rows.map((r) => r.name);
 }
@@ -62,6 +68,9 @@ export function safeTableRecreate(
   newSchema: string,
   columnMapping: ColumnMapping = {}
 ): void {
+  if (!SAFE_IDENTIFIER.test(tableName)) {
+    throw new Error(`Invalid table name: ${tableName}`);
+  }
   const tempName = `${tableName}_new`;
 
   // 1. Clean up orphaned temp table from prior failed runs

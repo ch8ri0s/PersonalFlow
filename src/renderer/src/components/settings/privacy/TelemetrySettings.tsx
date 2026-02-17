@@ -91,7 +91,7 @@ const TelemetrySettings: FC = () => {
       <Card data-testid="telemetry-settings">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" />
+            <BarChart3 className="h-5 w-5" aria-hidden="true" />
             {tSettings('telemetry.title')}
           </CardTitle>
         </CardHeader>
@@ -107,7 +107,7 @@ const TelemetrySettings: FC = () => {
       <Card data-testid="telemetry-settings">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" />
+            <BarChart3 className="h-5 w-5" aria-hidden="true" />
             {tSettings('telemetry.title')}
           </CardTitle>
           <CardDescription>{tSettings('telemetry.description')}</CardDescription>
@@ -141,6 +141,7 @@ const TelemetrySettings: FC = () => {
               className="flex items-center gap-1 p-0 h-auto"
               onClick={() => setShowDataDescription(!showDataDescription)}
               data-testid="telemetry-data-description-toggle"
+              aria-expanded={showDataDescription}
             >
               {showDataDescription ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               {tSettings('telemetry.whatIsCollected')}

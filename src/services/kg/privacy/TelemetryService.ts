@@ -11,6 +11,9 @@ import type { ServiceResult, DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import type { EntityServiceFacade } from '../EntityServiceFacade';
+import type { AuditLogService } from './AuditLogService';
+import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 
 /** Telemetry status as returned by the service */
 export interface TelemetryStatus {
@@ -81,8 +84,8 @@ const TELEMETRY_DATA_DESCRIPTION: TelemetryDataDescription = {
 export class TelemetryService extends BaseService {
   constructor(
     db: DatabaseService,
-    private entityService: any,
-    private auditLogService?: any
+    private entityService: EntityServiceFacade,
+    private auditLogService?: AuditLogService
   ) {
     super('TelemetryService', db);
   }
@@ -191,12 +194,14 @@ export class TelemetryService extends BaseService {
     now: string
   ): Promise<void> {
     const updateResult = await this.entityService.updateEntity(existing.id, {
-      key: TELEMETRY_SETTING_KEY,
-      value: enabled,
-      category: 'privacy',
-      opted_in_at: enabled ? now : existing.properties?.opted_in_at || null,
-      opted_out_at: !enabled ? now : null,
-      last_modified: now,
+      properties: {
+        key: TELEMETRY_SETTING_KEY,
+        value: enabled,
+        category: 'privacy',
+        opted_in_at: enabled ? now : existing.properties?.opted_in_at || null,
+        opted_out_at: !enabled ? now : null,
+        last_modified: now,
+      },
     });
     if (!updateResult.success) {
       throw new Error(updateResult.error || 'Failed to update telemetry setting');
@@ -225,11 +230,10 @@ export class TelemetryService extends BaseService {
    * Find the telemetry setting entity
    */
   private async findTelemetrySetting(): Promise<Entity | null> {
-    const queryResult = await this.entityService.queryEntities({
-      type: 'Setting',
-      properties: { key: TELEMETRY_SETTING_KEY },
-      limit: 1,
-    });
+    const queryResult = await this.entityService.queryEntities(
+      { type: 'Setting', properties: { key: TELEMETRY_SETTING_KEY } },
+      { limit: 1 }
+    );
 
     const entities = this.extractEntities(queryResult);
     return entities.length > 0 ? entities[0] : null;
@@ -268,16 +272,6 @@ export class TelemetryService extends BaseService {
    * Extract entities from EntityQueryResult
    */
   private extractEntities(result: any): Entity[] {
-    if (!result || !result.data) return [];
-
-    if (result.data.entities && Array.isArray(result.data.entities)) {
-      return result.data.entities;
-    }
-
-    if (Array.isArray(result.data)) {
-      return result.data;
-    }
-
-    return [];
+    return extractEntitiesFromResult(result);
   }
 }

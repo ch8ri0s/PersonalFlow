@@ -743,6 +743,8 @@
     "auditLog.page": "Page {{current}} sur {{total}}",
     "auditLog.previous": "Precedent",
     "auditLog.next": "Suivant",
+    "auditLog.exportSuccess": "Journal d'audit exporté en {{format}}",
+    "auditLog.exportError": "Échec de l'exportation du journal d'audit. Veuillez réessayer.",
     "telemetry.title": "Analytiques d'utilisation",
     "telemetry.description": "Contrôlez la collecte anonyme de données d'utilisation",
     "telemetry.toggleLabel": "Partager des analytiques d'utilisation anonymes",

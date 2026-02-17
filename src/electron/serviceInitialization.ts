@@ -301,7 +301,7 @@ export function createServicesObject(
     navigationTrackingService: navigationTrackingService as any,
 
     // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
-    networkStatusService: networkStatusService as any,
-    offlineQueueService: offlineQueueService as any,
+    networkStatusService,
+    offlineQueueService,
   } as Services;
 }

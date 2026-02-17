@@ -10,7 +10,7 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 
-async function exportEncryptedDatabase(): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
+async function exportEncryptedDatabase(services: Services): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
   const dbPath = paths.dbPath;
 
   // Note: @types/electron@1.4.38 types showSaveDialog as returning string;
@@ -28,14 +28,20 @@ async function exportEncryptedDatabase(): Promise<{ success: boolean; data?: { p
   const exportPath = dialogResult.filePath;
 
   try {
+    // Checkpoint WAL to ensure consistent backup
+    try {
+      const rawDb = typeof (services.db as any)?.getDb === 'function'
+        ? (services.db as any).getDb()
+        : (services.db as any)?.db;
+      if (rawDb) {
+        rawDb.pragma('wal_checkpoint(TRUNCATE)');
+      }
+    } catch (walError) {
+      logger.warn('WAL checkpoint failed, proceeding with export', { walError });
+    }
+
     // Copy database file — encryption is preserved since the file is encrypted at rest
     fs.copyFileSync(dbPath, exportPath);
-
-    // Also copy WAL file if it exists (for consistency)
-    const walPath = `${dbPath}-wal`;
-    if (fs.existsSync(walPath)) {
-      fs.copyFileSync(walPath, `${exportPath}-wal`);
-    }
 
     logger.info('Encrypted database exported', { destination: exportPath });
 
@@ -230,7 +236,7 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:export-database',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async () => exportEncryptedDatabase(),
+    handler: async () => exportEncryptedDatabase(services),
   });
 
   logger.info('Settings handlers registered with factory');

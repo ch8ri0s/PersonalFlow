@@ -1713,15 +1713,18 @@ export const privacyVerifyRequestSchema = z.object({
 
 // ===== EXPORT SCHEMAS (Story 6-7) =====
 export const exportToVCardSchema = z.object({
-  contact_ids: z.array(z.string()).min(1),
+  contact_ids: z.array(uuidSchema).min(1).max(10000),
 });
 
 export const exportToCsvSchema = z.object({
-  contact_ids: z.array(z.string()).min(1),
-  selected_fields: z.array(z.string()).min(1),
+  contact_ids: z.array(uuidSchema).min(1).max(10000),
+  selected_fields: z.array(z.string().min(1).max(100)).min(1).max(50),
 });
 
 export const exportGetFieldsSchema = z.object({}).optional();
+
+// ===== NETWORK SCHEMAS (Story 6-8) =====
+export const networkGetStatusSchema = z.object({}).optional();
 
 // Export all schemas for use in handlers
 export const schemas = {
@@ -1999,5 +2002,8 @@ export const schemas = {
     toVCard: exportToVCardSchema,
     toCsv: exportToCsvSchema,
     getFields: exportGetFieldsSchema,
+  },
+  network: {
+    getStatus: networkGetStatusSchema,
   },
 };

@@ -6,6 +6,7 @@
  * Story 6-8: Offline Operation
  */
 
+import { randomUUID } from 'crypto';
 import { logger } from '../utils/logger.js';
 import { NetworkStatusService } from './NetworkStatusService.js';
 
@@ -87,7 +88,7 @@ export class OfflineQueueService {
     max_retries?: number;
   }): QueuedOperation {
     const queued: QueuedOperation = {
-      id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: `op_${randomUUID()}`,
       type: operation.type,
       payload: operation.payload,
       created_at: new Date().toISOString(),

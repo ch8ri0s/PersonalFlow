@@ -5,7 +5,9 @@ import type { DatabaseService } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
+import { extractEntitiesFromResult } from '../../utils/extractEntities';
 import fs from 'fs';
+import * as path from 'path';
 
 export interface DatabaseInfo {
   database_path: string;
@@ -110,19 +112,7 @@ export class SettingsService extends BaseService {
    * Handles both EntityQueryResult format and direct array format
    */
   private extractEntities(result: any): any[] {
-    if (!result || !result.data) return [];
-
-    // Handle EntityQueryResult structure: {entities, total, limit, offset}
-    if (result.data.entities && Array.isArray(result.data.entities)) {
-      return result.data.entities;
-    }
-
-    // Handle direct array format
-    if (Array.isArray(result.data)) {
-      return result.data;
-    }
-
-    return [];
+    return extractEntitiesFromResult(result);
   }
 
   /**
@@ -1123,9 +1113,14 @@ export class SettingsService extends BaseService {
   async getDatabaseInfo(dbPath: string): Promise<ServiceResult<DatabaseInfo>> {
     return safeExecute(
       async () => {
-        const stats = await fs.promises.stat(dbPath);
+        // Validate path to prevent path traversal
+        const resolvedPath = path.resolve(dbPath);
+        if (!resolvedPath.endsWith('.db') && !resolvedPath.endsWith('.sqlite')) {
+          throw new Error('Invalid database path: must be a .db or .sqlite file');
+        }
+        const stats = await fs.promises.stat(resolvedPath);
         return {
-          database_path: dbPath,
+          database_path: resolvedPath,
           file_size_bytes: stats.size,
           last_modified: stats.mtime.toISOString(),
         };
@@ -1142,7 +1137,10 @@ export class SettingsService extends BaseService {
     return safeExecute(
       async () => {
         try {
-          const rawDb = (this.db as any)?.db;
+          // Access the raw database via the service's public API
+          const rawDb = typeof (this.db as any)?.getDb === 'function'
+            ? (this.db as any).getDb()
+            : (this.db as any)?.db;
           if (!rawDb) {
             logger.debug('Database instance not available for encryption status check');
             return {

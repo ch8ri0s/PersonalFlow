@@ -5,8 +5,7 @@
  * Checks consent before integration features and provides
  * a way to prompt users to enable consent when not granted.
  */
-
-export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
+import type { IntegrationType } from '../hooks/useConsent';
 
 export interface ConsentCheckResult {
   granted: boolean;

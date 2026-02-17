@@ -31,7 +31,7 @@ const EncryptionStatusPanel: React.FC<EncryptionStatusPanelProps> = ({
     <Card data-testid={testId}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Shield className="h-5 w-5" />
+          <Shield className="h-5 w-5" aria-hidden="true" />
           {tSettings('encryption')}
         </CardTitle>
         <CardDescription>

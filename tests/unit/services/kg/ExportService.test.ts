@@ -17,16 +17,22 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
-// Mock fs - use factory with default export for ESM compatibility
+// Mock fs.promises.writeFile (ExportService uses fsPromises.writeFile)
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   return {
     ...actual,
     default: {
       ...actual,
-      writeFileSync: vi.fn(),
+      promises: {
+        ...actual.promises,
+        writeFile: vi.fn(),
+      },
     },
-    writeFileSync: vi.fn(),
+    promises: {
+      ...actual.promises,
+      writeFile: vi.fn(),
+    },
   };
 });
 
@@ -171,7 +177,7 @@ describe('ExportService', () => {
       expect(result.data?.count).toBe(1);
       expect(result.data?.path).toBe('/tmp/export.vcf');
 
-      const writeCall = vi.mocked(fs.writeFileSync).mock.calls[0];
+      const writeCall = vi.mocked(fs.promises.writeFile).mock.calls[0];
       const content = writeCall[1] as string;
 
       expect(content).toContain('BEGIN:VCARD');
@@ -184,21 +190,21 @@ describe('ExportService', () => {
     it('should include email addresses in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('EMAIL;TYPE=WORK:john@example.com');
     });
 
     it('should include phone numbers in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('TEL;TYPE=MOBILE:+1234567890');
     });
 
     it('should include organization and title in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('ORG:Acme Corp');
       expect(content).toContain('TITLE:Engineer');
     });
@@ -206,14 +212,14 @@ describe('ExportService', () => {
     it('should include bio as NOTE in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('NOTE:Software engineer');
     });
 
     it('should include REV timestamp in vCard', async () => {
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toMatch(/REV:\d{8}T\d{6}Z/);
     });
 
@@ -223,7 +229,7 @@ describe('ExportService', () => {
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(2);
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const vcardCount = (content.match(/BEGIN:VCARD/g) || []).length;
       expect(vcardCount).toBe(2);
     });
@@ -245,7 +251,7 @@ describe('ExportService', () => {
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('FN:John\\, Jr. Doe\\;Smith');
       expect(content).toContain('NOTE:Line1\\nLine2');
     });
@@ -265,7 +271,7 @@ describe('ExportService', () => {
       const result = await exportService.exportToVCard(['c2'], '/tmp/export.vcf');
 
       expect(result.success).toBe(true);
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('FN:Jane Smith');
       expect(content).not.toContain('EMAIL');
       expect(content).not.toContain('TEL');
@@ -292,7 +298,7 @@ describe('ExportService', () => {
         '/tmp/export.csv'
       );
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const headerLine = content.split('\n')[0];
       expect(headerLine).toBe('First Name,Last Name,Email');
     });
@@ -304,7 +310,7 @@ describe('ExportService', () => {
         '/tmp/export.csv'
       );
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const lines = content.split('\n');
       expect(lines.length).toBe(2); // header + 1 data row
       expect(lines[1]).toContain('John');
@@ -329,7 +335,7 @@ describe('ExportService', () => {
 
       await exportService.exportToCsv(['c1'], ['email'], '/tmp/export.csv');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toContain('john@example.com; john2@example.com');
     });
@@ -341,7 +347,7 @@ describe('ExportService', () => {
         '/tmp/export.csv'
       );
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toContain('Acme Corp');
       expect(dataLine).toContain('Engineer');
@@ -364,7 +370,7 @@ describe('ExportService', () => {
 
       await exportService.exportToCsv(['c1'], ['first_name'], '/tmp/export.csv');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toBe('"John, Jr."');
     });
@@ -386,7 +392,7 @@ describe('ExportService', () => {
 
       await exportService.exportToCsv(['c1'], ['first_name', 'last_name', 'bio'], '/tmp/export.csv');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const dataLine = content.split('\n')[1];
       expect(dataLine).toContain("'=1+1");
       expect(dataLine).toContain("'@SUM(A1:A10)");
@@ -414,7 +420,7 @@ describe('ExportService', () => {
       expect(result.success).toBe(true);
       expect(result.data?.count).toBe(2);
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       const lines = content.split('\n');
       expect(lines.length).toBe(3); // header + 2 data rows
     });
@@ -464,7 +470,7 @@ describe('ExportService', () => {
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('FN:John');
       expect(content).toContain('N:;John;;;');
     });
@@ -486,7 +492,7 @@ describe('ExportService', () => {
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('FN:Unknown');
     });
   });
@@ -531,7 +537,7 @@ describe('ExportService', () => {
       const result = await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
       expect(result.success).toBe(true);
-      const content = vi.mocked(fs.writeFileSync).mock.calls[0][1] as string;
+      const content = vi.mocked(fs.promises.writeFile).mock.calls[0][1] as string;
       expect(content).toContain('FN:John Doe');
       // No email/phone since relations failed
       expect(content).not.toContain('EMAIL');

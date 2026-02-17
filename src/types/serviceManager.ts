@@ -3,6 +3,8 @@ import type { DuplicateDetectionServiceInterface } from './services';
 import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
 import type { GmailScanService } from '../services/kg/integrations/GmailScanService';
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
+import type { NetworkStatusService } from '../services/NetworkStatusService';
+import type { OfflineQueueService } from '../services/OfflineQueueService';
 
 /**
  * Interface defining all available services in the application
@@ -53,8 +55,8 @@ export interface Services {
   navigationTrackingService: NavigationTrackingService | null;
 
   // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
-  networkStatusService: any | null; // NetworkStatusService - network connectivity detection
-  offlineQueueService: any | null; // OfflineQueueService - queues operations when offline
+  networkStatusService: NetworkStatusService | null; // NetworkStatusService - network connectivity detection
+  offlineQueueService: OfflineQueueService | null; // OfflineQueueService - queues operations when offline
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service

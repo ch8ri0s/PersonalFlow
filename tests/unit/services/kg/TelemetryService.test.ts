@@ -135,11 +135,10 @@ describe('TelemetryService', () => {
     it('should query for the telemetry_enabled setting key', async () => {
       await telemetryService.isTelemetryEnabled();
 
-      expect(mockEntityService.queryEntities).toHaveBeenCalledWith({
-        type: 'Setting',
-        properties: { key: 'telemetry_enabled' },
-        limit: 1,
-      });
+      expect(mockEntityService.queryEntities).toHaveBeenCalledWith(
+        { type: 'Setting', properties: { key: 'telemetry_enabled' } },
+        { limit: 1 }
+      );
     });
   });
 
@@ -190,8 +189,10 @@ describe('TelemetryService', () => {
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         'setting_1',
         expect.objectContaining({
-          key: 'telemetry_enabled',
-          value: false,
+          properties: expect.objectContaining({
+            key: 'telemetry_enabled',
+            value: false,
+          }),
         })
       );
     });

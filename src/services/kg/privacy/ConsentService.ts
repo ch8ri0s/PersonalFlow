@@ -11,6 +11,8 @@ import type { ServiceResult, DatabaseService } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import type { EntityServiceFacade } from '../EntityServiceFacade';
+import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 
 /** Known integration types */
 export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
@@ -43,7 +45,7 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
 export class ConsentService extends BaseService {
   constructor(
     db: DatabaseService,
-    private entityService: any
+    private entityService: EntityServiceFacade
   ) {
     super('ConsentService', db);
   }
@@ -73,11 +75,13 @@ export class ConsentService extends BaseService {
           const updateResult = await this.entityService.updateEntity(
             existing.id,
             {
-              integration_type: integrationType,
-              granted: true,
-              scopes: resolvedScopes,
-              granted_at: now,
-              revoked_at: null,
+              properties: {
+                integration_type: integrationType,
+                granted: true,
+                scopes: resolvedScopes,
+                granted_at: now,
+                revoked_at: null,
+              },
             }
           );
           if (!updateResult.success) {
@@ -144,10 +148,12 @@ export class ConsentService extends BaseService {
         const updateResult = await this.entityService.updateEntity(
           existing.id,
           {
-            integration_type: integrationType,
-            granted: false,
-            scopes: [],
-            revoked_at: now,
+            properties: {
+              integration_type: integrationType,
+              granted: false,
+              scopes: [],
+              revoked_at: now,
+            },
           }
         );
         if (!updateResult.success) {
@@ -213,7 +219,7 @@ export class ConsentService extends BaseService {
   async getAllConsents(): Promise<ServiceResult<IntegrationConsent[]>> {
     return safeExecute(
       async () => {
-        const integrations: IntegrationType[] = ['gmail', 'mac_contacts', 'linkedin'];
+        const integrations = Object.keys(DEFAULT_SCOPES) as IntegrationType[];
         const consents: IntegrationConsent[] = [];
 
         for (const integration of integrations) {
@@ -291,11 +297,10 @@ export class ConsentService extends BaseService {
   private async findConsentEntity(
     integrationType: IntegrationType
   ): Promise<Entity | null> {
-    const queryResult = await this.entityService.queryEntities({
-      type: 'Consent',
-      properties: { integration_type: integrationType },
-      limit: 1,
-    });
+    const queryResult = await this.entityService.queryEntities(
+      { type: 'Consent', properties: { integration_type: integrationType } },
+      { limit: 1 }
+    );
 
     const entities = this.extractEntities(queryResult);
     return entities.length > 0 ? entities[0] : null;
@@ -335,18 +340,6 @@ export class ConsentService extends BaseService {
    * Handles both EntityQueryResult format and direct array format
    */
   private extractEntities(result: any): Entity[] {
-    if (!result || !result.data) return [];
-
-    // Handle EntityQueryResult structure: {entities, total, limit, offset}
-    if (result.data.entities && Array.isArray(result.data.entities)) {
-      return result.data.entities;
-    }
-
-    // Handle direct array format
-    if (Array.isArray(result.data)) {
-      return result.data;
-    }
-
-    return [];
+    return extractEntitiesFromResult(result);
   }
 }

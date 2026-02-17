@@ -63,16 +63,16 @@ export const AuditLogView: React.FC = () => {
           URL.revokeObjectURL(url);
 
           // Accessibility: Announce successful export
-          toast.success(`Audit log exported as ${format.toUpperCase()}`);
+          toast.success(tSettings('auditLog.exportSuccess', { format: format.toUpperCase() }));
         } catch (blobError) {
-          toast.error('Failed to create export file. Please try again.');
+          toast.error(tSettings('auditLog.exportError'));
           logger.error('Blob creation error:', blobError as Record<string, any>);
         }
       } else {
-        toast.error('Failed to export audit log. Please try again.');
+        toast.error(tSettings('auditLog.exportError'));
       }
     } catch (error) {
-      toast.error('Failed to export audit log. Please try again.');
+      toast.error(tSettings('auditLog.exportError'));
       logger.error('Export error:', error as Record<string, any>);
     } finally {
       setIsExporting(false);
@@ -83,7 +83,7 @@ export const AuditLogView: React.FC = () => {
     <Card data-testid="audit-log-panel">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ClipboardList className="h-5 w-5" />
+          <ClipboardList className="h-5 w-5" aria-hidden="true" />
           {tSettings('auditLog.title')}
         </CardTitle>
         <CardDescription>

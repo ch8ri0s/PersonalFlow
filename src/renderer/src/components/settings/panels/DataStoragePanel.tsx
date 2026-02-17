@@ -58,7 +58,7 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
     <Card data-testid={testId}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <HardDrive className="h-5 w-5" />
+          <HardDrive className="h-5 w-5" aria-hidden="true" />
           {tSettings('dataStorage')}
         </CardTitle>
         <CardDescription>
@@ -179,7 +179,7 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
                 onClick={showInFolder}
                 data-testid={`${testId}-show-folder-button`}
               >
-                <FolderOpen className="mr-2 h-4 w-4" />
+                <FolderOpen className="mr-2 h-4 w-4" aria-hidden="true" />
                 {tSettings('showInFolder')}
               </Button>
               <Button

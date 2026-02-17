@@ -80,6 +80,7 @@ const AuditLogFilterBar: React.FC<AuditLogFilterBarProps> = ({
         <Input
           type="date"
           placeholder={tSettings('auditLog.dateFrom')}
+          aria-label={tSettings('auditLog.dateFrom')}
           value={filters.dateFrom?.split('T')[0] || ''}
           onChange={(e) =>
             onFiltersChange({
@@ -97,6 +98,7 @@ const AuditLogFilterBar: React.FC<AuditLogFilterBarProps> = ({
         <Input
           type="date"
           placeholder={tSettings('auditLog.dateTo')}
+          aria-label={tSettings('auditLog.dateTo')}
           value={filters.dateTo?.split('T')[0] || ''}
           onChange={(e) =>
             onFiltersChange({

@@ -5,7 +5,7 @@
  * Dialog for exporting contacts to vCard or CSV formats with field selection,
  * progress indicator, and success confirmation.
  */
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { Download, FileSpreadsheet, FileText, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import {
   Dialog,
@@ -21,7 +21,7 @@ import {
   Checkbox,
   Progress,
 } from '../../ui';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from '../../hooks';
 import { useExport, type ExportFormat, type ExportableField } from '../../hooks/export/useExport';
 import { cn } from '../../utils/cn';
 
@@ -91,7 +91,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Download className="h-5 w-5" aria-hidden="true" />
-            {t('export.title', 'Export Contacts')}
+            {t('export.title', { defaultValue: 'Export Contacts' })}
           </DialogTitle>
           <DialogDescription>
             {t('export.description', {
@@ -162,7 +162,7 @@ const FormView: React.FC<FormViewProps> = ({
       <div className="space-y-4 py-2">
         <div>
           <Label className="mb-2 block font-medium">
-            {t('export.formatLabel', 'Export Format')}
+            {t('export.formatLabel', { defaultValue: 'Export Format' })}
           </Label>
           <RadioGroup
             value={format}
@@ -181,10 +181,10 @@ const FormView: React.FC<FormViewProps> = ({
               <FileText className="h-5 w-5" aria-hidden="true" />
               <div>
                 <Label htmlFor="format-vcard" className="cursor-pointer font-medium">
-                  {t('export.vcard', 'vCard (.vcf)')}
+                  {t('export.vcard', { defaultValue: 'vCard (.vcf)' })}
                 </Label>
                 <p className="text-sm text-muted-foreground">
-                  {t('export.vcardDesc', 'Compatible with Apple Contacts, Outlook, Google Contacts')}
+                  {t('export.vcardDesc', { defaultValue: 'Compatible with Apple Contacts, Outlook, Google Contacts' })}
                 </p>
               </div>
             </div>
@@ -199,10 +199,10 @@ const FormView: React.FC<FormViewProps> = ({
               <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
               <div>
                 <Label htmlFor="format-csv" className="cursor-pointer font-medium">
-                  {t('export.csv', 'CSV (.csv)')}
+                  {t('export.csv', { defaultValue: 'CSV (.csv)' })}
                 </Label>
                 <p className="text-sm text-muted-foreground">
-                  {t('export.csvDesc', 'Compatible with Excel, Google Sheets, and other tools')}
+                  {t('export.csvDesc', { defaultValue: 'Compatible with Excel, Google Sheets, and other tools' })}
                 </p>
               </div>
             </div>
@@ -221,7 +221,7 @@ const FormView: React.FC<FormViewProps> = ({
 
       <DialogFooter>
         <Button variant="outline" onClick={onCancel} data-testid="export-cancel">
-          {t('common.cancel', 'Cancel')}
+          {t('common.cancel', { defaultValue: 'Cancel' })}
         </Button>
         <Button
           onClick={onExport}
@@ -255,19 +255,22 @@ const CsvFieldSelector: React.FC<CsvFieldSelectorProps> = ({
   const { t } = useTranslation();
   const allSelected = selectedFields.length === fields.length;
 
-  const groupedFields: Record<string, ExportableField[]> = {};
-  for (const field of fields) {
-    if (!groupedFields[field.category]) {
-      groupedFields[field.category] = [];
+  const groupedFields = useMemo(() => {
+    const groups: Record<string, ExportableField[]> = {};
+    for (const field of fields) {
+      if (!groups[field.category]) {
+        groups[field.category] = [];
+      }
+      groups[field.category].push(field);
     }
-    groupedFields[field.category].push(field);
-  }
+    return groups;
+  }, [fields]);
 
   return (
     <div data-testid="csv-field-selector">
       <div className="flex items-center justify-between mb-2">
         <Label className="font-medium">
-          {t('export.fieldsLabel', 'Select Fields')}
+          {t('export.fieldsLabel', { defaultValue: 'Select Fields' })}
         </Label>
         <Button
           variant="ghost"
@@ -276,15 +279,15 @@ const CsvFieldSelector: React.FC<CsvFieldSelectorProps> = ({
           data-testid="export-select-all"
         >
           {allSelected
-            ? t('export.deselectAll', 'Deselect All')
-            : t('export.selectAll', 'Select All')}
+            ? t('export.deselectAll', { defaultValue: 'Deselect All' })
+            : t('export.selectAll', { defaultValue: 'Select All' })}
         </Button>
       </div>
       <div className="max-h-48 overflow-y-auto rounded-md border p-3 space-y-3">
         {Object.entries(groupedFields).map(([category, categoryFields]) => (
           <div key={category}>
             <p className="text-xs font-medium text-muted-foreground uppercase mb-1">
-              {t(`export.category.${category}`, category)}
+              {t(`export.category.${category}`, { defaultValue: category })}
             </p>
             <div className="space-y-1">
               {categoryFields.map((field) => (
@@ -324,11 +327,11 @@ const ProgressView: React.FC<ProgressViewProps> = ({ progress }) => {
   return (
     <div className="py-8 space-y-4" data-testid="export-progress">
       <div className="flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
       </div>
       <div className="text-center">
         <p className="font-medium">
-          {t('export.exporting', 'Exporting contacts...')}
+          {t('export.exporting', { defaultValue: 'Exporting contacts...' })}
         </p>
         {progress && (
           <>
@@ -360,9 +363,9 @@ const SuccessView: React.FC<SuccessViewProps> = ({ count, path, format, onClose 
   return (
     <>
       <div className="py-6 space-y-3 text-center" data-testid="export-success">
-        <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto" />
+        <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto" aria-hidden="true" />
         <p className="font-medium text-lg">
-          {t('export.successTitle', 'Export Complete')}
+          {t('export.successTitle', { defaultValue: 'Export Complete' })}
         </p>
         <p className="text-sm text-muted-foreground">
           {t('export.successDetail', {
@@ -375,7 +378,7 @@ const SuccessView: React.FC<SuccessViewProps> = ({ count, path, format, onClose 
       </div>
       <DialogFooter>
         <Button onClick={onClose} data-testid="export-done">
-          {t('common.done', 'Done')}
+          {t('common.done', { defaultValue: 'Done' })}
         </Button>
       </DialogFooter>
     </>
@@ -394,18 +397,18 @@ const ErrorView: React.FC<ErrorViewProps> = ({ error, onRetry, onClose }) => {
   return (
     <>
       <div className="py-6 space-y-3 text-center" data-testid="export-error">
-        <AlertCircle className="h-12 w-12 text-destructive mx-auto" />
+        <AlertCircle className="h-12 w-12 text-destructive mx-auto" aria-hidden="true" />
         <p className="font-medium text-lg">
-          {t('export.errorTitle', 'Export Failed')}
+          {t('export.errorTitle', { defaultValue: 'Export Failed' })}
         </p>
         <p className="text-sm text-muted-foreground">{error}</p>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
-          {t('common.cancel', 'Cancel')}
+          {t('common.cancel', { defaultValue: 'Cancel' })}
         </Button>
         <Button onClick={onRetry}>
-          {t('export.retry', 'Retry')}
+          {t('export.retry', { defaultValue: 'Retry' })}
         </Button>
       </DialogFooter>
     </>

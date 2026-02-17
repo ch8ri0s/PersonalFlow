@@ -151,6 +151,8 @@ export function createMigrator(db: Database) {
               }
 
               // Wrap in transaction for atomicity
+              // NOTE: Migration functions must NOT start their own transactions
+              // (SQLite does not support nested transactions via BEGIN)
               db.exec('BEGIN');
               try {
                 await upFn(db);
@@ -197,6 +199,8 @@ export function createMigrator(db: Database) {
               }
 
               // Wrap in transaction for atomicity
+              // NOTE: Migration functions must NOT start their own transactions
+              // (SQLite does not support nested transactions via BEGIN)
               db.exec('BEGIN');
               try {
                 await downFn(db);

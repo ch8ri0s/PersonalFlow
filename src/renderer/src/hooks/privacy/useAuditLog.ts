@@ -92,7 +92,7 @@ export function useAuditLog(): UseAuditLogReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const backendFilters: Record<string, any> = {};
+      const backendFilters: Record<string, unknown> = {};
       if (filters.eventType) backendFilters.event_type = filters.eventType;
       if (filters.integration) backendFilters.integration = filters.integration;
       if (filters.dateFrom) backendFilters.date_from = filters.dateFrom;

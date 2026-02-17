@@ -5,7 +5,7 @@
  * Supports vCard 4.0 (RFC 6350) and CSV with field selection.
  * Uses chunked processing for large exports with progress callbacks.
  */
-import * as fs from 'fs';
+import { promises as fsPromises } from 'fs';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult, DatabaseService } from '../../../types/services';
 import type { Relation } from '../RelationshipService.types';
@@ -98,7 +98,7 @@ export class ExportService extends BaseService {
           .join('\n');
 
         this.reportProgress(onProgress, contacts.length, contacts.length, 'writing');
-        fs.writeFileSync(outputPath, vcardContent, 'utf-8');
+        await fsPromises.writeFile(outputPath, vcardContent, 'utf-8');
 
         logger.info(`Exported ${contacts.length} contacts to vCard`, { outputPath });
         return { path: outputPath, count: contacts.length };
@@ -130,7 +130,7 @@ export class ExportService extends BaseService {
         const csvContent = this.buildCsvContent(contacts, fields);
 
         this.reportProgress(onProgress, contacts.length, contacts.length, 'writing');
-        fs.writeFileSync(outputPath, csvContent, 'utf-8');
+        await fsPromises.writeFile(outputPath, csvContent, 'utf-8');
 
         logger.info(`Exported ${contacts.length} contacts to CSV`, {
           outputPath,
@@ -168,16 +168,8 @@ export class ExportService extends BaseService {
    * Fetch a batch of contacts with their related entities
    */
   private async fetchBatch(ids: string[]): Promise<ContactExportData[]> {
-    const results: ContactExportData[] = [];
-
-    for (const id of ids) {
-      const data = await this.assembleContactData(id);
-      if (data) {
-        results.push(data);
-      }
-    }
-
-    return results;
+    const dataArray = await Promise.all(ids.map((id) => this.assembleContactData(id)));
+    return dataArray.filter((data): data is ContactExportData => data !== null);
   }
 
   /**
@@ -224,20 +216,20 @@ export class ExportService extends BaseService {
     relationType: string
   ): Promise<Array<{ value: string; type: string }>> {
     const filtered = relations.filter((r) => r.relation_type === relationType);
-    const results: Array<{ value: string; type: string }> = [];
 
-    for (const rel of filtered) {
-      const entityResult = await this.entityService.getEntity(rel.to_entity_id);
-      if (entityResult.success && entityResult.data) {
-        const props = entityResult.data.properties || {};
-        results.push({
-          value: props.value || props.email || props.phone || entityResult.data.name || '',
+    const entityResults = await Promise.all(
+      filtered.map((rel) => this.entityService.getEntity(rel.to_entity_id))
+    );
+
+    return entityResults
+      .filter((result) => result.success && result.data)
+      .map((result) => {
+        const props = result.data!.properties || {};
+        return {
+          value: props.value || props.email || props.phone || result.data!.name || '',
           type: props.type || 'other',
-        });
-      }
-    }
-
-    return results;
+        };
+      });
   }
 
   /**
@@ -247,20 +239,21 @@ export class ExportService extends BaseService {
     relations: Relation[]
   ): Promise<Array<{ name: string; job_title: string; is_current: boolean }>> {
     const worksAt = relations.filter((r) => r.relation_type === 'works_at');
-    const results: Array<{ name: string; job_title: string; is_current: boolean }> = [];
 
-    for (const rel of worksAt) {
-      const entityResult = await this.entityService.getEntity(rel.to_entity_id);
-      if (entityResult.success && entityResult.data) {
-        results.push({
-          name: entityResult.data.name || entityResult.data.properties?.name || '',
-          job_title: rel.properties?.job_title || '',
-          is_current: rel.is_current !== false,
-        });
-      }
-    }
+    const entityResults = await Promise.all(
+      worksAt.map((rel) => this.entityService.getEntity(rel.to_entity_id))
+    );
 
-    return results;
+    return entityResults
+      .map((result, index) => {
+        if (!result.success || !result.data) return null;
+        return {
+          name: result.data.name || result.data.properties?.name || '',
+          job_title: worksAt[index].properties?.job_title || '',
+          is_current: worksAt[index].is_current !== false,
+        };
+      })
+      .filter((item): item is { name: string; job_title: string; is_current: boolean } => item !== null);
   }
 
   /**

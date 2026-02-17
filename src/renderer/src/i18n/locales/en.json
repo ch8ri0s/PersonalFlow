@@ -965,6 +965,8 @@
     "auditLog.page": "Page {{current}} of {{total}}",
     "auditLog.previous": "Previous",
     "auditLog.next": "Next",
+    "auditLog.exportSuccess": "Audit log exported as {{format}}",
+    "auditLog.exportError": "Failed to export audit log. Please try again.",
     "telemetry.title": "Usage Analytics",
     "telemetry.description": "Control anonymous usage data collection",
     "telemetry.toggleLabel": "Share anonymous usage analytics",

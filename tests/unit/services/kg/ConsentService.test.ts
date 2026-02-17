@@ -140,8 +140,10 @@ describe('ConsentService', () => {
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         'existing_consent',
         expect.objectContaining({
-          granted: true,
-          revoked_at: null,
+          properties: expect.objectContaining({
+            granted: true,
+            revoked_at: null,
+          }),
         })
       );
     });
@@ -217,8 +219,10 @@ describe('ConsentService', () => {
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         'consent_1',
         expect.objectContaining({
-          granted: false,
-          scopes: [],
+          properties: expect.objectContaining({
+            granted: false,
+            scopes: [],
+          }),
         })
       );
 

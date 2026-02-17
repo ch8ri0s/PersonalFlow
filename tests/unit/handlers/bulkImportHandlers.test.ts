@@ -13,15 +13,26 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { ipcMain } from 'electron';
 import { registerBulkImportHandlers } from '../../../src/electron/handlers/migrated/bulkImportHandlers';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 
 // Mock dependencies
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn(),
-    removeHandler: vi.fn(),
+vi.mock('../../../src/electron/validation/schemas', () => ({
+  schemas: {
+    bulkImport: {
+      uploadCsv: {},
+      getPreview: {},
+      autoDetectMappings: {},
+      configureMapping: {},
+      validate: {},
+      generateErrorReport: {},
+      execute: {},
+      getProgress: {},
+      getHistory: {},
+      getSession: {},
+      detectDuplicates: {},
+    },
   },
 }));
 
@@ -42,8 +53,9 @@ vi.mock('node:fs/promises', () => ({
 }));
 
 describe('Bulk Import IPC Handlers', () => {
+  let factory: IPCHandlerFactory;
   let mockServices: Services;
-  let registeredHandlers: Map<string, Function>;
+  let registeredHandlers: Map<string, any>;
 
   // Sample CSV data for testing
   const sampleCSVContent = `first_name,last_name,email,phone,company
@@ -96,15 +108,19 @@ Alice,Williams,alice@example.com,,Widget Co`;
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Track registered handlers
+    // Track registered handlers via factory mock
     registeredHandlers = new Map();
 
-    // Mock ipcMain.handle to store handlers
-    (ipcMain.handle as any).mockImplementation(
-      (channel: string, handler: Function) => {
-        registeredHandlers.set(channel, handler);
-      }
-    );
+    factory = {
+      register: vi.fn((config) => {
+        registeredHandlers.set(config.channel, config);
+      }),
+      handle: vi.fn(),
+      unregister: vi.fn(),
+      unregisterAll: vi.fn(),
+      getMetrics: vi.fn(),
+      resetMetrics: vi.fn(),
+    } as any;
 
     // Create comprehensive mock services
     mockServices = {
@@ -142,7 +158,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
     } as any;
 
     // Register handlers
-    registerBulkImportHandlers(mockServices);
+    registerBulkImportHandlers(factory, mockServices);
   });
 
   afterEach(() => {
@@ -155,7 +171,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
 
   describe('Handler Registration', () => {
     it('should register all bulk import handlers', () => {
-      expect(ipcMain.handle).toHaveBeenCalled();
+      expect(factory.register).toHaveBeenCalled();
 
       // Verify all expected handlers are registered
       expect(registeredHandlers.has('bulk-import:upload-csv')).toBe(true);
@@ -180,7 +196,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
     });
 
     it('should register exactly 11 handlers', () => {
-      expect(registeredHandlers.size).toBe(11);
+      expect(factory.register).toHaveBeenCalledTimes(11);
     });
   });
 
@@ -214,15 +230,12 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockResolvedValue(mockSession);
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
-          file_content: sampleCSVContent,
-          file_name: 'contacts.csv',
-          max_preview_rows: 5,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      const result = await config.handler({
+        file_content: sampleCSVContent,
+        file_name: 'contacts.csv',
+        max_preview_rows: 5,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.session_id).toBe('session-123');
@@ -259,14 +272,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { id: 'session-456' },
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
-          file_path: '/path/to/contacts.csv',
-          max_preview_rows: 10,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      const result = await config.handler({
+        file_path: '/path/to/contacts.csv',
+        max_preview_rows: 10,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.session_id).toBe('session-456');
@@ -279,20 +289,16 @@ Alice,Williams,alice@example.com,,Widget Co`;
       });
     });
 
-    it('should return error when neither file_content nor file_path provided', async () => {
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
+    it('should throw error when neither file_content nor file_path provided', async () => {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
           max_preview_rows: 5,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('file_content');
+        })
+      ).rejects.toThrow('file_content');
     });
 
-    it('should return error when CSV parsing fails', async () => {
+    it('should throw error when CSV parsing fails', async () => {
       mockServices.csvParserService.parseCSVContent = vi
         .fn()
         .mockResolvedValue({
@@ -300,36 +306,28 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'Invalid CSV format',
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
           file_content: 'invalid csv',
           file_name: 'bad.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Invalid CSV format');
+        })
+      ).rejects.toThrow('Invalid CSV format');
     });
 
-    it('should return error when CSV parser service not available', async () => {
+    it('should throw error when CSV parser service not available', async () => {
       mockServices.csvParserService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
           file_content: sampleCSVContent,
           file_name: 'contacts.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('CSV Parser service not available');
+        })
+      ).rejects.toThrow('CSV Parser service not available');
     });
 
-    it('should return error when bulk import service not available', async () => {
+    it('should throw error when bulk import service not available', async () => {
       mockServices.csvParserService.parseCSVContent = vi
         .fn()
         .mockResolvedValue({
@@ -339,17 +337,13 @@ Alice,Williams,alice@example.com,,Widget Co`;
 
       mockServices.bulkImportService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
           file_content: sampleCSVContent,
           file_name: 'contacts.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Bulk Import service not available');
+        })
+      ).rejects.toThrow('Bulk Import service not available');
     });
 
     it('should use default max_preview_rows when not provided', async () => {
@@ -367,14 +361,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { id: 'session-789' },
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      await handler(
-        {},
-        {
-          file_content: sampleCSVContent,
-          file_name: 'contacts.csv',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await config.handler({
+        file_content: sampleCSVContent,
+        file_name: 'contacts.csv',
+      });
 
       expect(
         mockServices.csvParserService.parseCSVContent
@@ -416,14 +407,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { id: 'session-large' },
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
-          file_content: largeCsvContent,
-          file_name: 'large-contacts.csv',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      const result = await config.handler({
+        file_content: largeCsvContent,
+        file_name: 'large-contacts.csv',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.parse_result.total_rows).toBe(1000);
@@ -442,14 +430,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get('bulk-import:get-preview')!;
-      const result = await handler(
-        {},
-        {
-          file_path: '/path/to/contacts.csv',
-          max_rows: 5,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:get-preview')!;
+      const result = await config.handler({
+        file_path: '/path/to/contacts.csv',
+        max_rows: 5,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.rows).toHaveLength(2);
@@ -467,13 +452,10 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { rows: [], total_rows: 0 },
         });
 
-      const handler = registeredHandlers.get('bulk-import:get-preview')!;
-      await handler(
-        {},
-        {
-          file_path: '/path/to/contacts.csv',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:get-preview')!;
+      await config.handler({
+        file_path: '/path/to/contacts.csv',
+      });
 
       expect(
         mockServices.csvParserService.generatePreview
@@ -483,7 +465,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       );
     });
 
-    it('should return error when preview generation fails', async () => {
+    it('should throw error when preview generation fails', async () => {
       mockServices.csvParserService.generatePreview = vi
         .fn()
         .mockResolvedValue({
@@ -491,31 +473,23 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'File not found',
         });
 
-      const handler = registeredHandlers.get('bulk-import:get-preview')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:get-preview')!;
+      await expect(
+        config.handler({
           file_path: '/nonexistent/file.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('File not found');
+        })
+      ).rejects.toThrow('File not found');
     });
 
-    it('should return error when CSV parser service not available', async () => {
+    it('should throw error when CSV parser service not available', async () => {
       mockServices.csvParserService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:get-preview')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:get-preview')!;
+      await expect(
+        config.handler({
           file_path: '/path/to/contacts.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('CSV Parser service not available');
+        })
+      ).rejects.toThrow('CSV Parser service not available');
     });
   });
 
@@ -535,15 +509,12 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get(
+      const config = registeredHandlers.get(
         'bulk-import:auto-detect-mappings'
       )!;
-      const result = await handler(
-        {},
-        {
-          csv_columns: ['first_name', 'last_name', 'email', 'phone', 'company'],
-        }
-      );
+      const result = await config.handler({
+        csv_columns: ['first_name', 'last_name', 'email', 'phone', 'company'],
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.mappings).toHaveLength(5);
@@ -578,22 +549,19 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get(
+      const config = registeredHandlers.get(
         'bulk-import:auto-detect-mappings'
       )!;
-      const result = await handler(
-        {},
-        {
-          csv_columns: ['name', 'unknown_column', 'custom_field'],
-        }
-      );
+      const result = await config.handler({
+        csv_columns: ['name', 'unknown_column', 'custom_field'],
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.unmapped_columns).toHaveLength(2);
       expect(result.data.unmapped_columns).toContain('unknown_column');
     });
 
-    it('should return error when auto-detection fails', async () => {
+    it('should throw error when auto-detection fails', async () => {
       mockServices.columnMappingService.autoDetectMappings = vi
         .fn()
         .mockResolvedValue({
@@ -601,35 +569,27 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'Invalid columns provided',
         });
 
-      const handler = registeredHandlers.get(
+      const config = registeredHandlers.get(
         'bulk-import:auto-detect-mappings'
       )!;
-      const result = await handler(
-        {},
-        {
+      await expect(
+        config.handler({
           csv_columns: [],
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Invalid columns');
+        })
+      ).rejects.toThrow('Invalid columns');
     });
 
-    it('should return error when column mapping service not available', async () => {
+    it('should throw error when column mapping service not available', async () => {
       mockServices.columnMappingService = undefined;
 
-      const handler = registeredHandlers.get(
+      const config = registeredHandlers.get(
         'bulk-import:auto-detect-mappings'
       )!;
-      const result = await handler(
-        {},
-        {
+      await expect(
+        config.handler({
           csv_columns: ['first_name'],
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Column Mapping service not available');
+        })
+      ).rejects.toThrow('Column Mapping service not available');
     });
   });
 
@@ -652,14 +612,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { saved: true },
         });
 
-      const handler = registeredHandlers.get('bulk-import:configure-mapping')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:configure-mapping')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.saved_count).toBe(5);
@@ -691,14 +648,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { saved: true },
         });
 
-      const handler = registeredHandlers.get('bulk-import:configure-mapping')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:configure-mapping')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.warnings).toHaveLength(1);
@@ -716,10 +670,9 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get('bulk-import:configure-mapping')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:configure-mapping')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: [
             {
@@ -733,15 +686,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
               confidence: 100,
             },
           ],
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Invalid mappings');
-      expect(result.data.warnings).toBeDefined();
+        })
+      ).rejects.toThrow('Invalid mappings');
     });
 
-    it('should return error when validation fails', async () => {
+    it('should throw error when validation fails', async () => {
       mockServices.columnMappingService.validateMappings = vi
         .fn()
         .mockReturnValue({
@@ -749,49 +698,37 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'Validation error',
         });
 
-      const handler = registeredHandlers.get('bulk-import:configure-mapping')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:configure-mapping')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: sampleColumnMappings,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Validation error');
+        })
+      ).rejects.toThrow('Validation error');
     });
 
-    it('should return error when bulk import service not available', async () => {
+    it('should throw error when bulk import service not available', async () => {
       mockServices.bulkImportService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:configure-mapping')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:configure-mapping')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: sampleColumnMappings,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Bulk Import service not available');
+        })
+      ).rejects.toThrow('Bulk Import service not available');
     });
 
-    it('should return error when column mapping service not available', async () => {
+    it('should throw error when column mapping service not available', async () => {
       mockServices.columnMappingService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:configure-mapping')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:configure-mapping')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: sampleColumnMappings,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Column Mapping service not available');
+        })
+      ).rejects.toThrow('Column Mapping service not available');
     });
   });
 
@@ -859,15 +796,12 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockResolvedValue({ success: true });
 
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-          check_duplicates: true,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:validate')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+        check_duplicates: true,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.valid_count).toBe(2);
@@ -919,67 +853,34 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockResolvedValue({ success: true });
 
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-          check_duplicates: false,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:validate')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+        check_duplicates: false,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.error_count).toBe(1);
       expect(result.data.errors[0].field).toBe('email');
     });
 
-    it('should return error when session_id is missing', async () => {
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      const result = await handler(
-        {},
-        {
-          mappings: sampleColumnMappings,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Session ID is required');
-    });
-
-    it('should return error when mappings are missing', async () => {
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Mappings array is required');
-    });
-
-    it('should return error when session not found', async () => {
+    it('should throw error when session not found', async () => {
       mockServices.entityService.getEntity = vi.fn().mockResolvedValue({
         success: false,
         error: 'Entity not found',
       });
 
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:validate')!;
+      await expect(
+        config.handler({
           session_id: 'nonexistent',
           mappings: sampleColumnMappings,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Session not found');
+        })
+      ).rejects.toThrow('Session not found');
     });
 
-    it('should return error when CSV content is missing', async () => {
+    it('should throw error when CSV content is missing', async () => {
       mockServices.entityService.getEntity = vi.fn().mockResolvedValue({
         success: true,
         data: {
@@ -992,17 +893,13 @@ Alice,Williams,alice@example.com,,Widget Co`;
         },
       });
 
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:validate')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: sampleColumnMappings,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('CSV content not found');
+        })
+      ).rejects.toThrow('CSV content not found');
     });
 
     it('should handle CSV re-parsing failure', async () => {
@@ -1017,17 +914,13 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'Parse error',
         });
 
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:validate')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: sampleColumnMappings,
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Parse error');
+        })
+      ).rejects.toThrow('Parse error');
     });
 
     it('should apply column mappings to transform data', async () => {
@@ -1066,30 +959,27 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockResolvedValue({ success: true });
 
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: [
-            {
-              csv_column_name: 'first_name',
-              mapped_to_field: 'first_name',
-              confidence: 100,
-            },
-            {
-              csv_column_name: 'last_name',
-              mapped_to_field: 'last_name',
-              confidence: 100,
-            },
-            {
-              csv_column_name: 'email',
-              mapped_to_field: 'email',
-              confidence: 100,
-            },
-          ],
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:validate')!;
+      await config.handler({
+        session_id: 'session-123',
+        mappings: [
+          {
+            csv_column_name: 'first_name',
+            mapped_to_field: 'first_name',
+            confidence: 100,
+          },
+          {
+            csv_column_name: 'last_name',
+            mapped_to_field: 'last_name',
+            confidence: 100,
+          },
+          {
+            csv_column_name: 'email',
+            mapped_to_field: 'email',
+            confidence: 100,
+          },
+        ],
+      });
 
       expect(capturedData).toBeDefined();
       expect(capturedData[0]).toHaveProperty('first_name', 'John');
@@ -1131,14 +1021,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockResolvedValue({ success: true });
 
-      const handler = registeredHandlers.get('bulk-import:validate')!;
-      await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:validate')!;
+      await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+      });
 
       // Should only have 2 contacts (empty row skipped)
       expect(capturedData).toHaveLength(2);
@@ -1167,16 +1054,13 @@ Alice,Williams,alice@example.com,,Widget Co`;
         warnings: [],
       };
 
-      const handler = registeredHandlers.get(
+      const config = registeredHandlers.get(
         'bulk-import:generate-error-report'
       )!;
-      const result = await handler(
-        {},
-        {
-          validation_result: validationResult,
-          output_path: '/tmp/errors-report.csv',
-        }
-      );
+      const result = await config.handler({
+        validation_result: validationResult,
+        output_path: '/tmp/errors-report.csv',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.report_path).toBe('/tmp/errors-report.csv');
@@ -1187,7 +1071,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       ).toHaveBeenCalledWith(validationResult, '/tmp/errors-report.csv');
     });
 
-    it('should return error when report generation fails', async () => {
+    it('should throw error when report generation fails', async () => {
       mockServices.validationService.generateErrorReport = vi
         .fn()
         .mockResolvedValue({
@@ -1195,37 +1079,29 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'Failed to write file',
         });
 
-      const handler = registeredHandlers.get(
+      const config = registeredHandlers.get(
         'bulk-import:generate-error-report'
       )!;
-      const result = await handler(
-        {},
-        {
+      await expect(
+        config.handler({
           validation_result: { errors: [] },
           output_path: '/invalid/path/report.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Failed to write file');
+        })
+      ).rejects.toThrow('Failed to write file');
     });
 
-    it('should return error when validation service not available', async () => {
+    it('should throw error when validation service not available', async () => {
       mockServices.validationService = undefined;
 
-      const handler = registeredHandlers.get(
+      const config = registeredHandlers.get(
         'bulk-import:generate-error-report'
       )!;
-      const result = await handler(
-        {},
-        {
+      await expect(
+        config.handler({
           validation_result: { errors: [] },
           output_path: '/tmp/report.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Validation service not available');
+        })
+      ).rejects.toThrow('Validation service not available');
     });
   });
 
@@ -1284,20 +1160,17 @@ Alice,Williams,alice@example.com,,Widget Co`;
         },
       });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-          import_options: {
-            batch_size: 100,
-            duplicate_handling: 'skip',
-            create_companies: true,
-            user_id: 'user-123',
-          },
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+        import_options: {
+          batch_size: 100,
+          duplicate_handling: 'skip',
+          create_companies: true,
+          user_id: 'user-123',
+        },
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.total_processed).toBe(2);
@@ -1348,17 +1221,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
         },
       });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-          import_options: {
-            batch_size: 50,
-          },
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+        import_options: {
+          batch_size: 50,
+        },
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.successful).toBe(1);
@@ -1366,27 +1236,23 @@ Alice,Williams,alice@example.com,,Widget Co`;
       expect(result.data.errors).toHaveLength(1);
     });
 
-    it('should return error when session not found', async () => {
+    it('should throw error when session not found', async () => {
       mockServices.entityService.getEntity = vi.fn().mockResolvedValue({
         success: false,
         error: 'Session not found',
       });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      await expect(
+        config.handler({
           session_id: 'nonexistent',
           mappings: sampleColumnMappings,
           import_options: {},
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Session not found');
+        })
+      ).rejects.toThrow('Session not found');
     });
 
-    it('should return error when CSV content is missing', async () => {
+    it('should throw error when CSV content is missing', async () => {
       mockServices.entityService.getEntity = vi.fn().mockResolvedValue({
         success: true,
         data: {
@@ -1399,21 +1265,17 @@ Alice,Williams,alice@example.com,,Widget Co`;
         },
       });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: sampleColumnMappings,
           import_options: {},
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('CSV content not found');
+        })
+      ).rejects.toThrow('CSV content not found');
     });
 
-    it('should return error when CSV content is not a string', async () => {
+    it('should throw error when CSV content is not a string', async () => {
       mockServices.entityService.getEntity = vi.fn().mockResolvedValue({
         success: true,
         data: {
@@ -1426,18 +1288,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
         },
       });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
           mappings: sampleColumnMappings,
           import_options: {},
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('not a string');
+        })
+      ).rejects.toThrow('not a string');
     });
 
     it('should handle duplicate_handling: create_anyway', async () => {
@@ -1460,17 +1318,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
         data: { total_processed: 1, successful: 1, failed: 0 },
       });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-          import_options: {
-            duplicate_handling: 'create_anyway',
-          },
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+        import_options: {
+          duplicate_handling: 'create_anyway',
+        },
+      });
 
       expect(mockServices.bulkImportService.bulkImport).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1499,15 +1354,12 @@ Alice,Williams,alice@example.com,,Widget Co`;
         data: { total_processed: 1, successful: 1, failed: 0 },
       });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-          import_options: {},
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+        import_options: {},
+      });
 
       expect(mockServices.bulkImportService.bulkImport).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1548,15 +1400,12 @@ Alice,Williams,alice@example.com,,Widget Co`;
           };
         });
 
-      const handler = registeredHandlers.get('bulk-import:execute')!;
-      await handler(
-        {},
-        {
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-          import_options: {},
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+        import_options: {},
+      });
 
       expect(capturedItems).toBeDefined();
       expect(capturedItems[0]).toHaveProperty('entity_type', 'Contact');
@@ -1585,13 +1434,10 @@ Alice,Williams,alice@example.com,,Widget Co`;
         },
       });
 
-      const handler = registeredHandlers.get('bulk-import:get-progress')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:get-progress')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.status).toBe('in_progress');
@@ -1621,50 +1467,39 @@ Alice,Williams,alice@example.com,,Widget Co`;
         },
       });
 
-      const handler = registeredHandlers.get('bulk-import:get-progress')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:get-progress')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.status).toBe('completed');
       expect(result.data.processed_rows).toBe(100);
     });
 
-    it('should return error when session not found', async () => {
+    it('should throw error when session not found', async () => {
       mockServices.entityService.getEntity = vi.fn().mockResolvedValue({
         success: false,
         error: 'Entity not found',
       });
 
-      const handler = registeredHandlers.get('bulk-import:get-progress')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:get-progress')!;
+      await expect(
+        config.handler({
           session_id: 'nonexistent',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Entity not found');
+        })
+      ).rejects.toThrow('Entity not found');
     });
 
-    it('should return error when entity service not available', async () => {
+    it('should throw error when entity service not available', async () => {
       mockServices.entityService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:get-progress')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:get-progress')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Entity service not available');
+        })
+      ).rejects.toThrow('Entity service not available');
     });
   });
 
@@ -1705,14 +1540,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockResolvedValue(mockHistory);
 
-      const handler = registeredHandlers.get('bulk-import:get-history')!;
-      const result = await handler(
-        {},
-        {
-          limit: 10,
-          offset: 0,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:get-history')!;
+      const result = await config.handler({
+        limit: 10,
+        offset: 0,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.sessions).toHaveLength(2);
@@ -1737,8 +1569,8 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get('bulk-import:get-history')!;
-      const result = await handler({}, {});
+      const config = registeredHandlers.get('bulk-import:get-history')!;
+      const result = await config.handler({});
 
       expect(result.success).toBe(true);
       expect(result.data.sessions).toHaveLength(0);
@@ -1755,14 +1587,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get('bulk-import:get-history')!;
-      await handler(
-        {},
-        {
-          limit: 20,
-          offset: 40,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:get-history')!;
+      await config.handler({
+        limit: 20,
+        offset: 40,
+      });
 
       expect(
         mockServices.bulkImportService.getImportHistory
@@ -1772,7 +1601,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       });
     });
 
-    it('should return error when history retrieval fails', async () => {
+    it('should throw error when history retrieval fails', async () => {
       mockServices.bulkImportService.getImportHistory = vi
         .fn()
         .mockResolvedValue({
@@ -1780,21 +1609,17 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'Database error',
         });
 
-      const handler = registeredHandlers.get('bulk-import:get-history')!;
-      const result = await handler({}, {});
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Database error');
+      const config = registeredHandlers.get('bulk-import:get-history')!;
+      await expect(config.handler({})).rejects.toThrow('Database error');
     });
 
-    it('should return error when bulk import service not available', async () => {
+    it('should throw error when bulk import service not available', async () => {
       mockServices.bulkImportService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:get-history')!;
-      const result = await handler({}, {});
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Bulk Import service not available');
+      const config = registeredHandlers.get('bulk-import:get-history')!;
+      await expect(config.handler({})).rejects.toThrow(
+        'Bulk Import service not available'
+      );
     });
   });
 
@@ -1822,13 +1647,10 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockResolvedValue(mockSession);
 
-      const handler = registeredHandlers.get('bulk-import:get-session')!;
-      const result = await handler(
-        {},
-        {
-          session_id: 'session-123',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:get-session')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.id).toBe('session-123');
@@ -1840,37 +1662,29 @@ Alice,Williams,alice@example.com,,Widget Co`;
       );
     });
 
-    it('should return error when session not found', async () => {
+    it('should throw error when session not found', async () => {
       mockServices.entityService.getEntity = vi.fn().mockResolvedValue({
         success: false,
         error: 'Session not found',
       });
 
-      const handler = registeredHandlers.get('bulk-import:get-session')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:get-session')!;
+      await expect(
+        config.handler({
           session_id: 'nonexistent',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Session not found');
+        })
+      ).rejects.toThrow('Session not found');
     });
 
-    it('should return error when entity service not available', async () => {
+    it('should throw error when entity service not available', async () => {
       mockServices.entityService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:get-session')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:get-session')!;
+      await expect(
+        config.handler({
           session_id: 'session-123',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Entity service not available');
+        })
+      ).rejects.toThrow('Entity service not available');
     });
   });
 
@@ -1903,13 +1717,10 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      const result = await handler(
-        {},
-        {
-          rows,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      const result = await config.handler({
+        rows,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.duplicate_count).toBe(1);
@@ -1936,20 +1747,17 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      const result = await handler(
-        {},
-        {
-          rows,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      const result = await config.handler({
+        rows,
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.duplicate_count).toBe(0);
       expect(result.data.duplicates).toHaveLength(0);
     });
 
-    it('should return error when duplicate detection fails', async () => {
+    it('should throw error when duplicate detection fails', async () => {
       mockServices.duplicateDetectionService.batchDetectDuplicates = vi
         .fn()
         .mockResolvedValue({
@@ -1957,31 +1765,23 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'Detection service unavailable',
         });
 
-      const handler = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      await expect(
+        config.handler({
           rows: [],
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Detection service unavailable');
+        })
+      ).rejects.toThrow('Detection service unavailable');
     });
 
-    it('should return error when duplicate detection service not available', async () => {
+    it('should throw error when duplicate detection service not available', async () => {
       mockServices.duplicateDetectionService = undefined;
 
-      const handler = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      await expect(
+        config.handler({
           rows: [],
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Duplicate Detection service not available');
+        })
+      ).rejects.toThrow('Duplicate Detection service not available');
     });
 
     it('should handle large batches of rows', async () => {
@@ -2001,13 +1801,10 @@ Alice,Williams,alice@example.com,,Widget Co`;
           },
         });
 
-      const handler = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      const result = await handler(
-        {},
-        {
-          rows: largeRowSet,
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      const result = await config.handler({
+        rows: largeRowSet,
+      });
 
       expect(result.success).toBe(true);
       expect(
@@ -2026,17 +1823,13 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockRejectedValue(new Error('Unexpected error'));
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
           file_content: sampleCSVContent,
           file_name: 'contacts.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Unexpected error');
+        })
+      ).rejects.toThrow('Unexpected error');
     });
 
     it('should handle malformed CSV data', async () => {
@@ -2049,17 +1842,13 @@ Alice,Williams,alice@example.com,,Widget Co`;
           error: 'CSV parsing errors: Unclosed quote',
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      await expect(
+        config.handler({
           file_content: malformedCSV,
           file_name: 'malformed.csv',
-        }
-      );
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('parsing errors');
+        })
+      ).rejects.toThrow('parsing errors');
     });
 
     it('should handle empty CSV files', async () => {
@@ -2085,14 +1874,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { id: 'session-empty' },
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
-          file_content: emptyCSV,
-          file_name: 'empty.csv',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      const result = await config.handler({
+        file_content: emptyCSV,
+        file_name: 'empty.csv',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.parse_result.total_rows).toBe(0);
@@ -2122,14 +1908,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { id: 'session-headers' },
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
-          file_content: headersOnlyCSV,
-          file_name: 'headers.csv',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      const result = await config.handler({
+        file_content: headersOnlyCSV,
+        file_name: 'headers.csv',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.parse_result.total_rows).toBe(0);
@@ -2166,14 +1949,11 @@ Alice,Williams,alice@example.com,,Widget Co`;
           data: { id: 'session-special' },
         });
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
-          file_content: specialCharsCSV,
-          file_name: 'special.csv',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      const result = await config.handler({
+        file_content: specialCharsCSV,
+        file_name: 'special.csv',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.parse_result.total_rows).toBe(3);
@@ -2204,13 +1984,10 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const { readFile } = await import('node:fs/promises');
       (readFile as any).mockResolvedValue(semicolonCSV);
 
-      const handler = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await handler(
-        {},
-        {
-          file_path: '/path/to/semicolon.csv',
-        }
-      );
+      const config = registeredHandlers.get('bulk-import:upload-csv')!;
+      const result = await config.handler({
+        file_path: '/path/to/semicolon.csv',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.parse_result.detected_delimiter).toBe(';');

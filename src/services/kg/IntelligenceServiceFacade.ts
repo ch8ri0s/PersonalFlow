@@ -49,6 +49,7 @@ import {
   InsightsService,
 } from './intelligence';
 import type { SuggestionApprovalService } from './workflows/SuggestionApprovalService';
+import type { AuditLogService } from './privacy/AuditLogService';
 
 /**
  * Facade for IntelligenceService that delegates to specialized services
@@ -69,7 +70,8 @@ export class IntelligenceServiceFacade extends BaseService {
     private aiProvider?: AIProviderManager, // AI provider abstraction
     private htmlParserService?: HTMLParserService, // Optional HTML parser service
     private validatorService?: StructuredOutputValidator, // Optional validator service
-    private suggestionService?: SuggestionApprovalService // Optional suggestion service for human-in-the-loop
+    private suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
+    private auditLogService?: AuditLogService
   ) {
     super('IntelligenceService', db);
 
@@ -117,6 +119,21 @@ export class IntelligenceServiceFacade extends BaseService {
   }
 
   /**
+   * Log an audit event for intelligence operations
+   */
+  private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
+    if (!this.auditLogService) return;
+    try {
+      await this.auditLogService.logEvent('ai_processing', description, {
+        processed_locally: true,
+        metadata_json: metadata ? JSON.stringify(metadata) : undefined,
+      });
+    } catch {
+      // Don't fail the main operation
+    }
+  }
+
+  /**
    * Generate embeddings for text content
    * Delegates to: EmbeddingService
    */
@@ -144,7 +161,14 @@ export class IntelligenceServiceFacade extends BaseService {
   async extractEntities(
     options: EntityExtractionOptions
   ): Promise<ServiceResult<ExtractedEntity[]>> {
-    return this.entityExtractionService.extractEntities(options);
+    const result = await this.entityExtractionService.extractEntities(options);
+    if (result.success && result.data) {
+      await this.logAuditEvent(
+        `AI entity extraction: ${result.data.length} entities extracted`,
+        { entity_count: result.data.length, source: options.url || 'text' }
+      );
+    }
+    return result;
   }
 
   /**

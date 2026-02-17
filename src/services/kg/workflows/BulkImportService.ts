@@ -16,6 +16,7 @@ import { BulkImportDuplication } from './helpers/BulkImportDuplication';
 import { BulkImportCSV } from './helpers/BulkImportCSV';
 import type { CSVImportSummary } from './helpers/BulkImportCSV';
 import type { BulkImportItem, BulkImportOptions } from './helpers/types';
+import type { AuditLogService } from '../privacy/AuditLogService';
 
 // Re-export types for convenience
 export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
@@ -49,12 +50,14 @@ export class BulkImportService extends BaseService {
   private duplicationHelper: BulkImportDuplication;
   private csvHelper: BulkImportCSV;
 
+  // eslint-disable-next-line max-params
   constructor(
     db: DatabaseService,
     entityService: any,
     relationshipService: any,
     searchService: any,
-    transactionManager: TransactionManager
+    transactionManager: TransactionManager,
+    private auditLogService?: AuditLogService
   ) {
     super('BulkImportService', db);
     this.entityService = entityService;
@@ -313,6 +316,18 @@ export class BulkImportService extends BaseService {
           time_ms: result.processing_time_ms,
         });
 
+        await this.logAuditEvent(
+          `Bulk import completed: ${result.created.length} created, ${result.merged.length} merged, ${result.errors.length} errors`,
+          {
+            total: importData.length,
+            created: result.created.length,
+            merged: result.merged.length,
+            errors: result.errors.length,
+            source,
+            processing_time_ms: result.processing_time_ms,
+          }
+        );
+
         return result;
       },
       {
@@ -369,6 +384,24 @@ export class BulkImportService extends BaseService {
       } catch (error) {
         logger.error('Error in progress callback:', error as Error);
       }
+    }
+  }
+
+  /**
+   * Log an audit event for bulk import operations
+   */
+  private async logAuditEvent(description: string, metadata?: Record<string, unknown>): Promise<void> {
+    if (!this.auditLogService) return;
+    try {
+      await this.auditLogService.logEvent('import', description, {
+        integration: 'bulk_import',
+        processed_locally: true,
+        metadata_json: metadata ? JSON.stringify(metadata) : undefined,
+      });
+    } catch (error) {
+      logger.warn('Failed to log bulk import audit event', {
+        error: (error as Error).message,
+      });
     }
   }
 

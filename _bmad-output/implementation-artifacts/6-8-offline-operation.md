@@ -1,6 +1,6 @@
 # Story 6.8: Offline Operation
 
-Status: review
+Status: done
 
 ## Story
 

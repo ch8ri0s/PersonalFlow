@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { toast } from 'sonner';
+import { toast } from 'react-hot-toast';
 import { useTranslation } from './app/useTranslation';
 
 export interface UseNetworkStatusReturn {
@@ -51,7 +51,7 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
 
           // Show toast when coming back online after being offline (AC #3)
           if (newStatus && wasOffline) {
-            toast.info(tOffline('syncResuming'), {
+            toast.success(tOffline('syncResuming'), {
               duration: 3000,
             });
           }

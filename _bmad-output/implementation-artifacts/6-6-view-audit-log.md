@@ -1,6 +1,6 @@
 # Story 6.6: View Audit Log
 
-Status: review
+Status: done
 
 ## Story
 

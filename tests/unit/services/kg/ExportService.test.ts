@@ -98,16 +98,18 @@ describe('ExportService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
+    const allEntities: Record<string, any> = {
+      c1: contact1,
+      c2: contact2,
+      e1: email1,
+      p1: phone1,
+      co1: company1,
+    };
+
     mockEntityService = {
-      getEntity: vi.fn().mockImplementation(async (id: string) => {
-        const entities: Record<string, any> = {
-          c1: contact1,
-          c2: contact2,
-          e1: email1,
-          p1: phone1,
-          co1: company1,
-        };
-        return { success: true, data: entities[id] || null };
+      batchGet: vi.fn().mockImplementation(async (ids: string[]) => {
+        const results = ids.map((id: string) => allEntities[id]).filter(Boolean);
+        return { success: true, data: results };
       }),
       queryEntities: vi.fn().mockResolvedValue({
         success: true,
@@ -116,21 +118,23 @@ describe('ExportService', () => {
     };
 
     mockRelationshipService = {
-      getEntityRelations: vi.fn().mockImplementation(async (entityId: string) => {
-        if (entityId === 'c1') {
-          return {
-            success: true,
-            data: [
+      getBatchRelationships: vi.fn().mockImplementation(async (entityIds: string[]) => {
+        const relationsMap: Record<string, any[]> = {};
+        for (const entityId of entityIds) {
+          if (entityId === 'c1') {
+            relationsMap[entityId] = [
               { id: 'r1', from_entity_id: 'c1', to_entity_id: 'e1', relation_type: 'has_email', is_current: true },
               { id: 'r2', from_entity_id: 'c1', to_entity_id: 'p1', relation_type: 'has_phone', is_current: true },
               {
                 id: 'r3', from_entity_id: 'c1', to_entity_id: 'co1', relation_type: 'works_at',
                 is_current: true, properties: { job_title: 'Engineer' },
               },
-            ],
-          };
+            ];
+          } else {
+            relationsMap[entityId] = [];
+          }
         }
-        return { success: true, data: [] };
+        return { success: true, data: relationsMap };
       }),
     };
 
@@ -235,19 +239,12 @@ describe('ExportService', () => {
     });
 
     it('should escape special characters in vCard values', async () => {
-      mockEntityService.getEntity.mockImplementation(async (id: string) => {
-        if (id === 'c1') {
-          return {
-            success: true,
-            data: {
-              ...contact1,
-              properties: { first_name: 'John, Jr.', last_name: 'Doe;Smith', bio: 'Line1\nLine2' },
-            },
-          };
-        }
-        return { success: true, data: null };
-      });
-      mockRelationshipService.getEntityRelations.mockResolvedValue({ success: true, data: [] });
+      const specialContact = {
+        ...contact1,
+        properties: { first_name: 'John, Jr.', last_name: 'Doe;Smith', bio: 'Line1\nLine2' },
+      };
+      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [specialContact] });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
@@ -266,7 +263,7 @@ describe('ExportService', () => {
     });
 
     it('should handle contact with no relations gracefully', async () => {
-      mockRelationshipService.getEntityRelations.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c2: [] } });
 
       const result = await exportService.exportToVCard(['c2'], '/tmp/export.vcf');
 
@@ -319,18 +316,19 @@ describe('ExportService', () => {
     });
 
     it('should handle multiple emails joined with semicolon', async () => {
-      mockRelationshipService.getEntityRelations.mockResolvedValue({
+      const email2 = createMockEmail('e2', 'john2@example.com');
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
         success: true,
-        data: [
-          { id: 'r1', from_entity_id: 'c1', to_entity_id: 'e1', relation_type: 'has_email', is_current: true },
-          { id: 'r2', from_entity_id: 'c1', to_entity_id: 'e2', relation_type: 'has_email', is_current: true },
-        ],
+        data: {
+          c1: [
+            { id: 'r1', from_entity_id: 'c1', to_entity_id: 'e1', relation_type: 'has_email', is_current: true },
+            { id: 'r2', from_entity_id: 'c1', to_entity_id: 'e2', relation_type: 'has_email', is_current: true },
+          ],
+        },
       });
-      mockEntityService.getEntity.mockImplementation(async (id: string) => {
-        if (id === 'c1') return { success: true, data: contact1 };
-        if (id === 'e1') return { success: true, data: email1 };
-        if (id === 'e2') return { success: true, data: createMockEmail('e2', 'john2@example.com') };
-        return { success: true, data: null };
+      mockEntityService.batchGet.mockImplementation(async (ids: string[]) => {
+        const entities: Record<string, any> = { c1: contact1, e1: email1, e2: email2 };
+        return { success: true, data: ids.map((id: string) => entities[id]).filter(Boolean) };
       });
 
       await exportService.exportToCsv(['c1'], ['email'], '/tmp/export.csv');
@@ -354,19 +352,12 @@ describe('ExportService', () => {
     });
 
     it('should escape CSV values with commas', async () => {
-      mockEntityService.getEntity.mockImplementation(async (id: string) => {
-        if (id === 'c1') {
-          return {
-            success: true,
-            data: {
-              ...contact1,
-              properties: { first_name: 'John, Jr.', last_name: 'Doe', bio: '' },
-            },
-          };
-        }
-        return { success: true, data: null };
-      });
-      mockRelationshipService.getEntityRelations.mockResolvedValue({ success: true, data: [] });
+      const commaContact = {
+        ...contact1,
+        properties: { first_name: 'John, Jr.', last_name: 'Doe', bio: '' },
+      };
+      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [commaContact] });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
 
       await exportService.exportToCsv(['c1'], ['first_name'], '/tmp/export.csv');
 
@@ -376,19 +367,12 @@ describe('ExportService', () => {
     });
 
     it('should protect against CSV formula injection', async () => {
-      mockEntityService.getEntity.mockImplementation(async (id: string) => {
-        if (id === 'c1') {
-          return {
-            success: true,
-            data: {
-              ...contact1,
-              properties: { first_name: '=1+1', last_name: '@SUM(A1:A10)', bio: '+cmd|/c calc' },
-            },
-          };
-        }
-        return { success: true, data: null };
-      });
-      mockRelationshipService.getEntityRelations.mockResolvedValue({ success: true, data: [] });
+      const formulaContact = {
+        ...contact1,
+        properties: { first_name: '=1+1', last_name: '@SUM(A1:A10)', bio: '+cmd|/c calc' },
+      };
+      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [formulaContact] });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
 
       await exportService.exportToCsv(['c1'], ['first_name', 'last_name', 'bio'], '/tmp/export.csv');
 
@@ -454,19 +438,12 @@ describe('ExportService', () => {
 
   describe('vCard field mapping', () => {
     it('should handle contact with only first name', async () => {
-      mockEntityService.getEntity.mockImplementation(async (id: string) => {
-        if (id === 'c1') {
-          return {
-            success: true,
-            data: {
-              ...contact1,
-              properties: { first_name: 'John', last_name: '', bio: '' },
-            },
-          };
-        }
-        return { success: true, data: null };
-      });
-      mockRelationshipService.getEntityRelations.mockResolvedValue({ success: true, data: [] });
+      const firstNameOnly = {
+        ...contact1,
+        properties: { first_name: 'John', last_name: '', bio: '' },
+      };
+      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [firstNameOnly] });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
@@ -476,19 +453,12 @@ describe('ExportService', () => {
     });
 
     it('should handle contact with no name', async () => {
-      mockEntityService.getEntity.mockImplementation(async (id: string) => {
-        if (id === 'c1') {
-          return {
-            success: true,
-            data: {
-              ...contact1,
-              properties: { first_name: '', last_name: '', bio: '' },
-            },
-          };
-        }
-        return { success: true, data: null };
-      });
-      mockRelationshipService.getEntityRelations.mockResolvedValue({ success: true, data: [] });
+      const noNameContact = {
+        ...contact1,
+        properties: { first_name: '', last_name: '', bio: '' },
+      };
+      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [noNameContact] });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({ success: true, data: { c1: [] } });
 
       await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
@@ -499,7 +469,7 @@ describe('ExportService', () => {
 
   describe('error handling', () => {
     it('should skip non-existent contacts', async () => {
-      mockEntityService.getEntity.mockResolvedValue({ success: true, data: null });
+      mockEntityService.batchGet.mockResolvedValue({ success: true, data: [] });
 
       const result = await exportService.exportToVCard(['nonexistent'], '/tmp/export.vcf');
 
@@ -508,9 +478,9 @@ describe('ExportService', () => {
     });
 
     it('should skip non-Contact entities', async () => {
-      mockEntityService.getEntity.mockResolvedValue({
+      mockEntityService.batchGet.mockResolvedValue({
         success: true,
-        data: { ...contact1, type: 'Company' },
+        data: [{ ...contact1, type: 'Company' }],
       });
 
       const result = await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
@@ -520,7 +490,7 @@ describe('ExportService', () => {
     });
 
     it('should handle entity service failure gracefully', async () => {
-      mockEntityService.getEntity.mockResolvedValue({ success: false, error: 'DB error' });
+      mockEntityService.batchGet.mockResolvedValue({ success: false, error: 'DB error' });
 
       const result = await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
 
@@ -529,7 +499,7 @@ describe('ExportService', () => {
     });
 
     it('should handle relationship service failure gracefully', async () => {
-      mockRelationshipService.getEntityRelations.mockResolvedValue({
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
         success: false,
         error: 'Relations error',
       });

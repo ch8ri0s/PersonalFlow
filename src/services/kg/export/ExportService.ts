@@ -8,6 +8,7 @@
 import { promises as fsPromises } from 'fs';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
 import type { RelationshipServiceFacade } from '../RelationshipServiceFacade';
@@ -165,95 +166,102 @@ export class ExportService extends BaseService {
   }
 
   /**
-   * Fetch a batch of contacts with their related entities
+   * Fetch a batch of contacts with their related entities using batch operations.
+   * Uses batchGet and getBatchRelationships to avoid N+1 query patterns.
    */
   private async fetchBatch(ids: string[]): Promise<ContactExportData[]> {
-    const dataArray = await Promise.all(ids.map((id) => this.assembleContactData(id)));
-    return dataArray.filter((data): data is ContactExportData => data !== null);
+    // Batch fetch all contact entities in one query
+    const batchResult = await this.entityService.batchGet(ids);
+    if (!batchResult.success || !batchResult.data) return [];
+
+    const contacts = batchResult.data.filter((e: Entity) => e.type === 'Contact');
+    if (contacts.length === 0) return [];
+
+    const contactIds = contacts.map((c: Entity) => c.id);
+
+    // Batch fetch all relations for all contacts in one query
+    const relationsResult = await this.relationshipService.getBatchRelationships(contactIds);
+    const relationsMap: Record<string, Relation[]> = relationsResult.success && relationsResult.data
+      ? relationsResult.data
+      : {};
+
+    // Collect all related entity IDs from all contacts' relations
+    const allRelatedIds = new Set<string>();
+    for (const contactId of contactIds) {
+      const relations = (relationsMap[contactId] || []).filter((r: Relation) => r.is_current !== false);
+      for (const rel of relations) {
+        allRelatedIds.add(rel.to_entity_id);
+      }
+    }
+
+    // Batch fetch all related entities in one query
+    const relatedEntitiesMap = new Map<string, Entity>();
+    if (allRelatedIds.size > 0) {
+      const relatedResult = await this.entityService.batchGet(Array.from(allRelatedIds));
+      if (relatedResult.success && relatedResult.data) {
+        for (const entity of relatedResult.data) {
+          relatedEntitiesMap.set(entity.id, entity);
+        }
+      }
+    }
+
+    // Assemble contact data from the pre-fetched data
+    return contacts.map((entity: Entity) => {
+      const relations = (relationsMap[entity.id] || []).filter((r: Relation) => r.is_current !== false);
+      return this.assembleFromPrefetched(entity, relations, relatedEntitiesMap);
+    });
   }
 
   /**
-   * Assemble full contact data by traversing KG relationships
+   * Assemble ContactExportData from pre-fetched entities and relations.
    */
-  private async assembleContactData(contactId: string): Promise<ContactExportData | null> {
-    const entityResult = await this.entityService.getEntity(contactId);
-    if (!entityResult.success || !entityResult.data) return null;
+  private assembleFromPrefetched(
+    entity: Entity,
+    relations: Relation[],
+    entityMap: Map<string, Entity>
+  ): ContactExportData {
+    const resolveEntities = (relationType: string): Array<{ value: string; type: string }> => {
+      return relations
+        .filter((r) => r.relation_type === relationType)
+        .map((rel) => {
+          const related = entityMap.get(rel.to_entity_id);
+          if (!related) return null;
+          const props = related.properties || {};
+          return {
+            value: props.value || props.email || props.phone || related.name || '',
+            type: props.type || 'other',
+          };
+        })
+        .filter((item): item is { value: string; type: string } => item !== null);
+    };
 
-    const entity = entityResult.data;
-    if (entity.type !== 'Contact') return null;
-
-    const relations = await this.getContactRelations(contactId);
+    const resolveCompanies = (): Array<{ name: string; job_title: string; is_current: boolean }> => {
+      return relations
+        .filter((r) => r.relation_type === 'works_at')
+        .map((rel) => {
+          const related = entityMap.get(rel.to_entity_id);
+          if (!related) return null;
+          return {
+            name: related.name || related.properties?.name || '',
+            job_title: rel.properties?.job_title || '',
+            is_current: rel.is_current !== false,
+          };
+        })
+        .filter((item): item is { name: string; job_title: string; is_current: boolean } => item !== null);
+    };
 
     return {
       id: entity.id,
       first_name: entity.properties?.first_name || '',
       last_name: entity.properties?.last_name || '',
       bio: entity.properties?.bio || '',
-      emails: await this.resolveRelatedEntities(relations, 'has_email'),
-      phones: await this.resolveRelatedEntities(relations, 'has_phone'),
-      companies: await this.resolveCompanyRelations(relations),
-      social_profiles: await this.resolveRelatedEntities(relations, 'has_social_profile'),
+      emails: resolveEntities('has_email'),
+      phones: resolveEntities('has_phone'),
+      companies: resolveCompanies(),
+      social_profiles: resolveEntities('has_social_profile'),
       created_at: entity.created_at || '',
       updated_at: entity.updated_at || '',
     };
-  }
-
-  /**
-   * Get all relations for a contact
-   */
-  private async getContactRelations(contactId: string): Promise<Relation[]> {
-    const result = await this.relationshipService.getEntityRelations(contactId, 'both');
-    if (!result.success || !result.data) return [];
-    // Filter for current relations only
-    return result.data.filter((r) => r.is_current !== false);
-  }
-
-  /**
-   * Resolve related entities (emails, phones, social profiles) from relations
-   */
-  private async resolveRelatedEntities(
-    relations: Relation[],
-    relationType: string
-  ): Promise<Array<{ value: string; type: string }>> {
-    const filtered = relations.filter((r) => r.relation_type === relationType);
-
-    const entityResults = await Promise.all(
-      filtered.map((rel) => this.entityService.getEntity(rel.to_entity_id))
-    );
-
-    return entityResults
-      .filter((result) => result.success && result.data)
-      .map((result) => {
-        const props = result.data!.properties || {};
-        return {
-          value: props.value || props.email || props.phone || result.data!.name || '',
-          type: props.type || 'other',
-        };
-      });
-  }
-
-  /**
-   * Resolve company relations (works_at)
-   */
-  private async resolveCompanyRelations(
-    relations: Relation[]
-  ): Promise<Array<{ name: string; job_title: string; is_current: boolean }>> {
-    const worksAt = relations.filter((r) => r.relation_type === 'works_at');
-
-    const entityResults = await Promise.all(
-      worksAt.map((rel) => this.entityService.getEntity(rel.to_entity_id))
-    );
-
-    return entityResults
-      .map((result, index) => {
-        if (!result.success || !result.data) return null;
-        return {
-          name: result.data.name || result.data.properties?.name || '',
-          job_title: worksAt[index].properties?.job_title || '',
-          is_current: worksAt[index].is_current !== false,
-        };
-      })
-      .filter((item): item is { name: string; job_title: string; is_current: boolean } => item !== null);
   }
 
   /**

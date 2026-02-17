@@ -5,17 +5,26 @@
 import type { Entity } from '../services/kg/EntityService.types';
 import type { ServiceResult } from '../types/services';
 
-export function extractEntitiesFromResult(result: ServiceResult<any>): Entity[] {
+interface EntityQueryResultShape {
+  entities: Entity[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+}
+
+export function extractEntitiesFromResult(result: ServiceResult<EntityQueryResultShape | Entity[]>): Entity[] {
   if (!result || !result.data) return [];
 
-  // Handle EntityQueryResult structure: {entities, total, limit, offset}
-  if (result.data.entities && Array.isArray(result.data.entities)) {
-    return result.data.entities;
-  }
+  const data = result.data;
 
   // Handle direct array format
-  if (Array.isArray(result.data)) {
-    return result.data;
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  // Handle EntityQueryResult structure: {entities, total, limit, offset}
+  if (data.entities && Array.isArray(data.entities)) {
+    return data.entities;
   }
 
   return [];

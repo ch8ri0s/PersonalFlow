@@ -26,6 +26,17 @@ export type OperationExecutor = (
 
 type ExecuteResult = 'processed' | 'failed' | 'retry';
 
+/** Minimal DB interface for persistence (compatible with DatabaseService.db) */
+interface DatabaseServiceLike {
+  db: {
+    prepare(sql: string): {
+      run(...params: unknown[]): unknown;
+      all(...params: unknown[]): unknown[];
+      get(...params: unknown[]): unknown;
+    };
+  };
+}
+
 export class OfflineQueueService {
   private queue: QueuedOperation[] = [];
   private executors: Map<string, OperationExecutor> = new Map();
@@ -33,26 +44,39 @@ export class OfflineQueueService {
   private unsubscribe: (() => void) | null = null;
   private networkStatusService: NetworkStatusService;
   private readonly default_max_retries: number;
+  private readonly db: DatabaseServiceLike | null;
 
   constructor(
     networkStatusService: NetworkStatusService,
-    options?: { default_max_retries?: number }
+    options?: { default_max_retries?: number; db?: DatabaseServiceLike }
   ) {
     this.networkStatusService = networkStatusService;
     this.default_max_retries = options?.default_max_retries ?? 3;
+    this.db = options?.db ?? null;
   }
 
   /**
    * Start listening for network status changes to auto-process queue.
+   * Also loads any persisted operations from the database.
    */
   start(): void {
+    this.loadPersistedQueue();
     this.unsubscribe = this.networkStatusService.onStatusChange(
       (is_online: boolean) => {
         if (is_online && this.queue.length > 0) {
           logger.info(
             `Network restored, processing ${this.queue.length} queued operations`
           );
-          this.processQueue();
+          this.processQueue().catch((error) => {
+            logger.error(
+              'OfflineQueueService: processQueue failed on network restore',
+              {
+                error:
+                  error instanceof Error ? error.message : String(error),
+                queueLength: this.queue.length,
+              }
+            );
+          });
         }
       }
     );
@@ -97,6 +121,7 @@ export class OfflineQueueService {
     };
 
     this.queue.push(queued);
+    this.persistOperation(queued);
     logger.info(`Enqueued offline operation: ${queued.type} (${queued.id})`);
     return queued;
   }
@@ -129,10 +154,13 @@ export class OfflineQueueService {
 
         if (outcome === 'processed') {
           processed++;
+          this.removePersistedOperation(operation.id);
         } else if (outcome === 'retry') {
           retryable.push(operation);
+          this.updatePersistedOperation(operation);
         } else {
           failed++;
+          this.removePersistedOperation(operation.id);
         }
       }
       this.queue.push(...retryable);
@@ -156,6 +184,112 @@ export class OfflineQueueService {
   getQueuedOperations(): readonly QueuedOperation[] {
     return [...this.queue];
   }
+
+  // ==================== Persistence Helpers ====================
+
+  /**
+   * Load persisted operations from SQLite into the in-memory queue
+   */
+  private loadPersistedQueue(): void {
+    if (!this.db) return;
+    try {
+      const rows = this.db.db
+        .prepare('SELECT * FROM offline_queue ORDER BY created_at ASC')
+        .all() as Array<{
+        id: string;
+        type: string;
+        payload: string;
+        created_at: string;
+        retry_count: number;
+        max_retries: number;
+        last_error: string | null;
+      }>;
+
+      for (const row of rows) {
+        if (!this.queue.some((op) => op.id === row.id)) {
+          this.queue.push({
+            id: row.id,
+            type: row.type,
+            payload: JSON.parse(row.payload),
+            created_at: row.created_at,
+            retry_count: row.retry_count,
+            max_retries: row.max_retries,
+            last_error: row.last_error || undefined,
+          });
+        }
+      }
+
+      if (rows.length > 0) {
+        logger.info(
+          `Loaded ${rows.length} persisted operations from offline queue`
+        );
+      }
+    } catch (error) {
+      logger.warn('Failed to load persisted offline queue', {
+        error: (error as Error).message,
+      });
+    }
+  }
+
+  /**
+   * Persist a new operation to SQLite
+   */
+  private persistOperation(op: QueuedOperation): void {
+    if (!this.db) return;
+    try {
+      this.db.db
+        .prepare(
+          'INSERT INTO offline_queue (id, type, payload, created_at, retry_count, max_retries, last_error) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )
+        .run(
+          op.id,
+          op.type,
+          JSON.stringify(op.payload),
+          op.created_at,
+          op.retry_count,
+          op.max_retries,
+          op.last_error || null
+        );
+    } catch (error) {
+      logger.warn('Failed to persist offline operation', {
+        error: (error as Error).message,
+      });
+    }
+  }
+
+  /**
+   * Update a persisted operation (retry count, last error)
+   */
+  private updatePersistedOperation(op: QueuedOperation): void {
+    if (!this.db) return;
+    try {
+      this.db.db
+        .prepare(
+          'UPDATE offline_queue SET retry_count = ?, last_error = ? WHERE id = ?'
+        )
+        .run(op.retry_count, op.last_error || null, op.id);
+    } catch (error) {
+      logger.warn('Failed to update persisted offline operation', {
+        error: (error as Error).message,
+      });
+    }
+  }
+
+  /**
+   * Remove a processed or permanently failed operation from SQLite
+   */
+  private removePersistedOperation(id: string): void {
+    if (!this.db) return;
+    try {
+      this.db.db.prepare('DELETE FROM offline_queue WHERE id = ?').run(id);
+    } catch (error) {
+      logger.warn('Failed to remove persisted offline operation', {
+        error: (error as Error).message,
+      });
+    }
+  }
+
+  // ==================== Execution Helpers ====================
 
   /**
    * Execute a single operation and determine the outcome.

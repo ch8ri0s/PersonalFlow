@@ -964,7 +964,21 @@
     "auditLog.timestamp": "Timestamp",
     "auditLog.page": "Page {{current}} of {{total}}",
     "auditLog.previous": "Previous",
-    "auditLog.next": "Next"
+    "auditLog.next": "Next",
+    "telemetry.title": "Usage Analytics",
+    "telemetry.description": "Control anonymous usage data collection",
+    "telemetry.toggleLabel": "Share anonymous usage analytics",
+    "telemetry.toggleDescription": "Help improve PersonalFlow by sharing anonymous usage data. This is completely optional and disabled by default.",
+    "telemetry.offByDefault": "Off by default",
+    "telemetry.changeAnytime": "You can change this setting at any time.",
+    "telemetry.whatIsCollected": "What data is collected",
+    "telemetry.enableConfirmTitle": "Enable Usage Analytics",
+    "telemetry.enableConfirmDescription": "You are about to enable anonymous usage analytics. The following data will be collected:",
+    "telemetry.enableConfirmButton": "Enable Analytics",
+    "telemetry.enabled": "Enabled",
+    "telemetry.disabled": "Disabled",
+    "telemetry.optedInAt": "Opted in on {{date}}",
+    "telemetry.loading": "Loading telemetry status..."
   },
   "forms": {
     "required": "Required",

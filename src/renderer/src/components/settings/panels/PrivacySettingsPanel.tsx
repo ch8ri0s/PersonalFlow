@@ -24,6 +24,7 @@ import DataStoragePanel from './DataStoragePanel';
 import EncryptionStatusPanel from './EncryptionStatusPanel';
 import ConsentToggle from '../privacy/ConsentToggle';
 import AuditLogView from '../privacy/AuditLogView';
+import TelemetrySettings from '../privacy/TelemetrySettings';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -153,6 +154,9 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
       {/* Integration Consent Management (Story 6.4) */}
       <ConsentToggle />
+
+      {/* Telemetry Settings (Story 6.10) */}
+      <TelemetrySettings />
 
       {/* Audit Log (Story 6.6) */}
       <AuditLogView />

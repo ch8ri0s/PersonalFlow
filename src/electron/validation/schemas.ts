@@ -1695,6 +1695,15 @@ export const privacyExportAuditLogSchema = z.object({
     .optional(),
 });
 
+// ===== PRIVACY/TELEMETRY SCHEMAS (Story 6-10) =====
+export const privacyGetTelemetryStatusSchema = z.object({}).optional();
+
+export const privacySetTelemetryEnabledSchema = z.object({
+  enabled: z.boolean(),
+});
+
+export const privacyGetTelemetryDataDescriptionSchema = z.object({}).optional();
+
 // ===== EXPORT SCHEMAS (Story 6-7) =====
 export const exportToVCardSchema = z.object({
   contact_ids: z.array(z.string()).min(1),
@@ -1973,6 +1982,9 @@ export const schemas = {
     getIntegrationManifests: privacyGetIntegrationManifestsSchema,
     getAuditLog: privacyGetAuditLogSchema,
     exportAuditLog: privacyExportAuditLogSchema,
+    getTelemetryStatus: privacyGetTelemetryStatusSchema,
+    setTelemetryEnabled: privacySetTelemetryEnabledSchema,
+    getTelemetryDataDescription: privacyGetTelemetryDataDescriptionSchema,
   },
   export: {
     toVCard: exportToVCardSchema,

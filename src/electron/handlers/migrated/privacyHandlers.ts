@@ -3,8 +3,9 @@
  * Story 6-4: Manage Consent Per Integration
  * Story 6-5: View Integration Data Access Descriptions
  * Story 6-6: View Audit Log
+ * Story 6-10: No Telemetry by Default
  *
- * Handles consent management, integration manifest queries, and audit log
+ * Handles consent management, integration manifest queries, audit log, and telemetry
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
@@ -12,6 +13,7 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import { TelemetryService } from '../../../services/kg/privacy/TelemetryService';
 import {
   getIntegrationManifest,
   getAllIntegrationManifests,
@@ -21,9 +23,10 @@ export function registerPrivacyHandlers(
   factory: IPCHandlerFactory,
   services: Services
 ): void {
-  // Lazily create ConsentService from available services
+  // Lazily create services from available services
   let consentService: ConsentService | null = null;
   let auditLogService: AuditLogService | null = null;
+  let telemetryService: TelemetryService | null = null;
 
   function getConsentService(): ConsentService {
     if (!consentService && services.db && services.kgEntityService) {
@@ -43,6 +46,20 @@ export function registerPrivacyHandlers(
       throw new Error('AuditLogService not available: database or entity service not initialized');
     }
     return auditLogService;
+  }
+
+  function getTelemetryService(): TelemetryService {
+    if (!telemetryService && services.db && services.kgEntityService) {
+      telemetryService = new TelemetryService(
+        services.db,
+        services.kgEntityService,
+        getAuditLogService()
+      );
+    }
+    if (!telemetryService) {
+      throw new Error('TelemetryService not available: database or entity service not initialized');
+    }
+    return telemetryService;
   }
 
   // Get all integration consent states
@@ -199,6 +216,47 @@ export function registerPrivacyHandlers(
         throw new Error(result.error || 'Failed to export audit log');
       }
       return result;
+    },
+  });
+
+  // Get telemetry status (Story 6-10)
+  factory.register({
+    channel: 'kg:privacy:getTelemetryStatus',
+    schema: schemas.privacy.getTelemetryStatus,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async () => {
+      const result = await getTelemetryService().getTelemetryStatus();
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to get telemetry status');
+      }
+      return result;
+    },
+  });
+
+  // Set telemetry enabled/disabled (Story 6-10)
+  factory.register({
+    channel: 'kg:privacy:setTelemetryEnabled',
+    schema: schemas.privacy.setTelemetryEnabled,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      const result = await getTelemetryService().setTelemetryEnabled(
+        params.enabled
+      );
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to set telemetry');
+      }
+      return result;
+    },
+  });
+
+  // Get telemetry data description (Story 6-10)
+  factory.register({
+    channel: 'kg:privacy:getTelemetryDataDescription',
+    schema: schemas.privacy.getTelemetryDataDescription,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async () => {
+      const description = getTelemetryService().getTelemetryDataDescription();
+      return { success: true, data: description };
     },
   });
 

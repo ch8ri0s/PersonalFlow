@@ -742,7 +742,21 @@
     "auditLog.timestamp": "Horodatage",
     "auditLog.page": "Page {{current}} sur {{total}}",
     "auditLog.previous": "Precedent",
-    "auditLog.next": "Suivant"
+    "auditLog.next": "Suivant",
+    "telemetry.title": "Analytiques d'utilisation",
+    "telemetry.description": "Contrôlez la collecte anonyme de données d'utilisation",
+    "telemetry.toggleLabel": "Partager des analytiques d'utilisation anonymes",
+    "telemetry.toggleDescription": "Aidez à améliorer PersonalFlow en partageant des données d'utilisation anonymes. C'est complètement optionnel et désactivé par défaut.",
+    "telemetry.offByDefault": "Désactivé par défaut",
+    "telemetry.changeAnytime": "Vous pouvez modifier ce paramètre à tout moment.",
+    "telemetry.whatIsCollected": "Quelles données sont collectées",
+    "telemetry.enableConfirmTitle": "Activer les analytiques d'utilisation",
+    "telemetry.enableConfirmDescription": "Vous êtes sur le point d'activer les analytiques d'utilisation anonymes. Les données suivantes seront collectées :",
+    "telemetry.enableConfirmButton": "Activer les analytiques",
+    "telemetry.enabled": "Activé",
+    "telemetry.disabled": "Désactivé",
+    "telemetry.optedInAt": "Activé le {{date}}",
+    "telemetry.loading": "Chargement du statut de télémétrie..."
   },
   "forms": {
     "required": "Requis",

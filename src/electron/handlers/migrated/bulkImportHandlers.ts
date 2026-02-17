@@ -1,5 +1,5 @@
 /**
- * Bulk Import IPC Handlers
+ * Bulk Import IPC Handlers (Factory Pattern)
  *
  * Handles CSV import workflow operations including:
  * - File upload and parsing
@@ -11,12 +11,16 @@
  * Feature: 001-csv-bulk-import
  */
 
-import { ipcMain } from 'electron';
 import * as fs from 'node:fs/promises';
+import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { logger } from '../../../utils/logger';
 import type { Services } from '../../../types/serviceManager';
+import { schemas } from '../../validation/schemas';
 
-export function registerBulkImportHandlers(services: Services): void {
+export function registerBulkImportHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   // ============================================================================
   // CSV Upload and Parsing (T026-T029)
   // ============================================================================
@@ -24,8 +28,11 @@ export function registerBulkImportHandlers(services: Services): void {
   /**
    * T026: Upload and parse CSV file
    */
-  ipcMain.handle('bulk-import:upload-csv', async (_event, params: any) => {
-    try {
+  factory.register({
+    channel: 'bulk-import:upload-csv',
+    schema: schemas.bulkImport.uploadCsv,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
       logger.debug('[bulk-import:upload-csv] Uploading CSV file', {
         file_path: params.file_path,
         file_name: params.file_name,
@@ -95,20 +102,17 @@ export function registerBulkImportHandlers(services: Services): void {
           parse_result: parseResult.data,
         },
       };
-    } catch (error) {
-      logger.error('[bulk-import:upload-csv] Error:', error as any);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    },
   });
 
   /**
    * T027: Get CSV file preview
    */
-  ipcMain.handle('bulk-import:get-preview', async (_event, params: any) => {
-    try {
+  factory.register({
+    channel: 'bulk-import:get-preview',
+    schema: schemas.bulkImport.getPreview,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
       logger.debug('[bulk-import:get-preview] Getting CSV preview', {
         file_path: params.file_path,
       });
@@ -127,13 +131,7 @@ export function registerBulkImportHandlers(services: Services): void {
       }
 
       return result;
-    } catch (error) {
-      logger.error('[bulk-import:get-preview] Error:', error as any);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    },
   });
 
   // ============================================================================
@@ -143,105 +141,89 @@ export function registerBulkImportHandlers(services: Services): void {
   /**
    * T047: Auto-detect column mappings
    */
-  ipcMain.handle(
-    'bulk-import:auto-detect-mappings',
-    async (_event, params: any) => {
-      try {
-        logger.debug(
-          '[bulk-import:auto-detect-mappings] Auto-detecting mappings',
-          {
-            column_count: params.csv_columns.length,
-          }
-        );
-
-        if (!services.columnMappingService) {
-          throw new Error('Column Mapping service not available');
+  factory.register({
+    channel: 'bulk-import:auto-detect-mappings',
+    schema: schemas.bulkImport.autoDetectMappings,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug(
+        '[bulk-import:auto-detect-mappings] Auto-detecting mappings',
+        {
+          column_count: params.csv_columns.length,
         }
+      );
 
-        const result = await services.columnMappingService.autoDetectMappings(
-          params.csv_columns
-        );
-
-        if (!result.success) {
-          throw new Error(result.error || 'Failed to auto-detect mappings');
-        }
-
-        return result;
-      } catch (error) {
-        logger.error('[bulk-import:auto-detect-mappings] Error:', error as any);
-        return {
-          success: false,
-          error: (error as Error).message,
-        };
+      if (!services.columnMappingService) {
+        throw new Error('Column Mapping service not available');
       }
-    }
-  );
+
+      const result = await services.columnMappingService.autoDetectMappings(
+        params.csv_columns
+      );
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to auto-detect mappings');
+      }
+
+      return result;
+    },
+  });
 
   /**
    * T048: Save column mappings
    */
-  ipcMain.handle(
-    'bulk-import:configure-mapping',
-    async (_event, params: any) => {
-      try {
-        logger.debug('[bulk-import:configure-mapping] Saving mappings', {
-          session_id: params.session_id,
-          mapping_count: params.mappings.length,
-        });
+  factory.register({
+    channel: 'bulk-import:configure-mapping',
+    schema: schemas.bulkImport.configureMapping,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('[bulk-import:configure-mapping] Saving mappings', {
+        session_id: params.session_id,
+        mapping_count: params.mappings.length,
+      });
 
-        if (!services.bulkImportService) {
-          throw new Error('Bulk Import service not available');
-        }
-
-        if (!services.columnMappingService) {
-          throw new Error('Column Mapping service not available');
-        }
-
-        // Validate mappings
-        const validationResult = services.columnMappingService.validateMappings(
-          params.mappings
-        );
-
-        if (!validationResult.success || !validationResult.data) {
-          throw new Error(validationResult.error || 'Invalid mappings');
-        }
-
-        if (!validationResult.data.valid) {
-          return {
-            success: false,
-            error: 'Invalid mappings',
-            data: {
-              warnings: validationResult.data.warnings,
-            },
-          };
-        }
-
-        // Save mappings
-        const saveResult = await services.bulkImportService.saveColumnMappings(
-          params.session_id,
-          params.mappings
-        );
-
-        if (!saveResult.success) {
-          throw new Error(saveResult.error || 'Failed to save mappings');
-        }
-
-        return {
-          success: true,
-          data: {
-            saved_count: params.mappings.length,
-            warnings: validationResult.data.warnings,
-          },
-        };
-      } catch (error) {
-        logger.error('[bulk-import:configure-mapping] Error:', error as any);
-        return {
-          success: false,
-          error: (error as Error).message,
-        };
+      if (!services.bulkImportService) {
+        throw new Error('Bulk Import service not available');
       }
-    }
-  );
+
+      if (!services.columnMappingService) {
+        throw new Error('Column Mapping service not available');
+      }
+
+      // Validate mappings
+      const validationResult = services.columnMappingService.validateMappings(
+        params.mappings
+      );
+
+      if (!validationResult.success || !validationResult.data) {
+        throw new Error(validationResult.error || 'Invalid mappings');
+      }
+
+      if (!validationResult.data.valid) {
+        throw new Error(
+          `Invalid mappings: ${(validationResult.data.warnings || []).join(', ')}`
+        );
+      }
+
+      // Save mappings
+      const saveResult = await services.bulkImportService.saveColumnMappings(
+        params.session_id,
+        params.mappings
+      );
+
+      if (!saveResult.success) {
+        throw new Error(saveResult.error || 'Failed to save mappings');
+      }
+
+      return {
+        success: true,
+        data: {
+          saved_count: params.mappings.length,
+          warnings: validationResult.data.warnings,
+        },
+      };
+    },
+  });
 
   // ============================================================================
   // Data Validation (T070-T071)
@@ -250,23 +232,17 @@ export function registerBulkImportHandlers(services: Services): void {
   /**
    * T070: Validate CSV data
    */
-  ipcMain.handle('bulk-import:validate', async (_event, params: any) => {
-    try {
+  factory.register({
+    channel: 'bulk-import:validate',
+    schema: schemas.bulkImport.validate,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async (params) => {
       logger.debug('[bulk-import:validate] Request received', {
-        session_id: params?.session_id,
-        has_mappings: !!params?.mappings,
-        mapping_count: params?.mappings?.length,
-        check_duplicates: params?.check_duplicates,
+        session_id: params.session_id,
+        has_mappings: !!params.mappings,
+        mapping_count: params.mappings.length,
+        check_duplicates: params.check_duplicates,
       });
-
-      // Validate parameters
-      if (!params?.session_id) {
-        throw new Error('Session ID is required');
-      }
-
-      if (!params?.mappings || !Array.isArray(params.mappings)) {
-        throw new Error('Mappings array is required');
-      }
 
       if (!services.validationService) {
         throw new Error('Validation service not available');
@@ -285,10 +261,6 @@ export function registerBulkImportHandlers(services: Services): void {
       }
 
       // 1. Get session to retrieve CSV content
-      logger.debug('[bulk-import:validate] Retrieving session', {
-        session_id: params.session_id,
-      });
-
       const sessionResult = await services.entityService.getEntity(
         params.session_id
       );
@@ -299,19 +271,11 @@ export function registerBulkImportHandlers(services: Services): void {
       const session = sessionResult.data;
       const csvContent = session.properties?.csv_content;
 
-      logger.debug('[bulk-import:validate] Session retrieved', {
-        has_csv_content: !!csvContent,
-        filename: session.properties?.filename,
-      });
-
       if (!csvContent) {
         throw new Error('CSV content not found in session');
       }
 
       // 2. Re-parse the full CSV file
-      logger.debug('[bulk-import:validate] Parsing CSV content');
-
-      // Ensure csvContent is actually a string (type coercion as safety measure)
       const csvContentString = String(csvContent);
 
       const parseResult = await services.csvParserService.parseCSVContent(
@@ -324,17 +288,9 @@ export function registerBulkImportHandlers(services: Services): void {
         throw new Error(parseResult.error || 'Failed to re-parse CSV');
       }
 
-      const allRows = parseResult.data.preview_rows; // Actually contains all rows since no limit
-
-      logger.debug('[bulk-import:validate] CSV parsed', {
-        total_rows: allRows.length,
-      });
+      const allRows = parseResult.data.preview_rows;
 
       // 3. Apply column mappings to transform CSV rows to contact data
-      logger.debug('[bulk-import:validate] Applying mappings', {
-        mapping_count: params.mappings.length,
-      });
-
       const transformedData: any[] = [];
       for (const row of allRows) {
         const contactData: any = {};
@@ -347,20 +303,12 @@ export function registerBulkImportHandlers(services: Services): void {
           }
         }
 
-        // Only include rows that have at least one mapped field with data
         if (hasData) {
           transformedData.push(contactData);
         }
       }
 
-      logger.debug('[bulk-import:validate] Transformed data', {
-        total_csv_rows: allRows.length,
-        transformed_rows: transformedData.length,
-      });
-
       // 4. Validate all transformed contacts
-      logger.debug('[bulk-import:validate] Validating contacts');
-
       const result = await services.validationService.validateBatchContacts(
         transformedData,
         {
@@ -371,11 +319,6 @@ export function registerBulkImportHandlers(services: Services): void {
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Validation failed');
       }
-
-      logger.debug('[bulk-import:validate] Validation complete', {
-        valid_count: result.data.valid_count,
-        error_count: result.data.error_count,
-      });
 
       // 5. Save validation result
       result.data.session_id = params.session_id;
@@ -388,52 +331,37 @@ export function registerBulkImportHandlers(services: Services): void {
         success: true,
         data: result.data,
       };
-    } catch (error) {
-      logger.error('[bulk-import:validate] Error:', error as any);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    },
   });
 
   /**
    * T071: Generate error report
    */
-  ipcMain.handle(
-    'bulk-import:generate-error-report',
-    async (_event, params: any) => {
-      try {
-        logger.debug('[bulk-import:generate-error-report] Generating report', {
-          error_count: params.validation_result.errors?.length || 0,
-        });
+  factory.register({
+    channel: 'bulk-import:generate-error-report',
+    schema: schemas.bulkImport.generateErrorReport,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('[bulk-import:generate-error-report] Generating report', {
+        error_count: params.validation_result.errors?.length || 0,
+      });
 
-        if (!services.validationService) {
-          throw new Error('Validation service not available');
-        }
-
-        const result = await services.validationService.generateErrorReport(
-          params.validation_result,
-          params.output_path
-        );
-
-        if (!result.success) {
-          throw new Error(result.error || 'Failed to generate error report');
-        }
-
-        return result;
-      } catch (error) {
-        logger.error(
-          '[bulk-import:generate-error-report] Error:',
-          error as any
-        );
-        return {
-          success: false,
-          error: (error as Error).message,
-        };
+      if (!services.validationService) {
+        throw new Error('Validation service not available');
       }
-    }
-  );
+
+      const result = await services.validationService.generateErrorReport(
+        params.validation_result,
+        params.output_path
+      );
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to generate error report');
+      }
+
+      return result;
+    },
+  });
 
   // ============================================================================
   // Import Execution (T096-T097)
@@ -442,8 +370,11 @@ export function registerBulkImportHandlers(services: Services): void {
   /**
    * T096: Execute CSV import
    */
-  ipcMain.handle('bulk-import:execute', async (_event, params: any) => {
-    try {
+  factory.register({
+    channel: 'bulk-import:execute',
+    schema: schemas.bulkImport.execute,
+    rateLimit: { maxRequests: 3, windowMs: 60000 },
+    handler: async (params) => {
       logger.debug('[bulk-import:execute] Executing import', {
         session_id: params.session_id,
       });
@@ -461,8 +392,6 @@ export function registerBulkImportHandlers(services: Services): void {
       }
 
       // 1. Retrieve session entity to get stored CSV content
-      logger.debug('[bulk-import:execute] Retrieving session entity');
-
       const sessionResult = await services.entityService.getEntity(
         params.session_id
       );
@@ -474,25 +403,13 @@ export function registerBulkImportHandlers(services: Services): void {
       const csvContent = sessionResult.data.properties?.csv_content;
       const filename = sessionResult.data.properties?.filename;
 
-      logger.debug('[bulk-import:execute] Session properties retrieved', {
-        has_csv_content: !!csvContent,
-        csv_content_type: typeof csvContent,
-        csv_content_is_string: typeof csvContent === 'string',
-        csv_content_preview:
-          typeof csvContent === 'string'
-            ? csvContent.substring(0, 100)
-            : 'NOT A STRING',
-        filename,
-        filename_type: typeof filename,
-      });
-
       if (!csvContent) {
         throw new Error('CSV content not found in session');
       }
 
       if (typeof csvContent !== 'string') {
         throw new Error(
-          `CSV content is not a string, got ${typeof csvContent}. Content: ${JSON.stringify(csvContent).substring(0, 200)}`
+          `CSV content is not a string, got ${typeof csvContent}`
         );
       }
 
@@ -500,22 +417,8 @@ export function registerBulkImportHandlers(services: Services): void {
         throw new Error('Filename not found in session');
       }
 
-      logger.debug('[bulk-import:execute] CSV content validated', {
-        content_length: csvContent.length,
-        filename,
-      });
-
       // 2. Re-parse CSV with all rows (no limit)
-      logger.debug('[bulk-import:execute] Re-parsing CSV with all rows');
-
-      // Ensure csvContent is actually a string (type coercion as safety measure)
       const csvContentString = String(csvContent);
-
-      logger.debug('[bulk-import:execute] CSV content converted to string', {
-        original_type: typeof csvContent,
-        converted_type: typeof csvContentString,
-        content_length: csvContentString.length,
-      });
 
       const parseResult = await services.csvParserService.parseCSVContent(
         csvContentString,
@@ -527,17 +430,9 @@ export function registerBulkImportHandlers(services: Services): void {
         throw new Error(parseResult.error || 'Failed to parse CSV');
       }
 
-      const allRows = parseResult.data.preview_rows; // Actually contains all rows since no limit
-
-      logger.debug('[bulk-import:execute] CSV parsed', {
-        total_rows: allRows.length,
-      });
+      const allRows = parseResult.data.preview_rows;
 
       // 3. Apply column mappings to transform CSV rows to contact data
-      logger.debug('[bulk-import:execute] Applying mappings', {
-        mapping_count: params.mappings.length,
-      });
-
       const transformedData: any[] = [];
       for (const row of allRows) {
         const contactData: any = {};
@@ -550,16 +445,10 @@ export function registerBulkImportHandlers(services: Services): void {
           }
         }
 
-        // Only include rows that have at least one mapped field with data
         if (hasData) {
           transformedData.push(contactData);
         }
       }
-
-      logger.debug('[bulk-import:execute] Transformed data', {
-        total_csv_rows: allRows.length,
-        transformed_rows: transformedData.length,
-      });
 
       // 4. Transform to BulkImportItem[] format
       const items = transformedData.map((data) => ({
@@ -569,10 +458,6 @@ export function registerBulkImportHandlers(services: Services): void {
       }));
 
       // 5. Execute bulk import
-      logger.debug('[bulk-import:execute] Starting bulk import', {
-        item_count: items.length,
-      });
-
       const result = await services.bulkImportService.bulkImport({
         items,
         batch_size: params.import_options.batch_size || 100,
@@ -587,13 +472,6 @@ export function registerBulkImportHandlers(services: Services): void {
         throw new Error(result.error || 'Import failed');
       }
 
-      logger.debug('[bulk-import:execute] Import complete', {
-        total_processed: result.data?.total_processed,
-        successful: result.data?.successful,
-        failed: result.data?.failed,
-      });
-
-      // 6. Return result with session_id
       return {
         success: true,
         data: {
@@ -601,29 +479,21 @@ export function registerBulkImportHandlers(services: Services): void {
           session_id: params.session_id,
         },
       };
-    } catch (error) {
-      logger.error('[bulk-import:execute] Error:', error as any);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    },
   });
 
   /**
    * T097: Get import progress
    */
-  ipcMain.handle('bulk-import:get-progress', async (_event, params: any) => {
-    try {
-      logger.debug('[bulk-import:get-progress] Getting progress', {
-        session_id: params.session_id,
-      });
-
+  factory.register({
+    channel: 'bulk-import:get-progress',
+    schema: schemas.bulkImport.getProgress,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
       if (!services.entityService) {
         throw new Error('Entity service not available');
       }
 
-      // Get ImportSession entity
       const result = await services.entityService.getEntity(params.session_id);
 
       if (!result.success || !result.data) {
@@ -640,13 +510,7 @@ export function registerBulkImportHandlers(services: Services): void {
           failed_rows: result.data.properties?.failed_rows,
         },
       };
-    } catch (error) {
-      logger.error('[bulk-import:get-progress] Error:', error as any);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    },
   });
 
   // ============================================================================
@@ -656,10 +520,11 @@ export function registerBulkImportHandlers(services: Services): void {
   /**
    * T141: Get import history
    */
-  ipcMain.handle('bulk-import:get-history', async (_event, params: any) => {
-    try {
-      logger.debug('[bulk-import:get-history] Getting history', params);
-
+  factory.register({
+    channel: 'bulk-import:get-history',
+    schema: schemas.bulkImport.getHistory,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
       if (!services.bulkImportService) {
         throw new Error('Bulk Import service not available');
       }
@@ -671,24 +536,17 @@ export function registerBulkImportHandlers(services: Services): void {
       }
 
       return result;
-    } catch (error) {
-      logger.error('[bulk-import:get-history] Error:', error as any);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    },
   });
 
   /**
    * T142: Get import session details
    */
-  ipcMain.handle('bulk-import:get-session', async (_event, params: any) => {
-    try {
-      logger.debug('[bulk-import:get-session] Getting session', {
-        session_id: params.session_id,
-      });
-
+  factory.register({
+    channel: 'bulk-import:get-session',
+    schema: schemas.bulkImport.getSession,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
       if (!services.entityService) {
         throw new Error('Entity service not available');
       }
@@ -700,13 +558,7 @@ export function registerBulkImportHandlers(services: Services): void {
       }
 
       return result;
-    } catch (error) {
-      logger.error('[bulk-import:get-session] Error:', error as any);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    },
   });
 
   // ============================================================================
@@ -716,37 +568,31 @@ export function registerBulkImportHandlers(services: Services): void {
   /**
    * T134: Detect duplicates in CSV data
    */
-  ipcMain.handle(
-    'bulk-import:detect-duplicates',
-    async (_event, params: any) => {
-      try {
-        logger.debug('[bulk-import:detect-duplicates] Detecting duplicates', {
-          row_count: params.rows.length,
-        });
+  factory.register({
+    channel: 'bulk-import:detect-duplicates',
+    schema: schemas.bulkImport.detectDuplicates,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('[bulk-import:detect-duplicates] Detecting duplicates', {
+        row_count: params.rows.length,
+      });
 
-        if (!services.duplicateDetectionService) {
-          throw new Error('Duplicate Detection service not available');
-        }
-
-        const result =
-          await services.duplicateDetectionService.batchDetectDuplicates(
-            params.rows
-          );
-
-        if (!result.success) {
-          throw new Error(result.error || 'Duplicate detection failed');
-        }
-
-        return result;
-      } catch (error) {
-        logger.error('[bulk-import:detect-duplicates] Error:', error as any);
-        return {
-          success: false,
-          error: (error as Error).message,
-        };
+      if (!services.duplicateDetectionService) {
+        throw new Error('Duplicate Detection service not available');
       }
-    }
-  );
+
+      const result =
+        await services.duplicateDetectionService.batchDetectDuplicates(
+          params.rows
+        );
+
+      if (!result.success) {
+        throw new Error(result.error || 'Duplicate detection failed');
+      }
+
+      return result;
+    },
+  });
 
   logger.info('✅ Bulk Import IPC handlers registered');
 }

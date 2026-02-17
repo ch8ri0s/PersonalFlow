@@ -90,7 +90,17 @@ export class RelationshipEventEmitter extends EventEmitter {
     });
 
     // Wait for all async handlers to complete
-    await Promise.allSettled(results);
+    const settled = await Promise.allSettled(results);
+    for (const result of settled) {
+      if (result.status === 'rejected') {
+        logger.error(`Relationship ${event} handler rejected`, {
+          error:
+            result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason),
+        });
+      }
+    }
   }
 
   /**

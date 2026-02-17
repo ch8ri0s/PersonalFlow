@@ -118,7 +118,9 @@ export function useUnifiedData<T = any>(
   // Initial fetch
   useEffect(() => {
     if (!skip && servicesReady) {
-      fetchData();
+      fetchData().catch(() => {
+        // Error already handled inside fetchData
+      });
     }
   }, [fetchData, skip, servicesReady]);
 
@@ -143,7 +145,9 @@ export function useUnifiedData<T = any>(
 
       if (relevantChange) {
         logger.debug('Real-time update triggered for query:', query);
-        fetchData();
+        fetchData().catch(() => {
+          // Error already handled inside fetchData
+        });
       }
     });
   }, [query, realtime, skip, fetchData]);
@@ -166,7 +170,9 @@ export function useUnifiedData<T = any>(
   const clearCache = useCallback(() => {
     dataService.clearCache(query.entityType);
     if (!skip) {
-      fetchData();
+      fetchData().catch(() => {
+        // Error already handled inside fetchData
+      });
     }
   }, [query.entityType, skip, fetchData]);
 

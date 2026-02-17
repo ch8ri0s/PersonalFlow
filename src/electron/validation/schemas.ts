@@ -1711,6 +1711,75 @@ export const privacyVerifyRequestSchema = z.object({
   url: z.string().url(),
 });
 
+// ===== BULK IMPORT SCHEMAS (Feature: 001-csv-bulk-import) =====
+
+// Column mapping schema
+const columnMappingSchema = z.object({
+  csv_column_name: z.string().min(1),
+  mapped_to_field: z.string().optional(),
+  transform: z.string().optional(),
+});
+
+export const bulkImportUploadCsvSchema = z.object({
+  file_path: z.string().optional(),
+  file_name: z.string().optional(),
+  file_content: z.string().optional(),
+  max_preview_rows: z.number().int().positive().max(100).optional(),
+});
+
+export const bulkImportGetPreviewSchema = z.object({
+  file_path: z.string().min(1),
+  max_rows: z.number().int().positive().max(100).optional(),
+});
+
+export const bulkImportAutoDetectMappingsSchema = z.object({
+  csv_columns: z.array(z.string().min(1)).min(1),
+});
+
+export const bulkImportConfigureMappingSchema = z.object({
+  session_id: z.string().min(1),
+  mappings: z.array(columnMappingSchema).min(1),
+});
+
+export const bulkImportValidateSchema = z.object({
+  session_id: z.string().min(1),
+  mappings: z.array(columnMappingSchema).min(1),
+  check_duplicates: z.boolean().optional(),
+});
+
+export const bulkImportGenerateErrorReportSchema = z.object({
+  validation_result: z.record(z.string(), z.any()),
+  output_path: z.string().optional(),
+});
+
+export const bulkImportExecuteSchema = z.object({
+  session_id: z.string().min(1),
+  mappings: z.array(columnMappingSchema).min(1),
+  import_options: z.object({
+    batch_size: z.number().int().positive().max(1000).optional(),
+    duplicate_handling: z.string().optional(),
+    create_companies: z.boolean().optional(),
+    user_id: z.string().optional(),
+  }),
+});
+
+export const bulkImportGetProgressSchema = z.object({
+  session_id: z.string().min(1),
+});
+
+export const bulkImportGetHistorySchema = z.object({
+  limit: z.number().int().positive().max(100).optional(),
+  offset: z.number().int().nonnegative().optional(),
+});
+
+export const bulkImportGetSessionSchema = z.object({
+  session_id: z.string().min(1),
+});
+
+export const bulkImportDetectDuplicatesSchema = z.object({
+  rows: z.array(z.record(z.string(), z.any())).min(1),
+});
+
 // ===== EXPORT SCHEMAS (Story 6-7) =====
 export const exportToVCardSchema = z.object({
   contact_ids: z.array(uuidSchema).min(1).max(10000),
@@ -1997,6 +2066,19 @@ export const schemas = {
     getTelemetryDataDescription: privacyGetTelemetryDataDescriptionSchema,
     getNetworkAllowlist: privacyGetNetworkAllowlistSchema,
     verifyRequest: privacyVerifyRequestSchema,
+  },
+  bulkImport: {
+    uploadCsv: bulkImportUploadCsvSchema,
+    getPreview: bulkImportGetPreviewSchema,
+    autoDetectMappings: bulkImportAutoDetectMappingsSchema,
+    configureMapping: bulkImportConfigureMappingSchema,
+    validate: bulkImportValidateSchema,
+    generateErrorReport: bulkImportGenerateErrorReportSchema,
+    execute: bulkImportExecuteSchema,
+    getProgress: bulkImportGetProgressSchema,
+    getHistory: bulkImportGetHistorySchema,
+    getSession: bulkImportGetSessionSchema,
+    detectDuplicates: bulkImportDetectDuplicatesSchema,
   },
   export: {
     toVCard: exportToVCardSchema,

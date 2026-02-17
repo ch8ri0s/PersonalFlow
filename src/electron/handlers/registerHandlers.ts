@@ -330,9 +330,12 @@ function registerFactoryHandlers(
   registerIntelligenceHandlersGroup(factory, services);
   registerIntegrationHandlers(factory, services);
 
-  // Register Bulk Import handlers (direct registration, not factory pattern)
-  logger.info('  🔧 Registering Bulk Import handlers...');
-  registerBulkImportHandlers(services);
+  registerAndLog(
+    'Bulk Import handlers',
+    factory,
+    registerBulkImportHandlers,
+    services
+  );
 
   return factory.getMetrics().totalHandlers;
 }

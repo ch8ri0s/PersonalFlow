@@ -225,7 +225,11 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
 
   // Enhanced refresh: re-query DB, and if no pending suggestions, also trigger a Gmail scan
   const refresh = useCallback(() => {
-    refreshSuggestions();
+    try {
+      refreshSuggestions();
+    } catch {
+      // refreshSuggestions handles errors internally
+    }
     if ((counts?.pending ?? 0) === 0) triggerGmailScan();
   }, [refreshSuggestions, counts?.pending, triggerGmailScan]);
 

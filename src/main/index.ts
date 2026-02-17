@@ -458,7 +458,25 @@ app.on('window-all-closed', () => {
  */
 app.on('before-quit', async (_event) => {
   logger.info('Application shutting down...');
-  stopOAuthCallbackServer();
-  await shutdownHandlers();
-  await shutdownServices();
+  try {
+    stopOAuthCallbackServer();
+  } catch (error) {
+    logger.error('Error stopping OAuth callback server', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    await shutdownHandlers();
+  } catch (error) {
+    logger.error('Error shutting down handlers', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    await shutdownServices();
+  } catch (error) {
+    logger.error('Error shutting down services', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 });

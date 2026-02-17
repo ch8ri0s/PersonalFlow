@@ -43,7 +43,12 @@ export const useImportProgress = (
             progressResult.data.status === 'completed' ||
             progressResult.data.status === 'failed'
           ) {
-            onComplete();
+            clearInterval(interval);
+            try {
+              onComplete();
+            } catch {
+              // onComplete callback errors should not crash the hook
+            }
           }
         }
       } catch (err) {

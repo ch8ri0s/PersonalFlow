@@ -11,6 +11,7 @@
 import { randomUUID } from 'crypto';
 import type { ServiceResult } from '../../../types/services';
 import { getAIConfigDefaults } from '../../../config/ai.config';
+import { logger } from '../../../utils/logger';
 
 /**
  * Embedding request in the queue
@@ -117,7 +118,12 @@ export class EmbeddingQueue {
   ): void {
     this.processor = processor;
     // Start processing any pending items
-    this.processNext();
+    this.processNext().catch((error) => {
+      logger.error('EmbeddingQueue: processNext failed after setProcessor', {
+        error: error instanceof Error ? error.message : String(error),
+        queueLength: this.queue.length,
+      });
+    });
   }
 
   /**
@@ -149,7 +155,12 @@ export class EmbeddingQueue {
     this.deferredResults.set(requestId, createDeferredResult());
 
     // Start processing if not already running
-    this.processNext();
+    this.processNext().catch((error) => {
+      logger.error('EmbeddingQueue: processNext failed after enqueue', {
+        error: error instanceof Error ? error.message : String(error),
+        queueLength: this.queue.length,
+      });
+    });
 
     return requestId;
   }
@@ -325,7 +336,14 @@ export class EmbeddingQueue {
       // Continue processing if more items
       if (this.queue.length > 0) {
         // Small delay between batches to prevent UI blocking
-        setTimeout(() => this.processNext(), this.BATCH_DELAY_MS);
+        setTimeout(() => {
+          this.processNext().catch((error) => {
+            logger.error('EmbeddingQueue: processNext failed', {
+              error: error instanceof Error ? error.message : String(error),
+              queueLength: this.queue.length,
+            });
+          });
+        }, this.BATCH_DELAY_MS);
       }
     }
   }

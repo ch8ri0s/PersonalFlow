@@ -218,7 +218,12 @@ export class ExtractionQueue {
     });
 
     // Start processing if not already running
-    this.processNext();
+    this.processNext().catch((error) => {
+      logger.error('ExtractionQueue: processNext failed after enqueue', {
+        error: error instanceof Error ? error.message : String(error),
+        requestId,
+      });
+    });
 
     return requestId;
   }
@@ -369,7 +374,12 @@ export class ExtractionQueue {
     } finally {
       this.processing = false;
       // Process next item if available
-      this.processNext();
+      this.processNext().catch((error) => {
+        logger.error('ExtractionQueue: processNext failed', {
+          error: error instanceof Error ? error.message : String(error),
+          queueLength: this.queue.length,
+        });
+      });
     }
   }
 

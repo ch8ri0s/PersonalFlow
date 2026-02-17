@@ -111,6 +111,8 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'kg:settings:export-database',
     'export:toVCard',
     'export:toCsv',
+    'bulk-import:execute',
+    'bulk-import:validate',
   ],
 };
 

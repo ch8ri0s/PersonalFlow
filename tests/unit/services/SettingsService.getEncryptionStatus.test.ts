@@ -1,6 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SettingsService } from '../../../src/services/kg/SettingsService';
 
+// Mock DatabaseEncryptionService
+vi.mock('../../../src/services/database/security/DatabaseEncryptionService', () => {
+  const mockInstance = {
+    isDatabaseEncrypted: vi.fn(),
+  };
+  return {
+    DatabaseEncryptionService: {
+      isEncryptionEnabled: vi.fn(),
+      getInstance: vi.fn(() => mockInstance),
+      __mockInstance: mockInstance,
+    },
+  };
+});
+
+// Mock appSetup paths
+vi.mock('../../../src/electron/appSetup', () => ({
+  paths: {
+    dbPath: '/mock/path/personalflow.db',
+  },
+}));
+
+import { DatabaseEncryptionService } from '../../../src/services/database/security/DatabaseEncryptionService';
+
+// Access mock instance for assertions
+const mockEncryptionService = (DatabaseEncryptionService as any).__mockInstance;
+
 describe('SettingsService.getEncryptionStatus', () => {
   let settingsService: SettingsService;
   let mockDb: any;
@@ -20,11 +46,9 @@ describe('SettingsService.getEncryptionStatus', () => {
     settingsService = new SettingsService(mockDb, mockEntityService);
   });
 
-  it('should return encrypted status when cipher_version PRAGMA returns result', async () => {
-    const mockPrepare = vi.fn().mockReturnValue({
-      get: vi.fn().mockReturnValue({ cipher_version: '4.5.6' }),
-    });
-    mockDb.db.prepare = mockPrepare;
+  it('should return encrypted status when database file is encrypted', async () => {
+    vi.mocked(DatabaseEncryptionService.isEncryptionEnabled).mockReturnValue(true);
+    mockEncryptionService.isDatabaseEncrypted.mockResolvedValue(true);
 
     // Mock getSetting to return an encryption enabled date
     vi.spyOn(settingsService, 'getSetting').mockResolvedValue({
@@ -37,17 +61,14 @@ describe('SettingsService.getEncryptionStatus', () => {
     expect(result.success).toBe(true);
     expect(result.data).toEqual({
       is_encrypted: true,
-      encryption_method: 'AES-256 (SQLCipher)',
-      cipher_version: '4.5.6',
+      encryption_method: 'AES-256-CBC (SQLite3MultipleCiphers)',
+      cipher_version: null,
       enabled_date: '2026-01-15T10:00:00.000Z',
     });
   });
 
-  it('should return not encrypted when cipher_version PRAGMA returns null', async () => {
-    const mockPrepare = vi.fn().mockReturnValue({
-      get: vi.fn().mockReturnValue(null),
-    });
-    mockDb.db.prepare = mockPrepare;
+  it('should return not encrypted when encryption is disabled', async () => {
+    vi.mocked(DatabaseEncryptionService.isEncryptionEnabled).mockReturnValue(false);
 
     const result = await settingsService.getEncryptionStatus();
 
@@ -58,15 +79,13 @@ describe('SettingsService.getEncryptionStatus', () => {
       cipher_version: null,
       enabled_date: null,
     });
+    // Should not check the file header when encryption is disabled
+    expect(mockEncryptionService.isDatabaseEncrypted).not.toHaveBeenCalled();
   });
 
-  it('should return not encrypted when PRAGMA throws an error', async () => {
-    const mockPrepare = vi.fn().mockReturnValue({
-      get: vi.fn().mockImplementation(() => {
-        throw new Error('PRAGMA cipher_version failed');
-      }),
-    });
-    mockDb.db.prepare = mockPrepare;
+  it('should return not encrypted when file header shows unencrypted', async () => {
+    vi.mocked(DatabaseEncryptionService.isEncryptionEnabled).mockReturnValue(true);
+    mockEncryptionService.isDatabaseEncrypted.mockResolvedValue(false);
 
     const result = await settingsService.getEncryptionStatus();
 
@@ -80,10 +99,8 @@ describe('SettingsService.getEncryptionStatus', () => {
   });
 
   it('should return encrypted status with null enabled_date when no date setting exists', async () => {
-    const mockPrepare = vi.fn().mockReturnValue({
-      get: vi.fn().mockReturnValue({ cipher_version: '4.5.6' }),
-    });
-    mockDb.db.prepare = mockPrepare;
+    vi.mocked(DatabaseEncryptionService.isEncryptionEnabled).mockReturnValue(true);
+    mockEncryptionService.isDatabaseEncrypted.mockResolvedValue(true);
 
     vi.spyOn(settingsService, 'getSetting').mockResolvedValue({
       success: true,
@@ -97,15 +114,12 @@ describe('SettingsService.getEncryptionStatus', () => {
     expect(result.data?.enabled_date).toBeNull();
   });
 
-  it('should return not encrypted when db is not available', async () => {
-    const serviceWithoutDb = new SettingsService(
-      {} as any,
-      mockEntityService
-    );
+  it('should return not encrypted when header check throws an error', async () => {
+    vi.mocked(DatabaseEncryptionService.isEncryptionEnabled).mockReturnValue(true);
+    mockEncryptionService.isDatabaseEncrypted.mockRejectedValue(new Error('File not found'));
 
-    const result = await serviceWithoutDb.getEncryptionStatus();
+    const result = await settingsService.getEncryptionStatus();
 
-    // When db.db is not available, should handle gracefully
     expect(result.success).toBe(true);
     expect(result.data?.is_encrypted).toBe(false);
   });

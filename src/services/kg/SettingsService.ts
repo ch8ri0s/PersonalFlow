@@ -8,6 +8,8 @@ import type { Entity } from './EntityService.types';
 import { extractEntitiesFromResult } from '../../utils/extractEntities';
 import fs from 'fs';
 import * as path from 'path';
+import { DatabaseEncryptionService } from '../database/security/DatabaseEncryptionService';
+import { paths } from '../../electron/appSetup';
 
 export interface DatabaseInfo {
   database_path: string;
@@ -1131,58 +1133,37 @@ export class SettingsService extends BaseService {
 
   /**
    * Get encryption status of the database
-   * Checks if SQLCipher encryption is active via PRAGMA cipher_version
+   * Uses DatabaseEncryptionService header-based detection (cipher-agnostic)
    */
   async getEncryptionStatus(): Promise<ServiceResult<EncryptionStatus>> {
     return safeExecute(
       async () => {
         try {
-          // Access the raw database via the service's public API
-          const rawDb = typeof (this.db as any)?.getDb === 'function'
-            ? (this.db as any).getDb()
-            : (this.db as any)?.db;
-          if (!rawDb) {
-            logger.debug('Database instance not available for encryption status check');
-            return {
-              is_encrypted: false,
-              encryption_method: null,
-              cipher_version: null,
-              enabled_date: null,
-            };
+          const encryptionEnabled = DatabaseEncryptionService.isEncryptionEnabled();
+
+          if (!encryptionEnabled) {
+            return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
           }
 
-          const stmt = rawDb.prepare('PRAGMA cipher_version');
-          const result = stmt.get();
+          // Check actual file header to determine encryption status
+          const encryptionService = DatabaseEncryptionService.getInstance();
+          const isEncrypted = await encryptionService.isDatabaseEncrypted(paths.dbPath);
 
-          if (result?.cipher_version) {
-            // Database is encrypted - get the enabled date from settings
+          if (isEncrypted) {
             const dateResult = await this.getSetting('encryption_enabled_date');
             const enabledDate = dateResult.success && dateResult.data ? String(dateResult.data) : null;
-
             return {
               is_encrypted: true,
-              encryption_method: 'AES-256 (SQLCipher)',
-              cipher_version: result.cipher_version,
+              encryption_method: 'AES-256-CBC (SQLite3MultipleCiphers)',
+              cipher_version: null,
               enabled_date: enabledDate,
             };
           }
 
-          return {
-            is_encrypted: false,
-            encryption_method: null,
-            cipher_version: null,
-            enabled_date: null,
-          };
+          return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
         } catch (error) {
-          // If PRAGMA fails, database is not encrypted OR detection failed
-          // Log the error for debugging but return unencrypted status
-          logger.debug('PRAGMA cipher_version failed - database likely not encrypted', { error });
-          return {
-            is_encrypted: false,
-            encryption_method: null,
-            cipher_version: null,
-            enabled_date: null,
-          };
+          logger.debug('Encryption status check failed', { error });
+          return { is_encrypted: false, encryption_method: null, cipher_version: null, enabled_date: null };
         }
       },
       { service: this.serviceName, operation: 'getEncryptionStatus' }

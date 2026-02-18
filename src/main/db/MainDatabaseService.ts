@@ -651,7 +651,7 @@ export class MainDatabaseService {
       status.encrypted = await this.encryptionService.isDatabaseEncrypted(
         this.dbPath
       );
-      status.algorithm = 'AES-256-CBC (SQLCipher)';
+      status.algorithm = 'AES-256-CBC (SQLite3MultipleCiphers)';
       status.keyPresent = await this.encryptionService.validateKey(this.dbPath);
     }
 

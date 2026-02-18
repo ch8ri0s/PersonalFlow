@@ -54,6 +54,7 @@ import { registerDataSourceHandlers } from './migrated/dataSourceHandlers';
 import { registerPrivacyHandlers, getSharedAuditLogService } from './migrated/privacyHandlers';
 import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
+import { registerActivityHandlers } from './migrated/activityHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { DataSourceScanOrchestrator } from '../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
@@ -284,6 +285,23 @@ function registerIntegrationHandlers(
     registerNavigationHandlers,
     services
   );
+  registerAndLog(
+    'Activity handlers',
+    factory,
+    registerActivityHandlers,
+    services
+  );
+
+  registerPrivacyAndExportHandlers(factory, services);
+}
+
+/**
+ * Register privacy, export, and merge field selection handlers
+ */
+function registerPrivacyAndExportHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
   registerAndLog(
     'Privacy handlers',
     factory,

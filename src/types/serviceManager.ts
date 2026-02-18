@@ -5,6 +5,7 @@ import type { GmailScanService } from '../services/kg/integrations/GmailScanServ
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import type { NetworkStatusService } from '../services/NetworkStatusService';
 import type { OfflineQueueService } from '../services/OfflineQueueService';
+import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
 
 /**
  * Interface defining all available services in the application
@@ -57,6 +58,9 @@ export interface Services {
   // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
   networkStatusService: NetworkStatusService | null; // NetworkStatusService - network connectivity detection
   offlineQueueService: OfflineQueueService | null; // OfflineQueueService - queues operations when offline
+
+  // ACTIVITY REGISTRY SERVICE (Story 15.1)
+  activityRegistryService: ActivityRegistryService | null; // ActivityRegistryService - workflow activity tracking
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
   contactService: any | null; // Legacy contact service

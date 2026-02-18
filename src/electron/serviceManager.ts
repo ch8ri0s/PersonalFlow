@@ -210,8 +210,15 @@ async function initializeAllServices(): Promise<Services> {
     transactionManager,
   });
 
+  // Phase 7.7: Activity Registry (Story 15.1)
+  const { ActivityRegistryService } = await import('../services/kg/orchestration/ActivityRegistryService');
+  const activityRegistryService = new ActivityRegistryService({ db: db.db });
+
+  // Wire activity registry into GmailScanService
+  gmailScanService.setActivityRegistry(activityRegistryService);
+
   // Phase 8: Create services object
-  return createServicesObject(db, {
+  const servicesObj = createServicesObject(db, {
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
@@ -240,6 +247,11 @@ async function initializeAllServices(): Promise<Services> {
     networkStatusService,
     offlineQueueService,
   });
+
+  // Phase 8.1: Wire activity registry (Story 15.1)
+  servicesObj.activityRegistryService = activityRegistryService;
+
+  return servicesObj;
 }
 
 /**

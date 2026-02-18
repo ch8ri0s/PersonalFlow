@@ -303,5 +303,8 @@ export function createServicesObject(
     // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
     networkStatusService,
     offlineQueueService,
+
+    // ACTIVITY REGISTRY SERVICE (Story 15.1)
+    activityRegistryService: null, // Initialized after services object is created
   } as Services;
 }

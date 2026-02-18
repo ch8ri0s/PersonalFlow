@@ -20,6 +20,7 @@ import {
   updateProgressMetrics,
 } from './GmailScanHelpers';
 import type { AuditLogService } from '../privacy/AuditLogService';
+import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 
 export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
@@ -38,6 +39,8 @@ export class GmailScanService {
   private dbService: DatabaseService | null = null;
   private skipCache = new GmailScanSkipCache();
   private auditLogService: AuditLogService | null = null;
+  private activityRegistryService: ActivityRegistryService | null = null;
+  private activityId: string | null = null;
 
   constructor(gmailService: GmailService, entityService: EntityService) {
     this.gmailService = gmailService;
@@ -49,6 +52,11 @@ export class GmailScanService {
     if (opts.suggestionRepository) this.suggestionRepository = opts.suggestionRepository;
     if (opts.dbService) this.dbService = opts.dbService;
     if (opts.auditLogService) this.auditLogService = opts.auditLogService;
+  }
+
+  /** Inject ActivityRegistryService (Story 15.1) */
+  setActivityRegistry(registry: ActivityRegistryService): void {
+    this.activityRegistryService = registry;
   }
 
   /** Start a Gmail contact discovery scan (metadata headers only). */
@@ -102,6 +110,18 @@ export class GmailScanService {
       };
       this.emitProgress();
 
+      // Story 15.1: Register activity with ActivityRegistry
+      if (this.activityRegistryService) {
+        const activity = this.activityRegistryService.registerActivity({
+          workflow_type: 'gmail_scan',
+          title: 'Gmail Contact Discovery',
+          status: 'running',
+          items_total: 0,
+          items_processed: 0,
+        });
+        this.activityId = activity.id;
+      }
+
       // Start scanning in the background
       this.executeScan(integrationId, options).catch((error) => {
         logger.error('Gmail scan failed:', error);
@@ -136,6 +156,12 @@ export class GmailScanService {
     this.scanProgress.status = 'cancelled';
     this.emitProgress();
     logger.info('Gmail scan cancelled by user');
+
+    // Story 15.1: Cancel activity in registry
+    if (this.activityRegistryService && this.activityId) {
+      this.activityRegistryService.cancelActivity(this.activityId);
+      this.activityId = null;
+    }
 
     return { success: true };
   }
@@ -187,6 +213,21 @@ export class GmailScanService {
   private emitProgress(): void {
     if (this.progressCallback && this.scanProgress) {
       this.progressCallback({ ...this.scanProgress });
+    }
+
+    // Story 15.1: Forward progress to ActivityRegistry
+    if (this.activityRegistryService && this.activityId && this.scanProgress) {
+      const totalEmails = this.scanProgress.total_emails || 0;
+      const scannedEmails = this.scanProgress.scanned_emails || 0;
+      const percent = totalEmails > 0
+        ? Math.round((scannedEmails / totalEmails) * 100)
+        : 0;
+
+      this.activityRegistryService.updateActivity(this.activityId, {
+        items_total: totalEmails,
+        items_processed: scannedEmails,
+        progress_percent: percent,
+      });
     }
   }
 
@@ -406,6 +447,9 @@ export class GmailScanService {
       this.emitProgress();
     }
 
+    // Story 15.1: Complete or cancel activity in registry
+    this.finalizeActivityRegistration();
+
     if (!this.cancelled) {
       await this.persistLastScanTimestamp();
     }
@@ -452,12 +496,32 @@ export class GmailScanService {
     }
   }
 
+  /** Story 15.1: Finalize activity registration on scan end */
+  private finalizeActivityRegistration(): void {
+    if (!this.activityRegistryService || !this.activityId) return;
+    if (this.cancelled) {
+      this.activityRegistryService.cancelActivity(this.activityId);
+    } else {
+      this.activityRegistryService.completeActivity(this.activityId);
+    }
+    this.activityId = null;
+  }
+
   private handleScanError(error: unknown): void {
     if (this.scanProgress) {
       this.scanProgress.status = 'error';
       this.scanProgress.error_message =
         error instanceof Error ? error.message : 'Scan failed';
       this.emitProgress();
+    }
+
+    // Story 15.1: Fail activity in registry
+    if (this.activityRegistryService && this.activityId) {
+      this.activityRegistryService.failActivity(
+        this.activityId,
+        error instanceof Error ? error.message : 'Scan failed'
+      );
+      this.activityId = null;
     }
   }
 

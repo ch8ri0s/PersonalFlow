@@ -1795,6 +1795,19 @@ export const exportGetFieldsSchema = z.object({}).optional();
 // ===== NETWORK SCHEMAS (Story 6-8) =====
 export const networkGetStatusSchema = z.object({}).optional();
 
+// ===== ACTIVITY REGISTRY SCHEMAS (Story 15.1) =====
+export const activityGetActiveSchema = z.object({}).optional();
+
+export const activityGetRecentSchema = z
+  .object({
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .optional();
+
+export const activityCancelSchema = z.object({
+  activity_id: z.string().min(1),
+});
+
 // Export all schemas for use in handlers
 export const schemas = {
   entity: {
@@ -2087,5 +2100,10 @@ export const schemas = {
   },
   network: {
     getStatus: networkGetStatusSchema,
+  },
+  activity: {
+    getActive: activityGetActiveSchema,
+    getRecent: activityGetRecentSchema,
+    cancel: activityCancelSchema,
   },
 };

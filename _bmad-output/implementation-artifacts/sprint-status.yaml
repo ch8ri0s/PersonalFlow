@@ -182,7 +182,7 @@ development_status:
 
   # Epic 15: Activity Center — Unified Workflow Visibility (3 stories)
   epic-15: in-progress
-  15-1-activity-registry-and-first-integration: ready-for-dev
+  15-1-activity-registry-and-first-integration: complete
   15-2-activity-center-ui: ready-for-dev
   15-3-complete-workflow-coverage-and-notification-tiers: ready-for-dev
   epic-15-retrospective: optional

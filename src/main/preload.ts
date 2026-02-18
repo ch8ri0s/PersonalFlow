@@ -54,6 +54,7 @@ const ALLOWED_CHANNEL_PREFIXES = [
   'bookmark:',
   'navigation:',
   'export:',
+  'activity:',
 ] as const;
 
 const ALLOWED_EXACT_CHANNELS = new Set<string>([
@@ -82,6 +83,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'gmail:scan:suggestionsCreated',
   'export:progress',
   'app:networkStatusChanged',
+  'activity:progress',
 ]);
 
 function isAllowedChannel(channel: string): boolean {
@@ -609,6 +611,34 @@ const gmailScanAPI = {
   },
 };
 
+// Activity Registry API (Story 15.1)
+const activityAPI = {
+  getActive: () => ipcRenderer.invoke('activity:getActive', {}),
+  getRecent: (params?: { limit?: number }) =>
+    ipcRenderer.invoke('activity:getRecent', params || {}),
+  cancel: (params: { activityId: string }) =>
+    ipcRenderer.invoke('activity:cancel', { activity_id: params.activityId }),
+  onProgress: (callback: (event: any) => void) => {
+    const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
+
+    let channelListeners = listenerRegistry.get('activity:progress');
+    if (!channelListeners) {
+      channelListeners = new Map();
+      listenerRegistry.set('activity:progress', channelListeners);
+    }
+    channelListeners.set(callback, listener);
+
+    ipcRenderer.on('activity:progress', listener);
+    return () => {
+      ipcRenderer.removeListener('activity:progress', listener);
+      channelListeners!.delete(callback);
+      if (channelListeners!.size === 0) {
+        listenerRegistry.delete('activity:progress');
+      }
+    };
+  },
+};
+
 // Simplified event validation without dictionary or array methods
 // Security validation functions are imported from ../preload/security
 // This ensures a single source of truth for IPC channel whitelists
@@ -732,6 +762,7 @@ contextBridge.exposeInMainWorld('kg', {
   navigation: navigationAPI, // Story 3.8: Recent and Frequent Navigation
   bookmark: bookmarkAPI, // Story 3.9: Save Relationship Paths
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
+  activity: activityAPI, // Story 15.1: Activity Registry
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

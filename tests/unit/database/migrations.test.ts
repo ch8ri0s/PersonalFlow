@@ -2182,6 +2182,116 @@ describe('Migration Runner: BetterSqliteStorage', () => {
 });
 
 // =============================================================================
+// Migration: Add Workflow Activity Tables (Story 15.1)
+// =============================================================================
+
+describe('Migration: 20260220000000-add-workflow-activity-tables', () => {
+  it('should create workflow_activities table with correct schema', async () => {
+    const db = createTestDatabase();
+    try {
+      const migration =
+        await import('../../../src/database/migrations/20260220000000-add-workflow-activity-tables');
+      await migration.up(db);
+
+      expect(tableExists(db, 'workflow_activities')).toBe(true);
+
+      const columns = getTableColumns(db, 'workflow_activities');
+      const columnNames = columns.map((c) => c.name);
+
+      expect(columnNames).toContain('id');
+      expect(columnNames).toContain('workflow_type');
+      expect(columnNames).toContain('status');
+      expect(columnNames).toContain('title');
+      expect(columnNames).toContain('current_stage');
+      expect(columnNames).toContain('total_stages');
+      expect(columnNames).toContain('completed_stages');
+      expect(columnNames).toContain('progress_percent');
+      expect(columnNames).toContain('items_total');
+      expect(columnNames).toContain('items_processed');
+      expect(columnNames).toContain('started_at');
+      expect(columnNames).toContain('completed_at');
+      expect(columnNames).toContain('estimated_remaining_seconds');
+      expect(columnNames).toContain('error_message');
+      expect(columnNames).toContain('retry_count');
+      expect(columnNames).toContain('context');
+      expect(columnNames).toContain('created_at');
+      expect(columnNames).toContain('updated_at');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should create composite indexes', async () => {
+    const db = createTestDatabase();
+    try {
+      const migration =
+        await import('../../../src/database/migrations/20260220000000-add-workflow-activity-tables');
+      await migration.up(db);
+
+      expect(indexExists(db, 'idx_workflow_activities_status_started')).toBe(true);
+      expect(indexExists(db, 'idx_workflow_activities_type_status')).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should allow data insertion', async () => {
+    const db = createTestDatabase();
+    try {
+      const migration =
+        await import('../../../src/database/migrations/20260220000000-add-workflow-activity-tables');
+      await migration.up(db);
+
+      db.prepare(
+        `INSERT INTO workflow_activities (id, workflow_type, status, title, started_at)
+         VALUES ('act-1', 'gmail_scan', 'running', 'Gmail scan', datetime('now'))`
+      ).run();
+
+      const result = db
+        .prepare(`SELECT * FROM workflow_activities WHERE id = 'act-1'`)
+        .get() as { id: string; workflow_type: string; status: string };
+
+      expect(result).toBeDefined();
+      expect(result.workflow_type).toBe('gmail_scan');
+      expect(result.status).toBe('running');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should be idempotent (running twice should not error)', async () => {
+    const db = createTestDatabase();
+    try {
+      const migration =
+        await import('../../../src/database/migrations/20260220000000-add-workflow-activity-tables');
+      await migration.up(db);
+      await expect(migration.up(db)).resolves.not.toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should drop indexes then table on down migration', async () => {
+    const db = createTestDatabase();
+    try {
+      const migration =
+        await import('../../../src/database/migrations/20260220000000-add-workflow-activity-tables');
+      await migration.up(db);
+      expect(tableExists(db, 'workflow_activities')).toBe(true);
+      expect(indexExists(db, 'idx_workflow_activities_status_started')).toBe(true);
+      expect(indexExists(db, 'idx_workflow_activities_type_status')).toBe(true);
+
+      await migration.down(db);
+      expect(tableExists(db, 'workflow_activities')).toBe(false);
+      expect(indexExists(db, 'idx_workflow_activities_status_started')).toBe(false);
+      expect(indexExists(db, 'idx_workflow_activities_type_status')).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// =============================================================================
 // Full Migration Chain Test
 // =============================================================================
 
@@ -2215,6 +2325,23 @@ describe('Full Migration Chain', () => {
       expect(tableExists(db, 'apple_sync_state')).toBe(true);
       expect(tableExists(db, 'contact_list_cache')).toBe(true);
       expect(tableExists(db, 'duplicate_groups')).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('should include workflow_activities table in full chain', async () => {
+    const db = createTestDatabase();
+    try {
+      const coreMigration =
+        await import('../../../src/database/migrations/20251001000000-create-kg-core-tables');
+      const workflowActivityMigration =
+        await import('../../../src/database/migrations/20260220000000-add-workflow-activity-tables');
+
+      await coreMigration.up(db);
+      await workflowActivityMigration.up(db);
+
+      expect(tableExists(db, 'workflow_activities')).toBe(true);
     } finally {
       db.close();
     }

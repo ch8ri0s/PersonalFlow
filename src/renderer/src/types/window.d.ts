@@ -708,6 +708,55 @@ interface GmailScanOperations {
   ) => UnsubscribeFunction;
 }
 
+// Activity progress event (Story 15.1)
+interface ActivityProgressEvent {
+  activityId: string;
+  workflowType: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  title: string;
+  currentStage: string | null;
+  totalStages: number;
+  completedStages: number;
+  progressPercent: number;
+  itemsTotal: number;
+  itemsProcessed: number;
+  estimatedRemainingSeconds: number | null;
+  errorMessage: string | null;
+}
+
+// Activity operations (Story 15.1)
+interface ActivitySummary {
+  id: string;
+  workflowType: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  title: string;
+  currentStage: string | null;
+  totalStages: number;
+  completedStages: number;
+  progressPercent: number;
+  itemsTotal: number;
+  itemsProcessed: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  estimatedRemainingSeconds: number | null;
+  errorMessage: string | null;
+  retryCount: number;
+  context: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ActivityOperations {
+  getActive: () => Promise<ServiceResult<ActivitySummary[]>>;
+  getRecent: (params?: { limit?: number }) => Promise<ServiceResult<ActivitySummary[]>>;
+  cancel: (params: {
+    activityId: string;
+  }) => Promise<ServiceResult<{ cancelled: boolean }>>;
+  onProgress: (
+    callback: (event: ActivityProgressEvent) => void
+  ) => UnsubscribeFunction;
+}
+
 // System operations
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface SystemOperations {
@@ -766,6 +815,9 @@ interface KGApi {
 
   // Gmail scan operations (Story 5.2)
   gmailScan: GmailScanOperations;
+
+  // Activity operations (Story 15.1)
+  activity: ActivityOperations;
 
   // Event subscription
   on: (channel: string, callback: (arg?: any) => void) => UnsubscribeFunction;

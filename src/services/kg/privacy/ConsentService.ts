@@ -12,6 +12,7 @@ import type { Entity } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
+import type { AuditLogService } from './AuditLogService';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 
 /** Known integration types */
@@ -45,7 +46,8 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
 export class ConsentService extends BaseService {
   constructor(
     db: DatabaseService,
-    private entityService: EntityServiceFacade
+    private entityService: EntityServiceFacade,
+    private auditLogService?: AuditLogService
   ) {
     super('ConsentService', db);
   }
@@ -249,20 +251,35 @@ export class ConsentService extends BaseService {
         const queryResult = await this.entityService.queryEntities({
           type: 'AuditLog',
           properties: {
-            audit_category: 'consent',
-            integration_type: integrationType,
+            event_type: 'consent_change',
+            integration: integrationType,
           },
         });
 
-        const entities = this.extractEntities(queryResult);
+        const entities = extractEntitiesFromResult(queryResult);
 
-        return entities.map((entity: Entity) => ({
-          id: entity.id,
-          integration_type: entity.properties?.integration_type || integrationType,
-          action: entity.properties?.action || 'grant',
-          scopes: entity.properties?.scopes || [],
-          timestamp: entity.properties?.timestamp || entity.created_at,
-        }));
+        return entities.map((entity: Entity) => {
+          // Parse metadata_json to recover action and scopes
+          let action: 'grant' | 'revoke' = 'grant';
+          let scopes: string[] = [];
+          if (entity.properties?.metadata_json) {
+            try {
+              const metadata = JSON.parse(entity.properties.metadata_json);
+              action = metadata.action || 'grant';
+              scopes = metadata.scopes || [];
+            } catch {
+              // Use defaults if metadata parsing fails
+            }
+          }
+
+          return {
+            id: entity.id,
+            integration_type: integrationType,
+            action,
+            scopes,
+            timestamp: entity.properties?.timestamp || entity.created_at,
+          };
+        });
       },
       {
         service: this.serviceName,
@@ -302,44 +319,43 @@ export class ConsentService extends BaseService {
       { limit: 1 }
     );
 
-    const entities = this.extractEntities(queryResult);
+    const entities = extractEntitiesFromResult(queryResult);
     return entities.length > 0 ? entities[0] : null;
   }
 
   /**
-   * Create an AuditLog entity for a consent change
+   * Log a consent change to the audit log
    */
   private async createAuditEntry(
     integrationType: IntegrationType,
     action: 'grant' | 'revoke',
     scopes: string[]
   ): Promise<void> {
-    const now = new Date().toISOString();
+    if (!this.auditLogService) {
+      return;
+    }
 
-    const createResult = await this.entityService.createEntity('AuditLog', {
-      audit_category: 'consent',
-      integration_type: integrationType,
-      action,
-      scopes,
-      timestamp: now,
-      description: `Consent ${action}ed for ${integrationType}`,
-    });
-
-    if (!createResult.success) {
+    try {
+      await this.auditLogService.logEvent(
+        'consent_change',
+        `Consent ${action}ed for ${integrationType}`,
+        {
+          integration: integrationType,
+          processed_locally: true,
+          metadata_json: JSON.stringify({
+            action,
+            scopes,
+          }),
+        }
+      );
+    } catch (error) {
       // Log but don't fail the main operation if audit logging fails
       logger.warn('Failed to create consent audit entry', {
         integration_type: integrationType,
         action,
-        error: createResult.error,
+        error: (error as Error).message,
       });
     }
   }
 
-  /**
-   * Extract entities from EntityQueryResult
-   * Handles both EntityQueryResult format and direct array format
-   */
-  private extractEntities(result: any): Entity[] {
-    return extractEntitiesFromResult(result);
-  }
 }

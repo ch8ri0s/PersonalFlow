@@ -235,7 +235,7 @@ export class TelemetryService extends BaseService {
       { limit: 1 }
     );
 
-    const entities = this.extractEntities(queryResult);
+    const entities = extractEntitiesFromResult(queryResult);
     return entities.length > 0 ? entities[0] : null;
   }
 
@@ -268,10 +268,4 @@ export class TelemetryService extends BaseService {
     }
   }
 
-  /**
-   * Extract entities from EntityQueryResult
-   */
-  private extractEntities(result: any): Entity[] {
-    return extractEntitiesFromResult(result);
-  }
 }

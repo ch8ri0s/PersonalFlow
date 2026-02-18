@@ -51,7 +51,7 @@ import { registerSuggestionHandlers } from './migrated/suggestionHandlers';
 import { registerBookmarkHandlers } from './migrated/bookmarkHandlers';
 import { registerNavigationHandlers } from './migrated/navigationHandlers';
 import { registerDataSourceHandlers } from './migrated/dataSourceHandlers';
-import { registerPrivacyHandlers } from './migrated/privacyHandlers';
+import { registerPrivacyHandlers, getSharedAuditLogService } from './migrated/privacyHandlers';
 import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
@@ -290,12 +290,13 @@ function registerIntegrationHandlers(
     registerPrivacyHandlers,
     services
   );
-  registerAndLog(
-    'Export handlers',
-    factory,
-    registerExportHandlers,
-    services
-  );
+  // Export handlers receive the shared AuditLogService from privacy handlers
+  {
+    const beforeCount = factory.getMetrics().totalHandlers;
+    registerExportHandlers(factory, services, getSharedAuditLogService());
+    const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
+    logger.info(`  ✓ Export handlers: ${handlerCount} channels registered`);
+  }
 
   // Register merge field selection handlers with dependencies (Feature: 004)
   if (services.db) {

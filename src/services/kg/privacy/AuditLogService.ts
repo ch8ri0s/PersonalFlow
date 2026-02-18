@@ -13,6 +13,7 @@ import type { EntityServiceFacade } from '../EntityServiceFacade';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
+import { escapeCsvValue } from '../../../utils/csvUtils';
 
 /** Audit event types */
 export type AuditEventType =
@@ -147,7 +148,7 @@ export class AuditLogService extends BaseService {
           { limit: limit + 1, offset }
         );
 
-        const entities = this.extractEntities(queryResult);
+        const entities = extractEntitiesFromResult(queryResult);
         const filtered = this.applyDateFilter(entities, filters);
         filtered.sort(this.sortByTimestampDesc);
 
@@ -231,13 +232,13 @@ export class AuditLogService extends BaseService {
 
     for (const entry of entries) {
       const row = [
-        this.escapeCSV(entry.id),
-        this.escapeCSV(entry.event_type),
-        this.escapeCSV(entry.description),
-        this.escapeCSV(entry.integration || ''),
+        escapeCsvValue(entry.id),
+        escapeCsvValue(entry.event_type),
+        escapeCsvValue(entry.description),
+        escapeCsvValue(entry.integration || ''),
         entry.processed_locally ? 'true' : 'false',
-        this.escapeCSV(entry.timestamp),
-        this.escapeCSV(entry.metadata_json || ''),
+        escapeCsvValue(entry.timestamp),
+        escapeCsvValue(entry.metadata_json || ''),
       ];
       csvLines.push(row.join(','));
     }
@@ -290,7 +291,7 @@ export class AuditLogService extends BaseService {
         { limit: CLEANUP_BATCH_SIZE, offset: 0 }
       );
 
-      const entities = this.extractEntities(queryResult);
+      const entities = extractEntitiesFromResult(queryResult);
 
       if (entities.length === 0) {
         break;
@@ -365,24 +366,4 @@ export class AuditLogService extends BaseService {
     };
   }
 
-  /**
-   * Escape a value for CSV output
-   */
-  private escapeCSV(value: string): string {
-    // Protect against CSV formula injection (OWASP)
-    if (value.length > 0 && /^[=+\-@\t\r]/.test(value)) {
-      value = `'${value}`;
-    }
-    if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-      return `"${value.replace(/"/g, '""')}"`;
-    }
-    return value;
-  }
-
-  /**
-   * Extract entities from EntityQueryResult
-   */
-  private extractEntities(result: any): Entity[] {
-    return extractEntitiesFromResult(result);
-  }
 }

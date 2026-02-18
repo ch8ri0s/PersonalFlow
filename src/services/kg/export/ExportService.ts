@@ -14,6 +14,7 @@ import type { EntityServiceFacade } from '../EntityServiceFacade';
 import type { RelationshipServiceFacade } from '../RelationshipServiceFacade';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { escapeCsvValue } from '../../../utils/csvUtils';
 
 /** Progress callback signature */
 export type ExportProgressCallback = (progress: ExportProgress) => void;
@@ -342,11 +343,11 @@ export class ExportService extends BaseService {
    */
   private buildCsvContent(contacts: ContactExportData[], fields: ExportableField[]): string {
     const headers = fields.map((f) => f.label);
-    const lines: string[] = [headers.map((h) => this.escapeCsvValue(h)).join(',')];
+    const lines: string[] = [headers.map((h) => escapeCsvValue(h)).join(',')];
 
     for (const contact of contacts) {
       const row = fields.map((field) => this.getFieldValue(contact, field.key));
-      lines.push(row.map((v) => this.escapeCsvValue(v)).join(','));
+      lines.push(row.map((v) => escapeCsvValue(v)).join(','));
     }
 
     return lines.join('\n');
@@ -384,21 +385,6 @@ export class ExportService extends BaseService {
       default:
         return '';
     }
-  }
-
-  /**
-   * Escape a value for CSV output with formula injection protection
-   */
-  private escapeCsvValue(value: string): string {
-    // Protect against CSV formula injection (OWASP)
-    if (value.length > 0 && /^[=+\-@\t\r]/.test(value)) {
-      value = `'${value}`;
-    }
-
-    if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-      return `"${value.replace(/"/g, '""')}"`;
-    }
-    return value;
   }
 
   /**

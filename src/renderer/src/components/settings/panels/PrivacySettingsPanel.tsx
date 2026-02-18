@@ -41,6 +41,12 @@ export interface AnalyticsPrivacyStatus {
   canDeleteData: boolean;
 }
 
+interface DeleteResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+}
+
 export interface PrivacySettingsPanelProps {
   settings: PrivacySettings;
   onSettingsChange: (settings: Partial<PrivacySettings>) => void;
@@ -59,7 +65,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
     useState<AnalyticsPrivacyStatus | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteResult, setDeleteResult] = useState<any>(null);
+  const [deleteResult, setDeleteResult] = useState<DeleteResult | null>(null);
 
   useEffect(() => {
     loadAnalyticsStatus();

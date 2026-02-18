@@ -13,8 +13,6 @@ const allowedChannelPrefixes = [
   'linkedin:',
   'public-linkedin:',
   'analytics:',
-  'opik:',
-  'posthog:',
   'gmail:',
   'migration:',
   'system:',

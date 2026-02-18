@@ -25,6 +25,17 @@ import {
   verifyRequest,
 } from '../../../services/kg/privacy/NetworkAllowlistService';
 
+/** Shared AuditLogService getter, available after registerPrivacyHandlers() */
+let sharedGetAuditLogService: (() => AuditLogService) | null = null;
+
+/** Returns the lazy AuditLogService getter created during privacy handler registration */
+export function getSharedAuditLogService(): () => AuditLogService {
+  if (!sharedGetAuditLogService) {
+    throw new Error('Privacy handlers must be registered before accessing shared AuditLogService');
+  }
+  return sharedGetAuditLogService;
+}
+
 export function registerPrivacyHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -36,7 +47,7 @@ export function registerPrivacyHandlers(
 
   function getConsentService(): ConsentService {
     if (!consentService && services.db && services.kgEntityService) {
-      consentService = new ConsentService(services.db, services.kgEntityService);
+      consentService = new ConsentService(services.db, services.kgEntityService, getAuditLogService());
     }
     if (!consentService) {
       throw new Error('ConsentService not available: database or entity service not initialized');
@@ -53,6 +64,9 @@ export function registerPrivacyHandlers(
     }
     return auditLogService;
   }
+
+  // Expose the getter for other handler modules
+  sharedGetAuditLogService = getAuditLogService;
 
   function getTelemetryService(): TelemetryService {
     if (!telemetryService && services.db && services.kgEntityService) {

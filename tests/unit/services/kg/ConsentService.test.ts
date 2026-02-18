@@ -20,6 +20,7 @@ describe('ConsentService', () => {
   let consentService: ConsentService;
   let mockDb: DatabaseService;
   let mockEntityService: any;
+  let mockAuditLogService: any;
 
   beforeEach(() => {
     mockEntityService = {
@@ -64,11 +65,15 @@ describe('ConsentService', () => {
       deleteEntity: vi.fn().mockResolvedValue({ success: true }),
     };
 
+    mockAuditLogService = {
+      logEvent: vi.fn().mockResolvedValue({ success: true }),
+    };
+
     mockDb = {
       isConnected: vi.fn().mockReturnValue(true),
     } as any;
 
-    consentService = new ConsentService(mockDb, mockEntityService);
+    consentService = new ConsentService(mockDb, mockEntityService, mockAuditLogService);
   });
 
   afterEach(() => {
@@ -97,13 +102,13 @@ describe('ConsentService', () => {
         })
       );
 
-      // Should create audit log entry
-      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
-        'AuditLog',
+      // Should log audit event via AuditLogService
+      expect(mockAuditLogService.logEvent).toHaveBeenCalledWith(
+        'consent_change',
+        'Consent granted for gmail',
         expect.objectContaining({
-          audit_category: 'consent',
-          integration_type: 'gmail',
-          action: 'grant',
+          integration: 'gmail',
+          processed_locally: true,
         })
       );
     });
@@ -226,14 +231,13 @@ describe('ConsentService', () => {
         })
       );
 
-      // Should create audit log entry
-      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
-        'AuditLog',
+      // Should log audit event via AuditLogService
+      expect(mockAuditLogService.logEvent).toHaveBeenCalledWith(
+        'consent_change',
+        'Consent revokeed for gmail',
         expect.objectContaining({
-          audit_category: 'consent',
-          integration_type: 'gmail',
-          action: 'revoke',
-          scopes: ['read_emails', 'read_contacts'],
+          integration: 'gmail',
+          processed_locally: true,
         })
       );
     });
@@ -379,10 +383,9 @@ describe('ConsentService', () => {
               id: 'audit_1',
               type: 'AuditLog',
               properties: {
-                audit_category: 'consent',
-                integration_type: 'gmail',
-                action: 'grant',
-                scopes: ['read_emails'],
+                event_type: 'consent_change',
+                integration: 'gmail',
+                metadata_json: JSON.stringify({ action: 'grant', scopes: ['read_emails'] }),
                 timestamp: '2026-02-16T00:00:00.000Z',
               },
               created_at: '2026-02-16T00:00:00.000Z',
@@ -391,10 +394,9 @@ describe('ConsentService', () => {
               id: 'audit_2',
               type: 'AuditLog',
               properties: {
-                audit_category: 'consent',
-                integration_type: 'gmail',
-                action: 'revoke',
-                scopes: ['read_emails'],
+                event_type: 'consent_change',
+                integration: 'gmail',
+                metadata_json: JSON.stringify({ action: 'revoke', scopes: ['read_emails'] }),
                 timestamp: '2026-02-16T01:00:00.000Z',
               },
               created_at: '2026-02-16T01:00:00.000Z',
@@ -487,25 +489,23 @@ describe('ConsentService', () => {
 
   describe('audit logging', () => {
     it('should not fail main operation when audit log creation fails', async () => {
-      // First createEntity call for Consent succeeds
-      mockEntityService.createEntity
-        .mockResolvedValueOnce({
-          success: true,
-          data: {
-            id: 'consent_1',
-            type: 'Consent',
-            properties: { integration_type: 'gmail', granted: true, scopes: [] },
-          },
-        })
-        // Second createEntity call for AuditLog fails
-        .mockResolvedValueOnce({
-          success: false,
-          error: 'Audit log creation failed',
-        });
+      // AuditLogService.logEvent throws
+      mockAuditLogService.logEvent.mockRejectedValueOnce(new Error('Audit log creation failed'));
 
       const result = await consentService.grantConsent('gmail');
 
       // Main operation should still succeed
+      expect(result.success).toBe(true);
+      expect(result.data!.granted).toBe(true);
+    });
+
+    it('should work without AuditLogService (optional dependency)', async () => {
+      // Create a ConsentService without AuditLogService
+      const serviceWithoutAudit = new ConsentService(mockDb, mockEntityService);
+
+      const result = await serviceWithoutAudit.grantConsent('gmail');
+
+      // Main operation should succeed without audit logging
       expect(result.success).toBe(true);
       expect(result.data!.granted).toBe(true);
     });
